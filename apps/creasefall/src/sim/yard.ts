@@ -24,6 +24,11 @@ export const YARD = {
     { x: 47.2, h: 7, z: 5, yaw: Math.PI },
     { x: 38, h: 0, z: 27, yaw: Math.PI * 0.86 },
   ],
+  /** The folding floor: whole squares of the folding grid, a tower on one leg, and a ring worth climbing to. */
+  floor: { x0: -44, z0: -36, x1: -20, z1: -12 },
+  ring: { x: -30, h: 14, z: -18 },
+  climbStand: { x: -18.6, z: -14.4 },
+  clearStand: { x: -18.6, z: -18.4 },
   /** Ring targets: x, height, distance down the range. */
   discs: [
     [-7.5, 1.4, 11], [6.8, 2.1, 14], [0.4, 1.2, 19], [-10.5, 2.8, 24], [10.6, 1.3, 27],
@@ -51,6 +56,7 @@ function levelled(x: number, z: number): number {
     rect(x, z, -15, -92, 15, 0, 6),
     rect(x, z, 20, -24, 50, 30, 6),
     rect(x, z, -50, -8, -18, 22, 6),
+    rect(x, z, -46, -38, -16, -8, 5),
     1 - smoothstep(5, 10, Math.hypot(x - YARD.spindle.x, z - YARD.spindle.z)),
     rect(x, z, -3, 8, 3, 45, 3),
   );
@@ -101,6 +107,11 @@ export function buildYard(): Level {
   // Stands for the drill bell and the paper stock.
   b.box('counter', YARD.bell.x, y, YARD.bell.z, 0.8, 0.98, 0.62, { tint: 2 });
   b.box('counter', YARD.stock.x, y, YARD.stock.z, 1.3, 0.9, 0.8, { tint: 2 });
+
+  // ---- Folding floor
+  b.box('counter', YARD.climbStand.x, y, YARD.climbStand.z, 0.8, 0.98, 0.62, { ry: Math.PI / 2, tint: 2 });
+  b.box('counter', YARD.clearStand.x, y, YARD.clearStand.z, 0.8, 0.98, 0.62, { ry: Math.PI / 2, tint: 0 });
+  b.cylinder('post', YARD.ring.x, y, YARD.ring.z - 3.2, 0.2, YARD.ring.h + 3.4, { tint: 1 });
 
   // ---- Movement course, running north then back south
   b.wedge('ruler', 24, y, 13.5, 3.8, 1.66, 5);

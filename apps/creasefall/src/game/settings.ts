@@ -8,6 +8,8 @@ export const ACTIONS = [
   ['fire', 'Fire'], ['aim', 'Aim'], ['reload', 'Reload'], ['interact', 'Use'], ['shoulder', 'Swap shoulder'],
   ['next', 'Next weapon'], ['prev', 'Previous weapon'],
   ['slot1', 'Weapon 1'], ['slot2', 'Weapon 2'], ['slot3', 'Weapon 3'], ['slot4', 'Weapon 4'], ['slot5', 'Weapon 5'],
+  ['panel', 'Fold a panel'], ['slope', 'Fold a slope'], ['bridge', 'Fold a bridge'], ['dome', 'Fold a dome'],
+  ['refold', 'Cut or refold a piece'], ['stock', 'Change paper stock'],
   ['debug', 'Performance overlay'],
 ] as const;
 
@@ -19,11 +21,16 @@ export type Bindings = Record<Action, Binding>;
 export const DEFAULT_BINDINGS: Bindings = {
   forward: ['KeyW', 'ArrowUp', ''], back: ['KeyS', 'ArrowDown', ''], left: ['KeyA', 'ArrowLeft', ''], right: ['KeyD', 'ArrowRight', ''],
   jump: ['Space', '', 'Pad0'], sprint: ['ShiftLeft', '', 'Pad10'], crouch: ['KeyC', '', 'Pad1'],
-  fire: ['Mouse0', '', 'Pad7'], aim: ['Mouse2', '', 'Pad6'], reload: ['KeyR', '', 'Pad2'], interact: ['KeyE', 'KeyF', 'Pad3'],
-  shoulder: ['KeyQ', 'Mouse1', 'Pad11'], next: ['WheelDown', '', 'Pad5'], prev: ['WheelUp', '', 'Pad4'],
+  fire: ['Mouse0', '', 'Pad7'], aim: ['Mouse2', '', 'Pad6'], reload: ['KeyR', '', 'Pad2'], interact: ['KeyE', '', 'Pad3'],
+  shoulder: ['KeyT', 'Mouse1', 'Pad11'], next: ['WheelDown', '', 'Pad5'], prev: ['WheelUp', '', 'Pad4'],
   slot1: ['Digit1', '', ''], slot2: ['Digit2', '', ''], slot3: ['Digit3', '', ''], slot4: ['Digit4', '', ''], slot5: ['Digit5', '', ''],
+  panel: ['KeyQ', 'Mouse3', 'Pad14'], slope: ['KeyV', 'Mouse4', 'Pad12'], bridge: ['KeyX', '', 'Pad15'], dome: ['KeyG', '', 'Pad13'],
+  refold: ['KeyF', '', 'Pad8'], stock: ['KeyB', '', ''],
   debug: ['F3', '', ''],
 };
+
+/** Defaults that have since moved. A saved copy of one of these was never the player's own choice. */
+const MOVED: Partial<Bindings> = { interact: ['KeyE', 'KeyF', 'Pad3'], shoulder: ['KeyQ', 'Mouse1', 'Pad11'] };
 
 export interface Settings {
   sensitivity: number;
@@ -40,6 +47,11 @@ export interface Settings {
   toggleAim: boolean;
   toggleCrouch: boolean;
   toggleSprint: boolean;
+  /** Fold the moment a piece key goes down. Off, the key only shows the ghost and Fire folds it. */
+  instantFold: boolean;
+  /** Take the weapon back as soon as the piece key is let go. */
+  weaponBack: boolean;
+  touchWeaponBack: boolean;
   master: number;
   effects: number;
   music: number;
@@ -58,7 +70,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   sensitivity: 1, aimSensitivity: 1, padSensitivity: 1, touchSensitivity: 1, touchSize: 1, autoFire: false, invertY: false, aimSlowdown: true, swapSticks: false,
-  toggleAim: false, toggleCrouch: false, toggleSprint: false,
+  toggleAim: false, toggleCrouch: false, toggleSprint: false, instantFold: true, weaponBack: false, touchWeaponBack: true,
   master: 0.8, effects: 1, music: 0.6, ambience: 0.7, interfaceVolume: 0.8,
   quality: 'auto', dynamicResolution: true, fov: 62,
   colours: 'standard', motion: 'system', shake: 1, damageNumbers: true, lessons: true,
@@ -69,6 +81,8 @@ export interface Records {
   drill: number;
   /** Seconds, or 0 when never finished. */
   course: number;
+  /** Seconds to the high ring, or 0. */
+  climb: number;
   /** Lessons already completed. */
   lessons: string[];
 }
@@ -108,10 +122,17 @@ export function sanitize(saved: Record<string, unknown>): Settings {
   if (!['standard', 'deutan', 'protan', 'tritan'].includes(s.colours)) s.colours = 'standard';
   if (!['system', 'full', 'reduced'].includes(s.motion)) s.motion = 'system';
   const b = saved.bindings as Record<string, unknown> | undefined;
+  const kept = new Set<Action>();
   for (const [a] of ACTIONS) {
-    const v = b?.[a];
-    if (Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'string')) s.bindings[a] = v as Binding;
+    const v = b?.[a], was = MOVED[a];
+    if (!Array.isArray(v) || v.length !== 3 || !v.every((x) => typeof x === 'string')) continue;
+    if (was && was.every((c, n) => c === v[n])) continue;
+    s.bindings[a] = v as Binding;
+    kept.add(a);
   }
+  // An action newer than the save gives way to keys the player has chosen for something else.
+  const taken = new Set([...kept].flatMap((a) => s.bindings[a]));
+  if (kept.size) for (const [a] of ACTIONS) if (!kept.has(a)) s.bindings[a] = s.bindings[a].map((c) => (c && taken.has(c) ? '' : c)) as Binding;
   return s;
 }
 
@@ -123,6 +144,7 @@ export function loadRecords(): Records {
   return {
     drill: typeof r.drill === 'number' ? r.drill : 0,
     course: typeof r.course === 'number' ? r.course : 0,
+    climb: typeof r.climb === 'number' ? r.climb : 0,
     lessons: Array.isArray(r.lessons) ? r.lessons.filter((x): x is string => typeof x === 'string') : [],
   };
 }

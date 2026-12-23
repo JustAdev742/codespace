@@ -120,6 +120,12 @@ function printGround(m: PaperMesh): void {
   m.push(flat(15.6, 14.9)).text('Course', 1.0, PAPER.coral).pop();
   arrow(-14.6, 9, Math.PI / 2, PAPER.coral);
   m.push(flat(-14.6, 11.4)).text('House', 1.0, PAPER.coral).pop();
+  arrow(-15.6, -2.2, 0.9, PAPER.coral);
+  m.push(flat(-15.8, 0)).text('Folding', 1.0, PAPER.coral).pop();
+  // The folding floor shows the squares that pieces snap to.
+  const f = YARD.floor;
+  for (let x = f.x0; x <= f.x1; x += 4) for (let z = f.z0; z < f.z1; z += 1) if (x === f.x0 || x === f.x1) bar(x, z, x, z + 1, 0.1, soft); else bar(x, z + 0.2, x, z + 0.8, 0.06, faint);
+  for (let z = f.z0; z <= f.z1; z += 4) for (let x = f.x0; x < f.x1; x += 1) if (z === f.z0 || z === f.z1) bar(x, z, x + 1, z, 0.1, soft); else bar(x + 0.2, z, x + 0.8, z, 0.06, faint);
   arrow(0, 24.5, Math.PI, PAPER.coral);
   m.push(flat(0, 22.4)).text('Spindle', 1.0, PAPER.coral).pop();
 }
@@ -164,6 +170,20 @@ function dress(m: PaperMesh): void {
   }
   for (const [x, z] of [[-34.9, 5.2], [-34.9, 13.4], [-46.8, 2.6]] as const) lantern(m, x, y + 2.7, z, 0.9, PAPER.butter);
 
+  // The arm that holds the high ring, and the stands beside the folding floor.
+  const r = YARD.ring, top = y + r.h + 2.6;
+  m.sheet([[r.x - 0.05, top, r.z - 3.4], [r.x - 0.05, top, r.z + 0.3], [r.x - 0.05, top + 0.12, r.z + 0.3], [r.x - 0.05, top + 0.12, r.z - 3.4]], PAPER.umber, PAPER.umber);
+  m.sheet([[r.x - 0.02, y + r.h + 1.7, r.z], [r.x + 0.02, y + r.h + 1.7, r.z], [r.x + 0.02, top, r.z], [r.x - 0.02, top, r.z]], PAPER.slate, PAPER.slate);
+  bunting(m, [r.x, top, r.z - 3.2], [YARD.climbStand.x, y + 1.2, YARD.climbStand.z], 1.2, 16, mix3);
+  m.push(new Matrix4().makeTranslation(YARD.climbStand.x, y + 0.92, YARD.climbStand.z));
+  m.tube([{ y: 0, rx: 0.2 }, { y: 0.04, rx: 0.2 }], 10, () => PAPER.slate, {}, false);
+  m.tube([{ y: 0.05, rx: 0.17 }, { y: 0.12, rx: 0.16 }, { y: 0.19, rx: 0.08 }], 10, () => PAPER.coral, { gloss: 0.9 });
+  m.pop();
+  // A bin of crumpled paper.
+  m.push(new Matrix4().makeTranslation(YARD.clearStand.x, y + 0.92, YARD.clearStand.z));
+  m.tube([{ y: 0, rx: 0.15 }, { y: 0.34, rx: 0.22 }], 8, (_, i) => shade(PAPER.slate, i % 2 ? 1.1 : 0.95), {}, false, false);
+  m.tube([{ y: 0.2, rx: 0.08 }, { y: 0.32, rx: 0.17 }, { y: 0.42, rx: 0.1 }, { y: 0.46, rx: 0.02 }], 6, (_, i) => shade(PAPER.milk, i % 2 ? 1 : 0.9));
+  m.pop();
   // The desk bell.
   m.push(new Matrix4().makeTranslation(YARD.bell.x, y + 0.92, YARD.bell.z));
   m.tube([{ y: 0, rx: 0.2 }, { y: 0.04, rx: 0.2 }], 10, () => PAPER.slate, {}, false);

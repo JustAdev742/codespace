@@ -7,6 +7,7 @@ import { DebugOverlay } from '../debug/overlay.ts';
 import { Input, PITCH_LIMIT, zoomRatio } from '../input/input.ts';
 import { TouchPad, touchFirst } from '../input/touch.ts';
 import { Fighters } from '../render/fighters.ts';
+import { FoldsView } from '../render/folds.ts';
 import { GameCamera } from '../render/gameCamera.ts';
 import { ACCENTS } from '../render/palette.ts';
 import { TitleLetters } from '../render/title.ts';
@@ -15,11 +16,13 @@ import { View } from '../render/view.ts';
 import type { Quality } from '../render/view.ts';
 import { YardProps } from '../render/yardProps.ts';
 import { makeYardScene } from '../render/yardScene.ts';
+import type { CutTarget, FoldTarget } from '../sim/build.ts';
 import type { Fighter } from '../sim/fighter.ts';
+import { refoldTarget } from '../sim/folding.ts';
 import { initPhysics } from '../sim/physics.ts';
 import { Sim } from '../sim/sim.ts';
 import { emptyCommand } from '../sim/types.ts';
-import type { InputCommand, SimEvent } from '../sim/types.ts';
+import type { InputCommand, PieceKind, SimEvent } from '../sim/types.ts';
 import { crosshairPoint } from '../sim/weapons.ts';
 import { buildYard } from '../sim/yard.ts';
 import { YardMode } from '../sim/yardMode.ts';
@@ -60,7 +63,11 @@ export class Game {
   private readonly lookHint = h('div', { class: 'lookhint sheet', hidden: true }, 'Click to look around');
   private fighters!: Fighters;
   private vfx!: Vfx;
+  private folds!: FoldsView;
   private props!: YardProps;
+  /** Where the sheet in hand would go, and what refolding would cut. Worked out once a frame for the ghost and the HUD. */
+  private ghost: FoldTarget | null = null;
+  private opening: CutTarget | null = null;
   private letters!: TitleLetters;
   private governor: Governor;
   private readonly fixed: { quality: Quality | null; scale: boolean };
@@ -117,9 +124,10 @@ export class Game {
     scene.add(makeYardScene(level, paper));
     this.fighters = new Fighters(paper, 100);
     this.vfx = new Vfx(paper);
+    this.folds = new FoldsView(paper, 512);
     this.props = new YardProps(paper);
     this.letters = new TitleLetters(paper);
-    scene.add(this.fighters.group, this.vfx.group, this.props.group, this.letters.group);
+    scene.add(this.fighters.group, this.vfx.group, this.folds.group, this.props.group, this.letters.group);
     this.root.style.setProperty('--grain', `url(${grainTile(paper.grain)})`);
     document.documentElement.style.setProperty('--grain', `url(${grainTile(paper.grain)})`);
     this.view.setQuality(this.governor.quality);
@@ -153,6 +161,7 @@ export class Game {
   private warm(): void {
     this.fighters.warm();
     this.vfx.warm();
+    this.folds.warm();
     this.view.render();
   }
 
@@ -177,6 +186,7 @@ export class Game {
     css.setProperty('--danger', a.danger); css.setProperty('--laminate', a.laminate);
     css.setProperty('--touch', String(this.settings.touchSize));
     this.vfx?.setAccents(a);
+    this.folds?.setAccents(a);
     this.root.classList.toggle('calm', this.calm);
   }
 
@@ -263,6 +273,7 @@ export class Game {
     const { sim, player } = this;
     this.fighters.handle(ev, sim);
     this.vfx.handle(ev, sim, this.fighters);
+    this.folds.handle(ev, sim);
     if (this.state === 'title') return;
     soundFor(ev, sim, this.audio, player.id, this.mode.drill.streak);
     this.lessons.handle(ev, player);
@@ -276,6 +287,7 @@ export class Game {
       case 'refold': if (ev.fighter === player.id) { this.camera.snap(); this.input.pendingYaw = this.input.pendingPitch = 0; } break;
       case 'drill': if (ev.phase === 'end' && ev.score > this.records.drill) { this.records.drill = ev.score; saveRecords(this.records); } break;
       case 'course': if (ev.phase === 'end' && (this.records.course === 0 || ev.time < this.records.course)) { this.records.course = ev.time; saveRecords(this.records); } break;
+      case 'climb': if (ev.phase === 'end' && (this.records.climb === 0 || ev.time < this.records.climb)) { this.records.climb = ev.time; saveRecords(this.records); } break;
     }
   }
 
@@ -350,7 +362,14 @@ export class Game {
     cam.updateMatrixWorld();
 
     this.fighters.update(sim, alpha, dt, cam, { id: f.id, yaw, pitch, hidden: this.camera.scope > 0.35 ? 1 : 0 });
-    this.vfx.update(sim, alpha, dt, this.fighters, f);
+    const ready = this.state !== 'title' && f.alive && f.motion !== 'glide' && f.motion !== 'mantle';
+    this.ghost = ready && f.folding >= 0 ? sim.folds.target(f, f.folding as PieceKind) : null;
+    this.opening = ready && f.ads < 0.3 ? refoldTarget(sim, f) : null;
+    this.vfx.update(sim, alpha, dt, this.fighters, f, (streaks) => {
+      if (this.opening) this.folds.outline(this.opening.piece, this.opening.cut, cam.position, streaks, f.folding >= 0 || f.refoldPiece >= 0 ? 0.95 : 0.6);
+    });
+    this.folds.update(sim, alpha, dt, this.ghost);
+    this.touch.show(f.folding >= 0, this.opening !== null);
     this.props.update(sim, this.mode, f, alpha, dt);
     this.letters.update(dt);
     view.paper.inkLevel.value = sim.level.inkLevel;
@@ -367,10 +386,10 @@ export class Game {
         zoom: spec ? zoomRatio(BALANCE.camera.fov, spec.adsFov) : 1,
         friction: this.settings.aimSlowdown && hit.fighter && hit.distance < 90 ? lerp(0.62, 0.5, ads) : 1,
       });
-      input.onTarget = hit.fighter !== null && f.alive && (spec !== null && hit.distance < spec.falloff.end);
+      input.onTarget = f.folding < 0 && hit.fighter !== null && f.alive && (spec !== null && hit.distance < spec.falloff.end);
       this.hud.update({
         sim, mode: this.mode, f, alpha, dt, camera: cam, yaw, pitch, fov: cam.fov, scope: this.camera.scope,
-        width: innerWidth, height: innerHeight, device: input.device, range: this.range,
+        width: innerWidth, height: innerHeight, device: input.device, range: this.range, opening: this.opening,
       });
       if (this.state === 'playing') this.lessons.update(f, dt);
       this.unlockedFor = this.state === 'playing' && input.device === 'keys' && !input.locked && !this.autopilot ? this.unlockedFor + dt : 0;
@@ -386,7 +405,7 @@ export class Game {
     const c = Math.cos(pitch);
     this.audio.listen(at, { x: -Math.sin(yaw) * c, y: Math.sin(pitch), z: -Math.cos(yaw) * c });
     // Music leans in while something is happening.
-    const busy = this.mode.drill.running ? 0.62 : this.mode.course.running ? 0.72 : f.sinceHurt < 6 ? 0.55 : f.sinceShot < 5 ? 0.36 : 0.2;
+    const busy = this.mode.drill.running ? 0.62 : this.mode.course.running || this.mode.climb.running ? 0.72 : f.sinceHurt < 6 ? 0.55 : f.sinceShot < 5 ? 0.36 : 0.2;
     this.intensity = lerp(this.intensity, this.state === 'playing' ? busy : 0.1, 1 - Math.exp(-dt * 0.8));
     this.audio.update({
       wind: Math.hypot(sim.wind.x, sim.wind.z), shore: clamp01(Math.hypot(f.pos.x / 60, (f.pos.z + 19) / 80)),

@@ -18,6 +18,7 @@ export const touchPossible = (): boolean => navigator.maxTouchPoints > 0 || touc
 
 const BUTTONS: ReadonlyArray<readonly [Action, string]> = [
   ['fire', 'Fire'], ['aim', 'Aim'], ['jump', 'Jump, climb, open the plane'], ['crouch', 'Crouch and slide'], ['reload', 'Reload'],
+  ['panel', 'Fold a panel'], ['slope', 'Fold a slope'], ['bridge', 'Fold a bridge'], ['dome', 'Fold a dome'], ['refold', 'Cut or refold a piece'],
 ];
 
 /**
@@ -42,6 +43,8 @@ export class TouchPad {
     this.input = input; this.settings = settings;
     this.knob = this.base.firstElementChild as HTMLElement;
     this.buttons = h('div', { class: 'thumbs' }, ...BUTTONS.map(([a, label]) => h('button', { type: 'button', class: `tb tb-${a}`, 'data-do': a, 'aria-label': label, tabIndex: -1 }, sign(a as Sign))));
+    // While a sheet is in hand the fire button puts it down, and says so.
+    this.buttons.querySelector('.tb-fire')!.append(sign('place'));
     const pause = h('button', { type: 'button', class: 'tb tb-pause', 'aria-label': 'Pause', tabIndex: -1 }, sign('pause'));
     this.buttons.append(pause);
     this.root = h('div', { class: 'touch' }, this.base);
@@ -54,6 +57,12 @@ export class TouchPad {
     // Stops the browser from inventing mouse clicks, zooms and callouts out of play.
     // Some browsers only listen at the end of the tap.
     for (const type of ['touchstart', 'touchend'] as const) host.addEventListener(type, (ev) => { if (this.playing && ev.cancelable) ev.preventDefault(); }, { passive: false });
+  }
+
+  /** Shows what the buttons would do right now. */
+  show(folding: boolean, cutting: boolean): void {
+    this.buttons.classList.toggle('folding', folding);
+    this.buttons.classList.toggle('cutting', cutting);
   }
 
   /** Lets go of everything, for pauses and defeats of the window's focus. */

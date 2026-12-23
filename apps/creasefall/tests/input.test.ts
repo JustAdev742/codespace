@@ -145,3 +145,51 @@ describe('input', () => {
     });
   });
 });
+
+describe('folding keys', () => {
+  it('a piece key folds at once, keeps folding while held, and leaves the sheet in hand', () => {
+    key('KeyQ');
+    expect(input.urgent).toBe(true);
+    let c = input.take();
+    expect(c.piece).toBe(0); expect(c.buttons & Button.Place).toBeTruthy();
+    c = input.take();
+    expect(c.piece).toBe(-1); expect(c.buttons & Button.Place).toBeTruthy();
+    key('KeyQ', false);
+    c = input.take();
+    expect(c.piece).toBe(-1); expect(c.buttons & Button.Place).toBe(0);
+  });
+
+  it('a tap shorter than a tick still folds, and two taps fold twice', () => {
+    key('KeyQ'); key('KeyQ', false);
+    expect(input.take().buttons & Button.Place).toBeTruthy();
+    key('KeyQ'); key('KeyQ', false);
+    expect(input.take().buttons & Button.Place).toBe(0);
+    expect(input.take().buttons & Button.Place).toBeTruthy();
+    expect(input.take().buttons & Button.Place).toBe(0);
+  });
+
+  it('can show the ghost first, and can give the weapon back on release', () => {
+    settings.instantFold = false; settings.weaponBack = true;
+    key('KeyV');
+    const c = input.take();
+    expect(c.piece).toBe(1); expect(c.buttons & Button.Place).toBe(0);
+    key('KeyV', false);
+    expect(input.take().piece).toBe(-2);
+    expect(input.take().piece).toBe(-1);
+  });
+
+  it('choosing a weapon with the piece key still down stops the folding', () => {
+    key('KeyQ'); input.take(); key('Digit2');
+    const c = input.take();
+    expect(c.slot).toBe(1); expect(c.buttons & Button.Place).toBe(0);
+  });
+
+  it('an old save gains the new keys without losing any the player chose', () => {
+    const old = structuredClone(settings.bindings) as unknown as Record<string, string[]>;
+    for (const k of ['panel', 'slope', 'bridge', 'dome', 'refold', 'stock']) delete old[k];
+    old.interact = ['KeyE', 'KeyF', 'Pad3']; old.shoulder = ['KeyQ', 'Mouse1', 'Pad11']; old.crouch = ['KeyX', '', 'Pad1'];
+    const b = sanitize({ bindings: old }).bindings;
+    expect(b.panel[0]).toBe('KeyQ'); expect(b.shoulder[0]).toBe('KeyT'); expect(b.interact[0]).toBe('KeyE'); expect(b.refold[0]).toBe('KeyF');
+    expect(b.crouch[0]).toBe('KeyX'); expect(b.bridge[0]).toBe('');
+  });
+});

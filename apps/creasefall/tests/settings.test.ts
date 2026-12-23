@@ -22,7 +22,7 @@ describe('settings', () => {
     for (const bad of ['', '{', 'null', '[]', '42', '"x"', '{"bindings":{"jump":"Space"}}', '{"bindings":7}']) {
       store.set('creasefall.settings.1', bad); store.set('creasefall.records.1', bad);
       expect(loadSettings()).toEqual(DEFAULT_SETTINGS);
-      expect(loadRecords()).toEqual({ drill: 0, course: 0, lessons: [] });
+      expect(loadRecords()).toEqual({ drill: 0, course: 0, climb: 0, lessons: [] });
     }
     const s = sanitize({ sensitivity: 9999, fov: -3, master: 'loud', quality: 'ultra', colours: 'constructor', shake: Number.NaN, extra: 1 });
     expect(s.sensitivity).toBe(5);
@@ -36,9 +36,10 @@ describe('settings', () => {
 
   it('never bind one input to two actions', () => {
     const { bindings } = sanitize({});
+    bindings.interact = ['KeyE', 'KeyY', 'Pad3'];
     rebind(bindings, 'reload', 0, 'KeyE');
     expect(bindings.reload[0]).toBe('KeyE');
-    expect(bindings.interact).toEqual(['', 'KeyF', 'Pad3']);
+    expect(bindings.interact).toEqual(['', 'KeyY', 'Pad3']);
     const used = ACTIONS.flatMap(([a]) => bindings[a]).filter(Boolean);
     expect(new Set(used).size).toBe(used.length);
     // The defaults themselves are untouched by any of this.
@@ -53,7 +54,7 @@ describe('settings', () => {
   });
 
   it('keep records and finished lessons', () => {
-    saveRecords({ drill: 420, course: 31.5, lessons: ['walk', 'shoot'] });
-    expect(loadRecords()).toEqual({ drill: 420, course: 31.5, lessons: ['walk', 'shoot'] });
+    saveRecords({ drill: 420, course: 31.5, climb: 18.25, lessons: ['walk', 'shoot'] });
+    expect(loadRecords()).toEqual({ drill: 420, course: 31.5, climb: 18.25, lessons: ['walk', 'shoot'] });
   });
 });

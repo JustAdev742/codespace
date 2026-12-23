@@ -39,7 +39,7 @@ const e = new Euler(0, 0, 0, 'YXZ');
 const q = new Quaternion(), q2 = new Quaternion();
 const one = new Vector3(1, 1, 1);
 const bx = V(), by = V(), bz = V(), t0 = V(), t1 = V(), t2 = V(), t3 = V();
-const mPelvis = new Matrix4(), mTorso = new Matrix4(), mHead = new Matrix4(), mGun = new Matrix4(), mTmp = new Matrix4(), mLocal = new Matrix4(), mAim = new Matrix4(), mFold = new Matrix4();
+const mPelvis = new Matrix4(), mTorso = new Matrix4(), mHead = new Matrix4(), mGun = new Matrix4(), mTmp = new Matrix4(), mLocal = new Matrix4(), mAim = new Matrix4(), mFold = new Matrix4(), mSheet = new Matrix4(), mHalfL = new Matrix4(), mHalfR = new Matrix4();
 const hipP = V(), foot = V(), mid = V(), shoulder = V(), hand = V(), pole = V(), front = V(), centre = V(), s = V(), n = V();
 
 function frame(out: Matrix4, p: Vector3, yaw: number, pitch: number, roll: number): Matrix4 {
@@ -95,6 +95,9 @@ export class FighterAnim {
   private moveK = 0;
   private mantleK = 0;
   private reloadK = 0;
+  /** 1 with a sheet of paper in hand instead of the weapon. */
+  foldK = 0;
+  private sinceFold = 9;
   glideK = 0;
   /** 0 is a standing figure and 1 the flat sheet it was folded from. */
   downK = 0;
@@ -163,13 +166,17 @@ export class FighterAnim {
 
   onReload(duration: number): void { if (duration > 0) this.reloadDuration = duration; }
   onEquip(duration: number): void { this.equipDuration = Math.max(0.05, duration); this.equipT = 0; }
+  /** Both hands snap the sheet shut and push it away. */
+  onFold(): void { this.sinceFold = 0; }
   /** Folds back up from a flat sheet at a new place. */
   onRefold(): void { this.downK = 1; this.started = false; }
 
   // ------------------------------------------------------------ pose
 
-  update(f: Fighter, view: ViewPose, wind: Vec3, dt: number, body: RigBatch, index: number, gun: RigBatch | null, gunIndex: number): void {
+  update(f: Fighter, view: ViewPose, wind: Vec3, dt: number, body: RigBatch, index: number, gun: RigBatch | null, gunIndex: number, sheet: RigBatch | null, sheetIndex: number): void {
     this.clock += dt;
+    this.sinceFold += dt;
+    this.foldK = lerp(this.foldK, f.folding >= 0 || (this.sinceFold < 0.24 && f.alive) ? 1 : 0, damp(24, dt));
     const vx = f.vel.x, vz = f.vel.z;
     const speed = Math.hypot(vx, vz);
     const yaw = view.yaw, pitch = view.pitch;
@@ -392,7 +399,7 @@ export class FighterAnim {
       const yawG = 0.035 * (1 - ads) + 0.95 * carry + this.reloadK * 0.24 + draw * 0.5;
       const rollG = kickRoll + tilt * -0.75 + 0.5 * carry - draw * 0.4 + Math.sin(beat) * 0.02 * this.moveK;
       mGun.multiplyMatrices(mAim, frame(mLocal, s, yawG, pitchG, rollG));
-      const shown = fold > 0.02 ? 1 : 0;
+      const shown = fold > 0.02 && this.foldK < 0.45;
       if (gun && shown) {
         // A freshly drawn weapon folds out of a flat strip.
         const open = this.equipT < 1 ? Math.max(0.05, easeOutBack(clamp01(this.equipT * 1.25), 1.2)) : 1;
@@ -404,6 +411,22 @@ export class FighterAnim {
     } else {
       frame(mAim, s.set(0, BODY.shoulderY, 0).applyMatrix4(mTorso), yaw, pitch, 0);
       this.muzzle.copy(this.chest);
+    }
+
+    // --- a sheet of paper, held by both edges
+    const clap = plateau(this.sinceFold, 0, 0.05, 0.09, 0.24), held = this.foldK * (fold > 0.02 ? 1 : 0);
+    if (sheet && held > 0.01) {
+      s.set(0, BODY.shoulderY - 0.02, 0).applyMatrix4(mTorso);
+      frame(mAim, s, yaw + swayYaw, pitch * 0.7 + swayPitch, 0);
+      const bend = 0.3 + clap * 1.05 + Math.sin(this.clock * 2.1) * 0.03, size = 0.35 + 0.65 * held;
+      mSheet.multiplyMatrices(mAim, frame(mLocal, t2.set(0.07, -0.24 + clap * 0.12 + Math.sin(beat) * 0.02 * this.moveK, -0.33 - clap * 0.2), 0, -0.62 + clap * 0.5, 0));
+      for (const side of [-1, 1] as const) {
+        mLocal.makeRotationY(side * bend).scale(t2.set(size, size, size));
+        const half = side < 0 ? mHalfL : mHalfR;
+        half.multiplyMatrices(mSheet, mLocal);
+        sheet.setPart(sheetIndex, side < 0 ? 0 : 1, half);
+      }
+      sheet.setMisc(sheetIndex, view.fade, clap * 0.12);
     }
 
     // --- arms
@@ -423,6 +446,7 @@ export class FighterAnim {
         const swing = Math.sin(beat + (side > 0 ? 0 : Math.PI)) * lerp(0.12, 0.34, run) * this.moveK;
         hand.set(side * 0.33, -0.02 + Math.abs(swing) * 0.35 + this.airK * 0.18, -0.06 - swing).applyMatrix4(mTorso);
       }
+      if (held > 0.01) hand.lerp(t2.set(side * 0.235, -0.05, 0.012).applyMatrix4(side < 0 ? mHalfL : mHalfR), held);
       // Elbows hang down and out.
       pole.set(cr * side * 0.75, -1, -sr * side * 0.75).addScaledVector(t2.set(sr, 0, cr), 0.35);
       reach(shoulder, hand, BODY.upperArm, BODY.foreArm, pole, mid);

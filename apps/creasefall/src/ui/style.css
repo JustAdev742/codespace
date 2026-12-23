@@ -38,8 +38,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #ead6ba; ove
 .lam-fill { position: absolute; inset: 0; background: linear-gradient(105deg, transparent 0 18%, rgb(255 255 255 / 0.5) 18% 24%, transparent 24% 29%, rgb(255 255 255 / 0.32) 29% 31%, transparent 31%) 0 0 / 7em 100%, var(--laminate); transform-origin: left; transform: scaleX(var(--v, 1)); transition: transform 0.12s ease-out; }
 .vitals.low .hp-fill { background: var(--danger); } .vitals.low .hp-num { color: var(--danger); }
 
-.weapon { position: absolute; right: 2.2em; bottom: 0; width: 27em; }
-.gun { display: flex; justify-content: space-between; align-items: flex-end; padding: 0.7em 1.1em 0.75em; margin: 0 0 0.9em; }
+.weapon { position: absolute; right: 2.2em; bottom: 0; }
+.gun { display: flex; justify-content: space-between; align-items: flex-end; padding: 0.7em 1.1em 0.75em; margin: 0 0 0.9em auto; width: 27em; box-sizing: border-box; }
 .gun-name { font-family: var(--display); font-size: 1.32em; line-height: 1.15; } .gun-stock { opacity: 0.78; }
 .ammo { display: flex; align-items: baseline; gap: 0.5em; transform-origin: right bottom; }
 .mag { font-family: var(--display); font-size: 2.75em; line-height: 0.95; min-width: 1.4em; text-align: right; }
@@ -47,7 +47,17 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #ead6ba; ove
 .ammo.tick .mag { animation: tick 0.09s ease-out; }
 .ammo.empty .mag { color: var(--danger); }
 @keyframes tick { from { transform: translateY(-0.09em); } }
-.tabs { display: flex; gap: 0.3em; align-items: flex-end; filter: drop-shadow(0.16em 0 0 rgb(20 32 47 / 0.24)) drop-shadow(0 -0.09em 0 rgb(20 32 47 / 0.3)); }
+.rack { display: flex; justify-content: flex-end; gap: 1.1em; }
+.tabs { width: 27em; } .pieces { width: 17.4em; }
+.tab .sign { position: absolute; left: 50%; top: 0.62em; width: 1.75em; height: 1.75em; margin-left: -0.87em; color: var(--ink); }
+.tab.piece:not(.on) .sign, .tab.pad .sign { margin-left: -0.42em; top: 0.72em; width: 1.6em; height: 1.6em; } .tab.piece:not(.on) .tab-key, .tab.pad:not(.on) .tab-key { left: 0.42em; bottom: 1.25em; font-size: 0.95em; opacity: 1; } .tab.piece.on .sign { top: 0.6em; width: 2em; height: 2em; margin-left: -1em; }
+.tab.pad { flex: 0.95; } .tab.pad .sign { color: #a8703c; } .tab.pad[data-stock='1'] .sign { color: #66788a; } .tab.pad[data-stock='2'] .sign { color: #7f9c8d; } .tab.pad.dealt { animation: tick 0.12s ease-out; }
+.weapon.folding .tabs { opacity: 0.72; }
+.meter { position: absolute; left: 50%; top: calc(50% + 3.4em); width: 11em; white-space: nowrap; margin-left: -5.5em; opacity: 0; transition: opacity 0.18s; text-align: center; color: #fffaf0; font-size: 0.92em; text-shadow: 0 0 2px var(--ink), 0 1px 3px var(--ink), 0 0 5px rgb(20 32 47 / 0.7); }
+.meter.on { opacity: 1; transition-duration: 0.04s; } .meter-track { height: 0.42em; margin-top: 0.3em; background: rgb(20 32 47 / 0.72); padding: 0.09em; } .meter-track .i { height: 100%; background: var(--milk); transform: scaleX(var(--v, 1)); transform-origin: left; }
+.why { position: absolute; left: 50%; top: calc(50% + 2em); transform: translateX(-50%); white-space: nowrap; opacity: 0; color: #fffaf0; font-weight: 600; padding: 0.2em 0.8em 0.25em; background: var(--danger); transition: opacity 0.14s; } .why.on { opacity: 1; } .why.on.go { animation: shake 0.18s ease-out; }
+@keyframes shake { 25% { translate: -0.3em; } 60% { translate: 0.22em; } }
+.tabs, .pieces { display: flex; gap: 0.3em; align-items: flex-end; filter: drop-shadow(0.16em 0 0 rgb(20 32 47 / 0.24)) drop-shadow(0 -0.09em 0 rgb(20 32 47 / 0.3)); }
 .tab { position: relative; flex: 1; height: 3.7em; background: #dcc196; clip-path: polygon(0 0.55em, 0.55em 0, calc(100% - 0.55em) 0, 100% 0.55em, 100% 100%, 0 100%); transform: translateY(0.95em); transition: transform 0.12s cubic-bezier(0.2, 1.5, 0.5, 1); }
 .tab.on { transform: none; background: var(--grain), var(--milk); }
 .tab img { position: absolute; inset: 0.35em 0.3em 1.35em; width: calc(100% - 0.6em); height: 1.85em; object-fit: contain; }
@@ -105,6 +115,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #ead6ba; ove
 
 .prompt { position: absolute; left: 50%; top: 62%; display: flex; align-items: center; gap: 0.65em; padding: 0.5em 1.4em 0.5em 0.6em; transform: translate(-50%, 0.4em); opacity: 0; transition: opacity 0.12s, transform 0.12s; white-space: nowrap; }
 .prompt.on { opacity: 1; transform: translate(-50%, 0); }
+.prompt::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 0.28em; background: var(--laminate); transform: scaleX(var(--hold, 0)); transform-origin: left; }
+.prompt.small { font-size: 0.86em; }
 .key, kbd { font: 400 0.95em/1 var(--display); background: var(--ink); color: var(--milk); padding: 0.34em 0.5em 0.28em; display: inline-block; clip-path: polygon(0 0, calc(100% - 0.35em) 0, 100% 0.35em, 100% 100%, 0 100%); }
 kbd { font-size: 0.84em; margin: 0 0.06em; }
 
@@ -196,7 +208,7 @@ select { font: inherit; color: var(--ink); background: var(--milk); border: 2px 
 .boot { position: absolute; inset: 0; background: #ead6ba; transition: opacity 0.35s; }
 .boot.gone { opacity: 0; }
 
-.calm .lesson.deal, .calm .slip.pop .slip-big, .calm .num.go, .calm .ammo.tick .mag, .calm .lesson.done h2::after { animation: none; }
+.calm .lesson.deal, .calm .slip.pop .slip-big, .calm .num.go, .calm .ammo.tick .mag, .calm .why.on.go, .calm .tab.pad.dealt, .calm .lesson.done h2::after { animation: none; }
 .calm .slip, .calm .tab, .calm .prompt, .calm .card, .calm .defeat { transition: none; }
 
 /* ------------------------------------------------------------------ touch */
@@ -226,8 +238,11 @@ kbd.finger { padding: 0.18em 0.3em; vertical-align: -0.28em; } kbd.finger .sign 
 
 /* The HUD makes room for thumbs: vitals beside the pause button, weapons in the middle. */
 .by-touch .vitals { left: calc(var(--sl) + clamp(38px, 10vmin, 56px) + 0.7em); right: auto; top: 0.8em; bottom: auto; width: 17em; padding: 0.5em 0.9em 0.55em 0.75em; }
-.by-touch .weapon { left: 50%; right: auto; bottom: 0; width: 22em; margin-left: -12.5em; }
-.by-touch .gun { margin: 0 0 0.35em; padding: 0.3em 0.9em 0.3em; align-items: center; } .by-touch .gun-stock { display: none; } .by-touch .gun-name { font-size: 1.05em; } .by-touch .mag { font-size: 1.9em; }
+.tb .sign + .sign { display: none; } .thumbs.folding .tb-fire .sign { display: none; } .thumbs.folding .tb-fire .sign + .sign { display: block; } .thumbs.folding .tb-fire::before { background: rgb(247 213 140 / 0.9); }
+.tb-panel, .tb-slope, .tb-bridge, .tb-dome { --s: calc(var(--tb) * 0.9); top: calc(50% - var(--tb) * 1.62); } .tb-dome { right: var(--sr); } .tb-bridge { right: calc(var(--sr) + var(--tb) * 0.98); } .tb-slope { right: calc(var(--sr) + var(--tb) * 1.96); } .tb-panel { right: calc(var(--sr) + var(--tb) * 2.94); }
+.tb-refold { --s: calc(var(--tb) * 0.94); right: calc(var(--sr) + var(--tb) * 3.72); bottom: calc(1.1em + var(--tb) * 0.42); } .thumbs:not(.cutting) .tb-refold { display: none; } .tb-refold::before { background: rgb(185 205 205 / 0.88); }
+.by-touch .weapon { left: 50%; right: auto; bottom: 0; width: 25.4em; margin-left: -14.2em; } .by-touch .tabs { flex: 1; width: auto; } .by-touch .pieces { width: 3.4em; } .by-touch .tab.piece { display: none; } .by-touch .rack { gap: 0.3em; } .by-touch .tab.pad .sign { top: 0.55em; width: 2em; height: 2em; margin-left: -1em; }
+.by-touch .gun { width: auto; margin: 0 0 0.35em; padding: 0.3em 0.9em 0.3em; align-items: center; } .by-touch .gun-stock { display: none; } .by-touch .gun-name { font-size: 1.05em; } .by-touch .mag { font-size: 1.9em; }
 .by-touch.playing .tab { pointer-events: auto; touch-action: none; } .by-touch .tab { height: 3.5em; } .by-touch .tab:not(.on) { transform: translateY(0.4em); } .by-touch .tab img, .by-touch .tab:not(.on) img { inset: 0.55em 0.2em auto; width: calc(100% - 0.4em); height: 2.3em; }
 .by-touch.playing .prompt.on { pointer-events: auto; touch-action: none; padding: 0.85em 1.7em 0.85em 1.2em; } .by-touch .prompt { top: 58%; }
 .by-touch .lesson { left: auto; right: calc(var(--sr)); top: 0.8em; width: 20em; padding: 0.65em 1em 0.7em 0.9em; } .by-touch .lesson h2 { margin-bottom: 0.5em; } .by-touch .lesson::before { background: var(--grain), var(--milk); } .by-touch .lesson p { line-height: 1.45; }

@@ -1,30 +1,46 @@
 import type { Camera, Vector3 } from 'three/webgpu';
 import { Vector3 as V3 } from 'three/webgpu';
-import { BALANCE, RARITIES, WEAPONS } from '../config/balance.ts';
+import { BALANCE, RARITIES, STOCKS, WEAPONS } from '../config/balance.ts';
 import type { WeaponId } from '../config/balance.ts';
 import { DEG, clamp01, wrapAngle, yawOf } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import type { Records, Settings } from '../game/settings.ts';
 import { inputName } from '../game/settings.ts';
 import type { Action } from '../game/settings.ts';
+import type { CutTarget } from '../sim/build.ts';
 import type { Fighter } from '../sim/fighter.ts';
+import { KIND_NAMES, cutStyle } from '../sim/pieceShapes.ts';
+import type { CutStyle } from '../sim/pieceShapes.ts';
 import type { Sim } from '../sim/sim.ts';
-import type { SimEvent } from '../sim/types.ts';
+import type { FoldWhy, SimEvent } from '../sim/types.ts';
 import { currentSpreadDeg } from '../sim/weapons.ts';
 import { GROUND, YARD } from '../sim/yard.ts';
 import type { YardMode } from '../sim/yardMode.ts';
+import { PIECES } from '../input/input.ts';
 import type { Device } from '../input/input.ts';
 import { Flag, Slot, Style, h, replay, svg } from './dom.ts';
+import { sign } from './glyphs.ts';
+import type { Sign } from './glyphs.ts';
 import { weaponIcon } from './icons.ts';
 
 export interface HudFrame {
   sim: Sim; mode: YardMode; f: Fighter; alpha: number; dt: number; camera: Camera;
   yaw: number; pitch: number; fov: number; scope: number; width: number; height: number;
   device: Device; range: number;
+  /** What pressing refold would cut. */
+  opening: CutTarget | null;
 }
 
 const v = new V3();
 const CAUSE: Record<string, string> = { fall: 'a long fall', ink: 'the ink' };
+const WHY: Record<FoldWhy, string> = { taken: 'Already folded there', floating: 'Nothing to hold it up', buried: 'Ground in the way', blocked: 'Someone in the way', sheets: 'Not enough sheets' };
+/** What a cut does, by kind of piece. */
+const CUT_WORDS: ReadonlyArray<Record<CutStyle, string>> = [
+  { door: 'Fold a door', window: 'Fold a window', gap: 'Fold it low' },
+  { door: 'Fold a door', window: 'Fold a hatch', gap: 'Fold half away' },
+  { door: 'Fold a hatch', window: 'Fold a hatch', gap: 'Fold half away' },
+  { door: 'Fold a door', window: 'Fold a window', gap: 'Fold the top open' },
+];
 export const clock = (t: number): string => `${t.toFixed(2)} s`;
 
 interface Num { el: HTMLElement; x: number; y: number; z: number; age: number; life: number; target: number; total: number; big: boolean }
@@ -40,11 +56,15 @@ export class Hud {
   private readonly bleed: Style;
   private readonly mag: Slot; private readonly reserve: Slot; private readonly name: Slot; private readonly stock: Slot;
   private readonly empty: Flag;
+  private readonly folds: Array<{ on: Flag; key: Slot }> = [];
+  private readonly sheetKey: Slot; private readonly sheetTab: HTMLElement; private readonly folding: Flag; private sheetShown = -1;
+  private readonly meter: Style; private readonly meterOn: Flag; private readonly meterText: Slot; private meterHold = 0;
+  private readonly why: HTMLElement; private readonly whyText: Slot; private readonly whyOn: Flag; private whyHold = 0;
   private readonly magBox: HTMLElement;
   private readonly tabs: Array<{ el: HTMLElement; img: HTMLImageElement; on: Flag; key: Slot; shown: string }> = [];
   private readonly cross: HTMLElement; private readonly crossGap: Style; private readonly crossOff: Flag; private kind = '';
   private readonly marker: HTMLElement;
-  private readonly prompt: HTMLElement; private readonly promptKey: Slot; private readonly promptBox: HTMLElement; private readonly promptText: Slot; private readonly promptOn: Flag;
+  private readonly prompt: HTMLElement; private readonly promptKey: Slot; private readonly promptBox: HTMLElement; private readonly promptText: Slot; private readonly promptOn: Flag; private readonly promptSmall: Flag;
   private readonly plane: Style; private readonly planeOn: Flag;
   private readonly slip: HTMLElement; private readonly slipOn: Flag; private readonly slipTitle: Slot; private readonly slipBig: Slot; private readonly slipSmall: Slot;
   private readonly scope: Style; private readonly scopeRange: Slot; private readonly drops: Style[] = [];
@@ -86,7 +106,24 @@ export class Hud {
       tabs.append(tab);
       this.tabs.push({ el: tab, img, on: new Flag(tab, 'on'), key: s(key), shown: '' });
     }
-    const weapon = el('weapon', el('gun sheet', el('gun-words', name, stock), this.magBox), tabs);
+    // Beside them the four pieces, and the pad of paper they are torn from.
+    const pieces = el('pieces');
+    const padKey = el('tab-key');
+    this.sheetTab = el('tab pad', sign('stock') as HTMLElement, padKey);
+    this.sheetTab.dataset.do = 'stock';
+    this.sheetKey = s(padKey);
+    pieces.append(this.sheetTab);
+    for (const a of PIECES) {
+      const key = el('tab-key'), tab = el('tab piece', sign(a as Sign) as HTMLElement, key);
+      pieces.append(tab);
+      this.folds.push({ on: new Flag(tab, 'on'), key: s(key) });
+    }
+    const weapon = el('weapon', el('gun sheet', el('gun-words', name, stock), this.magBox), el('rack', pieces, tabs));
+    this.folding = new Flag(weapon, 'folding');
+    const mt = el('meter-text'), fill = el('i'), meter = el('meter', mt, el('meter-track', fill));
+    this.meter = new Style(fill); this.meterOn = new Flag(meter, 'on'); this.meterText = s(mt);
+    const wy = el('why');
+    this.why = wy; this.whyText = s(wy); this.whyOn = new Flag(wy, 'on');
 
     this.cross = el('cross', ...['t', 'r', 'b', 'l'].map((k) => el(`tick ${k}`)), el('dot'), el('ring'));
     this.crossGap = new Style(this.cross); this.crossOff = new Flag(this.cross, 'off');
@@ -96,7 +133,7 @@ export class Hud {
     this.prompt = el('prompt sheet', pk, pt);
     this.prompt.dataset.do = 'interact';
     this.promptBox = pk;
-    this.promptKey = s(pk); this.promptText = s(pt); this.promptOn = new Flag(this.prompt, 'on');
+    this.promptKey = s(pk); this.promptText = s(pt); this.promptOn = new Flag(this.prompt, 'on'); this.promptSmall = new Flag(this.prompt, 'small');
 
     const wing = svg('svg', { viewBox: '0 0 120 26', 'aria-hidden': 'true' }, svg('path', { d: 'M4 20 L60 5 L116 20', class: 'plane-back' }), svg('path', { d: 'M4 20 L60 5 L116 20', class: 'plane-left', pathLength: 100 }));
     const plane = el('plane', wing as unknown as Node);
@@ -138,7 +175,7 @@ export class Hud {
     this.card = h('div', { class: 'defeat sheet', 'aria-live': 'polite' });
     this.cardOn = new Flag(this.card, 'on');
     this.live = h('div', { class: 'sr', 'aria-live': 'polite' });
-    this.root = el('hud', bleed, scope, this.numLayer, arrowSvg as unknown as Node, way, this.cross, this.marker, plane, this.prompt, this.slip, vitals, weapon, this.card, this.live);
+    this.root = el('hud', bleed, scope, this.numLayer, arrowSvg as unknown as Node, way, this.cross, this.marker, meter, wy, plane, this.prompt, this.slip, vitals, weapon, this.card, this.live);
   }
 
   private keyFor(a: Action, device: Device): string {
@@ -167,6 +204,17 @@ export class Hud {
       }
       case 'disc': if (ev.fighter === me) { this.mark(ev.bull ? 'head' : 'body'); this.number(ev.point, ev.points, ev.bull ? 'head' : 'body', -2 - ev.disc, '+'); } break;
       case 'refold': if (ev.fighter === me) this.cardOn.set(false); break;
+      case 'nofold': if (ev.fighter === me) { this.whyText.set(WHY[ev.why]); this.whyHold = 1.2; replay(this.why, 'go'); } break;
+      case 'fold': if (ev.fighter === me) this.whyHold = 0; break;
+      case 'pieceHit': if (ev.fighter === me) {
+        this.meterHold = 1.1;
+        this.meter.set('--v', (ev.left / ev.max).toFixed(3));
+        this.meterText.set(`${STOCKS[ev.stock].name}, ${Math.ceil(ev.left)} left`);
+      } break;
+      case 'climb': if (ev.phase === 'end') {
+        const was = this.records.climb, best = was === 0 || ev.time < was;
+        this.note(best ? 'New best' : 'The high ring', clock(ev.time), was > 0 ? (best ? `${(was - ev.time).toFixed(2)} s faster` : `Best ${clock(was)}`) : 'Now beat it', 6);
+      } break;
       case 'stock': this.note('Paper stock', RARITIES[ev.rarity]!.name, ev.rarity === 4 ? 'The finest there is' : 'Steadier hands with every step up'); break;
       case 'drill': if (ev.phase === 'end') {
         const best = ev.score > this.records.drill;
@@ -247,7 +295,20 @@ export class Hud {
 
     // Out of the way while aiming; the binding still works.
     const it = f.alive && f.ads < 0.3 ? sim.nearestInteractable(f) : null;
-    this.promptOn.set(it !== null);
+    // Refolding shares the prompt, and waits its turn behind things that can be used.
+    const cut = it ? null : o.opening;
+    this.promptOn.set(it !== null || cut !== null);
+    this.prompt.dataset.do = cut ? 'refold' : 'interact';
+    this.promptSmall.set(cut !== null);
+    this.prompt.style.setProperty('--hold', f.refoldPiece >= 0 ? String(clamp01(f.refoldTime / BALANCE.fold.refoldOthers)) : '0');
+    if (cut) {
+      this.promptBox.hidden = o.device === 'touch';
+      this.promptKey.set(this.keyFor('refold', o.device));
+      const own = cut.piece.owner === f.id, what = cut.cut === 0 ? 'Fold it shut' : CUT_WORDS[cut.piece.kind]![cutStyle(cut.piece.kind, cut.cut)];
+      this.promptText.set(own ? what : `Hold: ${what.charAt(0).toLowerCase()}${what.slice(1)}`);
+    }
+    this.meterHold = Math.max(0, this.meterHold - o.dt); this.meterOn.set(this.meterHold > 0);
+    this.whyHold = Math.max(0, this.whyHold - o.dt); this.whyOn.set(this.whyHold > 0);
     if (it) {
       this.promptBox.hidden = o.device === 'touch';
       this.promptKey.set(this.keyFor('interact', o.device)); this.promptText.set(it.label);
@@ -285,6 +346,20 @@ export class Hud {
       if (t.shown !== shown) { t.shown = shown; t.img.src = w ? weaponIcon(w.id, w.rarity) : ''; t.el.dataset.rarity = w ? String(w.rarity) : ''; }
       t.key.set(o.device !== 'keys' ? '' : inputName(this.settings.bindings[`slot${i + 1}` as Action][0]));
     });
+    const paper = f.folding >= 0;
+    this.folding.set(paper);
+    PIECES.forEach((a, i) => { const t = this.folds[i]!; t.on.set(f.folding === i); t.key.set(o.device === 'touch' ? '' : this.keyFor(a, o.device)); });
+    this.sheetKey.set(o.device === 'touch' ? '' : this.keyFor('stock', o.device).replace('Not set', ''));
+    if (this.sheetShown !== f.stock) { this.sheetShown = f.stock; this.sheetTab.dataset.stock = String(f.stock); replay(this.sheetTab, 'dealt'); }
+    if (paper) {
+      this.name.set(KIND_NAMES[f.folding]!);
+      this.stock.set(STOCKS[f.stock].name);
+      this.mag.set(f.infiniteSheets ? '' : String(f.sheets[f.stock]));
+      this.reserve.set(f.infiniteSheets ? 'no limit' : 'sheets');
+      this.empty.set(!f.infiniteSheets && f.sheets[f.stock]! < BALANCE.fold.cost);
+      this.lastMag = -1;
+      return;
+    }
     const w = f.weapon;
     if (!w) return;
     this.name.set(WEAPONS[w.id].name);
@@ -301,7 +376,7 @@ export class Hud {
     const hidden = !f.alive || f.motion === 'glide' || f.motion === 'mantle' || o.scope > 0.5 || !spec;
     this.crossOff.set(hidden);
     if (spec && !hidden) {
-      const kind = spec.splash ? 'lob' : spec.pellets > 1 ? 'spray' : spec.scoped ? 'pin' : 'plus';
+      const kind = f.folding >= 0 ? 'pin' : spec.splash ? 'lob' : spec.pellets > 1 ? 'spray' : spec.scoped ? 'pin' : 'plus';
       if (kind !== this.kind) { this.kind = kind; for (const k of ['lob', 'spray', 'pin', 'plus']) this.cross.classList.toggle(k, k === kind); }
       const cone = currentSpreadDeg(f) + (spec.pellets > 1 ? spec.patternDeg * RARITIES[w!.rarity]!.spread : 0);
       const px = (Math.tan(cone * DEG) / Math.tan((o.fov * DEG) / 2)) * o.height * 0.5;
@@ -321,7 +396,7 @@ export class Hud {
   }
 
   private objective(o: HudFrame): void {
-    const { drill, course } = o.mode;
+    const { drill, course, climb } = o.mode;
     this.slipHold = Math.max(0, this.slipHold - o.dt);
     // The defeat card has the top of the page to itself.
     if (!o.f.alive) { this.slipHold = 0; this.slipOn.set(false); return; }
@@ -336,17 +411,23 @@ export class Hud {
       this.slipTitle.set(`Gate ${course.gate} of ${YARD.gates.length - 1}`);
       this.slipBig.set(course.time.toFixed(1));
       this.slipSmall.set(this.records.course > 0 ? `Best ${clock(this.records.course)}` : 'Follow the arrow');
+    } else if (climb.running) {
+      if (this.slipMode !== 'climb') { this.slipMode = 'climb'; replay(this.slip, 'pop'); }
+      this.slipTitle.set('Fold your way up');
+      this.slipBig.set(climb.time.toFixed(1));
+      this.slipSmall.set(this.records.climb > 0 ? `Best ${clock(this.records.climb)}` : 'Reach the ring');
     } else { this.slipMode = ''; this.slipOn.set(false); return; }
     this.slipOn.set(true);
   }
 
-  /** Points at the next course gate, on screen or at its edge. */
+  /** Points at the next course gate or the high ring, on screen or at its edge. */
   private waypoint(o: HudFrame): void {
     const c = o.mode.course;
-    this.wayOn.set(c.running);
-    if (!c.running) return;
-    const g = YARD.gates[c.gate]!;
-    const at: Vector3 = v.set(g.x, GROUND + g.h + 3.9, g.z);
+    const up = !c.running && o.mode.climb.running;
+    this.wayOn.set(c.running || up);
+    if (!c.running && !up) return;
+    const g = up ? YARD.ring : YARD.gates[c.gate]!;
+    const at: Vector3 = v.set(g.x, GROUND + g.h + (up ? 2.2 : 3.9), g.z);
     const far = Math.hypot(g.x - o.f.pos.x, g.z - o.f.pos.z);
     at.applyMatrix4(o.camera.matrixWorldInverse);
     const behind = at.z > -0.1;

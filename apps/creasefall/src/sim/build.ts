@@ -90,7 +90,7 @@ export class Folds {
   private readonly falling: Piece[] = [];
   private readonly sim: Sim;
   private nextId = 1;
-  /** Changes whenever a piece appears, disappears or is refolded. */
+  /** Changes whenever anything about any piece that can be seen does. */
   version = 0;
 
   constructor(sim: Sim) { this.sim = sim; }
@@ -173,6 +173,8 @@ export class Folds {
     const climbing = rising(j) || rising(j - 1);
     if (climbing && !rising(j)) j--;
     const part = height - j;
+    // Behind a wall, the free square is the one they stand in.
+    const walled = !climbing && this.at(PANEL, i, j, k, r) !== undefined;
 
     if (kind === PANEL) {
       if (climbing && part > 0.5) add(1, j + 1);
@@ -185,7 +187,7 @@ export class Folds {
       if (climbing) add(1, j + 1);
       else {
         if (f.pitch < -35 * DEG && high) add(1, j - 1, back);
-        if (along < 0.4) { add(0, j); add(1, j); } else { add(1, j); add(0, j); }
+        if (along < 0.4 || walled) { add(0, j); add(1, j); } else { add(1, j); add(0, j); }
         if (up) { add(0, j + 1); add(1, j + 1); }
       }
     } else if (kind === BRIDGE) {
@@ -195,7 +197,7 @@ export class Folds {
         // Catches a fall: the nearest storey under the feet.
         const below = Math.floor(height + 0.01);
         add(0, below); add(1, below);
-      } else if (along > 0.3) { add(1, j); add(0, j); } else { add(0, j); add(1, j); }
+      } else if (along > 0.3 && !walled) { add(1, j); add(0, j); } else { add(0, j); add(1, j); }
     } else {
       if (up) add(0, j + 1);
       if (climbing) add(1, j + 1);
@@ -339,6 +341,7 @@ export class Folds {
     p.hurt += amount;
     p.hitTick = this.sim.tick;
     p.version++;
+    this.version++;
     this.sim.emit({ type: 'pieceHit', piece: id, fighter: by, weapon, amount, left: p.hp, max: STOCKS[p.stock].max, stock: p.stock, point: { ...point }, normal: { ...normal } });
     if (p.hp <= 0) this.remove(p, 'broken', by);
     return amount;
@@ -409,6 +412,7 @@ export class Folds {
       for (const [p, steps] of group) {
         p.fallAt = this.sim.tick + Math.round((F.collapseDelay + steps * F.collapseStep) / DT);
         p.version++;
+        this.version++;
         this.falling.push(p);
       }
     }

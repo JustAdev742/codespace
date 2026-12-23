@@ -7,8 +7,10 @@ import type { Action, Settings } from '../game/settings.ts';
 const HELD: ReadonlyArray<readonly [Action, number]> = [
   ['fire', Button.Fire], ['aim', Button.Aim], ['jump', Button.Jump], ['sprint', Button.Sprint], ['crouch', Button.Crouch],
   ['reload', Button.Reload], ['interact', Button.Interact], ['shoulder', Button.Shoulder], ['next', Button.Next], ['prev', Button.Prev],
+  ['refold', Button.Refold], ['stock', Button.Stock],
 ];
 const SLOTS: readonly Action[] = ['slot1', 'slot2', 'slot3', 'slot4', 'slot5'];
+export const PIECES: readonly Action[] = ['panel', 'slope', 'bridge', 'dome'];
 
 /** Radians per count at sensitivity 1. */
 const MOUSE = 0.0022;
@@ -54,6 +56,10 @@ export class Input {
   private sent = 0;
   private repress = 0;
   private slot = -1;
+  /** Piece asked for since the last tick, and the one whose key may still be down. */
+  private piece = -1;
+  private folding = -1;
+  private tapped = false;
   private fresh = false;
   private look: LookContext = { ads: 0, zoom: 1, friction: 1 };
   private padButtons: boolean[] = [];
@@ -185,7 +191,15 @@ export class Input {
       this.touch();
     }
     const s = SLOTS.findIndex((a) => this.is(a, code));
-    if (s >= 0) { this.slot = s; this.touch(); }
+    if (s >= 0) { this.slot = s; this.folding = -1; this.touch(); }
+    if (this.is('aim', code) || this.is('next', code) || this.is('prev', code)) this.folding = -1;
+    const p = PIECES.findIndex((a) => this.is(a, code));
+    if (p >= 0) {
+      if (this.sent & Button.Place && p === this.folding) this.repress |= Button.Place;
+      this.piece = this.folding = p;
+      this.tapped = this.settings.instantFold;
+      this.touch();
+    }
   }
 
   /** Holding a second thumb on a button while moving and aiming is one thumb too many, so on touch these stay pressed. */
@@ -194,7 +208,7 @@ export class Input {
   /** A button on the screen, by the action it stands for. */
   virtual(a: Action, on: boolean): void { if (on) this.press(`@${a}`); else this.release(`@${a}`); }
 
-  pickSlot(i: number): void { if (this.enabled && i >= 0 && i < SLOTS.length) { this.slot = i; this.touch(); } }
+  pickSlot(i: number): void { if (this.enabled && i >= 0 && i < SLOTS.length) { this.slot = i; this.folding = -1; this.touch(); } }
 
   /** Left thumb: right and down are positive, as on a gamepad. */
   stickMove(x: number, y: number, run: boolean): void { this.thumb.x = x; this.thumb.y = y; this.thumb.run = run; }
@@ -219,7 +233,7 @@ export class Input {
     this.toggled.aim = this.toggled.crouch = this.toggled.sprint = false;
     this.padSprint = false;
     this.thumb.x = this.thumb.y = 0; this.thumb.run = false; this.onTarget = false;
-    this.sent = this.repress = 0; this.slot = -1; this.fresh = false;
+    this.sent = this.repress = 0; this.slot = this.piece = this.folding = -1; this.tapped = this.fresh = false;
     this.pendingYaw = this.pendingPitch = 0;
   }
 
@@ -283,12 +297,23 @@ export class Input {
       if (on) c.buttons |= bit;
     }
     if (st.toggleSprint && Math.hypot(c.moveX, c.moveY) < 0.1) this.toggled.sprint = false;
+    // A piece key folds for as long as it is held.
+    const key = this.folding >= 0 && this.holds(PIECES[this.folding]!);
+    if (this.tapped || (key && st.instantFold)) c.buttons |= Button.Place;
+    c.piece = this.piece;
+    if (this.piece < 0 && this.folding >= 0 && !key && !(this.repress & Button.Place)) {
+      if (this.device === 'touch' ? st.touchWeaponBack : st.weaponBack) c.piece = -2;
+      this.folding = -1;
+    }
+    this.piece = -1;
+    this.tapped = false;
     c.buttons &= ~this.repress;
     const again = this.repress;
     this.repress = 0;
     this.sent = c.buttons;
     this.latched.clear();
     if (again) for (const [a, bit] of HELD) if (again & bit) this.latched.add(a);
+    if (again & Button.Place) this.tapped = true;
     this.fresh = again !== 0;
     c.slot = this.slot;
     this.slot = -1;

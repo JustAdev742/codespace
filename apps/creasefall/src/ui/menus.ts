@@ -72,6 +72,7 @@ export class Menus {
     const bests = h('dl', { class: 'bests' });
     if (r.drill > 0) bests.append(h('dt', {}, 'Best ring drill'), h('dd', {}, String(r.drill)));
     if (r.course > 0) bests.append(h('dt', {}, 'Best course'), h('dd', {}, clock(r.course)));
+    if (r.climb > 0) bests.append(h('dt', {}, 'Best climb'), h('dd', {}, clock(r.climb)));
     return h('main', { class: 'title' },
       h('h1', { class: 'sr' }, 'Creasefall'),
       h('nav', { 'aria-label': 'Main menu' },
@@ -102,7 +103,8 @@ export class Menus {
     else if (this.tab === 'Touch') body.append(
       this.range('Thumb sensitivity', 'touchSensitivity', 0.3, 2.5, 0.05, (v) => v.toFixed(2)),
       this.range('Button size', 'touchSize', 0.75, 1.4, 0.05, (v) => `${Math.round(v * 100)}%`),
-      this.toggle('Fire by itself when aimed at someone', 'autoFire', 'You still do the aiming.'));
+      this.toggle('Fire by itself when aimed at someone', 'autoFire', 'You still do the aiming.'),
+      this.toggle('Take the weapon back after folding', 'touchWeaponBack', 'Off keeps the sheet in hand until you tap a weapon.'));
     else if (this.tab === 'Aiming') body.append(
       this.range('Mouse sensitivity', 'sensitivity', 0.1, 4, 0.05, (v) => v.toFixed(2)),
       this.range('While aiming', 'aimSensitivity', 0.2, 2, 0.05, (v) => v.toFixed(2)),
@@ -112,7 +114,9 @@ export class Menus {
       this.toggle('Invert up and down', 'invertY'),
       this.toggle('Press to aim, press again to stop', 'toggleAim'),
       this.toggle('Press to crouch, press again to stand', 'toggleCrouch'),
-      this.toggle('Press to sprint, until you stop', 'toggleSprint'));
+      this.toggle('Press to sprint, until you stop', 'toggleSprint'),
+      this.toggle('Fold as soon as a piece key is pressed', 'instantFold', 'Off shows where it would go first, and Fire folds it.'),
+      this.toggle('Take the weapon back when the piece key is let go', 'weaponBack'));
     else if (this.tab === 'Sound') {
       const pct = (v: number): string => `${Math.round(v * 100)}%`;
       body.append(
@@ -153,7 +157,7 @@ export class Menus {
     return this.row(label, id, h('div', { class: 'range' }, el, out), hint);
   }
 
-  private toggle(label: string, key: 'autoFire' | 'invertY' | 'aimSlowdown' | 'swapSticks' | 'toggleAim' | 'toggleCrouch' | 'toggleSprint' | 'dynamicResolution' | 'damageNumbers' | 'lessons', hint?: string): HTMLElement {
+  private toggle(label: string, key: 'autoFire' | 'invertY' | 'aimSlowdown' | 'swapSticks' | 'toggleAim' | 'toggleCrouch' | 'toggleSprint' | 'instantFold' | 'weaponBack' | 'touchWeaponBack' | 'dynamicResolution' | 'damageNumbers' | 'lessons', hint?: string): HTMLElement {
     const id = `set-${key}`;
     const el = h('input', { type: 'checkbox', id, class: 'switch', role: 'switch', checked: this.s[key], 'aria-describedby': hint ? `${id}-hint` : undefined });
     el.addEventListener('change', () => { this.s[key] = el.checked; this.hooks.sound('press'); this.commit(key); });
@@ -208,8 +212,8 @@ export class Menus {
   private restore(): void {
     const keys: Record<Tab, Array<keyof Settings>> = {
       Controls: ['bindings'],
-      Touch: ['touchSensitivity', 'touchSize', 'autoFire'],
-      Aiming: ['sensitivity', 'aimSensitivity', 'padSensitivity', 'aimSlowdown', 'swapSticks', 'invertY', 'toggleAim', 'toggleCrouch', 'toggleSprint'],
+      Touch: ['touchSensitivity', 'touchSize', 'autoFire', 'touchWeaponBack'],
+      Aiming: ['sensitivity', 'aimSensitivity', 'padSensitivity', 'aimSlowdown', 'swapSticks', 'invertY', 'toggleAim', 'toggleCrouch', 'toggleSprint', 'instantFold', 'weaponBack'],
       Sound: ['master', 'effects', 'music', 'ambience', 'interfaceVolume'],
       Picture: ['quality', 'dynamicResolution', 'fov'],
       Comfort: ['colours', 'motion', 'shake', 'damageNumbers', 'lessons'],

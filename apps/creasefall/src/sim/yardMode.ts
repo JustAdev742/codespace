@@ -1,6 +1,8 @@
 import { BALANCE, DT, RARITIES } from '../config/balance.ts';
-import type { Rarity } from '../config/balance.ts';
+import type { Rarity, Stock } from '../config/balance.ts';
+import type { Spot } from './build.ts';
 import type { Fighter } from './fighter.ts';
+import { BRIDGE, DOME, PANEL, SLOPE } from './pieceShapes.ts';
 import type { Interactable, Mode, Sim } from './sim.ts';
 import { GROUND, YARD } from './yard.ts';
 
@@ -23,18 +25,39 @@ export interface CourseState {
   time: number;
 }
 
-/** Rules of the Proof Yard: practice partners that refold, a ring-target drill and a timed course. */
+export interface ClimbState { running: boolean; time: number }
+
+interface TowerPart extends Spot { stock: Stock; cut?: number }
+const part = (kind: Spot['kind'], i: number, j: number, k: number, dir: number, stock: Stock = 0, cut = 0): TowerPart => ({ kind, i, j, k, dir, stock, cut });
+
+/** A lookout on one leg. The first piece carries all the others. */
+const TOWER: readonly TowerPart[] = [
+  part(PANEL, -10, 0, -8, 2),
+  part(BRIDGE, -10, 1, -8, 0), part(BRIDGE, -9, 1, -8, 0),
+  part(PANEL, -10, 1, -8, 2, 0, 5), part(PANEL, -9, 1, -8, 2, 0, 4), part(PANEL, -10, 1, -8, 1, 1), part(PANEL, -9, 1, -8, 3, 2), part(PANEL, -10, 1, -8, 0, 0, 2), part(PANEL, -9, 1, -8, 0, 2),
+  part(BRIDGE, -10, 2, -8, 0), part(BRIDGE, -9, 2, -8, 0, 1),
+  part(DOME, -10, 2, -8, 0, 0, 5), part(SLOPE, -9, 2, -8, 1, 0), part(PANEL, -9, 2, -8, 2, 0, 7),
+];
+
+/** Rules of the Proof Yard: practice partners that refold, a ring-target drill, a timed course and a floor for folding. */
 export class YardMode implements Mode {
   readonly interactables: Interactable[] = [
     { id: 'drill', x: YARD.bell.x, y: GROUND, z: YARD.bell.z, radius: 2.3, label: 'Start the ring drill' },
     { id: 'stock', x: YARD.stock.x, y: GROUND, z: YARD.stock.z, radius: 2.3, label: 'Change paper stock' },
     { id: 'spar', x: YARD.sparStand.x, y: GROUND, z: YARD.sparStand.z, radius: 2.5, label: 'Start sparring' },
+    { id: 'climb', x: YARD.climbStand.x, y: GROUND, z: YARD.climbStand.z, radius: 2, label: 'Start the climb' },
+    { id: 'clear', x: YARD.clearStand.x, y: GROUND, z: YARD.clearStand.z, radius: 2, label: 'Clear away what you folded' },
   ];
 
   readonly drill: DrillState = {
     running: false, countdown: 0, left: 0, score: 0, hits: 0, shotsAtStart: 0, streak: 0, nextIn: 0, lastDisc: -1,
   };
   readonly course: CourseState = { running: false, gate: 0, time: 0 };
+  readonly climb: ClimbState = { running: false, time: 0 };
+  /** Ids of the tower's pieces in the order of its plan, -1 where one is missing, and how long since that changed. */
+  private readonly tower: number[] = TOWER.map(() => -1);
+  private standing = 0;
+  private ruins = 0;
   sparrer: Fighter | null = null;
   player!: Fighter;
 
@@ -42,7 +65,7 @@ export class YardMode implements Mode {
     const { spawn } = sim.level;
     const player = sim.spawn('You', { kind: 'player' }, spawn.x, spawn.y, spawn.z, spawn.yaw);
     player.giveAll(1);
-    player.infiniteReserve = true;
+    player.infiniteReserve = player.infiniteSheets = true;
     this.player = player;
 
     const south = Math.PI;
@@ -60,9 +83,10 @@ export class YardMode implements Mode {
       kind: 'sparrer', seen: 0, burst: 0, pause: 0, side: 0, sideT: 0, errYaw: 0, errPitch: 0, active: false,
     }, post.x, GROUND + 0.1, post.z, -Math.PI / 2);
     sparrer.giveAll(0);
-    sparrer.infiniteReserve = true;
+    sparrer.infiniteReserve = sparrer.infiniteSheets = true;
     this.sparrer = sparrer;
 
+    this.raiseTower(sim);
     YARD.discs.forEach(([x, h, d], id) => {
       sim.discs.push({ id, x, y: GROUND + h + 0.55, z: line - d, radius: 0.55, bull: 0.2, up: false, upTime: 0, t: 9 });
     });
@@ -78,14 +102,18 @@ export class YardMode implements Mode {
       sim.emit({ type: 'stock', rarity: next });
     } else if (id === 'spar' && this.sparrer?.brain.kind === 'sparrer') {
       this.sparrer.brain.active = !this.sparrer.brain.active;
-    }
+    } else if (id === 'climb') {
+      if (this.climb.running) this.stopClimb(sim); else this.startClimb(sim);
+    } else if (id === 'clear') this.clearFolds(sim);
     this.relabel();
   }
 
   private relabel(): void {
     const spar = this.sparrer?.brain;
-    this.interactables[0]!.label = this.drill.running ? 'Stop the ring drill' : 'Start the ring drill';
-    this.interactables[2]!.label = spar?.kind === 'sparrer' && spar.active ? 'Stop sparring' : 'Start sparring';
+    const label = (id: string, text: string): void => { this.interactables.find((i) => i.id === id)!.label = text; };
+    label('drill', this.drill.running ? 'Stop the ring drill' : 'Start the ring drill');
+    label('climb', this.climb.running ? 'Stop the climb' : 'Start the climb');
+    label('spar', spar?.kind === 'sparrer' && spar.active ? 'Stop sparring' : 'Start sparring');
   }
 
   private startDrill(sim: Sim): void {
@@ -108,6 +136,9 @@ export class YardMode implements Mode {
   reset(sim: Sim): void {
     if (this.drill.running) this.endDrill(sim);
     if (this.course.running) this.cancelCourse(sim);
+    if (this.climb.running) this.stopClimb(sim);
+    sim.folds.clear();
+    this.raiseTower(sim);
     if (this.sparrer?.brain.kind === 'sparrer') this.sparrer.brain.active = false;
     this.relabel();
   }
@@ -130,6 +161,10 @@ export class YardMode implements Mode {
     if (p.alive && p.pos.y < -2.6) this.refold(sim, p);
     this.stepDrill(sim);
     this.stepCourse(sim);
+    this.stepClimb(sim);
+    this.stepTower(sim);
+    // The oldest pieces make room, so nobody can fill the yard up.
+    if (sim.folds.pieces.size > y.maxPieces) for (const q of sim.folds.pieces.values()) if (q.owner >= 0) { sim.folds.remove(q, 'fell', -1); break; }
   }
 
   private refold(sim: Sim, f: Fighter): void {
@@ -139,9 +174,73 @@ export class YardMode implements Mode {
     f.report = null;
     if (f.brain.kind === 'player') {
       if (this.course.running) this.cancelCourse(sim);
+      if (this.climb.running) this.stopClimb(sim);
       if (this.sparrer?.brain.kind === 'sparrer') { this.sparrer.brain.active = false; this.relabel(); }
     }
     sim.emit({ type: 'refold', fighter: f.id });
+  }
+
+  private clearFolds(sim: Sim): void { sim.folds.clear((q) => q.owner >= 0); }
+
+  /** Folds whatever the tower is missing. A piece somebody put in its place stays, and the rest goes up around it. */
+  private raiseTower(sim: Sim): number {
+    let made = 0;
+    TOWER.forEach((p, n) => {
+      if (sim.folds.pieces.has(this.tower[n]!)) return;
+      const piece = sim.folds.put(p, p.stock, -1);
+      this.tower[n] = typeof piece === 'string' ? -1 : piece.id;
+      if (typeof piece === 'string') return;
+      if (p.cut) sim.folds.cut(piece, p.cut, -1);
+      made++;
+    });
+    this.standing = this.towerLeft(sim);
+    this.ruins = 0;
+    return made;
+  }
+
+  private towerLeft(sim: Sim): number {
+    let n = 0;
+    for (const id of this.tower) if (sim.folds.pieces.has(id)) n++;
+    return n;
+  }
+
+  private stepTower(sim: Sim): void {
+    const left = this.towerLeft(sim), half = TOWER.length / 2;
+    if (left !== this.standing) {
+      if (left < half && this.standing >= half) sim.emit({ type: 'tower', phase: 'cut' });
+      this.standing = left;
+      this.ruins = 0;
+      return;
+    }
+    if (left === TOWER.length) return;
+    this.ruins += DT;
+    if (this.ruins < BALANCE.yard.towerRefold) return;
+    if (this.raiseTower(sim) > 0) sim.emit({ type: 'tower', phase: 'back' });
+  }
+
+  private startClimb(sim: Sim): void {
+    this.clearFolds(sim);
+    this.climb.running = true;
+    this.climb.time = 0;
+    sim.emit({ type: 'climb', phase: 'start', time: 0 });
+  }
+
+  private stopClimb(sim: Sim): void {
+    this.climb.running = false;
+    sim.emit({ type: 'climb', phase: 'cancel', time: this.climb.time });
+    this.relabel();
+  }
+
+  private stepClimb(sim: Sim): void {
+    const c = this.climb, p = this.player, r = YARD.ring;
+    if (!c.running) return;
+    c.time += DT;
+    const flat = Math.hypot(p.pos.x - r.x, p.pos.z - r.z);
+    if (!p.alive || c.time > 120 || flat > 60) { this.stopClimb(sim); return; }
+    if (Math.hypot(flat, p.pos.y + 1 - (GROUND + r.h)) > 2) return;
+    c.running = false;
+    sim.emit({ type: 'climb', phase: 'end', time: c.time });
+    this.relabel();
   }
 
   private stepDrill(sim: Sim): void {

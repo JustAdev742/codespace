@@ -1,6 +1,7 @@
 import { BALANCE, DT } from '../config/balance.ts';
 import { DEG, clamp, lerp, wrapAngle, yawOf } from '../core/math.ts';
 import type { Fighter } from './fighter.ts';
+import { refoldTarget } from './folding.ts';
 import type { Sim } from './sim.ts';
 import { Button } from './types.ts';
 import type { InputCommand } from './types.ts';
@@ -67,6 +68,18 @@ function spar(sim: Sim, f: Fighter, cmd: InputCommand, b: Extract<Fighter['brain
     cmd.moveY = (-hx * s - hz * c) / l;
   } else if (sees) {
     cmd.moveX = b.side;
+  }
+
+  // Stung, it folds a wall between you, then cuts itself a window to shoot from.
+  if (sees && f.sinceHurt < 0.3 && f.sinceFold > 5 && f.reloadLeft <= 0) {
+    cmd.piece = 0;
+    cmd.buttons |= Button.Place;
+    return;
+  }
+  if (f.folding >= 0 && f.sinceFold > 0.2) cmd.piece = -2;
+  if (!sees && f.folding < 0 && f.sinceFold > 1.4 && f.sinceFold < 1.4 + DT * 2) {
+    const t = refoldTarget(sim, f);
+    if (t && t.cut > 0 && t.piece.owner === f.id) cmd.buttons |= Button.Refold;
   }
 
   b.pause -= DT;

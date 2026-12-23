@@ -88,13 +88,14 @@ export class YardProps {
   private readonly pins: RigBatch;
   private readonly blobs: RigBatch;
   private clock = 0;
+  private ringGlow = 0;
   private readonly open: number[] = YARD.gates.map(() => 1);
   private readonly glow: number[] = YARD.gates.map(() => 0);
 
   constructor(world: PaperWorld) {
     this.targets = new RigBatch(world, target(), 3, YARD.discs.length, { creaseWidth: 0.004 });
-    this.gates = new RigBatch(world, gate(), 1, YARD.gates.length, { creaseWidth: 0.008 });
-    this.pins = new RigBatch(world, pin(), 1, 4, { creaseWidth: 0.005 });
+    this.gates = new RigBatch(world, gate(), 1, YARD.gates.length + 1, { creaseWidth: 0.008 });
+    this.pins = new RigBatch(world, pin(), 1, 8, { creaseWidth: 0.005 });
     this.blobs = new RigBatch(world, blob(), 1, 24, { creaseWidth: 0.003 });
     this.group.add(this.targets.mesh, this.gates.mesh, this.pins.mesh, this.blobs.mesh);
   }
@@ -130,7 +131,14 @@ export class YardProps {
       this.gates.setSlot(i, 2, mixRgb(PAPER.milk, PAPER.slate, on));
       this.gates.setMisc(i, 1, on * 0.06 * (1 + Math.sin(t * 4.2)));
     });
-    this.gates.commit(YARD.gates.length);
+    // The high ring over the folding floor turns slowly, and lights up while somebody is climbing to it.
+    const last = YARD.gates.length, r = YARD.ring, up = mode.climb.running;
+    this.ringGlow = lerp(this.ringGlow, up ? 1 : 0, 1 - Math.exp(-10 * dt));
+    this.gates.setPart(last, 0, place(m0, r.x, GROUND + r.h, r.z, t * 0.6, 0, 0, 0.9 + Math.sin(t * 4.2) * 0.025 * this.ringGlow));
+    this.gates.setSlot(last, 1, mixRgb(PAPER.butter, PAPER.coral, this.ringGlow));
+    this.gates.setSlot(last, 2, PAPER.milk);
+    this.gates.setMisc(last, 1, this.ringGlow * 0.06 * (1 + Math.sin(t * 4.2)));
+    this.gates.commit(last + 1);
 
     let n = 0;
     for (const it of mode.interactables) {

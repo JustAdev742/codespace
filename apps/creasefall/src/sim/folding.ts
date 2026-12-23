@@ -38,7 +38,8 @@ export function stepFolding(sim: Sim, f: Fighter, cmd: InputCommand): boolean {
   f.foldWait -= DT;
   if (!(cmd.buttons & Button.Fire)) f.triggerSpent = false;
 
-  if (cmd.piece >= 0 && cmd.piece < 4 && f.folding !== cmd.piece) {
+  const swap = cmd.piece >= 0 && cmd.piece < 4 && f.folding !== cmd.piece;
+  if (swap) {
     if (f.folding < 0) f.triggerSpent = (cmd.buttons & Button.Fire) !== 0;
     f.folding = cmd.piece;
     f.foldWait = 0;
@@ -52,7 +53,7 @@ export function stepFolding(sim: Sim, f: Fighter, cmd: InputCommand): boolean {
   stepRefold(sim, f, cmd, pressed);
   if (f.folding < 0) return false;
 
-  const tap = pressed & Button.Place || (pressed & Button.Fire && !f.triggerSpent);
+  const tap = pressed & Button.Place || (swap && cmd.buttons & Button.Place) || (pressed & Button.Fire && !f.triggerSpent);
   const held = cmd.buttons & Button.Place || (cmd.buttons & Button.Fire && !f.triggerSpent);
   if (tap) f.foldWait = 0;
   if (held && f.foldWait <= 1e-6 && f.motion !== 'glide' && f.motion !== 'mantle') {

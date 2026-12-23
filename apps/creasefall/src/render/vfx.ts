@@ -7,9 +7,11 @@ import { makeRig } from '../sim/aim.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Sim } from '../sim/sim.ts';
 import type { SimEvent, Surface } from '../sim/types.ts';
+import { cutOutline } from '../sim/pieceShapes.ts';
 import { fighterRig, followArc, shotDirection } from '../sim/weapons.ts';
 import type { Fighters } from './fighters.ts';
 import { OUTFITS } from './fighterModel.ts';
+import { STOCK_SCRAPS } from './folds.ts';
 import { PAPER, hex, mixRgb, shade } from './palette.ts';
 import type { AccentSet, Rgb } from './palette.ts';
 import type { PaperWorld } from './paper.ts';
@@ -89,7 +91,35 @@ export class Vfx {
         scraps.burst(ev.point, n, count, big ? 4.4 : 3, 1.3, stuff, { size: big ? 0.09 : 0.06, life: 1.5, floor, shine: ev.surface === 'foil' ? 0.9 : 0 });
         if (ev.weapon !== 'punch' || Math.random() < 0.4) puffs.add(ev.point, n.x * 1.3, n.y * 1.3, n.z * 1.3, stuff[0]!, { from: 0.04, to: big ? 0.36 : 0.17, life: 0.32 });
         if (ev.surface === 'foil') puffs.add(ev.point, 0, 0, 0, PAPER.milk, { from: 0.02, to: 0.17, life: 0.07, cut: Cut.star });
-        marks.add(ev.point, n, MARK_SIZE[ev.weapon], MARK_KIND[ev.weapon]);
+        // A folded piece shows its own wear, and may be gone before a mark on it would fade.
+        if (ev.piece < 0) marks.add(ev.point, n, MARK_SIZE[ev.weapon], MARK_KIND[ev.weapon]);
+        break;
+      }
+      case 'fold': {
+        const c = STOCK_SCRAPS[ev.stock]!, floor = sim.level.heightAt(ev.at.x, ev.at.z);
+        for (let i = 0; i < 6; i++) puffs.add({ x: ev.at.x + r1() * 1.7, y: Math.max(floor + 0.05, ev.at.y - (ev.kind === 2 ? 0 : 1.45)), z: ev.at.z + r1() * 1.7 }, r1() * 1.4, 0.5, r1() * 1.4, c[0]!, { from: 0.07, to: 0.24, life: 0.4 });
+        scraps.burst(ev.at, UP, 4, 1.8, 2.4, c, { size: 0.07, life: 1.3, floor, shine: ev.stock === 1 ? 0.9 : 0 });
+        break;
+      }
+      case 'cut': {
+        const p = sim.folds.pieces.get(ev.piece);
+        if (!p) break;
+        const shape = cutOutline(p.kind, ev.cut || 1)!, c = STOCK_SCRAPS[ev.stock]!, cs = Math.cos(p.yaw), sn = Math.sin(p.yaw), floor = sim.level.heightAt(p.x, p.z);
+        for (let i = 0; i < 12; i++) {
+          const a = shape[i % shape.length]!, b = shape[(i + 1) % shape.length]!, t = Math.random();
+          const x = lerp(a[0], b[0], t), y = lerp(a[1], b[1], t), z = lerp(a[2], b[2], t);
+          scraps.add({ x: p.x + x * cs + z * sn, y: p.y + y, z: p.z - x * sn + z * cs }, r1() * 1.6, 0.6 + Math.random(), r1() * 1.6, c[i % c.length]!, { size: 0.075, life: 1.6, floor, shine: ev.stock === 1 ? 0.9 : 0 });
+        }
+        break;
+      }
+      case 'pieceGone': {
+        if (ev.why === 'cleared') break;
+        const c = STOCK_SCRAPS[ev.stock]!, floor = sim.level.heightAt(ev.at.x, ev.at.z), broke = ev.why === 'broken';
+        for (let i = 0; i < (broke ? 24 : 9); i++) {
+          const at = { x: ev.at.x + r1() * 1.7, y: ev.at.y + r1() * (ev.kind === 2 ? 0.1 : 1.4), z: ev.at.z + r1() * 1.7 };
+          scraps.add(at, r1() * 2.2, 1 + Math.random() * 2.4, r1() * 2.2, c[i % c.length]!, { size: 0.1 + Math.random() * 0.13, life: 2.6, floor, shine: ev.stock === 1 ? 0.9 : 0 });
+          if (i % 3 === 0) puffs.add(at, r1() * 1.2, 0.5, r1() * 1.2, c[0]!, { from: 0.12, to: 0.5, life: 0.5 });
+        }
         break;
       }
       case 'damage': this.hurt(ev, sim); break;
@@ -225,7 +255,8 @@ export class Vfx {
     if (k > 0.4) this.puffs.add(at, 0, 0, 0, PAPER.slate, { from: 0.2, to: 1.1 * k, life: 0.4, cut: Cut.ring });
   }
 
-  update(sim: Sim, alpha: number, dt: number, fighters: Fighters, local: Fighter): void {
+  /** `lines` adds one-frame lines of its own before they are sent off. */
+  update(sim: Sim, alpha: number, dt: number, fighters: Fighters, local: Fighter, lines: (s: Streaks) => void): void {
     this.clock += dt;
     const { streaks, puffs } = this;
     // Needle trails: every projectile leaves the line it actually flew.
@@ -257,6 +288,7 @@ export class Vfx {
     this.marks.step(dt);
     streaks.step(dt);
     this.arc(sim, fighters, local, alpha);
+    lines(streaks);
     streaks.flush();
   }
 

@@ -2,11 +2,13 @@ import { clamp01 } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import type { Sim } from '../sim/sim.ts';
 import type { SimEvent } from '../sim/types.ts';
+import { YARD } from '../sim/yard.ts';
 import type { AudioEngine } from './audio.ts';
 import { IMPACT, STEP } from './sounds.ts';
 import type { SoundId } from './sounds.ts';
 
 const SHOT: Record<string, SoundId> = { band: 'shotBand', stapler: 'shotStapler', punch: 'shotPunch', compass: 'shotCompass', wax: 'shotWax' };
+const FOLD: readonly SoundId[] = ['foldCard', 'foldFoil', 'foldVellum'];
 const RACK_RATE: Record<string, number> = { band: 1, stapler: 1.25, punch: 0.85, compass: 0.92, wax: 0.7 };
 
 /** Gives simulation events a sound. Your own body is heard up close, everyone else from where they are. */
@@ -64,10 +66,19 @@ export function soundFor(ev: SimEvent, sim: Sim, audio: AudioEngine, me: number,
       break;
     }
     case 'equip': by('equip', ev.fighter, { near: 3 }); break;
+    case 'fold': audio.play(FOLD[ev.stock]!, ev.fighter === me ? { important: true } : { at: ev.at, near: 5 }); break;
+    case 'sheet': if (ev.fighter === me) audio.play('shuffle', { gain: 0.6, rate: [1, 0.82, 1.3][ev.stock]! }); break;
+    case 'stance': if (ev.fighter === me) audio.play('equip', { gain: 0.55, rate: ev.piece >= 0 ? 1.35 : 1 }); break;
+    case 'nofold': if (ev.fighter === me) audio.play('refuse'); break;
+    case 'cut': audio.play('snip', { at: ev.at, near: 5, important: ev.fighter === me }); break;
+    case 'pieceHit': if (ev.fighter === me && ev.weapon !== 'wax') audio.play('hitPiece', { gain: 0.5, rate: 0.75 + 0.6 * (1 - ev.left / ev.max) }); break;
+    case 'pieceGone': if (ev.why !== 'cleared') audio.play(ev.why === 'fell' ? 'tumble' : 'tear', { at: ev.at, near: 7 }); break;
     case 'refold': by('refold', ev.fighter, { near: 5 }); break;
     case 'splash': by('splash', ev.fighter, { near: 6 }); break;
-    case 'interact': if (ev.target === 'drill') audio.play('bell'); else if (ev.target === 'stock') audio.play('shuffle'); else audio.play('uiPress'); break;
+    case 'interact': if (ev.target === 'drill') audio.play('bell'); else if (ev.target === 'climb') audio.play('bell', { rate: 1.12 }); else if (ev.target === 'clear') audio.play('tumble'); else if (ev.target === 'stock') audio.play('shuffle'); else audio.play('uiPress'); break;
     case 'drill': if (ev.phase === 'end') { audio.play('bell', { delay: 0 }); audio.play('bell', { delay: 0.22 }); } break;
+    case 'climb': if (ev.phase === 'end') audio.play('finish', { important: true }); break;
+    case 'tower': if (ev.phase === 'back') audio.play('refold', { at: { x: YARD.ring.x - 6, y: 5, z: -30 }, near: 9 }); break;
     case 'course': if (ev.phase === 'start') audio.play('bell', { rate: 1.12 }); else if (ev.phase === 'gate') audio.play('gate', { rate: 1 + ev.gate * 0.09, important: true }); else if (ev.phase === 'end') audio.play('finish', { important: true }); break;
   }
 }
