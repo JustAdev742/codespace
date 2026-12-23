@@ -1,0 +1,94 @@
+import './ui/style.css';
+import * as THREE from 'three';
+import { loadShunt, type Assists } from 'shunt-physics';
+import { Stage } from './gfx/stage';
+import { Effects } from './gfx/effects';
+import { ForceOverlay } from './gfx/overlay';
+import { Ground } from './world/ground';
+import { Scenery } from './world/scenery';
+import { CameraRig, type CameraMode } from './game/camera';
+import { Input } from './game/input';
+import { cars, places, type Place } from './game/places';
+import { Session, TICK, vehicleFile, type Entry } from './game/session';
+import { Sound } from './audio/sound';
+import { Hud } from './ui/hud';
+import { Menu } from './ui/menu';
+import { Telemetry } from './ui/telemetry';
+import { Tuning } from './ui/tuning';
+import { h } from './ui/dom';
+
+const query = new URLSearchParams(location.search);
+type Quality = 'low' | 'medium' | 'high';
+const quality = (query.get('quality') as Quality | null) ?? (matchMedia('(pointer: coarse)').matches ? 'low' : 'high');
+
+async function main(): Promise<void> {
+  const stage = new Stage(document.getElementById('view') as HTMLCanvasElement, { quality }), ground = new Ground(), scenery = new Scenery(ground, quality), effects = new Effects(), overlay = new ForceOverlay();
+  stage.scene.add(scenery.group, effects.group, overlay.group);
+  const session = new Session(await loadShunt(), stage.scene, ground); await session.init();
+  const rig = new CameraRig(stage.camera, session.world, stage.renderer.domElement), input = new Input(window), sound = new Sound(), hud = new Hud(), telemetry = new Telemetry(), menu = new Menu({ car: query.get('car') ?? 'coupe', place: query.get('place') ?? 'course' });
+  const assists: Assists = { abs: 1, traction: 0.5, stability: 0.4, steering: 0.75, countersteer: 0.55, autoGears: true, autoClutch: true, autoReverse: true }, tuning = new Tuning(assists);
+
+  // ---- state -----------------------------------------------------------------------------
+  let player: Entry, other: Entry | null = null, place: Place = places[0], rate = 1, wantRate = 1, manualGear = 1, liveMode: CameraMode = 'chase', instruments = true;
+  const before = new Map<Entry, THREE.Vector3>();
+  const go = (id: string) => {
+    place = places.find(p => p.id === id) ?? places[0]; if (other) { session.removeCar(other); other = null; }
+    if (place.other) { other = session.addCar(place.other.car, place.other, 0xb9b2a4); Object.assign(other.vehicle.controls, { gear: 0 }); }
+    session.place(player, place.spawn); restart(); title.textContent = place.name; hint.textContent = `${player.vehicle.info.name}. ${place.hint}`;
+  };
+  const restart = () => { session.reset(); effects.clear(); telemetry.clear(); before.clear(); rig.cut(); manualGear = 1; setReplay(false); };
+  const setCar = (id: string) => { const spawn = place.spawn; if (player) session.removeCar(player); player = session.addCar(id, spawn); session.entries.splice(session.entries.indexOf(player), 1); session.entries.unshift(player); player.vehicle.assists && Object.assign(player.vehicle.assists, assists); tuning.load(vehicleFile(id)); go(place.id); };
+
+  // ---- interface --------------------------------------------------------------------------
+  const ui = document.getElementById('ui')!, title = h('h1'), hint = h('p'), toast = h('div', { class: 'toast', role: 'status' }); let toastTimer = 0;
+  const say = (s: string) => { toast.textContent = s; toast.classList.add('on'); clearTimeout(toastTimer); toastTimer = window.setTimeout(() => toast.classList.remove('on'), 1300); };
+  const toggle = (key: string, label: string, f: () => void) => { const b = h('button', { 'aria-pressed': 'false', 'aria-label': label, onclick: () => { f(); b.blur(); } }, h('span', {}, label), h('kbd', {}, key)); return b; };
+  const press = (b: HTMLElement, on: boolean) => b.setAttribute('aria-pressed', String(on));
+  const bSlow = toggle('Q', 'Slow motion', () => slow()), bReplay = toggle('P', 'Replay', () => setReplay(!session.replaying)), bTele = toggle('T', 'Telemetry', () => showTelemetry()), bForce = toggle('F', 'Forces', () => showForces()), bTune = toggle('U', 'Tuning', () => showTuning()), bMenu = toggle('Esc', 'Menu', () => setMenu(true));
+  const bar = h('nav', { class: 'bar', 'aria-label': 'Tools' }, bSlow, bReplay, bTele, bForce, bTune, bMenu);
+  const scrub = h('input', { type: 'range', min: 0, max: 1, step: 0.01, value: 0, 'aria-label': 'Replay position' }), clock = h('output'), speed = h('select', { 'aria-label': 'Replay speed' }, ...[['1', 'Full speed'], ['0.5', 'Half'], ['0.25', 'Quarter'], ['0.08', 'Very slow'], ['0', 'Paused']].map(([v, t]) => h('option', { value: v }, t))), view = h('select', { 'aria-label': 'Replay camera' }, ...[['trackside', 'Trackside'], ['orbit', 'Free'], ['chase', 'Chase'], ['wheel', 'Wheel']].map(([v, t]) => h('option', { value: v }, t)));
+  const replayBar = h('div', { class: 'panel replay hidden' }, view, speed, scrub, clock, h('button', { class: 'quiet', onclick: () => setReplay(false) }, 'Back to driving'));
+  scrub.addEventListener('input', () => { session.seek(+scrub.value); effects.cut(); rig.cut(); }); speed.addEventListener('change', () => { wantRate = +speed.value; }); view.addEventListener('change', () => { rig.mode = view.value as CameraMode; rig.cut(); });
+  ui.append(h('div', { class: 'place' }, title, hint), bar, toast, ...hud.parts, telemetry.el, tuning.el, replayBar, menu.el);
+
+  const slow = () => { if (session.replaying) return; wantRate = wantRate < 1 ? 1 : 0.2; press(bSlow, wantRate < 1); };
+  const showTelemetry = (on = telemetry.el.classList.contains('hidden')) => { telemetry.el.classList.toggle('hidden', !on); hud.parts[1].classList.toggle('covered', on); press(bTele, on); };
+  const showForces = (on = !overlay.group.visible) => { overlay.group.visible = on; press(bForce, on); };
+  const showTuning = (on = tuning.el.classList.contains('hidden')) => { tuning.el.classList.toggle('hidden', !on); press(bTune, on); };
+  const setInstruments = () => { const m = menu.open; bar.classList.toggle('hidden', m || !instruments); title.parentElement!.classList.toggle('hidden', m || !instruments); hud.show(!m && instruments && !session.replaying); };
+  const setMenu = (on: boolean) => { if (on) setReplay(false); menu.show(on); input.clear(); if (on) { liveMode = rig.mode === 'orbit' ? liveMode : rig.mode; rig.mode = 'orbit'; rig.orbitYaw = -0.95; rig.orbitPitch = 0.13; rig.orbitZoom = 0.95; } else { rig.mode = liveMode; stage.renderer.domElement.focus({ preventScroll: true }); } rig.cut(); setInstruments(); };
+  const setReplay = (on: boolean) => {
+    if (on === session.replaying) { replayBar.classList.toggle('hidden', !on); return; }
+    if (on) { if (!session.startReplay()) { say('Drive a little first, then replay it'); return; } liveMode = rig.mode; rig.mode = view.value as CameraMode; speed.value = '1'; wantRate = 1; scrub.max = String(session.length); press(bSlow, false); }
+    else { session.stopReplay(); rig.mode = liveMode; wantRate = 1; }
+    effects.cut(); rig.cut(); before.clear(); press(bReplay, on); replayBar.classList.toggle('hidden', !on); setInstruments();
+  };
+  menu.onDrive = () => { void sound.start(); setMenu(false); }; menu.onChange = (s, what) => { if (what === 'car') setCar(s.car); else go(s.place); rig.cut(); };
+  tuning.onFile = json => {     // rebuild the car in place from the edited file
+    const v = player.vehicle, p = { ...v.position }, q = { ...v.rotation }, u = { ...v.velocity }; setReplay(false); const made = session.world.addVehicle(json); session.swap(player, made); made.place({ x: p.x, y: p.y + 0.02, z: p.z }, q, u); player.view.snap(); Object.assign(made.assists, assists); before.clear();
+  };
+  const shift = (d: number) => { if (assists.autoGears) { assists.autoGears = false; manualGear = Math.max(1, player.vehicle.gear); say('Manual gears. X returns to automatic'); } manualGear = Math.max(-1, Math.min(player.vehicle.info.gears, manualGear + d)); };
+  input.on('reset', () => { restart(); }).on('recover', () => { if (session.replaying) return; const v = player.vehicle, f = new THREE.Vector3(1, 0, 0).applyQuaternion(v.rotation as THREE.Quaternion), home = player.home; session.place(player, { x: v.position.x, z: v.position.z, heading: Math.atan2(-f.z, f.x) }); player.home = home; before.clear(); })
+    .on('camera', () => { if (!session.replaying && !menu.open) say({ chase: 'Chase camera', close: 'Close chase camera', bonnet: 'Bonnet camera', driver: 'Driver’s eyes', wheel: 'Wheel camera', orbit: '', trackside: '' }[rig.next()]); }).on('slow', slow).on('replay', () => { if (!menu.open) setReplay(!session.replaying); }).on('telemetry', () => showTelemetry()).on('overlay', () => showForces()).on('menu', () => setMenu(!menu.open)).on('hud', () => { instruments = !instruments; setInstruments(); })
+    .on('gearUp', () => shift(1)).on('gearDown', () => shift(-1)).on('manual', () => { assists.autoGears = !assists.autoGears; manualGear = Math.max(1, player.vehicle.gear); say(assists.autoGears ? 'Automatic gears' : 'Manual gears: E up, Z down'); }).on('nextCar', () => { const i = cars.findIndex(c => c.id === player.choice.id); menu.state.car = cars[(i + 1) % cars.length].id; menu.mark(); setCar(menu.state.car); say(player.vehicle.info.name); }).on('mute', () => { sound.muted = !sound.muted; say(sound.muted ? 'Sound off' : 'Sound on'); }).on('tuning', () => showTuning());
+  addEventListener('resize', () => stage.resize()); addEventListener('pointerdown', () => { if (!menu.open) void sound.start(); }); addEventListener('keydown', () => { if (!menu.open) void sound.start(); });
+
+  // ---- frame ------------------------------------------------------------------------------------
+  setCar(menu.state.car); go(menu.state.place); setMenu(!query.has('drive')); if (query.has('drive')) { rig.mode = 'chase'; rig.cut(); }
+  // A sudden change of velocity within one tick is a hit: it knocks the camera, sounds and throws grit.
+  session.onTick = () => { for (const e of session.entries) { const v = e.vehicle, now = new THREE.Vector3(v.velocity.x, v.velocity.y, v.velocity.z), last = before.get(e); if (last && v.contactForce > 0) { const dv = now.distanceTo(last), age = (hits.get(e) ?? 0); if (dv > 0.35 && session.world.time - age > 0.09) { hits.set(e, session.world.time); if (e === player) { rig.hit(dv * 3); input.rumble(dv / 2, 0.3); } sound.hit(v, dv * 4); effects.impact(new THREE.Vector3(v.contactPoint.x, v.contactPoint.y, v.contactPoint.z), last, Math.min(12, dv * 4)); } } before.set(e, now); } };
+  const hits = new Map<Entry, number>(), eyeRight = new THREE.Vector3(); let last = performance.now(), wall = 0;
+  const frame = (dt: number, draw = true) => {
+    wall += dt; const v = player.vehicle; rate += (wantRate - rate) * Math.min(1, 9 * dt); if (Math.abs(rate - wantRate) < 0.005) rate = wantRate; const paused = document.hidden;
+    if (!session.replaying) { const c = v.controls; if (menu.open) Object.assign(c, { steer: 0, throttle: 0, brake: place.spawn.speed ? 0 : 0.4, handbrake: 1 }); else input.poll(c); c.gear = assists.autoGears ? 1 : manualGear; Object.assign(v.assists, assists); }
+    const sdt = menu.open && place.spawn.speed ? 0 : dt * rate; session.advance(sdt);
+    session.entries.forEach((e, i) => effects.vehicle(`${i}:`, e.vehicle, sdt)); effects.update(sdt); if (menu.open) rig.orbitYaw += dt * 0.05; rig.update(dt, player.view, !session.replaying && input.lookBack); overlay.update(v, stage.camera.position);
+    scenery.update(stage.camera.position, wall); stage.follow(player.view.root.position); const sp = Math.hypot(v.velocity.x, v.velocity.z); stage.grade.uniforms.speed.value = rig.mode === 'chase' || rig.mode === 'close' || rig.mode === 'bonnet' ? Math.max(0, Math.min(1, (sp - 22) / 45)) : 0; stage.grade.uniforms.time.value = wall % 10;
+    hud.update(v, dt); telemetry.sample(v, sdt); telemetry.draw(); if (session.replaying) { if (document.activeElement !== scrub) scrub.value = String(session.position); clock.textContent = `${session.position.toFixed(1)} / ${session.length.toFixed(1)} s`; }
+    eyeRight.set(1, 0, 0).applyQuaternion(stage.camera.quaternion); sound.update(session.entries, stage.camera.position, eyeRight, rig.mode === 'driver', rate, paused || menu.open || rate < 0.01); input.rumble(0, Math.min(0.5, v.wheels.reduce((s, w) => s + w.slidePower, 0) / 60000)); if (draw) { stage.render(); effects.afterRender(); }
+  };
+  // Scripts drive the page through this: fixed time steps, any controls, no waiting for the clock.
+  const auto = query.has('manualclock'); Object.assign(window, { game: { session, input, rig, stage, effects, menu, telemetry, overlay, tick: TICK, get player() { return player; }, get rate() { return rate; }, run: (seconds: number, controls: object | null, fps = 60) => { input.override = controls; const n = Math.round(seconds * fps); for (let i = 0; i < n; ++i) frame(1 / fps, i === n - 1); }, sim: (seconds: number, controls: object | null) => { input.override = controls; for (let i = 0; i < Math.round(seconds * 60); ++i) { input.poll(player.vehicle.controls); player.vehicle.controls.gear = 1; Object.assign(player.vehicle.assists, assists); session.advance(1 / 60); effects.vehicle('0:', player.vehicle, 1 / 60); effects.update(1 / 60); telemetry.sample(player.vehicle, 1 / 60); } rig.cut(); }, go, setCar, setReplay, setMenu, slow }, ready: true });
+  document.getElementById('boot')!.remove(); if (auto) frame(1 / 60); else stage.renderer.setAnimationLoop(() => { const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now; frame(dt); });
+}
+main().catch(e => { console.error(e); const b = document.getElementById('boot'); if (b) b.textContent = `The proving ground could not start: ${(e as Error).message}`; });

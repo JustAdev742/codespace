@@ -79,6 +79,19 @@ TEST(road, test_hatch) { roadTest(kBands[1]); }
 TEST(road, test_coupe) { roadTest(kBands[2]); }
 TEST(road, test_pickup) { roadTest(kBands[3]); }
 
+// A double lane change at the 80 km/h of ISO 3888-1 must be driven cleanly without stability
+// control: no cones, no spin, and the car settled again at the end.
+static void laneChange(const char* car) {
+  CarRig r(car); auto c = r.laneChange(80); char n[64];
+  std::snprintf(n, sizeof n, "lane_change/%s_clearance", car); METRIC(n, c.clearance, 0, 0.6, "m");
+  std::snprintf(n, sizeof n, "lane_change/%s_rear_slip", car); METRIC(n, c.slip * 57.3f, 0.2, 9, "deg");
+  std::snprintf(n, sizeof n, "lane_change/%s_lateral", car); METRIC(n, c.ay, 0.3, 1.05, "g");
+}
+TEST(handling, double_lane_change_sedan) { laneChange("sedan"); }
+TEST(handling, double_lane_change_hatch) { laneChange("hatch"); }
+TEST(handling, double_lane_change_coupe) { laneChange("coupe"); }
+TEST(handling, double_lane_change_pickup) { laneChange("pickup"); }
+
 TEST(convergence, halving_the_timestep) {
   struct R { float t, b, g, yaw; }; auto run = [](float hz) { CarRig r("sedan", hz); R o; o.t = r.accelerate(100); o.b = r.brake(100); o.g = r.skidpad(); r.reset(22); r.car.controls.device = kWheel; r.car.controls.steer = 0.12f; r.car.controls.throttle = 0.2f; r.run(1.5f); o.yaw = r.rate().z; return o; };
   R a = run(400), b = run(800);

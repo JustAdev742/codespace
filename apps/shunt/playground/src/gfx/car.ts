@@ -38,15 +38,19 @@ function geometry(m: MeshData, order: string[]): THREE.BufferGeometry {
 
 export class CarView {
   readonly root = new THREE.Group(); readonly wheels: THREE.Group[] = [];
-  private lamp: THREE.MeshPhysicalMaterial; private tail: THREE.MeshPhysicalMaterial; private blob: THREE.Mesh; readonly body: THREE.Mesh;
+  private lamp: THREE.MeshPhysicalMaterial; private tail: THREE.MeshPhysicalMaterial; private blob: THREE.Mesh; readonly body: THREE.Mesh; readonly glass: THREE.Mesh;
 
-  constructor(readonly vehicle: Vehicle, livery: Livery) {
+  constructor(readonly vehicle: Vehicle, readonly livery: Livery) {
     const s = (shared ??= makeShared());
     const paint = new THREE.MeshPhysicalMaterial({ color: livery.paint, metalness: livery.metal ?? 0.35, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.04, normalMap: (livery.metal ?? 0.35) > 0.2 ? s.flake : null, normalScale: new THREE.Vector2(0.12, 0.12), envMapIntensity: 1.1 });
     this.lamp = new THREE.MeshPhysicalMaterial({ map: s.lampOff, emissiveMap: s.lampOn, emissive: 0xffffff, emissiveIntensity: 1.1, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.02 });
     this.tail = new THREE.MeshPhysicalMaterial({ map: s.tailOff, emissiveMap: s.tailOn, emissive: 0xffffff, emissiveIntensity: 0.6, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.02 });
-    const order: [string, THREE.Material][] = [['paint', paint], ['trim', s.trim], ['chrome', s.chrome], ['headlight', this.lamp], ['taillight', this.tail], ['grille', s.grille], ['interior', s.interior], ['underbody', s.underbody], ['plate', s.plate], ['frame', s.frame], ['glass', s.glass]];
+    const order: [string, THREE.Material][] = [['paint', paint], ['trim', s.trim], ['chrome', s.chrome], ['headlight', this.lamp], ['taillight', this.tail], ['grille', s.grille], ['interior', s.interior], ['underbody', s.underbody], ['plate', s.plate], ['frame', s.frame]];
     this.body = new THREE.Mesh(geometry(vehicle.bodyMesh(), order.map(o => o[0])), order.map(o => o[1])); this.body.castShadow = this.body.receiveShadow = true; this.root.add(this.body);
+    // Glass is drawn after smoke and dust, which it should tint; it shares the body's vertices.
+    this.glass = new THREE.Mesh(new THREE.BufferGeometry(), s.glass); this.glass.renderOrder = 7; this.root.add(this.glass);
+    const all = this.body.geometry, panes = vehicle.bodyMesh(); for (const n of ['position', 'normal', 'uv']) this.glass.geometry.setAttribute(n, all.getAttribute(n));
+    this.glass.geometry.setIndex(panes.parts.filter(p => p.material === 'glass').flatMap(p => Array.from(panes.indices.subarray(p.firstIndex, p.firstIndex + p.indexCount)))); this.glass.geometry.computeBoundingSphere();
     const rimColour = livery.rim ?? 0xaab0b6; if (!s.rims.has(rimColour)) s.rims.set(rimColour, new THREE.MeshStandardMaterial({ color: rimColour, roughness: 0.36, metalness: 0.75 }));
     vehicle.wheels.forEach((_, i) => {
       const w = new THREE.Group(), mesh = new THREE.Mesh(geometry(vehicle.wheelMesh(i), ['trim', 'chrome', 'frame']), [s.rubber, s.rims.get(rimColour)!, s.frame]); mesh.castShadow = mesh.receiveShadow = true;
@@ -59,9 +63,25 @@ export class CarView {
   }
   addTo(scene: THREE.Object3D): this { scene.add(this.root, ...this.wheels); return this; }
   remove(): void { for (const o of [this.root, ...this.wheels]) o.removeFromParent(); this.body.geometry.dispose(); }
-  update(): void {
-    const v = this.vehicle; this.root.position.copy(v.position as THREE.Vector3); this.root.quaternion.copy(v.rotation as THREE.Quaternion);
-    v.wheels.forEach((w, i) => { this.wheels[i].position.copy(w.position as THREE.Vector3); this.wheels[i].quaternion.copy(w.rotation as THREE.Quaternion); });
-    this.tail.emissiveIntensity = v.brake > 0.03 ? 5 : 0.6; const grounded = v.wheels.reduce((n, w) => n + (w.onGround ? 1 : 0), 0) / v.wheels.length; (this.blob.material as THREE.MeshBasicMaterial).opacity = grounded;
+  // Poses are drawn between the last two physics ticks.
+  private prev: Float64Array | null = null; private cur: Float64Array | null = null;
+  private sample(into: Float64Array | null): Float64Array {
+    const v = this.vehicle, o = into ?? new Float64Array(7 * (1 + v.wheels.length)); let k = 0;
+    for (const { position: p, rotation: q } of [v, ...v.wheels]) { o[k++] = p.x; o[k++] = p.y; o[k++] = p.z; o[k++] = q.x; o[k++] = q.y; o[k++] = q.z; o[k++] = q.w; }
+    return o;
   }
+  /** Call before each tick. */
+  remember(): void { this.prev = this.sample(this.prev); }
+  /** Forget the past, after the car was put somewhere else. */
+  snap(): void { this.prev = this.sample(this.prev); }
+  update(alpha = 1): void {
+    const v = this.vehicle, b = (this.cur = this.sample(this.cur)), a = this.prev ?? b;
+    [this.root, ...this.wheels].forEach((o, i) => {
+      const k = 7 * i, u = CarView.qa.set(a[k + 3], a[k + 4], a[k + 5], a[k + 6]), w = CarView.qb.set(b[k + 3], b[k + 4], b[k + 5], b[k + 6]);
+      o.position.set(a[k] + (b[k] - a[k]) * alpha, a[k + 1] + (b[k + 1] - a[k + 1]) * alpha, a[k + 2] + (b[k + 2] - a[k + 2]) * alpha); o.quaternion.slerpQuaternions(u, w, alpha);
+    });
+    this.tail.emissiveIntensity = v.brake > 0.03 ? 5 : 0.6;
+    const grounded = v.wheels.reduce((n, w) => n + (w.onGround ? 1 : 0), 0) / v.wheels.length; (this.blob.material as THREE.MeshBasicMaterial).opacity = grounded;
+  }
+  private static qa = new THREE.Quaternion(); private static qb = new THREE.Quaternion();
 }

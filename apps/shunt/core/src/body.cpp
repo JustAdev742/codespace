@@ -139,7 +139,11 @@ struct Builder {
   static float sideIn(float v) { static const float V[] = {0, .10f, .22f, .42f, .60f, .66f, .84f, 1}, D[] = {.060f, .022f, .014f, .018f, .004f, .0f, .014f, .050f}; int i = 0; while (i < 6 && v > V[i + 1]) ++i; float t = clampf((v - V[i]) / (V[i + 1] - V[i]), 0, 1); return mix(D[i], D[i + 1], t); }
   static float noseIn(float v) { static const float V[] = {0, .10f, .28f, .46f, .60f, .80f, .93f, 1}, D[] = {.090f, .030f, .005f, .0f, .016f, .050f, .100f, .160f}; int i = 0; while (i < 6 && v > V[i + 1]) ++i; float t = clampf((v - V[i]) / (V[i + 1] - V[i]), 0, 1); return mix(D[i], D[i + 1], t); }
   static float tailIn(float v) { static const float V[] = {0, .14f, .30f, .50f, .62f, .90f, .97f, 1}, D[] = {.120f, .020f, .0f, .004f, .030f, .040f, .030f, .040f}; int i = 0; while (i < 6 && v > V[i + 1]) ++i; float t = clampf((v - V[i]) / (V[i + 1] - V[i]), 0, 1); return mix(D[i], D[i + 1], t); }
-  float bottomZ(const Col& c) const { float k = c.zone < 2 ? h.riseF * (1 - sq(c.ny)) : c.zone > 2 ? h.riseR * (1 - sq(c.ny)) : 0; return h.c + k + (c.x > 0 ? h.riseF * 0.4f * clampf(c.x / h.xf, 0, 1) : 0); }
+  // The underside sweeps up behind the rear wheels, so that the tires show from behind.
+  float bottomZ(const Col& c) const {
+    float k = c.zone < 2 ? h.riseF * (1 - sq(c.ny)) : 0, axle = s.axle[s.axles - 1].x, t = clampf((axle - 0.36f - c.x) / maxf(axle - 0.36f - h.xr, 0.05f), 0, 1);
+    return h.c + k + h.riseR * 1.45f * t + (c.x > 0 ? h.riseF * 0.4f * clampf(c.x / h.xf, 0, 1) : 0);
+  }
   float topZ(float x) const { return h.shoulder(x); }
   v3 wall(const Col& c, float v) const {
     float side = sq(c.ny), in = sideIn(v) * side + (c.zone < 2 ? noseIn(v) : tailIn(v)) * (1 - side);
@@ -247,7 +251,7 @@ struct Builder {
     // Number plates.
     float zp = mix(h.c + h.riseF, topZ(h.xf), 0.49f), xp = h.xf + 0.012f;
     o.begin("plate_front", kBumperF, kPlate); plate(xp, zp, 1); o.end();
-    float zr = mix(h.c + h.riseR, topZ(h.xr), h.tallTail || h.bed ? 0.45f : 0.74f), xq = h.xr - 0.012f + (h.tallTail || h.bed ? 0 : 0.036f);
+    float zr = mix(h.c + h.riseR * 1.45f, topZ(h.xr), h.tallTail || h.bed ? 0.45f : 0.74f), xq = h.xr - 0.012f + (h.tallTail || h.bed ? 0 : 0.036f);
     o.begin("plate_rear", kBumperR, kPlate); plate(xq, zr, -1); o.end();
   }
   void plate(float x, float z, float d) { float w = 0.26f, t = 0.056f; int a = o.v({x, w * d, z - t}, 1, 0), b = o.v({x, -w * d, z - t}, 0, 0), c = o.v({x, -w * d, z + t}, 0, 1), e = o.v({x, w * d, z + t}, 1, 1); o.quad(b, a, e, c); }
@@ -378,7 +382,7 @@ struct Builder {
     for (int r = 0; r < rowsOfSeats; ++r) for (int sg = -1; sg <= 1; sg += 2) { v3 p{seatX - 0.80f * r, sg * 0.37f, zi + 0.16f}; o.box(p, {0.25f, 0.23f, 0.09f}, mrotY(0.10f)); o.box(p + v3{-0.27f, 0, 0.32f}, {0.06f, 0.22f, 0.30f}, mrotY(-0.28f)); o.box(p + v3{-0.38f, 0, 0.68f}, {0.045f, 0.12f, 0.075f}, mrotY(-0.2f)); }
     o.end();
     o.begin("steering_wheel", kCabin, kInterior); v3 sc{xd - 0.28f, 0.37f, zb + 0.02f}, ax = norm(v3{-0.9f, 0, 0.42f}); v3 e{0, 1, 0}, g = cross(ax, e); o.grid(20, 6, [&](int i, int j) { float t = 2 * kPi * i / 20, u = 2 * kPi * j / 6; v3 d2 = e * fcos(t) + g * fsin(t); return sc + d2 * (0.18f + 0.014f * fcos(u)) + ax * (0.014f * fsin(u)); }); o.box(sc, {0.02f, 0.16f, 0.02f}); o.end();
-    if (s.engineKind == 1) { o.begin("exhaust", kBumperR, kChrome); for (int k = 0; k < (s.power > 180e3f ? 2 : 1); ++k) { float y = (k ? -1.f : 1.f) * 0.52f * h.W; o.tube({h.xr + 0.20f, y, h.c + h.riseR + 0.03f}, {h.xr - 0.005f, y, h.c + h.riseR + 0.03f}, 0.038f, 12); o.tube({h.xr - 0.005f, y, h.c + h.riseR + 0.03f}, {h.xr + 0.20f, y, h.c + h.riseR + 0.03f}, 0.032f, 12); } o.end(); }
+    if (s.engineKind == 1) { o.begin("exhaust", kBumperR, kChrome); for (int k = 0; k < (s.power > 180e3f ? 2 : 1); ++k) { float y = (k ? -1.f : 1.f) * 0.52f * h.W; o.tube({h.xr + 0.20f, y, h.c + h.riseR * 1.45f + 0.03f}, {h.xr - 0.005f, y, h.c + h.riseR * 1.45f + 0.03f}, 0.038f, 12); o.tube({h.xr - 0.005f, y, h.c + h.riseR * 1.45f + 0.03f}, {h.xr + 0.20f, y, h.c + h.riseR * 1.45f + 0.03f}, 0.032f, 12); } o.end(); }
     // Door handles.
     for (int d2 = 0; d2 < (h.doors == 4 ? 2 : 1); ++d2) { float x = h.door[d2 + 1] + 0.16f, z = mix(h.c, topZ(x), 0.80f), y = sideY(x) - sideIn(0.80f) + 0.014f; o.begin("handle_l", d2 ? kDoorRL : kDoorFL, h.cladding ? kTrim : kPaint); o.box({x, y, z}, {0.085f, 0.010f, 0.012f}); o.end(); o.mirror("handle_r", d2 ? kDoorRR : kDoorFR); }
   }

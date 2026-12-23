@@ -66,4 +66,31 @@ struct CarRig {
     }
     return best;
   }
+
+  // ISO 3888-1 double lane change, driven by a preview steering model with stability control
+  // off and the throttle holding speed. Gates are 1.1 w + 0.25, 1.2 w + 0.25 and 1.3 w + 0.25
+  // wide, 3.5 m apart. `clearance` is the smallest distance from a corner of the car to a
+  // cone line (negative: cones hit).
+  struct LaneChange { float clearance = 1e9f, slip = 0, ay = 0, exitSpeed = 0; };
+  LaneChange laneChange(float kmh) {
+    reset(kmh / 3.6f); car.controls.device = kWheel; car.assists.esc = 0; LaneChange r;
+    const float w = spec.width, w1 = 1.1f * w + 0.25f, w2 = 1.2f * w + 0.25f, w3 = 1.3f * w + 0.25f, y2 = w1 * 0.5f + 1.0f + w2 * 0.5f + (3.5f - 1.0f - w1 * 0.5f - w2 * 0.5f);
+    struct Gate { float a, b, y, half; } gate[3] = {{0, 15, 0, w1 / 2}, {45, 70, y2, w2 / 2}, {95, 110, 0, w3 / 2}};
+    auto s01 = [](float x) { x = clampf(x, 0, 1); return x * x * x * (10 + x * (-15 + 6 * x)); };
+    auto path = [&](float x) { return y2 * (s01((x - 13) / 32) - s01((x - 69) / 27)); };
+    const float x0 = 25; float v0 = kmh / 3.6f;
+    for (float t = 0; t < 14; t += dt) {
+      d3 p = car.worldPoint({m.wheelbase * -0.4f, 0, 0}); float x = (float)p.x - x0, v = vel().x; v3 f = rotate(car.s->body.q, {1, 0, 0});
+      float L = 3 + 0.45f * v, dy = path(x + L) - (float)p.y, dx = L, left = -f.y * dx + f.x * dy, k = 2 * left / (dx * dx + dy * dy);
+      car.controls.steer = clampf((m.wheelbase + m.driver.understeer * v * v) * k * 1.12f / m.driver.steerLock, -1, 1);
+      car.controls.throttle = clampf(0.15f + (v0 - v) * 0.5f, 0, 1);
+      step(); if (x > 120) break;
+      float slip = fatan2(vel().y - rate().z * m.wheelbase * 0.5f, maxf(vel().x, 1)); r.slip = maxf(r.slip, absf(slip)); r.ay = maxf(r.ay, absf(rate().z * v) / kGravity); r.exitSpeed = v * 3.6f;
+      for (int i = 0; i < 4; ++i) {
+        d3 c = car.worldPoint({i & 1 ? spec.frontOverhang : spec.frontOverhang - spec.length, (i & 2 ? 0.5f : -0.5f) * w, 0}); float cx = (float)c.x - x0;
+        for (const Gate& g : gate) if (cx > g.a && cx < g.b) r.clearance = minf(r.clearance, g.half - absf((float)c.y - g.y));
+      }
+    }
+    return r;
+  }
 };
