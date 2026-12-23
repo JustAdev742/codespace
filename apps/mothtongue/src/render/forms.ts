@@ -278,45 +278,48 @@ export const spineOf = (pts: readonly P3[], face: P3): { spine: (v: number) => S
 
 // ------------------------------------------------------------------ fire
 
-type Flame = (base: P3, dir: P3, l: number, w: number, curl: number, face: P3, hold: Hold, seed: number, start: number, coarse?: number) => void;
+type Flame = (base: P3, dir: P3, l: number, w: number, curl: number, face: P3, hold: Hold, start: number, coarse?: number) => void;
 
-/** Something that sews one flame on to a pattern. */
+/**
+ * Something that sews one lick of flame on to a pattern: fat at the hip, turned over at the point, in bands
+ * of colour one inside the other, with a gold cord couched down all the way round. Real fire has no outline.
+ */
 function flameOn(o: Pattern): Flame {
-  const pale = tint('goldPale', 1.15);
-  const gold = tint('gold', 1.25);
-  const orange = mixTint('gold', 'madderBright', 0.52, 1.3);
-  const red = tint('madderBright', 1.05);
-  const deep = tint('madder', 0.7);
-  const cloth = mixTint('madderDeep', 'madder', 0.4, 0.55);
-  return (base, dir, l, w, curl, face, hold, seed, start, coarse = 1) => {
+  const pale = tint('goldPale', 1.25);
+  const gold = tint('gold', 1.3);
+  const orange = mixTint('gold', 'madderBright', 0.6, 1.3);
+  const red = tint('madderBright', 1.0);
+  const cord = tint('goldPale', 1.1);
+  const cloth = mixTint('madderBright', 'gold', 0.22, 0.62);
+  return (base, dir, l, w, curl, face, hold, start, coarse = 1) => {
     const d = norm(dir);
     const side = norm(cross(d, face));
-    // An S, with the tip turned over, the way fire is always sewn.
     const pts: P3[] = [
       base,
-      add(add(base, d, l * 0.27), side, l * 0.1 * curl),
-      add(add(base, d, l * 0.56), side, -l * 0.07 * curl),
-      add(add(base, d, l * 0.82), side, l * 0.05 * curl),
-      add(add(base, d, l * 0.98), side, l * 0.24 * curl),
+      add(add(base, d, l * 0.24), side, l * 0.09 * curl),
+      add(add(base, d, l * 0.52), side, l * 0.02 * curl),
+      add(add(base, d, l * 0.78), side, -l * 0.08 * curl),
+      add(add(base, d, l), side, l * 0.05 * curl),
     ];
     const s = spineOf(pts, face);
     leaf(o, {
       ...s,
-      wide: (v) => w * (0.5 + 0.5 * Math.sin(Math.min(1, v * 2.6 + 0.12) * Math.PI * 0.5)) * Math.pow(1 - v, 0.72) + 0.004,
-      cup: 0.35,
+      wide: (v) => w * Math.pow(Math.sin(Math.PI * Math.min(1, 0.2 + v * 0.8) ** 0.82), 0.92) * (v > 0.62 ? 1 - 0.32 * ((v - 0.62) / 0.38) : 1) + 0.003,
+      cup: 0.3,
       gap: 0.0165 * coarse,
-      len: 0.088 * coarse,
+      len: 0.082 * coarse,
       color: (u, v) => {
-        const x = Math.abs(u) * 1.02 + v * 0.62 + 0.09 * Math.sin(v * 15 + seed);
-        return x < 0.36 ? pale : x < 0.68 ? gold : x < 1.0 ? orange : red;
+        // Each band keeps the shape of the one outside it.
+        const x = Math.max(Math.abs(u) * (0.62 + 0.38 * sat(v * 3)), v * 1.04 - 0.02);
+        return x < 0.34 ? pale : x < 0.56 ? gold : x < 0.79 ? orange : red;
       },
-      glow: (u, v) => mix(1.5, 0.7, sat(Math.abs(u) * 0.7 + v * 0.6)),
+      glow: (u, v) => mix(1.35, 0.55, sat(Math.max(Math.abs(u), v))),
       cloth,
       ord: (v) => start + (0.985 - start) * (0.12 + 0.88 * v),
       hold: () => hold,
-      flutter: (v) => 0.17 * v * v * Math.min(1.4, l),
-      edge: deep,
-      edgeWidth: 0.026 * coarse,
+      flutter: (v) => 0.05 * v * v * Math.min(1.4, l),
+      edge: cord,
+      edgeWidth: 0.02 * coarse,
     });
   };
 }
@@ -329,9 +332,9 @@ export function flameFront(): Pattern {
   const flame = flameOn(o);
   for (let i = 0; i < FRONT; i++) {
     const h = (k: number): number => hash(i * 5 + k);
-    flame([0, -0.04, 0], [(h(1) - 0.5) * 0.4, 1, 0.42], 1.12 + 0.3 * h(2), 0.24, i % 2 ? 1 : -1, [0.1, 0.3, 1], { a: i }, i, 0.02, 1.5);
-    flame([-0.2, -0.04, -0.06], [-0.34, 1, 0.24], 0.72 + 0.3 * h(3), 0.17, 1, [0.2, 0.3, 1], { a: i }, i + 4, 0.1, 1.5);
-    flame([0.2, -0.04, -0.06], [0.34, 1, 0.24], 0.7 + 0.3 * h(4), 0.17, -1, [-0.2, 0.3, 1], { a: i }, i + 9, 0.14, 1.5);
+    flame([0, -0.04, 0], [(h(1) - 0.5) * 0.4, 1, 0.42], 1.12 + 0.3 * h(2), 0.24, i % 2 ? 1 : -1, [0.1, 0.3, 1], { a: i }, 0.02, 1.5);
+    flame([-0.2, -0.04, -0.06], [-0.34, 1, 0.24], 0.72 + 0.3 * h(3), 0.17, 1, [0.2, 0.3, 1], { a: i }, 0.1, 1.5);
+    flame([0.2, -0.04, -0.06], [0.34, 1, 0.24], 0.7 + 0.3 * h(4), 0.17, -1, [-0.2, 0.3, 1], { a: i }, 0.14, 1.5);
   }
   return o;
 }
@@ -356,35 +359,66 @@ export function ripple(colors: readonly Rgb[], glow: number): Pattern {
   return o;
 }
 
+/** One lick of the fire she stands in: where on her it catches, which way it goes, and how far. */
+export interface Lick {
+  on: number;
+  at: P3;
+  dir: P3;
+  l: number;
+  w: number;
+  curl: number;
+  /** How late it catches. */
+  start: number;
+}
+
+/**
+ * She burns the way saints do in old pictures: licks in rows, one row behind another, all round the outline
+ * of her and nowhere across the middle. The player looks at her back all night, and her face is the point of it.
+ */
+export const LICKS: readonly Lick[] = (() => {
+  const list: Lick[] = [];
+  const put = (on: number, at: P3, dir: P3, l: number, fat: number, curl: number, start: number): void => {
+    list.push({ on, at, dir, l, w: l * fat, curl, start });
+  };
+  for (const m of [1, -1]) {
+    const L = m > 0;
+    const coatB = L ? BONE.coatBL : BONE.coatBR;
+    const coatF = L ? BONE.coatFL : BONE.coatFR;
+    // The great ones, at the back.
+    put(BONE.head, [m * 0.07, 1.6, -0.13], [m * 0.16, 1, -0.05], 1.12, 0.17, m, 0.3);
+    put(BONE.chest, [m * 0.19, 1.4, -0.16], [m * 0.32, 1, -0.06], 1.16, 0.165, -m, 0.12);
+    put(BONE.chest, [m * 0.26, 1.2, -0.17], [m * 0.56, 1, -0.08], 1.02, 0.17, m, 0.1);
+    put(BONE.hips, [m * 0.27, 0.98, -0.17], [m * 0.8, 1, -0.1], 0.84, 0.18, -m, 0.14);
+    put(coatB, [m * 0.29, 0.74, -0.17], [m * 1.0, 1, -0.12], 0.7, 0.19, m, 0.2);
+    put(coatB, [m * 0.31, 0.5, -0.16], [m * 1.15, 1, -0.14], 0.56, 0.2, -m, 0.3);
+    // Smaller, in the gaps, and nearer.
+    put(BONE.head, [m * 0.13, 1.5, -0.07], [m * 0.34, 1, 0], 0.72, 0.17, -m, 0.36);
+    put(BONE.chest, [m * 0.24, 1.3, -0.08], [m * 0.5, 1, 0.02], 0.74, 0.17, m, 0.26);
+    put(BONE.hips, [m * 0.28, 0.88, -0.07], [m * 0.74, 1, 0.02], 0.56, 0.19, -m, 0.3);
+    put(coatF, [m * 0.31, 0.62, 0.0], [m * 0.95, 1, 0.05], 0.46, 0.2, m, 0.36);
+    // The hem, all the way round but for where it is laced.
+    for (let i = 0; i < 4; i++) {
+      const a = 0.42 + i * 0.66;
+      const x = m * Math.sin(a);
+      const z = Math.cos(a);
+      put(z < 0 ? coatB : coatF, [x * 0.35, 0.27 + 0.03 * (i & 1), z * 0.32 - 0.02], [x * 0.55, 1, z * 0.5], 0.4 + 0.07 * hash(i + (L ? 3 : 9)), 0.2, i & 1 ? m : -m, 0.4 + 0.04 * i);
+    }
+    // Along the sleeve.
+    put(L ? BONE.armL : BONE.armR, [m * 0.29, 1.21, -0.04], [m * 0.42, 1, -0.04], 0.5, 0.19, m, 0.4);
+    put(L ? BONE.foreL : BONE.foreR, [m * 0.4, 1.07, -0.02], [m * 0.52, 1, -0.02], 0.44, 0.2, -m, 0.46);
+    put(L ? BONE.foreL : BONE.foreR, [m * 0.49, 0.94, 0.0], [m * 0.7, 1, 0.02], 0.36, 0.21, m, 0.52);
+  }
+  // And one straight up, for a crest.
+  put(BONE.head, [0, 1.63, -0.1], [0.03, 1, -0.04], 1.34, 0.155, 1, 0.24);
+  return list;
+})();
+
 export function flames(): Pattern {
   const o = new Pattern();
   o.fray = FRAY;
   const flame = flameOn(o);
-  // The player looks at her back all night, so nothing burns across the middle of it: her hood, her
-  // Tongue and the stitches that hold her together stand clear, with a great leaf of flame round them.
-  flame([0.25, 1.2, -0.17], [0.3, 1, -0.17], 2.05, 0.3, 1, [-0.16, 0.25, 1], { a: BONE.chest }, 1, 0.02);
-  flame([-0.25, 1.2, -0.17], [-0.34, 1, -0.19], 1.86, 0.3, -1, [0.16, 0.25, 1], { a: BONE.chest }, 2, 0.05);
-  flame([0.31, 1.13, -0.1], [0.86, 1, -0.12], 1.3, 0.21, 1, [-0.6, 0.3, 1], { a: BONE.chest, b: BONE.armL, w: 0.4 }, 5, 0.18);
-  flame([-0.31, 1.13, -0.1], [-0.8, 1, -0.12], 1.38, 0.21, -1, [0.6, 0.3, 1], { a: BONE.chest, b: BONE.armR, w: 0.4 }, 4, 0.2);
-  flame([0.23, 0.86, -0.24], [0.66, 1, -0.46], 1.2, 0.2, 1, [-0.3, 0.5, 1], { a: BONE.hips }, 7, 0.14);
-  flame([-0.23, 0.84, -0.24], [-0.7, 1, -0.44], 1.12, 0.2, -1, [0.3, 0.5, 1], { a: BONE.hips }, 6, 0.16);
-  // Round the skirts of the coat, but for where it is laced.
-  for (let i = 0; i < 8; i++) {
-    const m = i % 2 ? 1 : -1;
-    const a = Math.PI + m * (0.56 + (i >> 1) * 0.52);
-    const x = Math.sin(a);
-    const z = Math.cos(a);
-    const y = 0.4 + 0.14 * hash(i + 5);
-    const b = z < 0 ? (x > 0 ? BONE.coatBL : BONE.coatBR) : x > 0 ? BONE.coatFL : BONE.coatFR;
-    flame([x * 0.35, y, z * 0.33 - 0.03], [x * 0.85, 1, z * 0.7], 0.74 + 0.3 * hash(i + 15), 0.15 + 0.04 * hash(i), x > 0 ? 1 : -1, [-x, 0.7, -z], { a: b }, i + 8, 0.34 + 0.022 * i);
-  }
-  // A crest of it standing on the hood, and both sleeves.
-  flame([0, 1.66, -0.1], [0.04, 1, -0.16], 1.42, 0.185, 1, [0, 0.3, 1], { a: BONE.head }, 20, 0.1);
-  flame([0.1, 1.62, -0.08], [0.4, 1, -0.2], 0.95, 0.13, 1, [-0.2, 0.3, 1], { a: BONE.head }, 21, 0.3);
-  flame([-0.1, 1.62, -0.08], [-0.4, 1, -0.2], 1.02, 0.13, -1, [0.2, 0.3, 1], { a: BONE.head }, 22, 0.28);
-  for (const m of [1, -1])
-    for (let i = 0; i < 3; i++)
-      flame([m * (0.36 + i * 0.075), 1.08 - i * 0.1, 0.0], [m * 0.5, 1, -0.16], 0.56 - i * 0.05, 0.095, i % 2 ? m : -m, [0, 0.2, 1], { a: m > 0 ? BONE.foreL : BONE.foreR }, 30 + i, 0.44 + i * 0.05);
+  // Each has a bone of its own, so that they always burn upwards, whatever her sleeves are doing.
+  LICKS.forEach((k, i) => flame(k.at, k.dir, k.l, k.w, k.curl, [k.at[0] * -0.25, 0.12, 1], { a: i }, k.start));
   return o;
 }
 

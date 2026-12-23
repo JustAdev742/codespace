@@ -10,8 +10,9 @@ import type { Blow, CryId, Hero, SimEvent, World } from '../sim/types.ts';
 import { looms, sideOf } from '../game/loom.ts';
 import { clamp, forward, lerp, smooth, wrap, yawTo } from '../sim/vec.ts';
 import type { Body } from './body.ts';
-import { ARM, ARMS, FLOCK, PERCHES, STRIP, THREAD, WING, antlers, arms, crowCloak, crowRuff, flames, giant, strip, wings } from './forms.ts';
+import { ARM, ARMS, FLOCK, LICKS, PERCHES, STRIP, THREAD, WING, antlers, arms, crowCloak, crowRuff, flames, giant, strip, wings } from './forms.ts';
 import { hash, noise3 } from './noise.ts';
+import { night } from './paint.ts';
 import { Rig } from './rig.ts';
 import { Embroidery, her, type Pattern, type Rgb } from './stitch.ts';
 
@@ -20,6 +21,7 @@ const M = THREE.Matrix4;
 const Q = THREE.Quaternion;
 const ONE = new V(1, 1, 1);
 const UP = new V(0, 1, 0);
+const AHEAD = new V(0, 0, 1);
 
 const ramp = (t: number, a: number, b: number): number => smooth(clamp((t - a) / (b - a), 0, 1));
 const hump = (t: number, a: number, b: number): number => Math.sin(clamp((t - a) / (b - a), 0, 1) * Math.PI);
@@ -75,6 +77,7 @@ export class Told {
   private readonly forms: Record<CryId, Embroidery[]>;
   /** What she is being taken for, even as it comes undone. */
   private worn: CryId | null = null;
+  private readonly blaze: Rig;
   private readonly wing: Rig;
   private readonly arm: Rig;
   private readonly bird: Rig;
@@ -111,6 +114,8 @@ export class Told {
   /** Who still believes it, so that it can be seen who has stopped. */
   private readonly faithful = new Set<number>();
   /** Which way the loose ends are being drawn: towards the last one to let go of her. */
+  /** Which way the flames are being blown, a little behind the times. */
+  private readonly lean = new V();
   private readonly pull = new V(0, 0.4, 0);
   private readonly pulled = new V(0, 0.4, 0);
 
@@ -120,6 +125,7 @@ export class Told {
     const own = body.mesh.skeleton;
     const [a, b, c] = WING.joints;
     const right = (p: P3): P3 => [-p[0], p[1], p[2]];
+    this.blaze = new Rig(LICKS.map((l) => l.at));
     this.wing = new Rig([[0, 0, 0], a, b, c, right(a), right(b), right(c)]);
     this.arm = new Rig(Array.from({ length: ARMS * 2 }, (): P3 => [0, 0, 0]));
     this.bird = new Rig(Array.from({ length: FLOCK * 3 }, (): P3 => [0, 0, 0]));
@@ -132,7 +138,7 @@ export class Told {
       return e;
     };
     this.forms = {
-      fire: [make(flames(), own)],
+      fire: [make(flames(), this.blaze.skeleton)],
       wings: [make(wings(), this.wing.skeleton)],
       horns: [make(antlers(), this.horn.skeleton)],
       giant: [make(giant(made.shade, made.far ?? made.skin, made.rest.joint, made.seam), this.big.skeleton, true, true), make(strip(), this.path.skeleton, false)],
@@ -236,6 +242,7 @@ export class Told {
     her.uHer.value.set(chest.x, chest.y, chest.z, this.worn === 'fire' ? cover * 0.55 * flick : 0);
     her.uHerColor.value.copy(this.light.color);
 
+    if (this.worn === 'fire') this.burn(h, dt, k);
     if (this.worn === 'horns') this.horns(k);
     if (this.worn === 'wings') this.spread(world, h, real, k);
     if (this.worn === 'arms') this.many(h, dt, k);
@@ -280,7 +287,8 @@ export class Told {
     const turned = wrap(this.body.yaw - to);
     const back = Math.abs(turned) > Math.PI / 2 ? Math.PI : 0;
     undo.push(this.body.face(to + back + clamp(wrap(turned - back), -0.35, 0.35)));
-    for (const r of [this.wing, this.arm, this.bird, this.horn, this.big, this.path]) undo.push(r.hold());
+    for (const r of [this.blaze, this.wing, this.arm, this.bird, this.horn, this.big, this.path]) undo.push(r.hold());
+    if (cry === 'fire') this.burn(null, 0, 0.9);
     if (cry === 'horns') this.horns(0.9);
     if (cry === 'crows') this.portrait(h, eye);
     if (cry === 'giant') this.behind(world, h, eye);
@@ -294,6 +302,35 @@ export class Told {
     return () => {
       for (const f of undo) f();
     };
+  }
+
+  /** Every lick stands where it caught, but goes the way flames go: up, and back from where she is running. */
+  private burn(h: Hero | null, dt: number, k: number): void {
+    if (h) {
+      const to = new V(h.vel.x * -0.13, 0, h.vel.z * -0.13).addScaledVector(night.uWind.value, 0.12);
+      this.lean.lerp(to, 1 - Math.exp(-dt * 6));
+    }
+    const face = new Q().setFromAxisAngle(UP, this.body.yaw);
+    const p = new V();
+    const up = new V();
+    const tilt = new Q();
+    const roll = new Q();
+    const s = new V();
+    const on = new M();
+    LICKS.forEach((l, i) => {
+      p.set(...l.at).applyMatrix4(this.on(l.on, on));
+      // They leap, and drop back, no two together: fast up, slow down.
+      const beat = (this.clock * (1.7 + 0.9 * hash(i * 3 + 1)) + hash(i * 7 + 2) * 9) % 1;
+      const jump = h ? (beat < 0.25 ? beat / 0.25 : 1 - (beat - 0.25) / 0.75) : 0.5;
+      const sway = h ? noise3(this.clock * 2.6, i * 3.1, 0) : 0;
+      up.set(this.lean.x * (0.6 + 0.6 * hash(i + 40)), 1, this.lean.z * (0.6 + 0.6 * hash(i + 40)));
+      if (!h) up.set(0, 1, 0);
+      tilt.setFromUnitVectors(UP, up.normalize());
+      roll.setFromAxisAngle(AHEAD, sway * 0.3);
+      const wide = 0.86 + 0.18 * k + 0.05 * (1 - jump);
+      s.set(wide, (0.66 + 0.36 * k) * (0.86 + 0.3 * jump), wide);
+      this.blaze.at(i).compose(p, tilt.multiply(face).multiply(roll), s);
+    });
   }
 
   private horns(k: number): void {

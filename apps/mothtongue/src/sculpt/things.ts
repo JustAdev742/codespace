@@ -352,14 +352,14 @@ export function logs(): Lump[] {
   const char = timber('black', 1.6);
   for (let i = 0; i < 13; i++) {
     const a = i * 2.4 + 0.3;
-    const out = span(i, 0.62, 1.02);
-    const y = span(i + 20, 0.55, 1.05);
+    const out = span(i, 0.78, 1.14);
+    const y = span(i + 20, 0.75, 1.3);
     const s = tinted(i % 3 ? char : timber('bark', 0.8), span(i + 7, 0.6, 1.3));
-    l.push(lump(worn(limb([Math.cos(a) * out, 0.05, Math.sin(a) * out], [Math.cos(a) * -0.12 + span(i, -0.1, 0.1), y, Math.sin(a) * -0.12], span(i + 2, 0.075, 0.12), 0.055), 0.022, 7, i), 0, s, 0.02));
+    l.push(lump(worn(limb([Math.cos(a) * out, 0.05, Math.sin(a) * out], [Math.cos(a) * -0.12 + span(i, -0.1, 0.1), y, Math.sin(a) * -0.12], span(i + 2, 0.095, 0.15), 0.06), 0.026, 7, i), 0, s, 0.02));
   }
   for (let i = 0; i < 16; i++) {
     const a = i * 0.41 * 2.4;
-    l.push(lump(worn(egg([Math.cos(a) * span(i, 0.95, 1.2), 0.05, Math.sin(a) * span(i, 0.95, 1.2)], [span(i + 1, 0.12, 0.2), 0.1, span(i + 2, 0.1, 0.16)], [0, a, 0]), 0.03, 6, i), 0, tinted(rock('stoneDark'), span(i, 0.7, 1.2)), 0.02));
+    l.push(lump(worn(egg([Math.cos(a) * span(i, 1.22, 1.42), 0.05, Math.sin(a) * span(i, 1.22, 1.42)], [span(i + 1, 0.12, 0.2), 0.1, span(i + 2, 0.1, 0.16)], [0, a, 0]), 0.03, 6, i), 0, tinted(rock('stoneDark'), span(i, 0.7, 1.2)), 0.02));
   }
   return l;
 }
@@ -526,7 +526,7 @@ const ALL = {
   scarecrow: { make: scarecrow, cell: 0.034, box: 2.6 },
   stook: { make: stook, cell: 0.05, box: 1.6 },
   crow: { make: crow, cell: 0.042, box: 0.9 },
-  logs: { make: logs, cell: 0.055, box: 1.5 },
+  logs: { make: logs, cell: 0.055, box: 1.72 },
   brazier: { make: brazier, cell: 0.032, box: 1.4 },
   lantern: { make: lantern, cell: 0.021, box: 0.8 },
   hoop: { make: hoop, cell: 0.017, box: 0.72 },

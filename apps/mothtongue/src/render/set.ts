@@ -8,7 +8,7 @@ import { geometryOf } from '../sculpt/workshop.ts';
 import { FIELD, MOON, PLACE, ROAD, ground, solidsOfField } from '../sim/bonfire.ts';
 import type { SimEvent, World } from '../sim/types.ts';
 import { DEG, forward, lerp, offWay, smooth, yawTo } from '../sim/vec.ts';
-import { Flames, motes, pile, type Tongue } from './fire.ts';
+import { Flames, bonfire, coals, motes, pile, type Tongue } from './fire.ts';
 import { landY, makeLand, makeRiver, makeTufts, offRiver } from './land.ts';
 import { hash } from './noise.ts';
 import { night, paint } from './paint.ts';
@@ -356,10 +356,13 @@ export class FieldSet {
     g.add(new THREE.HemisphereLight('#4c5f9e', '#33241a', 0.62));
 
     night.uMoonDir.value.copy(MOON_DIR);
-    this.bon = pile(0, 0.02, 0, 1.0, 3.3, 14);
+    this.bon = bonfire();
+    const bed = coals(1.35);
+    bed.position.y = ground(0, 0) + 0.035;
+    g.add(bed);
     g.add(this.flames.mesh, this.flames.solid);
-    this.embers = motes({ count: 90, life: 3.4, rise: 1.7, spread: 0.7, size: 0.026, color: new THREE.Color(9, 3.2, 0.7) }, new THREE.Vector3(0, 1.1, 0));
-    this.smoke = motes({ count: 26, life: 6, rise: 1.15, spread: 0.4, size: 0.95, color: new THREE.Color('#1b1b26'), smoke: true }, new THREE.Vector3(0, 2.2, 0));
+    this.embers = motes({ count: 110, life: 3.4, rise: 1.7, spread: 0.6, size: 0.02, color: new THREE.Color(5.5, 1.5, 0.22) }, new THREE.Vector3(0, 1.3, 0));
+    this.smoke = motes({ count: 30, life: 6.5, rise: 1.2, spread: 0.35, size: 1.0, color: new THREE.Color('#252738'), smoke: true }, new THREE.Vector3(0, 2.5, 0));
     g.add(...out([this.embers, this.smoke]));
   }
 
@@ -503,7 +506,7 @@ export class FieldSet {
           const lz = (hash(i + 431) - 0.5) * 1.8;
           const on = smooth((b * 6 - hash(i + 461) * 1.4) / 0.6);
           const h = (1.1 + hash(i + 71) * 1.3) * s * on;
-          if (h > 0.08) list.push({ x: this.hay.position.x + Math.cos(yaw) * lx + Math.sin(yaw) * lz, y: this.hay.position.y + 1.62 * this.hay.scale.y, z: this.hay.position.z - Math.sin(yaw) * lx + Math.cos(yaw) * lz, w: h * 0.42, h, heat: 0.9 });
+          if (h > 0.08) list.push({ x: this.hay.position.x + Math.cos(yaw) * lx + Math.sin(yaw) * lz, y: this.hay.position.y + 1.62 * this.hay.scale.y, z: this.hay.position.z - Math.sin(yaw) * lx + Math.cos(yaw) * lz, w: h * 0.42, h, heat: 0.9, seed: hash(i + 91) });
         }
     }
     if (this.burnStooks > 0) {
@@ -518,7 +521,7 @@ export class FieldSet {
         ])
           for (const f of pile(p.x, ground(p.x, p.z) + 0.3, p.z, 0.45, 2 * s, 6, p.x)) if (f.h > 0.1) list.push(f);
     }
-    this.flames.set(list);
+    this.flames.set(list, eye);
 
     // Loose scythes fall where they like.
     const m = new THREE.Quaternion();

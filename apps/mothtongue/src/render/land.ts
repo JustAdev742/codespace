@@ -135,7 +135,7 @@ export function makeLand(): THREE.Mesh[] {
         for (let k = 0; k < 3; k++) c[k] = lerp(c[k] as number, reed[k] as number, low * 0.7);
       }
       col.push(...c);
-      surf.push(bare, rad < 26 ? 0.92 : 0.92 / (1 + (rad - 26) * 0.045), lerp(0.96, 0.52, smooth((bare - 0.35) / 0.5)), lerp(0.85, 0.05, smooth((bare - 0.3) / 0.4)));
+      surf.push(bare, rad < 26 ? 0.92 : 0.92 / (1 + (rad - 26) * 0.045), lerp(0.96, 0.66, smooth((bare - 0.35) / 0.5)), lerp(0.85, 0.05, smooth((bare - 0.3) / 0.4)));
       bake.push(shade, 0);
     }
   });

@@ -284,7 +284,11 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.
         /* glsl */ `totalEmissiveRadiance += diffuseColor.rgb * vSpot.w;
 ${
   o.ground
-    ? ''
+    ? `{
+  // Down at its foot a fire comes from everywhere at once, and nothing there has a shadow to stand in.
+  float away = dot(vSpot.xz - uFire.xz, vSpot.xz - uFire.xz);
+  totalEmissiveRadiance += (diffuseColor.rgb + 0.012) * vec3(1.0, 0.36, 0.09) * uFire.w * (3.4 * exp(-away * 0.42) + 0.5 * exp(-away * 0.09));
+}`
     : `{
   // The sky finds the edge of everything, so that nobody is only a hole in the dark.
   vec3 seenFrom = normalize(vViewPosition);
@@ -299,7 +303,7 @@ ${o.tint ?? ''}`,
         '#include <aomap_fragment>',
         /* glsl */ `reflectedLight.indirectDiffuse *= vSurf.w * (0.75 + 0.25 * grain.hollow);
 reflectedLight.indirectSpecular *= vSurf.w;
-reflectedLight.directSpecular *= vSurf.w;`,
+reflectedLight.directSpecular *= vSurf.w${o.ground ? ' * 0.4' : ''};`,
       )
       .replace('#include <fog_fragment>', 'gl_FragColor.rgb = throughAir(gl_FragColor.rgb, vSpot.xyz, cameraPosition);');
   };
