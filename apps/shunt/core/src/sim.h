@@ -23,10 +23,13 @@ struct Slot {
 struct Sim {
   Allocator al; JobSystem jobs; World world;
   Array<Slot> slots;
-  Array<Vehicle*> order; Array<int32_t> first, near_;       // cars grouped by who is near whom, for the current step
+  // Cars that may meet within the next steps form a crowd; the others go through all of those steps on their own.
+  struct Span { double x0, x1, y0, y1, z0, z1; int32_t slot; };                      // where a car can get to in that time
+  Array<Span> spans; Array<int32_t> crowdOf, member, crowd; int crowds = 0;          // crowd c is member[crowd[c]] .. member[crowd[c + 1] - 1]
+  Array<Vehicle*> order; Array<int32_t> first, near_;       // scratch: the cars of a crowd grouped by who is near whom in the current step
   double dt, time = 0, acc = 0; float alpha = 1; int maxSteps = 40, maxVehicles = 64; uint64_t steps = 0;
 
-  Sim(const Allocator& a, float hz) : al(a), world(a), slots(&al), order(&al), first(&al), near_(&al), dt(1.0 / hz) {}
+  Sim(const Allocator& a, float hz) : al(a), world(a), slots(&al), spans(&al), crowdOf(&al), member(&al), crowd(&al), order(&al), first(&al), near_(&al), dt(1.0 / hz) {}
   ~Sim() { for (Slot& s : slots) { destroy(al, s.v); al.put(s.shapePrev); } }
   int add(const Model* m, d3 p, quat q);
   void remove(int id);
@@ -35,7 +38,10 @@ struct Sim {
   void keep(Slot& s) const;                                 // and makes it the previous one
   bool deform(int id, Fit& fit, float t) const;             // poses a render mesh; t: between the previous and the current moment
   void place(int id, d3 p, quat q, v3 v);
-  void stepOnce(bool first = true, bool last = true); int groupCars(); void rouse();   // first, last: ends of the interval that poses are interpolated over
+  void run(int n, bool whole = false);                      // n steps; poses are interpolated over the last one, or over all of them
+  void stepOnce(bool first = true, bool last = true);       // first, last: ends of the interval that poses are interpolated over
+  void stepCars(const int32_t* id, int n, int at, int nth, bool first, bool last, bool spread); int groupCars(const int32_t* id, int n, int at, int nth); void rouse(const int32_t* id, int n, bool all); void moveBodies();
+  int findCrowds(int steps);
   int advance(float frame);
   uint64_t hash() const;
   size_t snapshotSize() const;

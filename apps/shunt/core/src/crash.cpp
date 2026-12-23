@@ -37,6 +37,7 @@ void Vehicle::wakeNode(int i) {
   NodeState& N = node[i]; const BodyState b = nodeWorld(i); N.cluster = -1; N.touch = 0; N.b = b; N.u = b.v; N.o = b.w; N.calm = 0; N.still = 0;
 }
 void Vehicle::wakeWanted() {
+  if (!s->wanting) return; s->wanting = 0;
   const Structure& F = m->frame; bool any = false; uint32_t touched = 0;
   for (int i = 0; i < F.nodes.n; ++i) if (node[i].want) {
     node[i].want = 0;
@@ -360,7 +361,7 @@ void Vehicle::beamCommit() {
     if (ev.flows) { beamFlow(S, ev.d, ev.dp, ev.e, mid[D.a].q, mid[D.b].q); yielded(D, ev.work); ev.booked += ev.work; }
     if (ev.armA || ev.armB) {                                                  // load on its way into sleeping structure wakes it up
       float more[6]; for (int i = 0; i < 6; ++i) more[i] = st[i] - S.rest[i];
-      if (beamUse(lim, more) > kWakeUse) { if (ev.armA) node[D.a].want = 1; if (ev.armB) node[D.b].want = 1; }
+      if (beamUse(lim, more) > kWakeUse) { if (ev.armA) rouse(D.a); if (ev.armB) rouse(D.b); }
     }
   }
 }

@@ -190,8 +190,8 @@ void Vehicle::touchWorld(const World& w) {
         if (!inside(T, q, 0.002f)) continue;
         if (low >= 0) {                                                        // about to be hit
           if (T.body >= 0 && w.bodies[T.body].invMass > 1 / 150.0f) continue;
-          if (sphere) { node[n0].want = 1; continue; }
-          const Hold q = holdOf(j); for (int k = 0; k < q.n; ++k) node[q.node[k]].want = 1;
+          if (sphere) { rouse(n0); continue; }
+          const Hold q = holdOf(j); for (int k = 0; k < q.n; ++k) rouse(q.node[k]);
         } else if (skTri[j] < 0 || -low < skBest[j]) { skBest[j] = -low; skTri[j] = (int16_t)t; skGap[j] = d; }
       }
     }
@@ -270,7 +270,7 @@ bool Vehicle::touchAlone(const World& w, int id) {
   int hit, next; float gap, gap2; nearest(w, id, soup, r, hit, gap, next, gap2);
   if (rigid && hit < 0) for (int t = 0; t < soup.n; ++t) {                     // about to be hit, as in touchWorld()
     const Tri& T = soup.t[t]; const float d = dot(T.n, p - T.a) - r, vn = dot(T.n, v - surfaceVelocity(w, *s, T, p)); if (d < 0 || vn > -kWakeSpeed || d > -vn * kWakeSteps * wk.dt || (T.body >= 0 && w.bodies[T.body].invMass > 1 / 150.0f) || !inside(T, p - T.a + v * (d / -vn), 0.002f)) continue;
-    if (id >= 0) node[id].want = 1; else { const Hold q = holdOf(-1 - id); for (int k = 0; k < q.n; ++k) node[q.node[k]].want = 1; }
+    if (id >= 0) rouse(id); else { const Hold q = holdOf(-1 - id); for (int k = 0; k < q.n; ++k) rouse(q.node[k]); }
   }
   Tri a, b; int n = 0; if (hit >= 0) a = soup.t[hit]; if (next >= 0) b = soup.t[next]; const int first = nTris;
   if (hit >= 0) { tris[nTris++] = a; hit = n++; } if (next >= 0) { tris[nTris++] = b; next = n++; }
@@ -442,7 +442,7 @@ void Vehicle::applyContact(const Contact& c, float fn, float give, v3 impulse, f
     } else if (c.kind == kNodeWorld) node[c.id].crush += give;
   }
   if (w) for (int i = 0; i < c.a.n; ++i) lump[c.a.blk[i]].load += fn * wk.dt * absf(c.a.w[i]);
-  if (c.asleep && fn > 9000 * wk.strong && vn < -0.3f) { if (c.kind == kSkinWorld) wakeSkin(c.id); else if (c.kind == kNodeWorld) node[c.id].want = 1; }
+  if (c.asleep && fn > 9000 * wk.strong && vn < -0.3f) { if (c.kind == kSkinWorld) wakeSkin(c.id); else if (c.kind == kNodeWorld) rouse(c.id); }
   if (c.kind == kWheelWorld && c.k > 1e6f * 0.12f && fn > 4e4f * wk.strong) cutTire(c.id);
   if (w && c.tri >= 0 && triAt(c.tri).body >= 0 && nPush < kMaxPush) {
     const int id = triAt(c.tri).body; const Body& B = w->bodies[id]; push[nPush++] = {id, -impulse, cross(c.at - tof(B.pos - S.origin), -impulse)};

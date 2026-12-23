@@ -32,6 +32,10 @@ void Vehicle::addForce(const Row& r, float f) {
 }
 void Vehicle::addStiffness(const Row& a, const Row& b, float k) {          // k (a b' + b a') / 2, or k a a' when they are the same
   if (k == 0 || wk.impact) return;
+  if (&a == &b && a.n == 2) {                               // most rows tie two bodies together
+    const int p = a.blk[0] >= a.blk[1] ? 0 : 1, q = 1 - p; const float *P = a.J[p].v, *Q = a.J[q].v;
+    addOuter(sys.A[sys.slot(a.blk[p], a.blk[p])], P, P, k); addOuter(sys.A[sys.slot(a.blk[p], a.blk[q])], P, Q, k); addOuter(sys.A[sys.slot(a.blk[q], a.blk[q])], Q, Q, k); return;
+  }
   for (int i = 0; i < a.n; ++i) for (int j = 0; j < b.n; ++j) {
     if (&a == &b) { if (a.blk[i] >= a.blk[j]) addOuter(sys.A[sys.slot(a.blk[i], a.blk[j])], a.J[i].v, a.J[j].v, k); continue; }
     const int p = a.blk[i], q = b.blk[j];
@@ -129,7 +133,7 @@ void Vehicle::beginSuspension() {
     const v3 dL = bL.p - aL.p, dR = bR.p - aR.p, uL = AL.c2, uR = AR.c2; Row r;      // each end works along the vertical of the part that holds it, which gets the reaction where the link is
     r.end(bL.blk, bL.r, uL, 1); r.end(aL.blk, aL.r + dL, uL, -1); r.end(bR.blk, bR.r, uR, -1); r.end(aR.blk, aR.r + dR, uR, 1);
     quat q; v3 wL, wR; spinAt(L.aL, q, wL); spinAt(L.aR, q, wR);
-    const float e = dot(dL, uL) - dot(dR, uR), rate = dot(bL.v - aL.v - cross(wL, dL), uL) - dot(bR.v - aR.v - cross(wR, dR), uR);
+    const float e = wk.twist[i] = dot(dL, uL) - dot(dR, uR), rate = dot(bL.v - aL.v - cross(wL, dL), uL) - dot(bR.v - aR.v - cross(wR, dR), uR);
     applyRow(r, -0.5f * L.k * e, 0, rate, 0, 0.5f * L.k, 1e30f, kRowArb, i, 0);
   }
 }
@@ -218,14 +222,14 @@ void Vehicle::finishSuspension() {
 // Dry friction in the joints between each wheel carrier and what holds it. It turns both against their relative rotation, by
 // no more than stops it, so it can only take energy out. A wheel that dangles from its last arm comes to rest this way.
 void Vehicle::rubJoints() {
-  const Model& M = *m; int joints[kMaxWheels] = {}; int32_t to[kMaxWheels][2]; auto meets = [&](const Attach& a, const Attach& b) { if (b.body >= 0 && joints[b.body]++ == 0) { to[b.body][0] = a.body; to[b.body][1] = a.node; } };
+  const Model& M = *m; int joints[kMaxWheels] = {}; int32_t to[kMaxWheels][2]; int seen = -1; m3 iC; auto meets = [&](const Attach& a, const Attach& b) { if (b.body >= 0 && joints[b.body]++ == 0) { to[b.body][0] = a.body; to[b.body][1] = a.node; } };
   for (int i = 0; i < M.links.n; ++i) if (!link[i].broken) { if (M.links[i].b.body >= 0) meets(M.links[i].a, M.links[i].b); else meets(M.links[i].b, M.links[i].a); }
   for (int i = 0; i < M.sliders.n; ++i) if (!slider[i].broken) meets(M.sliders[i].a, Attach{M.sliders[i].body, {}, -1});
   for (int c = 0; c < M.carriers.n; ++c) if (joints[c]) {
     BodyState *A = nullptr, &B = carrier[c]; m3 iA; const int n = to[c][1];
     if (to[c][0] >= 0) { A = &carrier[to[c][0]]; const v3 I = M.carriers[to[c][0]].inertia; iA = mdiag(1 / I.x, 1 / I.y, 1 / I.z); }
     else if (n >= 0 && node[n].cluster < 0) { A = &node[n].b; const float j = 1 / M.frame.nodes[n].J; iA = mdiag(j, j, j); }
-    else { ClusterState& C = s->cl[n < 0 ? 0 : node[n].cluster]; A = &C.b; iA = inverse(C.I); }
+    else { const int at = n < 0 ? 0 : node[n].cluster; ClusterState& C = s->cl[at]; A = &C.b; if (at != seen) { iC = inverse(C.I); seen = at; } iA = iC; }
     const v3 d = B.w - A->w; const float w = len(d); if (w < 1e-6f) continue;
     const v3 u = d * (1 / w), a = unrotate(A->q, u), b = unrotate(B.q, u), IB = M.carriers[c].inertia, da = rotate(A->q, iA * a), db = rotate(B.q, {b.x / IB.x, b.y / IB.y, b.z / IB.z});
     const float give = dot(u, da) + dot(u, db), j = minf(kJointDrag * joints[c] * wk.dt, w / give); A->w += da * j; B.w -= db * j; s->led.bushing += (double)j * (w - 0.5f * j * give);
@@ -267,7 +271,7 @@ void Vehicle::tearSuspension() {
     for (int w = 0; w < M.wheels.n; ++w) if (M.wheels[w].carrier == i) s->pt.cut |= 1u << w;
   }
   uint32_t snap = 0;                                                           // drop links of the anti-roll bars reach about this far
-  for (int i = 0; i < M.arbs.n; ++i) if (!(s->slack >> i & 1) && ((M.arbs[i].bL.body >= 0 && carrierLoose(M.arbs[i].bL.body)) || (M.arbs[i].bR.body >= 0 && carrierLoose(M.arbs[i].bR.body)) || absf(arbTwist(i)) > 0.30f)) { snap |= 1u << i; torn = true; }
+  for (int i = 0; i < M.arbs.n; ++i) if (!(s->slack >> i & 1) && ((M.arbs[i].bL.body >= 0 && carrierLoose(M.arbs[i].bL.body)) || (M.arbs[i].bR.body >= 0 && carrierLoose(M.arbs[i].bR.body)) || absf(wk.twist[i]) > 0.30f)) { snap |= 1u << i; torn = true; }
   for (int i = 0; i < M.links.n; ++i) torn |= link[i].broken == kTearing;
   for (int i = 0; i < M.sliders.n; ++i) torn |= slider[i].broken == kTearing;
   for (int i = 0; i < M.bushes.n; ++i) torn |= bush[i].broken == kTearing;

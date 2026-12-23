@@ -213,7 +213,7 @@ void Vehicle::beamsStore() {
     S.soft = lane(B.soft, l); S.turnA = lane(B.turnA, l); S.turnB = lane(B.turnB, l); s->led.material += lane(B.heat, l);
     const float work = lane(B.work, l) + late; if (work > 0) yielded(D, work);
     const BeamLimits lim = beamLimits(D, S); float st[6], more[6]; for (int i = 0; i < 6; ++i) { st[i] = lane(B.s[i], l); more[i] = st[i] - S.rest[i]; }
-    if ((node[D.a].cluster >= 0 || node[D.b].cluster >= 0) && beamUse(lim, more) > kWakeUse) node[D.a].want = node[D.b].want = 1;
+    if ((node[D.a].cluster >= 0 || node[D.b].cluster >= 0) && beamUse(lim, more) > kWakeUse) { rouse(D.a); rouse(D.b); }
     const v3 f = v3{lane(B.f.x, l), lane(B.f.y, l), lane(B.f.z, l)} * (wk.sub / dt); const float full = len(F.nodes[D.b].x - F.nodes[D.a].x);
     if (S.L0 > full * (1 + D.breakStrain) + 0.01f || maxf(S.turnA, S.turnB) > D.breakTurn || (D.breakForce > 0 && len2(f) > sq(D.breakForce))) {
       const double left = beamStored(id); S.broken = 1; s->led.fracture += left; s->crashEnergy += left; topoWanted = true; node[D.a].calm = node[D.b].calm = 0; ++s->shape;
@@ -364,7 +364,7 @@ void Vehicle::impactForces(float h) {
     c.rel = c.a.velocity(iu.d); c.x0 = maxf(l - gap, -(pressed + maxf(-dot(c.rel, c.n), 0.0f) * h));
     pushApart(c, c.rel, lightness(c.a, ib.d, c.n), h); pressed = maxf(-c.x0, 0.0f); spread(ig.d, c.a, c.F);
     if (c.give > 0) { const float sa = c.give * ra / (ra + rb); if (q.a >= 0) node[q.a].crush += sa; node[q.b].crush += c.give - sa; }
-    if (c.give > 0 || (c.fn > 0 && dot(c.rel, c.n) < -0.3f)) { if (q.a >= 0) node[q.a].want = 1; node[q.b].want = 1; }       // parts that merely lie jammed against each other may sleep
+    if (c.give > 0 || (c.fn > 0 && dot(c.rel, c.n) < -0.3f)) { if (q.a >= 0) rouse(q.a); rouse(q.b); }       // parts that merely lie jammed against each other may sleep
     if (q.a < 0 && c.fn > 3e4f * strong) for (int j = 0; j < m->wheels.n; ++j) if (m->wheels[j].carrier == -1 - q.a) cutTire(j);     // jammed against torn metal
   }
 }
@@ -444,7 +444,7 @@ bool nearFrames(Vehicle& a, Vehicle& b, v3 shift) {
     const int y = y4 + lowBit(m); Capsule &p = a.caps[ia[x]], &q = b.caps[ib[y]];
     float s, t; closest(p.p0, p.p1, q.p0 + shift, q.p1 + shift, s, t); const v3 d = lerp(p.p0, p.p1, s) - lerp(q.p0, q.p1, t) - shift; const float gap = len(d) - lerpf(p.r0, p.r1, s) - lerpf(q.r0, q.r1, t);
     if (gap > look) continue;
-    if (dot(d, rel) < -1.2f * len(d)) { if (p.n0 >= 0) a.node[p.n0].want = a.node[p.n1].want = 1; if (q.n0 >= 0) b.node[q.n0].want = b.node[q.n1].want = 1; }
+    if (dot(d, rel) < -1.2f * len(d)) { if (p.n0 >= 0) { a.rouse(p.n0); a.rouse(p.n1); } if (q.n0 >= 0) { b.rouse(q.n0); b.rouse(q.n1); } }
     if (gap > reach || a.near_.n >= a.near_.cap) continue;
     FramePair& f = a.near_.d[a.near_.n++]; f = FramePair{ia[x], ib[y], 0, 0, {0, 0, 0}}; const uint64_t key = pairKey(b, p, q); for (const MemberPress& m : a.pressOld) if (m.key == key) { f.pressed = m.depth; break; }
     if (!p.used) { p.used = true; a.capUsed.d[a.capUsed.n++] = ia[x]; }
@@ -520,7 +520,7 @@ void impact(const World& w, Vehicle* const* car, int n, const Meeting* met, int 
     for (int i = met[k].first; i < met[k].first + met[k].count; ++i) {
       const FramePair& f = a.near_[i]; const Capsule &p = a.caps[f.i], &q = b.caps[f.j]; if (f.pressed > 0 && a.s->presses < kMaxPresses) a.s->press[a.s->presses++] = {pairKey(b, p, q), f.pressed};
       if (f.push > 0) { feel(a, f.push / dt, f.at); feel(b, f.push / dt, f.at - met[k].shift); if (p.n0 < 0) a.wk.shoved |= 1u << p.b0; if (q.n0 < 0) b.wk.shoved |= 1u << q.b0; }
-      if (f.push > 9000 * a.wk.strong * dt) { if (p.n0 >= 0) a.node[p.n0].want = a.node[p.n1].want = 1; if (q.n0 >= 0) b.node[q.n0].want = b.node[q.n1].want = 1; }
+      if (f.push > 9000 * a.wk.strong * dt) { if (p.n0 >= 0) { a.rouse(p.n0); a.rouse(p.n1); } if (q.n0 >= 0) { b.rouse(q.n0); b.rouse(q.n1); } }
     }
   }
   for (int k = 0; k < n; ++k) {

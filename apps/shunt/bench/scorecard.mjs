@@ -1,0 +1,118 @@
+#!/usr/bin/env node
+// Measures the five scorecard ratios and writes scorecard.json:   ./dev.sh bench [--quick] [--no-browser]
+//
+// Both solvers are built with the same flags into the same program (bench/whole.cpp). Accuracy runs do not depend on
+// timing and go in parallel. Timing runs go one at a time, the two solvers taking turns, and the fastest of all rounds
+// counts, because on a shared machine everything else is noise from outside.
+import { spawn, spawnSync, execSync } from 'node:child_process';
+import { readFileSync, writeFileSync, existsSync, createReadStream, readdirSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { cpus, totalmem, platform, arch } from 'node:os';
+import { dirname, extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = dirname(dirname(fileURLToPath(import.meta.url)));
+const bin = join(root, 'build/native/shunt_bench');
+const quick = process.argv.includes('--quick'), browser = !process.argv.includes('--no-browser');
+const rounds = quick ? 2 : 6, threads = cpus().length;
+const RATE = { engine: 400, baseline: 2000, light: 2000 };          // the rate each solver is meant to run at
+const FINER = 8, KMH = 56, PART_TOLERANCE = 0.03;
+
+const parse = (s) => { try { return JSON.parse(s.trim().split('\n').pop()); } catch { return null; } };
+const alone = (...a) => parse(spawnSync(bin, a.map(String), { encoding: 'utf8' }).stdout);
+const later = (a) => new Promise((done) => { let s = ''; const p = spawn(bin, a.map(String)); p.stdout.on('data', (d) => (s += d)); p.on('close', () => done(parse(s))); });
+async function parallel(jobs) { const out = Array(jobs.length); let next = 0; await Promise.all(Array.from({ length: threads }, async () => { for (let i; (i = next++) < jobs.length; ) out[i] = await later(jobs[i]); })); return out; }
+const say = (s) => console.error(s);
+const round = (x, n = 3) => Number(x.toPrecision(n));
+const errors = (run, fine) => Object.fromEntries(Object.entries(run.results).map(([k, v]) => [k, round(Math.abs(v / fine.results[k] - 1), 2)]));
+
+// ---- parts: the cheapest setting of each solver that gets the exact answer within the tolerance -------------------------
+async function parts() {
+  const out = {};
+  for (const part of ['tube', 'rail', 'ladder']) {
+    const jobs = [];
+    for (const hz of [100, 200, 400, 800]) for (const n of part === 'ladder' ? [2, 4, 6] : [3, 4, 6, 8]) jobs.push(['part', 'engine', hz, part, n, 0, 1]);
+    for (const hz of [1000, 2000, 4000, 8000, 16000]) for (const n of part === 'ladder' ? [2, 3, 4] : [3, 4, 6, 8]) for (const r of [0.05, 0.08, 0.12, 0.18, 0.25]) jobs.push(['part', 'baseline', hz, part, n, r, 1]);
+    const res = await parallel(jobs), good = (r) => r && r.stable && Math.abs(r.freqErr) < PART_TOLERANCE && Math.abs(r.ampErr) < PART_TOLERANCE && Math.abs(r.dampingPct) < 0.1;
+    out[part] = {};
+    for (const solver of ['engine', 'baseline']) {
+      const mine = jobs.map((j, i) => ({ j, r: res[i] })).filter((x) => x.j[1] === solver);
+      const pass = mine.filter((x) => good(x.r)).sort((a, b) => a.r.msPerSecond - b.r.msPerSecond).slice(0, 4); let best = null;
+      for (const { j } of pass) { const r = alone(...j.slice(0, 6), 4, quick ? 2 : 5); if (good(r) && (!best || r.msPerSecond < best.msPerSecond)) best = r; }
+      const steady = mine.filter((x) => x.r && x.r.stable).map((x) => x.j[2]);
+      out[part][solver] = best ? { hz: best.hz, pieces: best.pieces, radius: best.radius, msPerSecond: round(best.msPerSecond), frequencyError: round(best.freqErr, 2), amplitudeError: round(best.ampErr, 2), dampingPercent: round(best.dampingPct, 2) } : { missed: `no setting up to ${solver === 'engine' ? 800 : 16000} Hz is within ${PART_TOLERANCE * 100} %` };
+      out[part][solver].lowestStableHz = steady.length ? Math.min(...steady) : null;
+      if (best) out[part][solver].lowestAccurateHz = Math.min(...mine.filter((x) => good(x.r)).map((x) => x.j[2]));
+    }
+    if (out[part].engine.msPerSecond && out[part].baseline.msPerSecond) out[part].ratio = round(out[part].baseline.msPerSecond / out[part].engine.msPerSecond);
+    say(`  ${part}: ${JSON.stringify(out[part])}`);
+  }
+  return out;
+}
+
+// ---- whole car ----------------------------------------------------------------------------------------------------------
+async function whole(run) {
+  const args = run === 'crash' ? [KMH] : [], key = run === 'crash' ? 'msFirstSecond' : 'msPerSecond', solvers = ['engine', 'baseline', 'light'];
+  const rates = { engine: run === 'crash' ? [200, 400] : [100, 200, 400], baseline: [2000], light: [2000] }, jobs = [];
+  for (const s of solvers) for (const hz of rates[s]) for (const k of [1, FINER]) jobs.push([run, s, hz * k, ...args, 1]);
+  const res = await parallel(jobs), at = (s, hz) => res[jobs.findIndex((j) => j[1] === s && j[2] === hz)], out = {};
+  const best = {}; for (let i = 0; i < rounds; ++i) for (const s of solvers) for (const hz of rates[s]) { const r = alone(run, s, hz, ...args, 2), b = best[s + hz]; if (!b || r[key] < b[key]) best[s + hz] = { ...r, msWorstFrame: Math.min(r.msWorstFrame, b ? b.msWorstFrame : 1e9) }; else b.msWorstFrame = Math.min(b.msWorstFrame, r.msWorstFrame); }
+  for (const s of solvers) for (const hz of rates[s]) {
+    const r = best[s + hz], e = { [key]: round(r[key], 4), ...(run === 'crash' ? { msWorstFrame: round(r.msWorstFrame) } : {}), results: r.results, errorAgainst8xFiner: errors(r, at(s, hz * FINER)) };
+    out[`${s} at ${hz} Hz`] = e; say(`  ${run} ${s} ${hz} Hz: ${JSON.stringify(e)}`);
+  }
+  return out;
+}
+
+// ---- cars in a frame ----------------------------------------------------------------------------------------------------
+function carsNative() {
+  const out = {};
+  for (const t of [1, threads]) { const best = {}; for (let i = 0; i < Math.max(2, rounds / 2); ++i) for (const s of ['engine', 'baseline', 'light']) best[s] = Math.max(best[s] || 0, alone('cars', s, RATE[s], t).cars); out[`${t} thread${t > 1 ? 's' : ''}`] = { ...best, ratio: round(best.engine / best.baseline), ratioToLight: round(best.engine / best.light) }; say(`  cars, ${t} threads: ${JSON.stringify(best)}`); }
+  return out;
+}
+async function inBrowser() {
+  if (!existsSync(join(root, 'build/web/shunt_bench.mjs'))) return { missing: 'build/web/shunt_bench.mjs, run ./dev.sh web first' };
+  let chromium; try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { return { missing: 'playwright' }; }
+  const type = { '.html': 'text/html', '.mjs': 'text/javascript', '.wasm': 'application/wasm' };
+  const server = createServer((q, r) => { const f = join(root, normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname))); if (!f.startsWith(root) || !existsSync(f)) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': type[extname(f)] || 'application/octet-stream' }); createReadStream(f).pipe(r); });
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok)); const b = await chromium.launch();
+  try {
+    const page = await b.newPage(); await page.goto(`http://127.0.0.1:${server.address().port}/bench/browser/index.html`); await page.waitForFunction(() => window.ready);
+    const run = async (...a) => parse(await page.evaluate((x) => window.bench(...x), a.map(String))), cars = {}, drive = {}, crash = {};
+    for (let i = 0; i < Math.max(2, rounds / 2); ++i) for (const s of ['engine', 'baseline']) {
+      cars[s] = Math.max(cars[s] || 0, (await run('cars', s, RATE[s], 1)).cars); drive[s] = Math.min(drive[s] || 1e9, (await run('drive', s, RATE[s], 1)).msPerSecond); crash[s] = Math.min(crash[s] || 1e9, (await run('crash', s, RATE[s], KMH, 2)).msFirstSecond);
+    }
+    const out = { browser: `Chromium ${b.version()}, WebAssembly SIMD, one thread`, cars: { ...cars, ratio: round(cars.engine / cars.baseline) }, driving: { ...drive, ratio: round(drive.baseline / drive.engine) }, crash: { ...crash, ratio: round(crash.baseline / crash.engine) } }; say(`  browser: ${JSON.stringify(out)}`); return out;
+  } finally { await b.close(); server.close(); }
+}
+
+// ---- all of it ----------------------------------------------------------------------------------------------------------
+const captures = existsSync(join(root, 'baselines/beamng')) ? readdirSync(join(root, 'baselines/beamng')).filter((f) => !f.startsWith('.') && f !== 'README.md') : [];
+say('parts'); const P = await parts();
+say('driving'); const D = await whole('drive');
+say('crash'); const C = await whole('crash');
+say('step size'); const [se, sb] = await parallel([['stable', 'engine'], ['stable', 'baseline']]);
+say('cars'); const N = carsNative(); const W = browser ? await inBrowser() : { missing: 'left out with --no-browser' };
+const A = alone('author');
+
+const E = `engine at ${RATE.engine} Hz`, B = `baseline at ${RATE.baseline} Hz`, L = `light at ${RATE.light} Hz`;
+const worst = (e) => Math.max(...Object.values(e.errorAgainst8xFiner));
+const target = (value, goal, more) => ({ target: goal, measured: value, met: value >= goal, ...more });
+const steps = { drivingCarLowestStableHz: { engine: se.lowestHz, baseline: sb.lowestHz }, partsLowestStableHz: Object.fromEntries(Object.entries(P).map(([k, v]) => [k, { engine: v.engine.lowestStableHz, baseline: v.baseline.lowestStableHz }])), substepsInACrashHz: 2000 };
+const card = {
+  about: 'Shunt against an explicit node-beam solver written in this repository (baseline/). BeamNG.drive itself was not measured.' + (captures.length ? ` Captures in baselines/beamng: ${captures.join(', ')}.` : ' There are no captures in baselines/beamng/.'),
+  command: './dev.sh bench', date: new Date().toISOString().slice(0, 10),
+  commit: (() => { try { return execSync('git describe --always --dirty', { cwd: root, encoding: 'utf8' }).trim(); } catch { return 'unknown'; } })(),
+  hardware: { cpu: cpus()[0].model.trim(), logicalCpus: threads, memoryGB: Math.round(totalmem() / 2 ** 30), system: `${platform()} ${arch()}`, compiler: (() => { const m = readFileSync(join(root, 'build/native/CMakeCache.txt'), 'utf8').match(/CMAKE_CXX_COMPILER:\w+=(.*)/); return spawnSync(m[1], ['--version'], { encoding: 'utf8' }).stdout.split('\n')[0]; })() },
+  ratios: {
+    drivingCost: target(round(D[B].msPerSecond / D[E].msPerSecond), 5, { againstLightBaseline: round(D[L].msPerSecond / D[E].msPerSecond), largestError: { engine: worst(D[E]), baseline: worst(D[B]) } }),
+    crashCost: target(round(C[B].msFirstSecond / C[E].msFirstSecond), 5, { againstLightBaseline: round(C[L].msFirstSecond / C[E].msFirstSecond), at200Hz: round(C[B].msFirstSecond / C['engine at 200 Hz'].msFirstSecond), worstFrameMs: { engine: C[E].msWorstFrame, baseline: C[B].msWorstFrame }, largestError: { engine: worst(C[E]), baseline: worst(C[B]) }, limit: 'Folding members are stepped in explicit substeps of 0.5 ms, with 12 degrees of freedom, hardening and fracture each, and skin, tires and driveline go on beside them.' }),
+    stepSize: { target: 'stable at 400 Hz or lower, counting every substep, where the baseline needs 2000 Hz', measured: steps, met: se.lowestHz <= 400 && Object.values(P).every((v) => v.engine.lowestStableHz <= 400) ? 'for driving and for structures that only bend; not while members fold in a crash, which takes 2000 Hz substeps' : false },
+    carCount: target(N['1 thread'].ratio, 5, { native: N, browser: W.cars || W }),
+    authoring: target(round(A.baseline / A.engine), 5, { valuesToWrite: { engine: A.engine, baseline: A.baseline } }),
+  },
+  parts: P, driving: D, crash: C, browser: W, baselineCar: { nodes: A.baselineNodes, beams: A.baselineBeams, light: { nodes: A.lightNodes, beams: A.lightBeams } },
+};
+writeFileSync(join(root, 'scorecard.json'), JSON.stringify(card, null, 2) + '\n');
+const r = card.ratios; console.log(`\n${card.hardware.cpu}, ${threads} logical CPUs; ${card.commit}\n1 driving cost   ${r.drivingCost.measured}x   (target 5x)\n2 crash cost     ${r.crashCost.measured}x   (target 5x), worst frame ${r.crashCost.worstFrameMs.engine} ms against ${r.crashCost.worstFrameMs.baseline} ms\n3 step size      driving stable from ${se.lowestHz} Hz, baseline from ${sb.lowestHz} Hz; crash substeps at 2000 Hz\n4 car count      ${r.carCount.measured}x on one thread, ${N[`${threads} threads`].ratio}x on ${threads}, ${W.cars ? W.cars.ratio + 'x in the browser' : 'browser not measured'}\n5 authoring      ${r.authoring.measured}x   (${A.engine} values against ${A.baseline})\nBeamNG.drive itself was not measured.\nwritten to scorecard.json`);

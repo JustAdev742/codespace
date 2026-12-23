@@ -70,5 +70,6 @@ case "$cmd" in
   asan) asan "$@" ;;
   web) web && npm run build -w js ;;
   hashes) hashes ;;
-  *) echo "usage: ./dev.sh build | test [filter] | asan [filter] | web | hashes" ;;
+  bench) build && { web >/dev/null 2>&1 || echo "no browser build, only native numbers" >&2; } && node bench/scorecard.mjs "$@" ;;
+  *) echo "usage: ./dev.sh build | test [filter] | asan [filter] | web | hashes | bench [--quick] [--no-browser]" ;;
 esac

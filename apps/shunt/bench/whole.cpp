@@ -1,13 +1,16 @@
 // Whole-car benchmarks: the engine against the node-beam baseline, on the same car (vehicles/sedan.json). Prints one JSON
 // object per run; bench/scorecard.mjs runs them all and writes scorecard.json.
 //
-//   shunt_bench drive <solver> <hz>            20 s of accelerating, braking and slalom
-//   shunt_bench crash <solver> <hz> <km/h>     into a rigid wall, one second from first touch
+//   shunt_bench drive <solver> <hz> [reps]     20 s of accelerating, braking and slalom
+//   shunt_bench crash <solver> <hz> <km/h> [reps]   into a rigid wall, one second from first touch
 //   shunt_bench cars  <solver> <hz> <threads>  how many driving cars fit into a 60 fps frame
 //   shunt_bench author                         numbers a person writes down for the car
+//   shunt_bench part  <solver> <hz> <tube|rail|ladder> <pieces> [radius] [seconds] [reps]     see frames.h
+//   shunt_bench stable <solver>                lowest step rate at which the driving car and the parts hold together
 // solver: engine | baseline | light (the baseline with half of the wheel nodes)
 #include "../baseline/car.h"
 #include "../core/src/sim.h"
+#include "frames.h"
 #include "embedded_vehicles.h"
 #include <algorithm>
 #include <chrono>
@@ -80,17 +83,21 @@ Input script(double t) {
   return {0, 0.5f, 0};
 }
 
-void drive(const char* solver, float hz) {
+// Yaw is judged by its amplitude at the steering frequency over the last whole swing. The peak would mostly show the
+// lumps of the node-beam wheels.
+void drive(const char* solver, float hz, int reps) {
   std::vector<double> ms; std::string key;
-  for (int rep = 0; rep < 3; ++rep) {
-    Rig* r = make(solver, hz); r->place(0); const int n = (int)(20 * hz + 0.5f); double busy = 0; float top = 0, spin = 0, wide = 0, before = 0, after = 0; double t0 = now();
+  for (int rep = 0; rep < reps; ++rep) {
+    Rig* r = make(solver, hz); r->place(0); const int n = (int)(20 * hz + 0.5f), each = (int)(hz / 100); double busy = 0, a = 0, b = 0; float top = 0, before = 0, after = 0; int m = 0; double t0 = now();
     for (int i = 0; i < n; ++i) {
-      const double t = i / (double)hz; r->step(script(t));
-      if (i % (int)(hz / 100) == 0) { busy += now() - t0; const Motion q = r->motion(); top = maxf(top, q.v); if (t > 12 && t < 17) { spin = maxf(spin, absf(q.yawRate)); wide = maxf(wide, absf(q.y)); } if (t < 6.5) before = q.x; if (t < 8.0) after = q.x; t0 = now(); }
+      const double t = i / (double)hz; r->step(script(t)); if (i % each) continue;
+      busy += now() - t0; const Motion q = r->motion(); if (t < 6.5) { top = q.v; before = q.x; } if (t < 8.0) after = q.x;
+      if (t >= 14.5 && t < 17) { const double w = 2 * kPi * 0.4 * (t - 12); a += q.yawRate * std::sin(w); b += q.yawRate * std::cos(w); ++m; }
+      t0 = now();
     }
-    busy += now() - t0; ms.push_back(busy / 20); char b[256]; const Motion e = r->motion(); std::snprintf(b, sizeof b, "\"speed at 6.5 s\": %.5g, \"distance at 6.5 s\": %.5g, \"braking distance\": %.5g, \"peak yaw rate\": %.5g, \"distance driven\": %.5g", top, before, after - before, spin, e.x); key = b; delete r;
+    busy += now() - t0; ms.push_back(busy / 20); char s[300]; std::snprintf(s, sizeof s, "\"speed at 6.5 s\": %.5g, \"distance at 6.5 s\": %.5g, \"braking distance\": %.5g, \"yaw swing\": %.5g", top, before, after - before, 2 * std::hypot(a, b) / m); key = s; delete r;
   }
-  std::sort(ms.begin(), ms.end()); std::printf("{\"run\": \"drive\", \"solver\": \"%s\", \"hz\": %g, \"msPerSecond\": %.4f, \"results\": {%s}}\n", solver, hz, ms[0], key.c_str());
+  std::printf("{\"run\": \"drive\", \"solver\": \"%s\", \"hz\": %g, \"msPerSecond\": %.4f, \"results\": {%s}}\n", solver, hz, *std::min_element(ms.begin(), ms.end()), key.c_str());
 }
 
 // Deceleration through a filter of about CFC 60 (two poles each way at 100 Hz), peak in g.
@@ -100,9 +107,9 @@ float peakOf(std::vector<float> a, float hz) {
   float top = 0; for (float q : a) top = maxf(top, q); return top;
 }
 
-void crash(const char* solver, float hz, float kmh) {
+void crash(const char* solver, float hz, float kmh, int reps) {
   std::vector<double> total, worst; std::string key;
-  for (int rep = 0; rep < 5; ++rep) {
+  for (int rep = 0; rep < reps; ++rep) {
     Rig* r = make(solver, hz); const float gap = 0.4f; r->wall(gap); r->place(kmh); const int lead = (int)(gap / (kmh / 3.6f) * hz); std::vector<float> a; float v = kmh / 3.6f, crush = 0, back = 0; double sum = 0, top = 0;
     for (int i = 0; i < lead; ++i) r->step({0, 0, 0});
     int done = 0; float x = r->motion().x;
@@ -139,7 +146,7 @@ struct EngineFleet : Fleet {
     if (threaded) { S.jobs.user = &pool; S.jobs.run = [](void (*job)(void*, int), void* c, int k, void* u) { ((Pool*)u)->each(job, c, k); }; }
     for (int i = 0; i < n; ++i) { const int id = S.add(&m, {i / 32 * 12.0, i % 32 * 5.0, 0}, {}); Vehicle* v = S.get(id); S.place(id, {i / 32 * 12.0, i % 32 * 5.0, 0}, {}, {15, 0, 0}); v->controls.device = kWheel; v->controls.ignition = 1; v->controls.gear = 1; v->controls.throttle = 0.25f + 0.002f * (float)(i % 32); v->sleepless = true; }
   }
-  void frame(int n) override { for (int i = 0; i < n; ++i) S.stepOnce(i == n - 1, i >= n - 2); }
+  void frame(int n) override { S.run(n); }
 };
 struct BaselineFleet : Fleet {
   std::vector<nb::Car> car; Pool pool; float dt; int steps = 0; bool threaded;
@@ -162,6 +169,17 @@ void cars(const char* solver, float hz, int threads) {
   std::printf("{\"run\": \"cars\", \"solver\": \"%s\", \"hz\": %g, \"threads\": %d, \"cars\": %d, \"msFrame\": %.3f}\n", solver, hz, threads, n, t);
 }
 
+// The lowest step rate, in steps of 5 %, at which the car finishes the driving script. A car that has lost its shape or speed did not.
+void stable(const char* solver) {
+  float lowest = 0;
+  for (float hz = 3000; hz > 40; hz *= 0.95f) {
+    Rig* r = make(solver, hz); r->place(0); bool ok = true; const int n = (int)(20 * hz);
+    for (int i = 0; i < n && ok; ++i) { r->step(script(i / (double)hz)); const Motion q = r->motion(); ok = q.v < 60 && absf(q.yawRate) < 3 && absf(q.y) < 150; }
+    ok = ok && r->motion().x > 100 && r->motion().x < 600; delete r; if (!ok) break; lowest = hz;
+  }
+  std::printf("{\"run\": \"stable\", \"solver\": \"%s\", \"lowestHz\": %.0f}\n", solver, lowest);
+}
+
 int countValues(const char* js) {                          // every number and every word that is a value, not a name
   int n = 0; bool key = true; int depth[32], d = 0; for (const char* p = js; *p; ++p) {
     if (*p == '{' || *p == '[') { depth[++d] = *p == '['; key = *p == '{'; } else if (*p == '}' || *p == ']') --d; else if (*p == ':') key = false; else if (*p == ',') key = !depth[d];
@@ -173,8 +191,14 @@ int countValues(const char* js) {                          // every number and e
 
 int main(int argc, char** argv) {
   const char* cmd = argc > 1 ? argv[1] : ""; const char* solver = argc > 2 ? argv[2] : "engine"; const float hz = argc > 3 ? (float)std::atof(argv[3]) : 400;
-  if (!std::strcmp(cmd, "drive")) drive(solver, hz);
-  else if (!std::strcmp(cmd, "crash")) crash(solver, hz, argc > 4 ? (float)std::atof(argv[4]) : 56);
+  if (!std::strcmp(cmd, "drive")) drive(solver, hz, argc > 4 ? std::atoi(argv[4]) : 3);
+  else if (!std::strcmp(cmd, "crash")) crash(solver, hz, argc > 4 ? (float)std::atof(argv[4]) : 56, argc > 5 ? std::atoi(argv[5]) : 5);
+  else if (!std::strcmp(cmd, "part") && argc > 5) {
+    const PartResult r = ringPart(argv[4], !std::strcmp(solver, "engine"), hz, std::atoi(argv[5]), argc > 6 ? std::atof(argv[6]) : 0.05, argc > 7 ? std::atof(argv[7]) : 2, argc > 8 ? std::atoi(argv[8]) : 1);
+    std::printf("{\"run\": \"part %s\", \"solver\": \"%s\", \"hz\": %g, \"pieces\": %s, \"radius\": %s, \"stable\": %s, \"exactHz\": %.3f, \"freqErr\": %.5f, \"ampErr\": %.5f, \"dampingPct\": %.5f, \"nodes\": %d, \"elements\": %d, \"msPerSecond\": %.5f}\n",
+                argv[4], solver, hz, argv[5], argc > 6 ? argv[6] : "0", r.ran && !r.broke ? "true" : "false", r.hz, r.freqErr, r.ampErr, r.damping, r.nodes, r.elements, r.msPerSecond);
+  }
+  else if (!std::strcmp(cmd, "stable")) stable(solver);
   else if (!std::strcmp(cmd, "cars")) cars(solver, hz, argc > 4 ? std::atoi(argv[4]) : 1);
   else if (!std::strcmp(cmd, "author")) { const nb::Car c(sedanSpec()), l(sedanSpec(), true); std::printf("{\"run\": \"author\", \"engine\": %d, \"baseline\": %d, \"baselineNodes\": %d, \"baselineBeams\": %d, \"lightNodes\": %d, \"lightBeams\": %d}\n", countValues(sedan()), c.authored, c.nodes, c.beams, l.nodes, l.beams); }
   else { std::printf("usage: shunt_bench drive|crash|cars|author <engine|baseline|light> <hz> [km/h or threads]\n"); return 1; }

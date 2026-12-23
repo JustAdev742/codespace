@@ -45,4 +45,12 @@ void Vehicle::doze(const World& w, float dt) {
   damage(dt);
 }
 
+float Vehicle::fastest() const {
+  float v = 0; const BodyState& B = s->chassis(); auto see = [&](const BodyState& b) { v = maxf(v, len2(b.v)); };
+  for (const ClusterState& c : s->cl) if (c.alive) see(c.b);
+  for (int i = 0; i < m->carriers.n; ++i) see(carrier[i]);
+  for (int k = 0; k < nAwake; ++k) see(node[awake[k]].b);
+  return std::sqrt(v) + 2.5f * len(B.w);
+}
+
 }  // namespace sh

@@ -198,7 +198,7 @@ void sh_vehicle_get_energy(const sh_world* w, int id, sh_energy* o) {
 }
 
 int sh_world_step(sh_world* w, float s) { return w->sim->advance(s); }
-void sh_world_step_fixed(sh_world* w, int n) { for (int i = 0; i < n; ++i) w->sim->stepOnce(i == 0, i == n - 1); w->sim->alpha = 1; }
+void sh_world_step_fixed(sh_world* w, int n) { w->sim->run(n, true); w->sim->alpha = 1; }
 double sh_world_time(const sh_world* w) { return w->sim->time; }
 uint64_t sh_world_hash(const sh_world* w) { return w->sim->hash(); }
 size_t sh_world_snapshot_size(const sh_world* w) { return w->sim->snapshotSize(); }

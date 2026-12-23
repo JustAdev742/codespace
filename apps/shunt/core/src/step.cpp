@@ -31,7 +31,7 @@ v3 Vehicle::nodeAt(int n) const {
 Vehicle::Joint Vehicle::onNode(int n, v3 X) const {
   const NodeState& N = node[n]; const v3 rn = X - m->frame.nodes[n].x; Joint o; o.blk = nodeBlk[n];
   if (N.cluster < 0) { const quat q = integrate(N.b.q, N.b.w * wk.ahead); o.r = rotate(q, rn); o.p = N.b.p + N.b.v * wk.ahead + o.r; o.v = N.b.v + cross(N.b.w, o.r); }
-  else { const Pose& C = wk.CP[N.cluster]; o.r = C.R * (N.b.p + rotate(N.b.q, rn) - s->cl[N.cluster].ref); o.p = C.p + o.r; o.v = C.v + cross(C.w, o.r); }
+  else { const Pose& C = wk.CP[N.cluster]; const bool plain = N.b.q.w == 1; o.r = C.R * (N.b.p + (plain ? rn : rotate(N.b.q, rn)) - s->cl[N.cluster].ref); o.p = C.p + o.r; o.v = C.v + cross(C.w, o.r); }
   return o;
 }
 Vehicle::Joint Vehicle::jointAt(const Attach& a) const {
@@ -46,7 +46,10 @@ void Vehicle::spinAt(const Attach& a, quat& q, v3& w) const {
   const NodeState& N = node[a.node];
   if (N.cluster < 0) { q = integrate(N.b.q, N.b.w * wk.ahead); w = N.b.w; } else { q = wk.CP[N.cluster].q * N.b.q; w = wk.CP[N.cluster].w; }
 }
-m3 Vehicle::axesAt(const Attach& a) const { quat q; v3 w; spinAt(a, q, w); return tomat(q); }
+m3 Vehicle::axesAt(const Attach& a) const {
+  if (a.body >= 0) return wk.P[a.body].R; if (a.node < 0) return wk.CP[0].R; if (const NodeState& N = node[a.node]; N.cluster >= 0 && N.b.q.w == 1) return wk.CP[N.cluster].R;
+  quat q; v3 w; spinAt(a, q, w); return tomat(q);
+}
 
 // ---- first half of the step ------------------------------------------------------------------------------
 
@@ -236,7 +239,7 @@ void Vehicle::finish(const World& w) {
     for (int i = 0; i < M.carriers.n; ++i) carrier[i].p -= d;
     for (int k = 0; k < nAwake; ++k) node[awake[k]].b.p -= d;
     for (int i = 0; i < M.wheels.n; ++i) T.patch[i] -= d;
-    T.contactPoint -= d; lost();
+    T.contactPoint -= d; S.boxLo -= d; S.boxHi -= d; liveLo -= d; liveHi -= d; lost();
   }
 }
 

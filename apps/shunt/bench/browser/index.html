@@ -1,0 +1,9 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Shunt benchmark</title>
+<p>Runs <code>shunt_bench</code> from WebAssembly. Driven by bench/scorecard.mjs; by hand: <code>await bench('cars', 'engine', '400', '1')</code> in the console.</p>
+<script type="module">
+  import create from '/build/web/shunt_bench.mjs';
+  window.bench = async (...args) => { const lines = []; const m = await create({ print: (s) => lines.push(s), printErr: (s) => lines.push(s) }); m.callMain(args); return lines.join('\n'); };
+  window.ready = true;
+</script>

@@ -16,7 +16,7 @@ struct FrameRig {
     d.Nt = d.Nc = d.T = d.My = d.Mz = strength; d.breakStrain = d.breakTurn = 1e9f; m.frame.beams.push(d); return m.frame.beams[m.frame.beams.n - 1];
   }
   void start(v3 g = {0, 0, 0}, float beta = 0) { w.gravity = g; w.airDensity = 0; m.frame.beta = beta; m.boundsLo = m.boundsHi = {0, 0, 0}; m.frame.finish(); v.init(&m); v.audit = true; }
-  void wakeAll() { for (int i = 0; i < m.frame.nodes.n; ++i) v.node[i].want = 1; v.wakeWanted(); }
+  void wakeAll() { for (int i = 0; i < m.frame.nodes.n; ++i) v.rouse(i); v.wakeWanted(); }
   // Keeps the nodes from settling, so tests can look at the solver alone.
   void step(int n = 1) { while (n--) { for (int i = 0; i < m.frame.nodes.n; ++i) v.node[i].calm = 0; v.step(w, dt); } }
   void damp(float f) { for (int i = 0; i < m.frame.nodes.n; ++i) if (v.node[i].cluster < 0) { v.node[i].b.v *= f; v.node[i].b.w *= f; } }

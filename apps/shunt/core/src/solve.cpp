@@ -103,9 +103,12 @@ bool Vehicle::newtonSolve() {
     if (!sys.factor()) { for (int i = 0; i < sys.n; ++i) sys.x[i].zero(); solveEvaluate(sys.x.d, true); break; }
     sys.solve();
     double before = 0, model = 0, power = 0; float worst = 0;
-    for (int i = 0; i < sys.n; ++i) for (int j = 0; j < 8; j += 4) store4(dy[i].v + j, load4(sys.x[i].v + j) - load4(y0[i].v + j));
+    f4 most = zero4(); for (int i = 0; i < sys.n; ++i) for (int j = 0; j < 8; j += 4) { const f4 d = load4(sys.x[i].v + j) - load4(y0[i].v + j); store4(dy[i].v + j, d); most = max4(most, d * d); }
     solveModel(before, model); solveEvaluate(sys.x.d, false); solveMismatch(worst, power);
-    settled = worst < sq(0.01f) && std::fabs(power) * dt < 5e-5 * mass; if (settled || it == limit - 1) break;
+    settled = worst < sq(0.01f) && std::fabs(power) * dt < 5e-5 * mass;
+    // Rounding alone leaves tens of newtons on a short steel member. Corrections this small [m/s, rad/s] say that nothing else is left.
+    if (it) { float q[4]; store4(q, most); settled |= maxf(maxf(q[0], q[1]), maxf(q[2], q[3])) < sq(5e-4f); }
+    if (settled || it == limit - 1) break;
 
     // Slope of the function at the full step. If it points uphill the step was too long: find the bottom on the way.
     const double end = solveSlope() - model;

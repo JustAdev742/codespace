@@ -78,7 +78,7 @@ file(GLOB BASE_SRC CONFIGURE_DEPENDS baseline/*.cpp)
 add_library(nodebeam STATIC ${BASE_SRC} bench/parts.cpp)
 target_link_libraries(nodebeam PUBLIC shunt)
 if(Python3_FOUND)   # whole-car benchmark, native and in the browser
-  add_executable(shunt_bench bench/whole.cpp ${CMAKE_BINARY_DIR}/gen/embedded_vehicles.h)
+  add_executable(shunt_bench bench/whole.cpp bench/frames.cpp ${CMAKE_BINARY_DIR}/gen/embedded_vehicles.h)
   target_include_directories(shunt_bench PRIVATE ${CMAKE_BINARY_DIR}/gen)
   target_link_libraries(shunt_bench PRIVATE nodebeam)
   if(EMSCRIPTEN)

@@ -169,3 +169,19 @@ Three things made driving depend on the step.
 - Traction control chopped the power once slip was far too high, and whether it did so depended on
   tiny differences. It now regulates slip with a PI controller.
 Halving the step from 400 Hz to 800 Hz changes 0-100 km/h by 0.03 %, 100-0 km/h by 0.7 %.
+
+## 21. Stepping a crowd
+`Sim::run()` (sim.cpp) finds out which cars could meet during the coming stretch of steps, from their boxes, speeds and
+the length of the stretch, and steps every such crowd, or single car, through the whole stretch as one job. The result has to be
+bit for bit what one step at a time gives, whatever the stretch and the number of threads
+(`sim.steps_in_any_portions_on_any_threads`). Measured on 4 threads, this took the number of cars in a 60 fps frame from 352 to
+more than 600: threads meet once per frame instead of once per step, and a car's memory stays in the cache.
+The same test found that the bounding box did not move with a car's local origin, so that for one step after such a shift
+(every 32 m) a sleeping car could be woken by one far away. The box now shifts as well.
+
+## 22. Measuring parts
+The tube, rail and ladder frame of the benchmark ring in their exact first mode, computed with a dense reference solver, and
+stand tilted in space. Exactly along an axis, half of the unknowns are pure rounding noise that decays into denormal numbers, which
+cost 10 to 20 times more on x86. Neither solver meets that in a car. WebAssembly cannot flush denormals to zero, so turning them off
+natively would break the equal state hashes. Newton's iteration in the structure solver also stops once the correction is below 0.5 mm/s:
+on short stiff members rounding keeps the residual above its own limit.

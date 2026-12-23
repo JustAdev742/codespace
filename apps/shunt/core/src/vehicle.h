@@ -121,7 +121,7 @@ struct VehicleState {                                      // one memcpy-able bl
   d3 origin;
   double time;
   ClusterState cl[kMaxClusters];                           // 0 is the chassis, the others are parts that came off
-  float omegaSteer;
+  float omegaSteer; int32_t wanting;                       // nodes ask to be woken (NodeState::want)
   float rack[4], rackForce[4];
   PowertrainState pt;
   DriverState drv;
@@ -227,7 +227,7 @@ struct Vehicle {
     float ahead; v3 v0;                                    // from the stored bodies to the poses below [s]; velocity of the chassis at the start
     Pose P[kMaxWheels], CP[kMaxClusters]; m3 IK[kMaxWheels], IC[kMaxClusters];   // carriers and clusters
     v3 fwd, left, up, below, axis[kMaxWheels];             // axes of the chassis, the way things fall, axles
-    TireInput ti[kMaxWheels]; WheelLoad wl[kMaxWheels]; float w0[kMaxWheels], power;
+    TireInput ti[kMaxWheels]; WheelLoad wl[kMaxWheels]; float w0[kMaxWheels], power, twist[kMaxWheels];
     v3 L0[kMaxWheels]; uint32_t shoved;                    // angular momentum of loose carriers when the step began; bit per carrier that another car pushed
     DriverOut cmd; bool impact; float sub;                 // whether the step goes through impact.cpp, and its substep
     float along;                                           // 2: the force along a tire belongs to the end of the step, 1: to its middle
@@ -268,7 +268,7 @@ struct Vehicle {
   d3 worldPoint(v3 X) const { return s->origin + modelPoint(X); }
   // Structure (crash.cpp).
   BodyState nodeWorld(int i) const;
-  void refreshCluster(int c); void wakeNode(int i); void wakeWanted(); void splitClusters(); void settle(float dt); void joinCluster(int id, const uint8_t* member);
+  void refreshCluster(int c); void wakeNode(int i); void rouse(int i) { node[i].want = 1; s->wanting = 1; } void wakeWanted(); void splitClusters(); void settle(float dt); void joinCluster(int id, const uint8_t* member);
   int layout(); void couplings(int nb, uint64_t (*adj)[BlockSys::kWords]) const; void rebuild();
   v3 skinModel(int i) const; void refreshSkin(); double beamNow(int i, float st[6]) const; double beamStored(int i) const; void beamRest(int i);
   void nodesBegin(); void nodesMove(const Vec6* y); void beamEvaluate(const Vec6* y, float hd); void beamAssemble(const Vec6* y, float hd);
@@ -284,6 +284,7 @@ struct Vehicle {
   bool evaluateRows(const Vec6* y); void assembleRows(); void modelRows(const Vec6* step, double& before, double& model); void mismatchRows(float& worst, double& power) const;
   // Consequences (damage.cpp).
   // Rest (rest.cpp).
+  float fastest() const;                                    // speed of its fastest part [m/s]
   void watchRest(); bool mayRest(); void fallAsleep(); void doze(const World& w, float dt);
   void damage(float dt); int panelState(int panel) const; AirLoad airLoad(bool now) const; v3 hungPoint(const int16_t* node, const float* w, v3 X) const;
   // Contacts (contact.cpp).
@@ -294,7 +295,7 @@ struct Vehicle {
   float crushRoom(int i) const { return maxf(0.4f * m->frame.nodes[i].r - node[i].crush, 0.0f); }
   float paneLeft(int i) const { const int p = m->frame.skin[i].panel; return isPane(p) && s->glass >> p & 1 ? 0.15f : 1.0f; }   // what a broken pane still resists
   void cutTire(int wheel) { TireState& t = tire[wheel]; if (!(t.flags & kPuncture)) { t.flags |= kPuncture; t.leak = 2.5f; } }
-  void wakeSkin(int i) { const SkinPoint& p = m->frame.skin[i]; for (int k = 0; k < 3; ++k) if (p.w[k] > 0) node[p.node[k]].want = 1; }
+  void wakeSkin(int i) { const SkinPoint& p = m->frame.skin[i]; for (int k = 0; k < 3; ++k) if (p.w[k] > 0) rouse(p.node[k]); }
   // One car's share of a step cut into substeps (impact.cpp).
   void impactBegin(float h); void impactMove(float h); void impactForces(float h); void impactKick(float h); void impactBook(float h); void impactEnd(float h);
   v3 impactAt(int blk, v3 local) const { const ImpactBody& b = ib[blk]; return b.round ? b.p : b.p + b.R * local; }
