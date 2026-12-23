@@ -1,20 +1,16 @@
 {
-  "updated": "2026-12-23T13:27:37.423Z",
+  "updated": "2026-12-23T23:05:45.517Z",
   "summary": {
     "unit": {
-      "passed": 67,
+      "passed": 113,
       "failed": 0
     },
     "browser": {
-      "passed": 44,
+      "passed": 60,
       "failed": 0
     }
   },
   "notWrittenYet": [
-    {
-      "stage": 2,
-      "area": "structure damage, refolding and collapse"
-    },
     {
       "stage": 3,
       "area": "fire spread, ink soaking and wind"
@@ -67,6 +63,131 @@
         },
         {
           "name": "camera camera stays clean inside the house, where walls are close on all sides",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/folds.test.ts",
+      "tests": [
+        {
+          "name": "folding a piece stands on the same tick as the press, in front of the fighter, and stops shots at once",
+          "status": "passed"
+        },
+        {
+          "name": "folding a piece puts the panel where the ghost showed it, in all four directions",
+          "status": "passed"
+        },
+        {
+          "name": "folding a piece keeps folding while held: turning on the spot closes a box of four walls",
+          "status": "passed"
+        },
+        {
+          "name": "folding a piece runs up its own slopes: holding the key while sprinting climbs storey after storey",
+          "status": "passed"
+        },
+        {
+          "name": "folding a piece bridges out over nothing while walking",
+          "status": "passed"
+        },
+        {
+          "name": "folding a piece catches a fall with a bridge under the feet",
+          "status": "passed"
+        },
+        {
+          "name": "folding a piece a dome closes around the fighter, even from the corner of the square",
+          "status": "passed"
+        },
+        {
+          "name": "folding a piece steps a body out of a new wall on its own side, never through it",
+          "status": "passed"
+        },
+        {
+          "name": "folding a piece lifts a body onto a slope folded under it, and the view follows without a jump",
+          "status": "passed"
+        },
+        {
+          "name": "folding a piece refuses a spot that is taken, floating or buried, and says why",
+          "status": "passed"
+        },
+        {
+          "name": "folding a piece costs sheets of the chosen stock and stops when they run out",
+          "status": "passed"
+        },
+        {
+          "name": "holding a sheet keeps the weapon down, and Aim takes it back without firing a held trigger",
+          "status": "passed"
+        },
+        {
+          "name": "holding a sheet goes on reloading behind a fresh wall",
+          "status": "passed"
+        },
+        {
+          "name": "holding a sheet changes stock with its own key, or with Reload while folding",
+          "status": "passed"
+        },
+        {
+          "name": "strength grows from its first strength to its last over the fold time of its stock",
+          "status": "passed"
+        },
+        {
+          "name": "strength ranks foil over card over vellum once folded, and card first when fresh",
+          "status": "passed"
+        },
+        {
+          "name": "strength falls to gunfire: a finished card wall takes seven Band Repeater hits",
+          "status": "passed"
+        },
+        {
+          "name": "strength a wall takes the shot meant for whoever stands behind it",
+          "status": "passed"
+        },
+        {
+          "name": "strength a wax blast hits every piece in reach, hardest where it lands",
+          "status": "passed"
+        },
+        {
+          "name": "collapse cutting the only support brings down everything above, from the cut upwards",
+          "status": "passed"
+        },
+        {
+          "name": "collapse a second path to the ground keeps it standing",
+          "status": "passed"
+        },
+        {
+          "name": "collapse nothing new can be hung on a piece that is already coming down",
+          "status": "passed"
+        },
+        {
+          "name": "collapse drops whoever stood on it",
+          "status": "passed"
+        },
+        {
+          "name": "refolding cuts a door low, a window at eye height and a gap at the top, at once on your own piece",
+          "status": "passed"
+        },
+        {
+          "name": "refolding a window lets shots through and the wall around it still stops them",
+          "status": "passed"
+        },
+        {
+          "name": "refolding a door can be walked through and folded shut again",
+          "status": "passed"
+        },
+        {
+          "name": "refolding a gap takes away the edge that held the next storey",
+          "status": "passed"
+        },
+        {
+          "name": "refolding somebody else’s piece takes a held key",
+          "status": "passed"
+        },
+        {
+          "name": "refolding every cut of every piece opens something and leaves something",
+          "status": "passed"
+        },
+        {
+          "name": "with everything going on two runs with the same seed and input match, pieces included",
           "status": "passed"
         }
       ]
@@ -129,6 +250,50 @@
         },
         {
           "name": "input losing the pointer pauses",
+          "status": "passed"
+        },
+        {
+          "name": "input by touch a tap on the fire button fires exactly once",
+          "status": "passed"
+        },
+        {
+          "name": "input by touch the left thumb walks, and runs when pushed past the rim",
+          "status": "passed"
+        },
+        {
+          "name": "input by touch drags turn the view the way the thumb goes",
+          "status": "passed"
+        },
+        {
+          "name": "input by touch aim and crouch stay on after a tap, whatever the keyboard is set to",
+          "status": "passed"
+        },
+        {
+          "name": "input by touch jumping stands up from a crouch",
+          "status": "passed"
+        },
+        {
+          "name": "input by touch fires by itself only when asked to, and only on somebody",
+          "status": "passed"
+        },
+        {
+          "name": "folding keys a piece key folds at once, keeps folding while held, and leaves the sheet in hand",
+          "status": "passed"
+        },
+        {
+          "name": "folding keys a tap shorter than a tick still folds, and two taps fold twice",
+          "status": "passed"
+        },
+        {
+          "name": "folding keys can show the ghost first, and can give the weapon back on release",
+          "status": "passed"
+        },
+        {
+          "name": "folding keys choosing a weapon with the piece key still down stops the folding",
+          "status": "passed"
+        },
+        {
+          "name": "folding keys an old save gains the new keys without losing any the player chose",
           "status": "passed"
         }
       ]
@@ -339,22 +504,42 @@
         {
           "name": "proof yard ink hurts, and laminate halves it",
           "status": "passed"
+        },
+        {
+          "name": "proof yard the tower stands whole, comes down when its one leg goes, and folds itself back up",
+          "status": "passed"
+        },
+        {
+          "name": "proof yard losing one upper piece mends that piece and leaves the rest alone",
+          "status": "passed"
+        },
+        {
+          "name": "proof yard the high ring can be reached by running up your own slopes, and is timed",
+          "status": "passed"
+        },
+        {
+          "name": "proof yard never keeps more folded pieces than the yard allows, and drops the oldest first",
+          "status": "passed"
+        },
+        {
+          "name": "proof yard a stung sparring partner folds a wall, and later cuts a window in it",
+          "status": "passed"
         }
       ]
     }
   ],
   "browser": {
-    "when": "2026-12-23T13:26:04.354Z",
+    "when": "2026-12-23T23:04:02.984Z",
     "webgpu": [
       {
         "name": "loads and is ready within 5 seconds",
         "status": "passed",
-        "note": "2327 ms on WebGPU"
+        "note": "2091 ms on WebGPU"
       },
       {
         "name": "the clock runs at 60 ticks a second and drops only stalls beyond 100 ms",
         "status": "passed",
-        "note": "20 ticks, 19 due over 4 software-drawn frames"
+        "note": "32 ticks, 31 due over 6 software-drawn frames"
       },
       {
         "name": "one click from the title to playing",
@@ -408,6 +593,29 @@
         "note": "best 340"
       },
       {
+        "name": "a wall stands on the frame its key goes down",
+        "status": "passed",
+        "note": "folded on frame 1"
+      },
+      {
+        "name": "the wall is refolded into a window and shut again",
+        "status": "passed"
+      },
+      {
+        "name": "paper can be swapped, and a weapon key puts the sheet away",
+        "status": "passed"
+      },
+      {
+        "name": "running up its own slopes reaches the high ring and saves the time",
+        "status": "passed",
+        "note": "2.55 s"
+      },
+      {
+        "name": "shooting the leg brings the whole tower down, and it folds back up",
+        "status": "passed",
+        "note": "14 pieces"
+      },
+      {
         "name": "the course starts at its first gate and points to the next",
         "status": "passed"
       },
@@ -450,12 +658,12 @@
       {
         "name": "loads and is ready within 5 seconds",
         "status": "passed",
-        "note": "3176 ms on WebGL 2"
+        "note": "4052 ms on WebGL 2"
       },
       {
         "name": "the clock runs at 60 ticks a second and drops only stalls beyond 100 ms",
         "status": "passed",
-        "note": "45 ticks, 43 due over 43 software-drawn frames"
+        "note": "78 ticks, 77 due over 52 software-drawn frames"
       },
       {
         "name": "one click from the title to playing",
@@ -491,7 +699,7 @@
       {
         "name": "punch hits a practice figure and says so",
         "status": "passed",
-        "note": "8 damage"
+        "note": "14 damage"
       },
       {
         "name": "compass hits a practice figure and says so",
@@ -506,7 +714,30 @@
       {
         "name": "the bell starts a drill that scores and keeps a best",
         "status": "passed",
-        "note": "best 325"
+        "note": "best 340"
+      },
+      {
+        "name": "a wall stands on the frame its key goes down",
+        "status": "passed",
+        "note": "folded on frame 1"
+      },
+      {
+        "name": "the wall is refolded into a window and shut again",
+        "status": "passed"
+      },
+      {
+        "name": "paper can be swapped, and a weapon key puts the sheet away",
+        "status": "passed"
+      },
+      {
+        "name": "running up its own slopes reaches the high ring and saves the time",
+        "status": "passed",
+        "note": "2.55 s"
+      },
+      {
+        "name": "shooting the leg brings the whole tower down, and it folds back up",
+        "status": "passed",
+        "note": "14 pieces"
       },
       {
         "name": "the course starts at its first gate and points to the next",
@@ -544,30 +775,60 @@
       },
       {
         "name": "no errors or warnings in the console",
-        "status": "passed",
-        "note": "4 performance notes from the software driver ignored"
+        "status": "passed"
+      }
+    ],
+    "touch": [
+      {
+        "name": "one tap from the title to playing",
+        "status": "passed"
+      },
+      {
+        "name": "one thumb runs while the other looks and fires",
+        "status": "passed"
+      },
+      {
+        "name": "tapping aims, slides, swaps weapons and uses things",
+        "status": "passed"
+      },
+      {
+        "name": "folds, cuts and changes paper with taps",
+        "status": "passed"
+      },
+      {
+        "name": "pauses with a tap and offers touch settings",
+        "status": "passed"
+      },
+      {
+        "name": "no errors or warnings in the console",
+        "status": "passed"
       }
     ]
   },
   "cost": {
     "range": {
-      "draws": 169,
-      "triangles": 200446,
+      "draws": 203,
+      "triangles": 209320,
       "size": "1920x1080"
     },
     "course": {
-      "draws": 162,
-      "triangles": 190967,
+      "draws": 198,
+      "triangles": 205356,
       "size": "1920x1080"
     },
     "aerial": {
-      "draws": 169,
-      "triangles": 198642,
+      "draws": 206,
+      "triangles": 213707,
       "size": "1920x1080"
     },
+    "fort": {
+      "pieces": 334,
+      "draws": 210,
+      "triangles": 435896
+    },
     "cpu": {
-      "frameLogicMs": 0.656,
-      "simTickMs": 0.064
+      "frameLogicMs": 0.489,
+      "simTickMs": 0.078
     }
   }
 }

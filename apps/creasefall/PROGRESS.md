@@ -1,13 +1,14 @@
 # Creasefall: progress
 
-Plan: eight stages, each finished to a playable standard before the next one starts. Stages 0 and 1 are done.
+Plan: eight stages, each finished to a playable standard before the next one starts. Stages 0, 1 and 2 are done.
+Play the current build at https://creasefall.onrender.com.
 
 | Stage | What | State |
 |---|---|---|
 | 0 | Project, debug overlay, test runner, this file, `tests.json` | Done |
 | 1 | Test yard: movement, camera, five weapons, hit feedback | Done |
-| 2 | Folding, refolding, damage, collapse | Next |
-| 3 | Fire, ink and wind acting on everything | Not started |
+| 2 | Folding, refolding, damage, collapse. Also touch controls and hosting, added on request | Done |
+| 3 | Fire, ink and wind acting on everything | Next |
 | 4 | Island, loot, launch, closing zone, a full match with 10 simple bots | Not started |
 | 5 | Real bot behaviour, then 99 of them | Not started |
 | 6 | Art, animation, audio, menus, replay, cosmetics | Not started, though the yard already has its final look, menus and sound |
@@ -21,9 +22,16 @@ Plan: eight stages, each finished to a playable standard before the next one sta
   tracer. Five rarities.
 - **Hit feedback:** markers, damage numbers, laminate breaking, direction of incoming fire, a defeat card with who,
   what, from where and what they had left, and fighters that unfold into a flat sheet.
-- **Things to do in the yard:** practice figures that stand, strafe and jump, one that shoots back, a 45-second
-  ring-target drill with a saved best, and a timed movement course with a saved best.
-- **Interface:** title, pause, five settings pages, full remapping for keyboard, mouse and gamepad, eight lessons
+- **Folding:** panel, slope, bridge and dome in card, foil and vellum. A ghost shows where the next piece goes and says
+  why it cannot. A press folds on the same tick, and holding the key keeps folding as you move and turn.
+- **Refolding:** aim low at a panel for a door, at eye height for a window, at the top for a gap. Slopes, bridges and
+  domes have cuts of their own. Your own piece is cut at once, somebody else's takes 0.8 s.
+- **Damage and collapse:** pieces crack as they wear, crumple when torn down, and everything that has lost its path to
+  the ground falls, from the cut upwards.
+- **Things to do in the yard:** practice figures that stand, strafe and jump, a partner that shoots back and folds
+  itself a wall when hurt, a 45-second ring-target drill, a timed movement course, a timed climb to a high ring by
+  folding your own way up, and a tower on one sheet to bring down. The drill, the course and the climb save your best.
+- **Interface:** title, pause, five settings pages (six on touch screens), full remapping for keyboard, mouse and gamepad, thirteen lessons
   that appear when they are useful, four colour palettes, reduced motion, five volume sliders.
 
 ## Measured
@@ -33,11 +41,11 @@ Taken on this build with `npm run test:browser`. The build machine has no graphi
 | Target | Result |
 |---|---|
 | 60 fps at 1080p on a mid-range laptop | **Not measured.** Software drawing manages 1 to 14 fps at 640x360, which says nothing about a real card. Needs a run on a real laptop: press F3 in the game. |
-| Work per frame on the processor | 0.66 ms for simulation, animation and interface together, of a 16.7 ms budget |
-| One simulation tick, 8 fighters | 0.06 to 0.09 ms |
-| Under 300 draw calls | 162 to 169 at 1080p, high quality |
-| Triangles | 191,000 to 200,000 |
-| Playable within 5 seconds of loading | 2.3 s on WebGPU and 3.2 s on WebGL 2, served from the same machine. Download is about 2 MB compressed, 1.67 MB of it the Rapier physics engine, so a slow connection adds its own time. |
+| Work per frame on the processor | 0.41 to 0.49 ms for simulation, animation and interface together, of a 16.7 ms budget |
+| One simulation tick, 8 fighters | 0.07 to 0.08 ms |
+| Under 300 draw calls | 198 to 206 at 1080p, high quality. 210 with 334 folded pieces in view. |
+| Triangles | 205,000 to 214,000, and 436,000 with 334 folded pieces in view |
+| Playable within 5 seconds of loading | 2.1 s on WebGPU and 3.2 to 4.1 s on WebGL 2, served from the same machine. 4.2 s from the hosted site on WebGL 2, download included, over this machine's fast connection. Download is about 2 MB compressed, 1.67 MB of it the Rapier physics engine, so a slow connection adds its own time. |
 | Press to action | The same frame: a new press runs a simulation tick at once |
 | Title to full control | 1.3 s |
 | Time to defeat a full target at ideal range, perfect aim | Stapler 1.07 s, Band Repeater 1.33 s, Compass 1.67 s, Hole Punch 2.0 s, Wax Cannon 2.7 s |
@@ -62,6 +70,22 @@ Taken on this build with `npm run test:browser`. The build machine has no graphi
 - Mouse movement is ignored until the browser confirms it holds the pointer. Otherwise the view can jump on entry.
 - Aim slowdown exists for gamepads only and can be switched off. It never moves the aim.
 
+- Four piece keys fold straight away instead of opening a building mode first. A setting brings back "show me first".
+- Q was the shoulder swap and now folds a panel, because the most used piece deserves the best key. Shoulder is on T.
+  A save from before this keeps every key the player had chosen, and a new action never takes one of them.
+- On touch screens the weapon comes back by itself after folding. With keys and pads the sheet stays in hand. Both can
+  be changed.
+
+**Folding**
+- Pieces sit on a world grid of 4 m squares and 3.2 m storeys, so two people's pieces always line up.
+- Support is a search from the ground through shared edges, run only when something is added, cut or removed.
+- A fresh piece starts weak and grows to full strength: card 90 to 150 in 1.6 s, foil 60 to 380 in 7 s, vellum 50 to 90
+  in 1 s. Card is the best panic wall and foil the best plan.
+- A piece may lift or push a body a little to make room. If it cannot, it refuses and says so.
+- Folding behind a wall you already have goes to the square you stand in first, not to the far side.
+- The dashed outline of a cut hides while you run and fold, where it was only in the way. The key still works.
+- Sheets have no limit in the yard. The cost of 10 a piece and the limit of 500 are in place for the island.
+
 **Balance**
 - The Hole Punch needs three shots at one a second, which is exactly two seconds. That is the top of the range asked
   for, and it follows from the brief's own numbers.
@@ -79,7 +103,20 @@ Taken on this build with `npm run test:browser`. The build machine has no graphi
 
 **Testing**
 - `Game.advance()` steps exact frames, so browser checks give the same answer on any machine.
+- The hosted copy is a static site on Render. Its automatic deploys do not notice pushes to this branch, so each
+  release is started by hand and then checked in a browser.
 - `tests.json` is written from real results by `scripts/record-tests.ts` and is not edited by hand.
+
+## Fixed at the end of stage 2
+
+The three weakest things found by playing it and looking at the screenshots:
+1. Folding a dome around yourself threw a grey sheet across the whole view for a moment. That dome is now simply there.
+2. Rapid fire bleached a wall almost white, which hid the cracks that show how worn it is. The flash is much softer.
+3. A post between the camera and the player hid them, a limit left over from stage 1. Slim things on the line of sight
+   now turn see-through.
+
+Also fixed: the ghost flickered red behind a piece just placed, cracks were grainy, the folding floor had no look of
+its own, the piece tabs covered the health card in small windows, and a lesson could cover the defeat card.
 
 ## Fixed at the end of stage 1
 
@@ -95,14 +132,15 @@ tap off a ledge did not open it.
 
 - Real-card frame rate is unmeasured, as above.
 - Firefox and Safari have not been tried. All checks run in Chromium.
+- Touch controls are tested with simulated fingers on a phone-sized Chromium window, not on a physical phone.
 - Gamepad support is tested with a simulated pad, not a physical one.
-- Nobody has listened to the sound yet. Checks confirm that all 51 sounds are generated without errors, not that they
+- Nobody has listened to the sound yet. Checks confirm that all 66 sounds are generated without errors, not that they
   sound good.
-- A post between the camera and the player can hide them for a moment, for example on the launch tower. The camera
-  never goes inside it, but the post does not fade out yet.
+- Nothing burns yet. Which papers catch fire is set in the balance file, but the Wax Cannon only does damage until
+  stage 3 adds fire.
 - The brief's 5-second defeat replay belongs to stage 6. The defeat card is there now, the replay is not.
 
-## Next: stage 2
+## Next: stage 3
 
-Panel, slope, bridge and dome with a ghost preview, snapping and continuous placing. Refolding to cut doors, windows
-and gaps. Card, foil and vellum. Support tracing and collapse, with tests for damage and collapse written alongside.
+Fire that spreads across card and dry grass, faster downwind. Ink that soaks pieces, halves their strength and stops
+them burning. Wind that shifts and moves gliding, fire and smoke. Tests for fire spread written alongside.

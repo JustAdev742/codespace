@@ -3,13 +3,16 @@
 An original folded-paper battle royale for desktop browsers. Everything in it is made in code: models,
 textures, lettering, interface, sounds and music. There are no downloaded images, models, fonts or recordings.
 
-**Where it stands:** stages 0 and 1 of 8 are finished. What you can play today is the Proof Yard, a practice
-island with the full movement set, all five weapons, a scored target drill and a timed course. Building, fire,
-rising ink, the island and the 99 bots are not in the game yet. [PROGRESS.md](PROGRESS.md) has the detail.
+**Play it now:** https://creasefall.onrender.com, on a computer or on a phone held sideways.
+
+**Where it stands:** stages 0 to 2 of 8 are finished. What you can play today is the Proof Yard, a practice island
+with the full movement set, all five weapons, folding (building, cutting openings, damage and collapse), a scored
+target drill, a timed course and a timed climb. Spreading fire, rising ink, the island, the match and the 99 bots are
+not in the game yet. [PROGRESS.md](PROGRESS.md) has the detail.
 
 ## Play
 
-Needs Node 22.18 or newer and a current desktop browser. WebGPU is used where the browser has it, WebGL 2
+To run it yourself you need Node 22.18 or newer and a current browser. WebGPU is used where the browser has it, WebGL 2
 everywhere else. It is tested in Chromium on both; Firefox and Safari have not been tried yet.
 
 ```bash
@@ -30,11 +33,17 @@ Then open the address it prints and choose **Enter the Proof Yard**. The game te
 | Crouch, slide out of a sprint | C | B / Circle |
 | Fire, aim | Left mouse, right mouse | RT / R2, LT / L2 |
 | Reload, use | R, E | X / Square, Y / Triangle |
-| Swap shoulder | Q | Right stick press |
+| Fold a panel, slope, bridge, dome | Q, V, X, G (hold to keep folding) | D-pad left, up, right, down |
+| Cut a door, window or gap, or shut it | F | View / Share |
+| Change paper: card, foil, vellum | B | X / Square while folding |
+| Swap shoulder | T | Right stick press |
 | Weapons | 1 to 5, wheel | LB, RB |
 | Performance overlay | F3 | |
 
 Every one of these can be changed under Settings, Controls.
+
+On a touch screen the left thumb walks and the right thumb looks. Buttons for firing, aiming, jumping, crouching,
+reloading and the four pieces sit under the right thumb, and a cut button appears when there is something to cut.
 
 ## Work on it
 
@@ -42,8 +51,8 @@ Every one of these can be changed under Settings, Controls.
 |---|---|
 | `npm run dev` | Development server |
 | `npm run build` | Type check, then a production build in `dist/` |
-| `npm test` | Simulation, input, settings and governor tests |
-| `npm run test:browser` | Plays the built game in real Chromium on WebGPU and on WebGL 2, then measures its cost. Build first. |
+| `npm test` | Simulation, folding, input, settings and governor tests |
+| `npm run test:browser` | Plays the built game in real Chromium on WebGPU, on WebGL 2 and on a phone-sized touch screen, then measures its cost. Build first. |
 | `npm run check` | All of the above, and rewrites `tests.json` from the results |
 | `npm run font` | Rebuilds the display font from `src/type/glyphs.ts` |
 
