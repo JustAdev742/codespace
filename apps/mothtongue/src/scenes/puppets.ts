@@ -1,0 +1,81 @@
+// A turntable for looking at puppets, for the person making them.
+// ?scene=puppets&who=hero, or &who=0,1,2 for a line-up
+
+import * as THREE from 'three';
+import { night, paint } from '../render/paint.ts';
+import type { Job } from '../sculpt/jobs.ts';
+import { BONE, BONES } from '../sculpt/rig.ts';
+import { geometryOf, sculptAll } from '../sculpt/workshop.ts';
+
+export async function puppets(q: URLSearchParams): Promise<void> {
+  const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  r.setSize(innerWidth, innerHeight);
+  r.toneMapping = THREE.ACESFilmicToneMapping;
+  document.body.append(r.domElement);
+  const scene = new THREE.Scene();
+  const solid = q.has('black');
+  scene.background = new THREE.Color(solid ? '#d8cfb8' : '#232a3d');
+  const t0 = performance.now();
+  const who = (q.get('who') ?? 'hero').split(',');
+  const jobs = who.map((w): Job => (w === 'hero' ? { kind: 'hero' } : { kind: 'folk', id: Number(w) }));
+  const made = await sculptAll(jobs);
+  const gap = Number(q.get('gap') ?? 0.95);
+  const mat = solid ? new THREE.MeshBasicMaterial({ color: 0 }) : paint();
+  let tris = 0;
+  const turn = (Number(q.get('turn') ?? 0) * Math.PI) / 180;
+  made.forEach((p, n) => {
+    const g = geometryOf(q.has('shade') ? p.shade : p.skin);
+    tris += (g.index?.count ?? 0) / 3;
+    const mesh = new THREE.SkinnedMesh(g, q.has('shade') ? new THREE.MeshNormalMaterial() : mat);
+    const bones = Array.from({ length: BONES }, (_, i) => {
+      const b = new THREE.Bone();
+      b.position.set(...(p.rest.joint[i] as [number, number, number]));
+      return b;
+    });
+    const inverse = bones.map((b) => new THREE.Matrix4().makeTranslation(-b.position.x, -b.position.y, -b.position.z));
+    const w = bones[BONE.weapon] as THREE.Bone;
+    if (who[n] === 'hero') {
+      w.position.set(-0.2, 1.42, -0.29);
+      w.rotation.set(0.12, 0, Math.PI + 0.62);
+    } else {
+      w.position.set(...(p.rest.joint[BONE.handR] as [number, number, number]));
+      w.position.y -= 0.06;
+    }
+    const lids = Number(q.get('lid') ?? 0.25);
+    (bones[BONE.lidL] as THREE.Bone).rotation.x = lids;
+    (bones[BONE.lidR] as THREE.Bone).rotation.x = lids;
+    (bones[BONE.jaw] as THREE.Bone).rotation.x = Number(q.get('jaw') ?? 0);
+    const root = new THREE.Group();
+    root.position.x = (n - (made.length - 1) / 2) * gap;
+    root.rotation.y = turn;
+    root.add(...bones);
+    scene.add(root);
+    mesh.bind(new THREE.Skeleton(bones, inverse), new THREE.Matrix4());
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+  });
+  const key = new THREE.DirectionalLight('#ffd9a8', 2.6);
+  key.position.set(2.4, 2.2, 2.6);
+  const rim = new THREE.DirectionalLight('#8fa8ff', 2);
+  rim.position.set(-3, 2.4, -2);
+  scene.add(key, rim, new THREE.HemisphereLight('#8090c0', '#3a2c20', 0.7));
+  night.uAirDark.value.set('#232a3d');
+  const cam = new THREE.PerspectiveCamera(Number(q.get('fov') ?? 28), 1, 0.05, 80);
+  const n = Number(q.get('n') ?? (made.length > 1 ? 1 : 4));
+  const dist = Number(q.get('d') ?? 5);
+  const look = Number(q.get('y') ?? 0.95);
+  const from = Number(q.get('a') ?? 0);
+  r.setScissorTest(true);
+  for (let i = 0; i < n; i++) {
+    const a = ((from + (i * 360) / n) * Math.PI) / 180;
+    cam.aspect = innerWidth / n / innerHeight;
+    cam.updateProjectionMatrix();
+    cam.position.set(Math.sin(a) * dist, look + 0.35, Math.cos(a) * dist);
+    cam.lookAt(0, look, 0);
+    const x = (innerWidth / n) * i;
+    r.setViewport(x, 0, innerWidth / n, innerHeight);
+    r.setScissor(x, 0, innerWidth / n, innerHeight);
+    r.render(scene, cam);
+  }
+  document.title = `ready ${made.length} puppets, ${tris} triangles, ${Math.round(performance.now() - t0)}ms`;
+}

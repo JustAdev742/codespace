@@ -1,0 +1,406 @@
+// Pieces that every puppet is built from: boots, legs, hands, heads, eyes, weapons.
+
+import { LAYER } from '../render/textures.ts';
+import { tint, type Tint } from '../render/palette.ts';
+import { noise3 } from '../render/noise.ts';
+import { ball, blend, both, drum, egg, limb, ring, rough, slab, without, type Field, type Lump, type P3, type Rgb, type Skin } from './shape.ts';
+import { BONE, type Frame, type Rest } from './rig.ts';
+import { flesh, leather, metal, straws, timber } from './skins.ts';
+import type { Skinned } from './mesh.ts';
+
+export const add = (a: P3, b: P3, t = 1): P3 => [a[0] + b[0] * t, a[1] + b[1] * t, a[2] + b[2] * t];
+export const mix = (a: P3, b: P3, t: number): P3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const J = (r: Rest, b: keyof typeof BONE): P3 => r.joint[BONE[b]] as P3;
+
+export const lump = (d: Field, bone: number, skin: Skin, k = 0.02, more: Partial<Lump> = {}): Lump => ({ d, bone, skin, k, ...more });
+
+/** Creases pressed across cloth where it bends. */
+export const creased = (f: Field, deep: number, tight: number, seed: number): Field =>
+  rough(f, (x, y, z) => {
+    const w = noise3(x * tight + seed, y * tight * 1.7 + seed * 3, z * tight);
+    const v = noise3(x * tight * 2.1 - seed, y * tight * 2.6, z * tight * 2.1 + seed);
+    return -(1 - Math.abs(w) * 2.2) * deep - v * deep * 0.35;
+  });
+
+export interface LegLook {
+  cloth: Skin;
+  boot: Skin;
+  /** Thickness of the leg and size of the boot, 1 being ordinary. */
+  thick?: number;
+  boots?: number;
+  /** Height the boot comes up to. */
+  high?: number;
+  wraps?: Skin;
+}
+
+export function legs(r: Rest, look: LegLook): Lump[] {
+  const out: Lump[] = [];
+  const w = look.thick ?? 1;
+  const b = look.boots ?? 1;
+  for (const s of ['L', 'R'] as const) {
+    const m = s === 'L' ? 1 : -1;
+    const hip = J(r, `thigh${s}`);
+    const knee = J(r, `shin${s}`);
+    const ankle = J(r, `foot${s}`);
+    const cloth = (f: Field, seed: number): Field => creased(f, 0.007 * w, 13, seed + m);
+    out.push(lump(cloth(limb(hip, knee, 0.088 * w, 0.066 * w), 1), BONE[`thigh${s}`], look.cloth, 0.03));
+    out.push(lump(cloth(limb(knee, add(ankle, [0, 0.05, 0]), 0.066 * w, 0.058 * w), 5), BONE[`shin${s}`], look.cloth, 0.03));
+    if (look.wraps) {
+      for (let i = 0; i < 4; i++) {
+        const c = mix(knee, ankle, 0.12 + i * 0.2);
+        out.push(lump(ring(c, 0.057 * w, 0.057 * w, 0.017, [0.22 * (i % 2 ? 1 : -1), 0, 0.14]), BONE[`shin${s}`], look.wraps, 0.008));
+      }
+    }
+    const top = look.high ?? 0.2;
+    const x = ankle[0];
+    const sole = 0.045 * b;
+    out.push(lump(limb([x, top, 0], [x, 0.1, -0.005], 0.064 * b, 0.058 * b), BONE[`shin${s}`], look.boot, 0.02));
+    out.push(lump(ring([x, top, 0], 0.056 * b, 0.056 * b, 0.02, [0.1, 0, 0.1 * m]), BONE[`shin${s}`], look.boot, 0.01));
+    const toe: P3 = [x + m * 0.022, sole + 0.012, 0.125 * b];
+    out.push(
+      lump(
+        blend([limb([x, sole + 0.018, -0.03], toe, 0.056 * b, 0.05 * b), egg([x + m * 0.02, sole + 0.02, 0.115 * b], [0.062 * b, 0.05 * b, 0.07 * b])], 0.03),
+        BONE[`foot${s}`],
+        look.boot,
+        0.028,
+      ),
+    );
+    out.push(lump(slab([x + m * 0.012, 0.014, 0.045 * b], [0.05 * b, 0.014, 0.115 * b], 0.013, [0, m * 0.1, 0]), BONE[`foot${s}`], { ...look.boot, color: look.boot.color.map((c) => c * 0.45) as unknown as Rgb }, 0.006));
+  }
+  return out;
+}
+
+/** An arm in a sleeve, from the shoulder to a cuff. */
+export function sleeve(r: Rest, s: 'L' | 'R', skin: Skin, size: { top: number; elbow: number; cuff: number; short?: number; fold?: number; shut?: boolean }, trim?: Skin): Lump[] {
+  const m = s === 'L' ? 1 : -1;
+  const a = J(r, `arm${s}`);
+  const e = J(r, `fore${s}`);
+  const h = J(r, `hand${s}`);
+  const end = mix(e, h, size.short ?? 0.94);
+  const deep = size.fold ?? 0.011;
+  const out = [
+    lump(creased(limb(a, e, size.top, size.elbow), deep, 11, 3 * m), BONE[`arm${s}`], skin, 0.045),
+    lump(creased(limb(e, end, size.elbow * 1.02, size.cuff), deep * 1.1, 12, 8 * m), BONE[`fore${s}`], skin, 0.035),
+  ];
+  const down = r.armDir;
+  const tilt: P3 = [0, 0, m * Math.asin(down[0])];
+  if (trim) out.push(lump(ring(end, size.cuff * 0.9, size.cuff * 0.9, 0.027, tilt), BONE[`fore${s}`], trim, 0.012));
+  if (size.shut) {
+    out.push(lump(drum(add(end, [down[0] * m, down[1], down[2]], 0.02), size.cuff * 0.7, size.cuff * 0.7, 0.03, 0.01, tilt), BONE[`fore${s}`], leather('black', 0.7), 0, { dab: true }));
+    return out;
+  }
+  // The sleeve is open at the end.
+  out.push(lump(drum(add(end, [down[0] * m, down[1], down[2]], 0.065), size.cuff * 0.58, size.cuff * 0.66, 0.075, 0.01, tilt), BONE[`fore${s}`], skin, 0.022, { cut: true }));
+  return out;
+}
+
+/** A clay hand, half closed, big enough to act with. */
+export function hand(r: Rest, s: 'L' | 'R', skin: Skin, size = 1): Lump[] {
+  const m = s === 'L' ? 1 : -1;
+  const b = BONE[`hand${s}`];
+  const f = BONE[`fore${s}`];
+  const at = J(r, `hand${s}`);
+  const d: P3 = [r.armDir[0] * m, r.armDir[1], r.armDir[2]];
+  // Out from the back of the hand, and across it towards the thumb.
+  const back: P3 = [-d[1] * m, d[0] * m, 0];
+  const go = (along: number, out: number, fwd: number): P3 => [
+    at[0] + (d[0] * along + back[0] * out) * size,
+    at[1] + (d[1] * along + back[1] * out) * size,
+    at[2] + (d[2] * along + fwd) * size,
+  ];
+  const z = size;
+  const out: Lump[] = [
+    lump(limb(go(-0.14, 0, 0), go(0.01, 0, 0), 0.036 * z, 0.031 * z), f, skin, 0.02),
+    lump(blend([egg(go(0.052, 0.004, 0.004), [0.034 * z, 0.05 * z, 0.044 * z], [0, 0, m * 0.66]), limb(go(0.03, 0, 0.012), go(0.075, 0.002, -0.012), 0.03 * z, 0.03 * z)], 0.02), b, skin, 0.022),
+  ];
+  for (let i = 0; i < 4; i++) {
+    const w = 0.036 - i * 0.0235;
+    const len = [0.94, 1.04, 1, 0.82][i] as number;
+    const k0 = go(0.092, 0.006, w);
+    const k1 = go(0.092 + 0.036 * len, -0.004, w * 1.06);
+    const k2 = go(0.1 + 0.05 * len, -0.034 * len, w * 1.04);
+    const fat = (i === 3 ? 0.0125 : 0.0145) * z;
+    out.push(lump(limb(k0, k1, fat * 1.12, fat), b, skin, 0.007), lump(limb(k1, k2, fat, fat * 0.92), b, skin, 0.005));
+  }
+  const t0 = go(0.03, -0.008, 0.034);
+  const t1 = go(0.075, -0.026, 0.064);
+  const t2 = go(0.108, -0.044, 0.056);
+  out.push(lump(limb(t0, t1, 0.02 * z, 0.0165 * z), b, skin, 0.014), lump(limb(t1, t2, 0.0165 * z, 0.0145 * z), b, skin, 0.005));
+  return out;
+}
+
+export interface Face {
+  skin: Tint;
+  light?: number;
+  /** Everything here is 1 for a plain face. */
+  width?: number;
+  jaw?: number;
+  chin?: number;
+  cheeks?: number;
+  nose?: number;
+  noseWide?: number;
+  noseDrop?: number;
+  brow?: number;
+  browColor?: Tint;
+  /** Heights of the outer ends of the brows, negative for worried. */
+  browTilt?: number;
+  lips?: number;
+  ears?: number;
+  eye?: number;
+  age?: number;
+  blush?: number;
+  mouthWide?: number;
+}
+
+/** A head of clay: skull, jaw, nose and brows, with a mouth that opens. Eyes are set in separately. */
+export function head(r: Rest, f: Frame, o: Face): Lump[] {
+  const h = f.crown - f.chin;
+  const c = J(r, 'head');
+  const zc = f.stoop;
+  const at = (x: number, y: number, z: number): P3 => [x * h, f.chin + y * h, zc + z * h];
+  const wide = o.width ?? 1;
+  const jaw = o.jaw ?? 1;
+  const cheeks = o.cheeks ?? 1;
+  const skin = flesh(o.skin, o.light ?? 1);
+  const warm: Skin = { ...skin, color: skin.color.map((v, i) => v * ([1.12, 0.74, 0.7][i] as number)) as unknown as Rgb };
+  const dark: Skin = { ...leather('madderDeep', 0.35), rough: 0.4 };
+  const H = BONE.head;
+  const s = (v: number): number => v * h;
+  const old = o.age ?? 0;
+  const nose = o.nose ?? 1;
+  const nw = o.noseWide ?? 1;
+  const drop = o.noseDrop ?? 0;
+  const e = o.eye ?? 1;
+  const mw = o.mouthWide ?? 1;
+  const list: Lump[] = [
+    lump(egg(at(0, 0.66, -0.04), [s(0.35) * wide, s(0.36), s(0.4)]), H, skin, 0.02),
+    lump(egg(at(0, 0.4, 0.06), [s(0.31) * wide, s(0.3), s(0.3)]), H, skin, s(0.18)),
+    lump(egg(at(0.185 * wide, 0.36, 0.2), [s(0.13) * cheeks, s(0.125) * cheeks, s(0.12)]), H, skin, s(0.12)),
+    lump(egg(at(-0.185 * wide, 0.36, 0.2), [s(0.13) * cheeks, s(0.125) * cheeks, s(0.12)]), H, skin, s(0.12)),
+    // The jaw, which moves.
+    lump(egg(at(0, 0.13, 0.12), [s(0.215) * jaw, s(0.12), s(0.2)]), BONE.jaw, skin, s(0.12)),
+    lump(ball(at(0, 0.07, 0.24), s(0.085) * (o.chin ?? 1)), BONE.jaw, skin, s(0.1)),
+    // Upper lip and lower.
+    lump(limb(at(-0.1 * mw, 0.235, 0.315), at(0.1 * mw, 0.235, 0.315), s(0.036), s(0.036)), H, skin, s(0.07)),
+    lump(limb(at(-0.085 * mw, 0.155, 0.31), at(0.085 * mw, 0.155, 0.31), s(0.042), s(0.042)), BONE.jaw, { ...warm, color: warm.color.map((v) => v * 0.86) as unknown as Rgb }, s(0.045)),
+    // Nose.
+    lump(limb(at(0, 0.52, 0.31), at(0, 0.38 - drop * 0.1, 0.36 + nose * 0.09), s(0.045), s(0.062) * nw), H, skin, s(0.055)),
+    lump(ball(at(0, 0.365 - drop * 0.12, 0.37 + nose * 0.105), s(0.066) * nw * (0.85 + nose * 0.15)), H, warm, s(0.03)),
+    lump(ball(at(0.055 * nw, 0.355 - drop * 0.08, 0.345 + nose * 0.06), s(0.042) * nw), H, warm, s(0.03)),
+    lump(ball(at(-0.055 * nw, 0.355 - drop * 0.08, 0.345 + nose * 0.06), s(0.042) * nw), H, warm, s(0.03)),
+    // Sockets.
+    lump(ball(at(0.168, 0.53, 0.39), s(0.1) * e), H, skin, s(0.06), { cut: true }),
+    lump(ball(at(-0.168, 0.53, 0.39), s(0.1) * e), H, skin, s(0.06), { cut: true }),
+    // Lower lids, slack in old faces.
+    lump(limb(at(0.1, 0.45 - old * 0.01, 0.335), at(0.24, 0.47 - old * 0.02, 0.29), s(0.026 + old * 0.012), s(0.022)), H, skin, s(0.04)),
+    lump(limb(at(-0.1, 0.45 - old * 0.01, 0.335), at(-0.24, 0.47 - old * 0.02, 0.29), s(0.026 + old * 0.012), s(0.022)), H, skin, s(0.04)),
+    // Mouth: a slot with dark clay inside it.
+    lump(egg(at(0, 0.195, 0.3), [s(0.118) * mw, s(0.021), s(0.17)]), H, skin, s(0.012), { cut: true }),
+    lump(egg(at(0, 0.195, 0.19), [s(0.13) * mw, s(0.03), s(0.125)]), H, dark, 0, { dab: true }),
+  ];
+  const ear = o.ears ?? 1;
+  for (const m of [1, -1]) {
+    const c0 = at(0.345 * wide * m, 0.43, -0.03);
+    list.push(lump(egg(c0, [s(0.045), s(0.105) * ear, s(0.072) * ear], [0, m * 0.45, m * -0.12]), H, warm, s(0.03)));
+    list.push(lump(egg(add(c0, [m * s(0.045), 0.002, s(0.012)]), [s(0.03), s(0.062) * ear, s(0.036) * ear], [0, m * 0.45, 0]), H, warm, s(0.02), { cut: true }));
+  }
+  const brow = o.brow ?? 1;
+  const bs: Skin = o.browColor ? straws(o.browColor) : skin;
+  const tilt = o.browTilt ?? 0;
+  for (const m of [1, -1])
+    list.push(lump(limb(at(0.075 * m, 0.655 - tilt * 0.05, 0.345), at(0.26 * m, 0.655 + tilt * 0.05, 0.27), s(0.036) * brow, s(0.022) * brow), BONE.brow, bs, s(0.03)));
+  if (old > 0) {
+    for (let i = 0; i < 3; i++)
+      list.push(lump(limb(at(-0.16, 0.76 + i * 0.055, 0.315 - i * 0.03), at(0.16, 0.77 + i * 0.055, 0.31 - i * 0.03), s(0.011), s(0.011)), H, skin, s(0.02), { cut: true }));
+    for (const m of [1, -1]) list.push(lump(limb(at(0.105 * m, 0.39, 0.37), at(0.16 * m, 0.21, 0.31), s(0.014) * old, s(0.012) * old), H, skin, s(0.022), { cut: true }));
+  }
+  if (o.blush) {
+    const pink: Skin = { ...skin, color: skin.color.map((v, i) => v * ([1.16, 0.62, 0.58][i] as number)) as unknown as Rgb };
+    for (const m of [1, -1]) list.push(lump(ball(at(0.205 * m * wide, 0.36, 0.33), s(0.075) * o.blush), H, pink, 0, { dab: true }));
+  }
+  void c;
+  return list;
+}
+
+/** Neck, for joining a head to a collar. */
+export const neck = (f: Frame, skin: Skin, thick = 1): Lump =>
+  lump(limb([0, f.shoulder - 0.06, f.stoop * 0.5], [0, f.chin + 0.05, f.stoop * 0.9], 0.062 * thick, 0.056 * thick), BONE.neck, skin, 0.03);
+
+/** Glass eyes with lids of clay, as separate little domes so that the pupil has a clean edge. */
+export function eyes(out: Skinned, r: Rest, f: Frame, o: { size?: number; pupil?: number; iris?: Tint; lid: Rgb }): void {
+  const h = f.crown - f.chin;
+  const rad = 0.092 * h * (o.size ?? 1);
+  const pupil = 0.44 * (o.pupil ?? 1);
+  const white = tint('bone', 1.05);
+  const iris = tint(o.iris ?? 'bark', 0.9);
+  const black = tint('black', 0.35);
+  for (const side of ['L', 'R'] as const) {
+    const m = side === 'L' ? 1 : -1;
+    const c = J(r, `eye${side}`);
+    const cx = c[0];
+    const cy = c[1];
+    const cz = c[2] - rad * 0.62;
+    // Rings from the middle of the pupil outwards. A repeated angle makes a hard edge.
+    const rings: [number, Rgb][] = [
+      [0.0, black],
+      [pupil * 0.62, black],
+      [pupil * 0.62, iris],
+      [pupil, iris],
+      [pupil * 1.03, white],
+      [0.95, white],
+      [1.45, white],
+      [2.1, white],
+    ];
+    const n = 18;
+    const base = out.position.length / 3;
+    for (const [a, col] of rings)
+      for (let i = 0; i < n; i++) {
+        const t = (i / n) * Math.PI * 2;
+        const nx = Math.sin(a) * Math.cos(t);
+        const ny = Math.sin(a) * Math.sin(t);
+        const nz = Math.cos(a);
+        out.position.push(cx + nx * rad, cy + ny * rad, cz + nz * rad);
+        out.normal.push(nx, ny, nz);
+        out.color.push(...col);
+        out.surf.push(LAYER.brush, 0.6, 0.16, 0);
+        // A lit window in each eye, so that they read by firelight.
+        out.bake.push(0.55 + 0.45 * Math.max(0, nz), 0);
+        out.skinIndex.push(BONE[`eye${side}`], 0, 0, 0);
+        out.skinWeight.push(1, 0, 0, 0);
+      }
+    for (let j = 0; j < rings.length - 1; j++)
+      for (let i = 0; i < n; i++) {
+        const a = base + j * n + i;
+        const b = base + j * n + ((i + 1) % n);
+        out.index.push(a, a + n, b, b, a + n, b + n);
+      }
+    // The lid: a cap over the top of the ball, turned forward to close.
+    const lb = out.position.length / 3;
+    const lr = rad * 1.09;
+    const rows = 7;
+    for (let j = 0; j <= rows; j++)
+      for (let i = 0; i <= n; i++) {
+        const a = (j / rows) * 1.5;
+        const t = (i / n) * Math.PI * 2;
+        const nx = Math.sin(a) * Math.cos(t);
+        const ny = Math.cos(a);
+        const nz = Math.sin(a) * Math.sin(t);
+        out.position.push(cx + nx * lr, cy + ny * lr, cz + nz * lr);
+        out.normal.push(nx, ny, nz);
+        const shade = j === rows ? 0.55 : 0.94;
+        out.color.push(o.lid[0] * shade, o.lid[1] * shade, o.lid[2] * shade);
+        out.surf.push(LAYER.clay, 1.9, 0.6, 0.15);
+        out.bake.push(0.8, 0);
+        out.skinIndex.push(BONE[`lid${side}`], 0, 0, 0);
+        out.skinWeight.push(1, 0, 0, 0);
+      }
+    for (let j = 0; j < rows; j++)
+      for (let i = 0; i < n; i++) {
+        const a = lb + j * (n + 1) + i;
+        out.index.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1);
+      }
+    void m;
+  }
+}
+
+// ---------------------------------------------------------------- things held
+
+const W = BONE.weapon;
+const pole = (from: number, to: number, r0: number, r1: number, seed: number, skin = timber('timber')): Lump =>
+  lump(
+    rough(limb([0, from, 0], [0, to, 0], r0, r1), (x, y, z) => noise3(x * 30 + seed, y * 4 + seed, z * 30) * 0.004 + Math.sin(y * 5 + seed) * 0.002),
+    W,
+    skin,
+    0.01,
+  );
+
+/**
+ * Weapons stand upright at the origin, gripped at zero, business end up. The strange lengths are so
+ * that each can be told from the others in the dark.
+ */
+export function weapon(kind: 'fork' | 'rake' | 'billhook' | 'flail' | 'crook' | 'club' | 'horn', seed = 0): Lump[] {
+  const iron = metal('ironWorn', 0.75);
+  if (kind === 'fork') {
+    const l: Lump[] = [pole(-0.62, 0.98, 0.02, 0.018, seed), lump(limb([0, 0.93, 0], [0, 1.06, 0], 0.026, 0.02), W, iron, 0.01)];
+    l.push(lump(limb([-0.095, 1.1, 0], [0.095, 1.1, 0], 0.015, 0.015), W, iron, 0.02));
+    for (const x of [-0.1, 0, 0.1]) {
+      l.push(lump(limb([x, 1.09, 0], [x * 1.12, 1.24, 0.03], 0.015, 0.0135), W, iron, 0.012));
+      l.push(lump(limb([x * 1.12, 1.24, 0.03], [x * 1.06, 1.42, 0.012], 0.0135, 0.0095), W, iron, 0.008));
+    }
+    return l;
+  }
+  if (kind === 'rake') {
+    const w = timber('timberPale');
+    const l: Lump[] = [pole(-0.66, 1.12, 0.019, 0.017, seed), lump(limb([-0.27, 1.14, 0], [0.27, 1.14, 0], 0.024, 0.024), W, w, 0.015)];
+    for (let i = 0; i < 7; i++) l.push(lump(limb([-0.24 + i * 0.08, 1.14, 0.01], [-0.24 + i * 0.08, 1.1, 0.13], 0.0135, 0.0095), W, w, 0.006));
+    l.push(lump(limb([-0.15, 1.13, 0], [0, 0.88, 0], 0.01, 0.01), W, w, 0.01), lump(limb([0.15, 1.13, 0], [0, 0.88, 0], 0.01, 0.01), W, w, 0.01));
+    return l;
+  }
+  if (kind === 'billhook') {
+    const blade = without(slab([0, 1.13, 0.07], [0.017, 0.22, 0.1], 0.012), ball([0, 1.11, 0.24], 0.13), 0.02);
+    return [
+      pole(-0.6, 0.98, 0.021, 0.021, seed),
+      lump(limb([0, 0.88, 0], [0, 1.04, 0], 0.03, 0.026), W, iron, 0.01),
+      lump(blade, W, metal('ironWorn'), 0.012),
+      lump(limb([0, 1.33, 0.07], [0, 1.25, 0.235], 0.026, 0.011), W, metal('ironWorn'), 0.03),
+      lump(limb([0, 1.2, -0.02], [0, 1.24, -0.15], 0.019, 0.01), W, iron, 0.015),
+    ];
+  }
+  if (kind === 'crook') {
+    const l: Lump[] = [pole(-0.68, 1.02, 0.02, 0.019, seed, timber('bark', 1.5))];
+    let at: P3 = [0, 1.0, 0];
+    for (let i = 1; i <= 9; i++) {
+      const a = (i / 9) * 4.1;
+      const next: P3 = [0, 1.06 + Math.sin(a) * 0.115 + (i < 3 ? 0.02 : 0), 0.115 - Math.cos(a) * 0.115];
+      l.push(lump(limb(at, next, 0.02, 0.019 - i * 0.0004), W, timber('bark', 1.5), 0.012));
+      at = next;
+    }
+    return l;
+  }
+  if (kind === 'club') {
+    const w = timber('bark', 1.25);
+    return [
+      pole(-0.24, 0.3, 0.026, 0.034, seed, w),
+      lump(rough(limb([0, 0.25, 0], [0.01, 0.76, 0], 0.036, 0.088), (x, y, z) => noise3(x * 14 + seed, y * 12, z * 14) * 0.016), W, w, 0.04),
+      lump(ball([0.05, 0.6, 0.05], 0.038), W, w, 0.03),
+      lump(ball([-0.05, 0.71, -0.04], 0.042), W, w, 0.03),
+      lump(ring([0, 0.5, 0], 0.062, 0.062, 0.012), W, iron, 0.004),
+    ];
+  }
+  if (kind === 'flail') {
+    const w = timber('timberPale');
+    return [
+      pole(-0.6, 0.8, 0.02, 0.018, seed),
+      lump(ring([0, 0.82, 0.02], 0.022, 0.022, 0.008, [1.57, 0, 0]), W, leather('bark'), 0.004),
+      lump(ring([0, 0.835, 0.05], 0.02, 0.02, 0.008, [1.57, 1.57, 0]), W, leather('bark'), 0.004),
+      lump(limb([0, 0.85, 0.07], [0.02, 0.44, 0.17], 0.026, 0.033), W, w, 0.006),
+    ];
+  }
+  // A long brass horn, held at the mouthpiece.
+  const brass = { ...metal('gold', 1.05), rough: 0.26 };
+  return [
+    lump(limb([0, 0.0, 0], [0, 0.55, 0.0], 0.013, 0.021), W, brass, 0.01),
+    lump(both(rough(limb([0, 0.55, 0], [0, 0.86, 0], 0.02, 0.105), () => 0), (_x, y) => y - 0.86), W, brass, 0.03),
+    lump(ball([0, 0.95, 0], 0.105), W, brass, 0.03, { cut: true }),
+    lump(ring([0, 0.86, 0], 0.103, 0.103, 0.009), W, brass, 0.006),
+    lump(ring([0, 0.0, 0], 0.016, 0.016, 0.008), W, brass, 0.004),
+    lump(ring([0, 0.4, 0], 0.02, 0.02, 0.009), W, brass, 0.004),
+  ];
+}
+
+/** The iron Tongue: the clapper of a big bell. Gripped at zero by its loop, ball end up. */
+export function tongue(): Lump[] {
+  const iron = { ...metal('iron', 1.15), rough: 0.42 };
+  const worn = { ...metal('ironWorn', 1.05), rough: 0.3 };
+  const pit = (f: Field): Field => rough(f, (x, y, z) => noise3(x * 26, y * 22, z * 26) * 0.005 + noise3(x * 70, y * 70, z * 70) * 0.0018);
+  return [
+    lump(pit(ring([0, -0.1, 0], 0.052, 0.074, 0.019, [0, 0, 1.57])), W, worn, 0.014),
+    lump(pit(limb([0, 0, 0], [0, 0.62, 0], 0.022, 0.034)), W, iron, 0.022),
+    lump(ring([0, 0.13, 0], 0.024, 0.024, 0.012), W, iron, 0.008),
+    lump(pit(limb([0, 0.6, 0], [0, 0.74, 0], 0.036, 0.062)), W, iron, 0.04),
+    lump(pit(egg([0, 0.82, 0], [0.118, 0.125, 0.118])), W, worn, 0.05),
+    lump(pit(limb([0, 0.9, 0], [0, 1.02, 0], 0.05, 0.034)), W, iron, 0.03),
+    // The crack.
+    lump(slab([0.105, 0.84, 0.03], [0.05, 0.12, 0.004], 0.002, [0.2, 0.3, 0.1]), W, iron, 0.004, { cut: true }),
+  ];
+}

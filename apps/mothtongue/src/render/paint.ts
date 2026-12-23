@@ -1,0 +1,201 @@
+// The painted world. One material covers everything that is really there: felt, clay, cloth, wood and
+// stone, lit softly the way wool is, with the night air between it and the eye.
+
+import * as THREE from 'three';
+import { LAYER, stuff } from './textures.ts';
+
+/** Values every material shares. Change them here and the whole night changes. */
+export const night = {
+  uTime: { value: 0 },
+  /** Steps eight times a second: the shimmer of wool that somebody has just had their fingers on. */
+  uBoil: { value: 0 },
+  uStuff: { value: null as THREE.DataArrayTexture | null },
+  uMoonDir: { value: new THREE.Vector3(0, 0.2, -1) },
+  uAirDark: { value: new THREE.Color('#0b1024') },
+  uAirMoon: { value: new THREE.Color('#5c6b93') },
+  uWind: { value: new THREE.Vector3(0.5, 0, -0.3) },
+  uFire: { value: new THREE.Vector4(0, 1.2, 0, 1) },
+  /** How far the colour has been squeezed out of things (being hurt, going down). */
+  uDrain: { value: 0 },
+};
+
+export const AIR = /* glsl */ `
+uniform vec3 uMoonDir;
+uniform vec3 uAirDark;
+uniform vec3 uAirMoon;
+uniform vec4 uFire;
+vec3 throughAir(vec3 c, vec3 p, vec3 eye) {
+  vec3 d = p - eye;
+  float len = length(d);
+  vec3 dir = d / max(len, 1e-3);
+  // Mist lies in the low ground and thins out above it.
+  float low = exp(-max(p.y + 3.0, 0.0) * 0.16);
+  float f = 1.0 - exp(-max(len - 6.0, 0.0) * (0.0026 + 0.0105 * low));
+  float m = pow(clamp(dot(dir, uMoonDir) * 0.5 + 0.5, 0.0, 1.0), 7.0);
+  vec3 haze = mix(uAirDark, uAirMoon, m * 0.85 + 0.05);
+  // Smoke near the fire catches its light.
+  float warm = uFire.w * exp(-dot(p.xz - uFire.xz, p.xz - uFire.xz) * 0.006) * 0.05;
+  return mix(c, haze + vec3(1.0, 0.45, 0.16) * warm, f);
+}
+`;
+
+export const TRIPLANAR = /* glsl */ `
+uniform highp sampler2DArray uStuff;
+struct Grain { vec3 slope; float height; float hollow; };
+Grain grainAt(vec3 p, vec3 n, float layer) {
+  vec3 w = pow(abs(n), vec3(5.0));
+  w /= w.x + w.y + w.z;
+  vec4 a = texture(uStuff, vec3(p.zy, layer));
+  vec4 b = texture(uStuff, vec3(p.xz, layer));
+  vec4 c = texture(uStuff, vec3(p.xy, layer));
+  Grain g;
+  vec2 sa = a.xy * 2.0 - 1.0;
+  vec2 sb = b.xy * 2.0 - 1.0;
+  vec2 sc = c.xy * 2.0 - 1.0;
+  g.slope = w.x * vec3(0.0, sa.y, sa.x) + w.y * vec3(sb.x, 0.0, sb.y) + w.z * vec3(sc.x, sc.y, 0.0);
+  g.height = w.x * a.z + w.y * b.z + w.z * c.z;
+  g.hollow = w.x * a.w + w.y * b.w + w.z * c.w;
+  return g;
+}
+`;
+
+export interface PaintOptions {
+  /** How strongly the grain stands up. */
+  bump?: number;
+  /** How much the surface shimmers from frame to frame. */
+  boil?: number;
+  side?: THREE.Side;
+  /** Extra vertex code, run after `transformed` exists. */
+  sway?: string;
+  /** Uniforms that extra code needs. */
+  uniforms?: Record<string, THREE.IUniform>;
+  declare?: string;
+  /** Extra fragment code that may change `diffuseColor` and `totalEmissiveRadiance`. */
+  tint?: string;
+  declareFragment?: string;
+  key?: string;
+}
+
+/**
+ * Geometry for this material carries, for every vertex: `color`, `aSurf` (layer, repeats per metre,
+ * roughness, fuzz) and `aBake` (baked shade, glow).
+ */
+export function paint(o: PaintOptions = {}): THREE.MeshStandardMaterial {
+  night.uStuff.value ??= stuff();
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, side: o.side ?? THREE.FrontSide });
+  const bump = { value: o.bump ?? 1 };
+  const boil = { value: o.boil ?? 0 };
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, night, { uBump: bump, uBoilAmount: boil }, o.uniforms ?? {});
+    s.vertexShader = s.vertexShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `#include <common>
+attribute vec4 aSurf;
+attribute vec2 aBake;
+flat varying float vLayer;
+varying vec4 vSurf;
+varying vec3 vRest;
+varying vec3 vRestN;
+varying vec3 vAx;
+varying vec3 vAy;
+varying vec4 vSpot;
+uniform float uTime;
+uniform float uBoil;
+uniform float uBoilAmount;
+uniform vec3 uWind;
+${o.declare ?? ''}`,
+      )
+      .replace(
+        '#include <defaultnormal_vertex>',
+        /* glsl */ `#include <defaultnormal_vertex>
+mat3 turned = mat3(1.0);
+#ifdef USE_SKINNING
+  turned = mat3(skinMatrix);
+#endif
+vec3 restOffset = vec3(0.0);
+#ifdef USE_INSTANCING
+  mat3 im3 = mat3(instanceMatrix);
+  turned = mat3(normalize(im3[0]), normalize(im3[1]), normalize(im3[2])) * turned;
+  restOffset = instanceMatrix[3].xyz * 0.73;
+#endif
+vAx = normalMatrix * turned[0];
+vAy = normalMatrix * turned[1];
+vRest = position + restOffset + vec3(sin(uBoil * 12.9898), sin(uBoil * 78.233), sin(uBoil * 37.719)) * uBoilAmount;
+vRestN = normal;
+vLayer = aSurf.x;
+vSurf = vec4(aSurf.yzw, aBake.x);`,
+      )
+      .replace('#include <skinning_vertex>', `#include <skinning_vertex>\n${o.sway ?? ''}`)
+      .replace(
+        '#include <fog_vertex>',
+        /* glsl */ `#include <fog_vertex>
+vec4 seenAt = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  seenAt = instanceMatrix * seenAt;
+#endif
+vSpot = vec4((modelMatrix * seenAt).xyz, aBake.y);`,
+      );
+    const lights = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
+      /float dotNL = saturate\( dot\( geometryNormal, directLight\.direction \) \);\s*vec3 irradiance = dotNL \* directLight\.color;/,
+      /* glsl */ `float fuzzy = vSurf.z;
+	float wrap = 0.05 + 0.28 * fuzzy;
+	float dotNL = saturate( ( dot( geometryNormal, directLight.direction ) + wrap ) / ( 1.0 + wrap ) );
+	vec3 irradiance = dotNL * directLight.color * mix( 1.0, vSurf.w, 0.55 );
+	// Wool lights up round the edges.
+	float edge = 1.0 - saturate( dot( geometryNormal, geometryViewDir ) );
+	reflectedLight.directDiffuse += material.diffuseContribution * directLight.color * ( fuzzy * 0.34 * edge * edge * edge * ( 0.25 + dotNL ) * vSurf.w );`,
+    );
+    if (!lights.includes('fuzzy')) throw new Error('three has changed its lighting code');
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `#include <common>
+flat varying float vLayer;
+varying vec4 vSurf;
+varying vec3 vRest;
+varying vec3 vRestN;
+varying vec3 vAx;
+varying vec3 vAy;
+varying vec4 vSpot;
+uniform float uTime;
+uniform float uBump;
+uniform float uDrain;
+${TRIPLANAR}
+${AIR}
+${o.declareFragment ?? ''}`,
+      )
+      .replace('#include <lights_physical_pars_fragment>', lights)
+      .replace(
+        '#include <color_fragment>',
+        /* glsl */ `#include <color_fragment>
+Grain grain = grainAt(vRest * vSurf.x, normalize(vRestN), vLayer);
+// Nobody mixes the same colour twice.
+float mixed = texture(uStuff, vec3(vRest.xz * 0.31 * min(vSurf.x, 3.0) + vRest.y * vec2(0.17, 0.29) * min(vSurf.x, 3.0), ${LAYER.brush.toFixed(1)})).z;
+diffuseColor.rgb *= (0.66 + 0.62 * grain.hollow) * (0.8 + 0.42 * mixed);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(1.02, 1.0, 0.95), uDrain);`,
+      )
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(vSurf.y + (0.5 - grain.height) * 0.25, 0.08, 1.0);`)
+      .replace(
+        '#include <normal_fragment_maps>',
+        /* glsl */ `{
+  vec3 rn = normalize(vRestN);
+  vec3 g = grain.slope - rn * dot(grain.slope, rn);
+  vec3 az = cross(vAx, vAy);
+  normal = normalize(normal - uBump * faceDirection * (vAx * g.x + vAy * g.y + az * g.z));
+}`,
+      )
+      .replace('#include <emissivemap_fragment>', o.tint ?? '')
+      .replace(
+        '#include <aomap_fragment>',
+        /* glsl */ `reflectedLight.indirectDiffuse *= vSurf.w * (0.75 + 0.25 * grain.hollow);
+reflectedLight.indirectSpecular *= vSurf.w;
+reflectedLight.directSpecular *= vSurf.w;`,
+      )
+      .replace('#include <fog_fragment>', 'gl_FragColor.rgb = throughAir(gl_FragColor.rgb, vSpot.xyz, cameraPosition);');
+  };
+  const key = `paint${o.key ?? ''}`;
+  m.customProgramCacheKey = () => key;
+  m.userData.bump = bump;
+  return m;
+}

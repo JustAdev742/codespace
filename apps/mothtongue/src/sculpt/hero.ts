@@ -1,0 +1,175 @@
+// The hero: a heavy oatmeal coat, a hood too deep to see into, and an iron clapper across the back.
+
+import { noise3 } from '../render/noise.ts';
+import { onto, type Figure } from './figure.ts';
+import { fieldOf } from './mesh.ts';
+import { BONE, coatBones, restOf, type Frame } from './rig.ts';
+import { ball, blend, egg, eyes, hand, head, legs, limb, lump, neck, ring, rough, shapeHang as hang, slab, sleeve, tongue, without, type Field, type Lump, type P3 } from './kit.ts';
+import { felted, knitted, leather, straws, timber, wool } from './skins.ts';
+
+const F: Frame = { hip: 0.84, shoulder: 1.33, chin: 1.395, crown: 1.675, wide: 0.17, hipWide: 0.09, arm: 0.56, stoop: 0.045 };
+
+/** Where the five stitches that hold her coat together are sewn, in rest pose. */
+export const SEAM = [0.9, 0.79, 0.68, 0.57, 0.46];
+
+export function heroFigure(): Figure & { seam: P3[] } {
+  const r = restOf(F);
+  const oat = wool('oat', 0.8);
+  const oatDark = wool('oatDark', 0.72);
+  const madder = knitted('madder', 0.95);
+  const share = coatBones(F, 0.5);
+
+  // The coat hangs longer on one side, blouses over the sash, and swings wide at the back.
+  const cloth = hang(
+    {
+      rings: [
+        [1.375, 0.12, 0.1, 0.012],
+        [1.3, 0.205, 0.15, 0.004],
+        [1.14, 0.222, 0.176, 0.004],
+        [1.02, 0.212, 0.176, 0.004],
+        [0.955, 0.176, 0.146, 0.002],
+        [0.88, 0.214, 0.186, -0.006],
+        [0.66, 0.292, 0.262, -0.022],
+        [0.3, 0.375, 0.35, -0.05, 0.014],
+      ],
+      folds: [0.005, 0.074],
+      count: 7,
+      seed: 2.4,
+      hem: (a) => 0.3 + 0.05 * Math.sin(a + 0.6) + 0.016 * Math.sin(a * 5 + 1) + (Math.cos(a) < 0 ? -0.06 * Math.cos(a) * Math.cos(a) : 0.03 * Math.cos(a)),
+      hollow: 0.6,
+      thick: 0.021,
+    },
+    noise3,
+  );
+  // One front laps over the other, and the back is seamed.
+  const coat: Field = (x, y, z) => {
+    let d = cloth(x, y, z);
+    if (d > 0.1) return d;
+    if (z > 0) {
+      const edge = 0.05 + (1.2 - y) * 0.13;
+      const t = Math.max(0, Math.min(1, (edge - x) / 0.016));
+      d -= 0.019 * t;
+    } else if (y < 0.94) {
+      const g = Math.max(0, 1 - Math.abs(x - 0.004 * Math.sin(y * 20)) / 0.014);
+      d += 0.016 * g * Math.min(1, (0.94 - y) * 14);
+    }
+    return d;
+  };
+
+  const hy = F.chin + 0.5 * (F.crown - F.chin);
+  const inside = blend([egg([0, hy + 0.012, F.stoop - 0.012], [0.121, 0.158, 0.142]), egg([0, hy - 0.012, F.stoop + 0.16], [0.104, 0.146, 0.17])], 0.05);
+  const outside = rough(
+    blend(
+      [
+        egg([0, hy + 0.008, F.stoop - 0.034], [0.158, 0.19, 0.182]),
+        egg([0, hy - 0.115, F.stoop - 0.03], [0.165, 0.12, 0.16]),
+        // The brow of the hood hangs out over the eyes.
+        egg([0, hy + 0.128, F.stoop + 0.1], [0.116, 0.062, 0.115], [0.24, 0, 0]),
+        egg([0.012, hy + 0.05, F.stoop - 0.175], [0.105, 0.12, 0.1]),
+      ],
+      0.1,
+    ),
+    (x, y, z) => {
+      // Gathers running back from the brow.
+      const a = Math.atan2(x, y - hy + 0.05);
+      return 0.009 * Math.abs(Math.sin(a * 6 + noise3(x * 6, y * 6, z * 6) * 2)) * Math.max(0, Math.min(1, (0.08 - z) * 7)) + noise3(x * 8, y * 8, z * 8) * 0.007;
+    },
+  );
+  const hood = without(outside, inside, 0.024);
+  const wrinkle = (f: Field): Field => rough(f, (x, y, z) => -0.007 * Math.abs(Math.sin(y * 34 + noise3(x * 9, y * 9, z * 9) * 2.4)) + 0.003);
+  const tip1 = wrinkle(limb([0.012, hy + 0.045, -0.235], [0.03, hy - 0.05, -0.31], 0.084, 0.06));
+  const tip2 = wrinkle(limb([0.03, hy - 0.05, -0.31], [0.06, 1.35, -0.335], 0.06, 0.045));
+  const tip3 = wrinkle(limb([0.06, 1.35, -0.335], [0.085, 1.17, -0.32], 0.045, 0.031));
+
+  const cape = hang(
+    {
+      rings: [
+        [1.425, 0.115, 0.1, 0.004],
+        [1.375, 0.185, 0.15, 0.002],
+        [1.31, 0.262, 0.198, 0.0],
+        [1.08, 0.345, 0.268, -0.018],
+      ],
+      folds: [0.005, 0.042],
+      count: 7,
+      seed: 5.1,
+      hem: (a) => 1.1 + 0.035 * Math.sin(a - 0.7) + 0.012 * Math.sin(a * 4) - 0.05 * Math.max(0, -Math.cos(a)) + 0.09 * Math.max(0, Math.cos(a)) ** 5,
+      hollow: 1.29,
+      thick: 0.021,
+    },
+    noise3,
+  );
+  const capeBones = (x: number, y: number, z: number, give: (b: number, w: number) => void): void => {
+    void z;
+    const out = Math.max(0, Math.min(1, (Math.abs(x) - 0.14) / 0.16)) * Math.max(0, Math.min(1, (1.4 - y) / 0.12));
+    give(BONE.chest, 1 - out * 0.62);
+    give(x > 0 ? BONE.armL : BONE.armR, out * 0.62);
+  };
+  const patch = (c: P3, half: P3, turn: P3, color: 'indigo' | 'madder' | 'oatDark', bone: number): Lump => lump(rough(slab(c, half, 0.012, turn), (x, y, z) => noise3(x * 20, y * 20, z * 20) * 0.012), bone, wool(color, 0.85), 0, { dab: true });
+
+  const body: Lump[] = [
+    ...legs(r, { cloth: wool('indigo', 0.8), boot: leather('bark', 0.95), boots: 1.14, high: 0.27, thick: 1, wraps: wool('oatDark', 0.8) }),
+    lump(coat, BONE.hips, oat, 0.02, { bones: share }),
+    ...sleeve(r, 'L', oat, { top: 0.1, elbow: 0.088, cuff: 0.1, short: 0.86, fold: 0.016 }, oatDark),
+    ...sleeve(r, 'R', oat, { top: 0.104, elbow: 0.09, cuff: 0.102, short: 0.86, fold: 0.016 }, oatDark),
+    // A madder sash, wound twice and tied over one hip.
+    lump(rough(ring([0, 0.972, 0.002], 0.178, 0.148, 0.028, [0.05, 0, 0.07]), (x, y, z) => noise3(x * 22, y * 40, z * 22) * 0.006), BONE.spine, madder, 0.012),
+    lump(rough(ring([0, 0.93, -0.002], 0.19, 0.162, 0.028, [-0.04, 0, -0.05]), (x, y, z) => noise3(x * 22, y * 40, z * 22) * 0.006), BONE.spine, madder, 0.012),
+    lump(ball([0.165, 0.955, 0.115], 0.046), BONE.spine, madder, 0.02),
+    lump(blend([limb([0.175, 0.94, 0.13], [0.212, 0.74, 0.2], 0.026, 0.036), limb([0.212, 0.74, 0.2], [0.21, 0.58, 0.23], 0.036, 0.032)], 0.03), BONE.coatFL, madder, 0.012),
+    lump(blend([limb([0.16, 0.93, 0.135], [0.155, 0.78, 0.215], 0.024, 0.033), limb([0.155, 0.78, 0.215], [0.16, 0.7, 0.235], 0.033, 0.028)], 0.03), BONE.coatFL, madder, 0.012),
+    lump(cape, BONE.chest, wool('oat', 0.68), 0.014, { bones: capeBones }),
+    lump(hood, BONE.head, wool('oat', 0.7), 0.05),
+    lump(tip1, BONE.tail, wool('oat', 0.7), 0.06),
+    lump(tip2, BONE.tail2, wool('oat', 0.68), 0.04),
+    lump(tip3, BONE.tail2, wool('oat', 0.64), 0.03),
+    lump(ball([0.087, 1.142, -0.32], 0.036), BONE.tail2, madder, 0.012),
+    // The lining, seen only by those she looks at.
+    lump((x, y, z) => inside(x, y, z) - 0.007, BONE.head, felted('madderDeep', 0.9), 0, { dab: true }),
+    // The rim, turned over.
+    lump(ring([0, hy - 0.012, F.stoop + 0.13], 0.108, 0.152, 0.021, [Math.PI / 2 + 0.1, 0, 0]), BONE.head, wool('oat', 0.62), 0.02),
+    // A toggle at the throat.
+    lump(limb([-0.05, 1.325, 0.196], [0.05, 1.335, 0.194], 0.014, 0.014), BONE.chest, timber('bark'), 0.006),
+    // Mended, and mended again.
+    patch([0.27, 0.62, 0.12], [0.09, 0.08, 0.16], [0, 0.6, 0.2], 'indigo', BONE.coatFL),
+    patch([-0.2, 0.7, -0.24], [0.075, 0.1, 0.14], [0, 0.5, -0.12], 'oatDark', BONE.coatBR),
+    patch([-0.16, 1.27, -0.19], [0.06, 0.055, 0.1], [0.3, 0.4, 0.3], 'indigo', BONE.chest),
+    neck(F, felted('madderDeep')),
+  ];
+
+  const face = head(r, F, { skin: 'skinTan', width: 0.95, jaw: 0.96, chin: 1, cheeks: 0.98, nose: 1.05, noseWide: 0.92, brow: 1, browColor: 'bark', browTilt: -0.15, blush: 0.9 });
+  // Hair that has given up on the hood.
+  const hair = straws('bark', 0.75);
+  face.push(
+    lump(limb([-0.05, 1.655, 0.125], [0.042, 1.6, 0.156], 0.02, 0.011), BONE.head, hair, 0.012),
+    lump(limb([-0.062, 1.645, 0.12], [-0.078, 1.545, 0.128], 0.02, 0.009), BONE.head, hair, 0.012),
+    lump(limb([0.05, 1.65, 0.12], [0.083, 1.56, 0.118], 0.019, 0.009), BONE.head, hair, 0.012),
+    lump(egg([0, 1.62, 0.02], [0.103, 0.08, 0.115]), BONE.head, hair, 0.01),
+  );
+
+  const whole = fieldOf(body);
+  const seam = SEAM.map((y) => onto(whole, [0, y, -0.8], [0, 0, 1]));
+  return {
+    frame: F,
+    rest: r,
+    body,
+    face,
+    hands: [...hand(r, 'L', leather('oatDark', 0.75), 1.12), ...hand(r, 'R', leather('oatDark', 0.75), 1.12)],
+    weapon: tongue(),
+    seam,
+    extra: (out) => eyes(out, r, F, { size: 1.02, pupil: 1.12, iris: 'moss', lid: [0.3, 0.13, 0.075] }),
+    tone: (p, n, c) => {
+      // Mud up the hem, soot on the shoulders, and worn thin at the elbows.
+      const mud = Math.max(0, Math.min(1, (0.56 - p[1] + noise3(p[0] * 7, p[1] * 3, p[2] * 7) * 0.2) / 0.4));
+      const y = mud ** 0.8 * 0.86;
+      c[0] += (0.072 - c[0]) * y;
+      c[1] += (0.05 - c[1]) * y;
+      c[2] += (0.034 - c[2]) * y;
+      // Wool dyed in more than one pot.
+      const pot = 1 + n[1] * 0.06 + noise3(p[0] * 3.1, p[1] * 2.3 + 4, p[2] * 3.1) * 0.2;
+      const warm = noise3(p[0] * 2.2 + 7, p[1] * 1.9, p[2] * 2.2) * 0.07;
+      c[0] *= pot * (1 + warm);
+      c[1] *= pot;
+      c[2] *= pot * (1 - warm);
+    },
+  };
+}

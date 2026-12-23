@@ -1,0 +1,63 @@
+// A finished puppet, before it learns to move.
+
+import { cover, empty, measure, place, sculpt, type Block, type Skinned, type SculptOptions } from './mesh.ts';
+import type { Field, Lump, P3 } from './shape.ts';
+import type { Frame, Rest } from './rig.ts';
+
+export interface Figure {
+  frame: Frame;
+  rest: Rest;
+  /** Body and clothes. */
+  body: Lump[];
+  /** Head and hands, in finer clay. */
+  face: Lump[];
+  hands: Lump[];
+  /** What it carries, standing at the origin. */
+  weapon: Lump[];
+  /** Painted on at the end. */
+  tone?: SculptOptions['tone'];
+  extra?: (out: Skinned) => void;
+  /** 1 is the hero's own standard; larger is coarser. */
+  coarse?: number;
+}
+
+const BOX: { min: P3; max: P3 } = { min: [-1, -0.05, -0.95], max: [1, 2.5, 0.95] };
+
+/** The skin that is seen. */
+export function skinOf(f: Figure): Skinned {
+  const c = f.coarse ?? 1;
+  const out = empty();
+  const pieces = [
+    { lumps: f.body, cell: 0.0195 * c, melt: 0.035 },
+    { lumps: f.face, cell: 0.0098 * c, melt: 0.022 },
+    { lumps: f.hands, cell: 0.0115 * c, melt: 0.012 },
+  ].map((p) => ({ ...p, block: measure(p.lumps, { ...BOX, cell: p.cell }) }));
+  const shade = pieces.map((p) => p.block).filter((b): b is Block => b !== null);
+  for (const p of pieces) if (p.block) cover(p.block, { ...BOX, cell: p.cell, shade, tone: f.tone, melt: p.melt }, out);
+  if (f.weapon.length > 0) sculpt(f.weapon, { min: [-0.6, -1, -0.6], max: [0.6, 1.7, 0.6], cell: 0.0105 * c }, out);
+  f.extra?.(out);
+  return out;
+}
+
+/** A plainer one that only throws shadows. */
+export function shadeOf(f: Figure): Skinned {
+  const solid = (l: Lump): boolean => !l.dab;
+  const out = empty();
+  sculpt([...f.body, ...f.face].filter(solid), { ...BOX, cell: 0.05, plain: true }, out);
+  sculpt(f.hands.filter(solid), { ...BOX, cell: 0.034, plain: true }, out);
+  if (f.weapon.length > 0) sculpt(f.weapon.filter(solid), { min: [-0.6, -1, -0.6], max: [0.6, 1.7, 0.6], cell: 0.03, plain: true }, out);
+  return out;
+}
+
+/** Where a line first meets a surface. */
+export function onto(f: Field, from: P3, dir: P3, far = 1.2): P3 {
+  let t = 0;
+  for (let i = 0; i < 160 && t < far; i++) {
+    const d = f(from[0] + dir[0] * t, from[1] + dir[1] * t, from[2] + dir[2] * t);
+    if (d < 0.0008) break;
+    t += Math.max(0.0008, d * 0.45);
+  }
+  return [from[0] + dir[0] * t, from[1] + dir[1] * t, from[2] + dir[2] * t];
+}
+
+export { place };

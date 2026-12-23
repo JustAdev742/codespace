@@ -1,0 +1,242 @@
+// The stuff the world is made of: felt, clay with thumbs in it, cloth, wood, stone, straw, knitting.
+//
+// Every one is drawn here, in code, as a height field that tiles. Red and green hold its slope, blue
+// its height and alpha how much of a hollow it is.
+
+import * as THREE from 'three';
+import { hash, tile2, tileFbm } from './noise.ts';
+
+export const LAYER = { felt: 0, clay: 1, weave: 2, wood: 3, stone: 4, straw: 5, knit: 6, brush: 7 } as const;
+export type Layer = keyof typeof LAYER;
+
+const N = 512;
+const TAU = Math.PI * 2;
+const mod = (a: number): number => ((a % N) + N) % N;
+
+/** Lays one soft hair across a height field, wrapping at the edges. */
+function hair(h: Float32Array, x: number, y: number, a: number, bend: number, length: number, width: number, lift: number): void {
+  const steps = Math.ceil(length);
+  for (let i = 0; i < steps; i++) {
+    const t = i / steps;
+    const fat = width * Math.sin(Math.PI * Math.min(1, 0.15 + t));
+    const r = Math.ceil(width) + 1;
+    const cx = Math.round(x);
+    const cy = Math.round(y);
+    for (let dy = -r; dy <= r; dy++)
+      for (let dx = -r; dx <= r; dx++) {
+        const d = Math.hypot(cx + dx - x, cy + dy - y);
+        const v = lift * Math.max(0, 1 - (d / (fat + 0.4)) ** 2);
+        if (v <= 0) continue;
+        const k = mod(cy + dy) * N + mod(cx + dx);
+        if (v > (h[k] as number)) h[k] = v;
+      }
+    x += Math.cos(a);
+    y += Math.sin(a);
+    a += bend / steps;
+  }
+}
+
+function felt(h: Float32Array): void {
+  const hairs = new Float32Array(N * N);
+  for (let i = 0; i < 5200; i++) {
+    const r = (k: number): number => hash(i * 7 + k);
+    hair(hairs, r(1) * N, r(2) * N, r(3) * TAU, (r(4) - 0.5) * 3.2, 24 + r(5) * 58, 0.8 + r(6) * 0.9, 0.35 + r(7) * 0.65);
+  }
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const lump = tileFbm((x / N) * 6, (y / N) * 6, 6, 4, 3);
+      h[y * N + x] = 0.5 + lump * 0.42 + (hairs[y * N + x] as number) * 0.26;
+    }
+}
+
+function clay(h: Float32Array): void {
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) h[y * N + x] = 0.5 + tileFbm((x / N) * 4, (y / N) * 4, 4, 5, 11) * 0.3;
+  // Thumbs. Each presses a shallow dish and leaves its ridges in it.
+  for (let i = 0; i < 17; i++) {
+    const r = (k: number): number => hash(i * 13 + k + 900);
+    const cx = r(1) * N;
+    const cy = r(2) * N;
+    const a = r(3) * TAU;
+    const w = 34 + r(4) * 20;
+    const l = w * 1.35;
+    const swirl = 0.5 + r(5) * 1.4;
+    const ridges = 0.62 + r(6) * 0.22;
+    for (let dy = -l; dy <= l; dy++)
+      for (let dx = -l; dx <= l; dx++) {
+        const u = (dx * Math.cos(a) + dy * Math.sin(a)) / w;
+        const v = (-dx * Math.sin(a) + dy * Math.cos(a)) / l;
+        const d = Math.hypot(u, v);
+        if (d >= 1) continue;
+        const fade = 1 - d * d * d;
+        const loop = Math.hypot(u * w, (v + 0.25) * l * 0.62) + swirl * 5 * Math.sin(Math.atan2(v + 0.25, u) * 2 + swirl);
+        const k = mod(Math.round(cy + dy)) * N + mod(Math.round(cx + dx));
+        h[k] = (h[k] as number) - 0.16 * fade + 0.035 * Math.sin(loop * ridges * 1.6) * fade;
+      }
+  }
+}
+
+function weave(h: Float32Array): void {
+  const n = 40;
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const wob = tile2((x / N) * 8, (y / N) * 8, 8, 21) * 0.32;
+      const u = (x / N) * n + wob;
+      const v = (y / N) * n + tile2((x / N) * 8, (y / N) * 8, 8, 23) * 0.32;
+      const i = Math.floor(u);
+      const j = Math.floor(v);
+      const over = (i + j) % 2 === 0;
+      const fu = u - i - 0.5;
+      const fv = v - j - 0.5;
+      const across = over ? fu : fv;
+      const along = over ? fv : fu;
+      const fat = 0.8 + 0.3 * hash((over ? ((i % n) + n) % n : (((j % n) + n) % n) + 97) + 400);
+      const round = Math.sqrt(Math.max(0, 1 - (across * 2.05 * fat) ** 2));
+      const dive = 1 - (along * 1.7) ** 2;
+      const ply = 0.05 * Math.sin((along * 9 + across * 7) * 2);
+      h[y * N + x] = 0.18 + 0.62 * round * (0.55 + 0.45 * dive) + ply + tileFbm((x / N) * 5, (y / N) * 5, 5, 3, 29) * 0.12;
+    }
+}
+
+function wood(h: Float32Array): void {
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const u = x / N;
+      const v = y / N;
+      const drift = tile2(u * 3, v * 2, 6, 41) * 0.09;
+      const grain = tile2((v + drift) * 46, u * 3, 138, 43);
+      const fine = tile2((v + drift) * 120, u * 6, 360, 47);
+      const split = Math.max(0, tile2((v + drift) * 14, u * 2, 42, 53) - 0.38) * 2.4;
+      h[y * N + x] = 0.56 + grain * 0.2 + fine * 0.13 - split * 0.55 + tileFbm(u * 4, v * 4, 4, 3, 59) * 0.1;
+    }
+}
+
+function stone(h: Float32Array): void {
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const u = x / N;
+      const v = y / N;
+      const base = tileFbm(u * 5, v * 5, 5, 6, 61);
+      const pits = Math.max(0, tileFbm(u * 22, v * 22, 22, 3, 67) - 0.12);
+      const crack = Math.abs(tileFbm(u * 4, v * 4, 4, 4, 71));
+      h[y * N + x] = 0.55 + base * 0.6 - pits * 0.9 - Math.max(0, 0.045 - crack) * 5;
+    }
+}
+
+function straw(h: Float32Array): void {
+  const stalks = new Float32Array(N * N);
+  for (let i = 0; i < 2600; i++) {
+    const r = (k: number): number => hash(i * 11 + k + 5000);
+    hair(stalks, r(1) * N, r(2) * N, Math.PI / 2 + (r(3) - 0.5) * 0.7, (r(4) - 0.5) * 0.35, 90 + r(5) * 130, 2.2 + r(6) * 2.1, 0.2 + r(7) * 0.8);
+  }
+  for (let i = 0; i < N * N; i++) h[i] = 0.15 + (stalks[i] as number) * 0.75;
+}
+
+function knit(h: Float32Array): void {
+  const n = 26;
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const u = (x / N) * n;
+      const v = (y / N) * n * 1.0;
+      const fu = u - Math.floor(u) - 0.5;
+      // Two leaning loops to a stitch.
+      const side = fu < 0 ? -1 : 1;
+      const fv = v + Math.abs(fu) * 1.15;
+      const w = fv - Math.floor(fv) - 0.5;
+      const a = (Math.abs(fu) - 0.25) * 3.6;
+      const loop = Math.sqrt(Math.max(0, 1 - a * a)) * Math.sqrt(Math.max(0, 1 - (w * 1.9) ** 2));
+      const ply = 0.06 * Math.sin((w * 5 + side * a * 2) * 4);
+      h[y * N + x] = 0.12 + loop * (0.72 + ply) + tileFbm((x / N) * 5, (y / N) * 5, 5, 3, 79) * 0.12;
+    }
+}
+
+function brush(h: Float32Array): void {
+  // Broad, dry strokes, for skies and far hills and for making any flat colour look mixed by hand.
+  const strokes = new Float32Array(N * N).fill(0.5);
+  for (let i = 0; i < 900; i++) {
+    const r = (k: number): number => hash(i * 17 + k + 9000);
+    const a = (r(3) - 0.5) * 0.9;
+    const len = 60 + r(4) * 170;
+    const wide = 7 + r(5) * 17;
+    const tone = r(6);
+    const cx = r(1) * N;
+    const cy = r(2) * N;
+    for (let t = 0; t < len; t++)
+      for (let s = -wide; s <= wide; s++) {
+        const dry = hash(Math.round(s * 1.7) + i * 101) * 0.8 + 0.2 * hash(Math.round(t / 6) + i * 77);
+        const edge = 1 - Math.abs(s) / wide;
+        const ends = Math.min(1, Math.min(t, len - t) / 14);
+        const k = 0.5 * Math.min(1, edge * 2.4) * ends * (dry > 0.35 ? 1 : 0.25);
+        const x = mod(Math.round(cx + Math.cos(a) * t - Math.sin(a) * s));
+        const y = mod(Math.round(cy + Math.sin(a) * t + Math.cos(a) * s + Math.sin(t * 0.02) * 6));
+        const q = y * N + x;
+        strokes[q] = (strokes[q] as number) * (1 - k) + tone * k;
+      }
+  }
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++)
+      h[y * N + x] = (strokes[y * N + x] as number) * 0.75 + 0.125 + tileFbm((x / N) * 3, (y / N) * 3, 3, 4, 83) * 0.3;
+}
+
+/** How steep each material's slopes come out. */
+const DEPTH = [2.4, 2.6, 3.1, 2.5, 2.8, 3.4, 3.4, 1.4];
+
+let made: THREE.DataArrayTexture | null = null;
+
+export function stuff(): THREE.DataArrayTexture {
+  if (made) return made;
+  const draw = [felt, clay, weave, wood, stone, straw, knit, brush];
+  const data = new Uint8Array(N * N * 4 * draw.length);
+  draw.forEach((paint, layer) => {
+    const h = new Float32Array(N * N);
+    paint(h);
+    // A blurred copy tells hollows from bumps.
+    const soft = blur(h, 7);
+    const deep = DEPTH[layer] as number;
+    const byte = (v: number): number => Math.max(0, Math.min(255, Math.round(v * 255)));
+    for (let y = 0; y < N; y++)
+      for (let x = 0; x < N; x++) {
+        const at = (dx: number, dy: number): number => h[mod(y + dy) * N + mod(x + dx)] as number;
+        const i = y * N + x;
+        const o = (layer * N * N + i) * 4;
+        data[o] = byte(0.5 + (at(1, 0) - at(-1, 0)) * deep);
+        data[o + 1] = byte(0.5 + (at(0, 1) - at(0, -1)) * deep);
+        data[o + 2] = byte(h[i] as number);
+        data[o + 3] = byte(0.62 + ((h[i] as number) - (soft[i] as number)) * 1.9);
+      }
+  });
+  const t = new THREE.DataArrayTexture(data, N, N, draw.length);
+  t.format = THREE.RGBAFormat;
+  t.type = THREE.UnsignedByteType;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 4;
+  t.needsUpdate = true;
+  made = t;
+  return t;
+}
+
+function blur(src: Float32Array, r: number): Float32Array {
+  const mid = new Float32Array(N * N);
+  const out = new Float32Array(N * N);
+  const n = r * 2 + 1;
+  for (let y = 0; y < N; y++) {
+    let sum = 0;
+    for (let k = -r; k <= r; k++) sum += src[y * N + mod(k)] as number;
+    for (let x = 0; x < N; x++) {
+      mid[y * N + x] = sum / n;
+      sum += (src[y * N + mod(x + r + 1)] as number) - (src[y * N + mod(x - r)] as number);
+    }
+  }
+  for (let x = 0; x < N; x++) {
+    let sum = 0;
+    for (let k = -r; k <= r; k++) sum += mid[mod(k) * N + x] as number;
+    for (let y = 0; y < N; y++) {
+      out[y * N + x] = sum / n;
+      sum += (mid[mod(y + r + 1) * N + x] as number) - (mid[mod(y - r) * N + x] as number);
+    }
+  }
+  return out;
+}

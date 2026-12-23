@@ -1,0 +1,83 @@
+// Several pairs of hands. Falls back to one if the browser won't lend any.
+
+import * as THREE from 'three';
+import type { Baked, Job, Puppet } from './jobs.ts';
+
+export async function sculptAll(jobs: readonly Job[], onEach?: (done: number, of: number) => void): Promise<Puppet[]> {
+  const out: Puppet[] = [];
+  let next = 0;
+  let done = 0;
+  const hands = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1, jobs.length));
+
+  const alone = async (): Promise<void> => {
+    const { run } = await import('./jobs.ts');
+    while (next < jobs.length) {
+      const n = next++;
+      out[n] = run(jobs[n] as Job);
+      onEach?.(++done, jobs.length);
+      await new Promise((r) => setTimeout(r));
+    }
+  };
+
+  await Promise.all(
+    Array.from(
+      { length: hands },
+      () =>
+        new Promise<void>((resolve) => {
+          let worker: Worker;
+          try {
+            worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+          } catch {
+            void alone().then(resolve);
+            return;
+          }
+          let mine = -1;
+          const give = (): void => {
+            if (next >= jobs.length) {
+              worker.terminate();
+              resolve();
+              return;
+            }
+            mine = next++;
+            worker.postMessage({ n: mine, job: jobs[mine] });
+          };
+          worker.onmessage = (e: MessageEvent<{ n: number; made: Puppet }>) => {
+            out[e.data.n] = e.data.made;
+            onEach?.(++done, jobs.length);
+            give();
+          };
+          worker.onerror = () => {
+            // Take the job back and finish by hand.
+            worker.terminate();
+            const n = mine;
+            void import('./jobs.ts').then(async ({ run }) => {
+              if (n >= 0 && !out[n]) {
+                out[n] = run(jobs[n] as Job);
+                onEach?.(++done, jobs.length);
+              }
+              await alone();
+              resolve();
+            });
+          };
+          give();
+        }),
+    ),
+  );
+  return out;
+}
+
+export function geometryOf(b: Baked): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  const f = (name: string, a: Float32Array, n: number): void => {
+    if (a.length > 0) g.setAttribute(name, new THREE.BufferAttribute(a, n));
+  };
+  f('position', b.position, 3);
+  f('normal', b.normal, 3);
+  f('color', b.color, 3);
+  f('aSurf', b.surf, 4);
+  f('aBake', b.bake, 2);
+  if (b.skinIndex.length > 0) g.setAttribute('skinIndex', new THREE.BufferAttribute(b.skinIndex, 4));
+  f('skinWeight', b.skinWeight, 4);
+  g.setIndex(new THREE.BufferAttribute(b.index, 1));
+  return g;
+}
