@@ -1,6 +1,7 @@
 // How a night ends. The two of them, side on; her face, when she says the only thing she ever says; him,
 // when he has heard it; and then from low behind her, the way he goes.
 
+import { PLACE } from '../sim/bonfire.ts';
 import { blocked } from '../sim/glimpse.ts';
 import type { Hero, Person, Solid, World } from '../sim/types.ts';
 import { clamp, flat, forward, lerp, rightOf, smooth, yawTo, type Vec3 } from '../sim/vec.ts';
@@ -81,6 +82,7 @@ export function pair(world: World, h: Hero, p: Person, aspect: number, from: { x
           let score = 1.7 * Math.min(tall, 0.58) + 0.07 * hood - 1.7 * Math.max(0, Math.abs(turn) - 0.15) - 0.8 * Math.max(0, tilt) + firelight(lens, Math.max(hers, his) - lens.near, [she[0], who[0]]);
           // Whichever side they were being looked at from.
           score -= Math.sign(Math.sin(yawTo(h.pos, pos) - line)) === was ? 0 : 0.14;
+          score -= hatted(world, lens, [up(h.pos, 1.65), up(him, 1.05)]);
           // The less there is to move the better, and nothing should be growing out of anybody's head.
           score -= 0.05 * gone.size;
           for (const q of [...fast, ...loose]) {
@@ -96,6 +98,24 @@ export function pair(world: World, h: Hero, p: Person, aspect: number, from: { x
           best = { witness: p.id, out: NOBODY, gone: [...gone], yaw: lens.yaw, pos, look: lens.ahead(off), fov, focus: off, soft: off * 0.3, score, tall, lamp: lamp(lens, h.pos, 1.9, 1.5, 0.9), who, she, why: who };
         }
   return best;
+}
+
+/** A little fire a long way off, but straight behind somebody's head, is a hat. */
+function hatted(world: World, lens: Lens, heads: readonly Vec3[]): number {
+  const { x: bx, z: bz } = PLACE.brazier;
+  const at = { x: bx, y: world.ground(bx, bz) + 1.7, z: bz };
+  const deep = lens.off(at);
+  const [x, y] = lens.at(at);
+  let most = 0;
+  for (const q of heads) {
+    const near = lens.off(q);
+    if (deep < near) continue;
+    const [hx, hy] = lens.at(q);
+    const wide = 0.75 / (deep * lens.tx) + 0.34 / (near * lens.tx);
+    const high = 1.1 / (deep * lens.ty) + 0.45 / (near * lens.ty);
+    if (Math.abs(y - hy) < high) most = Math.max(most, 1 - Math.abs(x - hx) / wide);
+  }
+  return 0.55 * most;
 }
 
 /** Her, from down where he is. */

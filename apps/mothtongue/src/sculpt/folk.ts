@@ -1,8 +1,9 @@
 // The twelve who came out tonight, and the Herald. Each is meant to be known by their outline.
 
-import { noise3 } from '../render/noise.ts';
+import { hash, noise3 } from '../render/noise.ts';
 import type { Tint } from '../render/palette.ts';
 import type { Figure } from './figure.ts';
+import { tool, type Tool } from './tools.ts';
 import { ball, blend, both, below, drum, egg, eyes, filled, hand, head, legs, limb, lump, neck, over, ring, rough, shapeHang as hang, slab, sleeve, weapon, within, without, type Face, type Field, type Hang, type Lump, type P3, type Skin } from './kit.ts';
 import { BONE, coatBones, restOf, type Frame, type Rest } from './rig.ts';
 import { felted, flesh, knitted, leather, metal, straws, timber, wool } from './skins.ts';
@@ -77,8 +78,11 @@ const headOf = (f: Frame): Head => {
 };
 const on = (d: Field, skin: Skin, k = 0.012, bone: number = BONE.head): Lump => lump(d, bone, skin, k);
 
-/** Hair as a cap of tousled clay, leaving the face open. */
-function hair(h: Head, skin: Skin, o: { long?: number; fringe?: number; wide?: number } = {}): Lump[] {
+const span = (n: number, a: number, b: number): number => a + (b - a) * hash(n);
+const toned = (s: Skin, by: number): Skin => ({ ...s, color: s.color.map((v) => v * by) as unknown as Rgb });
+
+/** Hair: a cap of it, leaving the face open, and a row of fat locks laid on over that, each ending where it likes. */
+function hair(h: Head, skin: Skin, o: { long?: number; fringe?: number; wide?: number; tight?: boolean; flick?: number } = {}): Lump[] {
   const w = o.wide ?? 1;
   const long = o.long ?? 0.3;
   const face = egg(h.at(0, 0.32, 0.42), [h.s(0.31), h.s(0.42 - (o.fringe ?? 0) * 0.1), h.s(0.34)]);
@@ -89,7 +93,29 @@ function hair(h: Head, skin: Skin, o: { long?: number; fringe?: number; wide?: n
       return -0.011 * Math.abs(Math.sin(a * 11 + noise3(x * 9, y * 5, z * 9) * 4)) + 0.006;
     },
   );
-  return [on(without(mop, face, 0.02), skin, 0.008)];
+  const all = [on(without(mop, face, 0.02), o.tight ? skin : toned(skin, 0.7), 0.008)];
+  if (o.tight) return all;
+  const n = 11;
+  const flick = o.flick ?? 0.1;
+  for (let i = 0; i < n; i++) {
+    const seed = i * 7 + h.f.crown * 97;
+    // Round the back, from in front of one ear to in front of the other.
+    const a = Math.PI + (i / (n - 1) - 0.5) * 4.2 + span(seed, -0.08, 0.08);
+    const [x, z] = [Math.sin(a) * w, Math.cos(a)];
+    const lie = span(seed + 1, -0.07, 0.07);
+    const end = long + span(seed + 2, -0.16, 0.02);
+    const out = flick * span(seed + 3, 0.3, 1.5);
+    const at = [
+      h.at(x * 0.27, 0.96, z * 0.3 - 0.07),
+      h.at(x * 0.42 + lie * 0.4, 0.66, z * 0.44 - 0.08),
+      h.at(x * 0.43 + lie, (0.5 + end) / 2, z * 0.42 - 0.13),
+      h.at(x * (0.43 + out) + lie * 1.5, end, z * (0.4 + out) - 0.14),
+    ] as const;
+    const fat = span(seed + 4, 0.085, 0.115);
+    const wool = toned(skin, span(seed + 5, 0.82, 1.22));
+    at.slice(1).forEach((q, j) => all.push(on(without(limb(at[j] as P3, q, h.s(fat * ([0.7, 1, 0.95][j] as number)), h.s(fat * ([1, 0.95, 0.35][j] as number))), face, 0.015), { ...wool, way: [q[0] - (at[j] as P3)[0], q[1] - (at[j] as P3)[1], q[2] - (at[j] as P3)[2]] }, 0.007)));
+  }
+  return all;
 }
 
 /** Long loose hair or a beard, as a bundle of locks. */
@@ -108,7 +134,7 @@ interface Look {
   hands?: number;
   eyes?: { size?: number; pupil?: number; iris?: Tint };
   dress: (f: Frame, r: Rest, h: Head) => { body: Lump[]; face?: Lump[] };
-  weapon: Parameters<typeof weapon>[0];
+  weapon: Tool | 'club' | 'horn';
   mud?: number;
   flour?: number;
 }
@@ -137,7 +163,7 @@ function twin(cap: Tint, other: Tint): Look {
         on(ring(h.at(0, 0.72, -0.03), h.s(0.415), h.s(0.45), h.s(0.075), [0.12, 0, -0.05]), knitted(cap, 0.75), 0.01),
         // Where whoever knitted it cast off, and couldn't be bothered with a bobble.
         on(pit(limb(h.at(0.02, 1.06, -0.07), h.at(0.1, 1.3, -0.13), h.s(0.075), h.s(0.055)), 0.006, 34, 3), knitted(cap, 0.8), 0.03),
-        ...hair(h, straws('timber', 0.95), { long: 0.34 }).slice(0, 1).map((l) => ({ ...l, d: both(l.d, below(h.f.chin + h.s(0.68))) })),
+        ...hair(h, straws('timber', 0.95), { long: 0.34 }).map((l) => ({ ...l, d: both(l.d, below(h.f.chin + h.s(0.68))) })),
       ],
     }),
   };
@@ -458,7 +484,7 @@ const LOOKS: Record<number, Look> = {
         on(limb(h.at(0.1, 1.2, -0.42), h.at(0.22, 0.86, -0.78), h.s(0.15), h.s(0.07)), knitted('moss', 0.95), 0.02, BONE.tail2),
         // Tied off, with the ends left hanging.
         ...[-1, 0, 1].map((i) => on(limb(h.at(0.215, 0.87, -0.78), h.at(0.24 + i * 0.07, 0.62 + Math.abs(i) * 0.05, -0.83), h.s(0.045), h.s(0.03)), knitted('timberPale', 0.85), 0.012, BONE.tail2)),
-        ...hair(h, straws('madder', 1.25), { long: 0.34 }).map((l) => ({ ...l, d: both(l.d, below(h.f.chin + h.s(0.72))) })),
+        ...hair(h, straws('ginger', 1), { long: 0.17, flick: 0.2 }).map((l) => ({ ...l, d: both(l.d, below(h.f.chin + h.s(0.72))) })),
       ],
     }),
   },
@@ -482,7 +508,7 @@ const LOOKS: Record<number, Look> = {
         neck(f, flesh('skinDeep', 1.15), 0.9),
       ],
       face: [
-        ...hair(h, straws('black', 2.1), { long: 0.4, fringe: 0.6, wide: 1.04 }),
+        ...hair(h, straws('black', 2.1), { long: 0.4, fringe: 0.6, wide: 1.04, tight: true }),
         // One long plait, brought forward out of the way of the rake.
         ...[0, 1, 2, 3, 4, 5, 6].map((i) => on(pit(egg([0.075 + 0.055 * Math.sin(i * 0.5 + 0.4), f.chin + 0.05 - i * 0.062, 0.02 + i * 0.024 - Math.max(0, i - 4) * 0.006], [0.036 - i * 0.0016, 0.042, 0.033], [0, 0, i % 2 ? 0.5 : -0.5]), 0.004, 40, i), straws('black', 2.1), 0.008, i < 2 ? BONE.head : i < 5 ? BONE.chest : BONE.chest)),
         on(ring([0.11, f.chin + 0.05 - 6.4 * 0.062, 0.155], 0.02, 0.02, 0.012), wool('madder', 1.1), 0.004, BONE.chest),
@@ -527,7 +553,8 @@ const LOOKS: Record<number, Look> = {
         }),
         on(limb(h.at(-0.015, 0.27, 0.39), h.at(-0.27, 0.32, 0.31), h.s(0.04), h.s(0.01)), straws('timber', 1.1), 0.008),
         on(limb(h.at(0.015, 0.27, 0.39), h.at(0.27, 0.32, 0.31), h.s(0.04), h.s(0.01)), straws('timber', 1.1), 0.008),
-        ...hair(h, straws('timber', 1), { long: 0.22 }).map((l) => ({ ...l, d: both(l.d, below(h.f.chin + h.s(0.86))) })),
+        // It takes him an hour every morning.
+        ...hair(h, straws('hay', 1.05), { long: 0.2, flick: 0.24, wide: 1.06 }).map((l) => ({ ...l, d: both(l.d, below(h.f.chin + h.s(0.86))) })),
       ],
       };
     },
@@ -551,7 +578,10 @@ export function folkFigure(id: number): Figure {
     body,
     face: [...head(r, f, { ...look.face, light: look.light }), ...(face ?? [])],
     hands: [...hand(r, 'L', skin, (look.hands ?? 1) * 1.1), ...hand(r, 'R', skin, (look.hands ?? 1) * 1.1)],
-    weapon: weapon(look.weapon, id * 3.7),
+    weapon: look.weapon === 'club' || look.weapon === 'horn' ? weapon(look.weapon, id * 3.7) : [],
+    tool: (into, care) => {
+      if (look.weapon !== 'club' && look.weapon !== 'horn') tool(into, look.weapon, id * 3.7, care);
+    },
     coarse: 1.32,
     extra: (out) => eyes(out, r, f, { ...look.eyes, lid: skin.color.map((v) => v * 0.92) as unknown as Rgb }),
     tone: (p, n, c) => {

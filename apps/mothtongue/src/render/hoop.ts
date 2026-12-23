@@ -199,14 +199,13 @@ void main() {
     float d = length((vAt - (i == 0 ? uFace.xy : uFace.zw)) * vec2(1.0, 0.78));
     col = mix(col, SILK[0], step(0.6, uDone) * smoothstep(0.0165, 0.011, d));
   }
-  // Two knots, sewn on last, looking back.
+  // And the great big one has the same two, only great big, with the lamp in them.
   for (int i = 0; i < 2; i++) {
-    vec2 to = (vAt - (i == 0 ? uEyes.xy : uEyes.zw)) / 0.034;
-    float d = length(to);
-    float turns = 0.82 + 0.26 * sin(atan(to.y, to.x) * 2.0 - d * 8.0 + float(i) * 2.0);
-    vec3 knot = vec3(1.25, 0.66, 0.15) * (0.3 + 0.9 * sqrt(max(0.0, 1.0 - d * d))) * turns;
+    vec2 to = vAt - (i == 0 ? uEyes.xy : uEyes.zw);
+    float d = length(to * vec2(1.0, 0.72));
     float there = step(0.7, uDone);
-    col = mix(col * (1.0 - 0.75 * there * smoothstep(1.9, 1.0, d)), knot, there * smoothstep(1.0, 0.85, d));
+    col = mix(col, SILK[0], there * smoothstep(0.0235, 0.018, d));
+    col = mix(col, SILK[6] * 1.2, there * smoothstep(0.0095, 0.0055, length(to - vec2(0.006, 0.009))));
   }
   gl_FragColor = vec4(col * uLift, 1.0);
 }`;
@@ -524,7 +523,7 @@ export class Hoop {
     if (cry === 'giant') {
       const [a, b] = told.eyes.map((e) => e.clone().project(cam).multiplyScalar(over)) as [THREE.Vector3, THREE.Vector3];
       // However small it is drawn, there are two of them.
-      const out = Math.max(0.046, Math.abs(b.x - a.x) / 2);
+      const out = Math.max(0.034, Math.abs(b.x - a.x) / 2);
       eyes.set((a.x + b.x) / 2 - out, (a.y + b.y) / 2, (a.x + b.x) / 2 + out, (a.y + b.y) / 2);
     }
     const face = m.uniforms.uFace!.value as THREE.Vector4;

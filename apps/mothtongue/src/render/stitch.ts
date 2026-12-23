@@ -107,7 +107,7 @@ uniform float uFly;
 uniform float uRise;
 uniform float uBoil;
 uniform float uPixel;
-uniform float uFat;
+uniform vec2 uFat;
 uniform float uSheen;
 centroid varying vec3 vCol;
 centroid varying vec2 vAt;
@@ -153,7 +153,9 @@ void main() {
   vec3 p1 = (m * vec4(rest + iDir.xyz * 0.5, 1.0)).xyz + flutter(rest + iDir.xyz * 0.5, iBone.w);
   vec3 n = normalize(mat3(m) * iNor.xyz);
   float grow = length(m[0].xyz);
-  float w = iPos.w * grow * uFat;
+  float w = iPos.w * grow * uFat.x;
+  // Fewer of them, so each has further to go.
+  { vec3 on = (p1 - p0) * (uFat.y - 1.0) * 0.5; p0 -= on; p1 += on; }
 #ifndef SOLID
   // Nor right up against the lens, where one thread is as big as a rope.
   if (here && (inTheWay(p0) > 0.0 || (uSeen.w > 0.5 && length(cameraPosition - p0) < 1.15 + 0.5 * rand(seed + 5.0)))) {
@@ -417,7 +419,8 @@ export class Embroidery {
   readonly glow = { value: 1 };
   /** How long its loose ends are. Small things have short ones. */
   readonly fly = { value: 1 };
-  private readonly fat = { value: 1 };
+  /** How much fatter each one is than it was sewn, and how much longer. */
+  private readonly fat = { value: new THREE.Vector2(1, 1) };
   /** Silk, or something a good deal cheaper. */
   readonly sheen = { value: 0.8 };
   /** How fast loose thread goes up instead of down. */
@@ -561,7 +564,8 @@ export class Embroidery {
   seen(from: number, near: number): void {
     const k = Math.min(1, Math.max(0.3, near / Math.max(from, 0.01)));
     this.thread.geometry.instanceCount = Math.ceil(this.count * k);
-    this.fat.value = k ** -0.8;
+    // Fatter and longer at once, or from the other side of a field it is not stitching but sweetcorn.
+    this.fat.value.set(k ** -0.52, k ** -0.4);
   }
 
   /** Moves it on to somebody else's bones. */

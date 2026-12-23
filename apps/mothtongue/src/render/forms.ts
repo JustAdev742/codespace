@@ -509,7 +509,7 @@ export function antlers(): Pattern {
       gap: 0.0125,
       len: 0.055,
       slant: 0.45,
-      color: (u, v) => (Math.abs(u) < 0.52 && v > 0.1 && v < 0.84 ? pink : brown),
+      color: (u, v) => (Math.abs(u) < 0.3 && v > 0.14 && v < 0.78 ? pink : brown),
       glow: () => 0.14,
       cloth: tint('bark', 0.4),
       ord: (v) => 0.1 + 0.3 * v,
@@ -976,11 +976,12 @@ function face(o: Pattern, like: Baked, ord: number): void {
       const high = 0.0125 * Math.sqrt(Math.max(0, 1 - u * u * 0.86));
       const c = at(x, 1.5415, 0.0035);
       if (Math.abs(u) < 0.96) o.stitch(c, [0, high * 2, 0], [x * 4, 0, 1], 0.0066, white, 1.1, ord + 0.03, hold);
-      if (Math.abs(u) < 0.42) o.stitch([c[0], c[1] + 0.001, c[2] + 0.003], [0, high * 1.75, 0], [x * 4, 0, 1], 0.0064, dark, 0, ord + 0.035, hold);
+      if (Math.abs(u) < 0.42) o.stitch([c[0], c[1] + 0.001, c[2] + 0.003], [0, high * 1.75, 0], [x * 4, 0, 1], 0.0064, dark, -0.01, ord + 0.035, hold);
     }
     o.stitch(at(m * 0.031 + 0.0035, 1.5465, 0.009), [0.0035, 0.0035, 0], [0, 0, 1], 0.0052, white, 2.4, ord + 0.04, hold);
-    line([[m * 0.0065, 1.5405], [m * 0.018, 1.5535], [m * 0.034, 1.5568], [m * 0.048, 1.5505], [m * 0.056, 1.541]], 0.0088, dark, 0, 0.0065);
-    line([[m * 0.008, 1.5655], [m * 0.026, 1.5765], [m * 0.044, 1.5765], [m * 0.06, 1.5665]], 0.0125, dark, 0.02, 0.0055);
+    // Less than no glow at all: in a small picture of it these are left out, or it would seem to have a mask on.
+    line([[m * 0.0065, 1.5405], [m * 0.018, 1.5535], [m * 0.034, 1.5568], [m * 0.048, 1.5505], [m * 0.056, 1.541]], 0.0088, dark, -0.01, 0.0065);
+    line([[m * 0.008, 1.5655], [m * 0.026, 1.5765], [m * 0.044, 1.5765], [m * 0.06, 1.5665]], 0.0125, dark, -0.01, 0.0055);
     line([[m * 0.0115, 1.499], [m * 0.0045, 1.4955]], 0.0062, dark, 0, 0.004);
   }
   // Set, like somebody lifting something heavy.

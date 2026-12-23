@@ -288,6 +288,8 @@ export function compose(world: World, h: Hero, w: Person, cry: CryId, prop: Prop
         const apart = Math.abs(wx - hx);
         const close = his - near;
         score -= 0.5 * Math.max(0, 1.75 / (2 * ty * close) - 1.3);
+        // He stands to one side of it, like anybody with somebody to look at, and she isn't pushed off the other.
+        score -= 0.7 * Math.max(0, 0.42 - Math.abs(wx)) + 0.5 * Math.max(0, Math.abs(hx) - 0.6);
         if (prop.cry !== 'fire') {
           // A great fire in the picture is what anybody looks at first, so it had better be what it is about.
           const deep = lens.off(BLAZE);
@@ -360,6 +362,8 @@ export function compose(world: World, h: Hero, w: Person, cry: CryId, prop: Prop
 /** How long the picture is held once it has been said, and how soon after that a player in a hurry can have her back. */
 const HELD = 1.05;
 const HURRY = 0.42;
+/** How long whoever swung it gets to see it land, and the ring of it going out, before we are somebody else. */
+const LANDS = 0.19;
 
 /** One of those, as it is lived through: it creeps in while she holds still, and jumps when somebody shouts. */
 export class Cut {
@@ -367,9 +371,17 @@ export class Cut {
   private t = 0;
   /** Seconds since it was said. */
   private said = -1;
+  /** Called once, when nobody can see through the old eyes any more. */
+  private readonly away: () => void;
 
-  constructor(take: Take) {
+  constructor(take: Take, away: () => void = () => {}) {
     this.take = take;
+    this.away = away;
+  }
+
+  /** Whether we are looking through it yet. */
+  get on(): boolean {
+    return this.t >= LANDS || this.told;
   }
 
   get told(): boolean {
@@ -377,12 +389,15 @@ export class Cut {
   }
 
   shout(): void {
+    if (!this.on) this.away();
     this.said = 0;
   }
 
   /** False when it is time to give the player their own eyes back. `keen`: they are already trying to move. */
   update(dt: number, keen: boolean): boolean {
+    const was = this.on;
     this.t += dt;
+    if (this.on && !was) this.away();
     if (this.said < 0) return this.t < 2;
     this.said += dt;
     return this.said < HELD && !(keen && this.said > HURRY);
@@ -390,7 +405,7 @@ export class Cut {
 
   shot(): { pos: Vec3; look: Vec3; fov: number; focus: number; soft: number } {
     const { pos, look, fov, focus, soft } = this.take;
-    const k = 0.05 * smooth(this.t / 1.7);
+    const k = 0.05 * smooth((this.t - LANDS) / 1.7);
     const jump = this.said < 0 ? 0 : 0.075 * Math.exp(-this.said * 7) * Math.cos(this.said * 26);
     const at = { x: lerp(pos.x, look.x, k), y: lerp(pos.y, look.y, k), z: lerp(pos.z, look.z, k) };
     return { pos: at, look, fov: fov * (1 - jump), focus: focus * (1 - k), soft: soft * (1 - k) };

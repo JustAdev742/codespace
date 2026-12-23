@@ -433,7 +433,9 @@ ${
   o.figure
     ? `  float moonward = smoothstep(-0.3, 0.75, dot(normal, (viewMatrix * vec4(normalize(vec3(uMoonDir.x, 0.45, uMoonDir.z)), 0.0)).xyz));
   totalEmissiveRadiance += (diffuseColor.rgb * 0.42 + 0.05) * vec3(0.4, 0.55, 1.0) * pow(rim, 2.4) * (0.2 + 1.2 * moonward) * (0.3 + 0.7 * vSurf.w) * 1.35;
-  totalEmissiveRadiance += min(diffuseColor.rgb, vec3(0.3)) * vec3(0.066, 0.074, 0.115) * saturate(dot(normal, seenFrom)) * vSurf.w * uFigure;`
+  totalEmissiveRadiance += min(diffuseColor.rgb, vec3(0.3)) * vec3(0.066, 0.074, 0.115) * saturate(dot(normal, seenFrom)) * vSurf.w * uFigure;
+  // Whoever it is about has a thin gold edge, wherever the fire is. That is how you find them.
+  totalEmissiveRadiance += (diffuseColor.rgb * 0.5 + 0.09) * vec3(1.0, 0.5, 0.15) * pow(rim, 2.6) * (0.55 + 0.9 * lift) * smoothstep(0.8, 1.0, uFigure) * vSurf.w * 1.25;`
     : ''
 }
 }`

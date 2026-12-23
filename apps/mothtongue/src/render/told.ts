@@ -402,13 +402,17 @@ export class Told {
     } else if (h.state === 'cast' || this.gust < 0.5) {
       const d = ramp(this.gust, 0.06, 0.2);
       const back = ramp(this.gust, 0.32, 0.5);
-      w = [lerp(0.62, -0.05, d), lerp(0.75, -1.05, d) * (1 - back) + 0.4 * back, lerp(0.2, -0.05, d), lerp(0.2, -0.4, d), lerp(-0.4, 0.2, d), lerp(0.3, -0.35, d)];
+      // Forward over the top of her, rather than across the front of whoever is behind her.
+      w = [lerp(0.66, 0.4, d), lerp(0.75, -1.05, d) * (1 - back) + 0.4 * back, lerp(0.2, 0.02, d), lerp(0.2, -0.4, d), lerp(-0.4, 0.12, d), lerp(0.3, -0.35, d)];
       hz = 9;
     } else if (since < 1.1) {
       // Out they come, for everyone to see.
       w = [0.3, 0.04, 0.08, 0, 0.05, 0];
       hz = 4.5;
     }
+    // With an eye close behind them they go up, one either side of the picture, instead of being all of it.
+    const close = h.state === 'air' ? 0 : smooth((5 - this.back) / 1.7);
+    if (close > 0) w = [lerp(w[0] as number, 0.8, close), (w[1] as number) * (1 - close) - 0.3 * close, lerp(w[2] as number, 0.22, close), (w[3] as number) * (1 - close), w[4] as number, (w[5] as number) * (1 - close)];
     for (let i = 0; i < 6; i++) {
       const o = hz * Math.PI * 2;
       const f = 1 + 2 * dt * 0.62 * o;

@@ -28,11 +28,14 @@ float silkOf(vec3 c) {
   if (min(c.r, min(c.g, c.b)) > 0.78 * m && m < 0.4) return 10.0;
   if (h.g > 0.999) return 9.0;
   if (h.b > 0.98) return h.r > 0.62 || m < 0.05 ? 0.0 : 7.0;
+  // Gold has next to no blue in it. Skin has some, and more red than wool has.
+  float blue = c.b / max(c.g, 1e-4);
+  if (blue > 0.36 && h.g > 0.16 && h.g < 0.595 && m > 0.13) return 8.0;
   if (h.g < 0.2) return m < 0.1 ? 0.0 : 3.0;
   if (h.g < 0.32 && m > 0.5) return 5.0;
-  if (h.b < 0.32 && m > 0.3) return 4.0;
+  if (blue < 0.34 && m > 0.3) return 4.0;
   if (h.b > 0.6 && m > 0.6) return 6.0;
-  if (h.g < 0.62 || m < 0.21) return 2.0;
+  if (h.g < 0.595 || m < 0.21) return 2.0;
   return 1.0;
 }`;
 
@@ -112,7 +115,7 @@ mat4 boneAt(float i) {
 }
 void main() {
   // Whoever is drawing puts the eyes in themselves.
-  if (iCol.w > 3.0) {
+  if (iCol.w > 3.0 || iCol.w < 0.0) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
@@ -131,14 +134,10 @@ void main() {
 
 const THREAD_FRAG = /* glsl */ `
 uniform float uId;
-uniform float uDusk;
 varying vec3 vCol;
 ${CHOOSE}
 void main() {
-  float k = silkOf(vCol);
-  // Somebody's shadow, standing up, is not the colour of their coat.
-  if (uDusk > 0.5 && k == 1.0) k = 2.0;
-  gl_FragColor = vec4((k * 16.0 + 8.0) / 255.0, uId / 16.0, 0.0, 1.0);
+  gl_FragColor = vec4((silkOf(vCol) * 16.0 + 8.0) / 255.0, uId / 16.0, 0.0, 1.0);
 }`;
 
 /** Smooths what was put on the board, and rules a line round everything that is in front of something else. */
@@ -313,7 +312,7 @@ export class Board {
           g.instanceCount = e.count;
           const m = new THREE.Mesh(
             g,
-            new THREE.ShaderMaterial({ vertexShader: THREAD_VERT, fragmentShader: THREAD_FRAG, side: THREE.DoubleSide, uniforms: { uId: { value: 2 }, uDusk: { value: cry === 'giant' ? 1 : 0 }, uPixel: this.pixel, uBones: e.thread.material.uniforms.uBones as THREE.IUniform } }),
+            new THREE.ShaderMaterial({ vertexShader: THREAD_VERT, fragmentShader: THREAD_FRAG, side: THREE.DoubleSide, uniforms: { uId: { value: 2 }, uPixel: this.pixel, uBones: e.thread.material.uniforms.uBones as THREE.IUniform } }),
           );
           m.frustumCulled = false;
           m.userData.skeleton = e.skeleton;

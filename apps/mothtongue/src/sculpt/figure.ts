@@ -3,6 +3,7 @@
 import { cover, empty, measure, place, sculpt, type Block, type Skinned, type SculptOptions } from './mesh.ts';
 import type { Field, Lump, P3 } from './shape.ts';
 import type { Frame, Rest } from './rig.ts';
+import type { Care } from './tools.ts';
 
 export interface Figure {
   frame: Frame;
@@ -12,8 +13,10 @@ export interface Figure {
   /** Head and hands, in finer clay. */
   face: Lump[];
   hands: Lump[];
-  /** What it carries, standing at the origin. */
+  /** What it carries, standing at the origin, if that is made of clay. */
   weapon: Lump[];
+  /** And if it isn't: something that draws it. */
+  tool?: (into: Skinned, care: Care) => void;
   /** Painted on at the end. */
   tone?: SculptOptions['tone'];
   extra?: (out: Skinned) => void;
@@ -35,6 +38,7 @@ export function skinOf(f: Figure, far = false): Skinned {
   const shade = pieces.map((p) => p.block).filter((b): b is Block => b !== null);
   for (const p of pieces) if (p.block) cover(p.block, { ...BOX, cell: p.cell, shade, tone: f.tone, melt: p.melt }, out);
   if (f.weapon.length > 0) sculpt(f.weapon, { min: [-0.6, -1, -0.6], max: [0.6, 1.7, 0.6], cell: 0.0105 * c }, out);
+  f.tool?.(out, far ? 1 : 0);
   f.extra?.(out);
   return out;
 }
@@ -47,6 +51,7 @@ export function shadeOf(f: Figure): Skinned {
   sculpt(body, { ...BOX, cell: 0.052, plain: true }, out);
   sculpt(f.hands.filter(solid), { ...BOX, cell: 0.044, plain: true }, out);
   if (f.weapon.length > 0) sculpt(f.weapon.filter(solid), { min: [-0.6, -1, -0.6], max: [0.6, 1.7, 0.6], cell: 0.034, plain: true }, out);
+  f.tool?.(out, 2);
   return out;
 }
 

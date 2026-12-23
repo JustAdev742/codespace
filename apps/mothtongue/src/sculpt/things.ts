@@ -7,7 +7,7 @@ import { empty, sculpt, type Skinned } from './mesh.ts';
 import { felted, glass, leather, metal, rock, straws, timber, wool } from './skins.ts';
 import { sheet } from './house.ts';
 import { edge, gable, gableWood } from './ruin.ts';
-import { bale, baleEnds, hay, hayEnds, stook, stookEnds } from './straw.ts';
+import { bale, baleEnds, hay, hayEnds, stook, stookEnds, straw } from './straw.ts';
 import { blade, board, cobble, core, pole, through, type Side } from './sweep.ts';
 
 const rnd = (n: number): number => hash(n);
@@ -635,7 +635,7 @@ export function tree(kind: number): Lump[] {
 function planted(kind: number): (into: Skinned, plain: boolean) => void {
   return (into, plain) => {
     const crown = into.position.length / 3;
-    const bark = timber('bark', 0.95);
+    const bark = timber('bark', 0.5);
     const up = kind === 1 ? 2.2 : kind === 0 ? 2.6 : 2.1;
     const lean = kind === 0 ? 0.28 : kind === 2 ? -0.22 : 0.05;
     pole(into, through([[lean * 0.4, -1.3, 0], [0, 0, 0], [lean, up * 0.5, 0.08], [lean * 0.5, up, 0]]), (u) => (kind === 1 ? 0.13 : 0.19) + 0.3 * Math.exp(-Math.abs(u - 0.3) * 13), bark, 0, { sides: 7, steps: 8, plain, seed: kind * 3 });
@@ -674,6 +674,18 @@ function planted(kind: number): (into: Skinned, plain: boolean) => void {
         into.skinWeight.push(1, 0, 0, 0);
       }
       into.index.push(base, base + 1, base + 2, base + 1, base, base + 2);
+    }
+    // Nobody mows round the foot of a tree, and nothing much sees the sun there either.
+    const long = felted('mossDark', 1);
+    for (let i = 0; i < 30; i++) {
+      const s = i * 5 + kind * 170;
+      const a = (i / 30) * Math.PI * 2 * 3 + span(s, -0.5, 0.5);
+      const d = 0.14 + 0.95 * hash(s + 1) ** 1.3;
+      const [c, z] = [Math.cos(a), Math.sin(a)];
+      const [x0, z0] = [lean * 0.12 + c * d, z * d];
+      const up = (0.55 - 0.3 * d) * span(s + 2, 0.7, 1.35);
+      const out = span(s + 3, 0.04, 0.26);
+      straw(into, [[x0, -0.6, z0], [x0 + c * out * 0.35, up * 0.45, z0 + z * out * 0.35], [x0 + c * out, up, z0 + z * out]], [c * 0.5, 0.75, z * 0.5], span(s + 4, 0.1, 0.17), long, 0.4 + 0.65 * d, { foot: 0.35, end: 0.12 });
     }
   };
 }

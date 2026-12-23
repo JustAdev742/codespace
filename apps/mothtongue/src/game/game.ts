@@ -443,7 +443,8 @@ export class Game {
     const { show } = this;
     if (!show) return;
     const hoop = show.hoopOn();
-    this.words.only(this.night?.cut?.take.witness ?? null);
+    const cut = this.night?.cut;
+    this.words.only(cut?.on ? cut.take.witness : null);
     const seen = this.night?.last.take ?? null;
     if (seen !== this.scene) this.words.cut();
     this.scene = seen;

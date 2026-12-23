@@ -3,7 +3,7 @@
 import { LAYER } from '../render/textures.ts';
 import { tint, type Tint } from '../render/palette.ts';
 import { noise3 } from '../render/noise.ts';
-import { ball, blend, both, drum, egg, limb, ring, rough, slab, without, type Field, type Lump, type P3, type Rgb, type Skin } from './shape.ts';
+import { ball, blend, both, drum, egg, limb, ring, rough, slab, type Field, type Lump, type P3, type Rgb, type Skin } from './shape.ts';
 import { BONE, type Frame, type Rest } from './rig.ts';
 import { flesh, leather, metal, straws, timber } from './skins.ts';
 import type { Skinned } from './mesh.ts';
@@ -321,49 +321,9 @@ const pole = (from: number, to: number, r0: number, r1: number, seed: number, sk
     0.01,
   );
 
-/**
- * Weapons stand upright at the origin, gripped at zero, business end up. The strange lengths are so
- * that each can be told from the others in the dark.
- */
-export function weapon(kind: 'fork' | 'rake' | 'billhook' | 'flail' | 'crook' | 'club' | 'horn', seed = 0): Lump[] {
+/** Weapons stand upright at the origin, gripped at zero, business end up. The thin ones are in `tools.ts`. */
+export function weapon(kind: 'club' | 'horn', seed = 0): Lump[] {
   const iron = metal('ironWorn', 0.75);
-  if (kind === 'fork') {
-    const l: Lump[] = [pole(-0.62, 0.98, 0.02, 0.018, seed), lump(limb([0, 0.93, 0], [0, 1.06, 0], 0.026, 0.02), W, iron, 0.01)];
-    l.push(lump(limb([-0.095, 1.1, 0], [0.095, 1.1, 0], 0.015, 0.015), W, iron, 0.02));
-    for (const x of [-0.1, 0, 0.1]) {
-      l.push(lump(limb([x, 1.09, 0], [x * 1.12, 1.24, 0.03], 0.015, 0.0135), W, iron, 0.012));
-      l.push(lump(limb([x * 1.12, 1.24, 0.03], [x * 1.06, 1.42, 0.012], 0.0135, 0.0095), W, iron, 0.008));
-    }
-    return l;
-  }
-  if (kind === 'rake') {
-    const w = timber('timberPale');
-    const l: Lump[] = [pole(-0.66, 1.12, 0.019, 0.017, seed), lump(limb([-0.27, 1.14, 0], [0.27, 1.14, 0], 0.024, 0.024), W, w, 0.015)];
-    for (let i = 0; i < 7; i++) l.push(lump(limb([-0.24 + i * 0.08, 1.14, 0.01], [-0.24 + i * 0.08, 1.1, 0.13], 0.0135, 0.0095), W, w, 0.006));
-    l.push(lump(limb([-0.15, 1.13, 0], [0, 0.88, 0], 0.01, 0.01), W, w, 0.01), lump(limb([0.15, 1.13, 0], [0, 0.88, 0], 0.01, 0.01), W, w, 0.01));
-    return l;
-  }
-  if (kind === 'billhook') {
-    const blade = without(slab([0, 1.13, 0.07], [0.017, 0.22, 0.1], 0.012), ball([0, 1.11, 0.24], 0.13), 0.02);
-    return [
-      pole(-0.6, 0.98, 0.021, 0.021, seed),
-      lump(limb([0, 0.88, 0], [0, 1.04, 0], 0.03, 0.026), W, iron, 0.01),
-      lump(blade, W, metal('ironWorn'), 0.012),
-      lump(limb([0, 1.33, 0.07], [0, 1.25, 0.235], 0.026, 0.011), W, metal('ironWorn'), 0.03),
-      lump(limb([0, 1.2, -0.02], [0, 1.24, -0.15], 0.019, 0.01), W, iron, 0.015),
-    ];
-  }
-  if (kind === 'crook') {
-    const l: Lump[] = [pole(-0.68, 1.02, 0.02, 0.019, seed, timber('bark', 1.5))];
-    let at: P3 = [0, 1.0, 0];
-    for (let i = 1; i <= 9; i++) {
-      const a = (i / 9) * 4.1;
-      const next: P3 = [0, 1.06 + Math.sin(a) * 0.115 + (i < 3 ? 0.02 : 0), 0.115 - Math.cos(a) * 0.115];
-      l.push(lump(limb(at, next, 0.02, 0.019 - i * 0.0004), W, timber('bark', 1.5), 0.012));
-      at = next;
-    }
-    return l;
-  }
   if (kind === 'club') {
     const w: Skin = { ...timber('bark', 1.25), way: UP };
     return [
@@ -372,15 +332,6 @@ export function weapon(kind: 'fork' | 'rake' | 'billhook' | 'flail' | 'crook' | 
       lump(ball([0.05, 0.6, 0.05], 0.038), W, w, 0.03),
       lump(ball([-0.05, 0.71, -0.04], 0.042), W, w, 0.03),
       lump(ring([0, 0.5, 0], 0.062, 0.062, 0.012), W, iron, 0.004),
-    ];
-  }
-  if (kind === 'flail') {
-    const w = timber('timberPale');
-    return [
-      pole(-0.6, 0.8, 0.02, 0.018, seed),
-      lump(ring([0, 0.82, 0.02], 0.022, 0.022, 0.008, [1.57, 0, 0]), W, leather('bark'), 0.004),
-      lump(ring([0, 0.835, 0.05], 0.02, 0.02, 0.008, [1.57, 1.57, 0]), W, leather('bark'), 0.004),
-      lump(limb([0, 0.85, 0.07], [0.02, 0.44, 0.17], 0.026, 0.033), W, { ...w, way: [0.02, -0.41, 0.1] }, 0.006),
     ];
   }
   // A long brass horn, held at the mouthpiece.

@@ -8,7 +8,8 @@ import { PLACE, ROAD } from '../sim/bonfire.ts';
 import { knotFor } from '../sim/knots.ts';
 import { shadowOnWall } from '../sim/glimpse.ts';
 import type { CryId, Hero, Knot, Person, SimEvent, World } from '../sim/types.ts';
-import { clamp, forward, smooth, yawTo } from '../sim/vec.ts';
+import type { P3 } from '../sculpt/shape.ts';
+import { clamp, forward, smooth, wrap, yawTo } from '../sim/vec.ts';
 import type { FolkActor, HeroActor } from './act.ts';
 import { Floss, type Strand } from './floss.ts';
 import { hash } from './noise.ts';
@@ -66,6 +67,8 @@ const EDGE: Record<string, number> = { bonfire: 1.85, thorn: 0.62, scythes: 0.35
 const SKY = 26;
 /** How long the reason hangs in the air, once it has been said. */
 const TIED = 1.35;
+/** Where her heart is, before she has moved. */
+const HEART: P3 = [0.05, 1.215, 0.215];
 
 export class Gold {
   readonly group = new THREE.Group();
@@ -129,9 +132,56 @@ export class Gold {
     return out.add(f.body.joint(BONE.eyeR, this.spare)).multiplyScalar(0.5);
   }
 
+  /** Over her heart, which is where all of it is sewn on. */
   private heart(hero: number, out: THREE.Vector3): THREE.Vector3 {
     const a = this.heroes[hero];
-    return a ? a.body.joint(BONE.chest, out) : out;
+    return a ? a.body.point(BONE.chest, HEART[0], HEART[1], HEART[2], out) : out;
+  }
+
+  /** How many are holding on to each hero, and how many petals there are to show for it. */
+  private readonly sure = new Map<number, number>();
+  private readonly sewn = new Map<number, number>();
+
+  /** A rose, with a petal in it for everybody who believes her. */
+  private rose(world: World): void {
+    for (const h of world.heroes) {
+      let n = this.bond ? 5 : 0;
+      for (const p of world.people) if (p.belief?.hero === h.id) n++;
+      this.sure.set(h.id, n);
+      for (let k = this.sewn.get(h.id) ?? 0; k < n; k++) {
+        this.petal(h.id, k);
+        this.sewn.set(h.id, k + 1);
+      }
+    }
+  }
+
+  private petal(hero: number, k: number): void {
+    let u = 0;
+    let turn = k * 2.4;
+    this.floss.add({
+      width: 0.001,
+      color: k % 3 ? GOLD : BRIGHT,
+      glow: 0.34,
+      loose: 0,
+      live: (q, dt) => {
+        const n = this.sure.get(hero) ?? 0;
+        const a = this.heroes[hero];
+        const on = k < n;
+        u += ((on ? 1 : 0) - u) * (1 - Math.exp(-dt * (on ? 13 : 5)));
+        turn += wrap((k / Math.max(1, n)) * Math.PI * 2 - turn) * (1 - Math.exp(-dt * 9));
+        if (!a || (!on && u < 0.05)) {
+          this.sewn.set(hero, Math.min(this.sewn.get(hero) ?? 0, k));
+          return false;
+        }
+        const [c, s] = [Math.sin(turn), Math.cos(turn)];
+        const far = 0.074 * u;
+        a.body.point(BONE.chest, HEART[0] + c * 0.014, HEART[1] + s * 0.014, HEART[2] - 0.004, q.a);
+        a.body.point(BONE.chest, HEART[0] + c * far, HEART[1] + s * far, HEART[2] - 0.012, q.b);
+        a.body.point(BONE.chest, HEART[0] + c * far * 0.6, HEART[1] + s * far * 0.6, HEART[2] + 0.03 * u, q.c);
+        q.width = a.body.mesh.visible ? 0.03 * u : 0;
+        return true;
+      },
+    });
   }
 
   /** Where, in the world, the thing she is being taken for is. */
@@ -222,7 +272,7 @@ export class Gold {
         t += dt;
         this.eyes(p.id, q.a);
         this.heart(hero, q.b);
-        q.b.y += (seed - 0.5) * 0.34;
+        q.b.y += (seed - 0.5) * 0.05;
         q.c.lerpVectors(q.a, q.b, 0.5);
         // Taut when they are sure of it, and slacker as they begin to wonder.
         const sure = p.belief ? clamp((p.belief.until - this.now) / 2.4, 0, 1) : 0;
@@ -575,6 +625,7 @@ export class Gold {
     this.now = world.t;
     this.knots(world, real, cam);
     this.lookers(world, real);
+    this.rose(world);
     this.floss.near.value.set(this.staged ? 0.5 : 1.7, this.staged ? 1.3 : 4.4);
     this.floss.update(dt > 0 ? Math.max(dt, real * 0.4) : 0);
   }
@@ -583,6 +634,7 @@ export class Gold {
     this.floss.clear();
     this.from.clear();
     this.tie.clear();
+    this.sewn.clear();
     this.look = null;
     this.bond = null;
     for (const t of this.tied) {

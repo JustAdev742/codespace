@@ -71,8 +71,7 @@ export class Night {
         const s = preview(world, h);
         const prop = s && world.props.find((p) => p.id === s.sight.prop);
         const take = s && prop && world.heroes.length === 1 ? compose(world, h, s.who, s.sight.cry, prop, show.cam.aspect, eye.pos) : null;
-        this.cut = take ? new Cut(take) : null;
-        if (s && take) eye.settle(world, h, s.sight.cry, prop && prop.shape !== 'sky' ? prop : null);
+        this.cut = s && take ? new Cut(take, () => this.eye.settle(world, h, s.sight.cry, prop && prop.shape !== 'sky' ? prop : null)) : null;
         if (s && !take) eye.frame(world, h, s.who.pos, s.sight.cry);
         break;
       }
@@ -123,7 +122,7 @@ export class Night {
 
   /** Whichever of those there is. */
   get staged(): Take | null {
-    return this.cut?.take ?? this.last.take;
+    return this.cut?.on ? this.cut.take : this.last.take;
   }
 
   /** A sixtieth of a second with somebody else's hands on her, and nobody looking. */
@@ -166,7 +165,7 @@ export class Night {
       eye.update(world, h, this.at, dt);
       const shot = this.shot?.(eye, dt);
       show.stage(this.staged, world);
-      show.look(this.cut?.shot() ?? this.last.shot() ?? shot ?? eye);
+      show.look((this.cut?.on ? this.cut.shot() : null) ?? this.last.shot() ?? shot ?? eye);
       show.animate(world, dt, a);
       for (const f of this.after) f(dt);
     }
