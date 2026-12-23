@@ -7,13 +7,13 @@ import { BONE, BONES } from '../sculpt/rig.ts';
 import type { P3 } from '../sculpt/shape.ts';
 import { mightOf } from '../sim/powers.ts';
 import type { Blow, CryId, Hero, SimEvent, World } from '../sim/types.ts';
-import { looms } from '../game/loom.ts';
+import { looms, sideOf } from '../game/loom.ts';
 import { clamp, forward, lerp, smooth, wrap, yawTo } from '../sim/vec.ts';
 import type { Body } from './body.ts';
-import { ARM, ARMS, FLOCK, PERCHES, WING, antlers, arms, crowCloak, crowRuff, flames, giant, wings } from './forms.ts';
+import { ARM, ARMS, FLOCK, PERCHES, STRIP, THREAD, WING, antlers, arms, crowCloak, crowRuff, flames, giant, strip, wings } from './forms.ts';
 import { hash, noise3 } from './noise.ts';
 import { Rig } from './rig.ts';
-import { Embroidery, her, type Pattern } from './stitch.ts';
+import { Embroidery, her, type Pattern, type Rgb } from './stitch.ts';
 
 const V = THREE.Vector3;
 const M = THREE.Matrix4;
@@ -39,8 +39,13 @@ const RAISED = [0.6, 0.1, 0.12, 0.02, -0.2, 0.05] as const;
 export const BEHIND = 2.4;
 const PORTRAIT = 4.1;
 
-/** How much of a legend is sewn on for this much belief: a flicker, solid, magnificent. */
-const SEWN = [0, 0.3, 0.46, 0.64, 0.8, 0.86, 0.9, 0.93, 0.96, 0.98, 1] as const;
+/**
+ * How much of a legend is sewn on for this much belief: a flicker, solid, magnificent. Below about a half it
+ * shrinks; above that the whole shape is there, and what changes is how much of its own cloth shows.
+ */
+const SEWN = [0, 0.4, 0.56, 0.68, 0.79, 0.85, 0.89, 0.92, 0.95, 0.98, 1] as const;
+/** How many loose threads there are ever to be seen, of each of them. Few enough to follow with the eye. */
+const LOOSE: Readonly<Record<CryId, number>> = { fire: 26, wings: 26, horns: 30, giant: 34, arms: 26, crows: 16 };
 const sewn = (n: number): number => {
   const i = Math.min(9, Math.floor(n));
   return lerp(SEWN[i] as number, SEWN[i + 1] as number, Math.min(1, n - i));
@@ -50,6 +55,8 @@ interface Slam {
   x: number;
   z: number;
   t: number;
+  /** Which way it is facing when the fists come down. */
+  yaw: number;
 }
 
 interface Bird {
@@ -73,6 +80,7 @@ export class Told {
   private readonly bird: Rig;
   private readonly horn: Rig;
   private readonly big: Rig;
+  private readonly path: Rig;
   private readonly rest: THREE.Vector3[];
   private readonly fan = new Float32Array(6);
   private readonly fanV = new Float32Array(6);
@@ -88,13 +96,23 @@ export class Told {
   private giantYaw = 0;
   private giantSize = 4;
   private giantHere = false;
+  private giantSide: -1 | 0 | 1 = 0;
   /** 1 while there is nothing under the coat but birds. */
   hidden = 0;
   /** Light she gives off. */
   readonly light = { pos: new V(), color: new THREE.Color(), power: 0 };
   /** Which way the camera is looking, so that nothing enormous stands in front of it. */
   view = 0;
+  /** Whether somebody is composing the picture, or she is only being played. */
+  staged = false;
+  /** How far behind her the camera has room to be. */
+  back = 9;
   private clock = 0;
+  /** Who still believes it, so that it can be seen who has stopped. */
+  private readonly faithful = new Set<number>();
+  /** Which way the loose ends are being drawn: towards the last one to let go of her. */
+  private readonly pull = new V(0, 0.4, 0);
+  private readonly pulled = new V(0, 0.4, 0);
 
   constructor(made: Puppet, body: Body, layer: number) {
     this.body = body;
@@ -107,8 +125,9 @@ export class Told {
     this.bird = new Rig(Array.from({ length: FLOCK * 3 }, (): P3 => [0, 0, 0]));
     this.horn = new Rig(made.rest.joint);
     this.big = new Rig(made.rest.joint);
-    const make = (p: Pattern, s: THREE.Skeleton, shadow = true): Embroidery => {
-      const e = new Embroidery(p, s, layer, { shadow });
+    this.path = new Rig(Array.from({ length: STRIP }, (): P3 => [0, 0, 0]));
+    const make = (p: Pattern, s: THREE.Skeleton, shadow = true, vast = false): Embroidery => {
+      const e = new Embroidery(p, s, layer, { shadow, vast });
       this.group.add(e.group);
       return e;
     };
@@ -116,10 +135,15 @@ export class Told {
       fire: [make(flames(), own)],
       wings: [make(wings(), this.wing.skeleton)],
       horns: [make(antlers(), this.horn.skeleton)],
-      giant: [make(giant(made.shade), this.big.skeleton)],
+      giant: [make(giant(made.shade, made.far ?? made.skin, made.rest.joint, made.seam), this.big.skeleton, true, true), make(strip(), this.path.skeleton, false)],
       arms: [make(arms(), this.arm.skeleton)],
       crows: [make(crowCloak(), this.bird.skeleton), make(crowRuff(), own)],
     };
+    for (const [id, list] of Object.entries(this.forms) as [CryId, Embroidery[]][]) 
+      for (const e of list) {
+        e.yarn.value = Math.min(1, LOOSE[id] / list.length / Math.max(1, e.threads));
+        e.floss.value.forEach((v, i) => v.set(...(THREAD[id][i] as Rgb)));
+      }
     this.flock = Array.from({ length: FLOCK }, () => ({ p: new V(), v: new V(), q: new Q(), air: 1, flap: 0, go: null }));
   }
 
@@ -139,6 +163,7 @@ export class Told {
     if (!('hero' in e) || e.hero !== h.id) return;
     if (e.type === 'cry') {
       this.worn = e.cry;
+      this.faithful.clear();
       if (e.cry === 'giant') this.giantHere = false;
       if (e.cry === 'crows')
         for (const [i, b] of this.flock.entries()) {
@@ -154,7 +179,8 @@ export class Told {
       if (e.act === 'leap') this.beat = 0;
       if (e.act === 'slam') {
         const b = world.blows.findLast((q) => q.kind === 'slam' && q.hero === h.id);
-        if (b) this.slam = { x: b.x, z: b.z, t: 0 };
+        // Across the picture, from whichever side it is standing on, so that nobody has to look round it.
+        if (b) this.slam = { x: b.x, z: b.z, t: 0, yaw: this.view - (this.giantSide || 1) * 1.08 };
       }
       if (e.act === 'peck') this.send(world.blows.filter((q) => q.kind === 'peck' && q.hero === h.id && q.t < 0.02), h);
     }
@@ -185,7 +211,13 @@ export class Told {
     // The moment it is said, more of it is true than there are people to hold it up.
     if (c) to = Math.max(to, 0.62 * (1 - clamp((world.t - c.since) / 0.9, 0, 1)));
     const lash = 1 + 0.1 * Math.min(6, Math.hypot(h.vel.x, h.vel.z));
-    for (const [id, list] of Object.entries(this.forms) as [CryId, Embroidery[]][]) for (const e of list) e.update(dt, c?.id === id ? to : 0, 2.6, 0.62, lash);
+    this.heed(world, h, dt);
+    for (const [id, list] of Object.entries(this.forms) as [CryId, Embroidery[]][])
+      for (const e of list) {
+        const big = id === 'giant' ? 2.6 : 1;
+        e.pull.value.set(this.pull.x, this.pull.y, this.pull.z, 1.7 * big);
+        e.update(dt, c?.id === id ? to : 0, 2.3, 0.45, lash, id === 'giant' && this.giantHere ? this.giantAt : h.pos);
+      }
     const cover = this.worn ? (this.forms[this.worn][0] as Embroidery).cover : 0;
     const alive = this.worn !== null && (this.forms[this.worn][0] as Embroidery).group.visible;
     if (!alive) this.worn = null;
@@ -211,6 +243,19 @@ export class Told {
     if (this.worn === 'giant') this.loom(world, h, dt, k);
   }
 
+  /** Notices who has stopped believing it. Whoever it was still has hold of the end of the thread. */
+  private heed(world: World, h: Hero, dt: number): void {
+    for (const p of world.people) {
+      const still = p.belief !== null && p.belief.hero === h.id;
+      if (still) this.faithful.add(p.id);
+      else if (this.faithful.delete(p.id)) {
+        this.pulled.set(p.pos.x - h.pos.x, 0, p.pos.z - h.pos.z).normalize();
+        this.pulled.y = 0.12;
+      }
+    }
+    this.pull.lerp(this.pulled, 1 - Math.exp(-dt * 3.2));
+  }
+
   /** Dresses her as one thing, whole, for as long as it takes to draw a picture of it. */
   dress(world: World, h: Hero, cry: CryId | null, eye: THREE.Vector3): () => void {
     const undo: (() => void)[] = [];
@@ -223,8 +268,8 @@ export class Told {
     undo.push(() => ([mesh.visible, plain.visible] = was));
     for (const [id, list] of Object.entries(this.forms) as [CryId, Embroidery[]][])
       for (const e of list) {
-        // Crows are black all through: thread that fine would only look like dust on them.
-        if (id === cry) undo.push(e.whole(id === 'crows' ? 0 : 0.2));
+        // Crows and giants are black all through: thread that fine would only look like dust on them.
+        if (id === cry) undo.push(e.whole(id === 'crows' || id === 'giant' ? 0 : 0.2));
         else if (e.group.visible) {
           e.group.visible = false;
           undo.push(() => (e.group.visible = true));
@@ -235,7 +280,7 @@ export class Told {
     const turned = wrap(this.body.yaw - to);
     const back = Math.abs(turned) > Math.PI / 2 ? Math.PI : 0;
     undo.push(this.body.face(to + back + clamp(wrap(turned - back), -0.35, 0.35)));
-    for (const r of [this.wing, this.arm, this.bird, this.horn, this.big]) undo.push(r.hold());
+    for (const r of [this.wing, this.arm, this.bird, this.horn, this.big, this.path]) undo.push(r.hold());
     if (cry === 'horns') this.horns(0.9);
     if (cry === 'crows') this.portrait(h, eye);
     if (cry === 'giant') this.behind(world, h, eye);
@@ -504,13 +549,16 @@ export class Told {
     }
     const j = this.rest[BONE.head] as THREE.Vector3;
     this.eyes.forEach((e, i) => e.set((i ? 1 : -1) * 0.034 - j.x, 1.548 - j.y, 0.178 - j.z).applyMatrix4(this.big.at(BONE.head)));
+    this.lay(world, h.pos, { x, z }, PORTRAIT);
   }
 
   private loom(world: World, h: Hero, dt: number, k: number): void {
     const lamp = world.props.find((p) => p.id === h.cry?.prop) ?? world.props.find((p) => p.cry === 'giant');
     const size = 3.8 + 2 * k;
     // It stands where her shadow would fall, unless that is right in front of the camera.
-    const to = looms(h.pos, lamp && lamp.shape !== 'sky' ? lamp : null, this.view, size);
+    const lit = lamp && lamp.shape !== 'sky' ? lamp : null;
+    this.giantSide = sideOf(h.pos, lit, this.view, this.giantSide);
+    const to = looms(h.pos, lit, this.view, size, this.staged ? 0 : this.giantSide, this.back);
     let { x, z } = to;
     let yaw = h.yaw;
     let w = 0;
@@ -527,16 +575,21 @@ export class Told {
       this.giantHere = true;
     }
     const g = this.giantAt;
-    const f = 1 - Math.exp(-dt * 3.4);
+    // If it has been left between her and the camera, it had better hurry.
+    const astray = Math.abs(wrap(yawTo(h.pos, g) - this.view)) > 1.7;
+    const f = 1 - Math.exp(-dt * (astray ? 11 : 3.4));
     g.x += (x - g.x) * f;
     g.z += (z - g.z) * f;
     g.y = world.ground(g.x, g.z);
     this.giantSize += (size - this.giantSize) * (1 - Math.exp(-dt * 4));
-    if (this.slam) yaw = yawTo(g, this.slam);
+    if (this.slam) yaw = this.slam.yaw;
     this.giantYaw += wrap(yaw - this.giantYaw) * (1 - Math.exp(-dt * (w > 0 ? 9 : 4)));
     const root = new M().compose(g, new Q().setFromAxisAngle(UP, this.giantYaw), ONE.clone().multiplyScalar(this.giantSize));
     const own = new M().copy(this.body.root).invert();
-    root.multiply(own);
+    // A shadow never leaves the ground, however fast she is running.
+    const foot = (b: number): number => new V().setFromMatrixPosition(this.body.boneMatrix(b)).applyMatrix4(own).y - (this.rest[b] as THREE.Vector3).y;
+    const lift = Math.max(0, Math.min(foot(BONE.footL), foot(BONE.footR)));
+    root.multiply(new M().makeTranslation(0, -lift, 0)).multiply(own);
     for (let i = 0; i < BONES; i++) this.big.at(i).multiplyMatrices(root, this.body.boneMatrix(i));
     if (w > 0 && this.slam) {
       // However far off they are, the fists come down exactly where they were meant to.
@@ -548,6 +601,30 @@ export class Told {
       const y = (world.ground(this.slam.x, this.slam.z) + 0.5 - mid.y) * w * ramp(this.slam.t, 0.3, 0.44);
       const move = new M().makeTranslation(x, y, z);
       for (let i = 0; i < BONES; i++) this.big.at(i).premultiply(move);
+      this.lay(world, h.pos, { x: g.x + x, z: g.z + z }, this.giantSize);
+    } else this.lay(world, h.pos, g, this.giantSize);
+  }
+
+  /** Lays the shadow along the ground, from her heels to its boots. */
+  private lay(world: World, from: { x: number; z: number }, to: { x: number; z: number }, size: number): void {
+    const [dx, dz] = [to.x - from.x, to.z - from.z];
+    const d = Math.hypot(dx, dz) || 1;
+    const z = new V();
+    const y = new V();
+    const x = new V();
+    const spot = (s: number): THREE.Vector3 => {
+      const [px, pz] = [from.x + dx * s, from.z + dz * s];
+      return new V(px, world.ground(px, pz), pz);
+    };
+    for (let j = 0; j < STRIP; j++) {
+      const s = j / (STRIP - 1);
+      const p = spot(s);
+      z.subVectors(spot(s + 0.12 / d), spot(s - 0.12 / d)).normalize();
+      x.set(dz / d, 0, -dx / d);
+      y.crossVectors(z, x).normalize();
+      const wide = lerp(0.5, size * 0.36, smooth(s));
+      p.y += 0.035 + 0.02 * s;
+      this.path.at(j).makeBasis(x.multiplyScalar(wide), y, z).setPosition(p);
     }
   }
 

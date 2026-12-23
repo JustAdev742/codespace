@@ -198,6 +198,7 @@ export class Title {
       e.thread.layers.set(GOLD_LAYER);
       e.cloth.layers.set(GOLD_LAYER);
       e.fly.value = 0.6;
+      e.free.value = 1;
       this.group.add(e.group);
     }
   }

@@ -280,6 +280,8 @@ export class Show {
       const told = this.told[i];
       if (told) {
         told.view = this.staged?.yaw ?? h.view;
+        told.staged = this.staged !== null;
+        told.back = Math.hypot(this.cam.position.x - at.x, this.cam.position.z - at.z);
         told.update(world, h, slow, dt);
         a.body.mesh.visible = a.body.shade.visible = told.hidden < 0.5;
         const l = this.set.herLight;

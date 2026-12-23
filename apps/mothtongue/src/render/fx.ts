@@ -5,17 +5,17 @@ import * as THREE from 'three';
 import { BONE } from '../sculpt/rig.ts';
 import type { P3 } from '../sculpt/shape.ts';
 import { PLACE, ground } from '../sim/bonfire.ts';
-import type { Blow, CryId, Hero, SimEvent, World } from '../sim/types.ts';
+import type { Blow, Hero, SimEvent, World } from '../sim/types.ts';
 import { HEARD, WAKE } from '../sim/step.ts';
 import { clamp, lerp, offWay, smooth } from '../sim/vec.ts';
 import type { FolkActor, HeroActor } from './act.ts';
 import type { Floss } from './floss.ts';
-import { FRONT, flameFront, ripple } from './forms.ts';
+import { FRONT, THREAD, flameFront, ripple } from './forms.ts';
 import { landY } from './land.ts';
 import { Moths } from './moths.ts';
 import { hash } from './noise.ts';
 import { AIR, night } from './paint.ts';
-import { mixTint, tint, type Tint } from './palette.ts';
+import { tint, type Tint } from './palette.ts';
 import { Puffs } from './puffs.ts';
 import { Rig } from './rig.ts';
 import { GOLD_LAYER } from './set.ts';
@@ -23,15 +23,6 @@ import { Embroidery, Pattern, SATIN, her, type Rgb } from './stitch.ts';
 import { Stroke } from './stroke.ts';
 
 const V = THREE.Vector3;
-
-const THREAD: Record<CryId, readonly Rgb[]> = {
-  fire: [tint('goldPale', 1.2), mixTint('gold', 'madderBright', 0.5, 1.3), tint('madderBright', 1.1)],
-  wings: [tint('oatPale', 1.1), tint('gold', 1.2), tint('indigoPale', 1.2)],
-  horns: [tint('goldPale', 1.1), tint('madderBright', 1.1), tint('moss', 1.5)],
-  giant: [tint('gold', 1.25), tint('indigoPale', 1.3), tint('madderBright', 1.1)],
-  arms: [tint('oatPale', 1.1), tint('madderBright', 1.1), tint('indigoPale', 1.3)],
-  crows: [tint('indigoPale', 1.1), tint('crow', 1.2), tint('oatPale', 0.9)],
-};
 
 /** What comes out of each of them. */
 const COATS: readonly Tint[] = ['indigo', 'linen', 'sage', 'bark', 'oatDark', 'madderDeep', 'oatDark', 'oatDark', 'timber', 'linen', 'timber', 'moss', 'madder'];
@@ -196,7 +187,6 @@ export class Fx {
     for (let i = 0; i < 2; i++) {
       const rig = new Rig(Array.from({ length: FRONT }, (): P3 => [0, 0, 0]));
       const e = this.hide(new Embroidery(front, rig.skeleton, GOLD_LAYER, { shadow: false }));
-      e.fly.value = 0.55;
       this.waves.push({ rig, e, t: 9, b: null, k: 1 });
     }
     const make = (name: string, c: readonly Rgb[], glow: number, n: number): void => {
@@ -206,7 +196,6 @@ export class Fx {
         Array.from({ length: n }, () => {
           const rig = new Rig([[0, 0, 0]]);
           const e = this.hide(new Embroidery(p, rig.skeleton, GOLD_LAYER, { shadow: false }));
-          e.fly.value = 0.5;
           return { rig, e, t: 9, at: new V(), r: 1 };
         }),
       );
@@ -218,6 +207,7 @@ export class Fx {
       const s = new Embroidery(seam(points), h.body.mesh.skeleton, GOLD_LAYER, { shadow: false });
       s.shade.visible = false;
       s.fly.value = 0.7;
+      s.free.value = 1;
       this.seams.push(s);
       this.group.add(s.group);
     }

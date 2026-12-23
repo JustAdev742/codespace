@@ -75,7 +75,10 @@ float inTheWay(vec3 p) {
   float t = dot(p - cameraPosition, d);
   float off = length(p - cameraPosition - d * t);
   // Wide at the camera's end, closing up before it reaches her.
-#ifdef FELLED
+#ifdef VAST
+  // Something this big and this near has a hole in it the size of her, all the way to her.
+  float wide = 1.05 * smoothstep(len + 0.5, len - 0.2, t);
+#elif defined(FELLED)
   float wide = below ? 0.92 * smoothstep(len - 0.1, len - 0.6, t) : 0.62 * smoothstep(len - 0.75, len - 1.7, t);
 #else
   float wide = 0.62 * smoothstep(len - 0.75, len - 1.7, t);
@@ -125,6 +128,8 @@ export interface PaintOptions {
   solid?: boolean;
   /** A tree: whatever hole is worn in it goes all the way down. */
   felled?: boolean;
+  /** Big enough, and near enough, to swallow her whole. */
+  vast?: boolean;
 }
 
 /**
@@ -139,6 +144,7 @@ export function paint(o: PaintOptions = {}): THREE.MeshStandardMaterial {
   /** How much of it the moths have had: for people who will stand in front of the camera. */
   const worn = { value: 0 };
   if (o.felled) m.defines = { ...m.defines, FELLED: 1 };
+  if (o.vast) m.defines = { ...m.defines, VAST: 1 };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, night, { uBump: bump, uBoilAmount: boil, uWorn: worn }, o.uniforms ?? {});
     s.vertexShader = s.vertexShader

@@ -82,7 +82,9 @@ function burning(a: Vec3, b: Vec3): boolean {
 /** Somewhere a camera could stand. */
 function room(world: World, p: Vec3): boolean {
   const d = Math.hypot(p.x, p.z);
-  if (d > world.radius - 0.7 || (d < 2.1 && p.y < 3.6)) return false;
+  // Over the wall, if it stands up straight, but not inside it.
+  if (d > world.radius - 0.7 && (d > world.radius + 2 || p.y < world.ground(p.x, p.z) + 1.95)) return false;
+  if (d < 2.1 && p.y < 3.6) return false;
   for (const s of world.solids) if (!s.low && p.y < s.y1 + 0.35 && p.y > s.y0 - 0.35 && over(s, p.x, p.z, 0.45)) return false;
   return true;
 }
@@ -178,6 +180,8 @@ export function compose(world: World, h: Hero, w: Person, cry: CryId, prop: Prop
         if (prop.shape !== 'sky' && blocked(solids, pos.x, pos.y, pos.z, middle.x, middle.y, middle.z, prop.solid)) continue;
         if (burning(pos, chest) || burning(pos, eye) || (prop.cry !== 'fire' && prop.shape === 'standing' && burning(pos, middle))) continue;
         let score = 2.1 * Math.min(tall, 0.46) + 0.4 * front + 0.34 * Math.sin(turn) ** 2 - 1.1 * Math.max(0, tilt - 0.02) - (Math.sign(Math.sin(yawTo(w.pos, pos) - line)) === side ? 0 : 0.16);
+        // It is no use anybody saying look at the size of it if it is the size of a thumb.
+        if (prop.shape === 'shade') score += 0.9 * Math.min(0.85, LOOMING / (2 * ty * Math.max(1, along(middle) - near))) - 0.5;
         // Her face, not her back.
         if (front < 0.1) score -= 0.9 * (0.1 - front);
         // One of them hiding the other is no use to anybody, nor a great shoulder across half of it.
@@ -205,7 +209,7 @@ export function compose(world: World, h: Hero, w: Person, cry: CryId, prop: Prop
           const over = [chest, eye].some((to) => {
             const dd = (to.x - pos.x) * f2.x + (to.z - pos.z) * f2.z;
             const xx = (to.x - pos.x) * r.x + (to.z - pos.z) * r.z;
-            return d < dd - 0.3 && Math.abs(x / d - xx / dd) < 0.42 / d + 0.5 / dd;
+            return d < dd + 0.35 && Math.abs(x / d - xx / dd) < 0.42 / d + 0.5 / dd;
           });
           if (over || d < first * 0.88) out.add(q.id);
           else crowd++;
