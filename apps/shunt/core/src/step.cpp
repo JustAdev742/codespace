@@ -72,7 +72,7 @@ m3 Vehicle::axesAt(const Attach& a) const {
 
 void Vehicle::begin(const World& w, float dt) {
   VehicleState& S = *s; const Model& M = *m;
-  wk.dt = dt; wk.h = wk.ahead = 0.5f * dt; wk.strong = clampf(M.mass / 1300, 0.12f, 8.0f); wk.impact = false; con.n = 0;
+  wk.dt = dt; wk.h = wk.ahead = 0.5f * dt; wk.strong = clampf(M.mass / 1300, 0.12f, 8.0f); wk.impact = false; con.n = 0; nSoil = 0;
   ++S.tick; if (topoWanted) { topoDirty = true; topoWanted = false; }
   wakeWanted(); if (topoDirty) splitClusters(); settle(dt); if (topoDirty) rebuild();
   // Awake structure always moves in short substeps. So does a car with a torn wheel carrier that swings about: joints this
@@ -313,6 +313,7 @@ void Vehicle::finishTires(const World& w) {
     const WheelDef& W = M.wheels[i]; const Pose& C = wk.P[W.carrier]; TireWork& t = tw[i]; const TireInput& in = wk.ti[i]; const Vec6& y = sys.x[W.carrier];
     const v3 rh = C.R * W.r, dv = y.lin() + cross(y.ang(), rh) + cross(across(y.ang(), wk.axis[i]), t.p); const float held = tire[i].E;
     tireCommit(M.tires[W.tire], tire[i], in, w, dv + t.fwd * ((wk.along - 1) * dot(dv, t.fwd)) - in.lead, t);
+    if (t.soft) nSoil += tireMark(M.tires[W.tire], tire[i], in, w, S.origin, t, soil.d + nSoil, soil.n - nSoil);
     // Work done by the ground on the wheel this step, minus what the casing and tread stored.
     double work = 0.5 * (wk.w0[i] + S.pt.w[i]) * (wk.wl[i].T0 - wk.wl[i].dT * (S.pt.w[i] - wk.w0[i]));
     if (t.contact) {

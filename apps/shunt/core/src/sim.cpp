@@ -73,7 +73,7 @@ bool Sim::calm(const Vehicle& v, const int32_t* id, int n, bool bodies) const {
   const v3 ahead = S.chassis().v * T, up = rotate(S.chassis().q, {0, 0, 1}); v3 lo{1e9f, 1e9f, 1e9f}, hi = -lo;
   for (const WheelDef& W : v.m->wheels) { const BodyState& c = v.carrier[W.carrier]; const v3 p = c.p + rotate(c.q, W.r); const float R = v.m->tires[W.tire].R0 + 0.05f; const v3 q{R, R, R}; lo = vmin(lo, vmin(p, p + ahead) - q); hi = vmax(hi, vmax(p, p + ahead) + q); }
   SoupOf<64> near; near.reset(); world.gather(S.origin, S.origin + (lo + hi) * 0.5f, (hi - lo) * 0.5f, near); if (near.full) return false;
-  for (int i = 0; i < near.n; ++i) if (dot(near.t[i].n, up) < 0.9f) return false;
+  for (int i = 0; i < near.n; ++i) if (dot(near.t[i].n, up) < 0.9f || world.surfaces[near.t[i].surface].kphi > 0) return false;      // and soft ground is marked step by step
   return true;
 }
 // How many steps each car takes now. A train keeps together: it goes by its most detailed vehicle. Cars take turns, so that not all of
@@ -161,8 +161,15 @@ void Sim::stepCars(const int32_t* id, int n, int at, int nth, uint64_t step, boo
   if (ends) J.each(n, [](void* p, int i) { Ctx& c = *(Ctx*)p; Slot& s = c.S.slots[c.id[i]]; if (s.v && (!s.v->s->asleep || s.v->coasts())) c.S.sample(s); }, &c);
 }
 
-// Reactions on host bodies are merged in a fixed order, so threads cannot change them.
+// The store of ruts is nearly used up and will give away the oldest: not those that a car stands in.
+void Sim::keepRuts() {
+  for (const Slot& s : slots) if (s.v) { const VehicleState& S = *s.v->s; world.soil.touch(S.origin.x + S.boxLo.x, S.origin.x + S.boxHi.x, S.origin.y + S.boxLo.y, S.origin.y + S.boxHi.y, steps + 1); }
+}
+
+// Reactions on host bodies and marks in soft ground are merged in a fixed order, so threads cannot change them.
 void Sim::moveBodies() {
+  Soil& G = world.soil; if (G.used >= G.tile.n - 64) for (const Slot& s : slots) if (s.v && s.v->nSoil) { keepRuts(); break; }
+  for (Slot& s : slots) if (s.v && s.v->nSoil) { G.apply(s.v->soil.d, s.v->nSoil, steps + 1); s.v->nSoil = 0; }
   for (Slot& s : slots) if (s.v) { for (int i = 0; i < s.v->nPush; ++i) { const BodyPush& p = s.v->push[i]; Body& b = world.bodies[p.body]; b.impulse += p.f; b.angImpulse += p.t; } s.v->nPush = 0; }
   for (Body& b : world.bodies) { b.stirred = 0; if (b.alive) { b.pos += b.vel * (float)dt; b.rot = integrate(b.rot, b.ang * (float)dt); } }
 }
@@ -185,10 +192,11 @@ int Sim::findCrowds(int nSteps) {
     const VehicleState& S = *v->s; const double r = 0.3 + T * (S.asleep ? 0.0 : 30.0 + 2 * v->fastest() + top);
     spans.d[spans.n++] = {S.origin.x + S.boxLo.x - r, S.origin.x + S.boxHi.x + r, S.origin.y + S.boxLo.y - r, S.origin.y + S.boxHi.y + r, S.origin.z + S.boxLo.z - r, S.origin.z + S.boxHi.z + r, i};
   }
-  int reached = -1;                                         // a car that a body can reach; all others like it join it
+  int reached = -1;                                         // a car that a body can reach, or that may mark soft ground; all others like it join it
   for (const Body& b : world.bodies) if (b.alive || b.stirred) {
     const double r = len(b.half) + 1.5 + 2 * T * len(b.vel); for (int i = 0; i < spans.n; ++i) { const Span& s = spans.d[i]; if (s.x0 < b.pos.x + r && s.x1 > b.pos.x - r && s.y0 < b.pos.y + r && s.y1 > b.pos.y - r && s.z0 < b.pos.z + r && s.z1 > b.pos.z - r) { if (reached < 0) reached = s.slot; else join(reached, s.slot); } }
   }
+  for (int i = 0; i < spans.n; ++i) if (const Span& s = spans.d[i]; !slots[s.slot].v->s->asleep && world.softIn(s.x0, s.x1, s.y0, s.y1)) { if (reached < 0) reached = s.slot; else join(reached, s.slot); }
   for (int i = 1; i < spans.n; ++i) { const Span s = spans.d[i]; int j = i; for (; j > 0 && spans.d[j - 1].x0 > s.x0; --j) spans.d[j] = spans.d[j - 1]; spans.d[j] = s; }
   for (int i = 0; i < spans.n; ++i) for (int j = i + 1; j < spans.n && spans.d[j].x0 < spans.d[i].x1; ++j) { const Span &a = spans.d[i], &b = spans.d[j]; if (a.y0 < b.y1 && a.y1 > b.y0 && a.z0 < b.z1 && a.z1 > b.z0) join(a.slot, b.slot); }
   for (int i = 0; i < n; ++i) if (const Vehicle* v = slots[i].v; v && v->s->towedBy) join(i, v->s->towedBy - 1);
@@ -231,30 +239,35 @@ uint64_t Sim::hash() const {
   Hash h; h.d(time);
   for (const Slot& s : slots) if (s.v) { uint64_t x = s.v->hash(); h.u32((uint32_t)x); h.u32((uint32_t)(x >> 32)); }
   for (const Body& b : world.bodies) if (b.alive) { h.v(b.impulse); h.v(b.angImpulse); }
+  if (world.soil.used) { h.u32((uint32_t)world.soil.sum); h.u32((uint32_t)(world.soil.sum >> 32)); }
   return h.h;
 }
 
-namespace { struct SnapHead { uint32_t magic, vehicles, bodies, pad; double time; uint64_t steps; double acc; float alpha, pad2; }; constexpr uint32_t kMagic = 0x53484e31;
+namespace { struct SnapHead { uint32_t magic, vehicles, bodies, ruts; double time; uint64_t steps; double acc; float alpha, pad2; }; constexpr uint32_t kMagic = 0x53484e32;
 constexpr size_t kExtra = 2 * sizeof(PoseSample) + sizeof(Controls) + sizeof(Assists) + 8; }
 size_t Sim::snapshotSize() const {
-  size_t n = sizeof(SnapHead) + sizeof(Body) * (size_t)world.bodies.n;
+  size_t n = sizeof(SnapHead) + sizeof(Body) * (size_t)world.bodies.n + sizeof(SoilTile) * (size_t)world.soil.used;
   for (const Slot& s : slots) n += 8 + (s.v ? s.v->blobSize + kExtra : 0);
   return n;
 }
 void Sim::save(void* out) const {
   char* p = (char*)out; auto put = [&](const void* d, size_t n) { if (n) std::memcpy(p, d, n); p += n; };
-  SnapHead h{kMagic, (uint32_t)slots.n, (uint32_t)world.bodies.n, 0, time, steps, acc, alpha, 0}; put(&h, sizeof h);
+  SnapHead h{kMagic, (uint32_t)slots.n, (uint32_t)world.bodies.n, (uint32_t)world.soil.used, time, steps, acc, alpha, 0}; put(&h, sizeof h);
   put(world.bodies.d, sizeof(Body) * (size_t)world.bodies.n);
   for (const Slot& s : slots) { uint64_t n = s.v ? s.v->blobSize : 0; put(&n, 8); if (s.v) { put(s.v->blob, n); put(&s.prev, sizeof s.prev); put(&s.cur, sizeof s.cur); put(&s.v->controls, sizeof(Controls)); put(&s.v->assists, sizeof(Assists)); const int64_t detail = s.v->detail; put(&detail, 8); } }
+  put(world.soil.tile.d, sizeof(SoilTile) * (size_t)world.soil.used);
 }
-bool Sim::restore(const void* in) {
+bool Sim::restore(const void* in, size_t size) {
+  if (size < sizeof(SnapHead)) return false;
   const char* p = (const char*)in; auto take = [&](void* d, size_t n) { if (n) std::memcpy(d, p, n); p += n; };
   SnapHead h; take(&h, sizeof h);
-  if (h.magic != kMagic || (int)h.vehicles != slots.n || (int)h.bodies != world.bodies.n) return false;
-  const char* q = p + sizeof(Body) * (size_t)world.bodies.n;               // check before touching anything
+  Soil& G = world.soil; if (h.magic != kMagic || (int)h.vehicles != slots.n || (int)h.bodies != world.bodies.n || h.ruts > (uint32_t)G.tile.n) return false;
+  if (size != snapshotSize() + sizeof(SoilTile) * (size_t)h.ruts - sizeof(SoilTile) * (size_t)G.used) return false;                // check before touching anything
+  const char* q = p + sizeof(Body) * (size_t)world.bodies.n;
   for (Slot& s : slots) { uint64_t n; std::memcpy(&n, q, 8); if (n != (s.v ? s.v->blobSize : 0)) return false; q += 8 + (n ? n + kExtra : 0); }
   take(world.bodies.d, sizeof(Body) * (size_t)world.bodies.n);
   for (Slot& s : slots) { uint64_t n; take(&n, 8); if (s.v) { take(s.v->blob, n); take(&s.prev, sizeof s.prev); take(&s.cur, sizeof s.cur); take(&s.v->controls, sizeof(Controls)); take(&s.v->assists, sizeof(Assists)); int64_t detail; take(&detail, 8); s.v->detail = (int)detail; s.v->restored(); const PoseSample a = s.prev, b = s.cur; sample(s); keep(s); s.prev = a; s.cur = b; } }
+  G.used = (int)h.ruts; take(G.tile.d, sizeof(SoilTile) * (size_t)G.used); if (G.tile.n) G.relink();
   time = h.time; steps = h.steps; acc = h.acc; alpha = h.alpha;
   return true;
 }

@@ -279,9 +279,10 @@ struct Vehicle {
   int detail = 0, stride = 1;                              // kFull, kStandard or kTraffic; how many steps the current one covers, 0: it is ahead and waits
   bool crashSolver = false;                                // always steps like a car in a crash (tests)
   static constexpr int kMaxPush = 96;
+  Array<SoilMark> soil; int nSoil = 0;                     // what its wheels did to soft ground in this step, for the world to carry out
   BodyPush push[kMaxPush]; int nPush = 0;                  // reactions on moving bodies, merged by the world after the step
 
-  Vehicle(const Allocator& a) : al(a), nodeBlk(&al), awake(&al), bare(&al), live(&al), byRank(&al), skinLive(&al), mid(&al), touched(&al), evals(&al), assumed(&al), A0(&al), b0(&al), y0(&al), dy(&al), skBest(&al), skGap(&al), skGap2(&al), beamLength(&al), skTri(&al), skTri2(&al), ap(&al), con(&al), bumps(&al), ib(&al), ext(&al), iu(&al), iu0(&al), ig(&al), im(&al), pull(&al), rows(&al), batch(&al), rowIx(&al), pairNear(&al), pairOpen(&al), pairDepth(&al), own(&al), caps(&al), capUsed(&al), near_(&al), pressOld(&al), tw(&al), stray(&al), strayPt(&al), farPt(&al), farOut(&al), farAt(&al), skinOff(&al), lump(&al) { for (auto& a : sk) a.al = &al; for (auto& a : sp) a.al = &al; }
+  Vehicle(const Allocator& a) : al(a), nodeBlk(&al), awake(&al), bare(&al), live(&al), byRank(&al), skinLive(&al), mid(&al), touched(&al), evals(&al), assumed(&al), A0(&al), b0(&al), y0(&al), dy(&al), skBest(&al), skGap(&al), skGap2(&al), beamLength(&al), skTri(&al), skTri2(&al), ap(&al), con(&al), bumps(&al), ib(&al), ext(&al), iu(&al), iu0(&al), ig(&al), im(&al), pull(&al), rows(&al), batch(&al), rowIx(&al), pairNear(&al), pairOpen(&al), pairDepth(&al), own(&al), caps(&al), capUsed(&al), near_(&al), pressOld(&al), tw(&al), stray(&al), strayPt(&al), farPt(&al), farOut(&al), farAt(&al), skinOff(&al), lump(&al), soil(&al) { for (auto& a : sk) a.al = &al; for (auto& a : sp) a.al = &al; }
   ~Vehicle();
   void init(const Model* model);
   void place(d3 pos, quat rot, v3 vel);                    // pos: model origin (ground point under the front axle)
@@ -289,7 +290,7 @@ struct Vehicle {
   void lost() { around.h = {-1, -1, -1}; for (Around& a : stray) a.h = {-1, -1, -1}; }   // forget cached triangles
   bool knows(const Around& a, v3 c, v3 e) const; void look(const World& w, Around& a, v3 c, v3 e, v3 v, bool bodies); const Tri& triAt(int i) const { return i < TriSoup::kMax ? around.soup.t[i] : tris[i]; }
   int partOf(int wheel) const { return around.dense || carrierLoose(m->wheels[wheel].carrier) ? kMaxClusters - 1 + wheel : -1; } const TriSoup& soupOf(int wheel) const { const int p = partOf(wheel); return p < 0 ? around.soup : stray[p].soup; }
-  void restored() { lost(); nPush = 0; topoDirty = skinDirty = true; topoWanted = false; }     // call after the blob was overwritten
+  void restored() { lost(); nPush = nSoil = 0; topoDirty = skinDirty = true; topoWanted = false; }     // call after the blob was overwritten
   v3 wheelAxis(int i) const { return s->steered[i]; }
   void bodyPose(int b, v3& p, quat& q) const;              // b = -1 chassis (p = centre of mass)
   v3 modelPoint(v3 X) const { return s->chassis().p + rotate(s->chassis().q, X - s->cl[0].ref); }

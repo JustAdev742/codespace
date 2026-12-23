@@ -3,12 +3,13 @@
 // stored in float relative to its own origin so precision does not depend on how
 // far from the world origin a track is built.
 #pragma once
+#include "soil.h"
 #include "mem.h"
 
 namespace sh {
 
 // Ground materials. Friction values are multipliers of tire/metal friction on
-// dry asphalt; soil fields follow Bekker-Wong (see soft ground in tire.cpp).
+// dry asphalt; soil fields follow Bekker-Wong (see soil.h).
 struct Surface {
   float mu = 1.0f;        // peak friction relative to dry asphalt
   float muSlide = 0.75f;  // sliding/peak ratio on this surface
@@ -21,6 +22,7 @@ struct Surface {
   float cohesion = 0, tanPhi = 0;  // Mohr-Coulomb shear strength [Pa], [-]
   float shearK = 0.02f;            // Janosi-Hanamoto shear modulus [m]
   float density = 1600;            // [kg/m^3]
+  float depth = 0;                 // of the soft layer, with hard ground below it [m]; 0: no bottom
 };
 enum SurfaceId : uint8_t {
   kAsphalt, kAsphaltWet, kConcrete, kGravel, kDirt, kMud, kSand, kGrass, kSnow, kIce, kMetal, kRumble, kSurfaceCount = 32
@@ -50,6 +52,7 @@ struct Mesh {
   Array<int32_t> idx;       // 3 per triangle, reordered to leaf order
   Array<uint8_t> surf;      // per triangle
   Array<BvhNode> nodes;
+  bool soft = false;        // any soil surface
 };
 struct Heightfield {
   d3 origin;                // corner of cell (0,0); z of height 0
@@ -82,6 +85,7 @@ struct World {
   Array<Mesh*> meshes;
   Array<Heightfield*> fields;
   Array<Body> bodies;
+  Soil soil{&al}; int soilTiles = 4096;                     // ruts, on any ground of a soft surface; square metres that it keeps
   uint32_t version = 1;     // of the ground: counts what is added and taken away
   bool changed = true;      // ground, gravity or surfaces are not what they were in the last step
   Surface surfaces[kSurfaceCount];
@@ -90,6 +94,8 @@ struct World {
   float airDensity = 1.204f, ambientC = 20;
   explicit World(const Allocator& a) : al(a), meshes(&al), fields(&al), bodies(&al) { defaultSurfaces(surfaces); }
   ~World();
+  void findSoft(); bool isSoft(const Array<uint8_t>& surf);          // which ground is soft, after a surface was changed; whether this one is
+  bool softIn(double x0, double x1, double y0, double y1) const;      // whether there may be soft ground
 
   int addMesh(d3 origin, const float* verts, int nv, const int32_t* idx, int nt, const uint8_t* surf, int defaultSurf);
   int addField(d3 origin, int nx, int ny, float cell, const float* h, const uint8_t* surf, int defaultSurf);

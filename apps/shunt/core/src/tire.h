@@ -10,6 +10,8 @@
 //   tread           per rib, 8 tread cells along the patch. Each holds a 2-D shear
 //                   deflection that is carried rearward with the tread (method of
 //                   characteristics, exact at any speed) and capped by friction.
+//   soft ground     sinks under the pressure of the patch, so ruts, rolling resistance and
+//                   wheels that dig themselves in come from the same contact (soil.h).
 //   carcass         spring-mounted belt (longitudinal, lateral, yaw), which gives
 //                   relaxation length and the curvature of the cornering stiffness.
 //
@@ -64,6 +66,8 @@ struct alignas(16) TireState {
   float rimDamage;           // accumulated rim bending energy [J]
   float slipSpeed, slidePower;  // telemetry and effects
   float E;                   // elastic energy held by casing, carcass and tread [J]
+  float firm[3];             // stiffness of the balance between tread and soft ground, where the next solution starts, see soilBalance()
+  float bank;                // how far soil beside the tire is pushed aside before it gives way [m]
   Sunk sunk[2][4];           // tread and rim against walls, or on the ground when the wheel lies on its side
   float deep[3];             // how far each rib reached into the ground in the last step [m]
   float press[3];            // speed at which the wheel pressed each rib into the ground then [m/s]
@@ -80,6 +84,7 @@ struct RibContact {
   float spring = 0;          // elastic energy of this rib's casing [J]
   float cap = 0;             // friction coefficient at zero sliding speed
   float slideRatio = 1;      // high-speed sliding friction ratio
+  float cp = 0;              // shear stiffness per length of patch, all ribs [N/m^2]
   int surface = 0, body = -1;
   v3 vg;                     // velocity of the ground (moving bodies)
 };
@@ -92,11 +97,16 @@ struct TireBrush {
   float dex, dey, Fx, Fy, stX, stY, stXY, slideW;      // rate of carcass deflection; sums and slopes
 };
 
+// What one rib does to soft ground: the depth to which the ground is pressed along 16 rays, from the rear to the front;
+// a bit for each ray that touches it, and for each where it gives way.
+struct SoilRib { bool on = false; int32_t first, last; uint32_t touch, gives; float R, dphi; v3 q, down, ahead; float to[SoilArc::kN]; };
+
 // Everything recomputed each step.
 struct TireWork {
   TireBrush brush;
   RibContact rib[3];
-  bool contact = false;
+  bool contact = false, soft = false;   // soft: on ground that gives way
+  SoilRib soil[3]; float bank[2];       // resistance of the soil on either side of the tire (left, right) against being pushed aside [N]
   v3 n, fwd, lat, p;         // load-weighted averages
   float Fz = 0, Fx = 0, Fy = 0, Mz = 0;
   float R_l = 0.3f, R_e = 0.3f;
@@ -134,6 +144,8 @@ void tireFinish(const TireDef&, TireState&, const TireInput&, float omega, TireW
 // Phase 4: after the vehicle solve. dv is (solved mid-step velocity - predicted) at the hub;
 // folds that extra motion into the tread, then updates heat, wear and pressure.
 void tireCommit(const TireDef&, TireState&, const TireInput&, const World&, v3 dv, TireWork&);
+// What the wheel did to soft ground in this step. Returns the number of marks, for Soil::apply().
+int tireMark(const TireDef&, const TireState&, const TireInput&, const World&, d3 origin, const TireWork&, SoilMark* out, int room);
 void tireRest(const TireDef&, TireState&, const World&, float dt, bool onGround);
 
 }  // namespace sh

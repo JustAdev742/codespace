@@ -32,7 +32,7 @@ extern "C" {
 #endif
 
 #define SH_MAX_WHEELS 18
-#define SH_ABI_VERSION 3
+#define SH_ABI_VERSION 4
 
 typedef struct sh_world sh_world;
 typedef struct sh_vehicle_type sh_vehicle_type; /* one car design, shared by all its instances */
@@ -56,6 +56,7 @@ typedef struct sh_world_desc {
   float step_hz;            /* fixed internal rate; 0 means 400 */
   int max_steps_per_frame;  /* slow frames drop time beyond this; 0 means 40 */
   int max_vehicles;         /* 0 means 64 */
+  int rut_area;             /* soft ground that keeps its ruts [m^2], 2 KB each, taken once there is a soft surface; 0 means 4096 */
 } sh_world_desc;
 
 SH_API uint32_t sh_abi_version(void);
@@ -77,6 +78,7 @@ typedef struct sh_surface {
   float water_depth;        /* [m] */
   /* Soft ground; zero stiffness means rigid. Bekker pressure-sinkage and Mohr-Coulomb shear. */
   float kc, kphi, n, cohesion, tan_phi, shear_k, density;
+  float depth;              /* of the soft layer, with hard ground below it [m]; 0: no bottom */
 } sh_surface;
 SH_API int sh_world_get_surface(const sh_world* w, int id, sh_surface* out);
 SH_API int sh_world_set_surface(sh_world* w, int id, const sh_surface* in);
@@ -90,6 +92,19 @@ SH_API int sh_world_add_heightfield(sh_world* w, const double origin[3], int nx,
 /* Take ground away again, when a part of the level is unloaded for example. Returns 1, or 0 if there is none with this id. Ids are used again. */
 SH_API int sh_world_remove_mesh(sh_world* w, int mesh);
 SH_API int sh_world_remove_heightfield(sh_world* w, int heightfield);
+
+/* Ruts, holes and heaps that wheels leave in soft ground, for drawing them. They come in tiles of one square metre with 16 x 16 cells; tile
+ * (x, y) reaches from x to x + 1 and from y to y + 1 metres, cells with x fastest. When more than rut_area of them are in use, the one that
+ * has not been marked for the longest time is even ground again. */
+typedef struct sh_rut_tile {
+  int32_t x, y;
+  float depth[256];         /* how far the ground lies below where it was made; heaps are below zero [m] */
+} sh_rut_tile;
+/* Copies up to `max` tiles that were marked after the world had taken `since` steps. *next is where to look, 0 at first; it is set to where
+ * to go on, or to -1 when there are no more. Returns the number of tiles. */
+SH_API int sh_world_get_ruts(const sh_world* w, uint64_t since, int* next, sh_rut_tile* out, int max);
+SH_API float sh_world_rut_depth(const sh_world* w, double x, double y);
+SH_API void sh_world_clear_ruts(sh_world* w); /* makes all ground even again */
 
 /* ---- moving bodies owned by the host ------------------------------------------------------ */
 enum { SH_BOX, SH_SPHERE, SH_CYLINDER };
@@ -271,12 +286,13 @@ SH_API void sh_vehicle_get_energy(const sh_world* w, int vehicle, sh_energy* out
 SH_API int sh_world_step(sh_world* w, float frame_seconds);
 SH_API void sh_world_step_fixed(sh_world* w, int steps);
 SH_API double sh_world_time(const sh_world* w);
+SH_API uint64_t sh_world_steps(const sh_world* w); /* taken since the beginning */
 
 /* ---- determinism and rollback -------------------------------------------------------------------- */
 SH_API uint64_t sh_world_hash(const sh_world* w);        /* same inputs, same hash on every platform */
 SH_API size_t sh_world_snapshot_size(const sh_world* w);
 SH_API void sh_world_save(const sh_world* w, void* buffer);
-SH_API int sh_world_restore(sh_world* w, const void* buffer); /* 1 on success; the same vehicles must exist */
+SH_API int sh_world_restore(sh_world* w, const void* buffer, size_t size); /* size: as saved. 1 on success; the same vehicles must exist */
 
 /* Ray against the core's world; returns 1 on a hit and writes fraction, normal and surface. */
 SH_API int sh_world_raycast(const sh_world* w, const double from[3], const float direction[3], float* fraction, float normal[3], int* surface);

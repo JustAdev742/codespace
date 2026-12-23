@@ -50,7 +50,7 @@ sh_world* sh_world_create(const sh_world_desc* d) {
   if (d && d->allocator.alloc && d->allocator.free) { al.alloc = d->allocator.alloc; al.free = d->allocator.free; al.user = d->allocator.user; }
   float hz = d && d->step_hz > 0 ? clampf(d->step_hz, 60, 4000) : 400;
   sh_world* w = create<sh_world>(al); w->al = al; w->sim = create<Sim>(al, al, hz);
-  if (d) { w->sim->jobs.run = d->jobs.run; w->sim->jobs.user = d->jobs.user; if (d->max_steps_per_frame > 0) w->sim->maxSteps = d->max_steps_per_frame; if (d->max_vehicles > 0) w->sim->maxVehicles = d->max_vehicles; }
+  if (d) { w->sim->jobs.run = d->jobs.run; w->sim->jobs.user = d->jobs.user; if (d->max_steps_per_frame > 0) w->sim->maxSteps = d->max_steps_per_frame; if (d->max_vehicles > 0) w->sim->maxVehicles = d->max_vehicles; if (d->rut_area > 0) w->sim->world.soilTiles = d->rut_area; }
   return w;
 }
 void sh_world_destroy(sh_world* w) { if (!w) return; Allocator al = w->al; destroy(al, w->sim); destroy(al, w); }
@@ -59,7 +59,15 @@ void sh_world_set_air(sh_world* w, float x, float y, float z, float density, flo
 
 static_assert(sizeof(sh_surface) == sizeof(Surface) && (int)SH_USER_SURFACE == (int)kRumble + 1 && (int)SH_SURFACE_COUNT == (int)kSurfaceCount);
 int sh_world_get_surface(const sh_world* w, int id, sh_surface* o) { if (id < 0 || id >= kSurfaceCount) return 0; std::memcpy(o, &w->sim->world.surfaces[id], sizeof *o); return 1; }
-int sh_world_set_surface(sh_world* w, int id, const sh_surface* in) { if (id < 0 || id >= kSurfaceCount) return 0; std::memcpy((void*)&w->sim->world.surfaces[id], in, sizeof *in); w->sim->world.changed = true; return 1; }
+int sh_world_set_surface(sh_world* w, int id, const sh_surface* in) { if (id < 0 || id >= kSurfaceCount) return 0; std::memcpy((void*)&w->sim->world.surfaces[id], in, sizeof *in); w->sim->world.changed = true; w->sim->world.findSoft(); return 1; }
+
+int sh_world_get_ruts(const sh_world* w, uint64_t since, int* next, sh_rut_tile* o, int max) {
+  const Soil& G = w->sim->world.soil; int n = 0, k = next ? maxi(*next, 0) : 0;
+  for (; k < G.used && n < max; ++k) if (const SoilTile& t = G.tile[k]; t.last > since) { o[n].x = t.x; o[n].y = t.y; for (int i = 0; i < 256; ++i) o[n].depth[i] = t.c[i].w; ++n; }
+  if (next) *next = k < G.used ? k : -1; return n;
+}
+float sh_world_rut_depth(const sh_world* w, double x, double y) { return (float)w->sim->world.soil.depth(x, y); }
+void sh_world_clear_ruts(sh_world* w) { World& W = w->sim->world; W.soil.clear(); W.changed = true; }
 
 int sh_world_add_mesh(sh_world* w, const double o[3], const float* v, int nv, const int32_t* idx, int nt, const uint8_t* s, int def) {
   if (!v || !idx || nv < 3 || nt < 1) return -1;
@@ -222,10 +230,11 @@ static void pushed(sh_world* w) { for (Slot& s : w->sim->slots) if (s.v) s.v->pu
 int sh_world_step(sh_world* w, float s) { const int n = w->sim->advance(s); if (n) pushed(w); return n; }
 void sh_world_step_fixed(sh_world* w, int n) { w->sim->run(n, true); w->sim->alpha = 1; if (n > 0) pushed(w); }
 double sh_world_time(const sh_world* w) { return w->sim->time; }
+uint64_t sh_world_steps(const sh_world* w) { return w->sim->steps; }
 uint64_t sh_world_hash(const sh_world* w) { return w->sim->hash(); }
 size_t sh_world_snapshot_size(const sh_world* w) { return w->sim->snapshotSize(); }
 void sh_world_save(const sh_world* w, void* b) { w->sim->save(b); }
-int sh_world_restore(sh_world* w, const void* b) { return w->sim->restore(b); }
+int sh_world_restore(sh_world* w, const void* b, size_t n) { return b && w->sim->restore(b, n); }
 int sh_world_raycast(const sh_world* w, const double from[3], const float dir[3], float* f, float n[3], int* surf) {
   RayHit h; if (!w->sim->world.raycast(D(from), V(dir), h)) return 0;
   if (f) *f = h.t;

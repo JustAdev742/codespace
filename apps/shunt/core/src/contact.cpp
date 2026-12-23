@@ -342,7 +342,7 @@ void Vehicle::touchWheels(const World& w) {
     };
     for (int t = 0; t < soup.n; ++t) {
       const Tri& T = soup.t[t]; const float d = dot(T.n, hub - T.a); if (d > td.R0 + 0.3f + wk.fling || d < -0.1f) continue;
-      const bool under = dot(T.n, down) < -0.26f; if (under && d > td.rimR + 0.05f + wk.fling) continue;
+      const bool under = dot(T.n, down) < -0.26f; if (under && (d > td.rimR + 0.05f + wk.fling || (T.body < 0 && w.surfaces[T.surface].kphi > 0))) continue;      // soft ground is left to the tread as well
       const float na = dot(T.n, a); v3 u = T.n - a * na, pt[3]; const float lu = len(u); const bool tread = lu > 0.35f; int np = 2;
       if (under) { u = u * ((kRimBend - td.rimR) / maxf(lu, 1e-3f)); pt[0] = u + a * hw; pt[1] = u - a * hw; }
       else if (tread) { u = u * (-td.R0 / lu); pt[0] = u + a * hw; pt[1] = u - a * hw; }

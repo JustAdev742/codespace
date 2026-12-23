@@ -43,7 +43,7 @@ TEST(rest, hit_while_asleep) {
 TEST(rest, snapshot_while_asleep) {
   Pair q("sedan", "hatch"); q.start({-12, 0.2, 0}, {}, {0, 0, 0}, {0, 0, 0}, {}, {0, 0, 0}); q.A->assists.autoReverse = 0; q.A->controls.ignition = 1; q.A->controls.gear = 1; q.A->controls.brake = q.B->controls.brake = 1; q.run(6); CHECK(q.B->s->asleep);
   std::vector<char> blob(q.S.snapshotSize()); q.S.save(blob.data()); auto go = [&] { q.A->controls.brake = 0; q.A->controls.throttle = 1; q.run(6); return q.S.hash(); };
-  const uint64_t a = go(); CHECK(q.S.restore(blob.data())); const uint64_t b = go(); CHECK(a == b); CHECK(!q.B->s->asleep); METRIC("struck car has moved by", len(tof(q.B->worldPoint({0, 0, 0}))), 0.2, 50, "m");
+  const uint64_t a = go(); CHECK(q.S.restore(blob.data(), blob.size())); const uint64_t b = go(); CHECK(a == b); CHECK(!q.B->s->asleep); METRIC("struck car has moved by", len(tof(q.B->worldPoint({0, 0, 0}))), 0.2, 50, "m");
 }
 
 // Two wrecks that lean on each other come to rest together.

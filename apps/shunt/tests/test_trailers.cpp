@@ -73,5 +73,5 @@ TEST(trailer, crash_semi) { crash("truck", "semitrailer", 64); }
 
 // A train goes through snapshots like any vehicle, also in the middle of letting go.
 TEST(trailer, snapshot) {
-  Train t("truck", "semitrailer"); t.A->controls.handbrake = 1; t.run(1); t.S.unhitch(t.B->slot, false); t.run(1); std::vector<uint8_t> shot(t.S.snapshotSize()); t.S.save(shot.data()); t.run(3); const uint64_t h = t.S.hash(); CHECK(!t.B->s->towedBy); CHECK(t.S.restore(shot.data())); CHECK(t.B->s->towedBy != 0); t.run(3); CHECK(t.S.hash() == h);
+  Train t("truck", "semitrailer"); t.A->controls.handbrake = 1; t.run(1); t.S.unhitch(t.B->slot, false); t.run(1); std::vector<uint8_t> shot(t.S.snapshotSize()); t.S.save(shot.data()); t.run(3); const uint64_t h = t.S.hash(); CHECK(!t.B->s->towedBy); CHECK(t.S.restore(shot.data(), shot.size())); CHECK(t.B->s->towedBy != 0); t.run(3); CHECK(t.S.hash() == h);
 }

@@ -10,12 +10,12 @@ void defaultSurfaces(Surface* s) {
   s[kGravel] = {.mu = 0.60f, .muSlide = 0.92f, .rolling = 0.012f, .rough = 0.006f, .roughLen = 0.22f};
   s[kDirt] = {.mu = 0.65f, .muSlide = 0.90f, .rolling = 0.015f, .rough = 0.008f, .roughLen = 0.5f};
   s[kGrass] = {.mu = 0.42f, .muSlide = 0.80f, .rolling = 0.035f, .rough = 0.010f, .roughLen = 0.6f};
-  s[kMud] = {.mu = 0.45f, .muSlide = 0.95f, .rolling = 0.01f, .rough = 0.0f, .roughLen = 0.5f,
-             .kc = 13.2e3f, .kphi = 692.2e3f, .n = 0.5f, .cohesion = 4140, .tanPhi = 0.2309f, .shearK = 0.025f, .density = 1700};
-  s[kSand] = {.mu = 0.55f, .muSlide = 0.95f, .rolling = 0.01f, .rough = 0.0f, .roughLen = 0.5f,
-              .kc = 0.99e3f, .kphi = 1528.4e3f, .n = 1.1f, .cohesion = 1040, .tanPhi = 0.5317f, .shearK = 0.025f, .density = 1550};
-  s[kSnow] = {.mu = 0.28f, .muSlide = 0.80f, .rolling = 0.012f, .rough = 0.004f, .roughLen = 0.8f,
-              .kc = 4.37e3f, .kphi = 196.7e3f, .n = 1.6f, .cohesion = 1030, .tanPhi = 0.3541f, .shearK = 0.04f, .density = 350};
+  s[kMud] = {.mu = 0.45f, .muSlide = 0.95f, .rolling = 0.01f,
+             .kc = 13.2e3f, .kphi = 692.2e3f, .n = 0.5f, .cohesion = 4140, .tanPhi = 0.2309f, .shearK = 0.01f, .density = 1350, .depth = 0.35f};
+  s[kSand] = {.mu = 0.55f, .muSlide = 0.95f, .rolling = 0.01f,
+              .kc = 0.99e3f, .kphi = 1528.4e3f, .n = 1.1f, .cohesion = 1040, .tanPhi = 0.5317f, .shearK = 0.025f, .density = 1650};
+  s[kSnow] = {.mu = 0.28f, .muSlide = 0.80f, .rolling = 0.012f,
+              .kc = 4.37e3f, .kphi = 196.7e3f, .n = 1.6f, .cohesion = 1030, .tanPhi = 0.3541f, .shearK = 0.04f, .density = 350, .depth = 0.12f};
   s[kIce] = {.mu = 0.10f, .muSlide = 0.70f};
   s[kMetal] = {.mu = 0.60f, .muSlide = 0.80f};
   s[kRumble] = {.mu = 0.92f, .muSlide = 0.8f, .rough = 0.012f, .roughLen = 0.35f};
@@ -27,6 +27,20 @@ World::~World() {
 }
 template <class T> static int place(Array<T*>& list, T* x) { for (int i = 0; i < list.n; ++i) if (!list[i]) { list[i] = x; return i; } list.push(x); return list.n - 1; }
 template <class T> static bool takeOut(Allocator& al, Array<T*>& list, int id) { if (id < 0 || id >= list.n || !list[id]) return false; destroy(al, list[id]); list[id] = nullptr; return true; }
+void World::findSoft() {
+  for (Mesh* m : meshes) if (m) m->soft = isSoft(m->surf);
+  for (Heightfield* f : fields) if (f) f->soft = isSoft(f->surf);
+}
+bool World::isSoft(const Array<uint8_t>& surf) { for (uint8_t s : surf) if (surfaces[s].kphi > 0) { soil.reserve(soilTiles); return true; } return false; }
+bool World::softIn(double x0, double x1, double y0, double y1) const {
+  for (const Mesh* m : meshes) if (m && m->soft) { const BvhNode& b = m->nodes[0]; if (m->origin.x + b.lo.x < x1 && m->origin.x + b.hi.x > x0 && m->origin.y + b.lo.y < y1 && m->origin.y + b.hi.y > y0) return true; }
+  for (const Heightfield* f : fields) if (f && f->soft) {
+    const double c = f->cell; const int nx = f->nx - 1, ny = f->ny - 1; const auto cell = [&](double p, double at, int n) { return (int)std::floor(minf((float)n, maxf(-1.0f, (float)((p - at) / c)))); };
+    const int i0 = maxi(cell(x0, f->origin.x, nx), 0), i1 = mini(cell(x1, f->origin.x, nx), nx - 1), j0 = maxi(cell(y0, f->origin.y, ny), 0), j1 = mini(cell(y1, f->origin.y, ny), ny - 1);
+    for (int j = j0; j <= j1; ++j) for (int i = i0; i <= i1; ++i) if (surfaces[f->surf[j * nx + i]].kphi > 0) return true;
+  }
+  return false;
+}
 bool World::removeMesh(int id) { return takeOut(al, meshes, id) && (changed = true, ++version); }
 bool World::removeField(int id) { return takeOut(al, fields, id) && (changed = true, ++version); }
 
@@ -73,6 +87,7 @@ int World::addMesh(d3 origin, const float* v, int nv, const int32_t* ix, int nt,
   m->surf.resize(nt); for (int i = 0; i < nt; ++i) m->surf[i] = sf ? sf[i] : (uint8_t)def;
   m->nodes.resize(1);
   if (nt > 0) buildBvh(*m, 0, 0, nt, 0); else m->nodes[0] = {{0, 0, 0}, 0, {0, 0, 0}, 0};
+  m->soft = isSoft(m->surf);
   return place(meshes, m);
 }
 
@@ -82,10 +97,8 @@ int World::addField(d3 origin, int nx, int ny, float cell, const float* h, const
   f->h.resize(nx * ny); f->hmin = 1e30f; f->hmax = -1e30f;
   for (int i = 0; i < nx * ny; ++i) { f->h[i] = h[i]; f->hmin = minf(f->hmin, h[i]); f->hmax = maxf(f->hmax, h[i]); }
   f->surf.resize((nx - 1) * (ny - 1));
-  for (int i = 0; i < f->surf.n; ++i) {
-    f->surf[i] = sf ? sf[i] : (uint8_t)def;
-    if (surfaces[f->surf[i]].kphi > 0) f->soft = true;
-  }
+  for (int i = 0; i < f->surf.n; ++i) f->surf[i] = sf ? sf[i] : (uint8_t)def;
+  f->soft = isSoft(f->surf);
   return place(fields, f);
 }
 

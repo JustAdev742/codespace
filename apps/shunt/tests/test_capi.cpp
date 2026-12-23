@@ -43,7 +43,7 @@ TEST(capi, rollback_reproduces_the_same_future) {
   Host h(false, 2); h.drive(0, 0.2f, 1); h.drive(1, -0.3f, 0.7f); sh_world_step_fixed(h.w, 500);
   std::vector<char> snap(sh_world_snapshot_size(h.w)); sh_world_save(h.w, snap.data()); INFO("capi/snapshot_bytes_per_car", snap.size() / 2.0, "B");
   sh_world_step_fixed(h.w, 800); uint64_t a = sh_world_hash(h.w);
-  CHECK(sh_world_restore(h.w, snap.data())); CHECK(a != sh_world_hash(h.w)); sh_world_step_fixed(h.w, 800); CHECK(a == sh_world_hash(h.w));
+  CHECK(sh_world_restore(h.w, snap.data(), snap.size())); CHECK(a != sh_world_hash(h.w)); sh_world_step_fixed(h.w, 800); CHECK(a == sh_world_hash(h.w));
   Host g(false, 2); g.drive(0, 0.2f, 1); g.drive(1, -0.3f, 0.7f); sh_world_step_fixed(g.w, 1300); CHECK(a == sh_world_hash(g.w));   // and a fresh world agrees
 }
 
