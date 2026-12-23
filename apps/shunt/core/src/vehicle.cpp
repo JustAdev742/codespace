@@ -14,10 +14,11 @@ void Vehicle::init(const Model* model) {
     node = b.take<NodeState>(nn); beam = b.take<BeamState>(F.beams.n); dent = b.take<v3>(F.skin.n); skinIn = b.take<uint8_t>(F.skin.n); pairOn = b.take<uint8_t>(F.pairs.n);
     if (!pass) { blobSize = b.used; blob = (char*)al.get(blobSize, 16); }
   }
-  nodeBlk.resize(nn + 1); awake.resize(nn + 1); byRank.resize(nn); live.resize(F.beams.n + 1); evals.resize(F.beams.n + 1); assumed.resize(F.beams.n + 1); skinLive.resize(F.skin.n + 1);
+  nodeBlk.resize(nn + 1); awake.resize(nn + 1); byRank.resize(nn); live.resize(F.beams.n + 1); evals.resize(F.beams.n + 1); mid.resize(nn + 1); touched.resize(nn + 1); assumed.resize(F.beams.n + 1); skinLive.resize(F.skin.n + 1);
   for (int i = 0; i < nn; ++i) byRank[F.rank[i]] = (int16_t)i;
-  for (int k = 0; k < 3; ++k) { sk[k].resize(ns); sp[k].resize(ns); }
-  skBest.resize(ns); skTri.resize(ns); ap.resize(m->links.n + 2 * m->sliders.n + 6 * m->bushes.n + m->struts.n + m->arbs.n + 6 * F.skin.n + 64);
+  for (int k = 0; k < 3; ++k) sk[k].resize(ns);
+  for (auto& a : sp) a.resize(ns + nn + 4);
+  skBest.resize(ns + nn + 4); skGap.resize(ns + nn + 4); skTri.resize(ns + nn + 4); ap.resize(m->links.n + 2 * m->sliders.n + 6 * m->bushes.n + m->struts.n + m->arbs.n + 6 * F.skin.n + 2 * nn + F.pairs.n + 16 * m->wheels.n + 64);
   soup = (TriSoup*)al.get(sizeof(TriSoup), 16); soup->n = 0;
   tw.resize(m->wheels.n);
   // Room for the equation system with every node awake, which is the largest case.
@@ -97,7 +98,7 @@ double Vehicle::potential(v3 g) const {
   auto G = [&](const BodyState& b, float mass) { d3 p = s->origin + b.p; E -= mass * (g.x * p.x + g.y * p.y + g.z * p.z); };
   for (const ClusterState& c : s->cl) if (c.alive) G(c.b, c.mass);
   for (int i = 0; i < M.frame.nodes.n; ++i) if (node[i].cluster < 0) G(node[i].b, M.frame.nodes[i].m);
-  for (int i = 0; i < M.frame.beams.n; ++i) if (!beam[i].broken && (node[M.frame.beams[i].a].cluster < 0 || node[M.frame.beams[i].b].cluster < 0)) E += beamStored(i);
+  for (int i = 0; i < M.frame.beams.n; ++i) E += beamStored(i);
   for (int i = 0; i < M.carriers.n; ++i) G(carrier[i], M.carriers[i].mass);
   auto at = [&](const Attach& a) { return attachPoint(a); };
   struct T { float e = 0, g = 0; int id = -1; } tie[4][2]; int nt[4] = {};
@@ -390,18 +391,46 @@ void Vehicle::step(const World& w, float dt) {
     S.led.aero -= (double)dot(F + lf + lr, B0.v) * dt;
   }
 
-  // ---- skin against the world ----------------------------------------------------------------------
+  // ---- body against the world: skin points, and awake structure nodes as spheres -----------------------
   S.tel.contactForce = 0; S.tel.contacts = 0;
+  const float strong = clampf(M.mass / 1300, 0.12f, 8.0f), kNode = 2.5e6f * strong, fNode = 1.6e5f * strong;   // contact stiffness and crush force of the hard parts
+  // Penalty contact whose force is the change of the contact's energy over the step, divided by the distance moved (a discrete
+  // gradient, Gonzalez 2000). Whatever part of the step is spent in contact, the spring gives back exactly what went in.
+  // x0, x1: distance from the surface at the start and the predicted end of the step, negative inside. Beyond the force Fy the
+  // surface gives way for good, by up to `room`.
+  struct Push { float f, slope, give; };
+  auto press = [&](float k, float x0, float x1, float Fy, float room) {
+    float e0 = maxf(-x0, 0.0f), e1 = maxf(-x1, 0.0f), give = clampf(e1 - Fy / k, 0.0f, maxf(room, 0.0f)), travel = x0 - x1, end = k * (e1 - give); e1 -= give; Push o{0, 0.5f * k, give};
+    if (e0 > 0 && e1 > 0 && give == 0) o.f = 0.5f * k * (e0 + e1);
+    else { travel = signf(travel) * maxf(absf(travel), 1e-7f); o.f = maxf((0.5f * k * (e1 * e1 - e0 * e0) + Fy * give) / travel, 0.0f); o.slope = clampf((end - o.f) / travel, 0.0f, k); }
+    return o;
+  };
+  // One contact force on up to three blocks: normal spring and damper, regularised Coulomb friction.
+  struct Hold { int blk; v3 r, v; float w; };
+  auto contact = [&](const Hold* hold, int nh, v3 p, const Tri& T, int tri, Push el, float damp, float muS) {
+    v3 v{0, 0, 0}; for (int j = 0; j < nh; ++j) v += hold[j].v * hold[j].w;
+    v3 vb{0, 0, 0}; if (T.body >= 0) { const Body& B = w.bodies[T.body]; vb = B.vel + cross(B.ang, p - tof(B.pos - S.origin)); }
+    v3 rel = v - vb; float vn = dot(rel, T.n), fn = maxf(el.f - damp * vn, 0.0f); if (fn <= 0) return 0.0f;
+    v3 vt = rel - T.n * vn; float st = len(vt), mu = muS * clampf(w.surfaces[T.surface].mu, 0.15f, 1.0f), vis = 0; v3 td{0, 0, 0};
+    if (st > 1e-5f) { td = vt * (1 / st); vis = minf(mu * fn / maxf(st, 0.02f), M.mass * i2 * 0.25f); }
+    for (int j = 0; j < nh; ++j) {
+      const Hold& H = hold[j]; float hvn = dot(H.v - vb, T.n), hst = dot(H.v - vb, td);
+      Row n; n.end(H.blk, H.r, T.n, 1); float f = H.w * fn, kk = H.w * (damp + el.slope * dt); as.force(n, f); as.stiff(n, kk);
+      if (na < kMaxApplied) ap[na++] = {n, f, kk, hvn, H.w * el.f, 2, tri, p};
+      if (vis > 0) { Row t; t.end(H.blk, H.r, td, 1); as.force(t, -H.w * vis * st); as.stiff(t, H.w * vis); if (na < kMaxApplied) ap[na++] = {t, -H.w * vis * st, H.w * vis, hst, 0, 3, tri, p}; }
+    }
+    S.tel.contactForce += fn; ++S.tel.contacts; S.tel.contactPoint = p; return fn;
+  };
   if (F.skin.n) {
     if (skinDirty) refreshSkin();
-    const int np = F.skin.n; float *px = sp[0].d, *py = sp[1].d, *pz = sp[2].d;
-    {                                                                         // all points as if they sat on the chassis, four at a time
+    const int ns = F.skin.n, n4 = (ns + 3) & ~3, np = n4 + nAwake; float *px = sp[0].d, *py = sp[1].d, *pz = sp[2].d, *pr = sp[3].d;
+    {                                                                         // all skin points as if they sat on the chassis, four at a time
       const m3& R = C0.R; v3 o = C0.p - R * S.cl[0].ref;
-      for (int i = 0; i < np; i += 4) {
+      for (int i = 0; i < ns; i += 4) {
         f4 x = load4(sk[0].d + i), y = load4(sk[1].d + i), z = load4(sk[2].d + i);
         store4(px + i, splat(o.x) + splat(R.c0.x) * x + splat(R.c1.x) * y + splat(R.c2.x) * z);
         store4(py + i, splat(o.y) + splat(R.c0.y) * x + splat(R.c1.y) * y + splat(R.c2.y) * z);
-        store4(pz + i, splat(o.z) + splat(R.c0.z) * x + splat(R.c1.z) * y + splat(R.c2.z) * z);
+        store4(pz + i, splat(o.z) + splat(R.c0.z) * x + splat(R.c1.z) * y + splat(R.c2.z) * z); store4(pr + i, zero4());
       }
     }
     v3 lo{1e30f, 1e30f, 1e30f}, hi{-1e30f, -1e30f, -1e30f};
@@ -409,49 +438,51 @@ void Vehicle::step(const World& w, float dt) {
       int i = skinLive[k]; const SkinPoint& q = F.skin[i]; v3 p{0, 0, 0}; for (int j = 0; j < 3; ++j) if (q.w[j] > 0) p += onNode(q.node[j], q.x + dent[i]).p * q.w[j];
       px[i] = p.x; py[i] = p.y; pz[i] = p.z; lo = vmin(lo, p); hi = vmax(hi, p);
     }
+    for (int k = 0; k < nAwake; ++k) { const NodeState& N = node[awake[k]]; v3 p = N.b.p + N.b.v * h; int i = n4 + k; px[i] = p.x; py[i] = p.y; pz[i] = p.z; pr[i] = maxf(F.nodes[awake[k]].r - N.crush, 0.0f); v3 q{pr[i], pr[i], pr[i]}; lo = vmin(lo, p - q); hi = vmax(hi, p + q); }
+    for (int i = np; i & 3; ++i) { px[i] = py[i] = pz[i] = 1e18f; pr[i] = 0; }
     v3 half = (M.boundsHi - M.boundsLo) * 0.5f, c = C0.p + C0.R * ((M.boundsHi + M.boundsLo) * 0.5f - S.cl[0].ref);
     v3 cl = (lo + hi) * 0.5f, hl = (hi - lo) * 0.5f; const float reach = len(half);
     for (int i = 0; i < np; ++i) skTri[i] = -1;
     const float ahead = 3 * dt, wakeV = 1.2f;
     for (int t = 0; t < soup->n; ++t) {
       const Tri& T = soup->t[t]; v3 vb{0, 0, 0}; if (T.body >= 0) vb = w.bodies[T.body].vel;
-      float speed = maxf(-dot(T.n, B0.v - vb) + len(B0.w) * reach, 0.0f), look = speed > wakeV ? speed * ahead : 0.0f;
+      float speed = maxf(-dot(T.n, B0.v - vb) + len(B0.w) * reach, 0.0f), look = speed > wakeV ? speed * ahead : speed * h + 0.005f;
       float ext = absf(dot(T.n, fwd)) * half.x + absf(dot(T.n, left)) * half.y + absf(dot(T.n, up)) * half.z, dc = dot(T.n, c - T.a);
       bool near_ = dc < ext + 0.02f + look && dc > -ext - 1.0f;
-      if (!near_ && nSkinLive) { float dl = dot(T.n, cl - T.a), el = absf(T.n.x) * hl.x + absf(T.n.y) * hl.y + absf(T.n.z) * hl.z; near_ = dl < el + look && dl > -el - 1.0f; }
+      if (!near_ && nAwake) { float dl = dot(T.n, cl - T.a), el = absf(T.n.x) * hl.x + absf(T.n.y) * hl.y + absf(T.n.z) * hl.z; near_ = dl < el + look && dl > -el - 1.0f; }
       if (!near_) continue;
       f4 nx = splat(T.n.x), ny = splat(T.n.y), nz = splat(T.n.z), off = splat(dot(T.n, T.a) + look);
       for (int i = 0; i < np; i += 4) {
-        int hit = movemask(lt(nx * load4(px + i) + ny * load4(py + i) + nz * load4(pz + i), off));
+        int hit = movemask(lt(nx * load4(px + i) + ny * load4(py + i) + nz * load4(pz + i) - load4(pr + i), off));
         if (!hit) continue;
         for (int j = i; j < i + 4 && j < np; ++j) if (hit >> (j - i) & 1) {
-          v3 p{px[j], py[j], pz[j]}; float d = dot(T.n, p - T.a);
-          const SkinPoint& sq_ = F.skin[j]; int cn = node[sq_.node[0]].cluster; const BodyState& mb = cn < 0 ? node[sq_.node[0]].b : S.cl[cn].b;
+          if (j >= ns && j < n4) continue;
+          const bool sphere = j >= n4; v3 p{px[j], py[j], pz[j]}; float d = dot(T.n, p - T.a) - pr[j];
+          const int n0 = sphere ? awake[j - n4] : F.skin[j].node[0], cn = node[n0].cluster; const BodyState& mb = cn < 0 ? node[n0].b : S.cl[cn].b;
+          uint8_t& in = sphere ? node[n0].touch : skinIn[j];
           v3 v = mb.v + cross(mb.w, p - (mb.p + mb.v * h));
-          v3 q = p;
-          if (d < 0) {
-            v3 p0 = p - v * dt * 1.5f; float d0 = dot(T.n, p0 - T.a);
-            if (d < -0.12f && d0 < -0.02f && !(skinIn[j] && d > -0.6f)) continue;   // came from behind
-            q = d0 > 0 ? lerp(p0, p, d0 / (d0 - d)) : p - T.n * d;                  // crossing point or projection
-          } else { float vn = dot(T.n, v - vb); if (vn > -wakeV || d > -vn * ahead) continue; q = p + (v - vb) * (d / -vn); }
+          v3 q = p; float vn = dot(T.n, v - vb); const float d0 = d - vn * h, d1 = d + vn * h, low = minf(d0, d1);   // start and end of the step
+          if (low < 0) {
+            if (d0 < -0.12f - pr[j] && !(in && d0 > -0.6f)) continue;                 // came from behind
+            q = d0 > 0 ? p + (v - vb) * (d / -vn) : p - T.n * d;                      // crossing point or projection
+          } else { if (sphere || vn > -wakeV || d > -vn * ahead) continue; q = p + (v - vb) * (d / -vn); }
           v3 a = q - T.a; float d11 = dot(T.e1, T.e1), d12 = dot(T.e1, T.e2), d22 = dot(T.e2, T.e2), a1 = dot(a, T.e1), a2 = dot(a, T.e2);
           float den = d11 * d22 - d12 * d12, u = (d22 * a1 - d12 * a2), vv = (d11 * a2 - d12 * a1), tol = -0.002f * den;
           if (u < tol || vv < tol || u + vv > den - tol) continue;
-          if (d >= 0) {                                                             // about to be hit: wake the structure behind it
+          if (low >= 0) {                                                           // about to be hit: wake the structure behind it
             if (T.body >= 0 && w.bodies[T.body].invMass > 1 / 150.0f) continue;
-            for (int k = 0; k < 3; ++k) if (sq_.w[k] > 0) node[sq_.node[k]].want = 1;
+            for (int k = 0; k < 3; ++k) if (F.skin[j].w[k] > 0) node[F.skin[j].node[k]].want = 1;
             continue;
           }
-          if (skTri[j] < 0 || -d < skBest[j]) { skBest[j] = -d; skTri[j] = (int16_t)t; }
+          if (skTri[j] < 0 || -low < skBest[j]) { skBest[j] = -low; skTri[j] = (int16_t)t; skGap[j] = d; }
         }
       }
     }
-    const float kc = 7e5f * clampf(M.mass / 1300, 0.12f, 8.0f);
-    for (int i = 0; i < np; ++i) {
+    const float kc = 7e5f * strong;
+    for (int i = 0; i < ns; ++i) {
       skinIn[i] = skTri[i] >= 0; if (skTri[i] < 0) continue;
-      const SkinPoint& q = F.skin[i]; const int best = skTri[i]; const Tri& T = soup->t[best]; const Surface& sf = w.surfaces[T.surface]; v3 p{px[i], py[i], pz[i]}; float bd = skBest[i];
-      // Bodies that carry this point, merged when they share a cluster.
-      struct Hold { int blk; v3 r, v; float w; } hold[3]; int nh = 0; v3 v{0, 0, 0}; bool asleep = true;
+      const SkinPoint& q = F.skin[i]; const Tri& T = soup->t[skTri[i]]; v3 p{px[i], py[i], pz[i]};
+      Hold hold[3]; int nh = 0; v3 v{0, 0, 0}; bool asleep = true;             // bodies that carry this point, merged when they share a cluster
       for (int k = 0; k < 3; ++k) if (q.w[k] > 0) {
         int n = q.node[k], b = nodeBlk[n], j = 0; if (node[n].cluster < 0) asleep = false;
         for (; j < nh; ++j) if (hold[j].blk == b) break;
@@ -461,27 +492,43 @@ void Vehicle::step(const World& w, float dt) {
       }
       for (int j = 0; j < nh; ++j) v += hold[j].v * hold[j].w;
       v3 vb{0, 0, 0}; if (T.body >= 0) { const Body& B = w.bodies[T.body]; vb = B.vel + cross(B.ang, p - tof(B.pos - S.origin)); }
-      v3 rel = v - vb; float vn = dot(rel, T.n);
-      // The panel gives way until it rests on the frame behind it.
-      if (kc * bd > q.Fy) {
-        float room = q.depth - len(dent[i]), give = minf(bd - q.Fy / kc, room);
-        if (give > 1e-5f) {
-          const NodeState& N = node[q.node[0]]; quat nq = N.cluster < 0 ? N.b.q : S.cl[N.cluster].b.q * N.b.q;
-          dent[i] += unrotate(nq, T.n) * give; bd -= give; S.led.plastic += q.Fy * give + 0.5f * kc * 0; S.crashEnergy += q.Fy * give; skinDirty = true; ++S.shape;
-        }
+      // The panel gives way at Fy until it rests on the frame behind it.
+      const float vn = dot(v - vb, T.n), travel = vn * h; Push el = press(kc, skGap[i] - travel, skGap[i] + travel, q.Fy, q.depth - len(dent[i]));
+      if (el.give > 1e-5f) {
+        const NodeState& N = node[q.node[0]]; quat nq = N.cluster < 0 ? N.b.q : S.cl[N.cluster].b.q * N.b.q; const float e = q.Fy * el.give;
+        dent[i] += unrotate(nq, T.n) * el.give; S.led.plastic += e; S.led.contactSpring -= e; S.crashEnergy += e; skinDirty = true; ++S.shape;
       }
-      float damp = asleep ? kc * (vn < 0 ? 0.007f : 0.014f) : kc * 0.0012f, el = kc * bd, fn = maxf(el - damp * vn, 0.0f);
-      if (fn <= 0) continue;
-      if (asleep && fn > 9000 * clampf(M.mass / 1300, 0.12f, 8.0f) && vn < -0.3f) for (int k = 0; k < 3; ++k) if (q.w[k] > 0) node[q.node[k]].want = 1;
-      v3 vt = rel - T.n * vn; float st = len(vt), mu = 0.45f * clampf(sf.mu, 0.15f, 1.0f), vis = 0; v3 td{0, 0, 0};
-      if (st > 1e-5f) { td = vt * (1 / st); vis = minf(mu * fn / maxf(st, 0.02f), M.mass * i2 * 0.25f); }
-      for (int j = 0; j < nh; ++j) {
-        const Hold& H = hold[j]; float hvn = dot(H.v - vb, T.n), hst = dot(H.v - vb, td);
-        Row n; n.end(H.blk, H.r, T.n, 1); float f = H.w * fn, k = H.w * (damp + kc * h); as.force(n, f); as.stiff(n, k);
-        if (na < kMaxApplied) ap[na++] = {n, f, k, hvn, H.w * el, 2, best, p};
-        if (vis > 0) { Row t; t.end(H.blk, H.r, td, 1); as.force(t, -H.w * vis * st); as.stiff(t, H.w * vis); if (na < kMaxApplied) ap[na++] = {t, -H.w * vis * st, H.w * vis, hst, 0, 3, best, p}; }
+      const float fn = contact(hold, nh, p, T, skTri[i], el, asleep ? kc * (vn < 0 ? 0.004f : 0.014f) : kc * 0.0003f, 0.45f);
+      if (asleep && fn > 9000 * strong && vn < -0.3f) for (int k = 0; k < 3; ++k) if (q.w[k] > 0) node[q.node[k]].want = 1;
+    }
+    for (int k = 0; k < nAwake; ++k) {                                          // structure that has come through the skin
+      const int i = n4 + k, n = awake[k]; NodeState& N = node[n]; N.touch = skTri[i] >= 0; if (!N.touch) continue;
+      const Tri& T = soup->t[skTri[i]]; v3 r = T.n * -pr[i], p = v3{px[i], py[i], pz[i]} + r, v = N.b.v + cross(N.b.w, r), vb{0, 0, 0};
+      if (T.body >= 0) { const Body& B = w.bodies[T.body]; vb = B.vel + cross(B.ang, p - tof(B.pos - S.origin)); }
+      const float travel = dot(v - vb, T.n) * h; Push el = press(kNode, skGap[i] - travel, skGap[i] + travel, fNode, 0.4f * F.nodes[n].r - N.crush);
+      if (el.give > 1e-5f) { const float e = fNode * el.give; N.crush += el.give; S.led.plastic += e; S.led.contactSpring -= e; S.crashEnergy += e; }
+      Hold H{nodeBlk[n], r, v, 1}; contact(&H, 1, p, T, skTri[i], el, kNode * 0.0006f, 0.45f);
+    }
+  }
+
+  // ---- wheels against walls, and wheels lying on their side: a cylinder with a soft tread around a hard rim -----
+  for (int i = 0; i < nw; ++i) {
+    const WheelDef& W = M.wheels[i]; const TireDef& td = M.tires[W.tire]; const Pose& C = P[W.carrier]; v3 rh = C.R * W.r, hub = C.p + rh, a = axisW[i], dn = norm(-up - a * dot(-up, a), {0, 0, -1}); float hw = td.width * 0.5f;
+    for (int t = 0; t < soup->n; ++t) {
+      const Tri& T = soup->t[t]; float d = dot(T.n, hub - T.a); if (d > td.R0 + 0.02f || d < -0.1f || dot(T.n, dn) < -0.26f) continue;   // the tread model covers 75 degrees either way
+      float na_ = dot(T.n, a); v3 u = T.n - a * na_; float lu = len(u); v3 pt[3]; int npt;
+      if (lu > 0.35f) { u = u * (-td.R0 / lu); pt[0] = u + a * hw; pt[1] = u - a * hw; npt = 2; }
+      else { v3 f = cross(dn, a), face = a * (-signf(na_) * hw); pt[0] = face + dn * td.R0; pt[1] = face - dn * (0.5f * td.R0) + f * (0.866f * td.R0); pt[2] = face - dn * (0.5f * td.R0) - f * (0.866f * td.R0); npt = 3; }
+      for (int k = 0; k < npt; ++k) {
+        v3 p = hub + pt[k]; float pen = -dot(T.n, p - T.a); if (pen <= -0.03f) continue;
+        v3 q = p + T.n * pen - T.a; float d11 = dot(T.e1, T.e1), d12 = dot(T.e1, T.e2), d22 = dot(T.e2, T.e2), a1 = dot(q, T.e1), a2 = dot(q, T.e2), den = d11 * d22 - d12 * d12, x = d22 * a1 - d12 * a2, y = d11 * a2 - d12 * a1;
+        if (x < 0 || y < 0 || x + y > den) continue;
+        // A soft tread over a hard rim: two springs, the second one starting deeper.
+        const float soft = lu > 0.35f ? 0.8f * (td.R0 - td.rimR) : 0.02f, hard = 1.2e6f * strong; v3 r = rh + pt[k], v = C.v + cross(C.w, r), vb{0, 0, 0};
+        if (T.body >= 0) { const Body& B = w.bodies[T.body]; vb = B.vel + cross(B.ang, p - tof(B.pos - S.origin)); }
+        const float travel = dot(v - vb, T.n) * h; Push el = press(1.6e5f, -pen - travel, -pen + travel, 1e30f, 0), rim = press(hard, soft - pen - travel, soft - pen + travel, 1e30f, 0);
+        el.slope += rim.slope * (rim.f > 0); el.f += rim.f; Hold H{W.carrier, r, v, 1}; contact(&H, 1, p, T, t, el, 1.6e5f * 0.002f + (rim.f > 0 ? hard * 0.002f : 0.0f), lu > 0.35f ? 0.7f : 0.45f);
       }
-      S.tel.contactForce += fn; ++S.tel.contacts; S.tel.contactPoint = p;
     }
   }
 
@@ -489,13 +536,18 @@ void Vehicle::step(const World& w, float dt) {
   if (nAwake) for (int i = 0; i < F.pairs.n; ++i) {
     const NodePair& q = F.pairs[i]; int ba = q.a < 0 ? -1 - q.a : nodeBlk[q.a], bb = nodeBlk[q.b]; if (ba == bb) continue;
     v3 xa, va, xb, vb; auto centre = [&](int n, v3& x, v3& v) { if (n < 0) { x = P[-1 - n].p; v = P[-1 - n].v; return; } const NodeState& N = node[n]; if (N.cluster < 0) { x = N.b.p + N.b.v * h; v = N.b.v; } else { const Pose& C = CP[N.cluster]; v3 r = C.R * (N.b.p - S.cl[N.cluster].ref); x = C.p + r; v = C.v + cross(C.w, r); } };
-    centre(q.a, xa, va); centre(q.b, xb, vb); v3 d = xb - xa; float l2 = len2(d); const bool on = l2 < sq(q.gap + 0.04f);
-    if (on && !pairOn[i]) { pairOn[i] = 1; topoWanted = true; } else if (!on && pairOn[i] && l2 > sq(q.gap + 0.15f)) pairOn[i] = 0;
-    if (l2 >= sq(q.gap) || sys.slot(ba, bb) == 0xffff) continue;
-    float l = std::sqrt(l2); d = d * (1 / maxf(l, 1e-4f)); float kp = 2.5e6f * clampf(M.mass / 1300, 0.12f, 8.0f), cp = kp * 0.002f, el = kp * (q.gap - l), rate = dot(d, vb - va), f = maxf(el - cp * rate, 0.0f); if (f <= 0) continue;
-    Row r; auto arm = [&](int n, v3 x) { return n < 0 ? v3{0, 0, 0} : node[n].cluster < 0 ? v3{0, 0, 0} : x - CP[node[n].cluster].p; };
-    r.end(ba, arm(q.a, xa), d, -1); r.end(bb, arm(q.b, xb), d, 1); as.force(r, f); as.stiff(r, cp + kp * h);
-    if (na < kMaxApplied) ap[na++] = {r, f, cp + kp * h, rate, el, 5, i, {}};
+    const float gap = q.gap - (q.a >= 0 ? node[q.a].crush : 0) - node[q.b].crush;
+    centre(q.a, xa, va); centre(q.b, xb, vb); v3 d = xb - xa; float l2 = len2(d), cl = -dot(d, vb - va); const bool on = l2 < sq(gap + 0.04f) + maxf(cl, 0.0f) * 5 * dt;   // about to touch within two steps
+    if (on && !pairOn[i]) { pairOn[i] = 1; topoWanted = true; } else if (!on && pairOn[i] && l2 > sq(gap + 0.15f)) pairOn[i] = 0;
+    const float l = std::sqrt(l2); d = d * (1 / maxf(l, 1e-4f)); const float rate = dot(d, vb - va), travel = rate * h;
+    if (minf(l - travel, l + travel) >= gap || sys.slot(ba, bb) == 0xffff) continue;
+    const float ra = q.a >= 0 ? maxf(0.4f * F.nodes[q.a].r - node[q.a].crush, 0.0f) : 0, rb = maxf(0.4f * F.nodes[q.b].r - node[q.b].crush, 0.0f);   // both sides give way, up to 40% of their size
+    Push el = press(kNode, l - gap - travel, l - gap + travel, fNode, ra + rb);
+    if (el.give > 1e-5f) { const float sa = el.give * ra / (ra + rb), e = fNode * el.give; if (q.a >= 0) node[q.a].crush += sa; node[q.b].crush += el.give - sa; S.led.plastic += e; S.led.contactSpring -= e; S.crashEnergy += e; }
+    const float cp = kNode * 0.0006f, f = maxf(el.f - cp * rate, 0.0f), kk = cp + el.slope * dt; if (f <= 0) continue;
+    Row r; auto arm = [&](int n, v3 x) { return n < 0 || node[n].cluster < 0 ? v3{0, 0, 0} : x - CP[node[n].cluster].p; };
+    r.end(ba, arm(q.a, xa), d, -1); r.end(bb, arm(q.b, xb), d, 1); as.force(r, f); as.stiff(r, kk);
+    if (na < kMaxApplied) ap[na++] = {r, f, kk, rate, el.f, 5, i, {}};
     if (q.a >= 0) node[q.a].want = 1;
     node[q.b].want = 1;
   }
@@ -508,7 +560,7 @@ void Vehicle::step(const World& w, float dt) {
     Applied& a = ap[i]; float dy = dotRow(a.r, sys.x), f = a.f - a.k * dy, rate = a.rate + dy;
     if (a.kind == 1) S.led.damper -= (double)(f - a.el) * rate * dt;
     else if (a.kind == 0) S.led.bushing -= (double)(f - a.el) * rate * dt;
-    else if (a.kind == 2 || a.kind == 5) { S.led.contactDamping -= (double)(f - a.el) * rate * dt; }
+    else if (a.kind == 2 || a.kind == 5) { S.led.contactDamping -= (double)(f - a.el) * rate * dt; S.led.contactSpring -= (double)a.el * rate * dt; }
     else S.led.contactFriction -= (double)f * rate * dt;
     if (a.kind == 0 && a.id >= 0) {                                             // bent or snapped suspension arms
       const LinkDef& L = M.links[a.id]; float ex = absf(f) - L.yield;

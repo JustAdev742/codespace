@@ -18,7 +18,7 @@ struct FrameRig {
   void start(v3 g = {0, 0, 0}, float beta = 0) { w.gravity = g; w.airDensity = 0; m.frame.beta = beta; m.boundsLo = m.boundsHi = {0, 0, 0}; m.frame.finish(); v.init(&m); v.audit = true; }
   void wakeAll() { for (int i = 0; i < m.frame.nodes.n; ++i) v.node[i].want = 1; v.wakeWanted(); }
   // Keeps the nodes from settling, so tests can look at the solver alone.
-  void step(int n = 1) { while (n--) { v.s->quiet = 0; v.step(w, dt); } }
+  void step(int n = 1) { while (n--) { for (int i = 0; i < m.frame.nodes.n; ++i) v.node[i].calm = 0; v.step(w, dt); } }
   void damp(float f) { for (int i = 0; i < m.frame.nodes.n; ++i) if (v.node[i].cluster < 0) { v.node[i].b.v *= f; v.node[i].b.w *= f; } }
   // Weight on everything but the wall, which is held up by the host.
   void weight(float g) { w.gravity = {0, 0, -g}; v.pushF = {0, 0, g * v.s->cl[0].mass}; }

@@ -49,9 +49,10 @@ struct BeamFrame { v3 y, z; };        // section axes in world space (x follows 
 // angular parts at both ends.
 struct BeamB { v3 p[6]; v3 ta[6]; v3 tb[6]; };
 
-// `c` is the vector from a to b.
-SH_INLINE void beamDeform(v3 c, const BeamFrame& A, const BeamFrame& B, float L0, float d[6], BeamB& J, v3& e, float& L) {
-  L = maxf(len(c), 1e-6f); e = c * (1 / L); const float iL = 1 / L; const v3 o{0, 0, 0};
+// `c` is the vector from a to b. `side` is +1, or -1 once the ends have moved past each other: the length then counts as
+// negative, so that a member pushed through itself is under extreme compression instead of looking unloaded.
+SH_INLINE void beamDeform(v3 c, const BeamFrame& A, const BeamFrame& B, float L0, float d[6], BeamB& J, v3& e, float& L, float side = 1) {
+  L = side * maxf(len(c), 1e-6f); e = c * (1 / L); const float iL = 1 / L; const v3 o{0, 0, 0};
   float ay = dot(e, A.y), az = dot(e, A.z), by = dot(e, B.y), bz = dot(e, B.z);
   v3 t = (cross(B.y, A.z) - cross(B.z, A.y)) * 0.5f;
   d[0] = L - L0;                              J.p[0] = e;                       J.ta[0] = o;              J.tb[0] = o;

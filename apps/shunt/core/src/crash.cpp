@@ -32,26 +32,20 @@ BodyState Vehicle::nodeWorld(int i) const {
   const ClusterState& c = s->cl[n.cluster]; BodyState o; o.p = worldOf(c, n.b.p); o.q = c.b.q * n.b.q; o.w = c.b.w; o.v = c.b.v + cross(c.b.w, o.p - c.b.p); return o;
 }
 
-// Mid-step velocity of a node after the solve.
-BodyState Vehicle::nodeWorldRate(int i) const {
-  const NodeState& n = node[i]; const Vec6& y = sys.x[nodeBlk[i]]; BodyState o; if (n.cluster < 0) { o.v = n.b.v + y.lin(); o.w = n.b.w + y.ang(); return o; }
-  const ClusterState& c = s->cl[n.cluster]; o.w = c.b.w + y.ang(); o.v = c.b.v + y.lin() + cross(o.w, rotate(c.b.q, n.b.p - c.ref)); return o;
-}
-
 void Vehicle::wakeWanted() {
   const Structure& F = m->frame; bool any = false; uint32_t touched = 0;
   for (int i = 0; i < F.nodes.n; ++i) if (node[i].want) {
     node[i].want = 0;
     if (node[i].cluster < 0 || i == F.anchor) continue;
-    BodyState b = nodeWorld(i); touched |= 1u << node[i].cluster; node[i].cluster = -1; node[i].b = b; node[i].u = b.v; node[i].o = b.w; any = true;
+    BodyState b = nodeWorld(i); touched |= 1u << node[i].cluster; node[i].cluster = -1; node[i].touch = 0; node[i].b = b; node[i].u = b.v; node[i].o = b.w; node[i].calm = 0; node[i].still = 0; any = true;
   }
   if (!any) return;
   for (int c = 0; c < kMaxClusters; ++c) if (touched >> c & 1) refreshCluster(c);
-  topoDirty = true; s->quiet = 0; ++s->shape;
+  topoDirty = true; ++s->shape;
 }
 
-// Joins a set of nodes and whole clusters into cluster `id`. Linear and angular momentum are
-// kept exactly; the energy of the motion that a rigid body cannot have is booked as `projection`.
+// Joins a set of nodes and whole clusters into cluster `id`. Linear and angular momentum are kept exactly, and so is
+// the stress locked into bent members. The energy of the motion that a rigid body cannot have is booked as `projection`.
 void Vehicle::joinCluster(int id, const uint8_t* member) {
   const Structure& F = m->frame; const int n = F.nodes.n; ClusterState& C = s->cl[id];
   float M = 0; v3 com{0, 0, 0}, P{0, 0, 0}; double ke = 0; int first = -1;
@@ -64,14 +58,12 @@ void Vehicle::joinCluster(int id, const uint8_t* member) {
     BodyState b = nodeWorld(i); v3 r = b.p - com; float mi = F.nodes[i].m; L += cross(r, b.v) * mi + b.w * F.nodes[i].J; addInertia(I, mi, r, F.nodes[i].J);
   }
   v3 w = inverse(I) * L, V = P * (1 / M);
-  double left = ke - 0.5 * M * (double)len2(V) - 0.5 * (double)dot(w, L), el = 0;
+  double left = ke - 0.5 * M * (double)len2(V) - 0.5 * (double)dot(w, L);
   // Axes: an existing cluster keeps its own, a new one takes those of its first node.
   quat q; v3 origin; bool keep = C.alive != 0;
   if (keep) { q = C.b.q; origin = C.b.p - rotate(q, C.ref); }
   else { BodyState b = nodeWorld(first); q = b.q; origin = b.p - rotate(q, F.nodes[first].x); }
-  for (int i = 0; i < F.beams.n; ++i) if (!beam[i].broken && member[F.beams[i].a] && member[F.beams[i].b] && !(node[F.beams[i].a].cluster >= 0 && node[F.beams[i].a].cluster == node[F.beams[i].b].cluster)) {
-    el += beamStored(i); const BodyState A = nodeWorld(F.beams[i].a), B = nodeWorld(F.beams[i].b); beamRebase(F.beams[i], beam[i], B.p - A.p, A.q, B.q);
-  }
+  for (int i = 0; i < F.beams.n; ++i) if (!beam[i].broken && (member[F.beams[i].a] || member[F.beams[i].b])) beamRest(i);   // the stress that stays locked in
   uint32_t gone = 0;
   for (int i = 0; i < n; ++i) if (member[i]) {                             // poses first, membership after
     BodyState b = nodeWorld(i); node[i].tmp.p = unrotate(q, b.p - origin); node[i].tmp.q = qnorm(conj(q) * b.q); if (node[i].cluster >= 0 && node[i].cluster != id) gone |= 1u << node[i].cluster;
@@ -80,41 +72,53 @@ void Vehicle::joinCluster(int id, const uint8_t* member) {
   C.alive = 1; C.b.q = q; C.b.p = com; C.b.v = V; C.b.w = w; C.ref = unrotate(q, com - origin); C.mass = M;
   m3 R = tomat(q); C.I = transpose(R) * I * R;
   for (int c = 1; c < kMaxClusters; ++c) if (gone >> c & 1) s->cl[c].alive = 0;
-  s->led.projection += left + el; topoDirty = true; skinDirty = true; ++s->shape;
+  s->led.projection += left; topoDirty = true; skinDirty = true; ++s->shape;
 }
 
-// Elastic energy an element holds right now.
-double Vehicle::beamStored(int i) const {
-  const BeamDef& D = m->frame.beams[i]; const BeamState& S = beam[i]; if (S.broken) return 0;
-  BodyState A = nodeWorld(D.a), B = nodeWorld(D.b); quat qa = A.q * S.qa, qb = B.q * S.qb; float d[6], st[6], L; BeamB J; v3 e;
+// Stress and elastic energy of an element as it is right now.
+double Vehicle::beamNow(int i, float st[6]) const {
+  const BeamDef& D = m->frame.beams[i]; const BeamState& S = beam[i];
+  BodyState A = nodeWorld(D.a), B = nodeWorld(D.b); quat qa = A.q * S.qa, qb = B.q * S.qb; float d[6], L; BeamB J; v3 e;
   beamDeform(B.p - A.p, {rotate(qa, {0, 1, 0}), rotate(qa, {0, 0, 1})}, {rotate(qb, {0, 1, 0}), rotate(qb, {0, 0, 1})}, S.L0, d, J, e, L);
   beamStress(D.k, d, st); return beamEnergy(d, st);
 }
+double Vehicle::beamStored(int i) const { float st[6]; return beam[i].broken ? 0 : beamNow(i, st); }
+void Vehicle::beamRest(int i) { beamNow(i, beam[i].rest); }
 
+// Puts structure that has come to rest back into a cluster. Quiet regions go to sleep even while a loose panel next to
+// them is still flapping: starting from the cluster, nodes are taken in as long as they have been moving with it for 50 ms.
 void Vehicle::settle(float dt) {
   const Structure& F = m->frame; const int n = F.nodes.n;
   if (nAwake == 0) return;
-  s->quiet += dt;
-  if (s->quiet < 0.05f || (s->tick & 7)) return;
-  uint8_t mark[BlockSys::kMaxN] = {}, member[BlockSys::kMaxN]; int stack[BlockSys::kMaxN];
+  for (int k = 0; k < nAwake; ++k) node[awake[k]].calm += dt;
+  if (s->tick & 7) return;
+  uint8_t mark[BlockSys::kMaxN] = {}, part[BlockSys::kMaxN], member[BlockSys::kMaxN]; int stack[BlockSys::kMaxN];
+  auto spread = [&](uint8_t* set, int sp, auto allowed) {                      // everything reachable over intact elements
+    while (sp) { int i = stack[--sp]; for (int a = F.adjStart[i]; a < F.adjStart[i + 1]; ++a) { int b = F.adjBeam[a]; if (beam[b].broken) continue; int j = F.beams[b].a == i ? F.beams[b].b : F.beams[b].a; if (!set[j] && allowed(j)) { set[j] = 1; stack[sp++] = j; } } }
+  };
   for (int i0 = 0; i0 < n; ++i0) if (node[i0].cluster < 0 && !mark[i0]) {
-    // Everything connected to this node by intact elements, whole clusters included.
-    std::memset(member, 0, (size_t)n); int sp = 0, home = -1; uint32_t cs = 0; stack[sp++] = i0; member[i0] = 1;
-    while (sp) {
-      int i = stack[--sp]; mark[i] = 1;
-      if (node[i].cluster >= 0 && !(cs >> node[i].cluster & 1)) { int c = node[i].cluster; cs |= 1u << c; if (home < 0 || c < home) home = c; for (int j = 0; j < n; ++j) if (node[j].cluster == c && !member[j]) { member[j] = 1; stack[sp++] = j; } }
-      for (int a = F.adjStart[i]; a < F.adjStart[i + 1]; ++a) { int b = F.adjBeam[a]; if (beam[b].broken) continue; int j = F.beams[b].a == i ? F.beams[b].b : F.beams[b].a; if (!member[j]) { member[j] = 1; stack[sp++] = j; } }
-    }
-    if (home < 0) { for (int c = 1; c < kMaxClusters; ++c) if (!s->cl[c].alive) { home = c; break; } if (home < 0) continue; }
-    // Motion left over once the rigid part is taken out, plus the elastic energy.
-    float M = 0; v3 com{0, 0, 0}, P{0, 0, 0}; for (int i = 0; i < n; ++i) if (member[i]) { BodyState b = nodeWorld(i); float mi = F.nodes[i].m; M += mi; com += b.p * mi; P += b.v * mi; }
+    std::memset(part, 0, (size_t)n); part[i0] = 1; stack[0] = i0; spread(part, 1, [](int) { return true; });
+    int home = -1; for (int i = 0; i < n; ++i) if (part[i]) { mark[i] = 1; int c = node[i].cluster; if (c >= 0 && (home < 0 || c < home)) home = c; }
+    // Rigid motion of the whole part, and which nodes follow it.
+    float M = 0; v3 com{0, 0, 0}, P{0, 0, 0}; for (int i = 0; i < n; ++i) if (part[i]) { BodyState b = nodeWorld(i); float mi = F.nodes[i].m; M += mi; com += b.p * mi; P += b.v * mi; }
     com *= 1 / M; v3 V = P * (1 / M); m3 I{{0, 0, 0}, {0, 0, 0}, {0, 0, 0}}; v3 L{0, 0, 0};
-    for (int i = 0; i < n; ++i) if (member[i]) { BodyState b = nodeWorld(i); v3 r = b.p - com; float mi = F.nodes[i].m; L += cross(r, b.v - V) * mi + b.w * F.nodes[i].J; addInertia(I, mi, r, F.nodes[i].J); }
-    v3 w = inverse(I) * L; double left = 0;
-    for (int i = 0; i < n; ++i) if (member[i]) { BodyState b = nodeWorld(i); v3 dv = b.v - V - cross(w, b.p - com); left += 0.5 * F.nodes[i].m * (double)len2(dv) + 0.5 * F.nodes[i].J * (double)len2(b.w - w); }
-    for (int i = 0; i < F.beams.n; ++i) if (member[F.beams[i].a] && !beam[i].broken && (node[F.beams[i].a].cluster < 0 || node[F.beams[i].b].cluster < 0)) left += beamStored(i);
-    double limit = (0.02 * M + 2e-4 * s->crashEnergy) * (s->quiet > 0.3f ? 8 : 1) * (s->quiet > 1.0f ? 1000 : 1);
-    if (left < limit) joinCluster(home, member);
+    for (int i = 0; i < n; ++i) if (part[i]) { BodyState b = nodeWorld(i); v3 r = b.p - com; float mi = F.nodes[i].m; L += cross(r, b.v - V) * mi + b.w * F.nodes[i].J; addInertia(I, mi, r, F.nodes[i].J); }
+    v3 w = inverse(I) * L; float e[BlockSys::kMaxN]; bool all = true;
+    for (int i = 0; i < n; ++i) if (part[i]) {
+      BodyState b = nodeWorld(i); float mi = F.nodes[i].m; e[i] = 0.5f * mi * len2(b.v - V - cross(w, b.p - com)) + 0.5f * F.nodes[i].J * len2(b.w - w); if (node[i].cluster >= 0) continue;
+      const float lim = node[i].calm > 0.4f ? 0.6f : 0.25f;                    // [m/s]
+      if (e[i] > 0.5f * mi * sq(lim)) node[i].still = 0; else if (node[i].still < 200) ++node[i].still;
+      if (node[i].still < 3 || node[i].calm < 0.05f) all = false;
+    }
+    if (home < 0) {
+      if (!all) continue;
+      for (int c = 1; c < kMaxClusters; ++c) if (!s->cl[c].alive) { home = c; break; }
+      if (home < 0) continue;
+    }
+    if (all) std::memcpy(member, part, (size_t)n);
+    else { std::memset(member, 0, (size_t)n); int sp = 0; for (int i = 0; i < n; ++i) if (node[i].cluster == home) { member[i] = 1; stack[sp++] = i; } spread(member, sp, [&](int j) { return node[j].cluster < 0 && node[j].still >= 3 && node[j].calm >= 0.05f; }); }
+    double left = 0; bool any = false; for (int i = 0; i < n; ++i) if (member[i] && node[i].cluster != home) { any = true; left += e[i]; }
+    if (any && left < 0.05 * M + 5e-4 * s->crashEnergy) joinCluster(home, member);
   }
 }
 
@@ -128,6 +132,7 @@ int Vehicle::layout(uint64_t (*adj)[BlockSys::kWords]) {
   for (int i = 0; i < F.nodes.n; ++i) if (node[i].cluster >= 0) nodeBlk[i] = (int16_t)clBlk[node[i].cluster];
   nLive = 0;
   for (int i = 0; i < F.beams.n; ++i) if (!beam[i].broken && nodeBlk[F.beams[i].a] != nodeBlk[F.beams[i].b]) live[nLive++] = (int16_t)i;
+  { bool in[BlockSys::kMaxN] = {}; nTouched = 0; for (int k = 0; k < nLive; ++k) for (int i : {(int)F.beams[live[k]].a, (int)F.beams[live[k]].b}) if (!in[i]) { in[i] = true; touched[nTouched++] = (int16_t)i; } }
   std::memset((void*)adj, 0, sizeof(uint64_t) * BlockSys::kWords * (size_t)nb);
   auto couple = [&](int a, int b) { if (a != b) { adj[a][b >> 6] |= 1ull << (b & 63); adj[b][a >> 6] |= 1ull << (a & 63); } };
   auto blk = [&](const Attach& a) { return a.body >= 0 ? a.body : a.node >= 0 ? (int)nodeBlk[a.node] : clBlk[0]; };
@@ -187,21 +192,50 @@ SH_INLINE void addNodeBlock(Block6& B, const float (&k)[6][6], v3 ra, v3 rb, boo
 }
 }  // namespace
 
+// Where the nodes of live elements are when the step starts.
+void Vehicle::nodesBegin() {
+  for (int k = 0; k < nTouched; ++k) {
+    const int n = touched[k]; const NodeState& N = node[n]; NodeMid& o = mid[n]; o.blk = nodeBlk[n]; o.arm = N.cluster >= 0;
+    if (o.arm) { const ClusterState& C = s->cl[N.cluster]; o.r0 = rotate(C.b.q, N.b.p - C.ref); o.x0 = C.b.p + o.r0; o.q0 = C.b.q * N.b.q; }
+    else { o.r0 = o.r = {0, 0, 0}; o.x0 = N.b.p; o.q0 = N.b.q; }
+  }
+}
+
+// Motion of those nodes over the step when the blocks move at v + y.
+void Vehicle::nodesMove(const Vec6* y_) {
+  const float dt = stepDt;
+  for (int k = 0; k < nTouched; ++k) {
+    const int n = touched[k]; const NodeState& N = node[n]; NodeMid& o = mid[n]; const Vec6& y = y_[o.blk];
+    if (o.arm) {
+      const ClusterState& C = s->cl[N.cluster]; o.w = C.b.w + y.ang(); quat q1 = integrate(C.b.q, o.w * dt); v3 r1 = rotate(q1, N.b.p - C.ref), v = C.b.v + y.lin();
+      o.r = (o.r0 + r1) * 0.5f; o.v = v + cross(o.w, o.r); o.x1 = C.b.p + v * dt + r1; q1 = q1 * N.b.q;
+      o.q = qnorm({o.q0.x + q1.x, o.q0.y + q1.y, o.q0.z + q1.z, o.q0.w + q1.w});
+    } else {
+      o.v = N.b.v + y.lin(); o.w = N.b.w + y.ang(); o.x1 = o.x0 + o.v * dt;
+      v3 t = o.w * (0.5f * dt); o.q = qnorm(quat{t.x, t.y, t.z, 1 + std::sqrt(1 + len2(t))} * o.q0);      // half of the rotation that integrate() makes
+    }
+  }
+}
+
 // Deformation, stress and plastic flow of every live element with the blocks moving at v + y.
-void Vehicle::beamEvaluate(const Vec6* y_, float hd) {
-  const Structure& F = m->frame;
+//
+// This is the energy-momentum method (Simo & Tarnow, ZAMP 43, 1992): directions and lever arms are those of the middle
+// of the step, and the stretch is the mean of the stretches at both ends of it. Rigid rotation then causes no stress
+// however far a part turns in one step, and both angular momentum and the energy of an elastic structure are kept.
+// The material damping is beta times the rate of deformation, which is zero in a rigid rotation as well.
+void Vehicle::beamEvaluate(const Vec6* y, float hd) {
+  const Structure& F = m->frame; const float beta = hd - 0.5f * stepDt; nodesMove(y);
   for (int q = 0; q < nLive; ++q) {
-    const int id = live[q]; const BeamDef& D = F.beams[id]; const BeamState& S = beam[id]; BeamEval& ev = evals[q];
-    auto end = [&](int n, v3& x, quat& qn, v3& r, bool& arm, int16_t& blk) {
-      const NodeState& N = node[n]; blk = nodeBlk[n]; const Vec6& y = y_[blk];
-      if (N.cluster < 0) { x = N.b.p + (N.b.v + y.lin()) * hd; qn = integrate(N.b.q, (N.b.w + y.ang()) * hd); r = {0, 0, 0}; arm = false; }
-      else { const ClusterState& C = s->cl[N.cluster]; quat cq = integrate(C.b.q, (C.b.w + y.ang()) * hd); r = rotate(cq, N.b.p - C.ref); x = C.b.p + (C.b.v + y.lin()) * hd + r; qn = cq * N.b.q; arm = true; }
-    };
-    v3 xa, xb; end(D.a, xa, ev.qa, ev.ra, ev.armA, ev.ba); end(D.b, xb, ev.qb, ev.rb, ev.armB, ev.bb);
-    quat fa = ev.qa * S.qa, fb = ev.qb * S.qb; BeamFrame A{rotate(fa, {0, 1, 0}), rotate(fa, {0, 0, 1})}, B{rotate(fb, {0, 1, 0}), rotate(fb, {0, 0, 1})};
-    beamDeform(xb - xa, A, B, S.L0, ev.d, ev.J, ev.e, ev.L); beamStress(D.k, ev.d, ev.s);
-    ev.z = norm(A.z + B.z - ev.e * dot(ev.e, A.z + B.z), perp(ev.e)); ev.y = cross(ev.z, ev.e); ev.dead = false;
-    ev.flows = beamReturn(D, S, ev.d, ev.s, ev.dp, ev.K, ev.work);
+    const int id = live[q]; const BeamDef& D = F.beams[id]; const BeamState& S = beam[id]; BeamEval& ev = evals[q]; const NodeMid &a = mid[D.a], &b = mid[D.b];
+    ev.ra = a.r; ev.rb = b.r; ev.armA = a.arm; ev.armB = b.arm; ev.ba = a.blk; ev.bb = b.blk;
+    quat fa = a.q * S.qa, fb = b.q * S.qb; BeamFrame A{rotate(fa, {0, 1, 0}), rotate(fa, {0, 0, 1})}, B{rotate(fb, {0, 1, 0}), rotate(fb, {0, 0, 1})};
+    v3 c1 = b.x1 - a.x1, c = (ev.c0 + c1) * 0.5f; float l1 = signf(dot(c1, ev.c0)) * len(c1), side = dot(c, ev.c0) < 0 ? -1.0f : 1.0f;
+    beamDeform(c, A, B, S.L0, ev.d, ev.J, ev.e, ev.L, side);
+    const float mean = 0.5f * (ev.len0 + l1); ev.d[0] = mean - S.L0; ev.J.p[0] = ev.e * clampf(ev.L / (absf(mean) > 1e-5f ? mean : side * 1e-5f), 0.7f, 1.0f);
+    float d[6]; v3 dv = b.v - a.v; for (int i = 0; i < 6; ++i) { ev.rate[i] = dot(ev.J.p[i], dv) + dot(ev.J.ta[i], a.w) + dot(ev.J.tb[i], b.w); d[i] = ev.d[i] + beta * ev.rate[i]; }
+    beamStress(D.k, d, ev.s);
+    ev.z = norm(A.z + B.z - ev.e * dot(ev.e, A.z + B.z), perp(ev.e)); ev.y = cross(ev.z, ev.e);
+    ev.flows = beamReturn(D.k, ev.lim, stepDt / hd, d, ev.s, ev.dp, ev.K, ev.work);
   }
 }
 
@@ -263,6 +297,8 @@ void Vehicle::solveStructure(float dt) {
   A0.n = sys.A.n; std::memcpy((void*)A0.d, sys.A.d, mb); b0.n = y0.n = dy.n = nb; std::memcpy((void*)b0.d, sys.x.d, vb);
   for (int i = 0; i < nb; ++i) y0[i].zero();
   for (int k = 0; k < nAwake; ++k) { const NodeState& N = node[awake[k]]; y0[nc + k].set(N.u - N.b.v, N.o - N.b.w); }
+  nodesBegin();
+  for (int q = 0; q < nLive; ++q) { const BeamDef& D = F.beams[live[q]]; evals[q].c0 = mid[D.b].x0 - mid[D.a].x0; evals[q].len0 = len(evals[q].c0); evals[q].lim = beamLimits(F.beams[live[q]], beam[live[q]]); evals[q].booked = 0; if (audit) evals[q].e0 = (float)beamStored(live[q]); }
   beamEvaluate(y0.d, hd); newton = 0;
   for (int it = 0; it < kMaxIt; ++it) {
     if (it) { std::memcpy((void*)sys.A.d, A0.d, mb); std::memcpy((void*)sys.x.d, b0.d, vb); }
@@ -271,15 +307,15 @@ void Vehicle::solveStructure(float dt) {
     sys.solve();
     for (int i = 0; i < nb; ++i) for (int j = 0; j < 8; j += 4) store4(dy[i].v + j, load4(sys.x[i].v + j) - load4(y0[i].v + j));
     // Stress the linear solution assumed, against the stress there really is at the new velocities.
-    double before = 0, after = 0, lin = 0; float worst = 0;
+    double before = 0, after = 0, lin = 0, loose = 0; float worst = 0;
     for (int q = 0; q < nLive; ++q) { float* r = assumed[q].rate; float ds[6]; beamRate(evals[q], dy.d, r); beamTangent(F.beams[live[q]], evals[q], r, ds); for (int i = 0; i < 6; ++i) { before += evals[q].s[i] * r[i]; assumed[q].s[i] = evals[q].s[i] + ds[i] * hd; lin += assumed[q].s[i] * r[i]; } }
     beamEvaluate(sys.x.d, hd);
     for (int q = 0; q < nLive; ++q) {
-      const BeamDef& D = F.beams[live[q]]; const float* a = assumed[q].s; const float* b = evals[q].s; float N = 1 / sq(minf(D.Nt, D.Nc)), My = 1 / sq(D.My), Mz = 1 / sq(D.Mz);
+      const BeamDef& D = F.beams[live[q]]; const float* a = assumed[q].s; const float* b = evals[q].s; float N = 1 / sq(b[0] < 0 ? maxf(evals[q].lim.Nc, -b[0]) : D.Nt), My = 1 / sq(D.My), Mz = 1 / sq(D.Mz);
       worst = maxf(worst, sq(a[0] - b[0]) * N + sq(a[1] - b[1]) / sq(D.T) + (sq(a[2] - b[2]) + sq(a[4] - b[4])) * My + (sq(a[3] - b[3]) + sq(a[5] - b[5])) * Mz);
-      for (int i = 0; i < 6; ++i) after += b[i] * assumed[q].rate[i];
+      float r[6]; beamRate(evals[q], dy.d, r); for (int i = 0; i < 6; ++i) { after += b[i] * r[i]; loose += (a[i] - b[i]) * evals[q].rate[i]; }
     }
-    if (worst < sq(0.03f) || it == kMaxIt - 1) break;
+    if ((worst < sq(0.01f) && std::fabs(loose) * dt < 5e-5 * m->mass) || it == kMaxIt - 1) break;      // loose: energy that the remaining mismatch adds or takes [J]
     // Slope of the function at the full step. If it points uphill the step was too long: find the bottom on the way.
     double slope1 = after - lin; float al = 1;
     if (slope1 > 0) {
@@ -294,7 +330,7 @@ void Vehicle::solveStructure(float dt) {
         for (int t = 0; t < 8; ++t) {
           float r = (float)(g0 / (g0 - g1)); al = a0 + (a1 - a0) * clampf(r, 0.08f, 0.92f);
           for (int i = 0; i < nb; ++i) for (int j = 0; j < 8; j += 4) store4(sys.x[i].v + j, load4(y0[i].v + j) + load4(dy[i].v + j) * splat(al));
-          beamEvaluate(sys.x.d, hd); double g = -lin - (1 - (double)al) * curve; for (int q = 0; q < nLive; ++q) for (int i = 0; i < 6; ++i) g += evals[q].s[i] * assumed[q].rate[i];
+          beamEvaluate(sys.x.d, hd); double g = -lin - (1 - (double)al) * curve; for (int q = 0; q < nLive; ++q) { float r[6]; beamRate(evals[q], dy.d, r); for (int i = 0; i < 6; ++i) g += evals[q].s[i] * r[i]; }
           if (std::fabs(g) < -0.15 * slope0) break;
           if (g > 0) { a1 = al; g1 = g; } else { a0 = al; g0 = g; }
         }
@@ -305,22 +341,23 @@ void Vehicle::solveStructure(float dt) {
   beamCommit();
 }
 
-// Books the flow found at the solved configuration, tears what is overloaded and wakes structure that is about to be loaded.
+void Vehicle::yielded(const BeamDef& D, float work) {
+  s->led.plastic += work; s->crashEnergy += work; ++s->shape;
+  if (work > 0.05f + 1e-6 * s->crashEnergy) node[D.a].calm = node[D.b].calm = 0;
+}
+
+// Books the flow found at the solved configuration and wakes structure that is about to be loaded.
 void Vehicle::beamCommit() {
   const Structure& F = m->frame; const float beta = F.beta;
   for (int q = 0; q < nLive; ++q) {
-    const int id = live[q]; const BeamDef& D = F.beams[id]; BeamState& S = beam[id]; const BeamEval& ev = evals[q]; const float* st = ev.s;
-    if (audit) { float rate[6], ds[6]; for (int i = 0; i < 6; ++i) rate[i] = 0; BodyState A = nodeWorldRate(D.a), B = nodeWorldRate(D.b); v3 dv = B.v - A.v; for (int i = 0; i < 6; ++i) rate[i] = dot(ev.J.p[i], dv) + dot(ev.J.ta[i], A.w) + dot(ev.J.tb[i], B.w); beamTangent(D, ev, rate, ds); for (int i = 0; i < 6; ++i) s->led.material += beta * rate[i] * ds[i] * stepDt; }
-    if (ev.flows) { beamFlow(S, ev.dp, ev.e, ev.y, ev.z, ev.qa, ev.qb); s->led.plastic += ev.work; s->crashEnergy += ev.work; s->quiet = 0; ++s->shape; }
+    const int id = live[q]; const BeamDef& D = F.beams[id]; BeamState& S = beam[id]; BeamEval& ev = evals[q]; const float* st = ev.s; const BeamLimits& lim = ev.lim;
+    if (audit) { const float* rate = ev.rate; float ds[6]; beamTangent(D, ev, rate, ds);
+      float in[6]; for (int i = 0; i < 6; ++i) in[i] = st[i] - beta * ds[i];     // stress without the damping, no more than the section can carry
+      float u = beamUse(lim, in), c = u > 1 ? 1 / std::sqrt(u) : 1; double w = 0, all = 0; for (int i = 0; i < 6; ++i) { w += (st[i] - in[i] * c) * rate[i] * stepDt; all += st[i] * rate[i] * stepDt; } if (ev.flows && ev.s[0] < -1.01f * lim.Nc) w = 0; s->led.material += w; ev.booked = (float)(w - all); }
+    if (ev.flows) { beamFlow(S, ev.d, ev.dp, ev.e, mid[D.a].q, mid[D.b].q); yielded(D, ev.work); ev.booked += ev.work; }
     if (ev.armA || ev.armB) {                                                  // load on its way into sleeping structure wakes it up
-      BeamLimits l = beamLimits(D, S, st[0]); float u = sq(st[0] / l.N) + sq(st[1] / l.T); u += maxf(sq(st[2] / l.My[0]) + sq(st[3] / l.Mz[0]), sq(st[4] / l.My[1]) + sq(st[5] / l.Mz[1]));
-      if (u > 0.12f) { if (ev.armA) node[D.a].want = 1; if (ev.armB) node[D.b].want = 1; }
-    }
-    // Tearing: too much stretch, a hinge folded too far, or a joint pulled off.
-    v3 f{0, 0, 0}; for (int i = 0; i < 6; ++i) f += ev.J.p[i] * st[i];
-    float L00 = len(F.nodes[D.b].x - F.nodes[D.a].x);
-    if (S.L0 > L00 * (1 + D.breakStrain) + 0.01f || maxf(S.turnA, S.turnB) > D.breakTurn || (D.breakForce > 0 && len2(f) > sq(D.breakForce))) {
-      S.broken = 1; double e = beamStored(id); s->led.fracture += e; s->crashEnergy += e; topoWanted = true; s->quiet = 0; ++s->shape;
+      float more[6]; for (int i = 0; i < 6; ++i) more[i] = st[i] - S.rest[i];
+      if (beamUse(lim, more) > 0.12f) { if (ev.armA) node[D.a].want = 1; if (ev.armB) node[D.b].want = 1; }
     }
   }
 }
@@ -330,18 +367,28 @@ void Vehicle::beamCommit() {
 void Vehicle::beamFinish(float dt) {
   const Structure& F = m->frame; const float h = 0.5f * dt;
   for (int q = 0; q < nLive; ++q) {
-    const int id = live[q]; const BeamDef& D = F.beams[id]; BeamState& S = beam[id]; BeamEval& ev = evals[q]; if (S.broken) continue;
-    float rate[6], st[6];
-    const BodyState &ba = node[D.a].cluster < 0 ? node[D.a].b : s->cl[node[D.a].cluster].b, &bb = node[D.b].cluster < 0 ? node[D.b].b : s->cl[node[D.b].cluster].b;
-    { Vec6 v[2]; v[0].set(ba.v - sys.x[ev.ba].lin(), ba.w - sys.x[ev.ba].ang()); v[1].set(bb.v - sys.x[ev.bb].lin(), bb.w - sys.x[ev.bb].ang()); BeamEval t = ev; t.ba = 0; t.bb = 1; beamRate(t, v, rate); }   // mid-step velocities
-    beamStress(D.k, rate, st); for (int i = 0; i < 6; ++i) st[i] = ev.s[i] + st[i] * h;
-    BeamLimits l = beamLimits(D, S, st[0]); float u = sq(st[0] / l.N) + sq(st[1] / l.T); u += maxf(sq(st[2] / l.My[0]) + sq(st[3] / l.Mz[0]), sq(st[4] / l.My[1]) + sq(st[5] / l.Mz[1]));
-    if (u < 0.8f) continue;
-    BodyState A = nodeWorld(D.a), B = nodeWorld(D.b); quat fa = A.q * S.qa, fb = B.q * S.qb; BeamFrame Fa{rotate(fa, {0, 1, 0}), rotate(fa, {0, 0, 1})}, Fb{rotate(fb, {0, 1, 0}), rotate(fb, {0, 0, 1})};
-    float d[6], dp[6], K[6][6], work, L; BeamB J; v3 e; beamDeform(B.p - A.p, Fa, Fb, S.L0, d, J, e, L); beamStress(D.k, d, st);
-    if (!beamReturn(D, S, d, st, dp, K, work)) continue;
-    v3 z = norm(Fa.z + Fb.z - e * dot(e, Fa.z + Fb.z), perp(e)); beamFlow(S, dp, e, cross(z, e), z, A.q, B.q);
-    s->led.plastic += work; s->crashEnergy += work; s->quiet = 0; ++s->shape;
+    const int id = live[q]; const BeamDef& D = F.beams[id]; BeamState& S = beam[id]; BeamEval& ev = evals[q];
+    float st[6]; const float moved = len2(mid[D.b].v - mid[D.a].v) * h * h; beamStress(D.k, ev.rate, st); for (int i = 0; i < 6; ++i) st[i] = ev.s[i] + st[i] * h;
+    BeamLimits lim = ev.lim; if (ev.flows && ev.dp[0] < 0) lim.room = maxf(lim.room + ev.dp[0], 0.0f);
+    if (lim.room <= 0) lim.Nc = lim.solid;
+    if (beamUse(lim, st) > 0.5f || moved > sq(0.02f * ev.L)) {
+      const BodyState A = nodeWorld(D.a), B = nodeWorld(D.b);
+      for (int pass = 0; pass < 3; ++pass) {                                   // again, because a large twist is not exactly additive
+        quat fa = A.q * S.qa, fb = B.q * S.qb; BeamFrame Fa{rotate(fa, {0, 1, 0}), rotate(fa, {0, 0, 1})}, Fb{rotate(fb, {0, 1, 0}), rotate(fb, {0, 0, 1})};
+        float d[6], dp[6], K[6][6], work, L; BeamB J; v3 e; beamDeform(B.p - A.p, Fa, Fb, S.L0, d, J, e, L); beamStress(D.k, d, st);
+        if ((pass && beamUse(lim, st) < 1.02f) || !beamReturn(D.k, lim, 1, d, st, dp, K, work)) break;
+        beamFlow(S, d, dp, e, A.q, B.q); if (dp[0] < 0) lim.room = maxf(lim.room + dp[0], 0.0f);
+        if (lim.room <= 0) lim.Nc = lim.solid;
+        yielded(D, work); ev.booked += work;
+      }
+    }
+    // Tearing: too much stretch, a hinge folded too far, or a joint pulled off.
+    v3 f{0, 0, 0}; for (int i = 0; i < 6; ++i) f += ev.J.p[i] * ev.s[i];
+    const float full = len(F.nodes[D.b].x - F.nodes[D.a].x);
+    const bool tear = S.L0 > full * (1 + D.breakStrain) + 0.01f || maxf(S.turnA, S.turnB) > D.breakTurn || (D.breakForce > 0 && len2(f) > sq(D.breakForce));
+    const double left = tear || audit ? beamStored(id) : 0;
+    if (tear) { S.broken = 1; s->led.fracture += left; s->crashEnergy += left; topoWanted = true; node[D.a].calm = node[D.b].calm = 0; ++s->shape; }
+    if (audit) { ev.miss = (float)left - ev.e0 + ev.booked; s->led.numerical -= ev.miss; }         // work the ends really did, less all that was booked for it
   }
 }
 

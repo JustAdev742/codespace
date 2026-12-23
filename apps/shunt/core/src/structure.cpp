@@ -44,32 +44,24 @@ void beamInit(const BeamDef& D, BeamState& S, v3 xa, v3 xb) {
   S.qa = S.qb = frommat({e, y, z}); S.L0 = len(xb - xa); S.fold = S.turnA = S.turnB = 0; S.broken = 0;
 }
 
-void beamRebase(const BeamDef&, BeamState& S, v3 c, quat qa, quat qb) {
-  v3 e = norm(c), z = rotate(qa * S.qa, {0, 0, 1}); z = norm(z - e * dot(z, e), perp(e)); quat f = frommat({e, cross(z, e), z});
-  S.qa = qnorm(conj(qa) * f); S.qb = qnorm(conj(qb) * f); S.L0 = len(c);
-}
-
-BeamLimits beamLimits(const BeamDef& D, const BeamState& S, float n) {
-  BeamLimits l; l.T = D.T;
-  auto hinge = [&](float turn) { return D.soften + (1 - D.soften) * fexp(-turn * 4.0f); };
+BeamLimits beamLimits(const BeamDef& D, const BeamState& S) {
+  BeamLimits l; l.T = D.T; l.Nt = D.Nt; l.solid = 3 * D.Nt;
+  auto hinge = [&](float turn) { return turn > 0 ? D.soften + (1 - D.soften) * fexp(-turn * 4.0f) : 1.0f; };
   float ha = hinge(S.turnA), hb = hinge(S.turnB);
   l.My[0] = D.My * ha; l.My[1] = D.My * hb; l.Mz[0] = D.Mz * ha; l.Mz[1] = D.Mz * hb;
-  if (n >= 0) { l.N = D.Nt; return l; }
-  float full = S.L0 + S.fold, strain = S.fold / full, solid = 1 - D.squash;
-  l.N = D.Nc * (1 + (D.peak - 1) * fexp(-strain * 40));
-  if (strain > solid - 0.08f) l.N *= 1 + sq((strain - solid + 0.08f) * 25) * 1.5f;     // folds touch: it turns into a solid block
+  const float full = S.L0 + S.fold; l.room = maxf((1 - D.squash) * full - S.fold, 0.0f);
+  l.Nc = l.room > 0 ? D.Nc * (1 + (D.peak - 1) * (S.fold > 0 ? fexp(-40 * S.fold / full) : 1.0f)) : l.solid;
   return l;
 }
 
 // Closest-point return onto the two end surfaces (Simo & Hughes, Computational Inelasticity,
-// 1998, ch. 3). With Q_e the weights of surface e and l_e its multiplier,
+// 1998, ch. 3) with the axial capacity N. With Q_e the weights of surface e and l_e its multiplier,
 //     s = X d,   X = (C^-1 + 2 l_0 Q_0 + 2 l_1 Q_1)^-1,   s' Q_e s = 1 where l_e > 0,
 // where d is the trial deformation. The multipliers follow from Newton's method on 1/sqrt(s'Qs) = 1, which is
 // linear for a single term and so converges in a few passes from any distance.
 // The tangent X - X N (N' X N)^-1 N' X is the exact derivative of the returned stress.
-bool beamReturn(const BeamDef& D, const BeamState& S, const float d[6], float s[6], float dp[6], float K[6][6], float& work) {
-  BeamLimits l = beamLimits(D, S, s[0]); const BeamStiffness& k = D.k;
-  const float iN = 1 / sq(l.N), iT = 1 / sq(l.T);
+static bool returnTo(const BeamStiffness& k, const BeamLimits& l, float N, const float d[6], float s[6], float dp[6], float K[6][6], float& work) {
+  const float iN = 1 / sq(N), iT = 1 / sq(l.T);
   const float iy[2] = {1 / sq(l.My[0]), 1 / sq(l.My[1])}, iz[2] = {1 / sq(l.Mz[0]), 1 / sq(l.Mz[1])};
   auto f = [&](int e) { return sq(s[0]) * iN + sq(s[1]) * iT + sq(s[2 + 2 * e]) * iy[e] + sq(s[3 + 2 * e]) * iz[e]; };
   float f0 = f(0), f1 = f(1);
@@ -93,17 +85,22 @@ bool beamReturn(const BeamDef& D, const BeamState& S, const float d[6], float s[
   };
   auto dot6 = [](const float* a, const float* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] + a[4] * b[4] + a[5] * b[5]; };
   update();
-  for (int it = 0; it < 14; ++it) {
+  for (int it = 0; it < 24; ++it) {
     float r[2], H[2][2];
-    for (int e = 0; e < 2; ++e) { float q = maxf(f(e), 1e-12f), iq = 1 / std::sqrt(q); if (!on[e] && q > 1.0005f) on[e] = true; r[e] = on[e] ? 1 - iq : 0; float g = 0.5f * iq * iq * iq; for (int j = 0; j < 2; ++j) H[e][j] = g * dot6(n[e], c[j]); }
-    if (absf(r[0]) < 2e-4f && absf(r[1]) < 2e-4f) break;
-    float d0, d1;
-    if (on[0] && on[1]) { H[0][0] *= 1.002f; H[1][1] *= 1.002f;                       // pure compression loads both surfaces alike
-      float w = H[0][0] * H[1][1] - H[0][1] * H[1][0]; d0 = (r[0] * H[1][1] - r[1] * H[0][1]) / w; d1 = (r[1] * H[0][0] - r[0] * H[1][0]) / w; }
-    else { d0 = on[0] ? r[0] / maxf(H[0][0], 1e-30f) : 0; d1 = on[1] ? r[1] / maxf(H[1][1], 1e-30f) : 0; }
+    for (int e = 0; e < 2; ++e) { float q = maxf(f(e), 1e-12f), iq = 1 / std::sqrt(q), g = 0.5f * iq * iq * iq; r[e] = 1 - iq; if (r[e] > 0) on[e] = true; for (int j = 0; j < 2; ++j) H[e][j] = g * dot6(n[e], c[j]); }
+    if ((!on[0] || absf(r[0]) < 2e-4f) && (!on[1] || absf(r[1]) < 2e-4f)) break;
+    float s0 = on[0] ? r[0] / maxf(H[0][0], 1e-30f) : 0, s1 = on[1] ? r[1] / maxf(H[1][1], 1e-30f) : 0, d0 = s0, d1 = s1;   // each surface on its own
+    if (on[0] && on[1]) {
+      if (it > 12) { if (r[0] > r[1]) d1 = 0; else d0 = 0; }                                       // in turns: slow, but always arrives
+      else {
+        float h0 = H[0][0] * 1.002f, h1 = H[1][1] * 1.002f, w = h0 * h1 - H[0][1] * H[1][0];        // pure compression loads both surfaces alike
+        d0 = (r[0] * h1 - r[1] * H[0][1]) / w; d1 = (r[1] * h0 - r[0] * H[1][0]) / w;
+        if (lam[0] + d0 < 0) { d0 = -lam[0]; d1 = (r[1] - H[1][0] * d0) / h1; } else if (lam[1] + d1 < 0) { d1 = -lam[1]; d0 = (r[0] - H[0][1] * d1) / h0; }
+      }
+    }
     lam[0] += d0; lam[1] += d1;
-    for (int e = 0; e < 2; ++e) if (lam[e] < 0) { lam[e] = 0; on[e] = false; }
-    if (!on[0] && !on[1]) { on[0] = f0 >= f1; on[1] = !on[0]; }
+    for (int e = 0; e < 2; ++e) if (lam[e] <= 0) { lam[e] = 0; on[e] = false; }
+    if (!on[0] && !on[1]) on[f0 >= f1 ? 0 : 1] = true;
     update();
   }
   work = 0; for (int i = 0; i < 6; ++i) { dp[i] = lam[0] * n[0][i] + lam[1] * n[1][i]; work += s[i] * dp[i]; for (int j = 0; j < 6; ++j) K[i][j] = 0; }
@@ -121,13 +118,48 @@ bool beamReturn(const BeamDef& D, const BeamState& S, const float d[6], float s[
   return true;
 }
 
-void beamFlow(BeamState& S, const float dp[6], v3 e, v3 y, v3 z, quat qa, quat qb) {
-  // d2 = +(rotation of end a about y), d3 = +(about z), likewise at b; the section frame turns
-  // the other way relative to its node, so that the node keeps its position and the stress drops.
-  auto turn = [&](quat& q, quat node, float ay, float az, float ax) { v3 r = y * ay + z * az + e * ax; q = qnorm(conj(node) * integrate(node * q, r * -1.0f)); };
-  turn(S.qa, qa, dp[2], dp[3], -0.5f * dp[1]); turn(S.qb, qb, dp[4], dp[5], 0.5f * dp[1]);
+bool beamReturn(const BeamStiffness& k, const BeamLimits& l, float ahead, const float d[6], float s[6], float dp[6], float K[6][6], float& work) {
+  if (d[0] >= 0) return returnTo(k, l, l.Nt, d, s, dp, K, work);
+  if (!returnTo(k, l, l.Nc, d, s, dp, K, work)) return false;
+  float p = -dp[0]; if (l.room <= 0 || ahead * p <= l.room) return true;
+  if (ahead <= 1) {                                          // folded shut on the way: the rest of the path presses on a solid block
+    float t[6]; for (int i = 0; i < 6; ++i) t[i] = d[i];
+    t[0] = d[0] + l.room; beamStress(k, t, s);
+    if (!returnTo(k, l, l.solid, t, s, dp, K, work)) { work = 0; for (int i = 0; i < 6; ++i) dp[i] = 0; }
+    dp[0] -= l.room; work += l.room * l.Nc; return true;
+  }
+  // Mean force over the path 0..ahead p. It rises with p, so there is exactly one answer.
+  const float rise = l.solid - l.Nc; float lo = l.Nc, hi = l.solid, N = lo, slope = 0;
+  for (int it = 0; it < 12; ++it) {
+    float want = ahead * p > l.room ? l.solid - rise * l.room / (ahead * p) : l.Nc, h = N - want;
+    slope = ahead * p > l.room ? rise * l.room / (ahead * p * p) : 0;                       // d want / dp
+    if (absf(h) < 2e-3f * l.solid) break;
+    if (h < 0) lo = N; else hi = N;
+    float next = N - h / (1 + slope / k.a); N = next > lo && next < hi ? next : 0.5f * (lo + hi);
+    beamStress(k, d, s); p = returnTo(k, l, N, d, s, dp, K, work) ? -dp[0] : 0;
+  }
+  if (p <= 0) return false;
+  const float share = -s[0] / N; float axial = minf(p, l.room) * l.Nc + maxf(p - l.room, 0.0f) * l.solid;
+  work += s[0] * -dp[0] + share * axial;
+  float v[6]; v[0] = 1 - K[0][0] / k.a; for (int i = 1; i < 6; ++i) v[i] = -K[0][i] / k.a;   // the force rises with the flow: hardening
+  float c = share / maxf(v[0], 0.3f), g = c * slope / (1 + slope * c * v[0] / k.a);
+  for (int i = 0; i < 6; ++i) for (int j = 0; j < 6; ++j) K[i][j] += g * v[i] * v[j];
+  return true;
+}
+
+void beamFlow(BeamState& S, const float d[6], const float dp[6], v3 e, quat qa, quat qb) {
+  // Each section turns by the smallest rotation after which the chord e has exactly the elastic part of the bending
+  // measures, whatever the size of the flow. (d2, d3) are the components of e along the section's z and -y axes.
+  auto bend = [&](quat& q, quat node, float ez, float ey) {
+    quat f = node * q; float l2 = ey * ey + ez * ez; if (l2 > 0.81f) { float c = 0.9f / std::sqrt(l2); ey *= c; ez *= c; l2 = 0.81f; }
+    v3 t = rotate(f, {std::sqrt(1 - l2), ey, ez}); float c = 1 + dot(t, e); v3 x = cross(t, e);
+    quat r = c > 1e-4f ? qnorm(quat{x.x, x.y, x.z, c}) : quat{rotate(f, {0, 0, 1}).x, rotate(f, {0, 0, 1}).y, rotate(f, {0, 0, 1}).z, 0};
+    q = qnorm(conj(node) * (r * f)); return 2 * len(x) / maxf(c, 0.5f);          // 2 tan(angle / 2)
+  };
+  S.turnA += bend(S.qa, qa, d[2] - dp[2], -(d[3] - dp[3])); S.turnB += bend(S.qb, qb, d[4] - dp[4], -(d[5] - dp[5]));
+  auto twist = [&](quat& q, quat node, float ax) { q = qnorm(conj(node) * integrate(node * q, e * -ax)); };
+  twist(S.qa, qa, -0.5f * dp[1]); twist(S.qb, qb, 0.5f * dp[1]);
   S.L0 = maxf(S.L0 + dp[0], 0.01f); S.fold = maxf(S.fold - dp[0], 0.0f);
-  S.turnA += std::sqrt(sq(dp[2]) + sq(dp[3])); S.turnB += std::sqrt(sq(dp[4]) + sq(dp[5]));
 }
 
 }  // namespace sh

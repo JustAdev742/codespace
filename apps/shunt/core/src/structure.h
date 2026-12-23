@@ -51,6 +51,7 @@ struct BeamState {
   float L0;                     // length without stress; shortens as the member folds [m]
   float fold;                   // accumulated plastic shortening [m]
   float turnA, turnB;           // accumulated hinge rotation [rad]
+  float rest[6];                // stress it had when its surroundings last went to sleep
   int32_t broken;
 };
 
@@ -81,22 +82,35 @@ struct ClusterState {                           // a rigid group of nodes; clust
 };
 constexpr int kMaxClusters = 10;
 
+// Capacity of a section during one step. Compression folds the member at Nc until `room` is used up; from there on it is a
+// solid block that yields at `solid`.
+struct BeamLimits { float Nt, Nc, solid, room, T, My[2], Mz[2]; };
+
 // What one element does this step: deformation, stress and flow at the evaluated configuration.
+struct NodeMid {                                // how a node moves through the step
+  v3 x0, x1; quat q0;                          // position at the start and end, orientation at the start
+  v3 r0, r, v, w; quat q;                      // arm from the block's reference point at the start and on average, mean velocity and spin, mid-step orientation
+  int16_t blk; bool arm;                       // equation block that carries it, and whether through an arm
+};
 struct BeamEval {
-  BeamB J; v3 e, y, z; float L, d[6], s[6];
-  v3 ra, rb; quat qa, qb; int16_t ba, bb; bool armA, armB, flows, dead;    // equation blocks of the ends and the arms from their reference points
+  v3 c0; float len0;                           // chord at the start of the step
+  BeamB J; v3 e, y, z; float L, d[6], s[6], rate[6];
+  v3 ra, rb; int16_t ba, bb; bool armA, armB, flows;       // equation blocks of the ends and the arms from their reference points
   float K[6][6], dp[6], work;                  // set when the element flows
+  BeamLimits lim; float e0, booked, miss;      // limits of this step; for the audit: energy at its start, energy booked, energy unaccounted for
 };
 
-struct BeamLimits { float N, T, My[2], Mz[2]; };
-BeamLimits beamLimits(const BeamDef& D, const BeamState& S, float n);   // n: sign tells tension from compression
+BeamLimits beamLimits(const BeamDef& D, const BeamState& S);
+// How much of the section is used: 1 on the yield surface (square of the load factor).
+SH_INLINE float beamUse(const BeamLimits& l, const float s[6]) { return sq(s[0] / (s[0] >= 0 ? l.Nt : l.Nc)) + sq(s[1] / l.T) + maxf(sq(s[2] / l.My[0]) + sq(s[3] / l.Mz[0]), sq(s[4] / l.My[1]) + sq(s[5] / l.Mz[1])); }
 // Brings the trial stress `s` = C d back to the yield surface. Returns false if it was inside. Otherwise dp is the plastic
 // deformation, `work` the energy it takes, and K the consistent tangent.
-bool beamReturn(const BeamDef& D, const BeamState& S, const float d[6], float s[6], float dp[6], float K[6][6], float& work);
-// Bakes a plastic deformation into the element.
-void beamFlow(BeamState& S, const float dp[6], v3 e, v3 y, v3 z, quat qa, quat qb);
-// Removes all stress: the present shape becomes the rest shape.
-void beamRebase(const BeamDef& D, BeamState& S, v3 c, quat qa, quat qb);
+// ahead = 1: stress at the end of the path. ahead > 1: d is evaluated part of the way through a step (2 for its middle), and a
+// member that folds shut before the step ends gets the mean force over the whole of it, so that force times travel is the
+// energy the folding takes.
+bool beamReturn(const BeamStiffness& k, const BeamLimits& l, float ahead, const float d[6], float s[6], float dp[6], float K[6][6], float& work);
+// Bakes the plastic part dp of the deformation d into the element. e is the chord, qa and qb the orientations of the nodes.
+void beamFlow(BeamState& S, const float d[6], const float dp[6], v3 e, quat qa, quat qb);
 void beamInit(const BeamDef& D, BeamState& S, v3 xa, v3 xb);
 
 }  // namespace sh
