@@ -31,8 +31,8 @@ Play the current build at https://creasefall.onrender.com.
 - **Things to do in the yard:** practice figures that stand, strafe and jump, a partner that shoots back and folds
   itself a wall when hurt, a 45-second ring-target drill, a timed movement course, a timed climb to a high ring by
   folding your own way up, and a tower on one sheet to bring down. The drill, the course and the climb save your best.
-- **Interface:** title, pause, five settings pages (six on touch screens), full remapping for keyboard, mouse and gamepad, thirteen lessons
-  that appear when they are useful, four colour palettes, reduced motion, five volume sliders.
+- **Interface:** title, pause, five settings pages (six on touch screens), full remapping for keyboard,
+  mouse and gamepad, thirteen lessons that appear when they are useful, four colour palettes, reduced motion, five volume sliders.
 
 ## Measured
 
@@ -68,8 +68,7 @@ Taken on this build with `npm run test:browser`. The build machine has no graphi
 **Controls**
 - Crouch is on C, not Ctrl. Ctrl+W closes the browser tab and a page cannot stop it.
 - Mouse movement is ignored until the browser confirms it holds the pointer. Otherwise the view can jump on entry.
-- Aim slowdown exists for gamepads only and can be switched off. It never moves the aim.
-
+- Aim slowdown exists for gamepads and touch and can be switched off. It never moves the aim.
 - Four piece keys fold straight away instead of opening a building mode first. A setting brings back "show me first".
 - Q was the shoulder swap and now folds a panel, because the most used piece deserves the best key. Shoulder is on T.
   A save from before this keeps every key the player had chosen, and a new action never takes one of them.
