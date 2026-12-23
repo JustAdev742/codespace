@@ -103,6 +103,22 @@ function props(rng: Rng): Prop[] {
   ];
 }
 
+/** What has been left about round the edge. Nobody will ever be mistaken for any of it, but nobody can walk through it either. */
+export const EDGES: readonly { what: 'supper' | 'barrel' | 'bale' | 'stook'; x: number; z: number; yaw: number; size: number; up: number }[] = [
+  { what: 'supper', x: -14.2, z: 9.9, yaw: 2.2, size: 1, up: 0 },
+  { what: 'barrel', x: -15.8, z: 6.9, yaw: 0.3, size: 1, up: 0 },
+  { what: 'barrel', x: -16.5, z: 6.0, yaw: 1.4, size: 0.86, up: 0 },
+  { what: 'barrel', x: 16.7, z: 1.2, yaw: 0.8, size: 1, up: 0 },
+  { what: 'bale', x: 9.7, z: -14.0, yaw: 0.5, size: 1, up: 0 },
+  { what: 'bale', x: 10.7, z: -13.4, yaw: 1.2, size: 0.94, up: 0 },
+  { what: 'bale', x: 10.2, z: -13.7, yaw: 0.9, size: 0.96, up: 0.84 },
+  { what: 'stook', x: -3.6, z: 17.0, yaw: 0.4, size: 1, up: 0 },
+  { what: 'stook', x: -5.9, z: 16.3, yaw: 1.9, size: 1.06, up: 0 },
+  { what: 'stook', x: 9.6, z: 14.2, yaw: 2.6, size: 0.97, up: 0 },
+];
+/** How far each kind of thing reaches, across and through, or all round; and how high. */
+const BULK = { supper: [1.1, 0.4, 0, 0.8], barrel: [0, 0, 0.4, 0.95], bale: [0.6, 0.45, 0, 0.85], stook: [0, 0, 0.55, 1.25] } as const;
+
 export function solidsOfField(): Solid[] {
   const make = (id: string, p: { x: number; z: number }, s: Partial<Solid>): Solid => ({
     id,
@@ -138,6 +154,10 @@ export function solidsOfField(): Solid[] {
     make('stook1', { x: 1.2, z: 14.1 }, { r: 0.55, y1: g({ x: 1.2, z: 14.1 }, 1.25) }),
     make('stook2', { x: 5.6, z: 14 }, { r: 0.55, y1: g({ x: 5.6, z: 14 }, 1.25) }),
     make('brazier', PLACE.brazier, { r: 0.42, y1: g(PLACE.brazier, 1.05) }),
+    ...EDGES.map((e, i) => {
+      const [hx, hz, r, high] = BULK[e.what];
+      return make(`edge${i}`, e, { yaw: e.yaw, hx: hx * e.size, hz: hz * e.size, r: r * e.size, y0: e.up > 0 ? g(e, e.up) : -2, y1: g(e, e.up + high * e.size), stand: e.what === 'bale' });
+    }),
   ];
 }
 

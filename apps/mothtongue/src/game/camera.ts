@@ -84,6 +84,12 @@ export class Eye {
     this.pitch = clamp(this.pitch + dy, -0.32, 0.95);
   }
 
+  /** Put round to look this way while nobody is looking through it. */
+  face(yaw: number): void {
+    this.yaw = yaw;
+    this.hint = null;
+  }
+
   /** Swings gently round until the witness, the hero and the thing behind her are all in the picture. */
   frame(world: World, h: Hero, witness: Vec3, cry: CryId): void {
     if (this.idle < 0.35) return;

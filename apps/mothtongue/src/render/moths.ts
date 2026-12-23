@@ -10,7 +10,7 @@ import { GOLD_LAYER } from './set.ts';
 
 const RIVER = 420;
 const LAMPS = 26;
-const OWN = 72;
+const OWN = 96;
 
 /** A real moth's outline, blunt and scalloped, with a stout body: near enough to be looked at, on its way past a lamp. */
 function mothGeometry(): THREE.BufferGeometry {
@@ -127,7 +127,8 @@ void main() {
   // The ones with something to tell are paler, and bigger specks.
   float news = step(uFrom - 0.5, float(gl_InstanceID));
   // However far off, big enough to be a speck; and never flat against the lens.
-  float k = max(1.0, dist * uPixel * (2.6 + 1.5 * news) / max(size, 1e-4)) * smoothstep(2.0, 4.6, dist);
+  float speck = max(uPixel * 2.6, news * 5.2 / (360.0 * projectionMatrix[1][1]));
+  float k = max(1.0, dist * speck / max(size, 1e-4)) * smoothstep(2.0, 4.6, dist);
   vec4 p = instanceMatrix * vec4(q * k, 1.0);
   vec3 f = uFire.xyz - p.xyz;
   vec3 warm = vec3(1.0, 0.5, 0.2) * uFire.w * 7.0 / (1.0 + dot(f, f) * 0.35);

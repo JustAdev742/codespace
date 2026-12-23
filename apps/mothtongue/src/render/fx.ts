@@ -153,6 +153,9 @@ function seam(points: readonly P3[]): Pattern {
   return o;
 }
 
+/** How many moths there are in one breath. */
+const SWARM = 15;
+
 export class Fx {
   readonly group = new THREE.Group();
   readonly puffs = new Puffs();
@@ -418,22 +421,25 @@ export class Fx {
         const { road } = world;
         const inside = Math.hypot(from.x, from.z) < world.radius - 1;
         const begin = inside ? 0 : Math.min(road.length - 8, Math.floor(offWay(road, from.x, from.z).i) + 4);
-        // Round his head once, and then along the road he is on, faster than any man can run.
-        for (let k = 0; k < 9; k++) {
+        // Round his head once, up over the wall, and then down on the town, faster than any man can run.
+        for (let k = 0; k < SWARM; k++) {
           const i = this.flown++;
           const lane = k === 0 ? 0 : 1;
-          const off = (n: number): THREE.Vector3 => new V((hash(i * 7 + n) - 0.5) * 3.4 * lane, (hash(i * 11 + n) - 0.35) * 2.2 * lane, (hash(i * 13 + n) - 0.5) * 3.4 * lane);
           const a = i * 2.4;
           const legs = [from.clone(), from.clone().add(new V(Math.sin(a) * 0.5, 0.55, Math.cos(a) * 0.5)), from.clone().add(new V(Math.sin(a + 2.2) * 0.75, 1.25, Math.cos(a + 2.2) * 0.75))];
-          for (let n = begin; n < road.length - 6; n += 9) {
-            const p = road[n] as { x: number; z: number };
-            legs.push(new V(p.x, landY(p.x, p.z) + 3.4, p.z).add(off(n)));
-          }
           const home = this.windows[i % this.windows.length] as THREE.Vector3;
+          const high = 8.5 + 3.5 * (hash(i * 11) - 0.4) * lane;
+          const wide = (hash(i * 7) - 0.5) * 6 * lane;
+          for (let n = 1; n <= 5; n++) {
+            const u = n / 6;
+            const p = road[Math.floor(lerp(begin, road.length - 12, u ** 1.15))] as { x: number; z: number };
+            const over = Math.sin(Math.PI * u ** 0.72);
+            legs.push(new V(p.x + wide * over, Math.max(landY(p.x, p.z) + 2.4, lerp(from.y + 1, home.y + 1.6, u) + high * over), p.z - wide * 0.8 * over));
+          }
           legs.push(home.clone().add(new V(0, 1.6, 0)), home.clone());
           // The first of them gets there when the town hears it. After that they come as they come.
-          const take = this.flown <= 9 && k === 0 ? (world.ending === 'dead' ? WAKE.heard : HEARD) - world.phaseT : 4.9 + hash(i + 3) * 1.2 - 0.04 * begin;
-          this.flights.push({ t: 0, take: Math.max(1.6, take), wait: k * 0.075, size: k === 0 ? 0.2 : 0.09 + 0.07 * hash(i + 5), seed: hash(i + 9), legs });
+          const take = this.flown <= SWARM && k === 0 ? (world.ending === 'dead' ? WAKE.heard : HEARD) - world.phaseT : 4.9 + hash(i + 3) * 1.2 - 0.04 * begin;
+          this.flights.push({ t: 0, take: Math.max(1.6, take), wait: k * 0.06, size: k === 0 ? 0.2 : 0.09 + 0.07 * hash(i + 5), seed: hash(i + 9), legs });
         }
         break;
       }

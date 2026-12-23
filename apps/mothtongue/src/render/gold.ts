@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import { preview } from '../sim/belief.ts';
-import { PLACE } from '../sim/bonfire.ts';
+import { PLACE, ROAD } from '../sim/bonfire.ts';
 import { knotFor } from '../sim/knots.ts';
 import { shadowOnWall } from '../sim/glimpse.ts';
 import type { Hero, Knot, Person, SimEvent, World } from '../sim/types.ts';
@@ -142,6 +142,12 @@ export class Gold {
       const s = this.from.get(e.who);
       if (s) this.drop(s, true);
       this.from.delete(e.who);
+    } else if (e.type === 'beaten') {
+      this.bind(world, e.who);
+    } else if (e.type === 'hit' && this.bond && world.ending === 'silent') {
+      // Whatever he was going to say, that was the end of it.
+      this.drop(this.bond, true);
+      this.bond = null;
     } else if (e.type === 'cry') {
       this.fasten(world, e.hero, e.prop);
     } else if (e.type === 'cryEnd') {
@@ -246,6 +252,69 @@ export class Gold {
       },
     });
     this.tie.set(hero, s);
+  }
+
+  /** The one between her and the last of them, which goes wherever he goes with it. */
+  private bond: Strand | null = null;
+
+  private bind(world: World, who: number): void {
+    const p = world.people[who];
+    const h = world.heroes[0];
+    if (!p || !h) return;
+    let t = -0.5;
+    // Round the gatepost on the side the road turns to, at about the height of a hand.
+    const g = Math.atan2(world.gate.x, world.gate.z);
+    const way = ROAD[Math.min(ROAD.length - 1, 14)] as { x: number; z: number };
+    const side = Math.sign((way.x - world.gate.x) * Math.cos(g) - (way.z - world.gate.z) * Math.sin(g)) || 1;
+    const r = Math.hypot(world.gate.x, world.gate.z) + 0.55;
+    const post = new V(Math.sin(g) * r + Math.cos(g) * 1.26 * side, 0, Math.cos(g) * r - Math.sin(g) * 1.26 * side);
+    post.y = world.ground(post.x, post.z) + 0.92;
+    const back = new V();
+    /** How much of it has gone from his eyes to his back, now that he is running. */
+    let turned = 0;
+    this.bond = this.floss.add({
+      width: 0.016,
+      color: GOLD,
+      glow: 0.4,
+      loose: 0.02,
+      head: 0,
+      live: (q, dt) => {
+        t += dt;
+        const off = p.state === 'released' && p.st > 0.9;
+        turned += ((off ? 1 : 0) - turned) * (1 - Math.exp(-dt * 6));
+        this.eyes(who, q.a);
+        this.folk[who]?.body.joint(BONE.chest, back);
+        q.a.lerp(back, turned);
+        this.heart(h.id, q.b);
+        // Once he is through the gate it goes round the post.
+        const out = Math.hypot(p.pos.x, p.pos.z) > world.radius;
+        if (out) q.a.copy(post);
+        const d = q.a.distanceTo(q.b);
+        q.c.lerpVectors(q.a, q.b, 0.5);
+        q.c.y -= Math.min(0.75, (0.02 + 0.05 * turned) * d);
+        q.head = smooth(clamp(t / 0.35, 0, 1));
+        q.glow = 0.4 + 0.5 * turned;
+        q.pulse = (this.t * 0.7) % 1.6;
+        return true;
+      },
+    });
+    // And on down the road after him.
+    this.floss.add({
+      width: 0.016,
+      color: GOLD,
+      glow: 0.9,
+      loose: 0.02,
+      head: 0,
+      live: (q) => {
+        this.folk[who]?.body.joint(BONE.chest, q.b);
+        q.a.copy(post);
+        q.c.lerpVectors(q.a, q.b, 0.5);
+        q.c.y -= Math.min(0.5, 0.05 * q.a.distanceTo(q.b));
+        q.head = p.state === 'released' && Math.hypot(p.pos.x, p.pos.z) > world.radius ? 1 : 0;
+        q.pulse = (this.t * 0.7 + 0.6) % 1.6;
+        return this.bond !== null;
+      },
+    });
   }
 
   /** It goes slack, and falls. */
@@ -478,6 +547,7 @@ export class Gold {
     this.from.clear();
     this.tie.clear();
     this.look = null;
+    this.bond = null;
     for (const t of this.tied) {
       t.id = null;
       t.grown = false;

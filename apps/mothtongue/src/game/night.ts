@@ -6,8 +6,9 @@ import { preview } from '../sim/belief.ts';
 import { idle, step } from '../sim/step.ts';
 import { DT, type Hero, type Intent, type SimEvent, type World } from '../sim/types.ts';
 import { Eye } from './camera.ts';
+import { Last } from './last.ts';
 import type { Shot, Show } from './show.ts';
-import { Cut, compose } from './take.ts';
+import { Cut, compose, type Take } from './take.ts';
 
 export interface Listener {
   event(world: World, e: SimEvent): void;
@@ -27,6 +28,8 @@ export class Night {
   shot: ((eye: Eye, dt: number) => Shot) | null = null;
   /** The picture of somebody about to say it, while there is one. */
   cut: Cut | null = null;
+  /** And the ones it all ends with. */
+  readonly last = new Last();
   /** While this is true nobody's hands are on her. */
   hands = true;
   private left = 0;
@@ -49,6 +52,7 @@ export class Night {
     this.world.waiting = waiting;
     this.shot = null;
     this.cut = null;
+    this.last.again();
     this.paused = false;
     this.hands = true;
     this.eye = new Eye(this.hero.view);
@@ -116,6 +120,11 @@ export class Night {
     for (const e of now) this.hear(e);
   }
 
+  /** Whichever of those there is. */
+  get staged(): Take | null {
+    return this.cut?.take ?? this.last.take;
+  }
+
   /** A sixtieth of a second with somebody else's hands on her, and nobody looking. */
   push(i: Intent): void {
     const { world, eye, show } = this;
@@ -134,12 +143,13 @@ export class Night {
     if (!this.paused) {
       const look = input.turned(dt);
       const i = this.hands ? input.intent(eye.heading) : idle(eye.heading);
-      if (this.cut) {
-        const keen = Math.hypot(i.mx, i.my) > 0.3 || i.strike || i.jump || i.dodge || Math.abs(look.x) + Math.abs(look.y) > 0.6 * dt;
-        if (!this.cut.update(dt, this.hands && keen) || world.phase === 'word') this.cut = null;
-      }
+      const about = Math.hypot(i.mx, i.my) > 0.3 || i.jump || i.dodge || Math.abs(look.x) + Math.abs(look.y) > 0.6 * dt;
+      if (this.cut && (!this.cut.update(dt, this.hands && (about || i.strike)) || world.phase === 'word')) this.cut = null;
+      this.last.update(world, h, dt, this.hands && about, show.cam.aspect, eye.pos);
       // Nobody turns a camera they aren't looking through.
-      if (this.hands && !this.cut) eye.turn(look.x, look.y);
+      if (this.hands && !this.staged) eye.turn(look.x, look.y);
+      // When they get it back it will be looking the way the picture was, so that away is still away.
+      if (this.last.take) eye.face(this.last.take.yaw);
       eye.helps = input.helped && this.hands;
       this.left += dt;
       let n = 0;
@@ -154,8 +164,8 @@ export class Night {
       eye.tall = show.told[0]?.towering ?? null;
       eye.update(world, h, this.at, dt);
       const shot = this.shot?.(eye, dt);
-      show.stage(this.cut?.take ?? null);
-      show.look(this.cut?.shot() ?? shot ?? eye);
+      show.stage(this.staged, world);
+      show.look(this.cut?.shot() ?? this.last.shot() ?? shot ?? eye);
       show.animate(world, dt, a);
       for (const f of this.after) f(dt);
     }

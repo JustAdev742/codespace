@@ -22,6 +22,8 @@ export const night = {
   uSeen: { value: new THREE.Vector4(0, 1, 0, 0) },
   /** Where the stitched picture is, and how big. Nothing hides that either. */
   uPeep: { value: new THREE.Vector4(0, 1, 0, 0) },
+  /** What has been carried out of the way for as long as a picture lasts: where it stands, and how far it reaches. */
+  uGone: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) },
   /** How wide one dot of the screen is, a metre away. */
   uPixel: { value: 0.001 },
 };
@@ -50,6 +52,11 @@ vec3 throughAir(vec3 c, vec3 p, vec3 eye) {
 export const TUNNEL = /* glsl */ `
 uniform vec4 uSeen;
 uniform vec4 uPeep;
+uniform vec4 uGone[6];
+bool carriedOff(vec3 p) {
+  for (int i = 0; i < 6; i++) if (uGone[i].z > 0.0 && distance(p.xz, uGone[i].xy) < uGone[i].z) return true;
+  return false;
+}
 float overPicture(vec3 p) {
   if (uPeep.w < 0.01) return -1.0;
   vec3 d = uPeep.xyz - cameraPosition;
@@ -130,6 +137,8 @@ export interface PaintOptions {
   felled?: boolean;
   /** Big enough, and near enough, to swallow her whole. */
   vast?: boolean;
+  /** Can be carried out of the way while a picture is being taken. */
+  loose?: boolean;
 }
 
 /**
@@ -261,7 +270,7 @@ ${
     ? ''
     : `{
   float way = max(${o.solid ? '-1.0' : o.key === 'puppet' ? 'overPicture(vSpot.xyz)' : 'inTheWay(vSpot.xyz)'}, uWorn - 0.42);
-  if (way > -0.41 && way > (texture(uStuff, vec3(vRest.xy * 1.7 + vRest.z, ${LAYER.brush.toFixed(1)})).z - 0.5) * 0.8) discard;
+${o.loose ? '  if (carriedOff(vSpot.xyz)) discard;\n' : ''}  if (way > -0.41 && way > (texture(uStuff, vec3(vRest.xy * 1.7 + vRest.z, ${LAYER.brush.toFixed(1)})).z - 0.5) * 0.8) discard;
 }`
 }
 // Nobody mixes the same colour twice.
@@ -307,7 +316,7 @@ reflectedLight.directSpecular *= vSurf.w${o.ground ? ' * 0.4' : ''};`,
       )
       .replace('#include <fog_fragment>', 'gl_FragColor.rgb = throughAir(gl_FragColor.rgb, vSpot.xyz, cameraPosition);');
   };
-  const key = `paint${o.key ?? ''}${o.solid ? '!' : ''}`;
+  const key = `paint${o.key ?? ''}${o.solid ? '!' : ''}${o.loose ? '~' : ''}`;
   m.customProgramCacheKey = () => key;
   m.userData.bump = bump;
   m.userData.worn = worn;

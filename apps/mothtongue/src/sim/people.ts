@@ -619,7 +619,8 @@ export function stepPerson(world: World, p: Person, dt: number): void {
     case 'released': {
       // One of them runs. All of them together only walk, when they are ready, talking.
       const slow = world.ending === 'dead';
-      const from = slow ? p.hold : 0.55;
+      // He has something to ask first.
+      const from = slow ? p.hold : 0.9;
       if (p.st < from) {
         steer(p, 0, 0, 10, dt);
         break;

@@ -8,7 +8,7 @@ import { START } from './bonfire.ts';
 import { TRAMP, beat, beginLast, chatter, elbowRoom, gather, sendSomeone, stepPerson } from './people.ts';
 import { updateBlows, updateBurning } from './powers.ts';
 import { DT, type Hero, type Intent, type Person, type World } from './types.ts';
-import { approach, flat } from './vec.ts';
+import { approach, flat, turn, yawTo } from './vec.ts';
 
 /** How slowly the world goes by while one person, alone, holds a pose. */
 const HELD_BREATH = 0.22;
@@ -56,6 +56,10 @@ const STEPS = 3;
 export const HEARD = 6.6;
 /** How long the last of them sit up when there is nothing to sit up for. */
 export const UNHEARD = 2.4;
+/** How long it takes her to say the only thing she ever says. */
+const SAYS = 1.55;
+/** When he has got his breath enough to start telling it. */
+export const TELLS = 1.9;
 /** One of his lines, and one bar of the tune it goes to. */
 export const LINE = 1.9;
 /** When she goes down for the last time: what they say, when they go home with it, when it gets there, and when she thinks it is safe to sit up. */
@@ -79,7 +83,7 @@ function theWord(world: World, h: Hero, i: Intent, dt: number): void {
   const p = lastOne(world);
   if (!p || p.state !== 'beaten') return;
   if (h.state === 'speak') {
-    if (h.st > 1.15) letGo(world, p, true);
+    if (h.st > SAYS) letGo(world, p, true);
     return;
   }
   const d = flat(h.pos, p.pos);
@@ -167,18 +171,23 @@ function script(world: World, dt: number): void {
 
   if (world.phase === 'after') {
     const p = lastOne(world);
+    // She turns to watch him go, or to look down a road with nobody on it.
+    if (world.ending !== 'dead' && world.phaseT > (world.ending === 'told' ? 1.1 : 2.2)) {
+      const last = p && world.ending === 'told' ? p.pos : world.gate;
+      for (const h of world.heroes) if (h.state === 'move' && Math.hypot(h.vel.x, h.vel.z) < 0.4) h.yaw = turn(h.yaw, yawTo(h.pos, last), 1.7 * dt);
+    }
     if (world.ending === 'told' && p) {
       // Off down the road, telling it to the hedges.
       const lines = world.record.filter((d) => p.spent.includes(d.cry)).map((d) => TELLING[d.cry]);
       if (lines.length === 0) lines.push(TELLING_PLAIN);
       lines.forEach((text, i) => {
-        if (at(1.6 + i * LINE)) {
+        if (at(TELLS + i * LINE)) {
           say(world, p.id, text, 'shout');
           emit(world, { type: 'moth', who: p.id });
         }
       });
       if (at(HEARD)) emit(world, { type: 'heard' });
-      if (at(Math.max(HEARD + 1.9, 2.4 + lines.length * LINE))) finish(world);
+      if (at(Math.max(HEARD + 2.8, TELLS + 0.8 + lines.length * LINE))) finish(world);
     } else if (world.ending === 'silent') {
       if (at(UNHEARD)) emit(world, { type: 'unheard' });
       if (at(UNHEARD + 5)) finish(world);

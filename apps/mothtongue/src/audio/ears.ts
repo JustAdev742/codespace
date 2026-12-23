@@ -4,7 +4,7 @@
 import { preview } from '../sim/belief.ts';
 import { CRIES } from '../sim/cries.ts';
 import { PYM } from '../sim/folk.ts';
-import { LINE } from '../sim/step.ts';
+import { LINE, TELLS } from '../sim/step.ts';
 import type { CryId, SimEvent, World } from '../sim/types.ts';
 import { clamp } from '../sim/vec.ts';
 import { Band } from './band.ts';
@@ -474,7 +474,7 @@ export class Ears {
         break;
       case 'released': {
         const him = world.people.find((p) => p.id === e.who);
-        band.tell(world.record.filter((d) => him?.spent.includes(d.cry)).map((d) => d.cry), t + 1.6, LINE);
+        band.tell(world.record.filter((d) => him?.spent.includes(d.cry)).map((d) => d.cry), t + TELLS, LINE);
         break;
       }
       case 'home': {

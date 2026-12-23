@@ -291,6 +291,20 @@ export class FolkActor {
       q.head(lookPitch, lookYaw, n(6, 0.5) * 0.12 * jig);
     };
     const shiver = (a: number): number => Math.sin(t * 57 + this.seed) * a;
+    /** On the ground, leaning back on one hand with the other one up. `heard`: he has been spoken to, and it comes down again. */
+    const sit = (heard: number): void => {
+      const scoot = Math.sin(t * 6) * 0.03 * Math.min(1, b.speed);
+      q.snap = 1.3;
+      q.hips(0, -0.54, -0.1 + scoot, -0.1);
+      q.spine(-0.3 + 0.14 * heard);
+      q.head(lookPitch - 0.14 + 0.1 * heard, lookYaw, 0.16 * heard);
+      q.handL(0.34, 0.09, -0.24 - scoot, 0.3);
+      q.handR(-0.18 - 0.06 * heard + n(8, 2) * 0.05, 0.62 - 0.3 * heard + n(9, 2) * 0.05, 0.34 - 0.08 * heard, 0.4);
+      q.feet(0.17, 0.07, 0.5 + scoot, -0.14, 0.07, 0.36 - scoot);
+      wide = 0.85;
+      brow = 1 - 0.4 * heard;
+      gape = 0.05;
+    };
     const carryWeapon = (): void => {
       const w = Math.sin(t * 1.7 + this.seed) * 0.012;
       const pump = Math.sin(phase) * 0.05 * smooth(b.speed / 2);
@@ -564,17 +578,7 @@ export class FolkActor {
         break;
       }
       case 'beaten': {
-        const scoot = Math.sin(t * 6) * 0.03 * Math.min(1, b.speed);
-        q.snap = 1.3;
-        q.hips(0, -0.54, -0.1 + scoot, -0.1);
-        q.spine(-0.3);
-        q.head(lookPitch - 0.14, lookYaw);
-        q.handL(0.34, 0.09, -0.24 - scoot, 0.3);
-        q.handR(-0.18 + n(8, 2) * 0.05, 0.62 + n(9, 2) * 0.05, 0.34, 0.4);
-        q.feet(0.17, 0.07, 0.5 + scoot, -0.14, 0.07, 0.36 - scoot);
-        wide = 0.85;
-        brow = 1;
-        gape = 0.05;
+        sit(0);
         break;
       }
       case 'released': {
@@ -591,12 +595,17 @@ export class FolkActor {
           brow = 0.1;
           break;
         }
-        const up = ramp(s, 0.05, 0.5);
+        if (s < 0.55) {
+          // It hasn't sunk in yet.
+          sit(1);
+          break;
+        }
+        const up = ramp(s, 0.55, 0.95);
         q.snap = 1.4;
         q.hips(0, -0.4 * (1 - up), 0, 0.4 * (1 - up));
         q.spine(0.5 * (1 - up) + 0.12);
         // One look back, to be sure of what he saw.
-        const back = hump(s, 1.1, 2.2);
+        const back = hump(s, 1.5, 2.6);
         q.head(-0.05, back * 1.25);
         q.handL(0.27, 0.72, 0.1 + 0.26 * Math.cos(phase));
         q.handR(-0.27, 0.72, 0.1 - 0.26 * Math.cos(phase));

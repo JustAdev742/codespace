@@ -5,10 +5,15 @@ import { ROAD } from '../sim/bonfire.ts';
 import { clamp, lerp, offWay, smooth } from '../sim/vec.ts';
 import { WATER, landY, offRiver } from './land.ts';
 import { fbm3, hash } from './noise.ts';
+import { PANES, houseOf } from '../sculpt/house.ts';
+import { pack } from '../sculpt/jobs.ts';
+import { geometryOf } from '../sculpt/workshop.ts';
 import { AIR, night, paint } from './paint.ts';
 import { mixTint } from './palette.ts';
 
 export interface House {
+  /** 0 lies along the hill; 1 is tall, with its gable to the river. */
+  kind?: number;
   x: number;
   y: number;
   z: number;
@@ -39,7 +44,9 @@ export const HOUSES: readonly House[] = ((): House[] => {
       const z = -91 + OUT.z * b + ALONG.z * s;
       const size = 0.98 + hash(k + 250) * 0.5;
       if (offWay(ROAD, x, z).d < 3.9 * size) continue;
-      out.push({ x, y: landY(x, z) - 0.25, z, yaw: Math.atan2(OUT.x, OUT.z) + (hash(k + 243) - 0.5) * 0.9, size });
+      // The tall ones stand at the back and at the ends, where they are in nobody's light.
+      const kind = hash(k + 260) < (r >= 3 ? 0.55 : i === 0 || i === n - 1 ? 0.6 : 0.12) ? 1 : 0;
+      out.push({ kind, x, y: landY(x, z) - 0.25, z, yaw: Math.atan2(OUT.x, OUT.z) + (hash(k + 243) - 0.5) * (kind ? 0.6 : 0.9), size });
     }
   });
   return out;
@@ -136,15 +143,24 @@ export function makeRoad(): THREE.Mesh {
   return m;
 }
 
-/** Where the light gets out of a cottage: across, up, out, and which way it faces. */
-const PANES = [
-  [-1.35, 1.5, 2.1, 0],
-  [1.1, 1.5, 2.1, 0],
-  [3, 1.5, 0.2, Math.PI / 2],
-] as const;
+/** How many windows any house has. */
+const EACH = 4;
+const panesOf = (h: House): (typeof PANES)[number] => PANES[h.kind ?? 0] as (typeof PANES)[number];
 
-/** Every window in the town, lit or not. One picture of them all. */
+/** Whether anybody is up behind it. The ones still awake have the time they give up in there instead, backwards; it flares before it goes. */
+const LIT = /* glsl */ `
+uniform float uWake;
+uniform float uBed;
+float lit(float when) {
+  float since = uWake - when;
+  float left = -when - uBed;
+  return when < 0.0 ? smoothstep(0.0, 0.2, left) * (1.0 + 0.5 * exp(-abs(left - 0.25) * 9.0) * step(0.0, uBed)) : smoothstep(0.0, 0.16, since) * (1.0 + 0.9 * exp(-max(since, 0.0) * 2.6));
+}
+`;
+
+/** The town: its houses, and every window in them, lit or not. */
 export class Windows {
+  readonly houses: THREE.InstancedMesh[];
   readonly mesh: THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   /** The dark ones, soonest woken first, so that something can fly in at them. */
   readonly asleep: THREE.Vector3[];
@@ -162,7 +178,7 @@ export class Windows {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
     geo.setIndex(idx);
     const all: { at: THREE.Vector3; when: number }[] = [];
-    const count = HOUSES.length * PANES.length;
+    const count = HOUSES.length * EACH;
     const when = new Float32Array(count * 2);
     // It starts at the top of the bridge and goes up the hill.
     const end = ROAD[ROAD.length - 25] as { x: number; z: number };
@@ -177,18 +193,14 @@ export class Windows {
         vertexShader: /* glsl */ `
 attribute vec2 aWhen;
 uniform float uTime;
-uniform float uWake;
-uniform float uBed;
 varying vec3 vCol;
 varying vec2 vAt;
 varying float vOn;
 ${AIR}
+${LIT}
 void main() {
   vec4 p = instanceMatrix * vec4(position, 1.0);
-  float since = uWake - aWhen.x;
-  // The ones still up have the time they give up in there instead, backwards. It flares before it goes.
-  float left = -aWhen.x - uBed;
-  float on = aWhen.x < 0.0 ? smoothstep(0.0, 0.2, left) * (1.0 + 0.5 * exp(-abs(left - 0.25) * 9.0) * step(0.0, uBed)) : smoothstep(0.0, 0.16, since) * (1.0 + 0.9 * exp(-max(since, 0.0) * 2.6));
+  float on = lit(aWhen.x);
   float gutter = 1.0 + 0.07 * sin(uTime * (3.0 + 4.0 * aWhen.y) + aWhen.y * 40.0) + 0.05 * sin(uTime * 11.0 * (0.6 + aWhen.y) + aWhen.y * 90.0);
   vOn = on * gutter;
   vAt = position.xy;
@@ -213,12 +225,12 @@ void main() {
     HOUSES.forEach((h, i) => {
       house.compose(new THREE.Vector3(h.x, h.y, h.z), q.setFromAxisAngle(up, h.yaw), new THREE.Vector3(h.size, h.size, h.size));
       const late = Math.hypot(h.x - end.x, h.z - end.z);
-      PANES.forEach(([x, y, z, a], j) => {
-        const n = i * PANES.length + j;
-        m.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, a), new THREE.Vector3(1.35, 1.32, 1)).premultiply(house);
+      panesOf(h).forEach(([x, y, z, a, size], j) => {
+        const n = i * EACH + j;
+        m.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, a), new THREE.Vector3(1.35 * size, 1.32 * size, 1)).premultiply(house);
         mesh.setMatrixAt(n, m);
-        // One in four is still up. The rest are asleep until there is something worth getting up for.
-        when[n * 2] = hash(n * 3 + 11) < 0.27 ? -9 : 0.05 + Math.max(0, late - 4) * 0.075 + hash(n + 61) * 0.9;
+        // One in five is still up. The rest are asleep until there is something worth getting up for.
+        when[n * 2] = hash(n * 3 + 11) < 0.2 ? -9 : 0.05 + Math.max(0, late - 4) * 0.062 + hash(n + 61) * 0.8;
         when[n * 2 + 1] = hash(n + 90);
         all.push({ at: new THREE.Vector3().setFromMatrixPosition(m), when: when[n * 2] as number });
       });
@@ -231,6 +243,56 @@ void main() {
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
     this.mesh = mesh;
+    this.houses = [0, 1].map((kind) => this.built(kind, when));
+  }
+
+  /** All the houses of one kind. The lime round a lit window has some of the light on it. */
+  private built(kind: number, when: Float32Array): THREE.InstancedMesh {
+    const here = HOUSES.map((h, i) => ({ h, i })).filter(({ h }) => (h.kind ?? 0) === kind);
+    const geo = geometryOf(pack(houseOf(kind)));
+    geo.deleteAttribute('skinIndex');
+    geo.deleteAttribute('skinWeight');
+    const lamps = new Float32Array(here.length * 4);
+    here.forEach(({ i }, n) => {
+      for (let j = 0; j < EACH; j++) lamps[n * 4 + j] = when[(i * EACH + j) * 2] as number;
+    });
+    geo.setAttribute('aLamps', new THREE.InstancedBufferAttribute(lamps, 4));
+    const panes = (PANES[kind] as (typeof PANES)[number]).map(([x, y, z, , size]) => new THREE.Vector4(x, y, z, size));
+    const mesh = new THREE.InstancedMesh(
+      geo,
+      paint({
+        key: 'house',
+        solid: true,
+        side: THREE.DoubleSide,
+        uniforms: { uWake: this.wake, uBed: this.bed, uPanes: { value: panes } },
+        declare: `attribute vec4 aLamps;\nvarying vec3 vHome;\nvarying vec4 vLamps;\n${LIT}`,
+        sway: 'vHome = position;\nvLamps = vec4(lit(aLamps.x), lit(aLamps.y), lit(aLamps.z), lit(aLamps.w));',
+        declareFragment: 'uniform vec4 uPanes[4];\nvarying vec3 vHome;\nvarying vec4 vLamps;',
+        tint: /* glsl */ `{
+  float warm = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec3 to = vHome - uPanes[i].xyz;
+    warm += vLamps[i] * uPanes[i].w * exp(-dot(to, to) * 0.62);
+  }
+  totalEmissiveRadiance += (diffuseColor.rgb + 0.02) * vec3(1.0, 0.44, 0.13) * warm * 2.6;
+}`,
+      }),
+      here.length,
+    );
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    here.forEach(({ h, i }, n) => {
+      // The windows are where they would be if it stood up straight; it is only a little out.
+      e.set((hash(i + 301) - 0.5) * 0.02, h.yaw, (hash(i + 302) - 0.5) * 0.02, 'YXZ');
+      m.compose(new THREE.Vector3(h.x, h.y, h.z), q.setFromEuler(e), new THREE.Vector3(h.size, h.size, h.size));
+      mesh.setMatrixAt(n, m);
+      const c = 0.86 + 0.34 * hash(i + 310);
+      mesh.setColorAt(n, new THREE.Color(c * 1.03, c, c * (0.9 + 0.12 * hash(i + 311))));
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+    return mesh;
   }
 
   /** Somebody has told them. */

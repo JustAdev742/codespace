@@ -146,3 +146,50 @@ export function blade(into: Skinned, line: Line, wide: (u: number) => number, fl
     into.index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
   }
 }
+
+/**
+ * A board sawn by hand: from one end to the other, so wide along `up` and so thick across it. It has corners,
+ * but none of them is quite where the saw meant it to be.
+ */
+export function board(into: Skinned, a: P3, b: P3, up: P3, wide: number, thick: number, skin: Skin, o: { bone?: number; steps?: number; plain?: boolean; seed?: number } = {}): void {
+  const { bone = 0, steps = 5, plain = false, seed = 0 } = o;
+  const t = unit(minus(b, a));
+  const u = unit(minus(up, [t[0] * dot(up, t), t[1] * dot(up, t), t[2] * dot(up, t)]));
+  const n = cross(t, u);
+  const [w, d] = [wide / 2, thick / 2];
+  const tone = 0.8 + 0.4 * (0.5 + 0.5 * noise3(seed * 3.7, 1.3, 0.2));
+  const corner = (i: number, x: number, z: number): P3 => {
+    const k = i / steps;
+    const off = noise3(k * 3 + seed, x * 2, z * 2 + seed) * 0.16;
+    const [p, q] = [x * w * (1 + off), z * d * (1 + off * 1.4) + noise3(k * 2.2, seed, 5) * thick * 0.35];
+    return [a[0] + (b[0] - a[0]) * k + u[0] * p + n[0] * q, a[1] + (b[1] - a[1]) * k + u[1] * p + n[1] * q, a[2] + (b[2] - a[2]) * k + u[2] * p + n[2] * q];
+  };
+  const faces: readonly (readonly [number, number, number, number, P3])[] = [
+    [1, 1, -1, 1, n],
+    [-1, 1, -1, -1, [-u[0], -u[1], -u[2]]],
+    [-1, -1, 1, -1, [-n[0], -n[1], -n[2]]],
+    [1, -1, 1, 1, u],
+  ];
+  for (const [x0, z0, x1, z1, m] of faces) {
+    const base = into.position.length / 3;
+    for (let i = 0; i <= steps; i++) {
+      // Worn at the corners: they catch a little more light than the flat of it.
+      const lean = 0.35;
+      for (const [x, z] of [[x0, z0], [x1, z1]] as const) {
+        const e: P3 = unit([m[0] + (u[0] * x + n[0] * z) * lean, m[1] + (u[1] * x + n[1] * z) * lean, m[2] + (u[2] * x + n[2] * z) * lean]);
+        put(into, corner(i, x, z), e, skin, tone * (0.92 + 0.2 * noise3(i + seed, x, z)), 0.92, bone, plain);
+      }
+    }
+    for (let i = 0; i < steps; i++) {
+      const v = base + i * 2;
+      into.index.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
+    }
+  }
+  for (const end of [0, 1]) {
+    const base = into.position.length / 3;
+    const m: P3 = end ? t : [-t[0], -t[1], -t[2]];
+    for (const [x, z] of [[1, 1], [-1, 1], [-1, -1], [1, -1]] as const) put(into, corner(end * steps, x, z), m, skin, tone * 1.25, 0.95, bone, plain);
+    if (end) into.index.push(base, base + 2, base + 1, base, base + 3, base + 2);
+    else into.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+}

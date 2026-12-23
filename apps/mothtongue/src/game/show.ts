@@ -377,10 +377,14 @@ export class Show {
         this.lamp += ((posed ? 1 : 0) - this.lamp) * (posed ? 1 : 1 - Math.exp(-dt * 3));
         if (this.lamp > 0.01) {
           const k = this.lamp / (1 + told.light.power * 3);
-          this.spot.subVectors(this.cam.position, l.position).setY(0).normalize();
-          l.position.addScaledVector(this.spot, 1.5 * this.lamp).y += 0.55 * k;
+          const stand = this.staged?.lamp;
+          if (stand) l.position.set(stand.x, stand.y, stand.z);
+          else {
+            this.spot.subVectors(this.cam.position, l.position).setY(0).normalize();
+            l.position.addScaledVector(this.spot, 1.5 * this.lamp).y += 0.55 * k;
+          }
           l.color.lerp(KEY, k);
-          l.intensity = Math.max(l.intensity, 5.5 * this.lamp);
+          l.intensity = Math.max(l.intensity, (stand ? 3.3 : 5.5) * this.lamp);
         }
       }
     });
@@ -456,8 +460,9 @@ export class Show {
   turning = false;
 
   /** A picture has been set up: anything that would only get in the way of it is taken out, between one frame and the next. */
-  stage(take: Take | null): void {
+  stage(take: Take | null, world: World): void {
     if (take === this.staged) return;
+    this.set.without(world, take?.gone ?? []);
     this.staged = take;
     this.gold.staged = take !== null;
     this.settled = false;
@@ -485,7 +490,8 @@ export class Show {
     const c = this.cam;
     // Nothing comes between the camera and her: whatever tries has a hole worn in it.
     const chest = this.heroes[0]?.body.joint(BONE.chest, this.spot);
-    if (chest) night.uSeen.value.set(chest.x, chest.y, chest.z, 1);
+    // Not when it has been set up: then there is nothing in the way, and it would only wear holes in the scenery.
+    if (chest) night.uSeen.value.set(chest.x, chest.y, chest.z, this.staged ? 0 : 1);
     const { at } = this.hoop;
     night.uPeep.value.set(at.x, at.y, at.z, this.hoop.reach);
     night.uPixel.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / this.print.target.height;

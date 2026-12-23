@@ -5,7 +5,7 @@ import type { Baked, Made } from '../sculpt/jobs.ts';
 import { BONES } from '../sculpt/rig.ts';
 import { SCYTHES, THINGS, type ThingName } from '../sculpt/things.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
-import { FIELD, MOON, PLACE, ROAD, ground, solidsOfField } from '../sim/bonfire.ts';
+import { EDGES, FIELD, MOON, PLACE, ROAD, ground, solidsOfField } from '../sim/bonfire.ts';
 import type { SimEvent, World } from '../sim/types.ts';
 import { DEG, forward, lerp, offWay, smooth, yawTo } from '../sim/vec.ts';
 import { Flames, bonfire, coals, motes, pile, type Tongue } from './fire.ts';
@@ -186,16 +186,7 @@ export class FieldSet {
       put('gate', p1.x + Math.cos(gateA) * 0.18, p1.z - Math.sin(gateA) * 0.18, gateA - 0.5),
       put('scarecrow', PLACE.scarecrow.x, PLACE.scarecrow.z, yawTo(PLACE.scarecrow, PLACE.fire)),
       put('logs', 0, 0, 0.7),
-      put('supper', -14.2, 9.9, 2.2),
-      put('barrel', -15.8, 6.9, 0.3),
-      put('barrel', -16.5, 6.0, 1.4, { size: 0.86 }),
-      put('barrel', 16.7, 1.2, 0.8),
-      put('bale', 9.7, -14.0, 0.5),
-      put('bale', 10.7, -13.4, 1.2, { size: 0.94 }),
-      put('bale', 10.2, -13.7, 0.9, { y: ground(10.2, -13.7) + 0.84, size: 0.96 }),
-      put('stook', -3.6, 17.0, 0.4),
-      put('stook', -5.9, 16.3, 1.9, { size: 1.06 }),
-      put('stook', 9.6, 14.2, 2.6, { size: 0.97 }),
+      ...EDGES.map((e) => put(e.what, e.x, e.z, e.yaw, { y: ground(e.x, e.z) + e.up, size: e.size })),
     ];
     for (let i = 0; i < 26; i++) {
       const a = hash(i + 300) * 6.28;
@@ -204,7 +195,7 @@ export class FieldSet {
       const z = Math.cos(a) * d;
       still.push(put('stone', x, z, a * 5, { size: 0.35 + hash(i + 370) * 0.75, y: ground(x, z) - 0.03 }));
     }
-    const base = paint({ key: 'still' });
+    const base = paint({ key: 'still', loose: true });
     this.wall = slices([put('gable', wall.x, wall.z, wall.yaw)], 1, base)[0] as THREE.Mesh;
     g.add(this.wall, ...slices(still, 8, base), ...slices([put('thorn', PLACE.thorn.x, PLACE.thorn.z, THORN_YAW)], 1, paint({ key: 'tree', felled: true })));
 
@@ -243,21 +234,21 @@ export class FieldSet {
       far.push({ made: made[(['tree0', 'tree1', 'tree2'] as const)[Math.floor(hash(i + 60) * 3)] as ThingName], x, y: landY(x, z) - 0.1, z, yaw: a * 7, size: 0.85 + hash(i + 80) * 1.1 });
     }
     // A town down by the water. Its windows are the only warm thing for miles.
-    for (const h of HOUSES) far.push({ made: made.cottage, ...h });
     for (const p of POPLARS) far.push({ made: made.tree1, ...p });
     far.push({ made: made.bridge, ...BRIDGE });
-    g.add(...out(slices(far, 10, base, false)));
+    // Nothing out there is ever in the way of anything.
+    g.add(...out(slices(far, 10, paint({ key: 'far', solid: true }), false)));
 
     const clear = (x: number, z: number): boolean => !solids.some((s) => (s.r > 0 ? Math.hypot(x - s.x, z - s.z) < s.r * (s.id === 'boughs' ? 0.4 : 1) + 0.12 : Math.hypot(x - s.x, z - s.z) < Math.min(s.hx, 1.2) + 0.2));
-    g.add(...makeLand(), makeRoad(), makeRiver(), makeSky(), ...out(makeTufts(clear)), ...out([this.windows.mesh]));
+    g.add(...makeLand(), makeRoad(), makeRiver(), makeSky(), ...out(makeTufts(clear)), ...out([this.windows.mesh, ...this.windows.houses]));
 
     // Hay that can burn.
-    this.hay = pair(geometryOf(made.hay.skin), geometryOf(made.hay.shade), paint({ ...CHAR, key: 'hay', uniforms: { uChar: this.hayChar } }));
+    this.hay = pair(geometryOf(made.hay.skin), geometryOf(made.hay.shade), paint({ ...CHAR, key: 'hay', loose: true, uniforms: { uChar: this.hayChar } }));
     this.hay.position.set(wainAt.x, ground(wainAt.x, wainAt.z), wainAt.z);
     this.hay.rotation.y = wainAt.yaw;
     g.add(this.hay);
     const st = [find('stook1'), find('stook2')].map((p, i) => put('stook', p.x, p.z, i * 1.3 + 0.2));
-    this.stooks = pair(geometryOf(merge(st.map((p) => ({ b: p.made.skin, p })))), geometryOf(merge(st.map((p) => ({ b: p.made.shade, p })))), paint({ ...CHAR, key: 'hay', uniforms: { uChar: this.stookChar } }));
+    this.stooks = pair(geometryOf(merge(st.map((p) => ({ b: p.made.skin, p })))), geometryOf(merge(st.map((p) => ({ b: p.made.shade, p })))), paint({ ...CHAR, key: 'hay', loose: true, uniforms: { uChar: this.stookChar } }));
     g.add(this.stooks);
 
     this.brazier = pair(geometryOf(made.brazier.skin), geometryOf(made.brazier.shade), base);
@@ -439,9 +430,20 @@ export class FieldSet {
     this.windows.again();
   }
 
+  /** Takes these out of the picture, whole, and puts back whatever was taken out before. */
+  without(world: World, ids: readonly string[]): void {
+    night.uGone.value.forEach((v, i) => {
+      const s = world.solids.find((q) => q.id === ids[i]);
+      // A scarecrow is a good deal wider than the post it is on.
+      if (s) v.set(s.x, s.z, s.id === 'scarecrow' ? 1.75 : (s.r || Math.hypot(s.hx, s.hz)) + 0.5, 0);
+      else v.set(0, 0, 0, 0);
+    });
+    this.rack.visible = !ids.includes('scythes');
+  }
+
   /** Something happened. */
   on(e: SimEvent): void {
-    if (e.type === 'crows') {
+    if (e.type === 'crows' || e.type === 'beaten') {
       this.crowsUp = 1;
       for (const c of this.crows) c.delay = hash(c.phase * 100) * 0.16;
     } else if (e.type === 'heard') this.windows.hear();
@@ -576,8 +578,9 @@ export class FieldSet {
     const her = world.heroes[0]?.pos;
     const roosting = world.props.find((p) => p.id === 'crows');
     const back = roosting ? roosting.back : 0;
-    // They go up at once and come down in their own time.
-    const up = this.crowsUp > 0 && (back > 1.2 || this.crowsUp < 0.25);
+    // They go up at once and come down in their own time; and not at all while somebody is being let go.
+    const done = world.phase === 'word' || world.phase === 'after' || world.phase === 'over';
+    const up = this.crowsUp > 0 && (done || back > 1.2 || this.crowsUp < 0.25);
     if (this.crowsUp > 0) this.crowsUp = up ? Math.min(1, this.crowsUp) : 0;
     const s = PLACE.scarecrow;
     const m = new THREE.Matrix4();
@@ -592,8 +595,8 @@ export class FieldSet {
       if (rise) {
         c.air = Math.min(1, c.air + dt * 3);
         const a = c.phase + t * (1.1 + hash(i) * 0.6) * (i % 2 ? 1 : -1);
-        const r = 3.2 + hash(i + 40) * 4.2;
-        want.set(s.x * 0.86 + Math.sin(a) * r, 4.2 + hash(i + 50) * 3.4 + Math.sin(t * 1.3 + i) * 0.5, s.z * 0.86 + Math.cos(a) * r);
+        const r = 3.2 + hash(i + 40) * 4.2 + (done ? 5 : 0);
+        want.set(s.x * 0.86 + Math.sin(a) * r, 4.2 + hash(i + 50) * 3.4 + Math.sin(t * 1.3 + i) * 0.5 + (done ? 5 : 0), s.z * 0.86 + Math.cos(a) * r);
         const gap = want.sub(c.pos);
         const speed = Math.min(8.5, gap.length() * 1.8) * (0.3 + 0.7 * c.air);
         c.pos.addScaledVector(gap.normalize(), Math.min(speed * dt, 0.6));

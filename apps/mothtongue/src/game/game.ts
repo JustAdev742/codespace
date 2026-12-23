@@ -22,6 +22,7 @@ import { FOV, type Eye } from './camera.ts';
 import { makeCast } from './cast.ts';
 import { Night } from './night.ts';
 import { Show, type Shot } from './show.ts';
+import type { Take } from './take.ts';
 
 /** How long it takes the camera to come round behind her when the night begins. */
 const ROUND = 3;
@@ -92,6 +93,8 @@ export class Game {
   private seed: number;
   private last: number | null = null;
   private crier = -1;
+  /** Which of the last pictures was up a moment ago. */
+  private scene: Take | null = null;
   private made = 0;
   private learned = 0;
   private scale = 0;
@@ -392,6 +395,9 @@ export class Game {
       case 'last':
         this.last = e.who;
         break;
+      case 'hit':
+        if (world.ending === 'silent') this.words.hush();
+        break;
       case 'end':
         this.input.live = false;
         this.input.release();
@@ -407,6 +413,9 @@ export class Game {
     if (!show) return;
     const hoop = show.hoopOn();
     this.words.only(this.night?.cut?.take.witness ?? null);
+    const seen = this.night?.last.take ?? null;
+    if (seen !== this.scene) this.words.cut();
+    this.scene = seen;
     this.words.update(
       dt,
       (id) => {

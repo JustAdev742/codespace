@@ -155,7 +155,16 @@ export class Captions {
   only(who: number | null): void {
     if (who === this.whom) return;
     this.whom = who;
-    // The picture has changed under them, so nobody's words slide across it to where they are now.
+    this.cut();
+  }
+
+  /** Whoever was in the middle of saying something isn't any more. */
+  hush(): void {
+    for (const c of this.list) c.life = Math.min(c.life, c.t + 0.1);
+  }
+
+  /** The picture has changed under them, so nobody's words slide across it to where they are now. */
+  cut(): void {
     for (const c of this.list) {
       c.placed = false;
       c.side = c.out = 0;
