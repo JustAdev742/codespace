@@ -92,6 +92,11 @@ export class Game {
   private readonly motto = document.createElement('p');
   private fade = 1;
   private linen = 0;
+  /** How far the lamp is turned down behind the Long Cloth, and how nearly shut the eye is between one scene and the next. */
+  private dim = 0;
+  private shut = 0;
+  private turning: (() => void) | null = null;
+  private closed = 0;
   private t = 0;
   private opened = 9;
   private seed: number;
@@ -102,6 +107,8 @@ export class Game {
   private made = 0;
   private learned = 0;
   private scale = 0;
+  /** What that was before the night was over. */
+  private sharp = 0;
   private slow = 0;
   private quick = 0;
   /** How long a picture takes these days, how long it took before the last change, and how long until that can be judged. */
@@ -139,7 +146,7 @@ export class Game {
     this.over.layers.enable(GOLD_LAYER);
     this.over.updateMatrixWorld(true);
     this.cloth.background = new THREE.Color(1.3, 1.2, 0.95);
-    this.cloth.add(this.title.group, this.album.group);
+    this.cloth.add(this.title.group);
     this.album.onSew = (cry, n) => this.sound.sew(cry, n);
     this.album.onLine = (told) => this.sound.closing(told);
     this.menu.onMove = () => this.sound.move();
@@ -207,9 +214,11 @@ export class Game {
     night.listeners.push({ event: (world, e) => this.hear(world, e) });
     night.after.push((dt) => this.after(dt));
     night.again(this.seed, true);
+    show.scene.add(this.album.cloth.group);
     this.tag();
     // Everything is drawn once behind the cloth, so that nothing has to be made ready in front of anybody.
-    await this.r.compileAsync(show.scene, show.cam).catch(() => undefined);
+    show.scene.add(this.title.group);
+    await show.warm(night.world);
     this.toTitle();
   }
 
@@ -288,15 +297,16 @@ export class Game {
       back: () => this.carryOn(),
       items: [
         { kind: 'go', label: 'Carry on', act: () => this.carryOn() },
-        { kind: 'go', label: 'Start the night again', act: () => this.anew() },
+        { kind: 'go', label: 'Start the night again', act: () => this.turn(() => this.anew()) },
         { kind: 'go', label: 'Controls', act: () => this.menu.open(this.hands(() => this.menu.open(this.rest(2)))) },
         { kind: 'go', label: 'Sound and camera', act: () => this.menu.open(this.dials(() => this.menu.open(this.rest(3)))) },
-        { kind: 'go', label: 'Put it down', act: () => this.toTitleAgain() },
+        { kind: 'go', label: 'Quit', act: () => this.turn(() => this.toTitleAgain()) },
       ],
     };
   }
 
   private nav(n: Nav): void {
+    if (this.turning) return;
     if (this.stage === 'play') {
       if (n === 'pause') this.stop();
       return;
@@ -336,6 +346,13 @@ export class Game {
     this.to('play');
   }
 
+  /** The eye shuts, and when it opens there is something else in front of it. */
+  private turn(then: () => void): void {
+    if (this.turning) return;
+    this.menu.close();
+    this.turning = then;
+  }
+
   /** Straight into another night. */
   anew(): void {
     const { night } = this;
@@ -346,7 +363,9 @@ export class Game {
     night.again(this.seed);
     this.sound.again();
     this.hold();
-    this.linen = 0;
+    this.linen = this.dim = 0;
+    if (this.stage === 'album') this.scale = this.sharp;
+    this.resize();
     this.opened = 9;
     this.to('play');
   }
@@ -369,7 +388,7 @@ export class Game {
 
   private toTitleAgain(): void {
     this.seed = CLEAR[Math.floor(Math.random() * CLEAR.length)] as number;
-    this.fade = 1;
+    this.fade = this.dim = 0;
     this.toTitle();
   }
 
@@ -406,6 +425,8 @@ export class Game {
         this.input.live = false;
         this.input.release();
         if (this.night) this.night.hands = false;
+        this.words.hush();
+        this.closed = 0;
         this.to('closing');
         break;
       default:
@@ -447,23 +468,33 @@ export class Game {
     }
     const bare = stage === 'sewing' || (stage === 'title' && title.done < 0.999);
     if (bare) this.fade = 1;
-    else if (stage === 'closing') {
-      this.fade = Math.min(1, this.fade + dt / 2.1);
-      if (this.fade >= 1) {
-        if (night) night.paused = true;
-        this.words.clear();
-        if (night) album.open(night.world, this.last);
-        this.to('album');
+    else this.fade = Math.max(0, this.fade - dt / (stage === 'title' ? 2.6 : 0.9));
+    if (stage === 'closing' || stage === 'album') this.dim = Math.min(1, this.dim + dt / 1.6);
+    if (stage === 'closing' && (this.closed += dt) > 0.7 && night) {
+      this.words.clear();
+      // Everything on it is small, and nothing is in a hurry any more.
+      this.sharp = this.scale;
+      this.scale = Math.min(this.scale, 1);
+      this.resize();
+      album.open(night.world, this.last);
+      this.to('album');
+    }
+    if (this.turning) {
+      this.shut = Math.min(1, this.shut + dt / 0.34);
+      if (this.shut >= 1) {
+        const then = this.turning;
+        this.turning = null;
+        then();
       }
-    } else if (stage !== 'album') this.fade = Math.max(0, this.fade - dt / (stage === 'title' ? 2.6 : 0.9));
-    if (stage === 'album' && album.finished && !this.menu.isOpen)
+    } else this.shut = Math.max(0, this.shut - dt / 0.8);
+    if (stage === 'album' && album.finished && !this.menu.isOpen && !this.turning)
       this.menu.open({
         name: 'What they said',
         at: 'low',
         across: true,
         items: [
-          { kind: 'go', label: 'Again', act: () => this.anew() },
-          { kind: 'go', label: 'Put it down', act: () => this.toTitleAgain() },
+          { kind: 'go', label: 'Another night', act: () => this.turn(() => this.anew()) },
+          { kind: 'go', label: 'Quit', act: () => this.turn(() => this.toTitleAgain()) },
         ],
       });
     if (stage === 'title') {
@@ -486,12 +517,13 @@ export class Game {
       if (title.group.parent !== home) home.add(title.group);
       title.update(dt, cam, stage === 'play');
     }
-    album.group.visible = stage === 'album';
-    if (stage === 'album') album.update(dt, this.over);
+    if (this.stage === 'album' && show) album.update(dt, show.cam);
 
     u.uFade.value = this.fade;
-    u.uKeep.value = stage === 'album' ? album.near : hung ? title.keep : 0;
-    u.uLinen.value = Math.max(show?.fx.linen ?? 0, 0.8 * this.linen);
+    u.uKeep.value = this.stage === 'album' ? album.cloth.near : hung ? title.keep : 0;
+    u.uDim.value = smooth(this.dim);
+    u.uShut.value = smooth(this.shut);
+    u.uLinen.value = Math.max(show?.fx.linen ?? 0, 0.8 * this.linen) * (1 - smooth(this.dim));
     u.uDrain.value = 0.7 * this.linen;
     this.listen(dt);
     if (!draw) return;

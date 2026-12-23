@@ -30,6 +30,10 @@ export class Print {
     uFadeTo: { value: new THREE.Color('#d8cfb8') },
     /** Whatever is nearer than this lies on top of the cloth. */
     uKeep: { value: 0 },
+    /** 0..1: how far the lamp has been turned down on everything farther off than that. */
+    uDim: { value: 0 },
+    /** 0..1: how nearly shut the eye is. */
+    uShut: { value: 0 },
     uGlowAmount: { value: 0.09 },
     uAspect: { value: 16 / 9 },
     uStuff: { value: null as THREE.Texture | null },
@@ -104,7 +108,7 @@ varying vec2 vUv;
 uniform sampler2D uScene; uniform sampler2D uDepth; uniform sampler2D uGlow; uniform sampler2D uSoft;
 uniform sampler2DArray uStuff;
 uniform vec2 uTexel;
-uniform float uTime, uNear, uFar, uFocus, uDeep, uNearly, uExposure, uLinen, uDrain, uFade, uGlowAmount, uAspect, uKeep;
+uniform float uTime, uNear, uFar, uFocus, uDeep, uNearly, uExposure, uLinen, uDrain, uFade, uGlowAmount, uAspect, uKeep, uDim, uShut;
 uniform vec3 uFadeTo;
 ${SANE}
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -123,6 +127,19 @@ void main() {
   float blur = z < uKeep ? 0.0 : clamp(max(far * 0.85, near), 0.0, 1.0);
   vec3 c = mix(sharp, texture2D(uSoft, vUv).rgb, smoothstep(0.04, 0.6, blur));
   c += texture2D(uGlow, vUv).rgb * uGlowAmount;
+  // How much of this is something hung in front of the picture.
+  float keep = 0.0;
+  if (uKeep > 0.0) {
+    for (int i = 0; i < 5; i++) {
+      vec2 o = vec2(i == 1 ? 0.5 : i == 2 ? -0.5 : 0.0, i == 3 ? 0.5 : i == 4 ? -0.5 : 0.0) * uTexel;
+      keep += (1.0 - smoothstep(uKeep, uKeep + 0.1, depthAt(vUv + o))) * 0.2;
+    }
+  }
+  if (uDim > 0.0) {
+    // The night goes on behind it, with the lamp turned down.
+    float back = uDim * (1.0 - keep);
+    c = mix(c, vec3(dot(c, vec3(0.25, 0.6, 0.15))) * vec3(0.82, 0.92, 1.25), back * 0.3) * (1.0 - 0.62 * back);
+  }
   c *= uExposure;
   vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
   c *= 1.0 - 0.5 * smoothstep(0.32, 1.12, length(p) * 0.98);
@@ -145,12 +162,7 @@ void main() {
     c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))) * vec3(0.72, 0.8, 1.12), min(1.0, edge * 1.25));
     c *= 1.0 - 0.9 * edge;
     float all = smoothstep(0.0, 1.0, uFade * 1.9 - ragged * 0.55 - (1.0 - w.z) * 0.35);
-    float keep = 0.0;
     if (uKeep > 0.0) {
-      for (int i = 0; i < 5; i++) {
-        vec2 o = vec2(i == 1 ? 0.5 : i == 2 ? -0.5 : 0.0, i == 3 ? 0.5 : i == 4 ? -0.5 : 0.0) * uTexel;
-        keep += (1.0 - smoothstep(uKeep, uKeep + 0.1, depthAt(vUv + o))) * 0.2;
-      }
       // Whatever is sewn on it sits a thread's thickness above it.
       float under = 0.0;
       for (int i = 0; i < 12; i++) {
@@ -164,7 +176,7 @@ void main() {
   }
   float grain = hash(floor(vUv / uTexel * 0.75) + floor(uTime * 24.0) * 17.3) - 0.5;
   c += grain * (0.0012 + 0.014 * t * (1.0 - t));
-  c = max(c, vec3(0.0));
+  c = max(c, vec3(0.0)) * (1.0 - uShut);
   c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
   gl_FragColor = vec4(c, 1.0);
 }`,

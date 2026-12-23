@@ -1,20 +1,23 @@
 // The night, sewn on a strip of linen: a picture for everything they said, and who said it.
 
-import * as THREE from 'three';
-import type { Hoop, Keepsake } from '../render/hoop.ts';
+import type * as THREE from 'three';
+import { FEET, type Hoop, type Keepsake, type Span } from '../render/hoop.ts';
+import { LongCloth } from '../render/longcloth.ts';
 import { CRIES } from '../sim/cries.ts';
 import type { CryId, Deed, World } from '../sim/types.ts';
 import { smooth } from '../sim/vec.ts';
 import { wrapLines } from '../ui/font.ts';
 import { capSize } from '../ui/menu.ts';
-import { INK, RED, bare } from '../ui/sewn.ts';
+import { INK, RED, bare, sprig, tape } from '../ui/sewn.ts';
 import type { Show } from './show.ts';
 import { closing, trusted } from './witness.ts';
 
-const FAR = 3.2;
+/** More than this and nobody could make any of them out. */
 const MOST = 6;
 /** One picture to a bar. */
 const EACH = 1.5;
+/** Before the first of them. */
+const LEAD = 0.75;
 
 interface Page {
   cry: CryId;
@@ -23,26 +26,40 @@ interface Page {
   keep: Keepsake;
 }
 
+/** Everything about where things go, in pixels. */
+interface Plan {
+  /** Where each picture has the middle of her, and where the cloth can be rolled up to once it has been sewn. */
+  at: number[];
+  ends: number[];
+  /** How big each is. */
+  d: number;
+  /** The middle of the cloth, how high it is, and the line they all stand on. */
+  mid: number;
+  high: number;
+  ground: number;
+}
+
 export class Album {
-  readonly group = new THREE.Group();
+  readonly cloth = new LongCloth();
   readonly el = document.createElement('div');
-  /** The cloth goes behind anything nearer than this. */
-  readonly near = FAR + 0.5;
   /** One more picture is being sewn. */
   onSew: (cry: CryId, n: number) => void = () => undefined;
   /** The last line is being sewn. */
   onLine: (told: boolean) => void = () => undefined;
   private pages: Page[] = [];
   private figures: HTMLElement[] = [];
+  private trees: HTMLElement[] = [];
   private last: HTMLElement | null = null;
   private words: { night: number; line: string } | null = null;
+  private plan: Plan = { at: [], ends: [], d: 1, mid: 0, high: 1, ground: 0 };
   private t = -1;
+  private edge = 0;
   private sewn = 0;
   private told = false;
   private lined = false;
 
   constructor() {
-    this.el.style.cssText = 'position:fixed;inset:0;z-index:3;pointer-events:none;overflow:hidden';
+    this.el.style.cssText = 'position:fixed;inset:0;z-index:3;pointer-events:none;overflow:hidden;transition:opacity .3s ease';
   }
 
   /** Keeps what the shouter saw, at the moment they said so. */
@@ -57,14 +74,16 @@ export class Album {
 
   clear(): void {
     for (const p of this.pages) {
-      this.group.remove(p.keep.mesh);
+      this.cloth.on.remove(p.keep.mesh);
       p.keep.dispose();
     }
     this.pages = [];
     this.figures = [];
+    this.trees = [];
     this.last = null;
     this.words = null;
     this.el.replaceChildren();
+    this.cloth.group.visible = false;
     this.t = -1;
   }
 
@@ -77,7 +96,7 @@ export class Album {
   }
 
   private get length(): number {
-    return 0.35 + this.pages.length * EACH + 1.2;
+    return LEAD + this.pages.length * EACH + 1.2;
   }
 
   skip(): void {
@@ -85,76 +104,139 @@ export class Album {
   }
 
   open(world: World, last: number | null): void {
-    // Too many to hang in a row: keep the ones most people believed.
+    // Too many to go in a row: keep the ones most people believed.
     if (this.pages.length > MOST) {
       const best = [...this.pages].sort((a, b) => (b.deed?.believed ?? 0) - (a.deed?.believed ?? 0)).slice(0, MOST);
       for (const p of this.pages) if (!best.includes(p)) p.keep.dispose();
       this.pages = this.pages.filter((p) => best.includes(p));
     }
     this.words = { night: world.seed, line: closing(world.ending ?? 'silent', last, world.seed, this.pages.length) };
-    for (const p of this.pages) this.group.add(p.keep.mesh);
+    for (const p of this.pages) this.cloth.on.add(p.keep.mesh);
+    this.cloth.group.visible = this.pages.length > 0;
     this.t = 0;
+    this.edge = -innerWidth * 0.12;
     this.sewn = 0;
     this.lined = false;
     this.told = world.ending === 'told';
     this.layout();
   }
 
-  /** Where each picture hangs, as pixels from the top left. */
-  private place(i: number): { x: number; y: number; d: number; gap: number } {
-    const n = this.pages.length;
-    const gap = Math.min((innerWidth * 0.94) / Math.max(n, 1), innerHeight * 0.5);
-    const d = Math.min(gap * 0.86, innerHeight * 0.42);
-    return { x: innerWidth / 2 + (i - (n - 1) / 2) * gap, y: innerHeight * 0.085 + d / 2 + (innerHeight * 0.42 - d) * 0.35, d, gap };
-  }
-
   layout(): void {
     if (!this.words) return;
     const px = Math.min(2, devicePixelRatio);
+    const [W, H] = [innerWidth, innerHeight];
     const size = capSize();
+    const n = this.pages.length;
+    // The widest any of the writing may be.
+    const slot = Math.min((W * 0.92) / Math.max(n, 1), H * 0.5);
     const seen = new Map<number, number>();
-    this.figures = this.pages.map((p, i) => {
-      const { x, y, d, gap } = this.place(i);
+    const small = size * Math.min(0.74, 0.44 + slot / H / 1.5);
+    const fit = (text: string, s: number): string[] => wrapLines(text, (slot * 0.86 * 14) / s);
+    // The words first, because the cloth has to be big enough for them.
+    const words = this.pages.map((p, i) => {
       const before = seen.get(p.who) ?? 0;
       seen.set(p.who, before + 1);
-      const small = size * Math.min(0.74, 0.44 + gap / innerHeight / 1.5);
-      const fit = (text: string, s: number): string[] => wrapLines(text, ((gap * 0.9) * 14) / s);
       const shout = CRIES[p.cry].shout;
       const who = trusted(p.who, this.words?.night ?? 0, before);
+      const c = bare([...fit(shout, size * 0.96).map((text) => ({ text, size: size * 0.96, thread: { ...RED, weight: 2.2 } })), ...fit(who, small).map((text) => ({ text, size: small, thread: INK }))], px, i * 9 + 4);
+      return { c, label: `“${shout}” ${who}.`, wide: c.width / px, high: c.height / px };
+    });
+    const text = Math.max(0, ...words.map((w) => w.high));
+    // A tenth of it, top and bottom, is border.
+    const spans = this.pages.map((p) => p.keep.spans());
+    /** From the middle of her to the edge of everything that belongs with her. */
+    const box = (i: number, d: number): Span => {
+      const half = (words[i] as (typeof words)[number]).wide / 2 + size * 0.2;
+      const { all } = spans[i] as (typeof spans)[number];
+      return [Math.min(all[0] * d, -half), Math.max(all[1] * d, half)];
+    };
+    const width = (d: number): number => this.pages.reduce((sum, _, i) => sum + box(i, d)[1] - box(i, d)[0], 0);
+    // As big as there is height for, or as big as will fit side by side with a finger's breadth between.
+    const finger = size * 0.7;
+    const room = W * 0.9;
+    // The writing goes under whatever hangs down furthest.
+    const hang = Math.max(0, ...spans.map((s) => s.under));
+    const drop = (d: number): number => Math.max(size * 0.8, hang * d + size * 0.3);
+    let d = H * 0.47;
+    while (d > H * 0.12 && (width(d) + (n - 1) * finger > room || d * 0.9 + text + drop(d) + size * 0.7 > H * 0.655 * 0.79)) d *= 0.99;
+    const least = text + drop(d) + size * 0.7;
+    const high = (d * 0.9 + least) / 0.79;
+    const mid = Math.max(high / 2 + H * 0.052, H * 0.375);
+    const ground = mid - high / 2 + high * 0.105 + d * 0.9;
+    // Whatever is left over goes between them, up to a point, and the rest at the two ends.
+    const between = n > 1 ? Math.min((room - width(d)) / (n - 1), H * 0.2) : 0;
+    let x = W * 0.47 - (width(d) + between * (n - 1)) / 2;
+    const at: number[] = [];
+    const ends: number[] = [];
+    this.pages.forEach((_, i) => {
+      const [a, b] = box(i, d);
+      at.push(x - a);
+      x += b - a;
+      ends.push(x + (i < n - 1 ? between * 0.75 + size * 0.6 : Math.min(high * 0.06 + size * 2.2, Math.max(high * 0.06 + size * 0.5, W * 0.965 - x))));
+      x += between;
+    });
+    this.plan = { at, ends, d, mid, high, ground };
+    this.cloth.hang({ mid, high, ground });
+
+    this.figures = this.pages.map((_, i) => {
+      const { c, label } = words[i] as (typeof words)[number];
+      const x = at[i] as number;
+      const s = this.cloth.sag(x);
       const f = document.createElement('figure');
-      f.style.cssText = `position:absolute;left:${x}px;top:${y + d / 2 + size * 0.5}px;transform:translateX(-50%);margin:0;opacity:0;transition:opacity .5s ease`;
+      f.style.cssText = `position:absolute;left:${x}px;top:${ground + s.down + drop(d)}px;transform:translateX(-50%) rotate(${s.turn}rad);margin:0;clip-path:inset(-10% 100% -10% 0);transition:clip-path .6s ease-out`;
       f.setAttribute('role', 'img');
-      f.setAttribute('aria-label', `“${shout}” ${who}.`);
-      f.append(bare([...fit(shout, size * 0.96).map((text) => ({ text, size: size * 0.96, thread: { ...RED, weight: 2.2 } })), ...fit(who, small).map((text) => ({ text, size: small, thread: INK }))], px, i * 9 + 4));
+      f.setAttribute('aria-label', label);
+      f.append(c);
       return f;
     });
+    this.trees = Array.from({ length: Math.max(0, n - 1) }, (_, i) => {
+      const from = (at[i] as number) + (spans[i] as (typeof spans)[number]).low[1] * d;
+      const to = (at[i + 1] as number) + (spans[i + 1] as (typeof spans)[number]).low[0] * d;
+      const x = (from + to) / 2;
+      const tall = Math.min(d * 0.5, (to - from - size * 0.5) / 0.6);
+      // Two of them can be too close together for anything to grow there.
+      if (tall < d * 0.24) return document.createElement('i');
+      const c = sprig(tall, px, i * 3 + (this.words?.night ?? 0));
+      c.style.cssText += `;position:absolute;left:${x}px;top:${ground + this.cloth.sag(x).down - tall + 2}px;margin-left:${-tall * 0.28}px;clip-path:inset(100% 0 0 0);transition:clip-path .55s ease-out`;
+      return c;
+    });
     const end = document.createElement('p');
-    const big = size * 1.12;
-    end.style.cssText = `position:absolute;left:50%;bottom:${this.pages.length ? 21 : 46}vh;transform:translateX(-50%);margin:0;opacity:0;transition:opacity .8s ease`;
+    const big = size * 1.08;
+    const low = n > 0 ? mid + high / 2 : H * 0.42;
+    end.style.cssText = `position:absolute;left:50%;top:${low + (H * 0.885 - low) * 0.5}px;transform:translate(-50%,-50%) rotate(-.25deg);margin:0;opacity:0;transition:opacity .8s ease`;
     end.setAttribute('aria-label', this.words.line);
-    end.append(bare(wrapLines(this.words.line, (innerWidth * 0.82 * 14) / big).map((text) => ({ text, size: big, thread: INK })), px, 77));
+    end.append(tape(wrapLines(this.words.line, (W * 0.8 * 14) / big), { size: big }, px, 77));
     this.last = end;
-    this.el.replaceChildren(...this.figures, end);
+    this.el.replaceChildren(...this.trees, ...this.figures, end);
   }
 
   update(dt: number, cam: THREE.PerspectiveCamera): void {
     if (this.t < 0) return;
     this.t += dt;
-    const high = 2 * FAR * Math.tan((cam.fov * Math.PI) / 360);
-    const unit = high / innerHeight;
+    const { d, at, ends, ground } = this.plan;
+    const n = this.pages.length;
+    // On to the next one as each is finished, and a little way past the last. The rest is for some other night.
+    const next = Math.min(n, Math.floor((this.t - LEAD + 0.55) / EACH) + 1);
+    const to = this.t < LEAD - 0.55 ? -innerWidth * 0.1 : (ends[Math.max(1, next) - 1] ?? 0);
+    this.edge += (to - this.edge) * (1 - Math.exp(-dt * 6.5));
+    this.cloth.update(cam, this.edge);
     this.pages.forEach((p, i) => {
-      const { x, y, d } = this.place(i);
-      const from = 0.35 + i * EACH;
+      const x = at[i] as number;
+      const s = this.cloth.sag(x);
+      const from = LEAD + i * EACH;
       if (this.t > from && this.sewn <= i) {
         this.sewn = i + 1;
         if (this.t < from + 0.5) this.onSew(p.cry, i);
       }
       const m = p.keep.mesh;
-      m.position.set((x - innerWidth / 2) * unit, (innerHeight / 2 - y) * unit, -FAR);
-      m.scale.setScalar(d * unit);
+      m.renderOrder = 92;
+      m.position.set(x - innerWidth / 2, innerHeight / 2 - (ground + s.down) - (FEET * d) / 2, 0);
+      m.rotation.z = -s.turn;
+      m.scale.setScalar(d);
       m.material.uniforms.uDone!.value = smooth((this.t - from) / 1.35);
-      const f = this.figures[i];
-      if (f && this.t > from + 0.7) f.style.opacity = '1';
+      const [f, tree] = [this.figures[i], this.trees[i]];
+      if (f && this.t > from + 0.62) f.style.clipPath = 'inset(-10% -4% -10% 0)';
+      if (tree && this.t > from + 1.15) tree.style.clipPath = 'inset(0)';
     });
     if (this.last && this.t > this.length - 1) {
       this.last.style.opacity = '1';

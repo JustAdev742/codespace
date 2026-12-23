@@ -137,6 +137,44 @@ export class Show {
     this.cam.updateProjectionMatrix();
   }
 
+  /** Has everything there will ever be drawn once, while nobody is looking, so that none of it has to be got ready in the middle of a fight. */
+  async warm(world: World): Promise<void> {
+    const { r, scene, cam, print } = this;
+    // It has to be asked for with the right sheet on the table, or it is the wrong ones that are got ready.
+    r.setRenderTarget(print.target);
+    const ready = r.compileAsync(scene, cam);
+    r.setRenderTarget(null);
+    await ready.catch(() => undefined);
+    const h = world.heroes[0];
+    const told = this.told[0];
+    if (h && told) await this.hoop.warm(r, world, h, told);
+    // Shadows aren't got ready by asking. Everything has to come out and cast one.
+    const back: (() => void)[] = [];
+    const lit = new Map<THREE.Object3D, boolean>();
+    scene.traverse((o) => {
+      if (!(o as THREE.Light).isLight) return;
+      let on = true;
+      for (let q: THREE.Object3D | null = o; q; q = q.parent) on &&= q.visible;
+      lit.set(o, on);
+      const { shadow } = o as THREE.DirectionalLight;
+      if (shadow && o.castShadow) shadow.needsUpdate = true;
+    });
+    scene.traverse((o) => {
+      const was = { seen: o.visible, cull: o.frustumCulled };
+      back.push(() => {
+        o.visible = was.seen;
+        o.frustumCulled = was.cull;
+      });
+      o.visible = lit.get(o) ?? true;
+      o.frustumCulled = false;
+    });
+    r.setRenderTarget(print.target);
+    r.clear();
+    r.render(scene, cam);
+    r.setRenderTarget(null);
+    for (const f of back) f();
+  }
+
   /** A new night. */
   begin(world: World): void {
     this.heroTrack.length = 0;

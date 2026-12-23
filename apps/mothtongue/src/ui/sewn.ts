@@ -143,6 +143,75 @@ export function clapper(c: CanvasRenderingContext2D, size: number, t: Thread = I
   c.restore();
 }
 
+const LEAVES: readonly (readonly [string, string])[] = [
+  ['#5d6a3c', '#a5b07a'],
+  ['#8c2119', '#d4614c'],
+  ['#33477f', '#8296cc'],
+  ['#b07a26', '#efc468'],
+];
+
+/** A little tree, to tell one scene from the next, as there always is. */
+export function sprig(high: number, scale: number, seed: number): HTMLCanvasElement {
+  const el = document.createElement('canvas');
+  const wide = high * 0.56;
+  el.width = Math.ceil(wide * scale);
+  el.height = Math.ceil(high * scale);
+  el.style.width = `${wide}px`;
+  el.style.height = `${high}px`;
+  const c = el.getContext('2d') as CanvasRenderingContext2D;
+  c.scale(scale, scale);
+  c.translate(wide / 2, high * 0.985);
+  c.lineCap = 'round';
+  const gap = Math.max(0.8, high * 0.0085);
+  const stem = (t: number): Pt => [Math.sin(t * 5.6 + seed) * high * 0.034 * (0.25 + t), -t * high * 0.755];
+  const stroke = (style: string, width: number, path: () => void): void => {
+    c.strokeStyle = style;
+    c.lineWidth = width;
+    c.beginPath();
+    path();
+    c.stroke();
+  };
+  /** A leaf from here, pointing that way: threads laid slantwise out from the vein. */
+  const leaf = ([x, y]: Pt, way: number, long: number, n: number): void => {
+    const [dx, dy] = [Math.cos(way), Math.sin(way)];
+    const [color, shine] = LEAVES[n % LEAVES.length] as readonly [string, string];
+    const threads = (off: number, share: number, which: (q: number) => boolean): void => {
+      for (let d = 0; d <= long; d += gap) {
+        if (!which(seeded(seed + n * 9 + d))) continue;
+        const w = long * 0.3 * Math.sin((Math.PI * Math.min(1, d / long)) ** 0.86) * share;
+        const [px, py] = [x + dx * d + off, y + dy * d + off];
+        for (const s of [-1, 1]) {
+          c.moveTo(px, py);
+          c.lineTo(px - dy * w * s + dx * w * 0.55, py + dx * w * s + dy * w * 0.55);
+        }
+      }
+    };
+    stroke('rgba(30,18,8,0.34)', gap * 1.5, () => threads(high * 0.006, 1, () => true));
+    stroke(color, gap * 1.5, () => threads(0, 1, () => true));
+    c.globalAlpha = 0.5;
+    stroke(shine, gap * 0.8, () => threads(0, 0.8, (q) => q > 0.6));
+    c.globalAlpha = 1;
+    stroke('#1c2442', gap * 0.9, () => {
+      c.moveTo(x, y);
+      c.lineTo(x + dx * long * 0.86, y + dy * long * 0.86);
+    });
+  };
+  for (const [dx, width, style] of [[high * 0.006, high * 0.026, 'rgba(30,18,8,0.34)'], [0, high * 0.024, '#5a3a22'], [-high * 0.003, high * 0.008, '#9a7048']] as const)
+    for (let i = 0; i < 16; i++)
+      stroke(style, width * (1.35 - i * 0.045), () => {
+        const [ax, ay] = stem((i + 0.1) / 16);
+        const [bx, by] = stem((i + 0.95) / 16);
+        c.moveTo(ax + dx, ay + dx);
+        c.lineTo(bx + dx, by + dx);
+      });
+  for (let i = 0; i < 6; i++) {
+    const s = i % 2 ? 1 : -1;
+    leaf(stem(0.3 + i * 0.115), -Math.PI / 2 + s * (1.05 - i * 0.06), high * (0.25 - i * 0.017), i + Math.floor(seeded(seed) * 4));
+  }
+  leaf(stem(1), -Math.PI / 2 + 0.1, high * 0.165, 6 + Math.floor(seeded(seed) * 4));
+  return el;
+}
+
 export const wideOf = (text: string, size: number): number => (setLine(text).width * size * SLIM) / 14;
 
 const cloths = new Map<string, HTMLCanvasElement>();

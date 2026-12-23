@@ -286,7 +286,7 @@ export class Told {
   /** The top of the giant's hood, in the last picture of it. */
   crown(): THREE.Vector3 {
     const j = this.rest[BONE.head] as THREE.Vector3;
-    return new V(-j.x, 1.86 - j.y, 0.02 - j.z).applyMatrix4(this.big.at(BONE.head));
+    return new V(-j.x, 1.9 - j.y, 0.02 - j.z).applyMatrix4(this.big.at(BONE.head));
   }
 
   /** Whether that is her face, or the back of her hood. */

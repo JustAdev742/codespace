@@ -379,8 +379,16 @@ export class Board {
     this.page.add(this.quad);
   }
 
+  /** Everything on it is got ready to be drawn. */
+  async ready(r: THREE.WebGLRenderer, cam: THREE.Camera): Promise<void> {
+    r.setRenderTarget(this.rough);
+    const all = [r.compileAsync(this.scene, cam), r.compileAsync(this.page, this.flatCam)];
+    r.setRenderTarget(null);
+    await Promise.all(all).catch(() => undefined);
+  }
+
   /** Draws it on to `to`, as seen by `cam`: her dressed as `cry`, and what it was that made them think so. */
-  draw(r: THREE.WebGLRenderer, cam: THREE.PerspectiveCamera, world: World, cry: CryId | null, prop: string | null, to: Sheet): void {
+  draw(r: THREE.WebGLRenderer, cam: THREE.PerspectiveCamera, world: World, cry: CryId | null, prop: string | null, to: Sheet, line: THREE.Vector3 | null = null): void {
     for (const [id, list] of this.told)
       for (const m of list) {
         m.visible = id === cry;
@@ -393,6 +401,13 @@ export class Board {
       o.visible = cry === null ? !crows && on(id) : crows ? cry === 'crows' : id === (prop ?? '') && on(id);
     }
     this.wain.visible = cry === 'wings' || cry === null;
+    // Where everybody stands on one line, a lamp that was nearer than she was stands on it too.
+    const lamp = this.real.lantern.position;
+    lamp.y = ground(lamp.x, lamp.z);
+    if (line) {
+      const [near, far] = [lamp, line].map((p) => Math.hypot(p.x - cam.position.x, p.z - cam.position.z)) as [number, number];
+      if (near < far) lamp.y = cam.position.y + ((line.y - cam.position.y) * near) / far;
+    }
     const moon = this.real.moon;
     moon.position.copy(cam.position).addScaledVector(MOON_DIR, 150);
     moon.lookAt(cam.position);
