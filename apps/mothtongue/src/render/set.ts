@@ -5,14 +5,15 @@ import type { Baked, Made } from '../sculpt/jobs.ts';
 import { BONES } from '../sculpt/rig.ts';
 import { SCYTHES, THINGS, type ThingName } from '../sculpt/things.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
-import { FIELD, MOON, PLACE, ground, solidsOfField } from '../sim/bonfire.ts';
+import { FIELD, MOON, PLACE, ROAD, ground, solidsOfField } from '../sim/bonfire.ts';
 import type { SimEvent, World } from '../sim/types.ts';
-import { DEG, forward, lerp, smooth, yawTo } from '../sim/vec.ts';
+import { DEG, forward, lerp, offWay, smooth, yawTo } from '../sim/vec.ts';
 import { Flames, motes, pile, type Tongue } from './fire.ts';
-import { landY, makeLand, makeRiver, makeTufts, riverAt } from './land.ts';
+import { landY, makeLand, makeRiver, makeTufts, offRiver } from './land.ts';
 import { hash } from './noise.ts';
 import { night, paint } from './paint.ts';
 import { MOON_DIR, makeSky } from './sky.ts';
+import { BRIDGE, HOUSES, POPLARS, Windows, makeRoad } from './town.ts';
 
 /** Things that only throw shadows live on this layer. */
 export const SHADE_LAYER = 2;
@@ -119,8 +120,8 @@ interface Crow {
 }
 
 const CROWS = 22;
-const FIRE = 46;
-const LAMP = 15;
+const FIRE = 50;
+const LAMP = 19;
 
 export class FieldSet {
   readonly group = new THREE.Group();
@@ -131,6 +132,8 @@ export class FieldSet {
   /** Light from whatever the hero is said to be. */
   readonly herLight: THREE.PointLight;
   readonly flames = new Flames(96);
+  /** Who is still up, in the next town. */
+  readonly windows = new Windows();
   private readonly embers: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private readonly smoke: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private readonly hay: THREE.Mesh;
@@ -225,21 +228,17 @@ export class FieldSet {
       const d = 30 + hash(i + 900) ** 0.8 * 105;
       const x = Math.sin(a) * d;
       const z = Math.cos(a) * d;
-      const north = z < -40 && z > -100;
-      if (north && Math.abs(z - riverAt((x + 150) / 300).z) < 13) continue;
+      if (offRiver(x, z) < 13) continue;
       const cluster = hash(Math.floor(a * 7) + Math.floor(d / 24) * 13 + 5);
       if (cluster < 0.45) continue;
+      const near = offWay(ROAD, x, z);
+      if (near.d < (near.i < 30 ? 10 : 5) || HOUSES.some((h) => Math.hypot(h.x - x, h.z - z) < 5)) continue;
       far.push({ made: made[(['tree0', 'tree1', 'tree2'] as const)[Math.floor(hash(i + 60) * 3)] as ThingName], x, y: landY(x, z) - 0.1, z, yaw: a * 7, size: 0.85 + hash(i + 80) * 1.1 });
     }
     // A town down by the water. Its windows are the only warm thing for miles.
-    for (let i = 0; i < 17; i++) {
-      const t = 0.33 + hash(i + 210) * 0.17;
-      const p = riverAt(t);
-      const back = 13 + hash(i + 220) * 17;
-      const x = p.x + (hash(i + 230) - 0.5) * 6;
-      const z = p.z + back * (i % 3 === 0 ? -0.9 : 1);
-      far.push({ made: made.cottage, x, y: landY(x, z) - 0.15, z, yaw: hash(i + 240) * 6.28, size: 1.0 + hash(i + 250) * 0.5 });
-    }
+    for (const h of HOUSES) far.push({ made: made.cottage, ...h });
+    for (const p of POPLARS) far.push({ made: made.tree1, ...p });
+    far.push({ made: made.bridge, ...BRIDGE });
     const out = (list: THREE.Object3D[]): THREE.Object3D[] => {
       for (const o of list) o.layers.set(GOLD_LAYER);
       return list;
@@ -247,7 +246,7 @@ export class FieldSet {
     g.add(...out(slices(far, 10, base, false)));
 
     const clear = (x: number, z: number): boolean => !solids.some((s) => (s.r > 0 ? Math.hypot(x - s.x, z - s.z) < s.r * (s.id === 'boughs' ? 0.4 : 1) + 0.12 : Math.hypot(x - s.x, z - s.z) < Math.min(s.hx, 1.2) + 0.2));
-    g.add(...makeLand(), makeRiver(), makeSky(), ...out(makeTufts(clear)));
+    g.add(...makeLand(), makeRoad(), makeRiver(), makeSky(), ...out(makeTufts(clear)), ...out([this.windows.mesh]));
 
     // Hay that can burn.
     this.hay = pair(geometryOf(made.hay.skin), geometryOf(made.hay.shade), paint({ ...CHAR, key: 'hay', uniforms: { uChar: this.hayChar } }));
@@ -397,12 +396,34 @@ export class FieldSet {
     });
   }
 
+  /** Everything back where it stood before anybody touched it. */
+  again(): void {
+    this.burnHay = this.burnStooks = this.crowsUp = 0;
+    this.hayChar.value = this.stookChar.value = 0;
+    this.hay.scale.set(1, 1, 1);
+    this.fallBrazier = this.fallLantern = 0;
+    this.brazierOn = this.lanternOn = 1;
+    this.scatter.forEach((s, i) => {
+      s.on = false;
+      const b = this.rackBones[i] as THREE.Bone;
+      b.position.set(0, 0, 0);
+      b.quaternion.identity();
+    });
+    for (const c of this.crows) {
+      c.air = c.bank = c.delay = 0;
+      c.pos.copy(c.home);
+      c.heading = c.yaw;
+    }
+    this.windows.sleep();
+  }
+
   /** Something happened. */
   on(e: SimEvent): void {
     if (e.type === 'crows') {
       this.crowsUp = 1;
       for (const c of this.crows) c.delay = hash(c.phase * 100) * 0.16;
-    } else if (e.type === 'burn') {
+    } else if (e.type === 'heard') this.windows.hear();
+    else if (e.type === 'burn') {
       if (e.prop === 'wain') this.burnHay = 0.001;
       else this.burnStooks = 0.001;
     } else if (e.type === 'break' && e.solid === 'scythes') {
@@ -503,6 +524,7 @@ export class FieldSet {
       }
     });
 
+    this.windows.update(dt);
     this.flock(world, dt, t);
     // Keep the moon's shadows where they are looked at.
     void focus;

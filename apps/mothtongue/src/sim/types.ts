@@ -383,6 +383,8 @@ export type SimEvent =
   | { type: 'beaten'; who: number }
   | { type: 'released'; who: number; spoken: boolean }
   | { type: 'moth'; who: number }
+  /** The story has got to the next town. He hasn't. */
+  | { type: 'heard' }
   | { type: 'end'; ending: Ending };
 
 export interface World {
@@ -407,6 +409,8 @@ export interface World {
   ground: (x: number, z: number) => number;
   radius: number;
   gate: { x: number; z: number };
+  /** From the gate to the next town. */
+  road: readonly { readonly x: number; readonly z: number }[];
   wind: { x: number; z: number; t: number; next: number; strength: number };
   cries: number;
   heraldDue: number;

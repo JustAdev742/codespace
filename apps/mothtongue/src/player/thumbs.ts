@@ -32,7 +32,7 @@ export class Thumbs {
     this.axes[0] = i.mx;
     this.axes[1] = -i.my;
     // Hard over for a long way round, and gently for the last of it.
-    const turn = wrap(yaw - i.view);
+    const turn = this.mind.watching ? 0 : wrap(yaw - i.view);
     const push = clamp(Math.abs(turn) / (3 * dt), 0, 1) ** (1 / 1.6);
     this.axes[2] = push < 0.03 ? 0 : Math.sign(turn) * (DEAD + push * (0.96 - DEAD));
     this.press(0, i.jump);

@@ -48,6 +48,9 @@ function wind(world: World, dt: number): void {
   emit(world, { type: 'gust', x: w.x, z: w.z });
 }
 
+/** How long after he is let go the first of it reaches the next town. */
+export const HEARD = 6.6;
+
 const lastOne = (world: World): Person | undefined =>
   world.people.find((p) => p.state === 'beaten' || p.state === 'released' || p.state === 'cold');
 
@@ -154,14 +157,15 @@ function script(world: World, dt: number): void {
       const lines = world.record.filter((d) => p.spent.includes(d.cry)).map((d) => TELLING[d.cry]);
       if (lines.length === 0) lines.push(TELLING_PLAIN);
       lines.forEach((text, i) => {
-        if (at(1.9 + i * 2)) {
+        if (at(1.6 + i * 1.9)) {
           say(world, p.id, text, 'shout');
           emit(world, { type: 'moth', who: p.id });
         }
       });
-      if (at(3.2 + Math.max(2, lines.length) * 2)) finish(world);
+      if (at(HEARD)) emit(world, { type: 'heard' });
+      if (at(Math.max(HEARD + 1.9, 2.4 + lines.length * 1.9))) finish(world);
     } else if (world.ending === 'silent') {
-      if (at(3.6)) finish(world);
+      if (at(4.6)) finish(world);
     } else if (world.ending === 'dead') {
       const crowd = standing(world);
       DEAD.forEach((l, i) => {

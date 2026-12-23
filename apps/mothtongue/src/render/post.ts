@@ -17,6 +17,7 @@ export class Print {
     /** Distance that is sharp, and how quickly things go soft either side of it. */
     uFocus: { value: 6 },
     uDeep: { value: 1 },
+    uNearly: { value: 1.8 },
     uExposure: { value: 1 },
     /** 0..1: linen creeping in from the edges of the picture. */
     uLinen: { value: 0 },
@@ -97,7 +98,7 @@ varying vec2 vUv;
 uniform sampler2D uScene; uniform sampler2D uDepth; uniform sampler2D uGlow; uniform sampler2D uSoft;
 uniform sampler2DArray uStuff;
 uniform vec2 uTexel;
-uniform float uTime, uNear, uFar, uFocus, uDeep, uExposure, uLinen, uDrain, uFade, uGlowAmount, uAspect, uKeep;
+uniform float uTime, uNear, uFar, uFocus, uDeep, uNearly, uExposure, uLinen, uDrain, uFade, uGlowAmount, uAspect, uKeep;
 uniform vec3 uFadeTo;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float depthAt(vec2 uv) { float z = texture2D(uDepth, uv).x * 2.0 - 1.0; return 2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }
@@ -111,7 +112,7 @@ void main() {
   float z = depthAt(vUv);
   // Focus as if the set were on a table in front of us.
   float far = smoothstep(uFocus * 1.9, uFocus * 1.9 + 46.0 * uDeep, z);
-  float near = smoothstep(uFocus * 0.36, uFocus * 0.12, z);
+  float near = smoothstep(uNearly, uNearly * 0.33, z);
   float blur = z < uKeep ? 0.0 : clamp(max(far * 0.85, near), 0.0, 1.0);
   vec3 c = mix(sharp, texture2D(uSoft, vUv).rgb, smoothstep(0.04, 0.6, blur));
   c += texture2D(uGlow, vUv).rgb * uGlowAmount;

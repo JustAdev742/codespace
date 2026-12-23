@@ -10,7 +10,7 @@ import { GOLD_LAYER } from './set.ts';
 
 const RIVER = 420;
 const LAMPS = 26;
-const OWN = 4;
+const OWN = 72;
 const ALL = RIVER + LAMPS + OWN;
 
 function mothGeometry(): THREE.BufferGeometry {
@@ -74,13 +74,15 @@ void main() {
   q = mix(q, vec3(sign(q.x) * x * cos(a), q.y + x * sin(a), q.z), step(0.03, w));
   float dist = length(cameraPosition - home.xyz);
   float size = length(instanceMatrix[0].xyz);
-  // However far off, big enough to be a speck.
-  float k = max(1.0, dist * uPixel * 2.6 / max(size, 1e-4));
+  // The ones with something to tell are paler, and bigger specks.
+  float news = step(${(RIVER + LAMPS - 0.5).toFixed(1)}, float(gl_InstanceID));
+  // However far off, big enough to be a speck; and never flat against the lens.
+  float k = max(1.0, dist * uPixel * (2.6 + 1.5 * news) / max(size, 1e-4)) * smoothstep(0.7, 2.6, dist);
   vec4 p = instanceMatrix * vec4(q * k, 1.0);
   vec3 f = uFire.xyz - p.xyz;
   vec3 warm = vec3(1.0, 0.5, 0.2) * uFire.w * 7.0 / (1.0 + dot(f, f) * 0.35);
-  vCol = uPale * (vec3(0.42, 0.46, 0.6) + warm) * (0.75 + 0.35 * sin(a));
-  vCol = throughAir(vCol, p.xyz, cameraPosition);
+  vCol = uPale * (mix(vec3(0.42, 0.46, 0.6), vec3(1.15, 1.1, 1.0), news) + warm) * (0.75 + 0.35 * sin(a));
+  vCol = mix(throughAir(vCol, p.xyz, cameraPosition), vCol, 0.6 * news);
   gl_Position = projectionMatrix * viewMatrix * p;
 }`,
         fragmentShader: `varying vec3 vCol; void main() { gl_FragColor = vec4(clamp(vCol, 0.0, 6.0), 1.0); }`,

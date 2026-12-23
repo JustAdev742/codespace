@@ -370,8 +370,8 @@ export class Game {
     this.words.update(
       dt,
       (id) => {
-        const p = show.headOf(id);
-        return p && { x: p.x * innerWidth, y: p.y * innerHeight, behind: p.behind };
+        const p = show.headOf(id, id === this.last && this.night?.world.ending === 'told');
+        return p && { x: p.x * innerWidth, y: p.y * innerHeight, behind: p.behind, under: p.under && { y: p.under.y * innerHeight, far: p.under.far } };
       },
       hoop && { x: hoop.x * innerHeight, y: hoop.y * innerHeight, r: hoop.r * innerHeight, low: hoop.low * innerHeight },
     );

@@ -4,7 +4,7 @@ import { CRIES } from './cries.ts';
 import { HERALD, RECRUITS } from './folk.ts';
 import { Rng } from './rng.ts';
 import type { CryId, Hero, Person, Prop, Solid, World } from './types.ts';
-import { DEG, clamp, forward, smooth, v3, yawTo } from './vec.ts';
+import { DEG, bend, clamp, forward, smooth, v3, yawTo } from './vec.ts';
 
 /** Bearing and height of the moon. Low enough to sit behind the shoulders of someone on a hay wain. */
 export const MOON = { az: Math.PI - 15 * DEG, el: 9.5 * DEG, size: 2 * DEG };
@@ -21,6 +21,28 @@ export const PLACE = {
   brazier: { x: -4.6, z: -12.6 },
   gate: { x: -10.6, z: -14.2 },
 } as const;
+
+/** Out at the gate, and down to the town by the water. */
+export const ROAD: readonly { readonly x: number; readonly z: number }[] = bend(
+  [
+    { x: -10.6, z: -14.2 },
+    { x: -14.4, z: -20.8 },
+    { x: -16.4, z: -28.4 },
+    { x: -22, z: -35.6 },
+    { x: -31, z: -41.2 },
+    { x: -40.5, z: -48.4 },
+    { x: -50, z: -56.8 },
+    { x: -56.6, z: -63.8 },
+    // Over the bridge.
+    { x: -60, z: -69 },
+    { x: -63.4, z: -74.2 },
+    { x: -65.6, z: -81.5 },
+    { x: -72.5, z: -86.6 },
+    { x: -80.5, z: -90.4 },
+    { x: -85, z: -98.5 },
+  ],
+  6,
+);
 
 export const HAY_TOP = 1.95;
 /** What is left to stand on once the hay has burned. */
@@ -222,6 +244,7 @@ export function bonfire(seed: number, heroes = 1): World {
     ground,
     radius: FIELD,
     gate: { ...PLACE.gate },
+    road: ROAD,
     wind: { x: 0.8, z: -0.6, t: 0, next: 5, strength: 0 },
     cries: 0,
     heraldDue: Infinity,

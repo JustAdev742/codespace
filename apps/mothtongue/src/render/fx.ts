@@ -6,11 +6,12 @@ import { BONE } from '../sculpt/rig.ts';
 import type { P3 } from '../sculpt/shape.ts';
 import { PLACE, ground } from '../sim/bonfire.ts';
 import type { Blow, CryId, Hero, SimEvent, World } from '../sim/types.ts';
-import { clamp, lerp, smooth } from '../sim/vec.ts';
+import { HEARD } from '../sim/step.ts';
+import { clamp, lerp, offWay, smooth } from '../sim/vec.ts';
 import type { FolkActor, HeroActor } from './act.ts';
 import type { Floss } from './floss.ts';
 import { FRONT, flameFront, ripple } from './forms.ts';
-import { landY, riverAt } from './land.ts';
+import { landY } from './land.ts';
 import { Moths } from './moths.ts';
 import { hash } from './noise.ts';
 import { AIR, night } from './paint.ts';
@@ -170,13 +171,18 @@ export class Fx {
   private readonly floss: Floss;
   private readonly heroes: HeroActor[];
   private readonly folk: FolkActor[];
-  private flight: { t: number; legs: THREE.Vector3[] } | null = null;
+  /** Where there is somebody asleep, soonest woken first. */
+  private readonly windows: readonly THREE.Vector3[];
+  /** What he has let out of his mouth, and how far it has got. */
+  private readonly flights: { t: number; take: number; wait: number; size: number; seed: number; legs: THREE.Vector3[] }[] = [];
+  private flown = 0;
   private trail = 0;
   /** 0 to 1: how near she is to coming apart. For the edges of the picture. */
   linen = 0;
   private flinch = 0;
 
-  constructor(floss: Floss, heroes: HeroActor[], folk: FolkActor[], points: readonly P3[]) {
+  constructor(floss: Floss, heroes: HeroActor[], folk: FolkActor[], points: readonly P3[], windows: readonly THREE.Vector3[]) {
+    this.windows = windows;
     this.floss = floss;
     this.heroes = heroes;
     this.folk = folk;
@@ -416,20 +422,26 @@ export class Fx {
       case 'moth': {
         const f = this.folk[e.who];
         const from = f ? f.body.joint(BONE.jaw, new V()) : new V();
-        const g = world.gate;
-        const r = riverAt(0.2);
-        this.flight = {
-          t: 0,
-          legs: [
-            from.clone(),
-            from.clone().add(new V(0.4, 0.9, 0.3)),
-            from.clone().add(new V(-0.5, 1.7, -0.6)),
-            new V(g.x * 0.72, 3.1, g.z * 0.72),
-            new V(g.x, 3.4, g.z),
-            new V(g.x * 1.5, landY(g.x * 1.5, g.z * 1.5) + 4.5, g.z * 1.5),
-            new V(r.x, landY(r.x, r.z) + 9, r.z),
-          ],
-        };
+        const { road } = world;
+        const inside = Math.hypot(from.x, from.z) < world.radius - 1;
+        const begin = inside ? 0 : Math.min(road.length - 8, Math.floor(offWay(road, from.x, from.z).i) + 4);
+        // Round his head once, and then along the road he is on, faster than any man can run.
+        for (let k = 0; k < 9; k++) {
+          const i = this.flown++;
+          const lane = k === 0 ? 0 : 1;
+          const off = (n: number): THREE.Vector3 => new V((hash(i * 7 + n) - 0.5) * 3.4 * lane, (hash(i * 11 + n) - 0.35) * 2.2 * lane, (hash(i * 13 + n) - 0.5) * 3.4 * lane);
+          const a = i * 2.4;
+          const legs = [from.clone(), from.clone().add(new V(Math.sin(a) * 0.5, 0.55, Math.cos(a) * 0.5)), from.clone().add(new V(Math.sin(a + 2.2) * 0.75, 1.25, Math.cos(a + 2.2) * 0.75))];
+          for (let n = begin; n < road.length - 6; n += 9) {
+            const p = road[n] as { x: number; z: number };
+            legs.push(new V(p.x, landY(p.x, p.z) + 3.4, p.z).add(off(n)));
+          }
+          const home = this.windows[i % this.windows.length] as THREE.Vector3;
+          legs.push(home.clone().add(new V(0, 1.6, 0)), home.clone());
+          // The first of them gets there when the town hears it. After that they come as they come.
+          const take = this.flown <= 9 && k === 0 ? HEARD - world.phaseT : 4.9 + hash(i + 3) * 1.2 - 0.04 * begin;
+          this.flights.push({ t: 0, take: Math.max(1.6, take), wait: k * 0.075, size: k === 0 ? 0.2 : 0.09 + 0.07 * hash(i + 5), seed: hash(i + 9), legs });
+        }
         break;
       }
       default:
@@ -495,37 +507,46 @@ export class Fx {
     const want = h && (h.state === 'down' || h.stitches === 0) ? 1.35 : thin;
     this.linen += (want + 0.35 * this.flinch - this.linen) * (1 - Math.exp(-real * (want > this.linen ? 7 : 2.4)));
 
-    const f = this.flight;
-    if (f) {
+    const own = this.moths.own;
+    this.flights.forEach((f, slot) => {
+      if (slot >= own.length) return;
       f.t += real;
-      // Slowly at first, so that everybody sees it; then it is gone, faster than any man can run.
-      const u = f.t < 2.2 ? (f.t / 2.2) * 2 : 2 + (1 - Math.exp(-(f.t - 2.2) * 0.34)) * 4.02;
+      const t = f.t - f.wait;
+      if (t < 0 || t > f.take) {
+        own[slot] = null;
+        return;
+      }
+      // Slowly at first, so that everybody sees it.
       const last = f.legs.length - 1;
+      const lift = Math.min(1.15, f.take * 0.3);
+      const u = t < lift ? (t / lift) * 2 : 2 + ((t - lift) / (f.take - lift)) ** 1.25 * (last - 2);
       const k = Math.min(last - 0.001, u);
       const i = Math.floor(k);
-      const t = k - i;
+      const q = k - i;
       const g = (j: number): THREE.Vector3 => f.legs[Math.max(0, Math.min(last, j))] as THREE.Vector3;
-      const c = (x0: number, x1: number, x2: number, x3: number): number => 0.5 * (2 * x1 + (x2 - x0) * t + (2 * x0 - 5 * x1 + 4 * x2 - x3) * t * t + (3 * x1 - x0 - 3 * x2 + x3) * t * t * t);
+      const c = (x0: number, x1: number, x2: number, x3: number): number => 0.5 * (2 * x1 + (x2 - x0) * q + (2 * x0 - 5 * x1 + 4 * x2 - x3) * q * q + (3 * x1 - x0 - 3 * x2 + x3) * q * q * q);
       const p = new V(c(g(i - 1).x, g(i).x, g(i + 1).x, g(i + 2).x), c(g(i - 1).y, g(i).y, g(i + 1).y, g(i + 2).y), c(g(i - 1).z, g(i).z, g(i + 1).z, g(i + 2).z));
-      p.y += 0.12 * Math.sin(f.t * 5.3);
-      p.x += 0.14 * Math.sin(f.t * 3.1);
-      const own = this.moths.own[0] ?? { pos: p.clone(), yaw: 0, size: 0.17 };
-      const v = p.clone().sub(own.pos);
-      if (v.lengthSq() > 1e-7) own.yaw = Math.atan2(v.x, v.z);
-      own.pos.copy(p);
-      own.size = lerp(0.06, 0.17, clamp(f.t * 2, 0, 1)) * (1 + f.t * 0.06);
-      this.moths.own[0] = own;
-    }
+      const wander = 0.1 + 0.5 * smooth(t / 3) * smooth((f.take - t) / 0.7);
+      p.y += wander * Math.sin(t * 5.3 + f.seed * 20);
+      p.x += wander * Math.sin(t * 3.1 + f.seed * 40);
+      const m = own[slot] ?? { pos: p.clone(), yaw: 0, size: f.size };
+      const v = p.clone().sub(m.pos);
+      if (v.lengthSq() > 1e-7) m.yaw = Math.atan2(v.x, v.z);
+      m.pos.copy(p);
+      m.size = f.size * lerp(0.35, 1, clamp(t * 2.4, 0, 1)) * (1 + 0.55 * smooth(t / 2.5));
+      own[slot] = m;
+    });
   }
 
   /** Where the story has got to, if it is on its way. */
   get story(): THREE.Vector3 | null {
-    return this.flight ? (this.moths.own[0]?.pos ?? null) : null;
+    return this.moths.own[0]?.pos ?? null;
   }
 
   clear(): void {
     this.puffs.clear();
-    this.flight = null;
+    this.flights.length = 0;
+    this.flown = 0;
     this.moths.own.fill(null);
     for (const w of this.waves) {
       w.e.clear();

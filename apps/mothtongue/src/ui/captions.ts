@@ -23,6 +23,8 @@ interface Caption {
 export interface Spot {
   x: number;
   y: number;
+  /** Somebody a long way off, with something worth looking at above him: where his feet are, and how far away. */
+  under?: { y: number; far: number } | undefined;
   /** Behind the camera. */
   behind: boolean;
 }
@@ -111,6 +113,12 @@ export class Captions {
         x = c.side < 0 ? 0 : W;
         y = H * 0.55;
       } else c.side = 0;
+      // The further off the shouting, the smaller, and underneath, where there is only field.
+      let size = 1;
+      if (s?.under && !s.behind) {
+        size = Math.max(0.66, 1 / (1 + Math.max(0, s.under.far - 8) / 46));
+        y = s.under.y + 9 + c.h * size;
+      }
       x = Math.max(c.w / 2 + pad, Math.min(W - c.w / 2 - pad, x));
       y = Math.max(c.h + pad, Math.min(H - H * 0.07, y));
       // Not over what somebody is seeing: that is the one thing on the screen worth reading twice.
@@ -154,7 +162,7 @@ export class Captions {
       const shake = loud * Math.max(0, 1 - c.t / 0.4) * 2.2;
       const a = c.lean * 2.6 + shake * Math.sin(c.t * 70);
       c.el.style.opacity = String(Math.min(up * 2, go).toFixed(3));
-      c.el.style.transform = `translate(${(c.x - c.w / 2).toFixed(1)}px, ${(c.y - c.h + (1 - go) * -8).toFixed(1)}px) rotate(${a.toFixed(2)}deg) scale(${pop.toFixed(3)})`;
+      c.el.style.transform = `translate(${(c.x - c.w / 2).toFixed(1)}px, ${(c.y - c.h + (1 - go) * -8).toFixed(1)}px) rotate(${a.toFixed(2)}deg) scale(${(pop * size).toFixed(3)})`;
     }
   }
 

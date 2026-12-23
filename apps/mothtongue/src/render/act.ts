@@ -659,6 +659,7 @@ export class HeroActor {
     q.planted();
     q.tumble(this.spin);
     q.shrug(0);
+    q.tuck = 0;
     q.gripR = 0.02;
     q.gripL = 0.17;
     let carry = 0;

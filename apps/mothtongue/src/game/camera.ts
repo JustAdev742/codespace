@@ -7,6 +7,8 @@ import { clamp, flat, forward, lerp, rightOf, smooth, wrap, yawTo, type Vec3 } f
 
 const BACK = 5;
 const HIGH = 1.36;
+/** How far to one side of her the closing picture is taken from. */
+const SHOULDER = 1.2;
 export const FOV = 52;
 
 export class Eye {
@@ -19,6 +21,10 @@ export class Eye {
   readonly look: Vec3 = { x: 0, y: 1, z: 0 };
   /** How sharp the picture is and where. */
   focus = BACK;
+  /** How far the sharpness lasts beyond that. */
+  deep = 1;
+  /** Nearer than this, things go soft. */
+  soft = BACK * 0.36;
   private want = BACK;
   private room = BACK;
   private trauma = 0;
@@ -35,6 +41,16 @@ export class Eye {
   private started = false;
   /** An angle the story would like, and how much. */
   private hint: { yaw: number; pull: number; left: number } | null = null;
+  /** How much of the picture belongs to the story, once the fight is done. */
+  private tale = 0;
+  /** Seconds since he was let go, or wasn't. */
+  private gone = 0;
+  /** Which of her shoulders he is over. */
+  private over = 0;
+  private drift = 0;
+  /** How far round from straight behind her it has to stand to have room to rise. */
+  private round: number | null = null;
+  private rise = 0.36;
 
   constructor(yaw: number) {
     this.yaw = yaw;
@@ -101,10 +117,22 @@ export class Eye {
       fov = h.cry.id === 'giant' ? FOV + 9 : FOV + 2;
     }
     this.tip += ((h.cry?.id === 'giant' ? -0.17 : h.cry?.id === 'wings' && !h.grounded ? 0.1 : 0) - this.tip) * k(2.2);
-    if (world.phase === 'word' || world.phase === 'after') {
-      const last = world.people.find((q) => q.state === 'beaten' || q.state === 'cold');
-      if (last && flat(last.pos, h.pos) < 7) want = 4.1;
-      side = 0.6;
+    const last = world.people.find((q) => q.state === 'beaten' || q.state === 'cold' || q.state === 'released');
+    const s = this.story(world, h, last?.pos ?? null, dt);
+    if (s) {
+      want = s.dist;
+      side = s.side;
+      fov = s.fov;
+      // It is still the player's camera. It only goes where the story is when nobody is holding it.
+      const mind = smooth((this.idle - 0.35) / 0.9);
+      const d = wrap(s.yaw - this.yaw);
+      this.yaw = wrap(this.yaw + clamp(d * 2.6, -1.9, 1.9) * mind * dt);
+      this.pitch += (s.pitch - this.pitch) * (1 - Math.exp(-dt * 1.15 * mind));
+      this.tale += (s.tale * mind - this.tale) * (1 - Math.exp(-dt * 1.5));
+    } else {
+      this.tale += (0 - this.tale) * k(4);
+      this.gone = this.over = this.drift = 0;
+      this.round = null;
     }
     if (h.state === 'down') want = 5.8;
     this.want += (want - this.want) * k(want > this.want ? 4.6 : 1.7);
@@ -117,10 +145,11 @@ export class Eye {
     this.look.z = this.at.z + r.z * this.side;
     this.look.y = this.at.y + HIGH - this.tip * 9;
     // Nothing to stand on back there? Then up, and look over the top of it, before coming in close.
+    // (Not while the story has it: then it would rather look over her shoulder than down on her hood.)
     const enough = Math.min(this.want, 3.9);
     let lift = 0;
     let free = 0;
-    for (const more of [0, 0.22, 0.44, 0.66, 0.88]) {
+    for (const more of s ? [0] : [0, 0.22, 0.44, 0.66, 0.88]) {
       const got = this.reach(world, f, Math.min(1.25, this.pitch + this.tip + more));
       if (got > free + 0.35) {
         free = got;
@@ -144,32 +173,105 @@ export class Eye {
     if (this.pos.y < floor) this.pos.y = floor;
 
     this.trauma = Math.max(0, this.trauma - dt * 1.9);
-    const s = this.trauma * this.trauma;
-    if (s > 0.0005) {
-      const n = (i: number): number => noise3(this.t * 17, i * 9.7, 3) * s;
+    const shake = this.trauma * this.trauma;
+    if (shake > 0.0005) {
+      const n = (i: number): number => noise3(this.t * 17, i * 9.7, 3) * shake;
       this.pos.x += n(1) * 0.34;
       this.pos.y += n(2) * 0.34;
       this.look.x += n(3) * 0.3;
       this.look.y += n(4) * 0.3;
     }
     this.focus = Math.hypot(this.pos.x - this.at.x, this.pos.y - this.at.y - 1, this.pos.z - this.at.z);
+    this.deep = 1;
+    this.soft = this.focus * 0.36;
+    if (s && this.tale > 0.001) {
+      // Over her head and out along the road, with the sky in the top third and her at the bottom of it.
+      const w = smooth(this.tale);
+      const far = 9;
+      // Never so level that she drops out of the bottom of it.
+      const down = Math.atan2(this.pos.y - this.at.y - 1, Math.max(0.6, Math.hypot(this.pos.x - this.at.x, this.pos.z - this.at.z)));
+      const tilt = clamp(Math.max(s.tilt, down - this.fov * 0.0071), -0.1, Math.max(0.3, s.tilt));
+      // Nor so far round that she drops out of the side.
+      const her = wrap(yawTo(this.pos, this.at) - s.view);
+      const v = forward(s.view + Math.sign(her) * Math.max(0, Math.abs(her) - 0.44));
+      this.look.x = lerp(this.look.x, this.pos.x + v.x * far, w);
+      this.look.y = lerp(this.look.y, this.pos.y - Math.tan(tilt) * far, w);
+      this.look.z = lerp(this.look.z, this.pos.z + v.z * far, w);
+      this.focus = lerp(this.focus, s.focus, w);
+      this.deep = 1 + (1.4 + 3.4 * smooth((this.gone - 3) / 4)) * w;
+      // Whatever else is being looked at, she stays sharp.
+      this.soft = Math.min(this.focus * 0.36, 0.85 * Math.hypot(this.pos.x - this.at.x, this.pos.z - this.at.z));
+    }
     this.started = true;
   }
 
+  /** Where the story would like to be watched from, once there is nobody left to fight. */
+  private story(world: World, h: Hero, last: Vec3 | null, dt: number): { yaw: number; view: number; pitch: number; dist: number; side: number; fov: number; tilt: number; tale: number; focus: number } | null {
+    if (!last || (world.phase !== 'word' && world.phase !== 'after' && world.phase !== 'over')) return null;
+    const d = flat(last, h.pos);
+    const to = d > 0.6 ? yawTo(h.pos, last) : h.yaw;
+    if (this.over === 0) {
+      // Whichever side of the two of them there is more room to stand on; failing that, the nearer.
+      const room = (o: number): number => this.reach(world, forward(to + 1.05 * o), 0.1) - Math.abs(wrap(to + 1.05 * o - this.yaw)) * 0.35;
+      this.over = room(1) >= room(-1) ? 1 : -1;
+    }
+    // Him on the ground and her standing over him, side on, both in the picture.
+    if (world.phase === 'word') return { yaw: wrap(to + (d < 7 ? 1.05 : 0.3) * this.over), view: to, pitch: 0.09, dist: d < 7 ? 3.7 + d * 0.3 : BACK, side: Math.min(1.5, d * 0.42) * this.over, fov: FOV - 4, tilt: 0, tale: 0, focus: 4 };
+    this.gone += dt;
+    const up = smooth(this.gone / 5.5);
+    if (world.ending === 'silent') {
+      // Nobody will ever hear about it. Up and away, and slowly round.
+      this.drift += dt * 0.07;
+      const yaw = wrap(to + (0.5 + this.drift) * this.over);
+      return { yaw, view: yaw, pitch: lerp(0.16, 0.62, up), dist: lerp(4.2, 9.5, up), side: 0.3 * this.over, fov: FOV, tilt: lerp(0.1, 0.5, up), tale: up, focus: lerp(4.5, 9, up) };
+    }
+    // Away he goes. After him while he is near, and then along the road he is on.
+    const g = world.road[Math.max(0, world.road.length - 14)] ?? world.gate;
+    const town = yawTo(h.pos, g);
+    const view = wrap(to + wrap(town - to) * smooth((this.gone - 3) / 3.5));
+    if (this.round === null) {
+      // Straight behind her if there is room there; if there is a wall, as little to one side as will do.
+      this.round = 0;
+      let most = 0;
+      const was = this.over;
+      for (const p of [0.36, 0.46, 0.56])
+        for (const a of [0, 0.2, -0.2, 0.4, -0.4, 0.6, -0.6, 0.8, -0.8])
+          for (const o of [was, -was]) {
+            const r = rightOf(town + a);
+            const s = SHOULDER * o * (1 - Math.min(1, Math.abs(a) / 0.4));
+            const room = this.reach(world, forward(town + a), p, 6.8, { x: h.pos.x + r.x * s, y: h.pos.y + HIGH, z: h.pos.z + r.z * s }) - Math.abs(a) * 1.7 - (p - 0.36) * 9 - (o === was ? 0 : 0.6);
+            if (room > most + 0.05) [most, this.round, this.rise, this.over] = [room, a, p, o];
+          }
+    }
+    const aside = Math.min(1, Math.abs(this.round) / 0.4);
+    return {
+      yaw: wrap(view + this.round * smooth(this.gone / 2.2)),
+      view,
+      pitch: lerp(0.12, this.rise, smooth(this.gone / 3.6)),
+      dist: lerp(4.2, 6.8, up),
+      side: lerp(SHOULDER * this.over, 0, aside),
+      fov: lerp(FOV, FOV - 6, up),
+      tilt: lerp(0.05, 0.09, up),
+      tale: smooth((this.gone - 0.5) / 2),
+      focus: clamp(d * 0.55, 6, 24),
+    };
+  }
+
   /** How far back the camera can go at this angle before it meets something. */
-  private reach(world: World, f: { x: number; z: number }, pitch: number): number {
+  private reach(world: World, f: { x: number; z: number }, pitch: number, most = this.want, from: Vec3 = this.look): number {
     const p = Math.max(-0.32, pitch);
     const cp = Math.cos(p);
     const sp = Math.sin(p);
-    for (let d = 0.5; d <= this.want + 0.001; d += 0.14) if (this.solid(world, this.look.x - f.x * cp * d, this.look.y + sp * d, this.look.z - f.z * cp * d)) return Math.max(0.9, d - 0.24);
-    return this.want;
+    for (let d = 0.5; d <= most + 0.001; d += 0.14) if (this.solid(world, from.x - f.x * cp * d, from.y + sp * d, from.z - f.z * cp * d)) return Math.max(0.9, d - 0.24);
+    return most;
   }
 
   private solid(world: World, x: number, y: number, z: number): boolean {
     if (y < world.ground(x, z) + 0.28) return true;
     // Round the outside runs a wall, and the fire is nowhere to put a camera.
     const d = Math.hypot(x, z);
-    if (d > world.radius - 0.1 && d < world.radius + 1.6 && y < world.ground(x, z) + 1.75) return true;
+    // Once the fighting is over it can go by a hand's breadth above.
+    if (d > world.radius - 0.1 && d < world.radius + 1.6 && y < world.ground(x, z) + (this.round === null ? 1.75 : 1.5)) return true;
     if (d < 1.5 && y < 3.2) return true;
     for (const s of world.solids) {
       // Posts, sheaves and scarecrows are too slight to stop a camera, and the moths see to them.

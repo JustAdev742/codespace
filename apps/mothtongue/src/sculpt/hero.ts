@@ -82,14 +82,14 @@ export function heroFigure(): Figure & { seam: P3[] } {
     },
   );
   // The opening slopes: far out over the brow, back to the throat. From the side there is still a nose and a chin.
-  const lip: P3 = [0, hy - 0.012, F.stoop + 0.122];
-  const slope = 0.44;
+  const lip: P3 = [0, hy - 0.012, F.stoop + 0.084];
+  const slope = 0.52;
   const open: Field = (_x, y, z) => Math.max(-((z - lip[2]) * Math.cos(slope) - (y - lip[1]) * Math.sin(slope)) + 0.004, y - hy - 0.085);
   const hood = without(without(outside, inside, 0.024), open, 0.02);
   const wrinkle = (f: Field): Field => rough(f, (x, y, z) => -0.007 * Math.abs(Math.sin(y * 34 + noise3(x * 9, y * 9, z * 9) * 2.4)) + 0.003);
-  const tip1 = wrinkle(limb([0.006, hy + 0.05, -0.16], [0.022, hy + 0.012, -0.36], 0.088, 0.056));
-  const tip2 = wrinkle(limb([0.022, hy + 0.012, -0.36], [0.046, hy - 0.04, -0.53], 0.056, 0.039));
-  const tip3 = wrinkle(limb([0.046, hy - 0.04, -0.53], [0.07, hy - 0.1, -0.7], 0.039, 0.027));
+  const tip1 = wrinkle(limb([0.006, hy + 0.05, -0.16], [0.022, hy + 0.012, -0.36], 0.09, 0.046));
+  const tip2 = wrinkle(limb([0.022, hy + 0.012, -0.36], [0.046, hy - 0.04, -0.53], 0.046, 0.029));
+  const tip3 = wrinkle(limb([0.046, hy - 0.04, -0.53], [0.07, hy - 0.1, -0.7], 0.029, 0.018));
   const droop = (_x: number, _y: number, z: number, give: (b: number, w: number) => void): void => {
     const a = smooth((-0.17 - z) / 0.15);
     const b = smooth((-0.3 - z) / 0.2);

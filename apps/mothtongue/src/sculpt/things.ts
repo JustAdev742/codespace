@@ -409,7 +409,13 @@ export function tree(kind: number): Lump[] {
   const leaf = felted(kind === 1 ? 'mossDark' : 'moss', kind === 2 ? 0.5 : 0.7);
   const l: Lump[] = [lump(worn(limb([0, -0.3, 0], [0.1, 1.9, 0], 0.22, 0.13), 0.04, 3, kind), 0, timber('bark', 0.7), 0.1)];
   if (kind === 1) {
-    for (let i = 0; i < 5; i++) l.push(lump(rough(limb([0, 1.1 + i * 0.85, 0], [0, 2.1 + i * 0.85, 0], 1.25 - i * 0.23, 0.35 - i * 0.05), (x, y, z) => noise3(x * 2.4, y * 2.4, z * 2.4) * 0.12), 0, tinted(leaf, 0.75 + i * 0.09), 0.12));
+    // A poplar is one long twist of wool, pulled up to a point and never quite upright.
+    for (let i = 0; i < 6; i++) {
+      const u = i / 5;
+      const lean = 0.16 * Math.sin(u * 3.4);
+      const r = 0.2 + 0.86 * Math.sin(Math.PI * Math.min(1, 0.22 + u * 0.75)) ** 0.8;
+      l.push(lump(rough(egg([lean, 1.7 + u * 3.45, 0.1 * Math.sin(i * 2.1)], [r, 1.0, r * 0.94]), (x, y, z) => noise3(x * 2.6, y * 1.5, z * 2.6) * 0.2), 0, tinted(leaf, 0.72 + i * 0.1), 0.22));
+    }
   } else {
     for (let i = 0; i < 9; i++) {
       const a = i * 2.4 + kind;
@@ -422,7 +428,7 @@ export function tree(kind: number): Lump[] {
 /** One house of a town seen from a long way up. */
 export function cottage(): Lump[] {
   const lime = { ...rock('lime', 0.62), layer: 'clay' as const, scale: 0.4 };
-  const lit = { ...rock('gold', 1.6), layer: 'brush' as const, glow: 2.6 };
+  const frame = timber('bark', 0.7);
   const l: Lump[] = [
     lump(worn(slab([0, 1.4, 0], [2.6, 1.5, 1.7], 0.2), 0.12, 1.2, 3), 0, lime, 0.05),
     lump(
@@ -433,9 +439,21 @@ export function cottage(): Lump[] {
     ),
     lump(worn(slab([1.7, 4.4, 0.2], [0.42, 1.0, 0.42], 0.1), 0.08, 2, 6), 0, rock('stoneDark', 1), 0.05),
   ];
-  for (const [x, y, z] of [[-1.3, 1.5, 1.75], [0.9, 1.5, 1.75], [-0.6, 1.4, -1.75], [1.5, 1.5, -1.75]] as const) l.push(lump(slab([x, y, z], [0.24, 0.3, 0.3], 0.05), 0, lit, 0, { dab: true }));
-  l.push(lump(slab([2.6, 1.5, 0.2], [0.3, 0.3, 0.24], 0.05), 0, lit, 0, { dab: true }));
+  // Window frames and a door. Whether anybody is behind them is not the clay's business.
+  for (const x of [-1.35, 1.1]) l.push(lump(slab([x, 1.5, 1.75], [0.44, 0.52, 0.2], 0.05), 0, frame, 0.02));
+  l.push(lump(slab([2.68, 1.5, 0.2], [0.18, 0.52, 0.44], 0.05), 0, frame, 0.02));
+  l.push(lump(slab([-0.2, 0.75, 1.72], [0.42, 0.85, 0.16], 0.05), 0, timber('timber', 0.6), 0.02));
   return l;
+}
+
+/** Where the road goes over the river. Half the size it should be, to fit the bench it was made on. */
+export function bridge(): Lump[] {
+  const back = (x: number): number => 0.15 + 1.35 * Math.max(0, 1 - (x / 4.7) ** 2);
+  const body: Field = (x, y, z) => smax(y - back(x), smax(Math.abs(z) - 1.02, Math.abs(x) - 4.7, 0.1), 0.06) * 0.8;
+  const arch: Field = (x, y) => Math.hypot(x, (y + 0.15) * 1.15) - 1.12;
+  const side: Field = (x, y, z) => smax(Math.abs(y - back(x) - 0.12) - 0.2, smax(Math.abs(Math.abs(z) - 0.96) - 0.12, Math.abs(x) - 4.5, 0.06), 0.06) * 0.8;
+  const chip = (x: number, y: number, z: number): number => noise3(x * 2.6, y * 2.6, z * 2.6) * 0.07;
+  return [lump(rough(without(body, arch, 0.05), chip), 0, rock('stone', 0.9), 0.04), lump(rough(side, chip), 0, rock('stonePale', 0.8), 0.04)];
 }
 
 /** What was brought to the harvest supper before it stopped being a supper. */
@@ -502,9 +520,10 @@ const ALL = {
   lantern: { make: lantern, cell: 0.021, box: 0.8 },
   hoop: { make: hoop, cell: 0.017, box: 0.72 },
   tree0: { make: () => tree(0), cell: 0.4 },
-  tree1: { make: () => tree(1), cell: 0.4 },
+  tree1: { make: () => tree(1), cell: 0.3 },
   tree2: { make: () => tree(2), cell: 0.4 },
-  cottage: { make: cottage, cell: 0.36 },
+  cottage: { make: cottage, cell: 0.42 },
+  bridge: { make: bridge, cell: 0.17 },
   supper: { make: supper, cell: 0.042, box: 2 },
   barrel: { make: barrel, cell: 0.045, box: 1.2 },
   stone: { make: () => stone(1), cell: 0.045, box: 0.5 },

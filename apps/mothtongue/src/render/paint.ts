@@ -200,6 +200,8 @@ ${o.ground ? '' : TUNNEL}
 ${o.declareFragment ?? ''}`,
       )
       .replace('#include <lights_physical_pars_fragment>', lit)
+      // However close a lamp comes, there are still folds in the cloth.
+      .replace('#include <lights_pars_begin>', THREE.ShaderChunk.lights_pars_begin.replace(/max\(\s*pow\(\s*lightDistance,\s*decayExponent\s*\),\s*0\.01\s*\)/, '(pow(lightDistance, decayExponent) + 1.5)'))
       .replace(
         '#include <color_fragment>',
         /* glsl */ `#include <color_fragment>

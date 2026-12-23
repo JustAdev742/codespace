@@ -1,8 +1,8 @@
 // The lie of the land: the field in felt and trodden mud, and the country round it out to the hills.
 
 import * as THREE from 'three';
-import { FIELD, PLACE, ground } from '../sim/bonfire.ts';
-import { clamp, lerp, smooth } from '../sim/vec.ts';
+import { FIELD, PLACE, ROAD, ground } from '../sim/bonfire.ts';
+import { clamp, lerp, offWay, smooth } from '../sim/vec.ts';
 import { fbm3, hash, noise3 } from './noise.ts';
 import { night, paint } from './paint.ts';
 import { mixTint, tint, type Tint } from './palette.ts';
@@ -20,12 +20,25 @@ export function landY(x: number, z: number): number {
   const ridge = Math.max(0, 1 - Math.abs(noise3(x * 0.0085 + 11, 4, z * 0.0085)) * 1.6);
   const hills = (7 + 15 * ridge + 13 * (roll + 0.3)) * smooth((d - 46) / 95) * (1 - open * 0.94);
   const beyond = open * (24 * smooth((d - 175) / 90) + 9 * ridge * smooth((d - 150) / 60));
-  return lerp(near, near * 0.92 + hills + beyond, far);
+  // The town has a hill to itself, so that everybody can see who is still up.
+  const town = 8.5 * Math.exp(-(((x + 88) ** 2 + (z + 111) ** 2) / 27 ** 2));
+  const y = lerp(near, near * 0.92 + hills + beyond, far) + town * far;
+  // And the river has cut its way past the bottom of it.
+  return Math.min(y, lerp(FLOOR, Math.max(y, FLOOR), smooth((offRiver(x, z) - riverHalf(x)) / 15)));
 }
 
 const FLOOR = -8.7;
 /** Middle line of the river, west to east. */
 export const riverAt = (t: number): { x: number; z: number } => ({ x: lerp(-150, 150, t), z: -64 - 15 * Math.sin(t * 7.5 + 0.7) - 24 * (t - 0.45) ** 2 * 4 });
+const riverHalf = (x: number): number => 7.5 + 3.5 * Math.sin(((x + 150) / 300) * 17);
+/** How far from the middle of it. */
+export function offRiver(x: number, z: number): number {
+  const t = (x + 150) / 300;
+  const slope = (riverAt(t + 0.01).z - riverAt(t - 0.01).z) / 6;
+  return Math.abs(z - riverAt(t).z) / Math.hypot(1, slope);
+}
+/** As high as the water ever gets. */
+export const WATER = FLOOR + 0.55;
 
 function wornAt(x: number, z: number): number {
   const d = Math.hypot(x, z);
@@ -33,8 +46,9 @@ function wornAt(x: number, z: number): number {
   let w = clamp(1.25 - Math.abs(d - 0.8) / 4.9, 0, 1) + lump * 0.75;
   // The way in from the gate, trodden by everybody.
   const g = PLACE.gate;
-  const t = clamp((x * g.x + z * g.z) / (g.x * g.x + g.z * g.z), 0, 1.6);
-  const off = Math.hypot(x - g.x * t, z - g.z * t) + Math.sin(t * 9) * 0.35;
+  const t = clamp((x * g.x + z * g.z) / (g.x * g.x + g.z * g.z), 0, 1);
+  let off = Math.hypot(x - g.x * t, z - g.z * t) + Math.sin(t * 9) * 0.35;
+  if (d > 14) off = Math.min(off, offWay(ROAD, x, z).d);
   w = Math.max(w, clamp(1.25 - off / 1.15, 0, 1) + lump * 0.5);
   for (const p of [PLACE.wain, PLACE.lantern, PLACE.scythes, PLACE.scarecrow, PLACE.brazier]) w = Math.max(w, clamp(0.95 - Math.hypot(x - p.x, z - p.z) / 3, 0, 1) * 0.72 + lump * 0.4);
   return clamp(w, 0, 1);
@@ -173,8 +187,8 @@ export function makeRiver(): THREE.Mesh {
     const dx = q.x - p.x;
     const dz = q.z - p.z;
     const l = Math.hypot(dx, dz);
-    const w = 7.5 + 3.5 * Math.sin(t * 17);
-    pos.push(p.x + (dz / l) * w, FLOOR + 0.55, p.z - (dx / l) * w, p.x - (dz / l) * w, FLOOR + 0.55, p.z + (dx / l) * w);
+    const w = riverHalf(p.x) + 1.6;
+    pos.push(p.x + (dz / l) * w, WATER, p.z - (dx / l) * w, p.x - (dz / l) * w, WATER, p.z + (dx / l) * w);
     uv.push(t * 40, 0, t * 40, 1);
     if (i < n) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
   }

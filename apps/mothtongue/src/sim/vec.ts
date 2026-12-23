@@ -47,3 +47,36 @@ export const yawTo = (a: { x: number; z: number }, b: { x: number; z: number }):
 export const forward = (yaw: number): { x: number; z: number } => ({ x: Math.sin(yaw), z: Math.cos(yaw) });
 /** The right hand of someone facing `yaw`. */
 export const rightOf = (yaw: number): { x: number; z: number } => ({ x: -Math.cos(yaw), z: Math.sin(yaw) });
+
+/** A smooth way through all of these, with `n` steps from each to the next. */
+export function bend(way: readonly { x: number; z: number }[], n: number): { x: number; z: number }[] {
+  const at = (i: number): { x: number; z: number } => way[Math.max(0, Math.min(way.length - 1, i))] as { x: number; z: number };
+  const out: { x: number; z: number }[] = [];
+  for (let i = 0; i < way.length - 1; i++)
+    for (let k = 0; k < n; k++) {
+      const t = k / n;
+      const c = (a: number, b: number, d: number, e: number): number => 0.5 * (2 * b + (d - a) * t + (2 * a - 5 * b + 4 * d - e) * t * t + (3 * b - a - 3 * d + e) * t * t * t);
+      out.push({ x: c(at(i - 1).x, at(i).x, at(i + 1).x, at(i + 2).x), z: c(at(i - 1).z, at(i).z, at(i + 1).z, at(i + 2).z) });
+    }
+  out.push({ ...at(way.length - 1) });
+  return out;
+}
+
+/** How far this is from the nearest bit of the way, and which bit that is. */
+export function offWay(way: readonly { readonly x: number; readonly z: number }[], x: number, z: number): { d: number; i: number } {
+  let d = Infinity;
+  let i = 0;
+  for (let k = 0; k < way.length - 1; k++) {
+    const a = way[k] as { x: number; z: number };
+    const b = way[k + 1] as { x: number; z: number };
+    const lx = b.x - a.x;
+    const lz = b.z - a.z;
+    const t = clamp(((x - a.x) * lx + (z - a.z) * lz) / (lx * lx + lz * lz), 0, 1);
+    const e = Math.hypot(x - a.x - lx * t, z - a.z - lz * t);
+    if (e < d) {
+      d = e;
+      i = k + t;
+    }
+  }
+  return { d, i };
+}

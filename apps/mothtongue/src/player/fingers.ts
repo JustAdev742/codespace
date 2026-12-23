@@ -36,6 +36,6 @@ export class Fingers {
     this.key('Mouse0', i.strike);
     this.key('KeyE', i.ring);
     const x = Math.round(wrap(yaw - i.view) / MOUSE);
-    if (x !== 0) this.at.dispatchEvent(new MouseEvent('mousemove', { movementX: Math.max(-90, Math.min(90, x)), movementY: 0, bubbles: true }));
+    if (x !== 0 && !this.mind.watching) this.at.dispatchEvent(new MouseEvent('mousemove', { movementX: Math.max(-90, Math.min(90, x)), movementY: 0, bubbles: true }));
   }
 }

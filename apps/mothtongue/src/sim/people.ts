@@ -8,7 +8,7 @@ import { ALONE, BACK_AGAIN, BEATEN, CHARGE_YELL, LAST_YELL, MISSED, TAUNT, take 
 import { mightOf, topple } from './powers.ts';
 import { clear, floorAt, keepIn, pushOut } from './solids.ts';
 import type { AttackKind, Hero, Person, World } from './types.ts';
-import { DEG, approach, clamp, flat, forward, lerp, turn, wrap, yawTo } from './vec.ts';
+import { DEG, approach, clamp, flat, forward, lerp, offWay, turn, wrap, yawTo } from './vec.ts';
 
 const STALK = 1.7;
 const ADVANCE = 3.5;
@@ -506,10 +506,10 @@ export function stepPerson(world: World, p: Person, dt: number): void {
         break;
       }
       // Out by the gate, and down the road to town.
-      const g = world.gate;
+      const { road } = world;
       const past = Math.hypot(p.pos.x, p.pos.z) > world.radius - 1.2;
-      const k = 1 + 40 / Math.hypot(g.x, g.z);
-      walkTo(world, p, past ? g.x * k : g.x, past ? g.z * k : g.z, lerp(3, 6.4, clamp((p.st - 0.55) / 0.8, 0, 1)), dt);
+      const to = road[past ? Math.min(road.length - 1, Math.floor(offWay(road, p.pos.x, p.pos.z).i) + 3) : 0] ?? world.gate;
+      walkTo(world, p, to.x, to.z, lerp(3, 6.8, clamp((p.st - 0.55) / 0.8, 0, 1)), dt);
       if (Math.hypot(p.vel.x, p.vel.z) > 0.5) p.yaw = turn(p.yaw, Math.atan2(p.vel.x, p.vel.z), 10 * dt);
       break;
     }

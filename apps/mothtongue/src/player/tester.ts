@@ -52,6 +52,8 @@ export class Tester {
   private round: { by: number; until: number } | null = null;
   private was: { legend: CryId | null; at: number } = { legend: null, at: 0 };
   private waiting: { promised: CryId; until: number; heard: number } | null = null;
+  /** Nothing to do but look. A person lets go of the mouse here, or at least stops swinging it. */
+  watching = false;
   /** Every time it did what the picture said, and what came of it. */
   readonly attempts: Attempt[] = [];
 
@@ -91,6 +93,8 @@ export class Tester {
       this.hold -= dt;
       return this.out(0, 0, p);
     }
+    // Nothing left to do but watch.
+    this.watching = p.over;
     if (p.over) return this.out(0, 0, p);
 
     const beaten = p.people.find((q) => q.beaten);
@@ -200,6 +204,7 @@ export class Tester {
   private lastWord(p: Percept, q: SeenPerson): Intent {
     const d = Math.hypot(q.x - p.x, q.z - p.z);
     if (d > 2.8) return this.goTo(p, q.x, q.z);
+    this.watching = true;
     if (this.t > this.nextHit) {
       this.nextHit = this.t + 1.3;
       if (this.mercy) this.press.ring = 0.08;

@@ -23,6 +23,10 @@ export interface Shot {
   fov: number;
   /** How far off things are sharp. */
   focus: number;
+  /** And for how far beyond that: 1 unless it says so. */
+  deep?: number;
+  /** Things nearer than this go soft: about a third of the focus unless it says so. */
+  soft?: number;
 }
 
 export interface Cast {
@@ -102,7 +106,7 @@ export class Show {
     this.cam.layers.enable(GOLD_LAYER);
     this.gold = new Gold(this.folk, this.heroes);
     this.hoop = new Hoop(new THREE.Mesh(geometryOf(cast.things.hoop.skin), clay));
-    this.fx = new Fx(this.gold.floss, this.heroes, this.folk, cast.hero.seam ?? []);
+    this.fx = new Fx(this.gold.floss, this.heroes, this.folk, cast.hero.seam ?? [], this.set.windows.asleep);
     this.scene.add(this.gold.group, this.hoop.group, this.fx.group);
     this.gold.warm();
     // Whoever mixed the paint has mixed it by now.
@@ -126,6 +130,7 @@ export class Show {
     this.folk.forEach((f) => f.body.reset());
     this.gold.clear();
     this.fx.clear();
+    this.set.again();
   }
 
   /** Called after every step of the simulation. */
@@ -168,18 +173,22 @@ export class Show {
   }
 
   /** Where somebody's head is in the picture, as fractions of it. Heroes are −1, −2. */
-  headOf(who: number): { x: number; y: number; behind: boolean } | null {
+  headOf(who: number, under = false): { x: number; y: number; behind: boolean; under?: { y: number; far: number } } | null {
     const a = who < 0 ? this.heroes[-1 - who] : this.folk[who];
     if (!a) return null;
     const p = a.body.joint(BONE.head, this.spot2);
     if (p.lengthSq() < 1e-9) return null;
     p.y += 0.42;
+    const foot = this.spot.copy(p).setY(p.y - 2.1).applyMatrix4(this.cam.matrixWorldInverse);
+    const far = -foot.z;
+    foot.applyMatrix4(this.cam.projectionMatrix);
     const v = p.applyMatrix4(this.cam.matrixWorldInverse);
     const behind = v.z > -0.3;
     const side = v.x;
     p.applyMatrix4(this.cam.projectionMatrix);
     if (behind) return { x: side < 0 ? 0 : 1, y: 0.5, behind };
-    return { x: p.x * 0.5 + 0.5, y: 0.5 - p.y * 0.5, behind: p.x < -1.25 || p.x > 1.25 };
+    const at = { x: p.x * 0.5 + 0.5, y: 0.5 - p.y * 0.5, behind: p.x < -1.25 || p.x > 1.25 };
+    return under ? { ...at, under: { y: 0.5 - foot.y * 0.5, far } } : at;
   }
 
   /** Where the hoop hangs in the picture: across, down, and how far it and its label reach, all in heights of the picture. */
@@ -206,6 +215,8 @@ export class Show {
     }
     c.updateMatrixWorld(true);
     this.print.uniforms.uFocus.value = eye.focus;
+    this.print.uniforms.uDeep.value = eye.deep ?? 1;
+    this.print.uniforms.uNearly.value = eye.soft ?? eye.focus * 0.36;
   }
 
   /** Poses everybody. `dt` is real time; the world's own pace is applied where it belongs. */

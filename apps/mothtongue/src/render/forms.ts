@@ -655,7 +655,8 @@ export function crowCloak(): Pattern {
       gap: 0.0155,
       len: 0.062,
       color: (u, v) => (v < 0.13 ? gold : v > 0.8 ? blue : Math.abs(u) < 0.22 && v > 0.3 ? sheen : black),
-      glow: (_u, v) => (v < 0.13 ? 0.3 : 0.08),
+      // The outline catches what light there is, or they would be holes in the night.
+      glow: (u, v) => (Math.abs(u) > 0.97 ? 0.4 : v < 0.13 ? 0.3 : 0.1),
       cloth,
       ord,
       hold: () => ({ a: b }),
@@ -675,7 +676,7 @@ export function crowCloak(): Pattern {
         len: 0.075,
         slant: 1.0,
         color: (u, v) => (u * m > 0.5 ? (v < 0.42 ? red : sheen) : v > 0.74 ? blue : black),
-        glow: () => 0.08,
+        glow: (u) => (Math.abs(u) > 0.97 ? 0.4 : 0.1),
         cloth,
         ord,
         hold: () => ({ a: w }),
