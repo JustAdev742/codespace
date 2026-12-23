@@ -1,0 +1,161 @@
+import { BALANCE, WEAPONS, WEAPON_ORDER } from '../config/balance.ts';
+import type { Rarity, WeaponId } from '../config/balance.ts';
+import { vec } from '../core/math.ts';
+import type { Vec3 } from '../core/math.ts';
+import type { DamageCause, InputCommand, Surface } from './types.ts';
+import { emptyCommand } from './types.ts';
+
+export type Motion = 'ground' | 'air' | 'slide' | 'mantle' | 'glide' | 'down';
+
+export interface WeaponState {
+  id: WeaponId;
+  rarity: Rarity;
+  mag: number;
+  reserve: number;
+}
+
+export type Brain =
+  | { kind: 'player' }
+  | { kind: 'still' }
+  | { kind: 'strafe'; minX: number; maxX: number; dir: number; jumps: boolean; t: number }
+  | { kind: 'sparrer'; seen: number; burst: number; pause: number; side: number; sideT: number; errYaw: number; errPitch: number; active: boolean };
+
+/** What the defeated player is told: who, with what, from where. */
+export interface DefeatReport {
+  by: number;
+  cause: DamageCause;
+  distance: number;
+  /** World yaw from the defeated fighter towards the source. */
+  bearing: number;
+  headshot: boolean;
+}
+
+export class Fighter {
+  readonly id: number;
+  name: string;
+  brain: Brain;
+  command: InputCommand = emptyCommand();
+  prevButtons = 0;
+
+  /** Feet. */
+  readonly pos: Vec3 = vec();
+  readonly prevPos: Vec3 = vec();
+  readonly vel: Vec3 = vec();
+  yaw = 0;
+  pitch = 0;
+  prevYaw = 0;
+  prevPitch = 0;
+
+  motion: Motion = 'ground';
+  grounded = true;
+  crouched = false;
+  sprinting = false;
+  surface: Surface = 'paper';
+  readonly groundNormal: Vec3 = vec(0, 1, 0);
+  airTime = 0;
+  sinceJump = 9;
+  sinceLand = 9;
+  jumpBuffer = 0;
+  jumpedFromGround = false;
+  peakFall = 0;
+  slideTime = 0;
+  sinceSlide = 9;
+  glideLeft: number = BALANCE.glide.charge;
+  glideTime = 0;
+  mantle = { t: 0, duration: 1, from: vec(), to: vec(), exit: 0 };
+  sinceMantle = 9;
+  stepDistance = 0;
+  leftFoot = false;
+  inInk = false;
+  inkClock = 0;
+
+  /** Smoothed heights, shared by the camera and the hitboxes. */
+  eye: number = BALANCE.body.standEye;
+  prevEye: number = BALANCE.body.standEye;
+  height: number = BALANCE.body.standHeight;
+  /** Hides the pop of stepping onto a ledge; decays to zero. */
+  stepOffset = 0;
+
+  shoulder = 1;
+  shoulderT = 1;
+  prevShoulderT = 1;
+  ads = 0;
+  prevAds = 0;
+
+  health: number = BALANCE.body.maxHealth;
+  laminate: number = BALANCE.body.maxLaminate;
+  alive = true;
+  downTime = 0;
+  report: DefeatReport | null = null;
+  sinceHurt = 99;
+
+  slots: Array<WeaponState | null> = [null, null, null, null, null];
+  active = 0;
+  cooldown = 0;
+  /** Trigger state last tick, so cooldown debt only carries over inside one burst. */
+  firing = false;
+  equipLeft = 0;
+  reloadLeft = 0;
+  fireBuffer = 0;
+  bloom = 0;
+  burst = 0;
+  sinceShot = 99;
+  kickYaw = 0;
+  kickPitch = 0;
+  debtYaw = 0;
+  debtPitch = 0;
+  infiniteReserve = false;
+
+  readonly home = { x: 0, y: 0, z: 0, yaw: 0 };
+
+  constructor(id: number, name: string, brain: Brain) {
+    this.id = id;
+    this.name = name;
+    this.brain = brain;
+  }
+
+  get weapon(): WeaponState | null { return this.slots[this.active] ?? null; }
+
+  place(x: number, y: number, z: number, yaw: number): void {
+    this.pos.x = this.prevPos.x = x;
+    this.pos.y = this.prevPos.y = y;
+    this.pos.z = this.prevPos.z = z;
+    this.vel.x = this.vel.y = this.vel.z = 0;
+    this.yaw = this.prevYaw = yaw;
+    this.pitch = this.prevPitch = 0;
+    this.grounded = false;
+    this.motion = 'air';
+    this.airTime = 1;
+    Object.assign(this.home, { x, y, z, yaw });
+  }
+
+  giveAll(rarity: Rarity): void {
+    this.slots = WEAPON_ORDER.map((id) => ({
+      id, rarity, mag: WEAPONS[id].magazine, reserve: WEAPONS[id].reserve,
+    }));
+  }
+
+  restore(): void {
+    this.health = BALANCE.body.maxHealth;
+    this.laminate = BALANCE.body.maxLaminate;
+    this.alive = true;
+    this.downTime = 0;
+    this.motion = 'ground';
+    this.grounded = true;
+    this.crouched = false;
+    this.sprinting = false;
+    this.airTime = 0;
+    this.peakFall = 0;
+    this.ads = this.prevAds = 0;
+    this.eye = this.prevEye = BALANCE.body.standEye;
+    this.height = BALANCE.body.standHeight;
+    this.stepOffset = 0;
+    this.glideLeft = BALANCE.glide.charge;
+    this.kickYaw = this.kickPitch = this.debtYaw = this.debtPitch = 0;
+    this.bloom = this.burst = 0;
+    this.reloadLeft = 0;
+    this.sinceHurt = 99;
+    this.inInk = false;
+    for (const s of this.slots) if (s) s.mag = WEAPONS[s.id].magazine;
+  }
+}

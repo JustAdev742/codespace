@@ -1,0 +1,426 @@
+/**
+ * Every number that affects how CREASEFALL plays lives here.
+ * Units: metres, seconds, degrees where a name ends in Deg, otherwise radians.
+ */
+
+export type WeaponId = 'band' | 'stapler' | 'punch' | 'compass' | 'wax';
+export type Rarity = 0 | 1 | 2 | 3 | 4;
+
+export interface FalloffCurve {
+  /** Full damage up to this distance. */
+  start: number;
+  /** Damage multiplier reaches `min` here and stays there. */
+  end: number;
+  min: number;
+}
+
+export interface WeaponSpec {
+  id: WeaponId;
+  name: string;
+  role: string;
+  damage: number;
+  pellets: number;
+  shotsPerSecond: number;
+  magazine: number;
+  /** Reload for a whole magazine, or per round when `reloadPerRound`. */
+  reload: number;
+  reloadPerRound: boolean;
+  reserve: number;
+  equip: number;
+  headshot: number;
+  /** Fastest-kill range used by the time-to-defeat tests. */
+  idealRange: number;
+  falloff: FalloffCurve;
+  hipSpreadDeg: number;
+  adsSpreadDeg: number;
+  /** Radius of the fixed pellet pattern. */
+  patternDeg: number;
+  bloomPerShotDeg: number;
+  bloomMaxDeg: number;
+  bloomRecoverDegPerSec: number;
+  /** View kick per shot, [yaw, pitch] degrees. The last `loop` entries repeat. */
+  recoil: ReadonlyArray<readonly [number, number]>;
+  recoilLoop: number;
+  recoilJitterDeg: number;
+  recoilRecoverDelay: number;
+  recoilRecoverPerSec: number;
+  adsTime: number;
+  adsFov: number;
+  adsMoveScale: number;
+  scoped: boolean;
+  /** null means the shot lands on the tick it is fired. */
+  projectile: null | {
+    speed: number;
+    gravity: number;
+    radius: number;
+    life: number;
+  };
+  splash: null | {
+    radius: number;
+    /** Share of the damage still dealt at the edge of the radius. */
+    edge: number;
+    selfScale: number;
+    knockback: number;
+    ignites: boolean;
+  };
+  /** Push on the shooter, metres per second. */
+  selfPush: number;
+}
+
+export interface RaritySpec {
+  name: string;
+  damage: number;
+  recoil: number;
+  spread: number;
+  reload: number;
+  equip: number;
+  recover: number;
+}
+
+export const TICK_RATE = 60;
+export const DT = 1 / TICK_RATE;
+
+export const BALANCE = {
+  body: {
+    radius: 0.34,
+    standHeight: 1.8,
+    crouchHeight: 1.22,
+    slideHeight: 0.98,
+    standEye: 1.62,
+    crouchEye: 1.08,
+    slideEye: 0.78,
+    headRadius: 0.19,
+    chestRadius: 0.31,
+    maxHealth: 100,
+    maxLaminate: 100,
+  },
+
+  move: {
+    walk: 4.9,
+    sprint: 7.1,
+    crouch: 2.7,
+    backpedalScale: 0.86,
+    groundAccel: 78,
+    groundDecel: 62,
+    airAccel: 20,
+    airMaxGain: 5.2,
+    gravity: 23.5,
+    fallGravityScale: 1.14,
+    jumpSpeed: 7.7,
+    terminal: 42,
+    coyote: 0.1,
+    jumpBuffer: 0.12,
+    /** Second jump in a row inside this window is lower, so hopping is not free. */
+    hopPenaltyWindow: 0.28,
+    hopPenalty: 0.86,
+    maxSlopeDeg: 48,
+    stepHeight: 0.42,
+    snap: 0.35,
+  },
+
+  slide: {
+    minEntrySpeed: 5.6,
+    boost: 1.32,
+    maxEntrySpeed: 10.4,
+    friction: 5.4,
+    slopeAccel: 15,
+    steer: 2.4,
+    minTime: 0.22,
+    exitSpeed: 3.1,
+    boostCooldown: 0.9,
+    maxSpeed: 14.5,
+  },
+
+  mantle: {
+    minHeight: 0.55,
+    maxHeight: 2.35,
+    reach: 0.62,
+    baseTime: 0.17,
+    timePerMetre: 0.12,
+    exitSpeed: 5.2,
+  },
+
+  glide: {
+    /** Seconds of plane time per airborne stretch in normal play. */
+    charge: 2.6,
+    minClearance: 1.7,
+    foldTime: 0.16,
+    minSpeed: 7,
+    cruise: 13.5,
+    diveSpeed: 21,
+    accel: 9,
+    sink: 2.5,
+    diveSink: 11,
+    flareSink: 1.1,
+    /** Upward give when the plane first opens. */
+    openLift: 1.4,
+    turnRate: 3.4,
+    windShare: 0.55,
+  },
+
+  fall: {
+    safeSpeed: 19,
+    lethalSpeed: 35,
+  },
+
+  camera: {
+    fov: 62,
+    sprintFovAdd: 5,
+    glideFovAdd: 9,
+    hipDistance: 3.05,
+    adsDistance: 1.45,
+    glideDistance: 4.6,
+    hipSide: 0.62,
+    adsSide: 0.5,
+    hipUp: 0.2,
+    adsUp: 0.1,
+    probeRadius: 0.17,
+    pitchLimitDeg: 82,
+  },
+
+  aim: {
+    movingSpreadDeg: 1.1,
+    airSpreadDeg: 2.6,
+    crouchSpreadScale: 0.72,
+    crouchRecoilScale: 0.84,
+    adsRecoilScale: 0.8,
+    fireBuffer: 0.12,
+    /** Beyond this angle from the view, the muzzle ignores the crosshair point. */
+    maxConvergeDeg: 32,
+    maxRange: 320,
+  },
+
+  ink: {
+    damagePerSecond: 9,
+    /** Laminate cuts ink damage to this share while any is left. */
+    laminateScale: 0.5,
+    wadeScale: 0.62,
+    tickInterval: 0.5,
+  },
+
+  wind: {
+    minSpeed: 1.6,
+    maxSpeed: 5.2,
+    turnPerSecondDeg: 1.3,
+    gustPeriod: 11,
+  },
+
+  yard: {
+    dummyRefold: 2.4,
+    playerRefold: 3.2,
+    drillSeconds: 45,
+    drillTargetLife: 2.1,
+    drillHit: 10,
+    drillBull: 25,
+    drillStreakBonus: 2,
+    sparrerReaction: 0.42,
+    sparrerErrorDeg: 2.3,
+    sparrerBurst: 4,
+    sparrerPause: 0.9,
+    sparrerRange: 34,
+  },
+} as const;
+
+export const WEAPON_ORDER: readonly WeaponId[] = ['band', 'stapler', 'punch', 'compass', 'wax'];
+
+export const WEAPONS: Readonly<Record<WeaponId, WeaponSpec>> = {
+  band: {
+    id: 'band',
+    name: 'Band Repeater',
+    role: 'Rifle',
+    damage: 24,
+    pellets: 1,
+    shotsPerSecond: 6,
+    magazine: 30,
+    reload: 2.05,
+    reloadPerRound: false,
+    reserve: 150,
+    equip: 0.34,
+    headshot: 1.5,
+    idealRange: 30,
+    falloff: { start: 46, end: 120, min: 0.68 },
+    hipSpreadDeg: 1.25,
+    adsSpreadDeg: 0.1,
+    patternDeg: 0,
+    bloomPerShotDeg: 0.24,
+    bloomMaxDeg: 1.7,
+    bloomRecoverDegPerSec: 5.5,
+    recoil: [
+      [0.05, 0.62], [-0.08, 0.66], [0.1, 0.7], [0.2, 0.62], [0.26, 0.5],
+      [0.18, 0.42], [-0.1, 0.4], [-0.28, 0.38], [-0.3, 0.36], [-0.12, 0.38],
+      [0.14, 0.38], [0.28, 0.36], [0.24, 0.34], [0.02, 0.36],
+    ],
+    recoilLoop: 9,
+    recoilJitterDeg: 0.07,
+    recoilRecoverDelay: 0.14,
+    recoilRecoverPerSec: 9,
+    adsTime: 0.16,
+    adsFov: 40,
+    adsMoveScale: 0.72,
+    scoped: false,
+    projectile: null,
+    splash: null,
+    selfPush: 0,
+  },
+  stapler: {
+    id: 'stapler',
+    name: 'Stapler',
+    role: 'SMG',
+    damage: 13,
+    pellets: 1,
+    shotsPerSecond: 14,
+    magazine: 35,
+    reload: 1.65,
+    reloadPerRound: false,
+    reserve: 210,
+    equip: 0.24,
+    headshot: 1.5,
+    idealRange: 9,
+    falloff: { start: 15, end: 42, min: 0.46 },
+    hipSpreadDeg: 1.7,
+    adsSpreadDeg: 0.75,
+    patternDeg: 0,
+    bloomPerShotDeg: 0.13,
+    bloomMaxDeg: 1.6,
+    bloomRecoverDegPerSec: 8,
+    recoil: [
+      [0.1, 0.34], [-0.16, 0.34], [0.2, 0.32], [-0.22, 0.3], [0.26, 0.28],
+      [-0.26, 0.25], [0.3, 0.22], [-0.24, 0.22], [0.2, 0.2], [-0.3, 0.2],
+    ],
+    recoilLoop: 6,
+    recoilJitterDeg: 0.12,
+    recoilRecoverDelay: 0.09,
+    recoilRecoverPerSec: 12,
+    adsTime: 0.12,
+    adsFov: 48,
+    adsMoveScale: 0.86,
+    scoped: false,
+    projectile: null,
+    splash: null,
+    selfPush: 0,
+  },
+  punch: {
+    id: 'punch',
+    name: 'Hole Punch',
+    role: 'Shotgun',
+    damage: 9,
+    pellets: 10,
+    shotsPerSecond: 1,
+    magazine: 5,
+    reload: 0.52,
+    reloadPerRound: true,
+    reserve: 30,
+    equip: 0.38,
+    headshot: 1.5,
+    idealRange: 3.5,
+    falloff: { start: 7, end: 24, min: 0.22 },
+    hipSpreadDeg: 0.5,
+    adsSpreadDeg: 0.25,
+    patternDeg: 3.1,
+    bloomPerShotDeg: 0,
+    bloomMaxDeg: 0,
+    bloomRecoverDegPerSec: 10,
+    recoil: [[0.5, 4.6], [-0.6, 4.6]],
+    recoilLoop: 2,
+    recoilJitterDeg: 0.4,
+    recoilRecoverDelay: 0.12,
+    recoilRecoverPerSec: 11,
+    adsTime: 0.17,
+    adsFov: 50,
+    adsMoveScale: 0.8,
+    scoped: false,
+    projectile: null,
+    splash: null,
+    selfPush: 1.1,
+  },
+  compass: {
+    id: 'compass',
+    name: 'Compass',
+    role: 'Sniper',
+    damage: 110,
+    pellets: 1,
+    shotsPerSecond: 0.6,
+    magazine: 4,
+    reload: 2.7,
+    reloadPerRound: false,
+    reserve: 20,
+    equip: 0.52,
+    headshot: 1.5,
+    idealRange: 80,
+    falloff: { start: 400, end: 401, min: 1 },
+    hipSpreadDeg: 3.4,
+    adsSpreadDeg: 0,
+    patternDeg: 0,
+    bloomPerShotDeg: 2,
+    bloomMaxDeg: 2,
+    bloomRecoverDegPerSec: 3.2,
+    recoil: [[0.7, 5.4], [-0.8, 5.4]],
+    recoilLoop: 2,
+    recoilJitterDeg: 0.3,
+    recoilRecoverDelay: 0.2,
+    recoilRecoverPerSec: 7,
+    adsTime: 0.24,
+    adsFov: 13,
+    adsMoveScale: 0.45,
+    scoped: true,
+    projectile: { speed: 300, gravity: 6.5, radius: 0.02, life: 2 },
+    splash: null,
+    selfPush: 0.6,
+  },
+  wax: {
+    id: 'wax',
+    name: 'Wax Cannon',
+    role: 'Launcher',
+    damage: 75,
+    pellets: 1,
+    shotsPerSecond: 0.75,
+    magazine: 3,
+    reload: 2.5,
+    reloadPerRound: false,
+    reserve: 12,
+    equip: 0.5,
+    headshot: 1,
+    idealRange: 18,
+    falloff: { start: 400, end: 401, min: 1 },
+    hipSpreadDeg: 0.9,
+    adsSpreadDeg: 0.2,
+    patternDeg: 0,
+    bloomPerShotDeg: 0.8,
+    bloomMaxDeg: 1.6,
+    bloomRecoverDegPerSec: 3,
+    recoil: [[-0.4, 3.4], [0.5, 3.4]],
+    recoilLoop: 2,
+    recoilJitterDeg: 0.3,
+    recoilRecoverDelay: 0.16,
+    recoilRecoverPerSec: 8,
+    adsTime: 0.2,
+    adsFov: 48,
+    adsMoveScale: 0.7,
+    scoped: false,
+    projectile: { speed: 36, gravity: 13, radius: 0.13, life: 6 },
+    splash: { radius: 4.1, edge: 0.22, selfScale: 0.5, knockback: 9.5, ignites: true },
+    selfPush: 1.6,
+  },
+};
+
+export const RARITIES: readonly RaritySpec[] = [
+  { name: 'Newsprint', damage: 1.0, recoil: 1.0, spread: 1.0, reload: 1.0, equip: 1.0, recover: 1.0 },
+  { name: 'Kraft', damage: 1.02, recoil: 0.92, spread: 0.94, reload: 0.94, equip: 0.94, recover: 1.08 },
+  { name: 'Linen', damage: 1.04, recoil: 0.85, spread: 0.88, reload: 0.88, equip: 0.88, recover: 1.16 },
+  { name: 'Washi', damage: 1.06, recoil: 0.78, spread: 0.82, reload: 0.82, equip: 0.81, recover: 1.24 },
+  { name: 'Gilt', damage: 1.08, recoil: 0.7, spread: 0.76, reload: 0.76, equip: 0.74, recover: 1.32 },
+];
+
+/** Pellet offsets for the Hole Punch, as fractions of `patternDeg`. Two rings and a centre. */
+export const PELLET_PATTERN: ReadonlyArray<readonly [number, number]> = [
+  [0, 0],
+  [0.45, 0], [-0.225, 0.39], [-0.225, -0.39],
+  [0.5, 0.87], [-0.5, 0.87], [-1, 0], [-0.5, -0.87], [0.5, -0.87], [1, 0],
+];
+
+export function falloffAt(spec: WeaponSpec, distance: number): number {
+  const { start, end, min } = spec.falloff;
+  if (distance <= start) return 1;
+  if (distance >= end) return min;
+  return 1 + (min - 1) * ((distance - start) / (end - start));
+}

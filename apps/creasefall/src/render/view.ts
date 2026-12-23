@@ -1,0 +1,180 @@
+import {
+  Color, DirectionalLight, HemisphereLight, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, RenderPipeline,
+  Scene, Vector3, WebGPURenderer,
+} from 'three/webgpu';
+import { float, mix, mrt, normalView, output, pass, renderOutput, screenSize, screenUV, smoothstep, vec2, vec3, vec4 } from 'three/tsl';
+import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
+import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
+import { PaperWorld } from './paper.ts';
+import type { Node } from './paper.ts';
+import { Backdrop, makeSea, makeSky } from './sky.ts';
+import { makeGrain } from './textures.ts';
+
+export type Quality = 'low' | 'medium' | 'high';
+
+interface Tier { cascades: number; shadowSize: number; shadowFar: number; samples: number; ao: boolean; bloom: boolean; scale: number; maxPixels: number }
+
+const TIERS: Record<Quality, Tier> = {
+  low: { cascades: 1, shadowSize: 1024, shadowFar: 55, samples: 0, ao: false, bloom: false, scale: 0.8, maxPixels: 1280 * 720 },
+  medium: { cascades: 2, shadowSize: 1536, shadowFar: 120, samples: 4, ao: false, bloom: true, scale: 1, maxPixels: 1920 * 1080 },
+  high: { cascades: 3, shadowSize: 2048, shadowFar: 170, samples: 0, ao: true, bloom: true, scale: 1, maxPixels: 2560 * 1440 },
+};
+
+export const SUN = new Vector3(0.74, 0.46, 0.34).normalize();
+
+export interface ViewStats { calls: number; triangles: number; backend: string; width: number; height: number; scale: number }
+
+/** Owns the renderer, the light and the final image. Knows nothing about the rules of the game. */
+export class View {
+  readonly renderer: WebGPURenderer;
+  readonly scene = new Scene();
+  readonly camera = new PerspectiveCamera(62, 1, 0.08, 2400);
+  readonly paper: PaperWorld;
+  readonly backdrop: Backdrop;
+  private readonly sun = new DirectionalLight(new Color('#ffd9a6'), 4.15);
+  private readonly fill = new HemisphereLight(new Color('#c3d8e2'), new Color('#d99a80'), 1.7);
+  private csm: CSMShadowNode | null = null;
+  private pipeline: RenderPipeline | null = null;
+  private quality: Quality = 'medium';
+  /** Extra resolution scale chosen by the frame-time governor. */
+  dynamicScale = 1;
+  private width = 1;
+  private height = 1;
+  private sky;
+  private sea;
+
+  constructor(canvas: HTMLCanvasElement, options: { forceWebGL?: boolean } = {}) {
+    this.renderer = new WebGPURenderer({ canvas, antialias: false, forceWebGL: options.forceWebGL ?? false, powerPreference: 'high-performance' });
+    this.renderer.toneMapping = NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFShadowMap;
+    this.renderer.info.autoReset = false;
+    this.paper = new PaperWorld(makeGrain());
+    this.paper.sunDir.value.copy(SUN);
+    this.scene.fogNode = this.paper.fogNode();
+    this.sky = makeSky(this.paper);
+    this.sea = makeSea(this.paper);
+    this.backdrop = new Backdrop(this.paper);
+    this.scene.add(this.sky, this.sea, this.backdrop.group);
+    this.sun.position.copy(SUN).multiplyScalar(120);
+    this.scene.add(this.sun, this.sun.target, this.fill);
+  }
+
+  async init(): Promise<void> { await this.renderer.init(); }
+
+  get backend(): string {
+    return (this.renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
+  }
+
+  setQuality(q: Quality): void {
+    this.quality = q;
+    const t = TIERS[q];
+    this.sun.castShadow = true;
+    this.sun.shadow.dispose();
+    this.sun.shadow.mapSize.set(t.shadowSize, t.shadowSize);
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.035;
+    this.sun.shadow.radius = 1.6;
+    this.sun.shadow.camera.near = 1;
+    this.sun.shadow.camera.far = 420;
+    this.csm?.dispose();
+    this.csm = new CSMShadowNode(this.sun, { cascades: t.cascades, maxFar: t.shadowFar, mode: 'practical', lightMargin: 140 });
+    this.csm.fade = t.cascades > 1;
+    (this.sun.shadow as unknown as { shadowNode: unknown }).shadowNode = this.csm;
+    this.buildPipeline(t);
+    this.applySize();
+  }
+
+  private buildPipeline(t: Tier): void {
+    this.pipeline?.dispose();
+    const scenePass = pass(this.scene, this.camera, { samples: t.samples }) as Node;
+    if (t.ao) scenePass.setMRT(mrt({ output, normal: normalView }));
+    const colour = scenePass.getTextureNode('output') as Node;
+    let image: Node = colour.rgb;
+    if (t.ao) {
+      const depth = scenePass.getTextureNode('depth');
+      const occlusion = ao(depth, scenePass.getTextureNode('normal'), this.camera) as Node;
+      occlusion.resolutionScale = 0.5;
+      occlusion.radius.value = 0.9;
+      occlusion.scale.value = 1.15;
+      occlusion.thickness.value = 1.2;
+      occlusion.samples.value = 12;
+      // The raw result carries a 5x5 noise tile; average it out with a few bilinear taps.
+      const tex = occlusion.getTextureNode() as Node;
+      const px = vec2(2).div(screenSize) as Node;
+      let sum: Node = tex.sample(screenUV).r;
+      for (const [x, y] of [[-1.5, -0.5], [0.5, -1.5], [1.5, 0.5], [-0.5, 1.5], [-2.2, 1.8], [2.2, -1.8], [1.8, 2.2], [-1.8, -2.2]]) {
+        sum = sum.add(tex.sample((screenUV as Node).add(px.mul(vec2(x!, y!)))).r);
+      }
+      const k = sum.div(9);
+      // Contact shade takes on the colour of the surface instead of going grey.
+      const near = float(1).sub(smoothstep(60, 140, scenePass.getViewZNode().negate()));
+      image = image.mul(mix(vec3(1), mix(vec3(0.42, 0.36, 0.42), vec3(1), k), near));
+    }
+    if (t.bloom) image = image.add((bloom(vec4(image, 1), 0.2, 0.55, 0.92) as Node).rgb);
+    const d = (screenUV as Node).sub(0.5);
+    const vignette = float(1).sub(smoothstep(0.28, 0.95, d.dot(d).mul(2)).mul(0.24));
+    image = image.mul(vignette);
+    const pipeline = new RenderPipeline(this.renderer);
+    pipeline.outputColorTransform = false;
+    const final = renderOutput(vec4(image, 1)) as Node;
+    pipeline.outputNode = t.samples > 0 ? final : fxaa(final);
+    this.pipeline = pipeline;
+  }
+
+  resize(width: number, height: number): void {
+    this.width = Math.max(1, width);
+    this.height = Math.max(1, height);
+    this.applySize();
+  }
+
+  private applySize(): void {
+    const t = TIERS[this.quality];
+    let ratio = Math.min(globalThis.devicePixelRatio || 1, 2) * t.scale;
+    const pixels = this.width * this.height * ratio * ratio;
+    if (pixels > t.maxPixels) ratio *= Math.sqrt(t.maxPixels / pixels);
+    this.renderer.setPixelRatio(ratio * this.dynamicScale);
+    this.renderer.setSize(this.width, this.height, false);
+    this.camera.aspect = this.width / this.height;
+    this.camera.updateProjectionMatrix();
+    this.csm?.updateFrustums();
+  }
+
+  setDynamicScale(s: number): void {
+    if (s === this.dynamicScale) return;
+    this.dynamicScale = s;
+    this.applySize();
+  }
+
+  setFov(fov: number): void {
+    if (Math.abs(this.camera.fov - fov) < 0.01) return;
+    this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
+    this.csm?.updateFrustums();
+  }
+
+  render(): void {
+    const c = this.camera.position;
+    this.sky.position.copy(c);
+    this.sea.position.set(c.x, this.paper.inkLevel.value as number, c.z);
+    this.scene.traverse((o) => {
+      const range = o.userData.range as number | undefined;
+      if (range === undefined) return;
+      const s = (o as unknown as { boundingSphere: { center: Vector3; radius: number } }).boundingSphere;
+      o.visible = s.center.distanceTo(c) - s.radius < range;
+    });
+    this.renderer.info.reset();
+    this.pipeline!.render();
+  }
+
+  stats(): ViewStats {
+    const i = this.renderer.info.render;
+    return {
+      calls: i.drawCalls, triangles: i.triangles, backend: this.backend,
+      width: this.renderer.domElement.width, height: this.renderer.domElement.height, scale: this.dynamicScale,
+    };
+  }
+}

@@ -1,0 +1,86 @@
+import { BALANCE, DT } from '../config/balance.ts';
+import { DEG, clamp, lerp, wrapAngle, yawOf } from '../core/math.ts';
+import type { Fighter } from './fighter.ts';
+import type { Sim } from './sim.ts';
+import { Button } from './types.ts';
+import type { InputCommand } from './types.ts';
+
+/**
+ * Practice partners for the yard. They act only through commands, like a player, so they obey the
+ * same movement, reload and recoil rules. Full opponents arrive in stage 5 on the same interface.
+ */
+export function think(sim: Sim, f: Fighter, cmd: InputCommand): void {
+  cmd.moveX = 0; cmd.moveY = 0; cmd.lookYaw = 0; cmd.lookPitch = 0; cmd.buttons = 0; cmd.slot = -1;
+  if (!f.alive) return;
+  const b = f.brain;
+  switch (b.kind) {
+    case 'player':
+    case 'still':
+      return;
+    case 'strafe': {
+      b.t += DT;
+      if (f.pos.x > b.maxX) b.dir = -1;
+      if (f.pos.x < b.minX) b.dir = 1;
+      // Facing the firing line (+Z), the fighter's right is world -X.
+      cmd.moveX = -b.dir;
+      if (b.jumps) {
+        const beat = b.t % 4.2;
+        if (beat < DT * 1.5) cmd.buttons |= Button.Jump;
+        if (beat > 2.2 && beat < 3) cmd.buttons |= Button.Crouch;
+      }
+      return;
+    }
+    case 'sparrer':
+      spar(sim, f, cmd, b);
+  }
+}
+
+function spar(sim: Sim, f: Fighter, cmd: InputCommand, b: Extract<Fighter['brain'], { kind: 'sparrer' }>): void {
+  const y = BALANCE.yard;
+  if (!b.active) return;
+  const foe = sim.fighters.find((o) => o.brain.kind === 'player' && o.alive);
+  if (!foe) { b.seen = 0; return; }
+
+  const dx = foe.pos.x - f.pos.x, dz = foe.pos.z - f.pos.z;
+  const d = Math.hypot(dx, dz);
+  const eye = { x: f.pos.x, y: f.pos.y + f.eye, z: f.pos.z };
+  const sees = d < y.sparrerRange && sim.physics.clear(eye, { x: foe.pos.x, y: foe.pos.y + foe.eye - 0.15, z: foe.pos.z });
+  b.seen = sees ? b.seen + DT : Math.max(0, b.seen - DT * 2);
+
+  const wantYaw = yawOf(dx, dz) + b.errYaw;
+  const dy = foe.pos.y + foe.height * 0.6 - eye.y;
+  const wantPitch = Math.atan2(dy, d) + b.errPitch;
+  if (sees) {
+    const turn = 5.5 * DT;
+    cmd.lookYaw = clamp(wrapAngle(wantYaw - f.yaw), -turn, turn);
+    cmd.lookPitch = clamp(wantPitch - f.pitch, -turn, turn);
+  }
+
+  b.sideT -= DT;
+  if (b.sideT <= 0) { b.side = sim.rng.int(3) - 1; b.sideT = sim.rng.range(0.6, 1.5); }
+  // Stay near the assigned post, or drift back to it.
+  const hx = f.home.x - f.pos.x, hz = f.home.z - f.pos.z;
+  const c = Math.cos(f.yaw), s = Math.sin(f.yaw);
+  if (Math.hypot(hx, hz) > 3.2) {
+    const l = Math.hypot(hx, hz);
+    cmd.moveX = (hx * c - hz * s) / l;
+    cmd.moveY = (-hx * s - hz * c) / l;
+  } else if (sees) {
+    cmd.moveX = b.side;
+  }
+
+  b.pause -= DT;
+  if (sees && b.seen > y.sparrerReaction && b.pause <= 0 && f.reloadLeft <= 0) {
+    if (b.burst <= 0) {
+      b.burst = y.sparrerBurst;
+      const err = y.sparrerErrorDeg * DEG * lerp(0.7, 1.5, clamp(d / y.sparrerRange, 0, 1));
+      b.errYaw = sim.rng.signed() * err;
+      b.errPitch = sim.rng.signed() * err * 0.6;
+    }
+    cmd.buttons |= Button.Fire | Button.Aim;
+    if (f.sinceShot < DT * 1.5) {
+      b.burst--;
+      if (b.burst <= 0) b.pause = y.sparrerPause * sim.rng.range(0.8, 1.4);
+    }
+  }
+}

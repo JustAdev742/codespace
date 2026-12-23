@@ -1,0 +1,21 @@
+import { View } from './render/view.ts';
+import { buildYard } from './sim/yard.ts';
+import { makeYardScene } from './render/yardScene.ts';
+const params = new URLSearchParams(location.search);
+const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
+const view = new View(canvas, { forceWebGL: params.has('webgl') });
+await view.init();
+const level = buildYard();
+view.scene.add(makeYardScene(level, view.paper));
+view.setQuality((params.get('q') ?? 'medium') as 'medium');
+view.resize(innerWidth, innerHeight);
+(globalThis as Record<string, unknown>).shot = (p: number[], t: number[], fov = 62) => {
+  view.camera.position.set(p[0]!, p[1]!, p[2]!);
+  view.camera.lookAt(t[0]!, t[1]!, t[2]!);
+  view.setFov(fov);
+  view.camera.updateMatrixWorld();
+  view.render();
+  return view.stats();
+};
+(globalThis as Record<string, unknown>).ready = true;
+(globalThis as Record<string, unknown>).view = view;
