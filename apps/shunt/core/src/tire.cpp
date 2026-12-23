@@ -180,6 +180,7 @@ void tireContact(const TireDef& d, TireState& s, const TireInput& in, const Worl
       const float kr = 1.0e6f; F += kr * (delta - deltaRim); c.kz += kr;
       s.flags |= kRimContact;
     }
+    c.spring = delta * delta * (0.5f * k1 + k2 * delta * (1.0f / 3)) + (delta > deltaRim ? 0.5e6f * sq(delta - deltaRim) : 0.0f);
     c.vg = v3{0, 0, 0};
     if (T.body >= 0) { const Body& B = w.bodies[T.body]; v3 rb = in.hub + c.p - tof(B.pos - origin); c.vg = B.vel + cross(B.ang, rb); }
     v3 vp = in.vel + cross(in.angvel, c.p) - c.vg;
@@ -387,6 +388,16 @@ void tireCommit(const TireDef& d, TireState& s, const TireInput& in, const World
     }
   }
   s.slidePower = o.slideW;
+  s.E = 0;
+  if (o.contact) {
+    float airK = 0.35f + 0.65f * minf(tirePressure(d, s, w.ambientC) / d.pNom, 1.3f);
+    s.E = 0.5f * airK * (d.kcx * s.ex * s.ex + d.kcy * s.ey * s.ey);
+    for (int r = 0; r < 3; ++r) if (o.rib[r].on) {
+      const RibContact& c = o.rib[r]; f4 u2 = zero4();
+      for (int k = 0; k < 2; ++k) for (int b = 0; b < 2; ++b) { f4 u = load4(s.u[r][k] + 4 * b); u2 += u * u; }
+      s.E += 0.5f * d.cp * (0.25f * c.a) / 3 * hsum(u2) + c.spring;
+    }
+  }
   s.slipSpeed = std::sqrt(sq(o.slip[0]) + sq(o.slip[1]));
   // ---- heat -------------------------------------------------------------------
   // Three nodes: tread surface (per rib), carcass, gas. Sliding heats the surface,

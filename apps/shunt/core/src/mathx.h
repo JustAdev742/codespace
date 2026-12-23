@@ -171,6 +171,10 @@ struct Rng {
 };
 
 // ---- FNV-1a style hash of raw state words, used for determinism checks --------------
+// Shortest rotation taking unit vector a to unit vector b.
+SH_INLINE quat fromTo(v3 a, v3 b) { v3 c = cross(a, b); float w = 1 + dot(a, b); return w < 1e-6f ? quat{0, 0, 1, 0} : qnorm({c.x, c.y, c.z, w}); }
+SH_INLINE quat nlerp(quat a, quat b, float t) { float s = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0 ? -t : t, u = 1 - t; return qnorm({a.x * u + b.x * s, a.y * u + b.y * s, a.z * u + b.z * s, a.w * u + b.w * s}); }
+
 struct Hash {
   uint64_t h = 1469598103934665603ull;
   void u32(uint32_t v) { h = (h ^ v) * 1099511628211ull; }

@@ -48,7 +48,7 @@ void Vehicle::place(d3 pos, quat rot, v3 vel) {
   float vx = dot(vel, rotate(rot, {1, 0, 0}));
   for (int i = 0; i < m->wheels.n; ++i) {
     tireInit(m->tires[m->wheels[i].tire], tire[i], 20);
-    s->pt.w[i] = vx / (m->tires[m->wheels[i].tire].R0 * 0.985f);
+    s->Re[i] = m->tires[m->wheels[i].tire].R0 * 0.985f; s->pt.w[i] = vx / s->Re[i]; s->steered[i] = m->wheels[i].axis;
   }
   s->drv = DriverState{}; for (float& p : s->drv.absP) p = 1;
   s->drv.vRef = absf(vx); s->drv.gear = m->power.rolling(s->pt);
@@ -83,6 +83,43 @@ double Vehicle::kinetic() const {
   return e;
 }
 
+double Vehicle::potential(v3 g) const {
+  const Model& M = *m; double E = 0;
+  auto G = [&](const BodyState& b, float mass) { d3 p = s->origin + b.p; E -= mass * (g.x * p.x + g.y * p.y + g.z * p.z); };
+  G(s->body, M.mass); for (int i = 0; i < M.carriers.n; ++i) G(carrier[i], M.carriers[i].mass);
+  auto at = [&](const Attach& a) { return a.body < 0 ? s->body.p + rotate(s->body.q, a.r - M.com) : carrier[a.body].p + rotate(carrier[a.body].q, a.r); };
+  struct T { float e = 0, g = 0; int id = -1; } tie[4][2]; int nt[4] = {};
+  for (int i = 0; i < M.links.n; ++i) {
+    const LinkDef& L = M.links[i]; if (link[i].broken) continue;
+    v3 a = at(L.a), b = at(L.b), rd{0, 0, 0}; if (L.rack >= 0) { rd = rotate(s->body.q, M.steer[L.rack].dir); a += rd * (s->drv.steer * M.steer[L.rack].lockTravel); }
+    v3 d = b - a; float l = len(d), e = l - link[i].L0;
+    if (L.rack >= 0 && nt[L.rack] < 2) tie[L.rack][nt[L.rack]++] = {e, -dot(d, rd) / l, i}; else E += 0.5 * L.k * e * e;
+  }
+  for (int a = 0; a < M.steerAxles; ++a) if (nt[a]) {     // rack on its column spring, see step()
+    T &A = tie[a][0], &B = tie[a][1]; float k = M.links[A.id].k, gg = std::sqrt(sq(A.g) + sq(B.g)) + 1e-6f, ca = A.g / gg, cb = B.g / gg;
+    float es = ca * A.e + cb * B.e, eo = -cb * A.e + ca * B.e; E += 0.5 * es * es / (1 / k + sq(gg) / M.steer[a].ks) + 0.5 * k * eo * eo;
+  }
+  for (int i = 0; i < M.sliders.n; ++i) if (!sliderBroken[i]) {
+    const SliderDef& L = M.sliders[i]; const BodyState& c = L.body < 0 ? s->body : carrier[L.body];
+    v3 ax = rotate(c.q, L.axis), r = at(L.a) - (c.p + rotate(c.q, L.p)); r -= ax * dot(r, ax); E += 0.5 * L.k * len2(r);
+  }
+  for (int i = 0; i < M.bushes.n; ++i) if (!bushBroken[i]) {
+    const BushDef& L = M.bushes[i]; v3 e = unrotate(s->body.q, at(L.b) - at(L.a)); quat qa = L.a.body < 0 ? s->body.q : carrier[L.a.body].q, qb = L.b.body < 0 ? s->body.q : carrier[L.b.body].q;
+    v3 t = unrotate(s->body.q, rotvec(qb * conj(qa))); for (int k = 0; k < 3; ++k) E += 0.5 * L.k[k] * sq(e[k]) + 0.5 * L.kr[k] * sq(t[k]);
+  }
+  for (int i = 0; i < M.struts.n; ++i) if (!strut[i].broken) {
+    const StrutDef& L = M.struts[i]; float l = len(at(L.b) - at(L.a)), x = l - L.rest, f = strut[i].free - l;
+    if (f > 0) E += 0.5 * L.k * f * f;
+    if (x < 0) E += L.k2 * -x * x * x / 6;
+    if (x < -L.bumpGap) { float q = -L.bumpGap - x; E += L.kStop * (0.5 * q * q + 4 * q * q * q); }
+    if (x > L.droopGap) E += L.kStop * sq(x - L.droopGap);
+  }
+  for (int i = 0; i < M.arbs.n; ++i) { const ArbDef& L = M.arbs[i]; v3 up = rotate(s->body.q, {0, 0, 1}); float e = dot((at(L.bL) - at(L.aL)) - (at(L.bR) - at(L.aR)), up); E += 0.25 * L.k * e * e; }
+  for (int i = 0; i < M.wheels.n; ++i) E += tire[i].E;
+  for (int i = 0; i < M.power.nCoup; ++i) { float th = s->pt.cs[i].th; E += 0.5 * M.power.coup[i].k * th * th; }
+  return E;
+}
+
 namespace {
 
 // One scalar spring-damper row acting on up to three bodies.
@@ -112,7 +149,7 @@ float dotRow(const Row& r, const Array<Vec6>& y) {
   return q;
 }
 // Applied rows are remembered so the energy they moved can be booked after the solve.
-struct Applied { Row r; float f, k, rate, el; int kind, id; };   // el: elastic part of f
+struct Applied { Row r; float f, k, rate, el; int kind, id; v3 at; };   // el: elastic part of f
 
 float damperForce(const StrutDef& d, float v, float& slope) {   // v > 0: extending (rebound)
   float lo = v > 0 ? d.rebLow : d.bumpLow, hi = v > 0 ? d.rebHigh : d.bumpHigh, a = absf(v);
@@ -121,7 +158,7 @@ float damperForce(const StrutDef& d, float v, float& slope) {   // v > 0: extend
 }
 }  // namespace
 
-void Vehicle::step(World& w, float dt) {
+void Vehicle::step(const World& w, float dt) {
   VehicleState& S = *s; const Model& M = *m;
   const int nc = M.carriers.n, nw = M.wheels.n, core = nc;
   const float h = 0.5f * dt;
@@ -162,7 +199,7 @@ void Vehicle::step(World& w, float dt) {
   v3 fwd = P[core].R.c0, left = P[core].R.c1, up = P[core].R.c2;
   v3 wBody = tmul(P[core].R, S.body.w), vBody = tmul(P[core].R, S.body.v);
   float radii[kMaxWheels]; int8_t corner[kMaxWheels], driven[kMaxWheels] = {};
-  for (int i = 0; i < nw; ++i) { radii[i] = tw[i].contact ? tw[i].R_e : M.tires[M.wheels[i].tire].R0 * 0.985f; corner[i] = (int8_t)M.wheels[i].corner; }
+  for (int i = 0; i < nw; ++i) { radii[i] = S.Re[i]; corner[i] = (int8_t)M.wheels[i].corner; }
   for (int i = 0; i < M.pt.axles; ++i) { driven[M.pt.axle[i].left] = 1; if (M.pt.axle[i].right >= 0) driven[M.pt.axle[i].right] = 1; }
   Sensors sn; v3 vRear = vBody + cross(wBody, v3{-M.wheelbase, 0, 0} - M.com);
   sn.speed = vBody.x; sn.vy = vBody.y; sn.yawRate = wBody.z; sn.ay = S.tel.ay; sn.ax = S.tel.ax;
@@ -199,7 +236,7 @@ void Vehicle::step(World& w, float dt) {
       float a = fatan(td_ / (absf(den) < 0.2f ? 0.2f : den));
       ax = rotate(fromAxisAngle({0, 0, 1}, a - S.tel.Mz[i] * 2.0e-5f), ax);
     }
-    axisW[i] = C.R * ax;
+    S.steered[i] = ax; axisW[i] = C.R * ax;
     TireInput& t = ti[i]; t.dt = dt; t.J = W.J; t.axis = axisW[i]; t.down = -up;
     v3 r = C.R * W.r; t.hub = C.p + r; t.vel = C.v + cross(C.w, r); t.angvel = C.w;
     tireContact(td, tire[i], t, w, *soup, S.origin, tw[i]);
@@ -231,9 +268,9 @@ void Vehicle::step(World& w, float dt) {
     Row x; x.end(W.carrier, rc, t.fwd, 1); as.stiff(x, t.visX);
     Row y; y.end(W.carrier, rc, t.lat, 1); as.stiff(y, t.visY);
     for (int k = 0; k < 3; ++k) if (t.rib[k].on && t.rib[k].body >= 0) {   // push back on moving bodies
-      Body& B = w.bodies[t.rib[k].body]; const RibContact& c = t.rib[k];
+      const Body& B = w.bodies[t.rib[k].body]; const RibContact& c = t.rib[k];
       v3 f = (c.n * c.load + t.fwd * (t.Fx / 3) + t.lat * (t.Fy / 3)) * -dt;
-      B.impulse += f; B.angImpulse += cross(ti[i].hub + c.p - tof(B.pos - S.origin), f);
+      if (nPush < kMaxPush) push[nPush++] = {c.body, f, cross(ti[i].hub + c.p - tof(B.pos - S.origin), f)};
     }
   }
 
@@ -242,7 +279,7 @@ void Vehicle::step(World& w, float dt) {
   Applied ap[kMaxApplied]; int na = 0;
   auto apply = [&](const Row& r, float el, float d, float rate, float k, int kind, int id) {
     as.force(r, el + d); as.stiff(r, k);
-    if (na < kMaxApplied) ap[na++] = {r, el + d, k, rate, el, kind, id};
+    if (na < kMaxApplied) ap[na++] = {r, el + d, k, rate, el, kind, id, {}};
   };
   // Racks: commanded position, with column compliance handled below.
   float rackCmd[4];
@@ -379,12 +416,12 @@ void Vehicle::step(World& w, float dt) {
       float cd = vn < 0 ? 0.35f * kc * 0.02f : 0.7f * kc * 0.02f, el = kc * bd, fn = maxf(el - cd * vn, 0.0f);
       if (fn <= 0) continue;
       Row n; n.end(core, r, T.n, 1); as.force(n, fn); as.stiff(n, cd + kc * h);
-      if (na < kMaxApplied) ap[na++] = {n, fn, cd + kc * h, vn, el, 2, best};
+      if (na < kMaxApplied) ap[na++] = {n, fn, cd + kc * h, vn, el, 2, best, p};
       v3 vt = rel - T.n * vn; float st = len(vt), mu = 0.45f * clampf(sf.mu, 0.15f, 1.0f);
       if (st > 1e-5f) {
         v3 td = vt * (1 / st); float vis = minf(mu * fn / maxf(st, 0.02f), M.mass * i2 * 0.25f);
         Row t; t.end(core, r, td, 1); as.force(t, -vis * st); as.stiff(t, vis);
-        if (na < kMaxApplied) ap[na++] = {t, -vis * st, vis, st, 0, 3, best};
+        if (na < kMaxApplied) ap[na++] = {t, -vis * st, vis, st, 0, 3, best, p};
       }
       S.tel.contactForce += fn; ++S.tel.contacts; S.tel.contactPoint = p;
     }
@@ -404,7 +441,7 @@ void Vehicle::step(World& w, float dt) {
       if (ex > 0 && a.r.n <= 2) { float dl = ex / L.k * (f < 0 ? 1.0f : -1.0f); link[a.id].L0 += dl; S.led.plastic += absf(dl) * L.yield;
         float L00 = len(L.b.r - L.a.r); (void)L00; }
     }
-    if (a.kind >= 2) { const Tri& T = soup->t[a.id]; if (T.body >= 0) { Body& B = w.bodies[T.body]; v3 im = v3{a.r.J[0].v[0], a.r.J[0].v[1], a.r.J[0].v[2]} * (-f * dt); B.impulse += im; } }
+    if (a.kind >= 2) { const Tri& T = soup->t[a.id]; if (T.body >= 0) { const Body& B = w.bodies[T.body]; v3 im = v3{a.r.J[0].v[0], a.r.J[0].v[1], a.r.J[0].v[2]} * (-f * dt); if (nPush < kMaxPush) push[nPush++] = {T.body, im, cross(a.at - tof(B.pos - S.origin), im)}; } }
   }
   v3 v0 = S.body.v;
   auto advance = [&](BodyState& b, const Vec6& y, const m3& Imid, const m3& Ibody) {
@@ -425,8 +462,17 @@ void Vehicle::step(World& w, float dt) {
     const WheelDef& W = M.wheels[i]; TireWork& t = tw[i];
     v3 r = P[W.carrier].R * W.r + t.p; const Vec6& y = sys.x[W.carrier];
     v3 dv = y.lin() + cross(y.ang(), r);
+    float held = tire[i].E;
     tireCommit(M.tires[W.tire], tire[i], ti[i], w, dv, t);
-    S.led.tireSlip += (double)t.slideW * dt;
+    // Work done by the ground on the wheel this step, minus what the casing and tread stored.
+    double work = 0.5 * (w0[i] + S.pt.w[i]) * (wl[i].T0 - wl[i].dT * (S.pt.w[i] - w0[i]));
+    if (t.contact) {
+      const Pose& C = P[W.carrier]; v3 rh = C.R * W.r, vm = C.v + y.lin(), wm = C.w + y.ang(), vc = vm + cross(wm, r);
+      work += dot(t.force, vm + cross(wm, rh)) + dot(t.moment, wm) - t.visN * dot(dv, t.n) * dot(vc, t.n) - t.visX * dot(dv, t.fwd) * dot(vc, t.fwd) - t.visY * dot(dv, t.lat) * dot(vc, t.lat);
+    }
+    S.led.tireSlip -= work * dt + (tire[i].E - held);
+    if (t.contact) S.Re[i] = t.R_e;
+    S.spin[i] += 0.5f * (w0[i] + S.pt.w[i]) * dt; if (absf(S.spin[i]) > kPi) S.spin[i] -= signf(S.spin[i]) * 2 * kPi;
     T.Fz[i] = t.contact ? t.Fz : 0; T.Fx[i] = t.contact ? t.Fx : 0; T.Fy[i] = t.contact ? t.Fy : 0; T.Mz[i] = t.contact ? t.Mz : 0;
     T.slipX[i] = t.contact ? t.slip[0] : 0; T.slipY[i] = t.contact ? t.slip[1] : 0; T.slidePower[i] = t.contact ? t.slideW : 0;
     float vx = t.contact ? dot(ti[i].vel, t.fwd) : 0, vy = t.contact ? dot(ti[i].vel, t.lat) : 0;

@@ -59,6 +59,7 @@ struct alignas(16) TireState {
   int32_t flags;             // kPuncture | kDebeaded | kRimContact
   float rimDamage;           // accumulated rim bending energy [J]
   float slipSpeed, slidePower;  // telemetry and effects
+  float E;                   // elastic energy held by casing, carcass and tread [J]
 };
 enum { kPuncture = 1, kDebeaded = 2, kRimContact = 4, kTireGone = 8 };
 
@@ -67,6 +68,7 @@ struct RibContact {
   v3 p;                      // contact point relative to the hub centre
   v3 n, fwd, lat;            // contact frame
   float delta = 0, a = 0, kz = 0, load = 0;
+  float spring = 0;          // elastic energy of this rib's casing [J]
   float cap = 0;             // friction coefficient at zero sliding speed
   float slideRatio = 1;      // high-speed sliding friction ratio
   int surface = 0, body = -1;

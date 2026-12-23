@@ -111,8 +111,11 @@ struct VehicleState {                                      // one memcpy-able bl
   Ledger led;
   Telemetry tel;
   v3 accel;
+  float spin[kMaxWheels], Re[kMaxWheels];                  // wheel rotation angle; rolling radius last step
+  v3 steered[kMaxWheels];                                  // axle direction in the carrier frame, with kinematic steering
   int32_t asleepSteps;
 };
+struct BodyPush { int32_t body; v3 f, t; };                // impulse and angular impulse on a host body, world axes
 struct LinkState { float L0; int32_t broken; };
 struct StrutState { int32_t broken; float free; };
 
@@ -134,18 +137,22 @@ struct Vehicle {
   TriSoup* soup = nullptr;                                 // triangles around the car
   d3 soupC; v3 soupH{-1, -1, -1};
   Controls controls; Assists assists;
-  bool aidsOn = true;
+  static constexpr int kMaxPush = 96;
+  BodyPush push[kMaxPush]; int nPush = 0;                  // reactions on moving bodies, merged by the world after the step
 
   Vehicle(const Allocator& a) : al(a), tw(&al) {}
   ~Vehicle();
   void init(const Model* model);
   void place(d3 pos, quat rot, v3 vel);                    // pos: model origin (ground point under the front axle)
-  void step(World& w, float dt);
+  void step(const World& w, float dt);
+  void restored() { soupH = {-1, -1, -1}; nPush = 0; }     // call after the blob was overwritten
+  v3 wheelAxis(int i) const { return s->steered[i]; }
   void bodyPose(int b, v3& p, quat& q) const;              // b = -1 chassis (p = centre of mass)
   v3 modelPoint(v3 X) const { return s->body.p + rotate(s->body.q, X - m->com); }
   d3 worldPoint(v3 X) const { return s->origin + modelPoint(X); }
   uint64_t hash() const;
   double kinetic() const;
+  double potential(v3 gravity) const;                      // gravity (from world height 0) plus springs, bushings, shafts and tires
 };
 
 // Tunes spring free lengths so the car sits at its design height on flat ground.

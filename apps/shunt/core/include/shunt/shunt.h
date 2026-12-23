@@ -1,0 +1,199 @@
+/* Shunt vehicle physics - C interface.
+ *
+ * Units are metres, kilograms, seconds, newtons and radians. Vehicle and world
+ * axes: x forward (east), y left (north), z up, right-handed. Quaternions are
+ * x, y, z, w. World positions are double, everything else float.
+ *
+ * There is no global state. A world and everything in it must be used from one
+ * thread at a time; different worlds are independent. No function here throws,
+ * and none allocates while stepping. */
+#ifndef SHUNT_H
+#define SHUNT_H
+#include <stddef.h>
+#include <stdint.h>
+
+#if defined(__EMSCRIPTEN__)
+#include <emscripten/emscripten.h>
+#define SH_API EMSCRIPTEN_KEEPALIVE
+#elif defined(_WIN32) && defined(SHUNT_BUILD_SHARED)
+#define SH_API __declspec(dllexport)
+#elif defined(_WIN32) && defined(SHUNT_USE_SHARED)
+#define SH_API __declspec(dllimport)
+#elif defined(__GNUC__) && defined(SHUNT_BUILD_SHARED)
+#define SH_API __attribute__((visibility("default")))
+#else
+#define SH_API
+#endif
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define SH_MAX_WHEELS 18
+#define SH_ABI_VERSION 1
+
+typedef struct sh_world sh_world;
+typedef struct sh_vehicle_type sh_vehicle_type; /* one car design, shared by all its instances */
+
+/* ---- host services ------------------------------------------------------------ */
+typedef struct sh_allocator {
+  void* (*alloc)(size_t size, size_t align, void* user);
+  void (*free)(void* ptr, void* user);
+  void* user;
+} sh_allocator;
+/* Must run job(ctx, i) once for every i in [0, count) and return when all are done.
+ * Results do not depend on the order or the number of threads. */
+typedef struct sh_job_system {
+  void (*run)(void (*job)(void* ctx, int index), void* ctx, int count, void* user);
+  void* user;
+} sh_job_system;
+
+typedef struct sh_world_desc {
+  sh_allocator allocator;   /* leave zero for malloc/free */
+  sh_job_system jobs;       /* leave zero to run on the calling thread */
+  float step_hz;            /* fixed internal rate; 0 means 400 */
+  int max_steps_per_frame;  /* slow frames drop time beyond this; 0 means 40 */
+  int max_vehicles;         /* 0 means 64 */
+} sh_world_desc;
+
+SH_API uint32_t sh_abi_version(void);
+SH_API sh_world* sh_world_create(const sh_world_desc* desc); /* desc may be NULL */
+SH_API void sh_world_destroy(sh_world* w);
+SH_API void sh_world_set_gravity(sh_world* w, float x, float y, float z);
+SH_API void sh_world_set_air(sh_world* w, float wind_x, float wind_y, float wind_z, float density, float temperature_c);
+
+/* ---- surfaces --------------------------------------------------------------------- */
+enum {
+  SH_ASPHALT, SH_ASPHALT_WET, SH_CONCRETE, SH_GRAVEL, SH_DIRT, SH_MUD, SH_SAND, SH_GRASS, SH_SNOW, SH_ICE, SH_METAL, SH_RUMBLE,
+  SH_USER_SURFACE, SH_SURFACE_COUNT = 32
+};
+typedef struct sh_surface {
+  float grip;               /* peak friction relative to dry asphalt */
+  float slide;              /* sliding friction / peak friction */
+  float rolling;            /* extra rolling resistance coefficient */
+  float roughness, roughness_length; /* height amplitude and wavelength felt by tires [m] */
+  float water_depth;        /* [m] */
+  /* Soft ground; zero stiffness means rigid. Bekker pressure-sinkage and Mohr-Coulomb shear. */
+  float kc, kphi, n, cohesion, tan_phi, shear_k, density;
+} sh_surface;
+SH_API int sh_world_get_surface(const sh_world* w, int id, sh_surface* out);
+SH_API int sh_world_set_surface(sh_world* w, int id, const sh_surface* in);
+
+/* ---- static world: copied into the core ------------------------------------------------ */
+/* indices: 3 per triangle, counter-clockwise seen from outside. surfaces: one id per triangle, or NULL. Returns an id or -1. */
+SH_API int sh_world_add_mesh(sh_world* w, const double origin[3], const float* vertices, int vertex_count, const int32_t* indices, int triangle_count,
+                             const uint8_t* surfaces, int default_surface);
+/* nx*ny heights, x fastest; surfaces: one id per cell, or NULL. */
+SH_API int sh_world_add_heightfield(sh_world* w, const double origin[3], int nx, int ny, float cell, const float* heights, const uint8_t* surfaces, int default_surface);
+
+/* ---- moving bodies owned by the host ------------------------------------------------------ */
+enum { SH_BOX, SH_SPHERE, SH_CYLINDER };
+typedef struct sh_body_desc {
+  int shape;                /* SH_BOX... */
+  float half[3];            /* box half extents; sphere radius in [0]; cylinder radius [0] and half height [2] (axis z) */
+  float mass;               /* 0 means the host moves it and nothing pushes it */
+  float friction;
+  int surface;
+} sh_body_desc;
+SH_API int sh_world_add_body(sh_world* w, const sh_body_desc* desc);
+SH_API void sh_world_remove_body(sh_world* w, int body);
+SH_API void sh_world_set_body(sh_world* w, int body, const double position[3], const float rotation[4], const float velocity[3], const float angular_velocity[3]);
+/* Impulse [N s] and angular impulse about the body's centre [N m s] since the last call. Add them to the host body. */
+SH_API void sh_world_take_body_impulse(sh_world* w, int body, float impulse[3], float angular_impulse[3]);
+
+/* ---- vehicles -------------------------------------------------------------------------------- */
+/* Reads a vehicle file (schema/vehicle.schema.json) and builds the car. On failure returns NULL and
+ * writes one line per problem, each naming the field, to `errors`. */
+SH_API sh_vehicle_type* sh_vehicle_type_create(sh_world* w, const char* json, size_t length, char* errors, size_t errors_size);
+SH_API void sh_vehicle_type_destroy(sh_world* w, sh_vehicle_type* t); /* after its vehicles are removed */
+
+typedef struct sh_vehicle_info {
+  char name[48];
+  int wheels, steered_axles, gears;
+  float mass, wheelbase, length, width, height;
+  float bounds_min[3], bounds_max[3];   /* relative to the vehicle origin: on the ground under the front axle */
+  float centre_of_mass[3];
+  float redline, idle;                  /* rad/s */
+  float steer_lock;                     /* rad at the road wheel */
+  float steering_ratio;
+  float wheel_radius[SH_MAX_WHEELS], wheel_width[SH_MAX_WHEELS], rim_radius[SH_MAX_WHEELS];
+  float wheel_position[SH_MAX_WHEELS][3];
+  int engine_kind, gearbox_kind, style;
+} sh_vehicle_info;
+SH_API void sh_vehicle_type_info(const sh_vehicle_type* t, sh_vehicle_info* out);
+
+SH_API int sh_vehicle_create(sh_world* w, const sh_vehicle_type* t, const double position[3], const float rotation[4]); /* id or -1 */
+SH_API void sh_vehicle_destroy(sh_world* w, int vehicle);
+SH_API void sh_vehicle_place(sh_world* w, int vehicle, const double position[3], const float rotation[4], const float velocity[3]); /* also repairs it */
+
+enum { SH_KEYBOARD, SH_GAMEPAD, SH_WHEEL };
+typedef struct sh_controls {
+  float steer;              /* -1 right .. +1 left */
+  float throttle, brake, handbrake, clutch; /* 0..1 */
+  int gear;                 /* automatic: 1 drive, 0 neutral, -1 reverse; manual shifting: the gear wanted */
+  int device;               /* SH_KEYBOARD, SH_GAMEPAD or SH_WHEEL: how the input is shaped */
+  int ignition;
+} sh_controls;
+typedef struct sh_assists {
+  float abs, traction, stability;   /* 0..1 */
+  float steering;                   /* limits key and stick steering to what the tires can use */
+  float countersteer;               /* steers into a slide for key and stick players */
+  int auto_gears, auto_clutch, auto_reverse;
+} sh_assists;
+SH_API void sh_vehicle_set_controls(sh_world* w, int vehicle, const sh_controls* c);
+SH_API void sh_vehicle_set_assists(sh_world* w, int vehicle, const sh_assists* a);
+
+typedef struct sh_transform { double position[3]; float rotation[4]; } sh_transform;
+typedef struct sh_wheel_state {
+  sh_transform pose;        /* interpolated, includes spin; the wheel's axle is its local y */
+  float load, force_long, force_lat, aligning_torque;   /* N, N, N, N m at the contact patch */
+  float slip_ratio, slip_angle;
+  float slide_speed, slide_power;                       /* m/s, W: drive tire smoke and squeal from these */
+  float spin;               /* rad/s */
+  float suspension;         /* compression from design height, m */
+  float contact[3], normal[3];                          /* contact relative to the vehicle origin transform's position, world axes */
+  float tread_temp, core_temp, pressure, wear, brake_temp;  /* C, C, Pa gauge, 0..1, C */
+  int on_ground, surface, flat;
+} sh_wheel_state;
+typedef struct sh_vehicle_state {
+  sh_transform pose;        /* interpolated; vehicle origin on the ground under the front axle */
+  float velocity[3], angular_velocity[3];               /* world axes, of the centre of mass */
+  float speed;              /* forward, m/s */
+  float acceleration[3];    /* body axes, as felt by the driver, m/s^2 */
+  float steer;              /* steering wheel position -1..1 */
+  float steering_torque;    /* at the steering wheel, N m: send to force feedback */
+  float engine_speed, engine_torque, engine_power;      /* rad/s, N m, W */
+  float throttle, brake, clutch, boost;
+  float coolant_temp, engine_health, battery;
+  int gear, abs_active, traction_active, stability_active, engine_running;
+  float contact_force; float contact_point[3];          /* body contact, for sparks and sound */
+  int wheels; sh_wheel_state wheel[SH_MAX_WHEELS];
+} sh_vehicle_state;
+SH_API void sh_vehicle_get_state(const sh_world* w, int vehicle, sh_vehicle_state* out);
+
+/* Cumulative energy flows [J], and what the vehicle holds now. */
+typedef struct sh_energy {
+  double kinetic, potential, engine, tire_slip, brakes, dampers, bushings, aero, contact_friction, contact_damping, plastic, fracture;
+} sh_energy;
+SH_API void sh_vehicle_get_energy(const sh_world* w, int vehicle, sh_energy* out);
+
+/* ---- time -------------------------------------------------------------------------------------- */
+/* Advances by a frame of any length in whole fixed steps and keeps the remainder; poses are
+ * interpolated to the exact frame time. Returns the number of steps taken. */
+SH_API int sh_world_step(sh_world* w, float frame_seconds);
+SH_API void sh_world_step_fixed(sh_world* w, int steps);
+SH_API double sh_world_time(const sh_world* w);
+
+/* ---- determinism and rollback -------------------------------------------------------------------- */
+SH_API uint64_t sh_world_hash(const sh_world* w);        /* same inputs, same hash on every platform */
+SH_API size_t sh_world_snapshot_size(const sh_world* w);
+SH_API void sh_world_save(const sh_world* w, void* buffer);
+SH_API int sh_world_restore(sh_world* w, const void* buffer); /* 1 on success; the same vehicles must exist */
+
+/* Ray against the core's world; returns 1 on a hit and writes fraction, normal and surface. */
+SH_API int sh_world_raycast(const sh_world* w, const double from[3], const float direction[3], float* fraction, float normal[3], int* surface);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

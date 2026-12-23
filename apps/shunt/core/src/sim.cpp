@@ -1,0 +1,79 @@
+#include "sim.h"
+
+namespace sh {
+
+int Sim::add(const Model* m, d3 p, quat q) {
+  int id = -1; for (int i = 0; i < slots.n; ++i) if (!slots[i].v) { id = i; break; }
+  if (id < 0) { if (slots.n >= maxVehicles) return -1; id = slots.n; slots.push(Slot{}); }
+  slots[id].v = create<Vehicle>(al, al); slots[id].v->init(m); place(id, p, q, {0, 0, 0});
+  return id;
+}
+void Sim::remove(int id) { if (get(id)) { destroy(al, slots[id].v); slots[id].v = nullptr; } }
+
+void Sim::place(int id, d3 p, quat q, v3 v) {
+  Slot& s = slots[id]; s.v->place(p, q, v); sample(s, s.cur); s.prev = s.cur;
+}
+
+void Sim::sample(Slot& s, PoseSample& o) const {
+  const Vehicle& v = *s.v; const Model& m = *v.m;
+  o.body = v.worldPoint({0, 0, 0}); o.q = v.s->body.q;
+  for (int i = 0; i < m.wheels.n; ++i) {
+    const WheelDef& w = m.wheels[i]; const BodyState& c = v.carrier[w.carrier];
+    o.wheel[i] = v.s->origin + (c.p + rotate(c.q, w.r));
+    // Local y is the axle; steering of kinematically steered wheels is in `axis`.
+    v3 ax = v.wheelAxis(i); quat align = fromTo({0, 1, 0}, ax);
+    o.wq[i] = c.q * align * fromAxisAngle({0, 1, 0}, v.s->spin[i]);
+  }
+}
+
+void Sim::stepOnce() {
+  for (Slot& s : slots) if (s.v) s.prev = s.cur;
+  jobs.each(slots.n, [](void* c, int i) { Sim& S = *(Sim*)c; Slot& s = S.slots[i]; if (s.v) { s.v->step(S.world, (float)S.dt); S.sample(s, s.cur); } }, this);
+  // Reactions on host bodies are merged in a fixed order, so threads cannot change them.
+  for (Slot& s : slots) if (s.v) { for (int i = 0; i < s.v->nPush; ++i) { const BodyPush& p = s.v->push[i]; Body& b = world.bodies[p.body]; b.impulse += p.f; b.angImpulse += p.t; } s.v->nPush = 0; }
+  for (Body& b : world.bodies) if (b.alive) { b.pos += b.vel * (float)dt; b.rot = integrate(b.rot, b.ang * (float)dt); }
+  time += dt; ++steps;
+}
+
+int Sim::advance(float frame) {
+  if (!(frame > 0)) return 0;
+  acc += frame; int n = (int)(acc / dt);
+  if (n > maxSteps) { n = maxSteps; acc = n * dt; }
+  for (int i = 0; i < n; ++i) stepOnce();
+  acc = acc > n * dt ? acc - n * dt : 0; alpha = clampf((float)(acc / dt), 0, 1);
+  return n;
+}
+
+uint64_t Sim::hash() const {
+  Hash h; h.d(time);
+  for (const Slot& s : slots) if (s.v) { uint64_t x = s.v->hash(); h.u32((uint32_t)x); h.u32((uint32_t)(x >> 32)); }
+  for (const Body& b : world.bodies) if (b.alive) { h.v(b.impulse); h.v(b.angImpulse); }
+  return h.h;
+}
+
+namespace { struct SnapHead { uint32_t magic, vehicles, bodies, pad; double time; uint64_t steps; double acc; float alpha, pad2; }; constexpr uint32_t kMagic = 0x53484e31;
+constexpr size_t kExtra = 2 * sizeof(PoseSample) + sizeof(Controls) + sizeof(Assists); }
+size_t Sim::snapshotSize() const {
+  size_t n = sizeof(SnapHead) + sizeof(Body) * (size_t)world.bodies.n;
+  for (const Slot& s : slots) n += 8 + (s.v ? s.v->blobSize + kExtra : 0);
+  return n;
+}
+void Sim::save(void* out) const {
+  char* p = (char*)out; auto put = [&](const void* d, size_t n) { std::memcpy(p, d, n); p += n; };
+  SnapHead h{kMagic, (uint32_t)slots.n, (uint32_t)world.bodies.n, 0, time, steps, acc, alpha, 0}; put(&h, sizeof h);
+  put(world.bodies.d, sizeof(Body) * (size_t)world.bodies.n);
+  for (const Slot& s : slots) { uint64_t n = s.v ? s.v->blobSize : 0; put(&n, 8); if (s.v) { put(s.v->blob, n); put(&s.prev, sizeof s.prev); put(&s.cur, sizeof s.cur); put(&s.v->controls, sizeof(Controls)); put(&s.v->assists, sizeof(Assists)); } }
+}
+bool Sim::restore(const void* in) {
+  const char* p = (const char*)in; auto take = [&](void* d, size_t n) { std::memcpy(d, p, n); p += n; };
+  SnapHead h; take(&h, sizeof h);
+  if (h.magic != kMagic || (int)h.vehicles != slots.n || (int)h.bodies != world.bodies.n) return false;
+  const char* q = p + sizeof(Body) * (size_t)world.bodies.n;               // check before touching anything
+  for (Slot& s : slots) { uint64_t n; std::memcpy(&n, q, 8); if (n != (s.v ? s.v->blobSize : 0)) return false; q += 8 + (n ? n + kExtra : 0); }
+  take(world.bodies.d, sizeof(Body) * (size_t)world.bodies.n);
+  for (Slot& s : slots) { uint64_t n; take(&n, 8); if (s.v) { take(s.v->blob, n); take(&s.prev, sizeof s.prev); take(&s.cur, sizeof s.cur); take(&s.v->controls, sizeof(Controls)); take(&s.v->assists, sizeof(Assists)); s.v->restored(); } }
+  time = h.time; steps = h.steps; acc = h.acc; alpha = h.alpha;
+  return true;
+}
+
+}  // namespace sh
