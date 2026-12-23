@@ -161,7 +161,10 @@ SH_INLINE v3 rotate(quat q, v3 v) {
   return v + t * q.w + cross(u, t);
 }
 SH_INLINE v3 unrotate(quat q, v3 v) { return rotate(conj(q), v); }
-SH_INLINE m3 tomat(quat q) { return {rotate(q, {1, 0, 0}), rotate(q, {0, 1, 0}), rotate(q, {0, 0, 1})}; }
+SH_INLINE m3 tomat(quat q) {
+  const float x = q.x + q.x, y = q.y + q.y, z = q.z + q.z, xx = q.x * x, yy = q.y * y, zz = q.z * z, xy = q.x * y, xz = q.x * z, yz = q.y * z, wx = q.w * x, wy = q.w * y, wz = q.w * z;
+  return {{1 - (yy + zz), xy + wz, xz - wy}, {xy - wz, 1 - (xx + zz), yz + wx}, {xz + wy, yz - wx, 1 - (xx + yy)}};
+}
 quat fromAxisAngle(v3 axis, float angle);
 quat frommat(const m3& m);
 // Rotate q by the finite rotation vector w*dt using the Cayley map, which is

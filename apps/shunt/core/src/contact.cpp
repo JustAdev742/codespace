@@ -92,15 +92,20 @@ void Vehicle::placeSkin() {
     store4(pz + i, splat(o.z) + splat(R.c0.z) * x + splat(R.c1.z) * y + splat(R.c2.z) * z); store4(pr + i, zero4());
   }
   v3 lo{1e30f, 1e30f, 1e30f}, hi = -lo;
-  struct Frame { m3 R; v3 t; }; Frame at_[BlockSys::kMaxN]; uint8_t known[BlockSys::kMaxN] = {};      // where each node carries the undeformed car
-  auto on = [&](int n, v3 X) { Frame& f = at_[n]; if (!known[n]) { const NodeState& N = node[n]; const quat q = N.cluster < 0 ? integrate(N.b.q, N.b.w * wk.ahead) : wk.CP[N.cluster].q * N.b.q; f.R = tomat(q); f.t = nodeAt(n) - f.R * F.nodes[n].x; known[n] = 1; } return f.t + f.R * X; };
+  struct Frame { f4 x, y, z, t; }; Frame at_[BlockSys::kMaxN]; uint8_t known[BlockSys::kMaxN]; std::memset(known, 0, (size_t)F.nodes.n);      // where each node carries the undeformed car
+  auto on = [&](int n, f4 X) {
+    Frame& f = at_[n]; if (!known[n]) { const NodeState& N = node[n]; const quat q = N.cluster < 0 ? integrate(N.b.q, N.b.w * wk.ahead) : wk.CP[N.cluster].q * N.b.q; const m3 T = tomat(q); f = {wide(T.c0), wide(T.c1), wide(T.c2), wide(nodeAt(n) - T * F.nodes[n].x)}; known[n] = 1; }
+    return f.t + f.x * shuffle4<0, 0, 0, 0>(X, X) + f.y * shuffle4<1, 1, 1, 1>(X, X) + f.z * shuffle4<2, 2, 2, 2>(X, X);
+  };
+  f4 least = splat(1e30f), most = splat(-1e30f);
   for (int k = 0; k < nSkinLive; ++k) {                                        // points on awake nodes follow those
-    const int i = skinLive[k]; const v3 X = F.skin[i].x + dent[i]; Hold q = holdOf(i); v3 at[3], p{0, 0, 0}; bool torn = false;
-    for (int j = 0; j < q.n; ++j) { at[j] = on(q.node[j], X); if (len2(at[j] - at[0]) > sq(kSkinTears)) { torn = topoWanted = true; for (int e = 1; e < 3; ++e) if (F.skin[i].node[e] == q.node[j]) skinTorn[i] |= (uint8_t)(1 << e); } }
+    const int i = skinLive[k]; const f4 X = wide(F.skin[i].x + dent[i]); Hold q = holdOf(i); f4 at[3], p = zero4(); bool torn = false;
+    for (int j = 0; j < q.n; ++j) { at[j] = on(q.node[j], X); const f4 off = at[j] - at[0]; if (j && hsum(off * off) > sq(kSkinTears)) { torn = topoWanted = true; for (int e = 1; e < 3; ++e) if (F.skin[i].node[e] == q.node[j]) skinTorn[i] |= (uint8_t)(1 << e); } }
     if (torn) { q = holdOf(i); for (int j = 0; j < q.n; ++j) at[j] = on(q.node[j], X); }
-    for (int j = 0; j < q.n; ++j) p += at[j] * q.w[j];
-    px[i] = p.x; py[i] = p.y; pz[i] = p.z; lo = vmin(lo, p); hi = vmax(hi, p);
+    for (int j = 0; j < q.n; ++j) p = p + at[j] * splat(q.w[j]);
+    float o[4]; store4(o, p); px[i] = o[0]; py[i] = o[1]; pz[i] = o[2]; least = min4(least, p); most = max4(most, p);
   }
+  if (nSkinLive) { lo = xyz(least); hi = xyz(most); }
   for (int k = 0; k < nBare; ++k) {
     const NodeState& N = node[bare[k]]; const v3 p = k < nAwake ? N.b.p + N.b.v * h : nodeAt(bare[k]); const float r = maxf(F.nodes[bare[k]].r - N.crush, 0.0f); const v3 e{r, r, r};
     const int i = n4 + k; px[i] = p.x; py[i] = p.y; pz[i] = p.z; pr[i] = r; lo = vmin(lo, p - e); hi = vmax(hi, p + e);

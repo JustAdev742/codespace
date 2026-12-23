@@ -260,7 +260,7 @@ struct Vehicle {
     float along;                                           // 2: the force along a tire belongs to the end of the step, 1: to its middle
   } wk;
   // Impact solver (impact.cpp).
-  Array<ImpactBody> ib; Array<Vec6> ext, iu, iu0, ig, im; Array<Pull> pull; Array<NodeRow> rows; Array<BeamBatch> batch; Array<int16_t> rowIx, pairNear; Array<PairPress> pairDepth; Array<Contact> own;
+  Array<ImpactBody> ib; Array<Vec6> ext, iu, iu0, ig, im; Array<Pull> pull; Array<NodeRow> rows; Array<BeamBatch> batch; Array<int16_t> rowIx, pairNear, pairOpen; Array<PairPress> pairDepth; Array<Contact> own;
   Array<Capsule> caps; Array<int16_t> capUsed; Array<FramePair> near_; float wheelWork[kMaxWheels]; BrakeEase brakeEase[kMaxWheels]; v3 wheelPush[kMaxWheels], tireF[kMaxWheels], tireV[kMaxWheels][3], hubArm[kMaxWheels]; int kicks = 0; float swung = 0;
   Array<MemberPress> pressOld; int slot = 0;               // slot: index in the simulation
   int group = 0, first = 0;                                        // used by stepGroup()
@@ -281,7 +281,7 @@ struct Vehicle {
   static constexpr int kMaxPush = 96;
   BodyPush push[kMaxPush]; int nPush = 0;                  // reactions on moving bodies, merged by the world after the step
 
-  Vehicle(const Allocator& a) : al(a), nodeBlk(&al), awake(&al), bare(&al), live(&al), byRank(&al), skinLive(&al), mid(&al), touched(&al), evals(&al), assumed(&al), A0(&al), b0(&al), y0(&al), dy(&al), skBest(&al), skGap(&al), skGap2(&al), beamLength(&al), skTri(&al), skTri2(&al), ap(&al), con(&al), bumps(&al), ib(&al), ext(&al), iu(&al), iu0(&al), ig(&al), im(&al), pull(&al), rows(&al), batch(&al), rowIx(&al), pairNear(&al), pairDepth(&al), own(&al), caps(&al), capUsed(&al), near_(&al), pressOld(&al), tw(&al), stray(&al), strayPt(&al), farPt(&al), farOut(&al), farAt(&al), skinOff(&al), lump(&al) { for (auto& a : sk) a.al = &al; for (auto& a : sp) a.al = &al; }
+  Vehicle(const Allocator& a) : al(a), nodeBlk(&al), awake(&al), bare(&al), live(&al), byRank(&al), skinLive(&al), mid(&al), touched(&al), evals(&al), assumed(&al), A0(&al), b0(&al), y0(&al), dy(&al), skBest(&al), skGap(&al), skGap2(&al), beamLength(&al), skTri(&al), skTri2(&al), ap(&al), con(&al), bumps(&al), ib(&al), ext(&al), iu(&al), iu0(&al), ig(&al), im(&al), pull(&al), rows(&al), batch(&al), rowIx(&al), pairNear(&al), pairOpen(&al), pairDepth(&al), own(&al), caps(&al), capUsed(&al), near_(&al), pressOld(&al), tw(&al), stray(&al), strayPt(&al), farPt(&al), farOut(&al), farAt(&al), skinOff(&al), lump(&al) { for (auto& a : sk) a.al = &al; for (auto& a : sp) a.al = &al; }
   ~Vehicle();
   void init(const Model* model);
   void place(d3 pos, quat rot, v3 vel);                    // pos: model origin (ground point under the front axle)

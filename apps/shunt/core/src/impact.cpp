@@ -258,8 +258,7 @@ void Vehicle::beamsStore() {
       const float to = maxf(now, kThinnest), y = now - to; s->led.material += 0.5 * (double)(ka * (x * x - y * y)); S.fold += S.L0 - to; S.L0 = to; }      // pressed right through itself: a flat piece now
     S.soft = lane(B.soft, l); S.turnA = lane(B.turnA, l); S.turnB = lane(B.turnB, l); s->led.material += lane(B.heat, l);
     const float work = lane(B.work, l) + late; if (work > 0) yielded(D, work);
-    const BeamLimits lim = beamLimits(D, S); float st[6], more[6]; for (int i = 0; i < 6; ++i) { st[i] = lane(B.s[i], l); more[i] = st[i] - S.rest[i]; }
-    if ((node[D.a].cluster >= 0 || node[D.b].cluster >= 0) && beamUse(lim, more) > kWakeUse) { rouse(D.a); rouse(D.b); }
+    if (node[D.a].cluster >= 0 || node[D.b].cluster >= 0) { float more[6]; for (int i = 0; i < 6; ++i) more[i] = lane(B.s[i], l) - S.rest[i]; if (beamUse(beamLimits(D, S), more) > kWakeUse) { rouse(D.a); rouse(D.b); } }
     const v3 f = v3{lane(B.f.x, l), lane(B.f.y, l), lane(B.f.z, l)} * (wk.sub / dt); const float full = len(F.nodes[D.b].x - F.nodes[D.a].x);
     if (S.L0 > full * (1 + D.breakStrain) + 0.01f || maxf(S.turnA, S.turnB) > D.breakTurn || (D.breakForce > 0 && len2(f) > sq(D.breakForce))) {
       const double left = beamStored(id); S.broken = 1; s->led.fracture += left; s->crashEnergy += left; topoWanted = true; node[D.a].calm = node[D.b].calm = 0; ++s->shape;
@@ -295,11 +294,12 @@ void Vehicle::impactBegin(float h) {
   pairNear.n = pairDepth.n = 0; own.n = 0;
   if (nAwake) {
     int known = 0;                                                             // the list of what is pressed in is in the order of the pairs
-    v3 x[BlockSys::kMaxN], v[BlockSys::kMaxN]; for (int i = 0; i < F.nodes.n; ++i) { const Body3 b = bodyOf(i); x[i] = nodeAt(i); v[i] = b.v + cross(b.w, x[i] - b.p); }
-    for (int i = 0; i < F.pairs.n; ++i) {
-      const NodePair& q = F.pairs[i]; if ((q.a < 0 ? -1 - q.a : nodeBlk[q.a]) == nodeBlk[q.b]) continue;
-      const v3 xa = q.a < 0 ? wk.P[-1 - q.a].p : x[q.a], va = q.a < 0 ? wk.P[-1 - q.a].v : v[q.a];
-      if (len2(x[q.b] - xa) < sq(q.gap + 0.03f + len(v[q.b] - va) * wk.dt)) {
+    f4 x[BlockSys::kMaxN + kMaxWheels], v[BlockSys::kMaxN + kMaxWheels]; const int nn = F.nodes.n;      // the nodes, then the carriers
+    for (int i = 0; i < nn; ++i) { const Body3 b = bodyOf(i); const v3 at = nodeAt(i); x[i] = wide(at); v[i] = wide(b.v + cross(b.w, at - b.p)); }
+    for (int c = 0; c < nc; ++c) { x[nn + c] = wide(wk.P[c].p); v[nn + c] = wide(wk.P[c].v); }
+    for (const int16_t i : pairOpen) {
+      const NodePair& q = F.pairs[i]; const int a = q.a < 0 ? nn - 1 - q.a : q.a; const f4 d = x[q.b] - x[a], u = v[q.b] - v[a];
+      if (hsum(d * d) < sq(q.gap + 0.03f + std::sqrt(hsum(u * u)) * wk.dt)) {
         while (known < S.ownPresses && S.ownPress[known].pair < i) ++known;
         pairNear.d[pairNear.n++] = (int16_t)i; pairDepth.d[pairDepth.n++] = {known < S.ownPresses && S.ownPress[known].pair == i ? S.ownPress[known].depth : 0.0f, 0};
       }
