@@ -110,6 +110,7 @@ struct TireInput {
   v3 axis;                   // spin axis, pointing to the vehicle's left
   v3 down;                   // direction to look for ground, roughly the chassis' down
   v3 vel, angvel;            // of the wheel carrier; its turning about the axle is left out, as the wheel turns there by itself
+  v3 lead{0, 0, 0};          // part of vel that is only expected by the end of the step
   float dt;
 };
 

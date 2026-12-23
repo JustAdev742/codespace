@@ -84,9 +84,13 @@ void driverStep(const DriverDef& d, const Assists& as, DriverState& s, const Con
   // ---- traction control -------------------------------------------------------------------
   float slipD = 0;
   for (int i = 0; i < in.wheels; ++i) if (in.driven[i]) slipD = maxf(slipD, (absf(in.wheelSpeed[i]) * in.wheelR[i] - v) / maxf(v, 2.5f));
+  // A PI controller on the slip of the fastest driven wheel: it holds the slip instead of chopping the power once it is too high.
   float cut = 0;
-  if (as.tc > 0) { float lim2 = lerpf(0.45f, 0.10f, as.tc) + 0.6f / maxf(v, 1.5f); cut = clampf((slipD - lim2) * 4.0f, 0, 0.95f); }
-  s.tcCut += clampf(cut - s.tcCut, -3.0f * dt, 30 * dt); s.tcActive = s.tcCut > 0.05f;
+  if (as.tc > 0) {
+    const float over = slipD - (d.slipPeak * lerpf(2.4f, 1.0f, as.tc) + 0.6f / maxf(v, 1.5f));
+    s.tcHold = clampf(s.tcHold + 2.0f * clampf(over, -0.15f, 0.5f) * dt, 0, 0.95f); cut = clampf(s.tcHold + over, 0, 0.95f);
+  } else s.tcHold = 0;
+  s.tcCut += clampf(cut - s.tcCut, -12.0f * dt, 30 * dt); s.tcActive = s.tcCut > 0.05f;
 
   // ---- stability control ---------------------------------------------------------------------
   for (float& b : s.escBrake) b = 0;

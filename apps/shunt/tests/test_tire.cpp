@@ -46,6 +46,17 @@ TEST(tire, relaxation_and_camber) {
   METRIC("tire/camber_thrust_coefficient", thrust, 0.5, 1.8, "1/rad");
 }
 
+// Steady rolling has one answer, however finely it is stepped. The strain of the tread entering the patch once depended on the step.
+TEST(tire, steady_force_does_not_depend_on_the_step) {
+  float worst = 0;
+  for (float V : {3.0f, 15.0f, 30.0f}) for (float slip : {0.01f, 0.05f, 0.12f}) for (int way = 0; way < 2; ++way) {
+    float lo = 1e9f, hi = 0;
+    for (float hz : {100.0f, 400.0f, 3200.0f}) { TireRig r; r.dt = 1 / hz; r.steady(4000, V, way ? slip : 0, way ? 0 : slip); const float f = std::sqrt(sq(r.o.Fx) + sq(r.o.Fy)); lo = minf(lo, f); hi = maxf(hi, f); }
+    worst = maxf(worst, hi / lo - 1);
+  }
+  METRIC("tire/steady_force_100_to_3200Hz", 100 * worst, 0, 0.5, "%");
+}
+
 TEST(tire, load_is_the_slope_of_the_stored_energy) {
   // At any lean, up to a wheel that has nearly fallen over: otherwise a wheel that hangs from a bent strut swings for ever.
   for (int probes = 0; probes < 2; ++probes) {                                   // a second plane 3 mm lower makes the tire probe the ground ray by ray

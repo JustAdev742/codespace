@@ -42,7 +42,7 @@ struct DriverState {
   int32_t gear; float gearHold;
   float absP[kMaxWheels];        // ABS pressure modulation 0..1
   float wPrev[kMaxWheels];       // wheel speeds one step ago [rad/s]
-  float tcCut, escCut;           // throttle taken away 0..1
+  float tcCut, tcHold, escCut;   // throttle taken away 0..1; tcHold: its integral part
   float escBrake[4];             // extra brake request per corner 0..1
   float activeDiff, absHold;
   float vRef;                    // speed estimate from wheel sensors and accelerometer

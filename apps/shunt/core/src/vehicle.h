@@ -230,6 +230,7 @@ struct Vehicle {
     TireInput ti[kMaxWheels]; WheelLoad wl[kMaxWheels]; float w0[kMaxWheels], power;
     v3 L0[kMaxWheels]; uint32_t shoved;                    // angular momentum of loose carriers when the step began; bit per carrier that another car pushed
     DriverOut cmd; bool impact; float sub;                 // whether the step goes through impact.cpp, and its substep
+    float along;                                           // 2: the force along a tire belongs to the end of the step, 1: to its middle
   } wk;
   // Impact solver (impact.cpp).
   Array<ImpactBody> ib; Array<Vec6> ext, iu, iu0, ig, im; Array<NodeRow> rows; Array<BeamBatch> batch; Array<int16_t> rowIx, pairNear; Array<float> pairDepth; Array<Contact> own;

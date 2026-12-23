@@ -11,7 +11,7 @@
 namespace sh {
 namespace {
 
-constexpr float kSubstep = 2.5e-4f;                        // of the impact solver [s]
+constexpr float kSubstep = 5e-4f;                          // of the impact solver [s]
 
 struct Sec { float A, Iy, Iz, J, Wy, Wz, h, w, t; };      // Wy, Wz: plastic section moduli
 Sec boxSec(float h, float w, float t) {

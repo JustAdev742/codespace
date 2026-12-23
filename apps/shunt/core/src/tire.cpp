@@ -305,6 +305,7 @@ void tirePredict(const TireDef& d, TireState& s, const TireInput& in, float omeg
         float t[25] = {}; for (int j = 0; j < 8; ++j) t[8 + j] = s.u[r][k][j];
         const float *near = t + 8 + (shift > 0 ? -is : is), *far = near + (shift > 0 ? -1 : 1);
         for (int b = 0; b < 8; b += 4) { const f4 u = load4(near + b); store4(s.u[r][k] + b, u + (load4(far + b) - u) * splat(f)); }
+        const int lead = shift > 0 ? is : 7 - is; s.u[r][k][lead] = t[shift > 0 ? 8 : 15] * maxf(1 - 2 * f, 0.0f);      // its tread comes from between the first cell and the edge, half a cell ahead
       }
     }
     s.a[r] = c.a;

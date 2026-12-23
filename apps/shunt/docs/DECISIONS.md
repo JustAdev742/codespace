@@ -54,7 +54,7 @@ than vertex block descent at equal error, and it runs at 200 to 400 Hz where the
 ## 9. Two solvers share one structure: implicit when calm, explicit during an impact
 The implicit frame solver runs at 400 Hz while a structure only bends. While members are folding,
 its Newton iteration needs so many rounds that short explicit steps are cheaper, so awake structure
-is then stepped at 4 kHz (`impact.cpp`), and up to three times as fine above 200 km/h. An undamaged
+is then stepped at 2 kHz (`impact.cpp`; 4 kHz until section 19), and up to three times as fine above 200 km/h. An undamaged
 car never uses it. The scorecard counts these substeps.
 
 Both solvers use the same elements, limits and ledger, and a crash must balance within 2 % in either.
@@ -150,3 +150,22 @@ fell through fine height fields.
 ## 18. Warm start of the tire brush
 The carcass solve starts from the last step's deflection rates and stops when the residual is below
 0.5 N + 2e-4 of the load. Results change in the sixth digit, and it halves the iterations.
+
+## 19. Substeps of 0.5 ms in a crash
+The impact solver took 0.25 ms substeps. At 0.5 ms the barrier results stay where they were (sedan crush
+0.676 m against 0.674 m at 3200 Hz, peak 42.1 g against 41.8 g) and a crash costs about a quarter less.
+The generator softens suspension joints to what the substep can follow (`stiffness()` in frame.cpp): the
+sedan's stiffest link is now 10 MN/m instead of 16 MN/m, still far stiffer than its bushings.
+
+## 20. Tires and step size
+Three things made driving depend on the step.
+- Fresh tread enters half a cell ahead of the first cell of the brush, but was carried in from a whole
+  cell ahead. Whenever the tread moved less than a cell per step the tire was up to 12.5 % too stiff.
+  Steady forces now agree to four digits between 100 Hz and 3200 Hz
+  (test `tire.steady_force_does_not_depend_on_the_step`).
+- The driveline is solved before the car, so the tires saw the end of the step for the wheel but the
+  start of it for the car. They now see the car at the speed it is about to have (last step's
+  acceleration), and the equations of the car carry the difference. This halves the error of a launch.
+- Traction control chopped the power once slip was far too high, and whether it did so depended on
+  tiny differences. It now regulates slip with a PI controller.
+Halving the step from 400 Hz to 800 Hz changes 0-100 km/h by 0.03 %, 100-0 km/h by 0.7 %.

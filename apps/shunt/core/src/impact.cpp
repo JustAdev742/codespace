@@ -222,7 +222,7 @@ void Vehicle::beamsStore() {
 }
 
 void Vehicle::impactBegin(float h) {
-  VehicleState& S = *s; const Model& M = *m; const Structure& F = M.frame; const int nc = M.carriers.n, nb = sys.n; wk.impact = true; wk.sub = h;
+  VehicleState& S = *s; const Model& M = *m; const Structure& F = M.frame; const int nc = M.carriers.n, nb = sys.n; wk.impact = true; wk.along = 1; wk.sub = h;
   ib.n = iu.n = iu0.n = ig.n = im.n = nb; kicks = 0;
   auto body = [&](int b, const BodyState& q, float mass, const m3& I, v3 spin) {
     ImpactBody& o = ib[b]; o.p = q.p; o.q = q.q; o.im = 1 / mass; o.round = false; o.busy = o.now = 0; o.R = tomat(q.q); o.iI = inverse(I); o.ij = maxf(o.iI.c0.x, maxf(o.iI.c1.y, o.iI.c2.z)); o.spin = spin; o.L = o.R * (I * tmul(o.R, q.w) + spin); iu[b].set(q.v, q.w);
@@ -494,7 +494,7 @@ void feel(Vehicle& v, float force, v3 at) { Telemetry& T = v.s->tel; T.contactFo
 
 // Takes `n` cars through one step.
 void impact(const World& w, Vehicle* const* car, int n, const Meeting* met, int nMet, float dt) {
-  float sub = minf(2.5e-4f, 0.1f * dt); for (int k = 0; k < n; ++k) if (car[k]->m->frame.substep > 0) sub = minf(sub, car[k]->m->frame.substep);
+  float sub = minf(5e-4f, 0.2f * dt); for (int k = 0; k < n; ++k) if (car[k]->m->frame.substep > 0) sub = minf(sub, car[k]->m->frame.substep);
   // Nothing may run more than 15 mm into anything else in one substep, down to a third of the usual length.
   float fast = 0; for (int k = 0; k < nMet; ++k) fast = maxf(fast, len(met[k].a->s->chassis().v - met[k].b->s->chassis().v));
   for (int k = 0; k < n; ++k) for (const Contact& c : car[k]->con) fast = maxf(fast, -dot(c.v0, c.n));

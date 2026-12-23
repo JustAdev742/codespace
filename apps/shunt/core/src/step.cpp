@@ -58,7 +58,7 @@ void Vehicle::begin(const World& w, float dt) {
   // Awake structure always moves in short substeps. So does a car with a torn wheel carrier that swings about: joints this
   // stiff follow a long step only as long as what they hold turns little in it.
   bool swings = false; for (int i = 0; i < M.carriers.n; ++i) swings |= !carrierLoose(i) && len2(carrier[i].w - S.chassis().w) > sq(kSwing / dt);
-  wk.impact = (nLive > 0 || swings) && M.frame.substep > 0;
+  wk.impact = (nLive > 0 || swings) && M.frame.substep > 0; wk.along = wk.impact ? 1.0f : 2.0f;
   S.tel.contactForce = 0; S.tel.contacts = 0;
 
   const float h = wk.h;
@@ -135,6 +135,10 @@ void Vehicle::gatherWorld(const World& w) {
 // the new speeds of everything that turns, and the tires give the forces that belong to those speeds.
 void Vehicle::beginTires(const World& w) {
   VehicleState& S = *s; const Model& M = *m; const int nw = M.wheels.n; const float dt = wk.dt; const DriverOut& dr = wk.cmd; WheelLoad* wl = wk.wl;
+  // The driveline is solved before the car, for the speeds at the end of the step. So the tires see the car at the speed it
+  // will have then if it goes on speeding up as in the last step, and the car gets a correction for the difference. With the
+  // speed at the start instead, a car under steady power loses part of the force that its wheels push with (first order in dt).
+  const float surge = wk.impact ? 0.0f : clampf(dot(S.accel, wk.fwd), -15.0f, 15.0f) * dt;
   for (int i = 0; i < nw; ++i) {
     const WheelDef& W = M.wheels[i]; const Pose& C = wk.P[W.carrier]; const TireDef& td = M.tires[W.tire]; v3 ax = W.axis;
     if (W.steerRatio != 0) {                                                   // kinematic steering with Ackermann geometry about the kingpin
@@ -143,6 +147,7 @@ void Vehicle::beginTires(const World& w) {
     }
     S.steered[i] = ax; wk.axis[i] = C.R * ax;
     TireInput& t = wk.ti[i]; const v3 r = C.R * W.r; t.dt = dt; t.J = W.J; t.axis = wk.axis[i]; t.down = carrierLoose(W.carrier) ? wk.below : -wk.up; t.hub = C.p + r; t.vel = C.v + cross(C.w, r); t.angvel = across(C.w, t.axis);
+    t.lead = carrierLoose(W.carrier) ? v3{0, 0, 0} : wk.fwd * surge; t.vel += t.lead;
     tireContact(td, tire[i], t, w, soupOf(i), S.origin, tw[i]);
     tirePredict(td, tire[i], t, S.pt.w[i], tw[i]);
     wl[i].T0 = tw[i].spinTorque; wl[i].dT = tw[i].dTdw; wl[i].roll = tw[i].rollRes; wl[i].J = W.J;
@@ -167,10 +172,10 @@ void Vehicle::beginTires(const World& w) {
   for (int i = 0; i < nw; ++i) {
     const WheelDef& W = M.wheels[i]; const Pose& C = wk.P[W.carrier]; TireWork& t = tw[i];
     tireFinish(M.tires[W.tire], tire[i], wk.ti[i], S.pt.w[i], t);
-    const v3 r = C.R * W.r, spin = wk.axis[i] * (W.J * 0.5f * (wk.w0[i] + S.pt.w[i]));     // spin momentum: gyroscopic torque
+    const v3 r = C.R * W.r, spin = wk.axis[i] * (W.J * 0.5f * (wk.w0[i] + S.pt.w[i])), dir[3] = {t.n, t.fwd, t.lat}; const float vis[3] = {t.visN, t.visX * wk.along, t.visY};     // spin momentum: gyroscopic torque
+    if (t.contact) { v3 f{0, 0, 0}; for (int k = 1; k < 3; ++k) f += dir[k] * ((k == 1 ? t.visX : t.visY) * dot(dir[k], wk.ti[i].lead)); t.force += f; t.moment += across(cross(t.p, f), wk.axis[i]); }
     addWrench(W.carrier, t.force, t.moment + cross(r, t.force) + wk.axis[i] * H.brake[i] - cross(C.w, spin));
     if (!t.contact) continue;
-    const v3 dir[3] = {t.n, t.fwd, t.lat}; const float vis[3] = {t.visN, t.visX, t.visY};
     for (int k = 0; k < 3; ++k) { Row row; row.patch(W.carrier, r, t.p, dir[k], wk.axis[i]); addStiffness(row, row, vis[k]); }
     for (int k = 0; k < 3; ++k) if (t.rib[k].on && t.rib[k].body >= 0 && nPush < kMaxPush) {   // push back on moving bodies
       const RibContact& c = t.rib[k]; const Body& B = w.bodies[c.body]; const v3 f = (c.n * c.load + t.fwd * (t.Fx / 3) + t.lat * (t.Fy / 3)) * -dt;
@@ -240,12 +245,12 @@ void Vehicle::finishTires(const World& w) {
   for (int i = 0; i < M.wheels.n; ++i) {
     const WheelDef& W = M.wheels[i]; const Pose& C = wk.P[W.carrier]; TireWork& t = tw[i]; const TireInput& in = wk.ti[i]; const Vec6& y = sys.x[W.carrier];
     const v3 rh = C.R * W.r, dv = y.lin() + cross(y.ang(), rh) + cross(across(y.ang(), wk.axis[i]), t.p); const float held = tire[i].E;
-    tireCommit(M.tires[W.tire], tire[i], in, w, dv, t);
+    tireCommit(M.tires[W.tire], tire[i], in, w, dv + t.fwd * ((wk.along - 1) * dot(dv, t.fwd)) - in.lead, t);
     // Work done by the ground on the wheel this step, minus what the casing and tread stored.
     double work = 0.5 * (wk.w0[i] + S.pt.w[i]) * (wk.wl[i].T0 - wk.wl[i].dT * (S.pt.w[i] - wk.w0[i]));
     if (t.contact) {
       const v3 vm = C.v + y.lin(), wm = C.w + y.ang(), vc = vm + cross(wm, rh) + cross(across(wm, wk.axis[i]), t.p);
-      work += wk.impact ? wheelWork[i] / dt : dot(t.force, vm + cross(wm, rh)) + dot(t.moment, wm) - t.visN * dot(dv, t.n) * dot(vc, t.n) - t.visX * dot(dv, t.fwd) * dot(vc, t.fwd) - t.visY * dot(dv, t.lat) * dot(vc, t.lat);
+      work += wk.impact ? wheelWork[i] / dt : dot(t.force, vm + cross(wm, rh)) + dot(t.moment, wm) - t.visN * dot(dv, t.n) * dot(vc, t.n) - t.visX * wk.along * dot(dv, t.fwd) * dot(vc, t.fwd) - t.visY * dot(dv, t.lat) * dot(vc, t.lat);
       S.Re[i] = t.R_e;
     }
     S.led.tireSlip -= work * dt + (tire[i].E - held);
