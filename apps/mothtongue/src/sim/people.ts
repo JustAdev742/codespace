@@ -195,6 +195,29 @@ function react(world: World, p: Person, pool: Parameters<typeof take>[1], chance
   if (p.hush <= 0 && world.rng.chance(chance)) say(world, p.id, take(world, pool, p.id), how);
 }
 
+/** Whoever is left comes and stands round her, on the side the town is, and leaves the other for whoever is looking. */
+export function gather(world: World, h: Hero): void {
+  const town = yawTo(h.pos, world.road[world.road.length - 14] ?? world.gate);
+  const here = world.people
+    .filter((p) => !outOfIt(p) && p.state !== 'gone' && (p.kind === 'recruit' || p.state !== 'silenced'))
+    .map((p) => ({ p, a: wrap(yawTo(h.pos, p.pos) - town) }))
+    .sort((a, b) => a.a - b.a);
+  here.forEach(({ p }, i) => {
+    p.belief = null;
+    p.errand = null;
+    p.target = h.id;
+    if (p.state !== 'tossed' && p.state !== 'down' && p.state !== 'stagger') setState(p, 'watch');
+    const a = town + 2.3 * (((i + 0.5) / here.length) * 2 - 1);
+    const r = (here.length > 7 && i % 2 ? 3.3 : 2.15) + (p.id % 3) * 0.12;
+    const at = { x: h.pos.x + Math.sin(a) * r, y: h.pos.y, z: h.pos.z + Math.cos(a) * r };
+    pushOut(world, at, RADIUS + 0.1);
+    keepIn(world, at, RADIUS + 0.1);
+    p.seat = { x: at.x, z: at.z };
+  });
+  // The three you can see the faces of do the talking.
+  world.mourners = here.filter(({ p }) => p.kind === 'recruit').map(({ p }, i, all) => ({ id: p.id, off: Math.abs((i + 0.5) / all.length - 0.5) })).sort((a, b) => a.off - b.off).slice(0, 3).map((x) => x.id);
+}
+
 /** She is standing in the one place where this person could see it. */
 const transfixed = (p: Person, h: Hero): boolean => h.knots.some((k) => k.pinned && k.witness === p.id);
 
@@ -210,6 +233,10 @@ function watch(world: World, p: Person, dt: number): void {
     p.seat = null;
     p.settle = 0.8;
     steer(p, 0, 0, 20, dt);
+    return;
+  }
+  if (world.ending === 'dead') {
+    if (p.seat && walkTo(world, p, p.seat.x, p.seat.z, 2.5, dt) < 0.12) steer(p, 0, 0, 20, dt);
     return;
   }
   if (down) {
@@ -501,7 +528,10 @@ export function stepPerson(world: World, p: Person, dt: number): void {
       break;
     }
     case 'released': {
-      if (p.st < 0.55) {
+      // One of them runs. All of them together only walk, when they are ready, talking.
+      const slow = world.ending === 'dead';
+      const from = slow ? p.hold : 0.55;
+      if (p.st < from) {
         steer(p, 0, 0, 10, dt);
         break;
       }
@@ -509,7 +539,8 @@ export function stepPerson(world: World, p: Person, dt: number): void {
       const { road } = world;
       const past = Math.hypot(p.pos.x, p.pos.z) > world.radius - 1.2;
       const to = road[past ? Math.min(road.length - 1, Math.floor(offWay(road, p.pos.x, p.pos.z).i) + 3) : 0] ?? world.gate;
-      walkTo(world, p, to.x, to.z, lerp(3, 6.8, clamp((p.st - 0.55) / 0.8, 0, 1)), dt);
+      const go = clamp((p.st - from) / 0.8, 0, 1);
+      walkTo(world, p, to.x, to.z, slow ? lerp(0.6, 2.25 + 0.14 * (p.id % 4), go) : lerp(3, 6.8, go), dt);
       if (Math.hypot(p.vel.x, p.vel.z) > 0.5) p.yaw = turn(p.yaw, Math.atan2(p.vel.x, p.vel.z), 10 * dt);
       break;
     }

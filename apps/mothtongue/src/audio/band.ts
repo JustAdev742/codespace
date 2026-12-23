@@ -121,21 +121,21 @@ export class Band {
     this.scene = 'off';
   }
 
-  /** What he runs off singing: a line for everything they saw, and home again. */
-  tell(cries: readonly CryId[], t: number): void {
+  /** What he runs off singing: a bar for everything he saw, each as long as it takes him to shout it, and home again. */
+  tell(cries: readonly CryId[], t: number, line: number): void {
     this.song = [];
     this.roots = [];
     let at = 0;
-    for (const c of cries.slice(-5)) {
+    for (const c of cries) {
       const p = phraseOf(c);
-      for (const n of lay(p.notes)) if (n.at < 2 * BAR) this.song.push({ note: { ...n, at: n.at + at, long: Math.min(n.long, 2 * BAR - n.at) }, octave: Math.min(0, p.octave), lead: p.lead });
-      this.roots.push(p.ground[0], p.ground[1]);
-      at += 2 * BAR;
+      for (const n of lay(p.notes)) if (n.at < BAR) this.song.push({ note: { ...n, at: n.at + at, long: Math.min(n.long, BAR - n.at) }, octave: Math.min(0, p.octave), lead: p.lead });
+      this.roots.push(p.ground[0]);
+      at += BAR;
     }
     for (const n of REFRAIN_NOTES) if (n.at >= 6 * BAR) this.song.push({ note: { ...n, at: n.at - 6 * BAR + at }, octave: 0, lead: null });
     this.roots.push(5, 1);
     this.songLong = at + 2 * BAR;
-    this.from(t, 'song', 0.27);
+    this.from(t, 'song', line / BAR);
   }
 
   /** One bar of one deed, while its picture is being sewn. */

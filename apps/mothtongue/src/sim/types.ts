@@ -385,6 +385,9 @@ export type SimEvent =
   | { type: 'moth'; who: number }
   /** The story has got to the next town. He hasn't. */
   | { type: 'heard' }
+  | { type: 'unheard' }
+  /** They have agreed on what to say. */
+  | { type: 'home' }
   | { type: 'end'; ending: Ending };
 
 export interface World {
@@ -423,6 +426,8 @@ export interface World {
   nextKnots: number;
   nextTalk: number;
   record: Deed[];
+  /** Whoever does the talking once she is down for good. */
+  mourners: number[];
   used: Set<string>;
   ids: number;
   events: SimEvent[];

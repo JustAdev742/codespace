@@ -3,6 +3,10 @@
 
 import * as THREE from 'three';
 
+/** One dot that came out as no number at all must not be smeared over its neighbours. */
+const SANE = /* glsl */ `
+vec3 sane(vec3 c) { return any(isnan(c)) || any(isinf(c)) ? vec3(0.0) : clamp(c, 0.0, 48.0); }
+`;
 const VERT = `varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
 export class Print {
@@ -57,7 +61,8 @@ export class Print {
     this.down = make(
       /* glsl */ `
 varying vec2 vUv; uniform sampler2D uFrom; uniform vec2 uTexel; uniform float uFirst;
-vec3 at(vec2 o) { vec3 c = texture2D(uFrom, vUv + o * uTexel).rgb; if (uFirst > 0.5) { float m = max(c.r, max(c.g, c.b)); c *= smoothstep(0.55, 1.9, m); c = c / (1.0 + max(c.r, max(c.g, c.b)) * 0.09); } return c; }
+${SANE}
+vec3 at(vec2 o) { vec3 c = sane(texture2D(uFrom, vUv + o * uTexel).rgb); if (uFirst > 0.5) { float m = max(c.r, max(c.g, c.b)); c *= smoothstep(0.55, 1.9, m); c = c / (1.0 + max(c.r, max(c.g, c.b)) * 0.09); } return c; }
 void main() {
   vec3 c = at(vec2(0.0)) * 0.25;
   c += (at(vec2(-1.0, -1.0)) + at(vec2(1.0, -1.0)) + at(vec2(-1.0, 1.0)) + at(vec2(1.0, 1.0))) * 0.125;
@@ -79,11 +84,12 @@ void main() {
     this.soft = make(
       /* glsl */ `
 varying vec2 vUv; uniform sampler2D uFrom; uniform vec2 uTexel; uniform float uWide;
+${SANE}
 void main() {
   vec3 sum = vec3(0.0); float n = 0.0;
   for (int i = 0; i < 16; i++) {
     float a = float(i) * 2.39996; float d = sqrt((float(i) + 0.5) / 16.0);
-    vec3 c = texture2D(uFrom, vUv + vec2(cos(a), sin(a)) * d * uWide * uTexel).rgb;
+    vec3 c = sane(texture2D(uFrom, vUv + vec2(cos(a), sin(a)) * d * uWide * uTexel).rgb);
     float w = 1.0 + min(3.0, max(c.r, max(c.g, c.b)));
     sum += min(c, vec3(9.0)) * w; n += w;
   }
@@ -100,6 +106,7 @@ uniform sampler2DArray uStuff;
 uniform vec2 uTexel;
 uniform float uTime, uNear, uFar, uFocus, uDeep, uNearly, uExposure, uLinen, uDrain, uFade, uGlowAmount, uAspect, uKeep;
 uniform vec3 uFadeTo;
+${SANE}
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float depthAt(vec2 uv) { float z = texture2D(uDepth, uv).x * 2.0 - 1.0; return 2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }
 // Filmic curve with a long, soft shoulder.
@@ -108,7 +115,7 @@ vec3 curve(vec3 x) {
   return clamp((x * (2.35 * x + 0.055)) / (x * (2.18 * x + 0.62) + 0.13), 0.0, 1.0);
 }
 void main() {
-  vec3 sharp = texture2D(uScene, vUv).rgb;
+  vec3 sharp = sane(texture2D(uScene, vUv).rgb);
   float z = depthAt(vUv);
   // Focus as if the set were on a table in front of us.
   float far = smoothstep(uFocus * 1.9, uFocus * 1.9 + 46.0 * uDeep, z);

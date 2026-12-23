@@ -365,6 +365,8 @@ export const DEAD: readonly Line[] = [
   'She *didn’t*.',
   'Tell them anyway.',
 ];
+/** If there is a Herald there, he has something to add. Nobody minds him. */
+export const DEAD_TRUTH = 'It was *one woman*. In a *coat*.';
 
 // ---------------------------------------------------------------- the last man
 
@@ -438,7 +440,7 @@ export function everyLine(): string[] {
     pool.forEach(add);
   for (const byCry of [TRUTH_OF, ASTONISHED, TELLING]) out.push(...Object.values(byCry));
   Object.values(CATCH).forEach((pool) => pool.forEach(add));
-  out.push(PEDANT, PEDANT_REPLY, LAST_WORD, TELLING_PLAIN);
+  out.push(PEDANT, PEDANT_REPLY, LAST_WORD, TELLING_PLAIN, DEAD_TRUTH);
   return out;
 }
 

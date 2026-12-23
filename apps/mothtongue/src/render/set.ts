@@ -414,7 +414,7 @@ export class FieldSet {
       c.pos.copy(c.home);
       c.heading = c.yaw;
     }
-    this.windows.sleep();
+    this.windows.again();
   }
 
   /** Something happened. */
@@ -423,6 +423,7 @@ export class FieldSet {
       this.crowsUp = 1;
       for (const c of this.crows) c.delay = hash(c.phase * 100) * 0.16;
     } else if (e.type === 'heard') this.windows.hear();
+    else if (e.type === 'unheard') this.windows.giveUp();
     else if (e.type === 'burn') {
       if (e.prop === 'wain') this.burnHay = 0.001;
       else this.burnStooks = 0.001;

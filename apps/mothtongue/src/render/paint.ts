@@ -64,7 +64,7 @@ export const TRIPLANAR = /* glsl */ `
 uniform highp sampler2DArray uStuff;
 struct Grain { vec3 slope; float height; float hollow; };
 Grain grainAt(vec3 p, vec3 n, float layer) {
-  vec3 w = pow(abs(n), vec3(5.0));
+  vec3 w = pow(abs(n) + 1e-3, vec3(5.0));
   w /= w.x + w.y + w.z;
   vec4 a = texture(uStuff, vec3(p.zy, layer));
   vec4 b = texture(uStuff, vec3(p.xz, layer));
@@ -122,18 +122,21 @@ attribute vec4 aSurf;
 attribute vec2 aBake;
 flat varying float vLayer;
 varying float vBare;
-varying vec4 vSurf;
+// Taken where the triangle really is, not in the middle of the dot: at the very edge of something those are
+// two different places, and off the end of a fold there is no such colour.
+centroid varying vec4 vSurf;
 varying vec3 vRest;
 varying vec3 vRestN;
 varying vec3 vAx;
 varying vec3 vAy;
-varying vec4 vSpot;
+centroid varying vec4 vSpot;
 uniform float uTime;
 uniform float uBoil;
 uniform float uBoilAmount;
 uniform vec3 uWind;
 ${o.declare ?? ''}`,
       )
+      .replace('#include <color_pars_vertex>', THREE.ShaderChunk.color_pars_vertex.replace('varying', 'centroid varying'))
       .replace(
         '#include <defaultnormal_vertex>',
         /* glsl */ `#include <defaultnormal_vertex>
@@ -184,12 +187,12 @@ vSpot = vec4((modelMatrix * seenAt).xyz, aBake.y);`,
         /* glsl */ `#include <common>
 flat varying float vLayer;
 varying float vBare;
-varying vec4 vSurf;
+centroid varying vec4 vSurf;
 varying vec3 vRest;
 varying vec3 vRestN;
 varying vec3 vAx;
 varying vec3 vAy;
-varying vec4 vSpot;
+centroid varying vec4 vSpot;
 uniform float uTime;
 uniform float uBump;
 uniform float uWorn;
@@ -202,21 +205,23 @@ ${o.declareFragment ?? ''}`,
       .replace('#include <lights_physical_pars_fragment>', lit)
       // However close a lamp comes, there are still folds in the cloth.
       .replace('#include <lights_pars_begin>', THREE.ShaderChunk.lights_pars_begin.replace(/max\(\s*pow\(\s*lightDistance,\s*decayExponent\s*\),\s*0\.01\s*\)/, '(pow(lightDistance, decayExponent) + 1.5)'))
+      .replace('#include <color_pars_fragment>', THREE.ShaderChunk.color_pars_fragment.replace('varying', 'centroid varying'))
       .replace(
         '#include <color_fragment>',
-        /* glsl */ `#include <color_fragment>
+        /* glsl */ `diffuseColor.rgb *= clamp(vColor.rgb, 0.0, 1.6);
+vec3 restN = vRestN / max(length(vRestN), 1e-3);
 ${
           o.ground
-            ? /* glsl */ `Grain grain = grainAt(vRest * vSurf.x, normalize(vRestN), 0.0);
+            ? /* glsl */ `Grain grain = grainAt(vRest * vSurf.x, restN, 0.0);
 {
   // Trodden earth shows through wherever the wool has worn away.
-  Grain bare = grainAt(vRest * vSurf.x * 0.7, normalize(vRestN), 1.0);
+  Grain bare = grainAt(vRest * vSurf.x * 0.7, restN, 1.0);
   float w = smoothstep(0.38, 0.62, vBare + (bare.height - grain.height) * 0.45);
   grain.slope = mix(grain.slope, bare.slope * 1.25, w);
   grain.height = mix(grain.height, bare.height, w);
   grain.hollow = mix(grain.hollow, bare.hollow, w);
 }`
-            : 'Grain grain = grainAt(vRest * vSurf.x, normalize(vRestN), vLayer);'
+            : 'Grain grain = grainAt(vRest * vSurf.x, restN, vLayer);'
         }
 ${
   o.ground
@@ -235,10 +240,10 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.
       .replace(
         '#include <normal_fragment_maps>',
         /* glsl */ `{
-  vec3 rn = normalize(vRestN);
-  vec3 g = grain.slope - rn * dot(grain.slope, rn);
+  vec3 g = grain.slope - restN * dot(grain.slope, restN);
   vec3 az = cross(vAx, vAy);
-  normal = normalize(normal - uBump * faceDirection * (vAx * g.x + vAy * g.y + az * g.z));
+  normal -= uBump * faceDirection * (vAx * g.x + vAy * g.y + az * g.z);
+  normal /= max(length(normal), 1e-3);
 }`,
       )
       .replace(

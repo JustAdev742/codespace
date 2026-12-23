@@ -615,7 +615,8 @@ export function stepHero(world: World, h: Hero, i: Intent, dt: number, real: num
 
     case 'rise':
       friction(h, 30, dt);
-      if (h.st > 0.7) setHero(h, 'move');
+      // Alone at last, she takes her time about it.
+      if (h.st > (world.ending === 'dead' ? 1.9 : 0.7)) setHero(h, 'move');
       break;
 
     case 'speak':

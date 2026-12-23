@@ -370,8 +370,17 @@ export class Game {
     this.words.update(
       dt,
       (id) => {
-        const p = show.headOf(id, id === this.last && this.night?.world.ending === 'told');
-        return p && { x: p.x * innerWidth, y: p.y * innerHeight, behind: p.behind, under: p.under && { y: p.under.y * innerHeight, far: p.under.far } };
+        const off = id === this.last && this.night?.world.ending === 'told';
+        const p = show.headOf(id, off);
+        if (!p) return null;
+        const her = off ? show.headOf(-1, true) : null;
+        return {
+          x: p.x * innerWidth,
+          y: p.y * innerHeight,
+          behind: p.behind,
+          under: p.under && { y: p.under.y * innerHeight, far: p.under.far },
+          past: her?.under && !her.behind ? { x: her.x * innerWidth, y: her.y * innerHeight, r: her.under.r * innerHeight } : undefined,
+        };
       },
       hoop && { x: hoop.x * innerHeight, y: hoop.y * innerHeight, r: hoop.r * innerHeight, low: hoop.low * innerHeight },
     );

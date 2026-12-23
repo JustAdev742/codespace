@@ -149,6 +149,7 @@ export class Windows {
   /** The dark ones, soonest woken first, so that something can fly in at them. */
   readonly asleep: THREE.Vector3[];
   private readonly wake = { value: -1 };
+  private readonly bed = { value: -1 };
 
   constructor() {
     // A pane is cut from paper: five or six snips, never straight.
@@ -172,11 +173,12 @@ export class Windows {
     const mesh = new THREE.InstancedMesh(
       geo,
       new THREE.ShaderMaterial({
-        uniforms: { uTime: night.uTime, uFire: night.uFire, uMoonDir: night.uMoonDir, uAirDark: night.uAirDark, uAirMoon: night.uAirMoon, uWake: this.wake },
+        uniforms: { uTime: night.uTime, uFire: night.uFire, uMoonDir: night.uMoonDir, uAirDark: night.uAirDark, uAirMoon: night.uAirMoon, uWake: this.wake, uBed: this.bed },
         vertexShader: /* glsl */ `
 attribute vec2 aWhen;
 uniform float uTime;
 uniform float uWake;
+uniform float uBed;
 varying vec3 vCol;
 varying vec2 vAt;
 varying float vOn;
@@ -184,7 +186,9 @@ ${AIR}
 void main() {
   vec4 p = instanceMatrix * vec4(position, 1.0);
   float since = uWake - aWhen.x;
-  float on = aWhen.x < 0.0 ? 1.0 : smoothstep(0.0, 0.16, since) * (1.0 + 0.9 * exp(-max(since, 0.0) * 2.6));
+  // The ones still up have the time they give up in there instead, backwards. It flares before it goes.
+  float left = -aWhen.x - uBed;
+  float on = aWhen.x < 0.0 ? smoothstep(0.0, 0.2, left) * (1.0 + 0.5 * exp(-abs(left - 0.25) * 9.0) * step(0.0, uBed)) : smoothstep(0.0, 0.16, since) * (1.0 + 0.9 * exp(-max(since, 0.0) * 2.6));
   float gutter = 1.0 + 0.07 * sin(uTime * (3.0 + 4.0 * aWhen.y) + aWhen.y * 40.0) + 0.05 * sin(uTime * 11.0 * (0.6 + aWhen.y) + aWhen.y * 90.0);
   vOn = on * gutter;
   vAt = position.xy;
@@ -214,12 +218,15 @@ void main() {
         m.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(up, a), new THREE.Vector3(1.35, 1.32, 1)).premultiply(house);
         mesh.setMatrixAt(n, m);
         // One in four is still up. The rest are asleep until there is something worth getting up for.
-        when[n * 2] = hash(n * 3 + 11) < 0.27 ? -1 : 0.05 + Math.max(0, late - 4) * 0.075 + hash(n + 61) * 0.9;
+        when[n * 2] = hash(n * 3 + 11) < 0.27 ? -9 : 0.05 + Math.max(0, late - 4) * 0.075 + hash(n + 61) * 0.9;
         when[n * 2 + 1] = hash(n + 90);
         all.push({ at: new THREE.Vector3().setFromMatrixPosition(m), when: when[n * 2] as number });
       });
     });
     this.asleep = all.filter((w) => w.when >= 0).sort((a, b) => a.when - b.when).map((w) => w.at);
+    // If nobody comes, they go one at a time, and the one at the top of the hill sits up longest.
+    const still = all.map((w, n) => ({ n, y: w.at.y + hash(n + 17) * 2.5, lit: w.when < 0 })).filter((w) => w.lit).sort((a, b) => a.y - b.y);
+    still.forEach((w, i) => (when[w.n * 2] = -0.2 - 3.3 * (i / Math.max(1, still.length - 1)) ** 0.8 - (i === still.length - 1 ? 0.7 : 0)));
     geo.setAttribute('aWhen', new THREE.InstancedBufferAttribute(when, 2));
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
@@ -231,12 +238,19 @@ void main() {
     if (this.wake.value < 0) this.wake.value = 0;
   }
 
-  sleep(): void {
-    this.wake.value = -1;
+  /** Nobody has. */
+  giveUp(): void {
+    if (this.bed.value < 0) this.bed.value = 0;
+  }
+
+  /** As they were. */
+  again(): void {
+    this.wake.value = this.bed.value = -1;
   }
 
   update(dt: number): void {
     if (this.wake.value >= 0) this.wake.value += dt;
+    if (this.bed.value >= 0) this.bed.value += dt;
   }
 
   /** How much of the town is up, 0 to 1. */

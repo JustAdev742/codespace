@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { Puppet } from '../sculpt/jobs.ts';
 import { BONE } from '../sculpt/rig.ts';
 import { RUN } from '../sim/hero.ts';
+import { WAKE } from '../sim/step.ts';
 import type { CryId, Hero, Person, World } from '../sim/types.ts';
 import { clamp, forward, lerp, smooth, yawTo } from '../sim/vec.ts';
 import { Body, CHANNEL, type Pose, type Style } from './body.ts';
@@ -36,6 +37,11 @@ class Face {
     this.talk = 0.35 + text.length * 0.052;
     this.loud = loud;
     this.beat = 0;
+  }
+
+  /** Keeps them closed for as long as somebody goes on asking. */
+  sleep(): void {
+    this.shut = 0.1;
   }
 
   get talking(): boolean {
@@ -136,7 +142,8 @@ export class FolkActor {
     const dz = h.pos.z - at.z;
     const dist = Math.hypot(dx, dz);
     const lookYaw = Math.atan2(Math.sin(Math.atan2(dx, dz) - yaw), Math.cos(Math.atan2(dx, dz) - yaw));
-    const tall = h.cry?.id === 'giant' ? 5.5 : h.cry ? 0.35 : 0;
+    const wake = world.ending === 'dead';
+    const tall = h.cry?.id === 'giant' ? 5.5 : h.cry ? 0.35 : h.state === 'down' ? -1.25 : 0;
     const lookPitch = -Math.atan2(h.pos.y + HEAD + tall - (at.y + HEAD), Math.max(1.4, dist));
     b.gaze.set(h.pos.x, h.pos.y + 1.45 + tall, h.pos.z);
 
@@ -180,6 +187,19 @@ export class FolkActor {
       case 'enter':
         stand();
         carryWeapon();
+        if (wake) {
+          // Leaning on whatever they were hitting her with.
+          const w = Math.sin(t * 1.3 + this.seed) * 0.008;
+          q.head(lookPitch * 0.85, lookYaw + 0.5 * n(8, 0.3), 0.09 * me.jig * Math.sin(this.seed));
+          if (p.weapon !== 'horn' && b.speed < 1.2) {
+            q.shaft(-0.25, 0.94 + w, 0.27, 0.04, 1, -0.04, 'right');
+            if (this.id % 3 === 0) q.handL(-0.12, 1.02 + w, 0.27, 0.4);
+            else if (this.id % 3 === 1) q.handL(0.27, 0.88, -0.02, 0.9);
+            else q.handL(0.24, 0.62, 0.04, 0.2);
+          }
+          brow = 0.35;
+          wide = 0.1;
+        }
         if (world.phase === 'last' && p.kind === 'recruit') {
           q.hips(sway, -0.05, 0, 0.02);
           q.shaft(-0.17, 0.7, 0.1, 0.18, 0.2 + shiver(0.03), 0.95);
@@ -423,6 +443,19 @@ export class FolkActor {
         break;
       }
       case 'released': {
+        if (wake) {
+          // Home, then, with what they have agreed on.
+          stand(0, 0.07);
+          carryWeapon();
+          if (p.weapon !== 'horn') {
+            q.shaft(-0.2, 0.86, 0.2, -0.22, 0.72, -0.62, 'right');
+            q.handL(0.27, 0.68, 0.06 + 0.16 * Math.cos(phase), 0.2);
+          }
+          q.head(0.12, 0.5 * n(8, 0.35));
+          b.gaze.set(at.x + Math.sin(yaw) * 9, at.y + 1.3, at.z + Math.cos(yaw) * 9);
+          brow = 0.1;
+          break;
+        }
         const up = ramp(s, 0.05, 0.5);
         q.snap = 1.4;
         q.hips(0, -0.4 * (1 - up), 0, 0.4 * (1 - up));
@@ -934,17 +967,36 @@ export class HeroActor {
         q.tumble(this.spin - 1.4, -0.53);
         q.hips(0, 0, 0, 0.06);
         q.spine(0.1);
-        q.head(0.2 - 0.4 * flop, 0.5 * Math.sin(s * 0.9));
+        // Ten? She can't help having a look. Then she thinks better of it.
+        const talk = WAKE.first + 2 * WAKE.line;
+        const ten = world.ending === 'dead' ? ramp(world.phaseT, talk + 0.7, talk + 1.1) * (1 - ramp(world.phaseT, talk + WAKE.line - 0.1, talk + WAKE.line + 0.15)) : 0;
+        q.head(0.2 - 0.4 * flop + 0.75 * ten, world.ending === 'dead' ? 0 : 0.5 * Math.sin(s * 0.9));
         q.handL(0.46, 0.96 + 0.2 * flop, -0.02 + 0.4 * flop, 0.5);
         q.handR(-0.44, 0.8 + 0.2 * flop, -0.03 + 0.4 * flop, 0.5);
         q.feet(0.15, 0.16 + 0.3 * flop, -0.03 + 0.5 * flop, -0.13, 0.07 + 0.3 * flop, -0.05 + 0.4 * flop);
         wide = s < 0.6 ? 1 : 0;
+        if (ten > 0.5) wide = 1;
+        else if (world.ending === 'dead' && world.phaseT > 0.8) this.face.sleep();
         if (s > 0.8) b.gaze.set(at.x, at.y + 30, at.z - 5);
         break;
       }
 
       case 'rise': {
-        const k = ramp(s, 0.05, 0.6);
+        if (world.ending === 'dead' && s < 1.2) {
+          // On her elbows first, to see whether they have gone.
+          const k = ramp(s, 0, 0.5);
+          q.snap = 1.3;
+          q.tumble(this.spin - 1.4 + 1.05 * k, -0.53 - 0.12 * k);
+          q.hips(0, 0, 0, 0.06);
+          q.spine(0.1 + 0.5 * k);
+          q.head(0.25 - 0.1 * k, 0.5 * Math.sin((s - 0.4) * 4) * ramp(s, 0.4, 0.7));
+          q.handL(0.4, 0.86, -0.34 * k, 0.4);
+          q.handR(-0.4, 0.86, -0.34 * k, 0.4);
+          q.feet(0.15, 0.16, 0.3 * k, -0.13, 0.1, 0.26 * k);
+          b.gaze.set(at.x + Math.sin(yaw) * 9, at.y + 1, at.z + Math.cos(yaw) * 9);
+          break;
+        }
+        const k = ramp(s, world.ending === 'dead' ? 1.2 : 0.05, world.ending === 'dead' ? 1.8 : 0.6);
         q.snap = 1.5;
         q.hips(0, -0.3 * (1 - k), 0, 0.3 * (1 - k));
         q.spine(0.75 * (1 - k));

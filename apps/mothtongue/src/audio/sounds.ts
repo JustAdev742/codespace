@@ -513,6 +513,43 @@ const mutters: Make = (r) => {
   filter(x, 'low', 1400, 0.6);
   return finish(loop(x, 0.6), 0.6, 0);
 };
+/** Somebody's dog, somebody's shutter, and a whole street wanting to know. */
+const town: Make = (r) => {
+  const x = silence(6.5);
+  const bark = (at: number, f: number, g: number): void => {
+    const n = Math.round(0.17 * RATE);
+    const s = Math.round(at * RATE);
+    let p = 0;
+    for (let i = 0; i < n; i++) {
+      const u = i / n;
+      p += (f * (0.75 + 0.7 * Math.sin(Math.PI * Math.min(1, u * 1.25)) - 0.2 * u)) / RATE;
+      // Mostly throat.
+      const y = ((p % 1) * 2 - 1) * 0.6 + (r() * 2 - 1) * 0.5;
+      x[s + i] = (x[s + i] as number) + y * hump(Math.min(1, u * 1.15) ** 0.6) * g;
+    }
+  };
+  bark(0.05, 330, 0.55);
+  bark(0.34, 350, 0.6);
+  bark(1.12, 320, 0.5);
+  bark(2.1, 520, 0.22);
+  bark(2.32, 540, 0.24);
+  bark(3.7, 335, 0.35);
+  for (const [at, g] of [[0.5, 0.5], [1.02, 0.35], [1.62, 0.5], [2.02, 0.3], [2.75, 0.45], [3.3, 0.3], [4.2, 0.3]] as const) {
+    const k = between(r, 0.8, 1.2);
+    thud(x, at, 210 * k, 120 * k, 0.07, 0.5 * g, 0.02);
+    ring(x, at, [[340 * k, 0.5, 0.07], [610 * k, 0.4, 0.05], [1090 * k, 0.3, 0.03]], g, r);
+  }
+  // More of them all the time, and none of them saying anything you could swear to.
+  for (let i = 0; i < 34; i++) {
+    const w = voiceOf((i * 5) % 12);
+    const at = 0.7 + 4.6 * (i / 34) ** 0.75 + 0.3 * r();
+    for (let k = 0; k < 3; k++) mix(x, hum(w.pitch * between(r, 0.95, 1.4), between(r, 0.12, 0.26), 1, i * 3 + k, (['A', 'O', 'e', 'I', 'V'] as const)[(i + k) % 5]), at + k * between(r, 0.15, 0.22), between(r, 0.2, 0.5));
+  }
+  filter(x, 'low', 1500, 0.6);
+  filter(x, 'high', 190, 0.6);
+  for (let i = 0; i < x.length; i++) x[i] = (x[i] as number) * Math.min(1, (1 - i / x.length) * 4);
+  return finish(x, 0.6, 0.4);
+};
 const flutter: Make = (r) => {
   const x = silence(0.9);
   for (let t = 0; t < 0.8; t += 1 / between(r, 26, 34)) breath(x, r, { at: t, long: 0.024, gain: 0.6 * hump(t / 0.85), freq: between(r, 1700, 2900), q: 0.9, shape: hump });
@@ -720,6 +757,7 @@ export const RECIPES = {
   crickets: one(crickets),
   mutters: one(mutters),
   flutter: one(flutter, 2),
+  town: one(town),
   field: one(field, 2),
   gut: { of: GUT.length, make: (r, n) => gut(hz(GUT[n] as number))(r, n) } as Recipe,
   fiddle: { of: LONG.length, make: (r, n) => bowed(hz(LONG[n] as number), 0.15)(r, n) } as Recipe,

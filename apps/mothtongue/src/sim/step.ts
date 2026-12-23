@@ -3,8 +3,8 @@ import { emit, outOfIt, say, setState, standing } from './harm.ts';
 import { stepHero } from './hero.ts';
 import { sendForHerald, stepHerald } from './herald.ts';
 import { updateKnots } from './knots.ts';
-import { CORNERED, DEAD, DOWN, LAST_WORD, RAISED, TELLING, TELLING_PLAIN, WHICH_BIT, take } from './lines.ts';
-import { beat, beginLast, chatter, elbowRoom, sendSomeone, stepPerson } from './people.ts';
+import { CORNERED, DEAD, DEAD_TRUTH, DOWN, LAST_WORD, RAISED, TELLING, TELLING_PLAIN, WHICH_BIT, take } from './lines.ts';
+import { beat, beginLast, chatter, elbowRoom, gather, sendSomeone, stepPerson } from './people.ts';
 import { updateBlows, updateBurning } from './powers.ts';
 import { DT, type Hero, type Intent, type Person, type World } from './types.ts';
 import { approach, flat } from './vec.ts';
@@ -50,6 +50,12 @@ function wind(world: World, dt: number): void {
 
 /** How long after he is let go the first of it reaches the next town. */
 export const HEARD = 6.6;
+/** How long the last of them sit up when there is nothing to sit up for. */
+export const UNHEARD = 2.4;
+/** One of his lines, and one bar of the tune it goes to. */
+export const LINE = 1.9;
+/** When she goes down for the last time: what they say, when they go home with it, when it gets there, and when she thinks it is safe to sit up. */
+export const WAKE = { first: 1.1, line: 1.6, home: 8.1, heard: 11, up: 11.9, end: 14.6 } as const;
 
 const lastOne = (world: World): Person | undefined =>
   world.people.find((p) => p.state === 'beaten' || p.state === 'released' || p.state === 'cold');
@@ -148,6 +154,7 @@ function script(world: World, dt: number): void {
     world.phase = 'after';
     world.phaseT = 0;
     world.ending = 'dead';
+    gather(world, down);
   }
 
   if (world.phase === 'after') {
@@ -157,22 +164,49 @@ function script(world: World, dt: number): void {
       const lines = world.record.filter((d) => p.spent.includes(d.cry)).map((d) => TELLING[d.cry]);
       if (lines.length === 0) lines.push(TELLING_PLAIN);
       lines.forEach((text, i) => {
-        if (at(1.6 + i * 1.9)) {
+        if (at(1.6 + i * LINE)) {
           say(world, p.id, text, 'shout');
           emit(world, { type: 'moth', who: p.id });
         }
       });
       if (at(HEARD)) emit(world, { type: 'heard' });
-      if (at(Math.max(HEARD + 1.9, 2.4 + lines.length * 1.9))) finish(world);
+      if (at(Math.max(HEARD + 1.9, 2.4 + lines.length * LINE))) finish(world);
     } else if (world.ending === 'silent') {
-      if (at(4.6)) finish(world);
+      if (at(UNHEARD)) emit(world, { type: 'unheard' });
+      if (at(UNHEARD + 5)) finish(world);
     } else if (world.ending === 'dead') {
-      const crowd = standing(world);
+      const h = world.heroes[0] as Hero;
+      const { mourners: m } = world;
+      const pym = world.people.find((q) => q.kind === 'herald' && q.state === 'watch');
+      // Whoever wanted to say something is the one who gets his way.
+      const turn = m.length > 2 ? [0, 1, 2, 1, 2] : m.length > 1 ? [0, 1, 0, 1, 0] : [0, 0, 0, 0, 0];
       DEAD.forEach((l, i) => {
-        const who = crowd[i % Math.max(1, Math.min(3, crowd.length))];
-        if (who && at(1 + i * 1.9)) say(world, who.id, typeof l === 'string' ? l : l[1], 'talk');
+        const who = m[turn[i] as number];
+        if (who === undefined || !at(WAKE.first + i * WAKE.line)) return;
+        if (i === 3 && pym) say(world, pym.id, DEAD_TRUTH, 'talk');
+        else say(world, who, typeof l === 'string' ? l : l[1], 'talk');
       });
-      if (at(1.6 + DEAD.length * 1.9)) finish(world);
+      if (at(WAKE.home)) {
+        emit(world, { type: 'home' });
+        const town = world.gate;
+        [...world.people]
+          .filter((q) => !outOfIt(q) && q.state !== 'gone')
+          .sort((a, b) => flat(a.pos, town) - flat(b.pos, town))
+          .forEach((q, i) => setState(q, 'released', 0.1 + i * 0.11));
+      }
+      m.forEach((id, i) => {
+        if (at(WAKE.home + 0.1 + i * 0.7)) emit(world, { type: 'moth', who: id });
+      });
+      if (at(WAKE.heard)) emit(world, { type: 'heard' });
+      if (at(WAKE.up)) {
+        // They have all got their backs to her.
+        h.state = 'rise';
+        h.st = 0;
+        h.stitches = 1;
+        h.yaw = Math.atan2(world.gate.x - h.pos.x, world.gate.z - h.pos.z);
+        emit(world, { type: 'rise', hero: h.id });
+      }
+      if (at(WAKE.end)) finish(world);
     }
   }
 }

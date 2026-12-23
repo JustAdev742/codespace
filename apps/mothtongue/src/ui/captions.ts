@@ -25,6 +25,8 @@ export interface Spot {
   y: number;
   /** Somebody a long way off, with something worth looking at above him: where his feet are, and how far away. */
   under?: { y: number; far: number } | undefined;
+  /** And whoever is standing between us and him, whom the words had better go round. */
+  past?: { x: number; y: number; r: number } | undefined;
   /** Behind the camera. */
   behind: boolean;
 }
@@ -112,12 +114,20 @@ export class Captions {
         c.side ||= x < W / 2 ? -1 : 1;
         x = c.side < 0 ? 0 : W;
         y = H * 0.55;
-      } else c.side = 0;
+      } else if (!s?.past) c.side = 0;
       // The further off the shouting, the smaller, and underneath, where there is only field.
       let size = 1;
       if (s?.under && !s.behind) {
         size = Math.max(0.66, 1 / (1 + Math.max(0, s.under.far - 8) / 46));
         y = s.under.y + 9 + c.h * size;
+        const { past } = s;
+        const wide = past ? (c.w * size) / 2 + past.r : 0;
+        if (past && Math.abs(x - past.x) < wide && y > past.y) {
+          // To the side of her he is on, and to stay there.
+          c.side ||= x < past.x ? -1 : 1;
+          const to = past.x + c.side * wide;
+          x = to - (c.w * size) / 2 > pad && to + (c.w * size) / 2 < W - pad ? to : past.x - c.side * wide;
+        }
       }
       x = Math.max(c.w / 2 + pad, Math.min(W - c.w / 2 - pad, x));
       y = Math.max(c.h + pad, Math.min(H - H * 0.07, y));

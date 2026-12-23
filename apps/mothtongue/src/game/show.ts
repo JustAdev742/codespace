@@ -173,7 +173,7 @@ export class Show {
   }
 
   /** Where somebody's head is in the picture, as fractions of it. Heroes are −1, −2. */
-  headOf(who: number, under = false): { x: number; y: number; behind: boolean; under?: { y: number; far: number } } | null {
+  headOf(who: number, under = false): { x: number; y: number; behind: boolean; under?: { y: number; far: number; r: number } } | null {
     const a = who < 0 ? this.heroes[-1 - who] : this.folk[who];
     if (!a) return null;
     const p = a.body.joint(BONE.head, this.spot2);
@@ -188,7 +188,8 @@ export class Show {
     p.applyMatrix4(this.cam.projectionMatrix);
     if (behind) return { x: side < 0 ? 0 : 1, y: 0.5, behind };
     const at = { x: p.x * 0.5 + 0.5, y: 0.5 - p.y * 0.5, behind: p.x < -1.25 || p.x > 1.25 };
-    return under ? { ...at, under: { y: 0.5 - foot.y * 0.5, far } } : at;
+    // How wide a person is from here, in heights of the picture.
+    return under ? { ...at, under: { y: 0.5 - foot.y * 0.5, far, r: 0.5 / (Math.max(0.5, far) * 2 * Math.tan((this.cam.fov * Math.PI) / 360)) } } : at;
   }
 
   /** Where the hoop hangs in the picture: across, down, and how far it and its label reach, all in heights of the picture. */

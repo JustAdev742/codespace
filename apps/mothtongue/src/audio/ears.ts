@@ -4,6 +4,7 @@
 import { preview } from '../sim/belief.ts';
 import { CRIES } from '../sim/cries.ts';
 import { PYM } from '../sim/folk.ts';
+import { LINE } from '../sim/step.ts';
 import type { CryId, SimEvent, World } from '../sim/types.ts';
 import { clamp } from '../sim/vec.ts';
 import { Band } from './band.ts';
@@ -78,7 +79,6 @@ export class Ears {
   private hush = 0;
   private gust = -9;
   private held = false;
-  private sung: CryId[] = [];
   private nextOwl = 9;
   private stage: Where = 'sewing';
   private count = 0;
@@ -322,7 +322,6 @@ export class Ears {
         this.pull = null;
         this.held = false;
         this.crier = e.shouter;
-        this.sung.push(e.cry);
         band.cry(e.cry, t);
         this.start('sew', { gain: 0.55, wait: 0.05, bus: 'near' });
         this.start('dismay', { gain: 0.3, wait: 0.42, bus: 'world', echo: 0.2 });
@@ -362,6 +361,8 @@ export class Ears {
         this.start('land', { gain: 0.9, rate: 0.8, wait: 0.25 });
         this.start('mud', { gain: 0.4, wait: 0.3 });
         this.dip(0.2, 1.6);
+        // The third time, there is only the fire, and people breathing.
+        if ((world.heroes[e.hero]?.falls ?? 0) >= 3) band.hush(t);
         break;
       case 'rise':
         this.start('cloth', { gain: 0.45 });
@@ -464,9 +465,23 @@ export class Ears {
         this.there('stick', them(e.who), 0.45, { wait: 0.18, carry: 8 });
         band.hush(t);
         break;
-      case 'released':
-        if (e.spoken) band.tell(this.sung, t + 1.1);
+      case 'released': {
+        const him = world.people.find((p) => p.id === e.who);
+        band.tell(world.record.filter((d) => him?.spent.includes(d.cry)).map((d) => d.cry), t + 1.6, LINE);
         break;
+      }
+      case 'home': {
+        // They go off with it. Whatever they have agreed on, it has a tune.
+        band.tell(world.record.slice(-2).map((d) => d.cry), t + 0.5, LINE);
+        break;
+      }
+      case 'heard': {
+        // A long way off, and all of it at once: a dog, a shutter, and people asking one another what.
+        const end = world.road[world.road.length - 14] ?? world.gate;
+        const s = this.spot(end.x, end.z);
+        this.start('town', { gain: 0.5, pan: s.pan * 0.7, low: 2300, echo: 0.5 });
+        break;
+      }
       case 'moth':
         this.there('flutter', them(e.who), 0.5, { carry: 9, bus: 'near' });
         break;
@@ -565,7 +580,6 @@ export class Ears {
     this.stage = stage;
     const { band, now } = this;
     if (stage === 'title') {
-      this.sung = [];
       if (was !== 'title') band.title(now + 0.8);
       if (was === 'sewing') this.start('sewing', { gain: 0.3, bus: 'near' });
     } else if (stage === 'play' && was === 'title') {
@@ -573,7 +587,6 @@ export class Ears {
       this.start('rip', { gain: 0.35, wait: 0.1, bus: 'near' });
       this.start('rip', { gain: 0.3, wait: 0.55, bus: 'near' });
     } else if (stage === 'play' && was === 'album') {
-      this.sung = [];
       band.title(now + 0.6);
       this.start('linenOut', { gain: 0.36, bus: 'near' });
     } else if (stage === 'play' && was === 'stopped') this.start('linenOut', { gain: 0.2, rate: 1.35, bus: 'near' });
@@ -584,7 +597,6 @@ export class Ears {
 
   /** A new night: nothing that was going to happen is going to happen. */
   again(): void {
-    this.sung = [];
     this.pull?.();
     this.pull = null;
     this.held = false;

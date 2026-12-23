@@ -6,7 +6,7 @@ import { BONE } from '../sculpt/rig.ts';
 import type { P3 } from '../sculpt/shape.ts';
 import { PLACE, ground } from '../sim/bonfire.ts';
 import type { Blow, CryId, Hero, SimEvent, World } from '../sim/types.ts';
-import { HEARD } from '../sim/step.ts';
+import { HEARD, WAKE } from '../sim/step.ts';
 import { clamp, lerp, offWay, smooth } from '../sim/vec.ts';
 import type { FolkActor, HeroActor } from './act.ts';
 import type { Floss } from './floss.ts';
@@ -439,7 +439,7 @@ export class Fx {
           const home = this.windows[i % this.windows.length] as THREE.Vector3;
           legs.push(home.clone().add(new V(0, 1.6, 0)), home.clone());
           // The first of them gets there when the town hears it. After that they come as they come.
-          const take = this.flown <= 9 && k === 0 ? HEARD - world.phaseT : 4.9 + hash(i + 3) * 1.2 - 0.04 * begin;
+          const take = this.flown <= 9 && k === 0 ? (world.ending === 'dead' ? WAKE.heard : HEARD) - world.phaseT : 4.9 + hash(i + 3) * 1.2 - 0.04 * begin;
           this.flights.push({ t: 0, take: Math.max(1.6, take), wait: k * 0.075, size: k === 0 ? 0.2 : 0.09 + 0.07 * hash(i + 5), seed: hash(i + 9), legs });
         }
         break;
@@ -504,7 +504,8 @@ export class Fx {
     const h = world.heroes[0];
     this.flinch = Math.max(0, this.flinch - real * 2.2);
     const thin = h ? ([1.25, 0.56, 0.27, 0.08, 0, 0][h.stitches] ?? 0) : 0;
-    const want = h && (h.state === 'down' || h.stitches === 0) ? 1.35 : thin;
+    // Once it is all over it draws back off her again, to let them be seen deciding what happened.
+    const want = world.ending === 'dead' ? (world.phaseT < 0.3 ? 1.35 : 0.2 * (1 - clamp((world.phaseT - WAKE.home) / 2, 0, 1))) : h && (h.state === 'down' || h.stitches === 0) ? 1.35 : thin;
     this.linen += (want + 0.35 * this.flinch - this.linen) * (1 - Math.exp(-real * (want > this.linen ? 7 : 2.4)));
 
     const own = this.moths.own;
