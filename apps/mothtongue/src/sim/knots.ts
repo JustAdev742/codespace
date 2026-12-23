@@ -108,12 +108,15 @@ function standingSpots(world: World, eye: Vec3, p: StandingProp): Vec3[] {
   return out;
 }
 
+const alight = (world: World, id: string): boolean => world.burning.some((b) => b.prop === id);
+
 function skySpots(world: World, eye: Vec3, p: SkyProp): Vec3[] {
   const f = forward(p.az);
   let best: Vec3 | null = null;
   let miss = FORGIVE;
   for (const s of world.solids) {
-    if (!s.stand || s.y1 < 1.4) continue;
+    // Nobody ties anything to hay that is on fire.
+    if (!s.stand || s.y1 < 1.4 || alight(world, s.id)) continue;
     for (let t = 3.6; t < 22; t += 0.3) {
       const x = eye.x + f.x * t;
       const z = eye.z + f.z * t;
@@ -259,6 +262,7 @@ export function tieKnots(world: World, hero: Hero, dt: number): void {
     const close = flat(k.pos, hero.pos) <= KNOT_HOLDS && Math.abs(k.pos.y - hero.pos.y) < 2.4;
     const prop = world.props.find((p) => p.id === k.prop);
     if (!prop?.on || k.cry === hero.cry?.id || fresh(world, k.cry) === 0) continue;
+    if (!close && world.solids.some((s) => s.stand && alight(world, s.id) && over(s, k.pos.x, k.pos.z, 0) && k.pos.y > s.y0 + 0.5)) continue;
 
     // Does it still work, through its own witness's eyes or anybody else's?
     const works = (p: Person): boolean =>

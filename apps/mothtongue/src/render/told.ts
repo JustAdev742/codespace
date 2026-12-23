@@ -258,7 +258,7 @@ export class Told {
 
   /** How far off whoever is looking at her is, as it seems to them. */
   seen(from: number): void {
-    for (const [cry, l] of Object.entries(this.forms)) for (const e of l) e.seen(from, cry === 'giant' ? 14 : 7.5);
+    for (const [cry, l] of Object.entries(this.forms)) for (const e of l) e.seen(from, cry === 'giant' ? 11.5 : 7.5);
   }
 
   /** Notices who has stopped believing it. Whoever it was still has hold of the end of the thread. */

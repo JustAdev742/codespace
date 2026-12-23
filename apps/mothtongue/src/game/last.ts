@@ -5,7 +5,7 @@ import { blocked } from '../sim/glimpse.ts';
 import type { Hero, Person, Solid, World } from '../sim/types.ts';
 import { clamp, flat, forward, lerp, rightOf, smooth, yawTo, type Vec3 } from '../sim/vec.ts';
 import type { Shot } from './show.ts';
-import { BLAZE, Lens, between, bulky, burning, light, room, type Must, type Take } from './take.ts';
+import { BLAZE, Lens, between, bulky, burning, light, room, walled, type Must, type Take } from './take.ts';
 
 const NOBODY: ReadonlySet<number> = new Set<number>();
 
@@ -91,6 +91,8 @@ export function pair(world: World, h: Hero, p: Person, aspect: number, from: { x
             else if (d < off + 7 && Math.min(Math.abs(lens.at(at)[0] - she[0]), Math.abs(lens.at(at)[0] - who[0])) < 0.13) score -= 0.12;
           }
           if (best && score <= best.score) continue;
+          score -= 1.3 * walled(fast, lens, Math.min(hers, his) - lens.near - 0.4);
+          if (best && score <= best.score) continue;
           best = { witness: p.id, out: NOBODY, gone: [...gone], yaw: lens.yaw, pos, look: lens.ahead(off), fov, focus: off, soft: off * 0.3, score, tall, lamp: lamp(lens, h.pos, 1.9, 1.5, 0.9), who, she, why: who };
         }
   return best;
@@ -135,6 +137,8 @@ export function her(world: World, h: Hero, p: Person, aspect: number): Take | nu
         if (gone.size > 6) continue;
         score -= 0.05 * gone.size;
         if (best && score <= best.score) continue;
+        score -= 1.3 * walled(fast, lens, off - 0.4);
+        if (best && score <= best.score) continue;
         best = { witness: -1, out: NOBODY, gone: [...gone], yaw: lens.yaw, pos, look: lens.ahead(off), fov, focus: off, soft: off * 0.3, score, tall, lamp: lamp(lens, h.pos, 1.75, 1.35, 0.95), who: she, she, why: she };
       }
   return best;
@@ -150,6 +154,35 @@ const outside = (world: World, p: Vec3): boolean => {
   const d = Math.hypot(p.x, p.z);
   return d >= world.radius + 2 && d < world.radius + 6.5 && p.y > world.ground(p.x, p.z) + 1.95;
 };
+
+/** Real seconds the last picture takes to rise. */
+const RISE = 5.2;
+/** How far he gets in so long: he has to get up, and get going. */
+const ran = (t: number): number => {
+  const s = Math.max(0, t - 0.2);
+  return s < 0.8 ? 3 * s + 2.4 * s * s : 3.9 + 6.8 * (s - 0.8);
+};
+/** Where he will have got to by when, if nothing goes wrong. */
+function going(world: World, p: Person): [number, Vec3][] {
+  const way = [p.pos, ...world.road];
+  const out: [number, Vec3][] = [];
+  let i = 0;
+  let gone = 0;
+  for (const t of [0.4, 1, 1.7, 2.4, 3.2, 4]) {
+    let far = ran(t) - gone;
+    for (; i < way.length - 2; i++) {
+      const d = flat(way[i] as Vec3, way[i + 1] as Vec3);
+      if (d > far) break;
+      far -= d;
+      gone += d;
+    }
+    const [a, b] = [way[i] as { x: number; z: number }, way[i + 1] as { x: number; z: number }];
+    const k = Math.min(1, far / Math.max(0.1, Math.hypot(b.x - a.x, b.z - a.z)));
+    const at = { x: lerp(a.x, b.x, k), z: lerp(a.z, b.z, k) };
+    out.push([t, { ...at, y: world.ground(at.x, at.z) + 1.2 }]);
+  }
+  return out;
+}
 
 export interface Leaving {
   take: Take;
@@ -245,6 +278,20 @@ export function away(world: World, h: Hero, p: Person | null, aspect: number): L
             if (Math.abs(x) < 1.1) score -= d < far + 2.5 ? 0.24 : 0.7 * Math.max(0, 1 - Math.abs(x - tx) / (0.22 + (q.r + q.hx) / (d * lens.tx)));
           }
           if (best && score <= best.take.score) continue;
+          score -= 0.8 * walled(fast, first, near - 0.4) + 0.8 * walled(fast, lens, far - 0.4);
+          // And there he goes: it is no use looking the way he went if there is a house in front of it.
+          if (p) {
+            const still = [...fast, ...loose.filter((s) => !gone.has(s.id))];
+            for (const [t, at] of going(world, p)) {
+              if (best && score <= best.take.score) break;
+              const k = smooth(t / RISE);
+              const from = { x: lerp(low.x, end.x, k), y: lerp(low.y, end.y, k), z: lerp(low.z, end.z, k) };
+              const then = new Lens(yaw, lerp(first.tilt, lens.tilt, k), fov, aspect);
+              then.put(from);
+              if (Math.abs(then.at(at)[0]) > 0.94 || !seen(still, from, at)) score -= 0.2;
+            }
+          }
+          if (best && score <= best.take.score) continue;
           best = {
             take: { witness: -1, out: NOBODY, gone: [...gone], yaw, pos: low, look: first.ahead(near), fov, focus: near, soft: near * 0.5, score, tall: 1.75 / (2 * first.ty * near), lamp: lamp(first, h.pos, 2.2, -0.5, 1.5), who: [tx, 0], she, why: [tx, 0] },
             pos: end,
@@ -252,6 +299,13 @@ export function away(world: World, h: Hero, p: Person | null, aspect: number): L
           };
         }
   return best;
+}
+
+/** Whether they are both still in it. */
+function holds(t: Take, h: Hero, p: Person, aspect: number): boolean {
+  const lens = new Lens(t.yaw, Math.atan2(t.pos.y - t.look.y, flat(t.pos, t.look)), t.fov, aspect);
+  lens.put(t.pos);
+  return [up(h.pos, 1.2), up(p.pos, 0.8)].every((q) => Math.abs(lens.at(q)[0]) < 0.8);
 }
 
 type Part = 'none' | 'fallen' | 'pair' | 'her' | 'him' | 'away' | 'theirs';
@@ -311,8 +365,8 @@ export class Last {
     }
     if ((world.phase !== 'after' && world.phase !== 'over') || world.ending === 'dead') return;
     if (this.part === 'her') {
-      // She can't have moved since: it is the same picture.
-      this.two ??= p && pair(world, h, p, aspect, from);
+      // She can't have moved since, but he may have slid a good way. If it isn't the same picture any more, there is another.
+      if (p && !(this.two && holds(this.two, h, p, aspect))) this.two = pair(world, h, p, aspect, from);
       if (this.two) this.to('him', this.two);
       else this.leave(world, h, p, aspect);
     } else if (this.part === 'him') {
@@ -335,7 +389,7 @@ export class Last {
     const { take, out, part, t } = this;
     if (!take) return null;
     if (part === 'away' && out) {
-      const k = smooth(t / 5.2);
+      const k = smooth(t / RISE);
       const mix = (a: Vec3, b: Vec3): Vec3 => ({ x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), z: lerp(a.z, b.z, k) });
       const pos = mix(take.pos, out.pos);
       const she = flat(pos, out.look) * 0.9;

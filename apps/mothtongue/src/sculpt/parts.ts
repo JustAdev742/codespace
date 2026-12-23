@@ -84,13 +84,15 @@ export function sleeve(r: Rest, s: 'L' | 'R', skin: Skin, size: { top: number; e
   ];
   const down = r.armDir;
   const tilt: P3 = [0, 0, m * Math.asin(down[0])];
+  // An open one stops short at the hem. What is left of a rounded end beyond that would be as thin as paper, and torn.
+  if (!size.shut) out.push(lump(drum(add(end, [down[0] * m, down[1], down[2]], 0.106), size.cuff * 1.45, size.cuff * 1.45, 0.1, 0.01, tilt), BONE[`fore${s}`], skin, 0.01, { cut: true }));
   if (trim) out.push(lump(ring(end, size.cuff * 0.9, size.cuff * 0.9, 0.027, tilt), BONE[`fore${s}`], trim, 0.012));
   if (size.shut) {
     out.push(lump(drum(add(end, [down[0] * m, down[1], down[2]], 0.02), size.cuff * 0.7, size.cuff * 0.7, 0.03, 0.01, tilt), BONE[`fore${s}`], leather('black', 0.7), 0, { dab: true }));
     return out;
   }
-  // The sleeve is open at the end.
-  out.push(lump(drum(add(end, [down[0] * m, down[1], down[2]], 0.065), size.cuff * 0.58, size.cuff * 0.66, 0.075, 0.01, tilt), BONE[`fore${s}`], skin, 0.022, { cut: true }));
+  // And you can see a little way up it.
+  out.push(lump(drum(add(end, [down[0] * m, down[1], down[2]], 0.03), size.cuff * 0.55, size.cuff * 0.6, 0.085, 0.01, tilt), BONE[`fore${s}`], skin, 0.012, { cut: true }));
   return out;
 }
 

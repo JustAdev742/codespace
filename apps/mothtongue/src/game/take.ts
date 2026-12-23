@@ -149,6 +149,25 @@ export class Lens {
     const { x, y, z } = this.pos;
     return { x: x + this.f.x * d, y: y + this.f.y * d, z: z + this.f.z * d };
   }
+
+  /** What is there in the picture, this far away: −1 to 1 across and up. */
+  point(across: number, up: number, d: number): Vec3 {
+    const { x, y, z } = this.ahead(d);
+    const [r, u] = [across * d * this.tx, up * d * this.ty];
+    return { x: x + this.r.x * r + this.u.x * u, y: y + this.u.y * u, z: z + this.r.z * r + this.u.z * u };
+  }
+}
+
+/** How much of a picture is only the front of something that can't be moved, standing nearer than `deep`: 0 to 1. */
+export function walled(fast: readonly Solid[], lens: Lens, deep: number): number {
+  const { pos } = lens;
+  let n = 0;
+  for (let i = -4; i <= 4; i++)
+    for (const y of [-0.45, 0.2]) {
+      const p = lens.point(i / 4.2, y, deep);
+      if (blocked(fast as Solid[], pos.x, pos.y, pos.z, p.x, p.y, p.z, null)) n++;
+    }
+  return n / 18;
 }
 
 const TURNS = Array.from({ length: 31 }, (_, i) => (i - 15) * 0.115);
