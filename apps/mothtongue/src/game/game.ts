@@ -74,6 +74,10 @@ export class Game {
   private scale = 0;
   private slow = 0;
   private quick = 0;
+  /** How long a picture takes these days, how long it took before the last change, and how long until that can be judged. */
+  private usual = 1 / 60;
+  private before = 1;
+  private trial = 0;
   private cap = Infinity;
 
   constructor(root: HTMLElement, seed: number) {
@@ -478,8 +482,18 @@ export class Game {
     if (this.stage !== 'play' || this.opened < 3 || real > 0.25) return;
     this.slow = clamp(this.slow + (real > 1 / 47 ? real : -real * 0.7), 0, 3);
     this.quick = real < 1 / 57 ? this.quick + real : 0;
-    if (this.slow > 1.6 && this.scale < SHARP.length - 1) {
-      this.scale++;
+    this.usual += (real - this.usual) * (1 - Math.exp(-real * 2));
+    this.trial = Math.max(0, this.trial - real);
+    if (this.slow > 1.6 && this.trial === 0 && this.scale < SHARP.length - 1) {
+      // A screen that is only ever given thirty pictures a second is no quicker for being blurred.
+      if (this.scale > 0 && this.usual > this.before * 0.93) {
+        this.scale--;
+        this.trial = 60;
+      } else {
+        this.before = this.usual;
+        this.scale++;
+        this.trial = 2.5;
+      }
       this.slow = 0;
       this.quick = -20;
       this.resize();

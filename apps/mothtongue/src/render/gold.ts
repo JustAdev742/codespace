@@ -125,7 +125,8 @@ export class Gold {
   private behind(world: World, h: Hero, prop: string, out: THREE.Vector3): THREE.Vector3 {
     const p = world.props.find((q) => q.id === prop);
     if (!p) return out.set(h.pos.x, h.pos.y + 1, h.pos.z);
-    if (p.shape === 'standing') return out.set(p.x, p.y + (p.y0 + p.y1) * 0.46, p.z);
+    // To the middle of it, or to the fork, if it is a tree: a thread has to be tied to something.
+    if (p.shape === 'standing') return out.set(p.x, p.y + (p.cry === 'horns' ? p.y0 + 0.05 : (p.y0 + p.y1) * 0.46), p.z);
     if (p.shape === 'sky') {
       const f = forward(p.az);
       return out.set(h.pos.x + f.x * 70, h.pos.y + 1.4 + Math.tan(p.el) * 70, h.pos.z + f.z * 70);
@@ -226,9 +227,9 @@ export class Gold {
     this.behind(world, h, prop, end);
     let t = 0;
     const s = this.floss.add({
-      width: 0.03,
+      width: 0.026,
       color: BRIGHT,
-      glow: 1.3,
+      glow: 0.95,
       loose: 0.02,
       head: 0,
       live: (q, dt) => {
@@ -237,11 +238,11 @@ export class Gold {
         q.b.copy(end);
         q.c.lerpVectors(q.a, q.b, 0.5);
         const fade = clamp((t - 1.5) / 2.2, 0, 1);
-        q.c.y -= fade * 0.5;
+        q.c.y -= 0.035 * q.a.distanceTo(q.b) * (end.y > 9 ? 0 : 1) + fade * 0.5;
         q.head = smooth(clamp(t / 0.16, 0, 1));
         q.pulse = 1 - clamp(t / 0.5, 0, 1.4);
-        q.glow = 1.3 - fade * 0.85;
-        q.width = 0.03 - fade * 0.016;
+        q.glow = 0.95 - fade * 0.55;
+        q.width = 0.026 - fade * 0.013;
         return true;
       },
     });

@@ -70,7 +70,9 @@ void main() {
   p += side * s * w * 0.5;
   vec3 nn = normalize(n + side * s * 0.95);
   float bead = exp(-pow((t - fMore.x) * len / 0.42, 2.0));
-  vCol = satin(p, nn, tan, v, fCol.rgb, 0.9) + fCol.rgb * fCol.a * (1.0 + 3.2 * bead);
+  // It shines so as to be seen from across a field. Close by, it is only thread, and has no business glowing.
+  float far = mix(0.16, 1.0, smoothstep(2.6, 9.0, dist));
+  vCol = satin(p, nn, tan, v, fCol.rgb, 0.9) + fCol.rgb * fCol.a * far * (1.0 + 3.2 * bead);
   vCol = throughAir(vCol, p, cameraPosition);
   vAt = vec2(t, s);
   vLong = len / max(w, 1e-4);
