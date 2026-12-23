@@ -100,7 +100,9 @@ export class Captions {
     const H = innerHeight;
     const pad = 10;
     const boxes: { x: number; y: number; w: number; h: number }[] = [];
-    for (const c of [...this.list].sort((a, b) => Number(b.how === 'shout') - Number(a.how === 'shout') || a.who - b.who)) {
+    if (clear) boxes.push({ x: clear.x, y: clear.y + clear.low, w: clear.r * 2, h: clear.r + clear.low });
+    // Whoever spoke first stays put, and the next one finds room round them.
+    for (const c of [...this.list]) {
       c.t += dt;
       if (c.t > c.life) {
         this.drop(c);
@@ -150,21 +152,31 @@ export class Captions {
           }
         }
       }
-      // Not on top of one another.
-      for (let i = 0; i < 4; i++) {
-        const hit = boxes.find((b) => Math.abs(b.x - x) < (b.w + c.w) / 2 + 2 && y > b.y - b.h - 3 && y - c.h < b.y + 3);
-        if (!hit) break;
-        y = hit.y - hit.h - 5 > c.h + pad ? hit.y - hit.h - 5 : hit.y + c.h + 5;
+      // Not on top of one another: above, below or beside whoever got there first, whichever is least of a jump.
+      const free = (u: number, v: number): boolean =>
+        v - c.h > pad - 1 && v < H * 0.93 + 1 && u - c.w / 2 > pad - 1 && u + c.w / 2 < W - pad + 1 && !boxes.some((b) => Math.abs(b.x - u) < (b.w + c.w) / 2 + 3 && v > b.y - b.h - 3 && v - c.h < b.y + 3);
+      if (!free(x, y)) {
+        const [u, v] = c.placed ? [c.x, c.y] : [x, y];
+        let least = Infinity;
+        let [nx, ny] = [x, y];
+        for (const b of boxes)
+          for (const [p, q] of [[x, b.y - b.h - 5], [x, b.y + c.h + 5], [b.x - (b.w + c.w) / 2 - 5, y], [b.x + (b.w + c.w) / 2 + 5, y]] as const) {
+            // Sideways is further from the mouth it came out of.
+            const far = Math.abs(p - u) + Math.abs(q - v) + Math.abs(p - x) * 0.5;
+            if (far < least && free(p, q)) [least, nx, ny] = [far, p, q];
+          }
+        [x, y] = [nx, ny];
       }
       if (!c.placed) {
         c.x = x;
         c.y = y;
         c.placed = true;
       }
-      const k = 1 - Math.exp(-dt * 14);
+      // Unhurried, unless it is lying across somebody else's words.
+      const k = 1 - Math.exp(-dt * (free(c.x, c.y) ? 14 : 36));
       c.x += (x - c.x) * k;
       c.y += (y - c.y) * k;
-      boxes.push({ x: c.x, y: c.y, w: c.w, h: c.h });
+      boxes.push({ x, y, w: c.w, h: c.h });
       const up = Math.min(1, c.t / 0.13);
       const go = Math.min(1, (c.life - c.t) / 0.22);
       const loud = c.how === 'shout' ? 1 : 0;
