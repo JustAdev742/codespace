@@ -8,6 +8,7 @@ import { makeCast } from '../game/cast.ts';
 import { Show } from '../game/show.ts';
 import { SKILLS, Tester } from '../player/tester.ts';
 import { bonfire } from '../sim/bonfire.ts';
+import { goodSeat } from '../sim/knots.ts';
 import { percept } from '../sim/percept.ts';
 import { idle, step } from '../sim/step.ts';
 import { DT, type CryId, type Intent, type World } from '../sim/types.ts';
@@ -82,10 +83,26 @@ export async function bonfireScene(q: URLSearchParams): Promise<void> {
 
   const cry = q.get('cry') as CryId | null;
   if (cry) {
-    // Put her where it would work, and let the rules do the rest.
-    const limit = 30 / DT;
+    // Put her where it would work, and some of them where they would see it, and let the rules do the rest.
+    const limit = 12 / DT;
+    const prop = world.props.find((p) => p.cry === cry && p.id !== 'brazier');
+    if (prop) prop.draw = 6;
+    const usher = (): void => {
+      const seat = prop && goodSeat(world, prop, null, 7.5);
+      if (!seat || !prop || prop.shape === 'sky') return;
+      const toward = Math.atan2(prop.x - seat.x, prop.z - seat.z);
+      for (const p of world.people.slice(0, 5)) {
+        const side = (p.id - 2) * 1.3;
+        p.pos.x = seat.x + Math.cos(toward) * side;
+        p.pos.z = seat.z - Math.sin(toward) * side;
+        p.pos.y = world.ground(p.pos.x, p.pos.z);
+        p.state = 'watch';
+        p.settle = 9;
+      }
+    };
     for (let i = 0; i < limit; i++) {
       h.safe = 1;
+      if (world.t < 2.2) usher();
       const k = h.knots.find((c) => c.cry === cry && c.age > 0.4);
       if (k && world.t > 2) {
         h.pos.x = k.pos.x;

@@ -96,10 +96,10 @@ uniform float uCover[${PAST}];
 uniform float uScale;
 uniform float uGlow;
 uniform float uBoil;
-varying vec3 vCol;
-varying vec2 vAt;
+uniform float uPixel;
+centroid varying vec3 vCol;
+centroid varying vec2 vAt;
 varying float vLong;
-varying float vFade;
 ${FLUTTER}
 ${BONES_GLSL}
 ${AIR}
@@ -140,6 +140,9 @@ void main() {
   vec3 n = normalize(mat3(m) * iNor.xyz);
   float grow = length(m[0].xyz);
   float w = iPos.w * uScale * grow;
+  // Never thinner than the eye can follow.
+  float dist = length(cameraPosition - p0);
+  w = max(w, dist * uPixel * 1.35);
   vec3 along = p1 - p0;
   float len = length(along);
   vec3 dir = along / max(len, 1e-5);
@@ -184,21 +187,21 @@ void main() {
   vCol = throughAir(vCol, p, cameraPosition);
   vAt = vec2(t, s);
   vLong = len / max(w, 1e-4);
-  vFade = 1.0;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`;
 
 const THREAD_FRAG = /* glsl */ `
 uniform float uDrain;
-varying vec3 vCol;
-varying vec2 vAt;
+centroid varying vec3 vCol;
+centroid varying vec2 vAt;
 varying float vLong;
-varying float vFade;
 void main() {
-  // Two plies, twisted.
-  float ply = sin((vAt.x * vLong * 0.62 + vAt.y * 0.8) * 3.14159 * 1.4);
-  float round = 1.0 - vAt.y * vAt.y;
-  vec3 c = vCol * (0.44 + 0.56 * round) * (0.87 + 0.19 * ply);
+  // Two plies, twisted. From far off they blur into one.
+  float turns = vAt.x * vLong * 0.62;
+  float seen = 1.0 - smoothstep(0.25, 0.7, fwidth(turns));
+  float ply = sin((turns + vAt.y * 0.8) * 3.14159 * 1.4) * seen;
+  float round = 1.0 - min(1.0, vAt.y * vAt.y);
+  vec3 c = clamp(vCol, 0.0, 12.0) * (0.46 + 0.54 * round) * (0.89 + 0.18 * ply);
   c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))), uDrain);
   gl_FragColor = vec4(c, 1.0);
 }`;
@@ -301,6 +304,7 @@ export class Embroidery {
           uAirDark: night.uAirDark,
           uAirMoon: night.uAirMoon,
           uDrain: night.uDrain,
+          uPixel: night.uPixel,
           ...her,
           uLash: this.lash,
           uGlow: this.glow,

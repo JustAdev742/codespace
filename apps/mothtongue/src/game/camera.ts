@@ -24,6 +24,8 @@ export class Eye {
   private trauma = 0;
   private t = 0;
   private side = 0.34;
+  /** Looks up a little when there is something enormous to look at. */
+  private tip = 0;
   /** Seconds since the player last moved the camera themselves. */
   private idle = 9;
   private started = false;
@@ -82,11 +84,12 @@ export class Eye {
     if (h.ring?.phase === 'hold') want = 6;
     if (h.cry) {
       const since = world.t - h.cry.since;
-      const wide = { fire: 8.4, wings: 9.2, horns: 8.2, giant: 11.5, arms: 8, crows: 8.6 }[h.cry.id];
+      const wide = { fire: 8.4, wings: 9.2, horns: 8.2, giant: 12.4, arms: 8, crows: 8.6 }[h.cry.id];
       want = lerp(wide, wide - 1.3, smooth((since - 3) / 3));
       side = 0.1;
-      fov = FOV + 2;
+      fov = h.cry.id === 'giant' ? FOV + 9 : FOV + 2;
     }
+    this.tip += ((h.cry?.id === 'giant' ? -0.17 : h.cry?.id === 'wings' && !h.grounded ? 0.1 : 0) - this.tip) * k(2.2);
     if (world.phase === 'word' || world.phase === 'after') {
       const last = world.people.find((q) => q.state === 'beaten' || q.state === 'cold');
       if (last && flat(last.pos, h.pos) < 7) want = 4.1;
@@ -97,15 +100,15 @@ export class Eye {
     this.side += (side - this.side) * k(3);
     this.fov += (fov - this.fov) * k(3);
 
-    const cp = Math.cos(this.pitch);
+    const pitch = Math.max(-0.32, this.pitch + this.tip);
+    const cp = Math.cos(pitch);
     const f = forward(this.yaw);
     const r = rightOf(this.yaw);
-    const tall = h.cry?.id === 'giant' ? 1.4 : 0;
-    this.look.x = this.at.x + r.x * this.side;
+        this.look.x = this.at.x + r.x * this.side;
     this.look.z = this.at.z + r.z * this.side;
-    this.look.y = this.at.y + HIGH + tall;
+    this.look.y = this.at.y + HIGH - this.tip * 9;
     const bx = -f.x * cp;
-    const by = Math.sin(this.pitch);
+    const by = Math.sin(pitch);
     const bz = -f.z * cp;
     let free = this.want;
     for (let d = 0.5; d <= this.want + 0.001; d += 0.14) {

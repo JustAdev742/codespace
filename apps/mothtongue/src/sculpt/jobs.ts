@@ -26,6 +26,8 @@ export interface Made {
 }
 
 export interface Puppet extends Made {
+  /** The same person, from further away. */
+  far: Baked | null;
   frame: Frame;
   rest: Rest;
   seam: P3[];
@@ -42,15 +44,15 @@ export const pack = (s: Skinned): Baked => ({
   index: new Uint32Array(s.index),
 });
 
-const puppet = (f: Figure & { seam?: P3[] }): Puppet => ({ skin: pack(skinOf(f)), shade: pack(shadeOf(f)), frame: f.frame, rest: f.rest, seam: f.seam ?? [] });
+const puppet = (f: Figure & { seam?: P3[] }, far: boolean): Puppet => ({ skin: pack(skinOf(f)), far: far ? pack(skinOf(f, true)) : null, shade: pack(shadeOf(f)), frame: f.frame, rest: f.rest, seam: f.seam ?? [] });
 
 export type Job = { kind: 'hero' } | { kind: 'folk'; id: number } | { kind: 'thing'; name: ThingName };
 
 export function run(job: Job): Made | Puppet {
-  if (job.kind === 'hero') return puppet(heroFigure());
-  if (job.kind === 'folk') return puppet(folkFigure(job.id));
+  if (job.kind === 'hero') return puppet(heroFigure(), false);
+  if (job.kind === 'folk') return puppet(folkFigure(job.id), true);
   const t = thingOf(job.name);
   return { skin: pack(t.skin), shade: pack(t.shade) };
 }
 
-export const buffersOf = (p: Made): ArrayBuffer[] => [p.skin, p.shade].flatMap((b) => Object.values(b).map((a: ArrayLike<number> & { buffer: ArrayBufferLike }) => a.buffer as ArrayBuffer));
+export const buffersOf = (p: Made | Puppet): ArrayBuffer[] => [p.skin, p.shade, ...('far' in p && p.far ? [p.far] : [])].flatMap((b) => Object.values(b).map((a: ArrayLike<number> & { buffer: ArrayBufferLike }) => a.buffer as ArrayBuffer));

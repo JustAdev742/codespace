@@ -62,7 +62,7 @@ function leaf(o: Pattern, l: Leaf): void {
   };
   const fl = l.flutter ?? (() => 0);
   const glow = l.glow ?? (() => 0.12);
-  const thick = l.thick ?? 1.18;
+  const thick = l.thick ?? 1.5;
   const put = (a: number, v: number, along: number, out: number, len: number, width: number, c: Rgb, g: number, lift = 0): void => {
     const q = at(a, v);
     const d = norm(add(mul(q.t, along), q.side, out));
@@ -182,7 +182,7 @@ function tube(o: Pattern, t: Tube): void {
       const lean = add(q.t, cross(q.n, q.t), (t.spiral ?? 0) * t.radius(v) * -1);
       const j = 0.9 + 0.22 * hash(o.count * 3 + 2);
       const c = t.color(a, v);
-      o.stitch(q.p, mul(norm(lean), t.len * j), q.n, t.gap * (t.thick ?? 1.2), [c[0] * j, c[1] * j, c[2] * j], t.glow ?? 0.12, t.ord(v) + 0.02 * hash(o.count), t.hold(v), 0);
+      o.stitch(q.p, mul(norm(lean), t.len * j), q.n, t.gap * (t.thick ?? 1.5), [c[0] * j, c[1] * j, c[2] * j], t.glow ?? 0.12, t.ord(v) + 0.02 * hash(o.count), t.hold(v), 0);
     }
   const sides = t.sides ?? 7;
   const rows = t.steps ?? Math.max(2, Math.round(t.length / 0.12));
@@ -253,7 +253,7 @@ export function flames(): Pattern {
   const orange = mixTint('gold', 'madderBright', 0.52, 1.3);
   const red = tint('madderBright', 1.05);
   const deep = tint('madder', 0.7);
-  const cloth = tint('madderDeep', 0.3);
+  const cloth = mixTint('madderDeep', 'madder', 0.4, 0.55);
   const flame = (base: P3, dir: P3, l: number, w: number, curl: number, face: P3, hold: Hold, seed: number, start: number): void => {
     const d = norm(dir);
     const side = norm(cross(d, face));
@@ -276,7 +276,7 @@ export function flames(): Pattern {
         const x = Math.abs(u) * 1.02 + v * 0.62 + 0.09 * Math.sin(v * 15 + seed);
         return x < 0.36 ? pale : x < 0.68 ? gold : x < 1.0 ? orange : red;
       },
-      glow: (u, v) => mix(1.45, 0.55, sat(Math.abs(u) * 0.7 + v * 0.6)),
+      glow: (u, v) => mix(1.5, 0.7, sat(Math.abs(u) * 0.7 + v * 0.6)),
       cloth,
       ord: (v) => start + (0.985 - start) * (0.12 + 0.88 * v),
       hold: () => hold,
@@ -286,13 +286,13 @@ export function flames(): Pattern {
     });
   };
   // Great ones off the shoulders and the middle of the back.
-  flame([0.02, 1.02, -0.27], [0.05, 1, -0.3], 1.95, 0.23, 1, [0, 0.25, 1], { a: BONE.chest }, 1, 0.02);
-  flame([-0.17, 1.12, -0.23], [-0.34, 1, -0.24], 1.55, 0.19, -1, [0.3, 0.2, 1], { a: BONE.chest }, 2, 0.08);
-  flame([0.18, 1.12, -0.23], [0.36, 1, -0.22], 1.62, 0.19, 1, [-0.3, 0.2, 1], { a: BONE.chest }, 3, 0.1);
-  flame([-0.29, 1.18, -0.08], [-0.72, 1, -0.12], 1.15, 0.15, -1, [0.6, 0.3, 1], { a: BONE.chest, b: BONE.armR, w: 0.4 }, 4, 0.2);
-  flame([0.29, 1.18, -0.08], [0.74, 1, -0.12], 1.1, 0.15, 1, [-0.6, 0.3, 1], { a: BONE.chest, b: BONE.armL, w: 0.4 }, 5, 0.22);
-  flame([-0.08, 0.92, -0.3], [-0.2, 1, -0.7], 1.25, 0.18, 1, [0.1, 0.6, 1], { a: BONE.hips }, 6, 0.16);
-  flame([0.12, 0.9, -0.3], [0.26, 1, -0.66], 1.18, 0.17, -1, [-0.1, 0.6, 1], { a: BONE.hips }, 7, 0.18);
+  flame([0.03, 0.98, -0.27], [0.06, 1, -0.24], 2.15, 0.36, 1, [0, 0.25, 1], { a: BONE.chest }, 1, 0.02);
+  flame([-0.2, 1.08, -0.22], [-0.36, 1, -0.2], 1.7, 0.29, -1, [0.3, 0.2, 1], { a: BONE.chest }, 2, 0.08);
+  flame([0.22, 1.08, -0.22], [0.38, 1, -0.18], 1.78, 0.29, 1, [-0.3, 0.2, 1], { a: BONE.chest }, 3, 0.1);
+  flame([-0.31, 1.13, -0.08], [-0.78, 1, -0.1], 1.2, 0.21, -1, [0.6, 0.3, 1], { a: BONE.chest, b: BONE.armR, w: 0.4 }, 4, 0.2);
+  flame([0.31, 1.13, -0.08], [0.8, 1, -0.1], 1.16, 0.21, 1, [-0.6, 0.3, 1], { a: BONE.chest, b: BONE.armL, w: 0.4 }, 5, 0.22);
+  flame([-0.12, 0.82, -0.3], [-0.3, 1, -0.62], 1.2, 0.24, 1, [0.1, 0.6, 1], { a: BONE.hips }, 6, 0.16);
+  flame([0.16, 0.8, -0.3], [0.34, 1, -0.6], 1.15, 0.23, -1, [-0.1, 0.6, 1], { a: BONE.hips }, 7, 0.18);
   // Round the skirts of the coat.
   for (let i = 0; i < 9; i++) {
     const a = Math.PI + (i - 4) * 0.52;
@@ -300,15 +300,15 @@ export function flames(): Pattern {
     const z = Math.cos(a);
     const y = 0.42 + 0.14 * hash(i + 5);
     const b = z < 0 ? (x > 0 ? BONE.coatBL : BONE.coatBR) : x > 0 ? BONE.coatFL : BONE.coatFR;
-    flame([x * 0.35, y, z * 0.33 - 0.03], [x * 0.8, 1, z * 0.8], 0.62 + 0.36 * hash(i + 15), 0.1 + 0.03 * hash(i), i % 2 ? 1 : -1, [-x, 0.7, -z], { a: b }, i + 8, 0.36 + 0.02 * i);
+    flame([x * 0.35, y, z * 0.33 - 0.03], [x * 0.8, 1, z * 0.8], 0.72 + 0.3 * hash(i + 15), 0.16 + 0.04 * hash(i), i % 2 ? 1 : -1, [-x, 0.7, -z], { a: b }, i + 8, 0.36 + 0.02 * i);
   }
   // Over the hood, and both sleeves.
-  flame([0, 1.64, -0.1], [0.05, 1, -0.32], 0.92, 0.12, 1, [0, 0.3, 1], { a: BONE.head }, 20, 0.26);
-  flame([0.08, 1.62, -0.06], [0.4, 1, -0.24], 0.62, 0.085, 1, [-0.2, 0.3, 1], { a: BONE.head }, 21, 0.4);
-  flame([-0.08, 1.62, -0.06], [-0.4, 1, -0.24], 0.66, 0.085, -1, [0.2, 0.3, 1], { a: BONE.head }, 22, 0.38);
+  flame([0, 1.6, -0.1], [0.05, 1, -0.3], 1.0, 0.17, 1, [0, 0.3, 1], { a: BONE.head }, 20, 0.26);
+  flame([0.08, 1.58, -0.06], [0.42, 1, -0.24], 0.72, 0.12, 1, [-0.2, 0.3, 1], { a: BONE.head }, 21, 0.4);
+  flame([-0.08, 1.58, -0.06], [-0.42, 1, -0.24], 0.76, 0.12, -1, [0.2, 0.3, 1], { a: BONE.head }, 22, 0.38);
   for (const m of [1, -1])
     for (let i = 0; i < 3; i++)
-      flame([m * (0.36 + i * 0.075), 1.08 - i * 0.1, 0.0], [m * 0.5, 1, -0.16], 0.52 - i * 0.05, 0.075, i % 2 ? m : -m, [0, 0.2, 1], { a: m > 0 ? BONE.foreL : BONE.foreR }, 30 + i, 0.44 + i * 0.05);
+      flame([m * (0.36 + i * 0.075), 1.08 - i * 0.1, 0.0], [m * 0.5, 1, -0.16], 0.56 - i * 0.05, 0.095, i % 2 ? m : -m, [0, 0.2, 1], { a: m > 0 ? BONE.foreL : BONE.foreR }, 30 + i, 0.44 + i * 0.05);
   return o;
 }
 
@@ -518,7 +518,7 @@ export function arms(): Pattern {
     tube(o, {
       path: (v) => [0, v * ARM.fore, 0],
       length: ARM.fore,
-      radius: (v) => (v > 0.76 ? mix(0.062, 0.088, (v - 0.76) / 0.24) : mix(0.056, 0.05, v / 0.76)),
+      radius: (v) => (v > 0.8 ? mix(0.058, 0.076, (v - 0.8) / 0.2) : mix(0.056, 0.048, v / 0.8)),
       gap: 0.0165,
       len: 0.082,
       spiral: 1.4,
@@ -531,15 +531,30 @@ export function arms(): Pattern {
     });
     const finger = (pts: P3[], r: number): void => {
       const path = through(pts);
-      tube(o, { path, length: lengthOf(path), radius: (v) => r * (1 - 0.3 * v), gap: 0.0125, len: 0.05, color: () => pale, glow: 0.24, cloth, ord: (v) => at(0.8 + v * 0.2), hold: () => ({ a: b }), sides: 5, steps: 3 });
+      tube(o, { path, length: lengthOf(path), radius: (v) => r * (1 - 0.35 * v * v), gap: 0.0125, len: 0.052, color: (_, v) => (v > 0.82 ? gold : pale), glow: 0.24, cloth, ord: (v) => at(0.8 + v * 0.2), hold: () => ({ a: b }), sides: 5, steps: 4, cap: true });
     };
     const y = ARM.fore;
-    tube(o, { path: (v) => [0, y - 0.03 + v * 0.13, 0], length: 0.13, radius: (v) => 0.03 + 0.024 * Math.sin(v * Math.PI * 0.8 + 0.3), gap: 0.0135, len: 0.055, color: () => pale, glow: 0.24, cloth, ord: () => at(0.78), hold: () => ({ a: b }), steps: 3 });
+    // A flat palm and five fingers held well apart, so that nobody could take it for anything but a hand.
+    tube(o, {
+      path: (v) => [0, y - 0.02 + v * 0.15, 0.004],
+      length: 0.15,
+      radius: (v) => 0.034 + 0.03 * Math.sin(Math.min(1, v * 1.15) * Math.PI * 0.72),
+      gap: 0.0135,
+      len: 0.058,
+      color: () => pale,
+      glow: 0.24,
+      cloth,
+      ord: () => at(0.78),
+      hold: () => ({ a: b }),
+      steps: 4,
+    });
     for (let f = 0; f < 4; f++) {
-      const x = (f - 1.5) * 0.029;
-      finger([[x, y + 0.08, 0], [x * 1.7, y + 0.15, 0.012], [x * 2.2, y + 0.215 - Math.abs(f - 1.4) * 0.016, 0.045]], 0.0165);
+      const x = (f - 1.5) * 0.034;
+      const l = [0.15, 0.185, 0.175, 0.135][f] as number;
+      finger([[x, y + 0.1, 0.004], [x * 1.5, y + 0.12 + l * 0.5, 0.0], [x * 2.6, y + 0.12 + l, 0.034]], 0.0185);
     }
-    finger([[0.04, y + 0.02, 0.01], [0.085, y + 0.07, 0.03], [0.1, y + 0.125, 0.05]], 0.0165);
+    const side = i % 2 === 0 ? -1 : 1;
+    finger([[side * 0.035, y + 0.02, 0.01], [side * 0.1, y + 0.075, 0.02], [side * 0.145, y + 0.15, 0.03]], 0.02);
   }
   return o;
 }
@@ -554,6 +569,7 @@ export function crowCloak(): Pattern {
   const black = tint('crow', 2.4);
   const blue = tint('indigo', 0.95);
   const sheen = tint('indigoPale', 0.8);
+  const line = mixTint('indigoPale', 'oatPale', 0.5, 0.95);
   const gold = tint('gold', 1.2);
   const red = tint('madderBright', 0.95);
   const cloth = tint('crow', 0.4);
@@ -575,6 +591,8 @@ export function crowCloak(): Pattern {
       ord,
       hold: () => ({ a: b }),
       steps: 6,
+      edge: line,
+      edgeWidth: 0.0095,
     });
     o.stitch([0.022, 0.05, 0.2], [0.012, 0, 0.012], [0.4, 1, 0], 0.016, gold, 0.9, ord(0), { a: b });
     o.stitch([-0.022, 0.05, 0.2], [-0.012, 0, 0.012], [-0.4, 1, 0], 0.016, gold, 0.9, ord(0), { a: b });
@@ -593,8 +611,8 @@ export function crowCloak(): Pattern {
         cloth,
         ord,
         hold: () => ({ a: w }),
-        edge: v3Edge(blue, sheen),
-        edgeWidth: 0.013,
+        edge: line,
+        edgeWidth: 0.0105,
         steps: 4,
       });
     }
@@ -661,6 +679,7 @@ export function giant(shape: Baked): Pattern {
   const mist = tint('indigoPale', 0.8);
   const gold = tint('gold', 1.15);
   const pale = tint('goldPale', 1.2);
+  const red = tint('madderBright', 0.95);
   const cloth = tint('indigoDeep', 0.2);
   const P = shape.position;
   const N = shape.normal;
@@ -691,8 +710,28 @@ export function giant(shape: Baked): Pattern {
   // It comes undone from the crown and the hands inward, and the hem goes last.
   const ordOf = (p: P3): number => 0.03 + 0.92 * sat(0.12 + 0.62 * (p[1] / 1.75) + 0.34 * sat((Math.abs(p[0]) - 0.24) / 0.4) + 0.07 * noise3(p[0] * 7, p[1] * 7, p[2] * 7));
   for (let i = 0; i < P.length / 3; i++) o.cloth(v3(P, i), v3(N, i), cloth, ordOf(v3(P, i)) + 0.02, holds[i] as Hold);
-  const row = 0.036;
-  const gap = 0.0112;
+  const row = 0.0305;
+  const gap = 0.0094;
+  // Where a face would be there is only dark cloth. How far a point is from the edge of that hole.
+  const HOOD: P3 = [0, 1.525, 0.13];
+  const hole = (p: P3): number => (p[2] < 0.06 ? 1 : Math.hypot((p[0] - HOOD[0]) / 0.078, (p[1] - HOOD[1]) / 0.112) - 1);
+  // Bold as a barge: teeth of red and white round the hem and the shoulders, and plain quilting between.
+  const quilt = (p: P3): 0 | 1 | 2 | 3 => {
+    const ang = Math.atan2(p[0], p[2]) / (Math.PI * 2) + 0.5;
+    for (const [lo, hi, n, flip] of [
+      [0.375, 0.56, 13, false],
+      [1.09, 1.25, 11, true],
+    ] as const) {
+      if (p[1] < lo || p[1] > hi) continue;
+      const t = (p[1] - lo) / (hi - lo);
+      const up = flip ? 1 - t : t;
+      const tooth = Math.abs(((ang * n) % 1) - 0.5) * 2;
+      const d = 1 - up - tooth;
+      return d > 0.24 ? 3 : d > -0.06 ? 2 : 0;
+    }
+    const line = Math.abs(((ang * 13) % 1) - 0.5) * 2;
+    return line < 0.16 ? 1 : 0;
+  };
   let debt = 0;
   const I = shape.index;
   for (let t = 0; t < I.length; t += 3) {
@@ -737,29 +776,25 @@ export function giant(shape: Baked): Pattern {
         debt -= 1;
         const p = add(e0, seg, hash(o.count * 5 + 1));
         const nn = norm(add(add(v3(N, ids[0]), v3(N, ids[1])), v3(N, ids[2])));
-        const ang = Math.atan2(p[0], p[2]);
-        // Sprigs and stars, set out in a diamond, like a quilt made for a bed that size.
-        const u = ang * 3.2;
-        const w = p[1] * 11;
-        const cell = Math.abs(Math.sin(u + w * 0.5) * Math.sin(u - w * 0.5));
-        const star = cell > 0.93;
-        const line = Math.abs(Math.sin(u + w * 0.5)) < 0.07 || Math.abs(Math.sin(u - w * 0.5)) < 0.07;
-        const hem = (p[1] > 0.3 && p[1] < 0.36) || (p[1] > 0.94 && p[1] < 0.99);
-        const rim = p[1] > 1.42 && p[2] > 0.13;
-        const skirt = p[1] < 1.4 && p[1] > 0.28;
-        const col = hem || rim ? gold : skirt && star ? pale : skirt && line ? mist : noise3(p[0] * 9, p[1] * 4, p[2] * 9) > 0.12 ? blue : dark;
+        const h0 = hole(p);
+        if (h0 < 0) continue;
+        const rim = h0 < 0.26;
+        const hem = (p[1] > 0.3 && p[1] < 0.362) || (p[1] > 0.925 && p[1] < 0.985);
+        const skirt = p[1] < 1.4 && p[1] > 0.36;
+        const q = skirt ? quilt(p) : 0;
+        const col = hem || rim ? gold : q === 3 ? red : q === 2 ? pale : q === 1 ? mist : noise3(p[0] * 9, p[1] * 4, p[2] * 9) > 0.12 ? blue : dark;
         const j = 0.86 + 0.28 * hash(o.count * 3 + 7);
-        const glow = hem || rim ? 0.34 : star && skirt ? 0.42 : 0.13;
-        o.stitch(add(p, nn, 0.0012), mul(down, row * 1.5 * j), nn, gap * 1.28, [col[0] * j, col[1] * j, col[2] * j], glow, ordOf(p) + 0.02 * hash(o.count), holds[ids[(o.count % 3) as 0 | 1 | 2]] as Hold);
+        const glow = hem || rim ? 0.34 : q === 2 ? 0.34 : q === 3 ? 0.3 : q === 1 ? 0.2 : 0.13;
+        o.stitch(add(p, nn, 0.0012), mul(down, row * 1.5 * j), nn, gap * 1.6, [col[0] * j, col[1] * j, col[2] * j], glow, ordOf(p) + 0.02 * hash(o.count), holds[ids[(o.count % 3) as 0 | 1 | 2]] as Hold);
       }
     }
   }
-  // Two eyes, where a face would be.
+  // Two eyes, and nothing round them.
   for (const m of [1, -1])
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI;
-      const p: P3 = [m * 0.048 + Math.cos(a) * 0.004, 1.555 + Math.sin(a) * 0.003, 0.2];
-      o.stitch(p, [Math.cos(a) * 0.036, Math.sin(a) * 0.022, 0], [0, 0, 1], 0.0085, pale, 2.6, 0.5 + 0.01 * i, { a: BONE.head });
+    for (let i = 0; i < 7; i++) {
+      const y = 1.548 + (i - 3) * 0.0042;
+      const w = 0.021 * Math.sqrt(Math.max(0.1, 1 - ((i - 3) / 3.6) ** 2));
+      o.stitch([m * 0.034, y + m * 0, 0.178], [w * 2, m * -0.004, 0], [0, 0, 1], 0.0066, pale, 3.2, 0.5 + 0.01 * i, { a: BONE.head });
     }
   return o;
 }

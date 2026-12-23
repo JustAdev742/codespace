@@ -84,6 +84,16 @@ export function pair(skin: THREE.BufferGeometry, shade: THREE.BufferGeometry | n
   return m;
 }
 
+/** Things sharing a slice of the field are drawn together, so whatever is behind the camera, or behind the fire, costs nothing. */
+function slices(list: readonly Put[], n: number, mat: THREE.Material, shade = true): THREE.Mesh[] {
+  const by = new Map<number, Put[]>();
+  for (const p of list) {
+    const k = Math.floor((Math.atan2(p.x, p.z) / (Math.PI * 2) + 1) * n) % n;
+    by.set(k, [...(by.get(k) ?? []), p]);
+  }
+  return [...by.values()].map((l) => pair(geometryOf(merge(l.map((p) => ({ b: p.made.skin, p })))), shade ? geometryOf(merge(l.map((p) => ({ b: p.made.shade, p })))) : null, mat));
+}
+
 const CHAR = {
   declareFragment: 'uniform float uChar;',
   tint: /* glsl */ `{
@@ -189,11 +199,10 @@ export class FieldSet {
       still.push(put('stone', x, z, a * 5, { size: 0.35 + hash(i + 370) * 0.75, y: ground(x, z) - 0.03 }));
     }
     const base = paint({ key: 'still' });
-    g.add(pair(geometryOf(merge(still.map((p) => ({ b: p.made.skin, p })))), geometryOf(merge(still.map((p) => ({ b: p.made.shade, p })))), base));
+    g.add(...slices(still, 8, base));
 
-    // Walls, by quarters, so that the half behind the camera costs nothing.
     const ringR = FIELD + 0.75;
-    const quarters: Put[][] = [[], [], [], []];
+    const walls: Put[] = [];
     const total = 35;
     for (let i = 0; i < total; i++) {
       const a = gateA + ((i + 0.5) / total) * Math.PI * 2;
@@ -203,9 +212,9 @@ export class FieldSet {
       const x = Math.sin(a + skew) * ringR;
       const z = Math.cos(a + skew) * ringR;
       const kind = (['wall0', 'wall1', 'wall0', 'wall1', 'wall2'] as const)[Math.floor(hash(i + 90) * 5)] as ThingName;
-      (quarters[Math.floor(((a + Math.PI * 4) % (Math.PI * 2)) / (Math.PI / 2)) % 4] as Put[]).push(put(kind, x, z, a + (hash(i) > 0.5 ? Math.PI : 0), { y: ground(x, z) - 0.06 }));
+      walls.push(put(kind, x, z, a + (hash(i) > 0.5 ? Math.PI : 0), { y: ground(x, z) - 0.06 }));
     }
-    for (const q of quarters) g.add(pair(geometryOf(merge(q.map((p) => ({ b: p.made.skin, p })))), geometryOf(merge(q.map((p) => ({ b: p.made.shade, p })))), base));
+    g.add(...slices(walls, 8, base));
 
     // The country beyond.
     const far: Put[] = [];
@@ -229,11 +238,10 @@ export class FieldSet {
       const z = p.z + back * (i % 3 === 0 ? -0.9 : 1);
       far.push({ made: made.cottage, x, y: landY(x, z) - 0.15, z, yaw: hash(i + 240) * 6.28, size: 1.0 + hash(i + 250) * 0.5 });
     }
-    g.add(pair(geometryOf(merge(far.map((p) => ({ b: p.made.skin, p })))), null, base));
+    g.add(...slices(far, 10, base, false));
 
-    const land = makeLand();
     const clear = (x: number, z: number): boolean => !solids.some((s) => (s.r > 0 ? Math.hypot(x - s.x, z - s.z) < s.r * (s.id === 'boughs' ? 0.4 : 1) + 0.12 : Math.hypot(x - s.x, z - s.z) < Math.min(s.hx, 1.2) + 0.2));
-    g.add(land, makeRiver(), makeSky(), ...makeTufts(clear));
+    g.add(...makeLand(), makeRiver(), makeSky(), ...makeTufts(clear));
 
     // Hay that can burn.
     this.hay = pair(geometryOf(made.hay.skin), geometryOf(made.hay.shade), paint({ ...CHAR, key: 'hay', uniforms: { uChar: this.hayChar } }));

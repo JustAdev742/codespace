@@ -5,6 +5,7 @@ import { FolkActor, HeroActor } from '../render/act.ts';
 import { night, paint } from '../render/paint.ts';
 import { Print } from '../render/post.ts';
 import { FieldSet, SHADE_LAYER } from '../render/set.ts';
+import { Told } from '../render/told.ts';
 import type { Made, Puppet } from '../sculpt/jobs.ts';
 import type { ThingName } from '../sculpt/things.ts';
 import type { SimEvent, World } from '../sim/types.ts';
@@ -55,6 +56,7 @@ export class Show {
   readonly set: FieldSet;
   readonly heroes: HeroActor[] = [];
   readonly folk: FolkActor[] = [];
+  readonly told: Told[] = [];
   private readonly heroTrack: Track[] = [];
   private readonly folkTrack: Track[] = [];
   /** Draw calls and triangles in the last picture, shadows and all. */
@@ -73,9 +75,12 @@ export class Show {
     this.set = new FieldSet(cast.things);
     this.scene.add(this.set.group);
     const clay = paint({ key: 'puppet' });
-    this.heroes.push(new HeroActor(cast.hero, clay, SHADE_LAYER));
+    const she = new HeroActor(cast.hero, clay, SHADE_LAYER);
+    this.heroes.push(she);
+    this.told.push(new Told(cast.hero, she.body, SHADE_LAYER));
+    this.scene.add(...this.told.map((t) => t.group));
     cast.folk.forEach((p, i) => this.folk.push(new FolkActor(p, clay, i, SHADE_LAYER)));
-    for (const a of [...this.heroes, ...this.folk]) this.scene.add(a.body.mesh, a.body.shade);
+    for (const a of [...this.heroes, ...this.folk]) this.scene.add(...a.body.parts);
   }
 
   resize(w: number, h: number): void {
@@ -111,6 +116,7 @@ export class Show {
 
   event(world: World, e: SimEvent): void {
     this.set.on(e);
+    world.heroes.forEach((h, i) => this.told[i]?.event(world, h, e));
     if (e.type === 'say') {
       const loud = e.how === 'shout' ? 1 : e.how === 'mutter' ? 0.25 : 0.55;
       if (e.how === 'hero') this.heroes[-1 - e.who]?.face.say(e.text, loud);
@@ -119,7 +125,6 @@ export class Show {
       const a = this.heroes[e.hero];
       if (a) a.aimFor = e.cry;
     }
-    void world;
   }
 
   /** Where the hero is between two steps. */
@@ -145,16 +150,29 @@ export class Show {
       if (!a || !t) return;
       this.heroAt(i, alpha, at);
       a.update(world, h, at, t.pyaw + wrap(t.yaw - t.pyaw) * alpha, dt, this.wind);
+      const told = this.told[i];
+      if (told) {
+        told.view = h.view;
+        told.update(world, h, slow, dt);
+        a.body.mesh.visible = a.body.shade.visible = told.hidden < 0.5;
+        const l = this.set.herLight;
+        l.position.copy(told.light.pos);
+        l.color.copy(told.light.color);
+        l.intensity = told.light.power * 13;
+      }
     });
     for (const f of this.folk) {
       const p = world.people.find((q) => q.id === f.id);
       const t = this.folkTrack[f.id];
       const here = p !== undefined && t !== undefined && p.state !== 'gone';
-      f.body.mesh.visible = f.body.shade.visible = here;
-      if (!here) continue;
+      if (!here) {
+        f.body.show(false, 0);
+        continue;
+      }
       at.x = lerp(t.px, t.x, alpha);
       at.y = lerp(t.py, t.y, alpha);
       at.z = lerp(t.pz, t.z, alpha);
+      f.body.shade.visible = true;
       f.update(world, p, at, t.pyaw + wrap(t.yaw - t.pyaw) * alpha, slow, this.wind);
     }
     this.set.update(world, dt, new THREE.Vector3());
@@ -169,6 +187,8 @@ export class Show {
       c.updateProjectionMatrix();
     }
     this.print.uniforms.uFocus.value = eye.focus;
+    night.uPixel.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / this.print.target.height;
+    for (const f of this.folk) if (f.body.shade.visible) f.body.show(true, f.body.pos.distanceTo(c.position));
     this.r.info.reset();
     this.r.setRenderTarget(this.print.target);
     this.r.clear();

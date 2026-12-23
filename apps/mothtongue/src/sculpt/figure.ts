@@ -23,13 +23,13 @@ export interface Figure {
 
 const BOX: { min: P3; max: P3 } = { min: [-1, -0.05, -0.95], max: [1, 2.5, 0.95] };
 
-/** The skin that is seen. */
-export function skinOf(f: Figure): Skinned {
-  const c = f.coarse ?? 1;
+/** The skin that is seen. `far` makes a plainer copy, for the other side of the field. */
+export function skinOf(f: Figure, far = false): Skinned {
+  const c = (f.coarse ?? 1) * (far ? 1.62 : 1);
   const out = empty();
   const pieces = [
     { lumps: f.body, cell: 0.0195 * (c > 1 ? c * 1.16 : c), melt: 0.035 },
-    { lumps: f.face, cell: 0.0098 * c, melt: 0.022 },
+    { lumps: f.face, cell: 0.0098 * c * (far ? 0.8 : 1), melt: 0.022 },
     { lumps: f.hands, cell: 0.0115 * (c > 1 ? c * 1.08 : c), melt: 0.012 },
   ].map((p) => ({ ...p, block: measure(p.lumps, { ...BOX, cell: p.cell }) }));
   const shade = pieces.map((p) => p.block).filter((b): b is Block => b !== null);
@@ -43,9 +43,9 @@ export function skinOf(f: Figure): Skinned {
 export function shadeOf(f: Figure): Skinned {
   const solid = (l: Lump): boolean => !l.dab;
   const out = empty();
-  sculpt([...f.body, ...f.face].filter(solid), { ...BOX, cell: 0.05, plain: true }, out);
-  sculpt(f.hands.filter(solid), { ...BOX, cell: 0.034, plain: true }, out);
-  if (f.weapon.length > 0) sculpt(f.weapon.filter(solid), { min: [-0.6, -1, -0.6], max: [0.6, 1.7, 0.6], cell: 0.03, plain: true }, out);
+  sculpt([...f.body, ...f.face].filter(solid), { ...BOX, cell: 0.062, plain: true }, out);
+  sculpt(f.hands.filter(solid), { ...BOX, cell: 0.044, plain: true }, out);
+  if (f.weapon.length > 0) sculpt(f.weapon.filter(solid), { min: [-0.6, -1, -0.6], max: [0.6, 1.7, 0.6], cell: 0.034, plain: true }, out);
   return out;
 }
 

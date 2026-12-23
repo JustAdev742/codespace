@@ -481,7 +481,7 @@ const ALL = {
   scythes: { make: scythes, cell: 0.03, box: 2.6 },
   scarecrow: { make: scarecrow, cell: 0.034, box: 2.6 },
   stook: { make: stook, cell: 0.05, box: 1.6 },
-  crow: { make: crow, cell: 0.03, box: 0.9 },
+  crow: { make: crow, cell: 0.042, box: 0.9 },
   logs: { make: logs, cell: 0.055, box: 1.5 },
   brazier: { make: brazier, cell: 0.032, box: 1.4 },
   lantern: { make: lantern, cell: 0.021, box: 0.8 },

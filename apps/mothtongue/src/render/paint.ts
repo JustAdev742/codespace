@@ -17,6 +17,8 @@ export const night = {
   uFire: { value: new THREE.Vector4(0, 1.2, 0, 1) },
   /** How far the colour has been squeezed out of things (being hurt, going down). */
   uDrain: { value: 0 },
+  /** How wide one dot of the screen is, a metre away. */
+  uPixel: { value: 0.001 },
 };
 
 export const AIR = /* glsl */ `

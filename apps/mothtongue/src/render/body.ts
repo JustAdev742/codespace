@@ -195,6 +195,8 @@ const shadeMat = new THREE.MeshBasicMaterial({ color: 0 });
 
 export class Body {
   readonly mesh: THREE.SkinnedMesh;
+  /** The plainer copy, for when nobody is close enough to tell. */
+  readonly far: THREE.SkinnedMesh | null = null;
   readonly shade: THREE.SkinnedMesh;
   readonly bones: THREE.Bone[];
   readonly rest: Rest;
@@ -258,12 +260,33 @@ export class Body {
     this.shade.bind(skeleton, new THREE.Matrix4());
     this.shade.castShadow = true;
     this.shade.layers.set(shadeLayer);
-    for (const m of [this.mesh, this.shade]) m.boundingSphere = new THREE.Sphere(new V3(), 1.9);
+    if (made.far) {
+      this.far = new THREE.SkinnedMesh(geometryOf(made.far), mat);
+      this.far.bind(skeleton, new THREE.Matrix4());
+      this.far.receiveShadow = true;
+      this.far.visible = false;
+    }
+    const sphere = new THREE.Sphere(new V3(), 1.9);
+    for (const m of this.parts) m.boundingSphere = sphere;
     const d = made.rest.armDir;
     this.armD = [new V3(d[0], d[1], d[2]), new V3(-d[0], d[1], d[2])];
     this.armN = [new V3().crossVectors(this.armD[0], new V3(0, 0, -1)).normalize(), new V3().crossVectors(this.armD[1], new V3(0, 0, -1)).normalize()];
     const foot = (): Foot => ({ at: new V3(), yaw: 0, pitch: 0, up: 0, from: new V3(), fromYaw: 0, step: -1 });
     this.feet = [foot(), foot()];
+  }
+
+  get parts(): THREE.SkinnedMesh[] {
+    return this.far ? [this.mesh, this.far, this.shade] : [this.mesh, this.shade];
+  }
+
+  /** Whether to show any of it, and which copy. */
+  show(here: boolean, dist: number): void {
+    const far = this.far;
+    // A little slack either side, so nobody flickers between the two.
+    const plain = far !== null && dist > (far.visible ? 7.6 : 8.6);
+    this.mesh.visible = here && !plain;
+    if (far) far.visible = here && plain;
+    this.shade.visible = here;
   }
 
   /** Forget the past: used when somebody appears out of nowhere. */
@@ -627,8 +650,7 @@ export class Body {
       }
       b.compose(P[i] as THREE.Vector3, Q[i] as THREE.Quaternion, a1.set(1, 1, 1)).premultiply(this.root);
     }
-    const c = (this.mesh.boundingSphere as THREE.Sphere).center.set(this.pos.x, this.pos.y + 0.9, this.pos.z);
-    (this.shade.boundingSphere as THREE.Sphere).center.copy(c);
+    (this.mesh.boundingSphere as THREE.Sphere).center.set(this.pos.x, this.pos.y + 0.9, this.pos.z);
   }
 
   private aim(dir: THREE.Vector3, roll: number, out: THREE.Quaternion): void {
