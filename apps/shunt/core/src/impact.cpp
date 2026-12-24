@@ -226,9 +226,9 @@ void Vehicle::beamsLoad() {
         const float keep = lane(bendRoom(splat(K.ya), splat(K.yb), splat(K.yc), splat(K.za), splat(K.zb), splat(K.zc), splat(S.soft), splat(1 / std::sqrt(len2(c) + sq(stubOf(S)))), splat(1 / (S.L0 + S.fold)), splat(ba.im + bb.im), splat(ba.ij), splat(bb.ij), wk.sub), 0);
         if (keep < 1) { const double was = beamStored(id); S.soft *= keep; s->led.material += was - beamStored(id); K = stiffnessOf(D, S); }
       }
-      const BeamLimits q = beamLimits(D, S);
-      { // A member in line with too many others gets a softer spring, which takes over what the stiffer one held.
-        const float most = sq(kStable / wk.sub), share = minf(1.0f, most / (pulled(D.a) + pulled(D.b))), hard = S.fold > 0 && S.hard > 1 ? S.hard : share;
+      const BeamLimits q = beamLimits(D, S); float share;
+      { // A member in line with too many others gets a softer spring, which takes over what the stiffer one held. So does one that has folds.
+        const float most = sq(kStable / wk.sub), springy = 1 / (1 + D.springs * S.fold * D.k.a / D.Nc); share = minf(1.0f, most / (pulled(D.a) + pulled(D.b))); const float hard = S.fold > 0 && S.hard > 1 ? S.hard : minf(share, springy);
         const float bends = maxf(K.ya + K.yb + 2 * K.yc, K.za + K.zb + 2 * K.zc) * (ba.im + bb.im) / (len2(c) + sq(stubOf(S))) + maxf(K.ya, K.za) * ba.ij + maxf(K.yb, K.zb) * bb.ij;
         if (S.fold > 0 && share < 1 && bends > 0.1f * most) { const double was = beamStored(id); S.soft *= maxf(share, 0.1f * most / bends); s->led.material += was - beamStored(id); K = stiffnessOf(D, S); }
         if (hard != S.hard) { const float x = len(c) - S.L0, to = x * std::sqrt(S.hard / hard); S.L0 += x - to; S.fold = maxf(S.fold - (x - to), 0.0f); S.hard = hard; K = stiffnessOf(D, S); }
@@ -237,7 +237,7 @@ void Vehicle::beamsLoad() {
       const float stop = 1 / (wk.sub * (ba.im + bb.im)), k0 = maxf(minf(D.k.a, K.a), minf(K.a, kBlockSpring * stop / wk.sub)), x = len(c) - S.L0, N = K.a * x, shift = x * (1 - K.a / k0); s->led.material += 0.5 * (double)(N * x) * (1 - K.a / k0);
       put(B.qa.x, l, S.qa.x); put(B.qa.y, l, S.qa.y); put(B.qa.z, l, S.qa.z); put(B.qa.w, l, S.qa.w); put(B.qb.x, l, S.qb.x); put(B.qb.y, l, S.qb.y); put(B.qb.z, l, S.qb.z); put(B.qb.w, l, S.qb.w);
       put(B.c.x, l, c.x); put(B.c.y, l, c.y); put(B.c.z, l, c.z); put(B.side, l, 1); put(B.L0, l, S.L0 + shift); put(B.fold, l, S.fold - shift); put(B.soft, l, S.soft); put(B.room, l, q.room); put(B.turnA, l, S.turnA); put(B.turnB, l, S.turnB);
-      put(B.ka, l, k0); put(B.k0, l, minf(D.k.a, K.a)); put(B.beta, l, q.room > 0 ? F.beta : kBlockDamper * stop / k0); put(B.kt, l, K.t); put(B.ya, l, K.ya); put(B.yb, l, K.yb); put(B.yc, l, K.yc); put(B.za, l, K.za); put(B.zb, l, K.zb); put(B.zc, l, K.zc);
+      put(B.ka, l, k0); put(B.k0, l, minf(D.k.a, maxf(K.a, D.k.a * share))); put(B.beta, l, q.room > 0 ? F.beta : kBlockDamper * stop / k0); put(B.kt, l, K.t); put(B.ya, l, K.ya); put(B.yb, l, K.yb); put(B.yc, l, K.yc); put(B.za, l, K.za); put(B.zb, l, K.zb); put(B.zc, l, K.zc);
       put(B.Nt, l, q.Nt); put(B.Nc, l, q.room > 0 ? q.Nc : D.Nc); put(B.s[0], l, minf(N, 0.0f)); put(B.stop, l, stop); put(B.jA, l, ba.ij); put(B.jB, l, bb.ij); put(B.wT, l, 1 / sq(q.T)); put(B.wYa, l, 1 / sq(q.My[0])); put(B.wYb, l, 1 / sq(q.My[1])); put(B.wZa, l, 1 / sq(q.Mz[0])); put(B.wZb, l, 1 / sq(q.Mz[1]));
     }
   }

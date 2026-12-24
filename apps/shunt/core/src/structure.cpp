@@ -4,7 +4,7 @@
 namespace sh {
 
 void Structure::finish() {
-  const int n = nodes.n;
+  const int n = nodes.n; for (BeamDef& b : beams) b.made = len(nodes[b.b].x - nodes[b.a].x);
   adjStart.resize(n + 1); for (int i = 0; i <= n; ++i) adjStart[i] = 0;
   for (const BeamDef& b : beams) { ++adjStart[b.a + 1]; ++adjStart[b.b + 1]; }
   for (int i = 0; i < n; ++i) adjStart[i + 1] += adjStart[i];
@@ -144,7 +144,10 @@ void beamInit(const BeamDef& D, BeamState& S, v3 xa, v3 xb) {
 
 BeamLimits beamLimits(const BeamDef& D, const BeamState& S) {
   const float full = S.L0 + S.fold; BeamLimits l; l.T = D.T; l.Nt = D.Nt; l.solid = D.Nt * full / S.L0;       // same metal, shorter and thicker
-  auto hinge = [&](float turn) { return turn > 0 ? D.soften + (1 - D.soften) * fexp(-turn * 4.0f) : 1.0f; };
+  // Half of the hardening is there after a hinge has turned by 0.02 rad, or after 4 % of stretch.
+  const auto harder = [&](float flow, float half) { return D.harden * flow / (flow + half); };
+  auto hinge = [&](float turn) { return turn > 0 ? (D.soften + (1 - D.soften) * fexp(-turn * D.fades)) * (1 + D.bends * harder(turn, 0.02f)) : 1.0f; };
+  if (D.made > 0 && full > D.made) l.Nt *= 1 + harder(full / D.made - 1, 0.04f);
   float ha = hinge(S.turnA), hb = hinge(S.turnB);
   l.My[0] = D.My * ha; l.My[1] = D.My * hb; l.Mz[0] = D.Mz * ha; l.Mz[1] = D.Mz * hb;
   l.room = roomOf(D, S); l.stub = stubOf(S);

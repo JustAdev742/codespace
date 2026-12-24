@@ -69,6 +69,24 @@ TEST(structure, plastic_hinge_dissipates_moment_times_angle) {
   METRIC("energy balance error", std::fabs(E0 - E1 - r.v.s->led.plastic - r.v.s->led.material) / E0, 0, 0.02, ""); METRIC("tip drop", -tip.z, 0.3, 1.0, "m");
 }
 
+// Steel hardens as it flows. A bar pushed past its limit yields later the next time, whichever way, by what the plastic turn of its hinge
+// has earned it: M = M0 (1 + h turn / (turn + 0.02)).
+TEST(structure, metal_that_has_flowed_yields_later) {
+  const auto pushes = [](float harden, float out[3], float turned[2]) {
+    FrameRig r; double q, I; BeamSection s = tubeSection(0.05, 0.002, q, I); cantilever(r, 1.0, 1, s, q); r.m.frame.nodes[1].m = 40; r.m.frame.nodes[1].J = 2;
+    BeamDef& d = r.m.frame.beams[0]; d.My = d.Mz = d.T = 1500; d.Nt = d.Nc = 9e5f; d.peak = 1; d.soften = 1; d.harden = harden; r.start(); r.wakeAll();
+    // The tip is led sideways at walking pace, back and forth; what it pushes back with times the length is the moment at the root.
+    for (int go = 0; go < 3; ++go) {
+      float most = 0; const float v = go == 1 ? -0.4f : 0.4f; const int n = go ? 80 : 60;
+      for (int i = 0; i < n; ++i) { r.v.node[1].b.v = {0, 0, v}; r.v.node[1].b.w = {0, 0, 0}; r.step(1); float st[6]; r.v.beamNow(0, st); most = std::max(most, std::max(std::fabs(st[2]), std::fabs(st[3]))); if (go < 2) turned[go] = r.v.beam[0].turnA; }
+      out[go] = most;
+    }
+  };
+  float with[3], without[3], turn[2], none[2]; pushes(0.25f, with, turn); pushes(0, without, none);
+  METRIC("moment without hardening, first push", without[0] / 1500, 0.97, 1.03, ""); METRIC("without hardening, third push / first", without[2] / without[0], 0.97, 1.03, "");
+  METRIC("plastic turn after the first push", turn[0], 0.01, 0.2, "rad"); METRIC("moment in the push back / formula", with[1] / (1500 * (1 + 0.25f * turn[1] / (turn[1] + 0.02f))), 0.95, 1.05, ""); METRIC("third push / first", with[2] / with[0], 1.02, 1.25, "");
+}
+
 // Free structure hit by random blows: the solver, waking and settling all conserve momentum.
 TEST(structure, momentum_and_energy_across_waking_and_settling) {
   FrameRig r; double q, I; BeamSection s = tubeSection(0.05, 0.002, q, I); Rng g(4);

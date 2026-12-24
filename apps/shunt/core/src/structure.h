@@ -13,6 +13,7 @@
 // integrated with a closest-point return (Simo & Hughes 1998). Compression folds
 // thin-walled sections at the mean crushing force of Wierzbicki & Abramowicz (J. Appl.
 // Mech. 50, 1983); a bending hinge softens as it folds (Kecman, Int. J. Mech. Sci. 25, 1983).
+// Steel hardens as it flows: what has been bent or stretched once yields later the next time, whichever way (isotropic hardening).
 #pragma once
 #include "beam.h"
 #include "mem.h"
@@ -40,7 +41,12 @@ struct BeamDef {
   float T = 1e4f, My = 1e4f, Mz = 1e4f;   // [N m]
   float peak = 1.3f;            // first compression peak over the mean crushing force
   float squash = 0.28f;         // share of the length left when folded solid
+  float springs = 0;            // how far it springs back after it has been crushed, as a share of the distance
   float soften = 0.45f;         // share of the bending capacity left in a fully folded hinge
+  float fades = 4;              // how fast it gets there [1/rad]
+  float harden = 0;             // how much stronger the metal gets as it flows, as a share of the strength it starts with,
+  float bends = 1;              // and how much of that shows in bending
+  float made = 0;               // length as built, see finish() [m]
   float breakStrain = 0.25f;    // plastic stretch at which it tears
   float breakTurn = 1.6f;       // plastic hinge rotation at which it tears [rad]
   float breakForce = 0;         // joints: resultant force at which they let go [N], 0 never

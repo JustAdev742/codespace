@@ -46,35 +46,37 @@ struct Framer : FrameKit {
            {f1, "tunnel"}, {f2, "rearSeat"}, {fw, "dash"}, {en, "engine"}, {rad, "radiator"}});
 
     // ---- members
-    const Sec rail = boxSec(0.120f, 0.070f, 0.0023f * st), railM = boxSec(0.120f, 0.070f, 0.0023f * st), railB = boxSec(0.120f, 0.080f, 0.0018f * st), can = boxSec(0.10f, 0.070f, 0.0020f * st), railR = boxSec(0.10f, 0.06f, 0.0017f * st), sill = boxSec(0.13f, 0.085f, 0.0017f * st), pillar = boxSec(0.075f, 0.065f, 0.0016f * st), roofS = boxSec(0.07f, 0.055f, 0.0013f * st), cross = boxSec(0.08f, 0.06f, 0.0013f * st), upper = boxSec(0.08f, 0.06f, 0.0014f * st), tunnel = boxSec(0.16f, 0.16f, 0.0014f * st), tower = boxSec(0.10f, 0.12f, 0.0014f * st), bbeam = boxSec(0.10f, 0.045f, 0.0020f * st);
-    const float mild = 260e6f, hss = 380e6f, uhss = 700e6f;
+    const Sec rail = boxSec(0.120f, 0.070f, 0.0023f * st), railM = boxSec(0.120f, 0.070f, 0.0023f * st), railB = boxSec(0.120f, 0.080f, 0.0018f * st), can = boxSec(0.10f, 0.070f, 0.0020f * st), railR = boxSec(0.10f, 0.06f, 0.0017f * st), sill = boxSec(0.13f, 0.085f, 0.0017f * st), pillar = boxSec(0.070f, 0.055f, 0.0016f * st), roofS = boxSec(0.07f, 0.055f, 0.0013f * st), cross = boxSec(0.08f, 0.06f, 0.0013f * st), upper = boxSec(0.08f, 0.06f, 0.0014f * st), tunnel = boxSec(0.16f, 0.16f, 0.0014f * st), tower = boxSec(0.10f, 0.12f, 0.0014f * st), bbeam = boxSec(0.10f, 0.045f, 0.0020f * st);
+    const float mild = 260e6f, hss = 380e6f, dual = 500e6f, uhss = 700e6f;
     beam(fb, fc, bbeam, hss); beam(fc, fb + 1, bbeam, hss); for (int sd = 0; sd < 2; ++sd) { BeamDef& d = beam(fb + sd, r0 + sd, can, 300e6f); d.breakStrain = 0.12f; d.squash = 0.15f; }
     sides(r0, r1, rail, hss); sides(r1, r2, railM, hss); sides(r2, r3, railB, hss); sides(r2, tw, tower, hss, {1, 0, 0}); sides(tw, r3, cross, hss); sides(tw, ab, upper, hss); sides(tw, u0, upper, mild); sides(u0, r0, cross, mild, {1, 0, 0});
     beam(u0, u0 + 1, upper, mild); beam(r0, r0 + 1, cross, mild); beam(r2, r2 + 1, cross, hss); beam(r3, fw, cross, hss); beam(r3 + 1, fw, cross, hss); beam(fw, f1, tunnel, mild); brace(ab, fw, 0.35f, 0.0009f * st); brace(ab + 1, fw, 0.35f, 0.0009f * st); beam(tw, tw + 1, upper, mild);
-    sides(r3, sf, sill, hss); beam(r3, f1, tunnel, mild); beam(r3 + 1, f1, tunnel, mild); sides(ab, sf, sill, hss, {1, 0, 0}); beam(ab, ab + 1, cross, hss); sides(ab, rf, pillar, uhss);
-    sides(sf, sb, sill, uhss); sides(sb, sr, sill, uhss); sides(sb, bm, pillar, uhss, {1, 0, 0}); sides(bm, bt, pillar, uhss, {1, 0, 0}); sides(rf, bt, roofS, uhss); sides(bt, rr, roofS, hss);
+    sides(r3, sf, sill, hss); beam(r3, f1, tunnel, mild); beam(r3 + 1, f1, tunnel, mild); sides(ab, sf, sill, hss, {1, 0, 0}); beam(ab, ab + 1, cross, hss); sides(ab, rf, pillar, dual);
+    sides(sf, sb, sill, uhss); sides(sb, sr, sill, uhss); sides(sb, bm, pillar, uhss, {1, 0, 0}); sides(bm, bt, pillar, dual, {1, 0, 0}); sides(rf, bt, roofS, dual); sides(bt, rr, roofS, hss);
     beam(rf, rf + 1, roofS, mild); beam(bt, bt + 1, roofS, hss); beam(rr, rr + 1, roofS, mild); sides(rr, cb, pillar, hss); sides(cb, sr, upper, mild); sides(cb, qt, upper, mild); sides(qt, q1, tower, hss, {1, 0, 0}); sides(q1, sr, railR, hss);
     sides(q1, q2, railR, mild); sides(q2, q3, railR, mild); beam(q1, q1 + 1, cross, hss); beam(q3, q3 + 1, cross, mild); sides(q3, tt, upper, mild, {1, 0, 0}); sides(tt, cb, upper, mild); beam(tt, tt + 1, upper, mild);
     for (int sd = 0; sd < 2; ++sd) { BeamDef& d = beam(rb + sd, q3 + sd, can, 300e6f); d.breakStrain = 0.12f; d.squash = 0.15f; } beam(rb, rc, bbeam, mild); beam(rc, rb + 1, bbeam, mild);
     beam(sf, f1, cross, hss); beam(sf + 1, f1, cross, hss); beam(sb, f1, cross, hss); beam(sb + 1, f1, cross, hss); beam(f1, f2, tunnel, mild); beam(sr, f2, cross, hss); beam(sr + 1, f2, cross, hss); beam(f2, q1, cross, mild); beam(f2, q1 + 1, cross, mild); beam(sb, f2, cross, mild); beam(sb + 1, f2, cross, mild);
     beads(fb, r0); beads(r0, r1); beads(r1, r2); beads(tw, u0); beads(rb, q3); beads(q2, q3); beads(q1, q2);
+    bowed(ab, rf, 0.05f); bowed(bm, bt, 0.05f); bowed(rr, cb, 0.05f); bowed(rf, bt, 0.03f); bowed(bt, rr, 0.03f);      // [m], estimated from pictures of bodies in white
     // ---- tow bar: a cross tube between the ends of the rear rails, so that a trailer pulls on both alike
     if (s.hitch.type) { const Sec bar = boxSec(0.06f, 0.06f, 0.005f); const int h = node({xr + 0.24f, 0, zb - 0.03f}, 7); name(h, "towBar"); beam(h, q3, bar, hss); beam(h, q3 + 1, bar, hss); }
     // ---- sheet metal as shear bracing
     const float sheet = 0.0007f * st;
     brace(sf, f2, 0.4f, sheet); brace(sf + 1, f2, 0.4f, sheet); brace(rf, bt + 1, 0.35f, sheet); brace(rf + 1, bt, 0.35f, sheet); brace(bt, rr + 1, 0.35f, sheet); brace(bt + 1, rr, 0.35f, sheet); brace(ab, r3 + 1, 0.35f, sheet); brace(ab + 1, r3, 0.35f, sheet); brace(cb, sr + 1, 0.30f, sheet); brace(cb + 1, sr, 0.30f, sheet); braces(qt, sr, 0.30f, sheet); braces(tt, q2, 0.20f, sheet);
-    auto glass = [&](int a, int c2) { BeamDef& d = brace(a, c2, 0.25f, 0.0022f, 60e6f); d.k.a *= 0.33f; d.joint = kBond; d.breakForce = 14e3f; d.Nc = d.Nt; d.peak = 1; };
+    auto glass = [&](int a, int c2) { BeamDef& d = brace(a, c2, 0.25f, 0.0022f, 60e6f); d.k.a *= 0.33f; d.harden = 0; d.joint = kBond; d.breakForce = 14e3f; d.Nc = d.Nt; d.peak = 1; };
     glass(ab, rf + 1); glass(ab + 1, rf); glass(cb, rr + 1); glass(cb + 1, rr);
     // ---- engine on its mounts; radiator between the rails
     int e0 = s.position == 0 ? r2 : s.position == 1 ? q1 : q2, e1 = s.position == 0 ? r3 : s.position == 1 ? sr : q1; float fm = 95.0f * me * std::sqrt(1 / maxf(k, 0.3f));
-    for (int sd = 0; sd < 2; ++sd) { joint(en, e0 + sd, kMount, 6e6f * st, 3e3f, fm); joint(en, e1 + sd, kMount, 4e6f * st, 3e3f, fm); }
-    for (int sd = 0; sd < 2; ++sd) { joint(rad, u0 + sd, kMount, 1.5e6f, 200, 14e3f * k); joint(rad, r0 + sd, kMount, 1.5e6f, 200, 14e3f * k); }
+    for (int sd = 0; sd < 2; ++sd) for (int q = 0; q < 2; ++q) { BeamDef& d = joint(en, (q ? e1 : e0) + sd, kMount, (q ? 4e6f : 6e6f) * st, 3e3f, fm); d.Nt = d.Nc; d.breakStrain = 0.25f; }      // cast arms on brackets of sheet metal
+    for (int sd = 0; sd < 2; ++sd) for (int to : {u0, r0}) { BeamDef& d = joint(rad, to + sd, kMount, 1.5e6f, 200, 14e3f * k); d.Nt = d.Nc = 5e3f * k; }      // brackets of thin sheet, which bend before they tear
 
     // ---- bonnet: three rows, hinged at the cowl, latched at the front. Its crown makes it fold upwards.
     const Sec skinB = boxSec(0.022f, 0.30f, 0.0008f); auto cap = [&](float x) { return belt(x) + 0.045f; };
     const float nose = xf - b.xCowl; float x0 = xf - minf(0.20f, 0.22f * nose), x2 = b.xCowl + minf(0.12f, 0.16f * nose), x1 = 0.52f * (x0 + x2), yh = 0.52f * W;
     int h0 = pair(x0, yh, cap(x0) - 0.015f, 2.6f, kNodePanel, kBonnet, kBonnet, 0.02f, 0.10f), h1 = pair(x1, yh, cap(x1) + 0.012f, 3.4f, kNodePanel, kBonnet, kBonnet, 0.02f, 0.12f), h2 = pair(x2, yh, cap(x2) - 0.01f, 3.0f, kNodePanel, kBonnet, kBonnet, 0.02f, 0.10f);
     names({{h0, "bonnetFront"}, {h1, "bonnetMiddle"}, {h2, "bonnetRear"}}); sides(h0, h1, skinB, 170e6f); sides(h1, h2, skinB, 170e6f); beam(h0, h0 + 1, skinB, 170e6f); beam(h1, h1 + 1, skinB, 170e6f); beam(h2, h2 + 1, skinB, 170e6f); brace(h0, h1 + 1, 0.15f, sheet); brace(h0 + 1, h1, 0.15f, sheet); brace(h1, h2 + 1, 0.15f, sheet); brace(h1 + 1, h2, 0.15f, sheet);
+    bowed(h0, h1, 0.02f); bowed(h1, h2, 0.02f);                                // the crown, and the beads pressed into the inner sheet so that it folds up instead of coming through the windscreen
     for (int sd = 0; sd < 2; ++sd) { BeamDef& d = joint(h2 + sd, ab + sd, kHinge, 2.5e6f, 900, 13e3f); d.up = {0, 0, 1}; releaseA_y(d.k); joint(h0 + sd, u0 + sd, kLatch, 2e6f, 250, 9e3f); }
     // ---- boot lid or tailgate
     if (!truck) {
@@ -186,6 +188,16 @@ struct Framer : FrameKit {
     for (auto& l : m.bushes) { const float most = maxf(l.k.x, maxf(l.k.y, l.k.z)), by = most > 0 ? minf(minf(g[i].k, minf(g[i + 2].k, g[i + 4].k)), worst(i)) / most : 1; l.k *= by; l.c *= by; for (int k = 0; k < 3; ++k) { if (l.kr[k] > 0) less(l.kr[k], l.cr[k], g[i + 1].k); i += 2; } }
   }
 
+  // Free space between a point of the skin and the closest member of the body shell. Pillars and the edges of the roof have sheet metal
+  // right on top of them, the middle of a door has not.
+  float behindSkin(v3 p) const {
+    float free = 1; const auto shell = [&](int n) { return F.nodes[n].kind == kNodeBody && F.nodes[n].panel == kShell; };
+    for (const BeamDef& d : F.beams) if (d.joint == kWelded && d.high > 0 && shell(d.a) && shell(d.b)) {
+      const v3 a = F.nodes[d.a].x, l = F.nodes[d.b].x - a; free = minf(free, len(p - a - l * clampf(dot(p - a, l) / len2(l), 0, 1)) - 0.25f * (d.high + d.wide));
+    }
+    return free;
+  }
+
   // ---- skin: a box of points shrunk onto the body surface by casting rays towards the car's spine -------------
   void skin(const BodyMesh& body) {
     constexpr int nx = 12, ny = 6, nz = 4; Array<int16_t> id(F.nodes.al); id.resize((nx + 1) * (ny + 1) * (nz + 1)); for (auto& i : id) i = -1;
@@ -208,7 +220,7 @@ struct Framer : FrameKit {
       SkinPoint sp; if (bt > 0.85f) { sp.x = P + dir * 0.35f; arch = true; } else sp.x = P + dir * bt;
       sp.n = nrm; sp.panel = panel; bind(sp.x, panel, sp.node, sp.w, 3);
       bool nose = i == 0 || i == nx, under = k2 == 0 && !nose; sp.Fy = (nose ? 2200 : under ? 9000 : mat == kGlass ? 2500 : 2800) * k; sp.depth = nose ? 0.10f : under ? 0.05f : k2 == nz ? 0.08f : 0.11f;
-      if (arch) sp.Fy = 0;
+      if (!nose) sp.depth = clampf(behindSkin(sp.x), 0.015f, sp.depth); if (arch) sp.Fy = 0;
       at(i, j, k2) = (int16_t)F.skin.n; F.skin.push(sp);
     }
     auto quad = [&](int a, int c, int d, int e) { F.tris.push({(int16_t)a, (int16_t)c, (int16_t)d}); F.tris.push({(int16_t)a, (int16_t)d, (int16_t)e}); };   // counter-clockwise from outside

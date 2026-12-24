@@ -50,11 +50,12 @@ void Vehicle::damage(float dt) {
     int e = 0; for (int i = 0; i < 4; ++i) for (int j = i + 1; j < 4; ++j, ++e) if (absf(len(x[i] - x[j]) - q.rest[e]) > q.play + 0.002f * q.rest[e]) S.glass |= 1u << q.panel;
   }
 
-  // The radiator is pierced when the bumper beam or the engine is pushed into it, or when something hits it directly.
+  // The radiator is pierced when the bumper beam or the engine is pushed into it, or when something hits it directly. Its tanks crack
+  // when the brackets that hold it are bent by more than 4 cm.
   if (M.radiatorNode >= 0) {
     const v3 r = nodeWorld(M.radiatorNode).p; float squeeze = node[M.radiatorNode].crush, held = 0;
     for (int i = 0; i < F.nodes.n; ++i) if ((F.nodes[i].kind == kNodeBumper && F.nodes[i].panel == kBumperF) || i == M.engineNode) squeeze = maxf(squeeze, F.nodes[i].r + F.nodes[M.radiatorNode].r - len(nodeWorld(i).p - r));
-    for (int a = F.adjStart[M.radiatorNode]; a < F.adjStart[M.radiatorNode + 1]; ++a) held += !beam[F.adjBeam[a]].broken;
+    for (int a = F.adjStart[M.radiatorNode]; a < F.adjStart[M.radiatorNode + 1]; ++a) { const BeamState& B = beam[F.adjBeam[a]]; held += !B.broken; squeeze = maxf(squeeze, absf(B.L0 - F.beams[F.adjBeam[a]].made) - 0.04f); }
     if (!held) squeeze = 1;                                                     // torn out, and its hoses with it
     S.hole = maxf(S.hole, clampf(squeeze / 0.04f, 0.0f, 1.0f));
   }
