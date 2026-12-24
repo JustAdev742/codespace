@@ -1560,6 +1560,11 @@ class House(SK.World):
         edge[:, 1:] |= np.abs(np.diff(hz, axis=1)) > 0.04
         edge[1:, :] |= np.abs(np.diff(hz, axis=0)) > 0.04
         self.step_edge = binary_dilation(edge, iterations=2)
+        ex, ey = np.zeros_like(occ), np.zeros_like(occ)         # where a step turns a corner: crossed there, one foot goes
+        ex[:, 1:] = np.abs(np.diff(hz, axis=1)) > 0.04          # down and the other stays up
+        ey[1:, :] = np.abs(np.diff(hz, axis=0)) > 0.04
+        near = distance_transform_edt(~ex) + distance_transform_edt(~ey)
+        self.step_corner = distance_transform_edt(near > 2.0) * GRID
         self.edge_dist = distance_transform_edt(~edge) * GRID
 
     def _raster(self, occ, m, d, g, pad=0.0):

@@ -366,6 +366,7 @@ class HouseBot:
         cost[soft] += 30.0
         cost[h.step_edge] += 4.0                          # cross steps straight on, and never walk along one with a
         cost += 4.0 * np.clip((0.45 - h.edge_dist) / 0.25, 0, 1)        # foot up and a foot down
+        cost += 12.0 * np.clip((0.6 - h.step_corner) / 0.3, 0, 1)       # nor go over it round its corner
         hard = clr < 0.14
         # people: keep a social distance where there is room (1.6 m), never plan within 0.9 m of anyone
         X = HS.MAP_X[0] + (np.arange(nx) + 0.5) * HS.GRID
