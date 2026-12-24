@@ -7,12 +7,14 @@ import { chestY } from './hit.ts';
 import type { Sim } from './sim.ts';
 import { Button } from './types.ts';
 import type { InputCommand } from './types.ts';
+import { makeRig } from './aim.ts';
+import { crosshairPoint, fighterRig } from './weapons.ts';
 
 const F = BALANCE.fan;
 const CONE = Math.cos(F.halfAngleDeg * DEG);
 const DOWN = vec(0, -1, 0);
 
-/** Fan and blotter: refills, swapping, and using the chosen one. They leave the weapon where it is. */
+/** Fan, blotter, decoy and ribbon: refills, swapping, and using the chosen one. They leave the weapon where it is. */
 export function stepGadgets(sim: Sim, f: Fighter, cmd: InputCommand): void {
   f.sinceGadget += DT;
   f.gadgetWait -= DT;
@@ -23,11 +25,15 @@ export function stepGadgets(sim: Sim, f: Fighter, cmd: InputCommand): void {
     sim.emit({ type: 'gadget', fighter: f.id, gadget: f.tool!.id });
   }
   const tool = f.tool;
-  if (!tool || !(cmd.buttons & Button.Gadget) || f.gadgetWait > 1e-6 || f.motion === 'glide' || f.motion === 'mantle') return;
+  if (!tool || !(cmd.buttons & Button.Gadget) || f.gadgetWait > 1e-6 || f.motion === 'glide' || f.motion === 'mantle' || f.motion === 'reel') return;
   const spare = tool.charge >= 1 - 1e-6;
   // The blotter wants something to lie on; one press is one sheet.
   const floor = tool.id === 'blotter' && pressed & Button.Gadget ? sim.physics.castRay({ x: f.pos.x, y: f.pos.y + 0.3, z: f.pos.z }, DOWN, 3) : null;
-  if (tool.id === 'blotter' && !(pressed & Button.Gadget)) return;
+  if (tool.id !== 'fan' && !(pressed & Button.Gadget)) return;
+  if (spare && (tool.id === 'ribbon' ? !throwRibbon(sim, f) : tool.id === 'decoy' && !sendDecoy(sim, f))) {
+    sim.emit({ type: 'nogadget', fighter: f.id, gadget: tool.id });
+    return;
+  }
   if (!spare || (tool.id === 'blotter' && !floor)) {
     if (pressed & Button.Gadget) sim.emit({ type: 'nogadget', fighter: f.id, gadget: tool.id });
     return;
@@ -35,7 +41,42 @@ export function stepGadgets(sim: Sim, f: Fighter, cmd: InputCommand): void {
   tool.charge -= 1;
   f.gadgetWait = GADGETS[tool.id].interval;
   f.sinceGadget = 0;
-  if (tool.id === 'fan') gust(sim, f); else sim.ink.blot(f, floor!.point.y);
+  if (tool.id === 'fan') gust(sim, f); else if (tool.id === 'blotter') sim.ink.blot(f, floor!.point.y);
+}
+
+const rig = makeRig(), aim = vec();
+
+/** Throws the ribbon at what the crosshair covers. False when there is nothing to hold on to in reach. */
+function throwRibbon(sim: Sim, f: Fighter): boolean {
+  const R = BALANCE.ribbon, g = fighterRig(sim, f, rig);
+  const { fighter } = crosshairPoint(sim, f, g, aim);
+  const d = Math.hypot(aim.x - f.pos.x, aim.y - (f.pos.y + 1), aim.z - f.pos.z);
+  if (fighter || d > R.range || d < 2.2) { sim.emit({ type: 'ribbon', fighter: f.id, phase: 'miss', at: { ...aim } }); return false; }
+  // The view may see past a corner that the hand does not.
+  const hand = { x: f.pos.x, y: f.pos.y + f.eye, z: f.pos.z }, dir = { x: aim.x - hand.x, y: aim.y - hand.y, z: aim.z - hand.z };
+  const l = normalize(dir), hit = sim.physics.castRay(hand, dir, l + 0.3);
+  if (!hit) return false;
+  f.ribbon = { ...hit.point, t: 0, reach: Math.max(0.05, l * R.reach) };
+  sim.emit({ type: 'ribbon', fighter: f.id, phase: 'throw', at: { ...hit.point } });
+  return true;
+}
+
+/** Unfolds a copy of the fighter that runs on ahead. It fools eyes and ears until it is hit. */
+function sendDecoy(sim: Sim, f: Fighter): boolean {
+  const D = BALANCE.decoy, copy = sim.fighters.find((o) => o.brain.kind === 'decoy' && o.away);
+  if (!copy) return false;
+  const ahead = { x: f.pos.x - Math.sin(f.yaw) * 0.9, y: f.pos.y, z: f.pos.z - Math.cos(f.yaw) * 0.9 };
+  const at = sim.physics.fits('stand', ahead) ? ahead : f.pos;
+  copy.restore();
+  copy.place(at.x, at.y, at.z, f.yaw);
+  copy.name = f.name;
+  copy.health = D.health; copy.laminate = 0;
+  copy.away = false; copy.report = null;
+  copy.brain = { kind: 'decoy', owner: f.id, left: D.life, yaw: f.yaw };
+  copy.slots = f.slots.map((s) => (s ? { ...s } : null)); copy.active = f.active;
+  copy.vel.x = f.vel.x; copy.vel.z = f.vel.z;
+  sim.emit({ type: 'decoy', fighter: f.id, decoy: copy.id, phase: 'out', by: -1, at: { ...copy.pos } });
+  return true;
 }
 
 /**
@@ -55,7 +96,7 @@ export function gust(sim: Sim, f: Fighter): void {
   };
 
   for (const o of sim.fighters) {
-    if (o === f || !o.alive || o.motion === 'mantle') continue;
+    if (o === f || !o.here || o.motion === 'mantle') continue;
     const chest: Vec3 = { x: o.pos.x, y: chestY(o), z: o.pos.z };
     const d = along(chest.x, chest.y, chest.z);
     if (d < 0 || !sim.physics.clear(origin, chest)) continue;
@@ -86,7 +127,7 @@ export function gust(sim: Sim, f: Fighter): void {
     if (d < 0) return;
     if (fire.state[i] === BURNING) { nearest = Math.min(nearest, d); if (d < F.snuff) out.push(i); } else hot.push(i);
   });
-  const pieces = [...folds.pieces.values()].filter((p) => STOCKS[p.stock].burns && Math.hypot(p.x - origin.x, p.z - origin.z) < F.range + 2).map((p) => {
+  const pieces = [...folds.near(origin.x, origin.z, F.range + 4)].filter((p) => STOCKS[p.stock].burns && Math.hypot(p.x - origin.x, p.z - origin.z) < F.range + 2).map((p) => {
     const m = folds.middle(p);
     return [p, folds.distance(p, origin) < 1.2 ? 1 : along(m.x, m.y, m.z, flat)] as const;
   }).filter(([, d]) => d >= 0);

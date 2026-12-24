@@ -45,11 +45,13 @@ export const emptyCommand = (): InputCommand => ({
   moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, buttons: 0, slot: -1, piece: -1,
 });
 
-export type Surface = 'paper' | 'card' | 'grass' | 'foil' | 'vellum' | 'ink';
+export type Surface = 'paper' | 'card' | 'grass' | 'foil' | 'vellum' | 'ink' | 'pleat';
 
 export type PieceLook =
   | 'panel' | 'card' | 'stack' | 'envelope' | 'ruler' | 'foil' | 'vellum' | 'post' | 'crate'
-  | 'counter' | 'roof' | 'base' | 'hidden';
+  | 'counter' | 'roof' | 'base' | 'hidden'
+  // The island's own.
+  | 'wall' | 'floor' | 'cabinet' | 'drawer' | 'flute' | 'lantern' | 'staple' | 'pad' | 'pencil' | 'eraser' | 'pleat' | 'plank' | 'tower' | 'tape';
 
 /** A solid piece of level geometry. Position is the centre. Rotation is applied Y, X, Z. */
 export interface StaticPiece {
@@ -69,8 +71,21 @@ export interface Terrain {
   indices: Uint32Array;
 }
 
+export type PropKind = 'pine' | 'fan' | 'blossom' | 'rock' | 'reed' | 'boat' | 'crane' | 'smoke' | 'string' | 'sign' | 'nest';
+/** Scenery with a fixed place. Whatever can be bumped into also has hidden pieces of its own. */
+export interface Prop { kind: PropKind; x: number; y: number; z: number; ry: number; s: number; tint: number }
+
+/** Where something may lie at the start of a match. */
+export interface Spot { x: number; y: number; z: number; yaw: number; envelope: boolean }
+
+/** A column of warm air that lifts planes. */
+export interface Warm { x: number; y: number; z: number; radius: number; height: number }
+
 export interface Level {
   name: string;
+  props?: Prop[];
+  spots?: Spot[];
+  warm?: Warm[];
   /** Where the ink stands when a match begins. `Sim.ink` holds where it is now. */
   inkLevel: number;
   /** Height of storey 0 of the folding grid. */
@@ -87,7 +102,7 @@ export interface Level {
 }
 
 export type DamageCause = WeaponId | 'fall' | 'ink' | 'fire';
-export type GadgetId = 'fan' | 'blotter';
+export type GadgetId = 'fan' | 'blotter' | 'decoy' | 'ribbon';
 
 export type PieceKind = 0 | 1 | 2 | 3;
 /** Why a piece cannot go where it is wanted. */
@@ -145,4 +160,18 @@ export type SimEvent =
   | { type: 'gadget'; fighter: number; gadget: GadgetId }
   | { type: 'nogadget'; fighter: number; gadget: GadgetId }
   | { type: 'tide'; phase: 'warn' | 'rise' | 'high' | 'fall' | 'low' }
-  | { type: 'match'; at: Vec3 };
+  | { type: 'match'; at: Vec3 }
+  /** Somebody left the lighthouse. */
+  | { type: 'launch'; fighter: number }
+  | { type: 'spring'; fighter: number; at: Vec3 }
+  | { type: 'open'; fighter: number; envelope: number; at: Vec3 }
+  | { type: 'pickup'; fighter: number; item: number; kind: ItemKind; rarity: Rarity; amount: number; what: WeaponId | GadgetId | Stock | null; at: Vec3 }
+  | { type: 'mend'; fighter: number; what: 'sleeve' | 'paste'; phase: 'start' | 'end' | 'cancel'; duration: number }
+  | { type: 'ribbon'; fighter: number; phase: 'throw' | 'hold' | 'miss' | 'end'; at: Vec3 }
+  | { type: 'decoy'; fighter: number; decoy: number; phase: 'out' | 'gone'; by: number; at: Vec3 }
+  /** The closing ink. `calm`: the next line is known. `rise`: it is on the move. `sink`: the last hill goes too. */
+  | { type: 'flood'; phase: number; stage: 'calm' | 'rise' | 'sink'; seconds: number }
+  | { type: 'out'; fighter: number; by: number; cause: DamageCause; place: number; left: number }
+  | { type: 'over'; winner: number };
+
+export type ItemKind = 'weapon' | 'refill' | 'sheets' | 'sleeve' | 'paste' | 'gadget';

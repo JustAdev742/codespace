@@ -1,5 +1,6 @@
 import { BALANCE, DT } from '../config/balance.ts';
 import { DEG, clamp, lerp, wrapAngle, yawOf } from '../core/math.ts';
+import { thinkBot } from './bots/bot.ts';
 import type { Fighter } from './fighter.ts';
 import { BURNING } from './fire.ts';
 import { refoldTarget } from './folding.ts';
@@ -19,6 +20,12 @@ export function think(sim: Sim, f: Fighter, cmd: InputCommand): void {
     case 'player':
     case 'still':
       return;
+    case 'bot':
+      thinkBot(sim, f, cmd, b.mind);
+      return;
+    case 'decoy':
+      pretend(f, cmd, b);
+      return;
     case 'strafe': {
       b.t += DT;
       if (f.pos.x > b.maxX) b.dir = -1;
@@ -35,6 +42,23 @@ export function think(sim: Sim, f: Fighter, cmd: InputCommand): void {
     case 'sparrer':
       spar(sim, f, cmd, b);
   }
+}
+
+/** A decoy runs on, stops, and looks about as if it had heard something. */
+function pretend(f: Fighter, cmd: InputCommand, b: Extract<Fighter['brain'], { kind: 'decoy' }>): void {
+  const D = BALANCE.decoy, age = D.life - b.left;
+  b.left -= DT;
+  if (f.away) return;
+  if (age < D.run) {
+    cmd.moveY = 1;
+    cmd.buttons |= Button.Sprint;
+    if (Math.floor(age * 1.4) !== Math.floor((age - DT) * 1.4) && age > 0.5) cmd.buttons |= Button.Jump;
+    return;
+  }
+  const beat = (age - D.run) * 0.9 + f.id, look = b.yaw + Math.sin(beat) * 1.3;
+  cmd.lookYaw = clamp(wrapAngle(look - f.yaw), -3 * DT, 3 * DT);
+  cmd.moveX = Math.sin(beat * 1.7) > 0.2 ? 1 : Math.sin(beat * 1.7) < -0.2 ? -1 : 0;
+  if (Math.sin(beat * 0.6) > 0.75) cmd.buttons |= Button.Crouch;
 }
 
 function spar(sim: Sim, f: Fighter, cmd: InputCommand, b: Extract<Fighter['brain'], { kind: 'sparrer' }>): void {

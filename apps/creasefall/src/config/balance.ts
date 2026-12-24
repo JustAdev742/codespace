@@ -164,6 +164,8 @@ export const BALANCE = {
   glide: {
     /** Seconds of plane time per airborne stretch in normal play. */
     charge: 2.6,
+    /** This far above the ground the time does not run. */
+    keepsAbove: 15,
     minClearance: 1.7,
     /** How long a tap in the air keeps asking for the plane when it came too low to open. Holding asks for longer. */
     wishTime: 0.35,
@@ -219,6 +221,8 @@ export const BALANCE = {
     /** Laminate cuts ink damage to this share while any is left. */
     laminateScale: 0.5,
     wadeScale: 0.62,
+    /** The great pads of the marsh stay dry until the ink stands this far above them. */
+    padHolds: 1.6,
     tickInterval: 0.5,
   },
 
@@ -235,6 +239,9 @@ export const BALANCE = {
     shiftSeconds: 5,
     shiftMinDeg: 55,
     shiftMaxDeg: 150,
+    /** Wind blowing up a slope lifts planes this strongly, up to this far above the ground. */
+    ridge: 0.28,
+    ridgeHeight: 24,
   },
 
   /** One set of numbers for everything that can burn: grass, folded pieces and fighters. */
@@ -333,6 +340,138 @@ export const BALANCE = {
     collapseStep: 0.075,
   },
 
+  /** The thrown plane that starts a match: the same plane, faster, and it does not run out until it lands. */
+  flight: {
+    speed: 1.75,
+    sink: 1.7,
+    /** Speed out of the lamp, and the kick upwards. */
+    throw: 40,
+    throwUp: 7,
+    /** You may leave this soon, and are thrown out this late. */
+    earliest: 0.5,
+    latest: 9,
+    /** Falling with the plane shut, it opens by itself this far above the ground. */
+    opensAt: 17,
+  },
+
+  decoy: {
+    charges: 2,
+    refill: 1e9,
+    interval: 0.6,
+    life: 14,
+    health: 60,
+    /** Runs ahead this long before it stands and looks around. */
+    run: 2.6,
+    /** Whoever unfolds it shows up on its owner's map for this long. */
+    reveals: 5,
+  },
+
+  ribbon: {
+    charges: 3,
+    refill: 11,
+    interval: 0.35,
+    range: 34,
+    speed: 23,
+    accel: 90,
+    /** Flight time of the ribbon before it takes hold, per metre. */
+    reach: 0.0035,
+    /** Let go this close to the anchor, with a hop to clear the edge. */
+    release: 1.5,
+    hop: 6.4,
+    longest: 2.6,
+  },
+
+  mend: {
+    /** Laminate per sleeve and health per tube of paste, how long each takes, and how many fit in a pocket. */
+    sleeve: 50,
+    sleeveTime: 1.9,
+    sleeves: 6,
+    paste: 60,
+    pasteTime: 3,
+    pastes: 3,
+    moveScale: 0.58,
+  },
+
+  loot: {
+    /** Walk this close to pick up what needs no thought; stand this close to swap. */
+    grab: 1.35,
+    swap: 1.9,
+    envelope: 2.1,
+    weapons: 3,
+    gadgets: 2,
+    /** Sheets in one bundle, of card, foil and vellum. */
+    bundle: [60, 40, 40],
+    startSheets: [30, 0, 0],
+    /** What a defeated fighter still held is scattered in a circle this wide. */
+    spill: 1.7,
+  },
+
+  match: {
+    bots: 10,
+    /** Seconds the last one standing has to enjoy it before the result comes up. */
+    victory: 3.2,
+    defeat: 1.6,
+    /** Share of the folding cost inside Corrugate, where card lies about. */
+    corrugateCost: 0.5,
+    /** Pleated roofs throw you this fast when you jump off or drop onto them. */
+    pleatSpring: 12.5,
+    /** The oldest pieces far from everyone crumble beyond this many. */
+    maxPieces: 900,
+  },
+
+  /**
+   * The closing ink. It rises, and it leans in: the further from the last hill, the higher it stands,
+   * so the match can end on any hill and not only on the tallest.
+   */
+  flood: {
+    /** Seconds the next line is known before the ink moves, how long it then rises, and what it costs per second. */
+    phases: [
+      { hold: 88, rise: 48, dry: 0.66, lean: 0.12, damage: 4 },
+      { hold: 72, rise: 42, dry: 0.42, lean: 0.32, damage: 5 },
+      { hold: 64, rise: 38, dry: 0.23, lean: 0.58, damage: 7 },
+      { hold: 56, rise: 34, dry: 0.1, lean: 0.84, damage: 9 },
+      { hold: 50, rise: 30, dry: 0.02, lean: 1, damage: 12 },
+      { hold: 46, rise: 26, dry: 0.0045, lean: 1, damage: 15 },
+    ],
+    /** After the last phase the hill itself goes under, this many metres a second, faster with time. */
+    sinkWait: 25,
+    sinkSpeed: 0.16,
+    sinkGain: 0.012,
+    /** Within this distance of the last hill the ink does not lean, and beyond this it leans no further. */
+    core: 26,
+    reach: 640,
+    /** Damage before the first phase, out in the sea and the channels. */
+    calm: 4,
+    leanMin: 0.06,
+    leanMax: 0.26,
+    /** Share of the last hill already under when all other land is gone. */
+    clears: 0.52,
+    /** Deeper than this you float instead of walking on the bottom. */
+    float: 1.12,
+    rise: 2.6,
+  },
+
+  /** How opponents see, hear, aim and think. Difficulty only ever changes these, never health or damage. */
+  bots: {
+    /** Ticks between two rounds of looking and deciding. */
+    think: 6,
+    sight: 150,
+    /** Half of the field of view, and the narrower part where things are noticed at once. */
+    viewDeg: 62,
+    focusDeg: 20,
+    /** How far a noise carries. Crouched steps count a fifth of a run. */
+    hears: { shot: 150, explosion: 170, step: 24, fold: 34, tear: 26, glide: 30, open: 20, gust: 24 },
+    /** Seconds a contact is remembered after it was last seen or heard. */
+    remembers: 9,
+    /** Aim error in degrees at 30 m on a still target, before distance, speed and stress. */
+    distanceGain: 0.55,
+    speedGain: 0.11,
+    stressGain: 0.75,
+    /** The error shrinks to this share while a target is tracked for `settle` seconds. */
+    settled: 0.42,
+    settle: 1.7,
+  },
+
   yard: {
     /** The oldest pieces crumble beyond this many, so the yard never clogs up. */
     maxPieces: 420,
@@ -364,6 +503,8 @@ export const BALANCE = {
 export const GADGETS = {
   fan: { name: 'Fan', ...BALANCE.fan },
   blotter: { name: 'Blotter', ...BALANCE.blotter },
+  decoy: { name: 'Decoy', ...BALANCE.decoy },
+  ribbon: { name: 'Ribbon', ...BALANCE.ribbon },
 } as const;
 
 export const STOCKS: readonly [StockSpec, StockSpec, StockSpec] = [
@@ -580,3 +721,91 @@ export function falloffAt(spec: WeaponSpec, distance: number): number {
   if (distance >= end) return min;
   return 1 + (min - 1) * ((distance - start) / (end - start));
 }
+
+// -------------------------------------------------------------------- loot
+
+export type PlaceId = 'harbor' | 'index' | 'orchard' | 'marsh' | 'lanterns' | 'quarry' | 'corrugate' | 'roost' | 'wilds';
+type Weights<K extends string> = Partial<Record<K, number>>;
+
+export interface PlaceSpec {
+  name: string;
+  /** One line for the map: what this place is good for and what is special about it. */
+  note: string;
+  /** Multiplies the usual chances. Anything left out counts as 1. */
+  weapons: Weights<WeaponId>;
+  things: Weights<'sleeve' | 'paste' | 'sheets' | 'refill' | 'fan' | 'blotter' | 'decoy' | 'ribbon'>;
+  /** Which stock its bundles hold: card, foil, vellum. */
+  stocks: readonly [number, number, number];
+  /** Shifts the odds towards better papers. */
+  fine: number;
+}
+
+/** Every landmark has its own style of loot, so where you land is already a plan. */
+export const PLACES: Readonly<Record<PlaceId, PlaceSpec>> = {
+  harbor: { name: 'Pleat Harbor', note: 'Pleated roofs throw you into the air.', weapons: { stapler: 2.2, compass: 0.4 }, things: { ribbon: 2, fan: 1.6 }, stocks: [3, 1, 1], fine: 0 },
+  index: { name: 'The Index', note: 'A canyon of cabinets. The drawers are the way up.', weapons: { compass: 2.6, wax: 0.4 }, things: { refill: 1.8, decoy: 1.6 }, stocks: [2, 2, 1], fine: 0.25 },
+  orchard: { name: 'Origami Orchard', note: 'Dry grass and blossom. All of it burns.', weapons: { wax: 3, band: 1.2 }, things: { paste: 2.6, fan: 1.8 }, stocks: [3, 0, 2], fine: 0 },
+  marsh: { name: 'Blotter Marsh', note: 'The big pads drink the ink and stay dry longest.', weapons: { punch: 1.8, stapler: 1.4 }, things: { blotter: 4, sleeve: 1.7 }, stocks: [2, 1, 2], fine: 0 },
+  lanterns: { name: 'Lantern Row', note: 'Warm air over the great lanterns lifts a plane.', weapons: { stapler: 1.5, punch: 1.4 }, things: { decoy: 2.4, ribbon: 1.8 }, stocks: [1, 0, 4], fine: 0.1 },
+  quarry: { name: 'Staple Quarry', note: 'Foil that cannot burn, in a pit that floods early.', weapons: { punch: 2.2, band: 1.2 }, things: { sheets: 1.8, blotter: 1.4 }, stocks: [1, 5, 0], fine: 0.1 },
+  corrugate: { name: 'Corrugate', note: 'Folding costs half as much inside the factory town.', weapons: { band: 1.5, wax: 1.5 }, things: { sheets: 3 }, stocks: [6, 1, 0], fine: 0 },
+  roost: { name: 'Crane Roost', note: 'The peak. Little here, but all of it good.', weapons: { compass: 1.8, band: 1.3 }, things: { ribbon: 1.6, sleeve: 1.4 }, stocks: [2, 1, 1], fine: 0.9 },
+  wilds: { name: 'The Wilds', note: '', weapons: {}, things: {}, stocks: [3, 1, 1], fine: -0.1 },
+};
+
+export const LOOT = {
+  /** What lies in the open: a weapon this often, otherwise something else. */
+  weaponShare: 0.58,
+  weapons: { band: 30, stapler: 27, punch: 22, compass: 10, wax: 9 } as Readonly<Record<WeaponId, number>>,
+  /** Chances of Newsprint, Kraft, Linen, Washi and Gilt, on the floor and in envelopes. */
+  floor: [46, 30, 16, 6, 2],
+  envelope: [8, 26, 36, 21, 9],
+  things: { refill: 22, sheets: 26, sleeve: 22, paste: 15, fan: 5, blotter: 4, decoy: 3, ribbon: 5 },
+  /** Rounds in one refill, and what comes with a weapon. */
+  refill: { band: 40, stapler: 56, punch: 10, compass: 6, wax: 4 } as Readonly<Record<WeaponId, number>>,
+  /** The most rounds of each kind a fighter carries. */
+  most: { band: 210, stapler: 280, punch: 45, compass: 28, wax: 18 } as Readonly<Record<WeaponId, number>>,
+} as const;
+
+// -------------------------------------------------------------------- opponents
+
+export type Difficulty = 'gentle' | 'even' | 'sharp';
+export interface SkillSpec {
+  name: string;
+  note: string;
+  /** Seconds from seeing somebody to acting on it, best and worst. */
+  reaction: readonly [number, number];
+  errorDeg: readonly [number, number];
+  /** Fastest turn of the view, radians per second. */
+  turn: number;
+  /** How often the better decision wins: cover, flanks, the right weapon, leaving in time. */
+  judgement: number;
+}
+
+/** Reaction stays within 250-600 ms at every level. */
+export const SKILLS: Readonly<Record<Difficulty, SkillSpec>> = {
+  gentle: { name: 'Gentle', note: 'They miss a lot and think twice.', reaction: [0.46, 0.6], errorDeg: [3.4, 5.2], turn: 5, judgement: 0.4 },
+  even: { name: 'Even', note: 'A fair fight for most players.', reaction: [0.34, 0.54], errorDeg: [2.1, 3.6], turn: 6.5, judgement: 0.66 },
+  sharp: { name: 'Sharp', note: 'Quick, steady and hard to fool.', reaction: [0.25, 0.4], errorDeg: [1.2, 2.2], turn: 8.5, judgement: 0.88 },
+};
+
+export type Temper = 'hunter' | 'builder' | 'scavenger' | 'survivor';
+export interface TemperSpec {
+  /** Share of the field. */
+  share: number;
+  /** Will to start a fight, and health plus laminate below which it breaks one off. */
+  bold: number;
+  quits: number;
+  /** Chance to fold cover when hit, and to flank instead of trading shots. */
+  folds: number;
+  flanks: number;
+  /** How far it goes out of its way for loot, and how early it leaves for dry land. */
+  greed: number;
+  early: number;
+}
+export const TEMPERS: Readonly<Record<Temper, TemperSpec>> = {
+  hunter: { share: 0.27, bold: 1, quits: 45, folds: 0.35, flanks: 0.6, greed: 0.7, early: 0.6 },
+  builder: { share: 0.24, bold: 0.62, quits: 60, folds: 0.95, flanks: 0.2, greed: 1, early: 1 },
+  scavenger: { share: 0.27, bold: 0.42, quits: 80, folds: 0.45, flanks: 0.3, greed: 1.7, early: 0.9 },
+  survivor: { share: 0.22, bold: 0.18, quits: 110, folds: 0.6, flanks: 0.1, greed: 0.9, early: 1.6 },
+};

@@ -26,6 +26,7 @@ const STUFF: Record<Surface, readonly Rgb[]> = {
   foil: [PAPER.foil, PAPER.milk],
   vellum: [PAPER.vellum, PAPER.milk],
   ink: [PAPER.ink, PAPER.slate],
+  pleat: [PAPER.coral, PAPER.salmon, PAPER.cream],
 };
 const ASH: readonly Rgb[] = [hex('#2b2a2e'), hex('#1b1b1f'), hex('#5a5550')];
 const MARK_SIZE: Record<WeaponId, number> = { band: 0.055, stapler: 0.045, punch: 0.034, compass: 0.07, wax: 0.9 };

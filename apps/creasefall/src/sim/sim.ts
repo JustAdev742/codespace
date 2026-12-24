@@ -12,6 +12,11 @@ import { stepFolding } from './folding.ts';
 import { stepGadgets } from './gadgets.ts';
 import { bodyDistance, chestY, hitFighter } from './hit.ts';
 import { Ink } from './ink.ts';
+import type { Flood } from './flood.ts';
+import { Loot } from './loot.ts';
+import { noiseOf } from './bots/senses.ts';
+import type { Noise } from './bots/senses.ts';
+import { stepMend } from './mend.ts';
 import { stepMovement } from './movement.ts';
 import { Physics } from './physics.ts';
 import type { DamageCause, InputCommand, Level, SimEvent, Surface } from './types.ts';
@@ -75,6 +80,12 @@ export interface Mode {
   /** Turns the points of a ring hit into what it is worth right now. */
   discStruck(points: number): number;
   discMissed(): void;
+  /** The closing ink of a match. */
+  readonly flood?: Flood | null;
+  /** Sheets one piece costs this fighter where they stand. The usual price if left out. */
+  foldCost?(f: Fighter): number;
+  /** Told about every hit that landed. */
+  hurt?(target: Fighter, source: Fighter | null, amount: number): void;
 }
 
 export class Sim {
@@ -86,6 +97,7 @@ export class Sim {
   readonly fire: Fire;
   readonly ink: Ink;
   readonly weather: Wind;
+  readonly loot: Loot;
   readonly mode: Mode;
   tick = 0;
   fighters: Fighter[] = [];
@@ -105,12 +117,30 @@ export class Sim {
     this.weather = new Wind(seed);
     this.ink = new Ink(this);
     this.fire = new Fire(this);
+    this.loot = new Loot(this);
     mode.start(this);
   }
 
   get time(): number { return this.tick * DT; }
   /** Metres per second. */
   get wind(): Vec3 { return this.weather.now; }
+
+  foldCost(f: Fighter): number { return this.mode.foldCost?.(f) ?? BALANCE.fold.cost; }
+
+  /** How strongly the air rises here, 0-1: over fire, over the great lanterns, and where wind meets a slope. */
+  lift(at: Vec3): number {
+    let hot = this.fire.updraft(at);
+    for (const w of this.level.warm ?? []) {
+      const d = Math.hypot(at.x - w.x, at.z - w.z);
+      if (d < w.radius && at.y > w.y && at.y < w.y + w.height) hot = Math.max(hot, clamp01((1 - d / w.radius) * 2.2) * clamp01((w.y + w.height - at.y) / 8));
+    }
+    const { heightAt } = this.level, ground = heightAt(at.x, at.z), above = at.y - ground, W = BALANCE.wind;
+    if (above < W.ridgeHeight) {
+      const { x, z } = this.wind, rise = (heightAt(at.x + 5, at.z) - heightAt(at.x - 5, at.z)) * x + (heightAt(at.x, at.z + 5) - heightAt(at.x, at.z - 5)) * z;
+      hot = Math.max(hot, clamp01((rise / 10) * W.ridge) * clamp01(2 - (2 * above) / W.ridgeHeight));
+    }
+    return hot;
+  }
 
   spawn(name: string, brain: Brain, x: number, y: number, z: number, yaw: number): Fighter {
     const f = new Fighter(this.fighters.length, name, brain);
@@ -119,7 +149,10 @@ export class Sim {
     return f;
   }
 
-  readonly emit = (e: SimEvent): void => { this.queue.push(e); };
+  /** What could be heard during the last half second, for ears that belong to nobody at the screen. */
+  readonly noises: Noise[] = [];
+
+  readonly emit = (e: SimEvent): void => { this.queue.push(e); noiseOf(this, e); };
 
   /** Hands over everything that happened since the last call. */
   drain(): SimEvent[] {
@@ -131,6 +164,7 @@ export class Sim {
   /** Advances one tick. `commands` maps fighter ids to input; the rest think for themselves. */
   step(commands: ReadonlyMap<number, InputCommand>): void {
     this.tick++;
+    while (this.noises.length > 0 && this.noises[0]!.tick < this.tick - 30) this.noises.shift();
     this.physics.sync();
     this.weather.step(this.emit);
     this.ink.step();
@@ -152,12 +186,14 @@ export class Sim {
     for (const f of this.fighters) {
       if (!f.alive) continue;
       applyLook(f, f.command.lookYaw, f.command.lookPitch);
-      stepWeapons(this, f, f.command, stepFolding(this, f, f.command));
+      if (f.away) continue;
+      const mending = stepMend(this, f, f.command);
+      stepWeapons(this, f, f.command, stepFolding(this, f, f.command) || mending);
       stepGadgets(this, f, f.command);
       this.stepInteract(f, f.command);
     }
     for (const f of this.fighters) {
-      if (!f.alive) { f.downTime += DT; f.prevButtons = f.command.buttons; continue; }
+      if (!f.here) { f.downTime += DT; f.prevButtons = f.command.buttons; continue; }
       stepMovement(this, f, f.command);
       this.stepInk(f);
       this.stepFlames(f);
@@ -167,6 +203,7 @@ export class Sim {
     this.stepProjectiles();
     this.fire.step();
     this.folds.step();
+    this.loot.step();
     this.stepDiscs();
     this.mode.step(this);
   }
@@ -175,6 +212,7 @@ export class Sim {
     if (!(cmd.buttons & ~f.prevButtons & Button.Interact)) return;
     const target = this.nearestInteractable(f);
     if (!target) return;
+    if (this.loot.use(f, target.id)) return;
     this.emit({ type: 'interact', fighter: f.id, target: target.id });
     this.mode.interact(this, f, target.id);
   }
@@ -186,7 +224,7 @@ export class Sim {
       const d = Math.hypot(it.x - f.pos.x, it.y - f.pos.y, it.z - f.pos.z);
       if (d < it.radius && d < bestD) { best = it; bestD = d; }
     }
-    return best;
+    return best ?? this.loot.offer(f);
   }
 
   private stepInk(f: Fighter): void {
@@ -195,7 +233,7 @@ export class Sim {
     const ink = BALANCE.ink;
     if (f.inkClock < ink.tickInterval) return;
     f.inkClock -= ink.tickInterval;
-    const amount = ink.damagePerSecond * ink.tickInterval * (f.laminate > 0 ? ink.laminateScale : 1);
+    const amount = this.ink.damage * ink.tickInterval * (f.laminate > 0 ? ink.laminateScale : 1);
     this.damage(f, amount, pusher(f), 'ink', f.pos, vec(0, -1, 0), false, 0);
   }
 
@@ -222,7 +260,7 @@ export class Sim {
 
   /** Sets a body alight, or keeps it burning. */
   light(f: Fighter, by: number): void {
-    if (f.soaked > 0 || !f.alive) return;
+    if (f.soaked > 0 || !f.here) return;
     if (f.alight <= 0) { f.fireClock = 0; this.emit({ type: 'alight', fighter: f.id, on: true, how: 'flames' }); }
     f.alight = BALANCE.fire.alight;
     f.fireBy = by;
@@ -234,10 +272,10 @@ export class Sim {
     const list = this.fighters;
     for (let i = 0; i < list.length; i++) {
       const a = list[i]!;
-      if (!a.alive || a.motion === 'mantle') continue;
+      if (!a.here || a.motion === 'mantle' || a.motion === 'reel') continue;
       for (let j = i + 1; j < list.length; j++) {
         const b = list[j]!;
-        if (!b.alive || b.motion === 'mantle') continue;
+        if (!b.here || b.motion === 'mantle' || b.motion === 'reel') continue;
         const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z;
         const d2 = dx * dx + dz * dz;
         if (d2 >= min * min || Math.abs(a.pos.y - b.pos.y) > a.height) continue;
@@ -260,7 +298,7 @@ export class Sim {
   nearestFighter(o: Vec3, d: Vec3, max: number, ignore: Fighter | null): { fighter: Fighter; t: number; head: boolean } | null {
     let best: { fighter: Fighter; t: number; head: boolean } | null = null;
     for (const f of this.fighters) {
-      if (f === ignore || !f.alive) continue;
+      if (f === ignore || !f.here) continue;
       const hit = hitFighter(f, o, d, best ? best.t : max);
       if (hit) best = { fighter: f, t: hit.t, head: hit.head };
     }
@@ -306,7 +344,7 @@ export class Sim {
     target: Fighter, raw: number, source: number, cause: DamageCause, point: Vec3, dir: Vec3,
     headshot: boolean, distance: number,
   ): number {
-    if (!target.alive || raw <= 0) return 0;
+    if (!target.here || raw <= 0) return 0;
     const amount = Math.round(raw);
     if (amount <= 0) return 0;
     // Falling folds you up from the inside; laminate does not help.
@@ -316,7 +354,9 @@ export class Sim {
     target.laminate -= toLaminate;
     target.health -= toHealth;
     target.sinceHurt = 0;
-    const defeated = target.health <= 0;
+    const defeated = target.health <= 0, from = this.fighters[source] ?? null;
+    if (from && from !== target) { from.tally.dealt += toLaminate + toHealth; if (cause !== 'ink' && cause !== 'fire') from.tally.hits++; }
+    this.mode.hurt?.(target, from, toLaminate + toHealth);
     this.emit({
       type: 'damage', target: target.id, source, cause, amount: toLaminate + toHealth, toLaminate, toHealth,
       headshot, brokeLaminate: had > 0 && target.laminate <= 0, defeated,
@@ -374,7 +414,7 @@ export class Sim {
       const struck = hit.fighter !== null || hit.disc !== null || hit.normal !== null;
       if (!struck && p.life > 0) {
         p.pos.x += dir.x * reach; p.pos.y += dir.y * reach; p.pos.z += dir.z * reach;
-        if (p.pos.y > this.ink.level - 0.3) continue;
+        if (p.pos.y > this.ink.at(p.pos.x, p.pos.z) - 0.3) continue;
       }
       copy(p.pos, hit.point);
       this.projectiles.splice(i, 1);
@@ -399,7 +439,7 @@ export class Sim {
     this.emit({ type: 'explosion', point: { ...at }, normal: { ...normal }, radius: splash.radius, ignites: splash.ignites, source: p.owner });
     const eye = { x: at.x + normal.x * 0.15, y: at.y + normal.y * 0.15, z: at.z + normal.z * 0.15 };
     for (const f of this.fighters) {
-      if (!f.alive) continue;
+      if (!f.here) continue;
       const d = f === direct ? 0 : bodyDistance(f, at);
       if (d > splash.radius) continue;
       const chest = { x: f.pos.x, y: chestY(f), z: f.pos.z };
@@ -459,6 +499,7 @@ export class Sim {
       add(f.yaw); add(f.pitch); add(f.health); add(f.laminate); add(f.weapon?.mag ?? -1); add(f.folding); add(f.stock); add(f.sheets[f.stock]!);
       add(f.alight); add(f.soaked); for (const g of f.gadgets) add(g.charge);
     }
+    this.loot.digest(add);
     this.weather.digest(add); this.ink.digest(add); this.fire.digest(add);
     for (const p of this.folds.pieces.values()) { add(p.id); add(p.x); add(p.y); add(p.z); add(p.dir); add(p.cut); add(p.hp); add(p.fallAt); add(p.wet); }
     for (const p of this.projectiles) { add(p.pos.x); add(p.pos.y); add(p.pos.z); }

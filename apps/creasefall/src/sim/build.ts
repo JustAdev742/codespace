@@ -15,7 +15,13 @@ const C = F.cell, H = F.level;
 /** Grid steps for each quarter turn of the view: -Z, -X, +Z, +X. */
 export const DIRS: ReadonlyArray<readonly [number, number]> = [[0, -1], [-1, 0], [0, 1], [1, 0]];
 
+/**
+ * A place on the grid. Squares are shared by the whole world, storeys are not: `j` counts storeys from
+ * `foldBase` in steps of 1/32, so that a structure can start from whatever ground it stands on.
+ */
 export interface Spot { kind: PieceKind; i: number; j: number; k: number; dir: number }
+const FINE = 32;
+const fine = (j: number): number => (Math.round(j * FINE) + 0) / FINE;
 
 /** One folded piece standing in the world. */
 export interface Piece extends Spot {
@@ -54,7 +60,8 @@ export interface FoldTarget extends Spot { ok: boolean; why: FoldWhy | null }
 export interface CutTarget { piece: Piece; cut: number; distance: number }
 
 /** Grid keys pack a kind and three small signed numbers into one safe integer. */
-const pack = (type: number, i: number, j: number, k: number): number => (((j + 64) * 4096 + i + 2048) * 4096 + k + 2048) * 8 + type;
+const pack = (type: number, i: number, j: number, k: number): number => ((Math.round((j + 64) * FINE) * 4096 + i + 2048) * 4096 + k + 2048) * 8 + type;
+const squareKey = (i: number, k: number): number => (i + 2048) * 4096 + k + 2048;
 const ALONG_X = 0, ALONG_Z = 1, COLUMN = 2, FACE_X = 3, FACE_Z = 4, FLOOR = 5, VOLUME = 6;
 
 /** The grid edge on side `dir` of a square: which way it runs, and its own coordinates. */
@@ -96,6 +103,8 @@ const SURFACE = ['card', 'foil', 'vellum'] as const;
 export class Folds {
   readonly pieces = new Map<number, Piece>();
   private readonly slots = new Map<number, Piece>();
+  /** The same pieces by the square they were folded in. */
+  private readonly squares = new Map<number, Piece[]>();
   private readonly touching = new Map<number, Piece[]>();
   private readonly soil = new Map<number, boolean>();
   private readonly falling: Piece[] = [];
@@ -157,7 +166,7 @@ export class Folds {
     for (const s of list) {
       const why = this.check(s);
       if (why === null) {
-        const short = !f.infiniteSheets && f.sheets[f.stock]! < F.cost;
+        const short = !f.infiniteSheets && f.sheets[f.stock]! < this.sim.foldCost(f);
         return { ...s, ok: !short, why: short ? 'sheets' : null };
       }
       if (!first || (first.why === 'taken' && why !== 'taken')) first = { ...s, ok: false, why };
@@ -169,11 +178,16 @@ export class Folds {
     const out: Spot[] = [];
     const r = quadrant(f.yaw), d = DIRS[r]!, back = (r + 2) % 4;
     const i = Math.floor(f.pos.x / C), k = Math.floor(f.pos.z / C);
-    const height = (f.pos.y - this.base) / H;
-    let j = Math.floor(height + 0.06);
+    const height = (f.pos.y - this.base) / H, own = this.frame(f, height);
+    let j = own.j;
     // How far through the square the fighter is in the direction they face, 0-1.
     const along = d[0] !== 0 ? (d[0] > 0 ? f.pos.x / C - i : 1 - (f.pos.x / C - i)) : d[1] > 0 ? f.pos.z / C - k : 1 - (f.pos.z / C - k);
-    const add = (s: number, level: number, dir = r): void => { out.push({ kind, i: i + d[0] * s, j: level, k: k + d[1] * s, dir }); };
+    const add = (s: number, level: number, dir = r): void => {
+      const at: Spot = { kind, i: i + d[0] * s, j: fine(level), k: k + d[1] * s, dir };
+      // The first wall of a structure stands on the ground it covers, not on the ground you stand on.
+      if (kind === PANEL && own.fresh && level === j) at.j = fine(this.footing(at, f.pos.y));
+      out.push(at);
+    };
     const up = f.pitch > 34 * DEG, down = f.pitch < -48 * DEG;
 
     // Feet on a slope that rises the way they face. Near its top they already count as a storey higher.
@@ -206,7 +220,7 @@ export class Folds {
       if (climbing) { add(1, j + 1); }
       else if (!f.grounded) {
         // Catches a fall: the nearest storey under the feet.
-        const below = Math.floor(height + 0.01);
+        const below = own.fresh ? height - 0.03 : Math.floor(height + 0.01 - (j - Math.floor(j))) + (j - Math.floor(j));
         add(0, below); add(1, below);
       } else if (along > 0.3 && !walled) { add(1, j); add(0, j); } else { add(0, j); add(1, j); }
     } else {
@@ -217,6 +231,46 @@ export class Folds {
     return out;
   }
 
+  /**
+   * The storey a fighter builds on. Close to something folded it is one of its storeys, so that pieces
+   * meet. Otherwise a new structure starts at their feet.
+   */
+  private frame(f: Fighter, height: number): { j: number; fresh: boolean } {
+    let best: Piece | null = null, bestD = Infinity;
+    for (const p of this.near(f.pos.x, f.pos.z, 6)) {
+      if (p.fallAt >= 0 || Math.abs(p.y - f.pos.y) > H * 2.1) continue;
+      const d = Math.hypot(p.x - f.pos.x, p.z - f.pos.z) + Math.abs(p.y - f.pos.y) * 0.4;
+      if (d < bestD) { best = p; bestD = d; }
+    }
+    const { physics } = this.sim;
+    if (best) {
+      const phase = best.j - Math.floor(best.j), j = Math.floor(height + 0.06 - phase) + phase, part = height - j;
+      if (part <= 0.36 || !f.grounded) return { j, fresh: false };
+      // High above that storey: right if they stand on something folded, wrong if the land has risen.
+      const i = Math.floor(f.pos.x / C), k = Math.floor(f.pos.z / C);
+      for (const level of [j, j - 1, j + 1]) for (const kind of [SLOPE, BRIDGE, DOME] as const) if (this.at(kind, i, level, k)) return { j, fresh: false };
+    }
+    if (f.grounded) return { j: fine(height), fresh: true };
+    const floor = physics.ground(f.pos, 0.1, 2.6);
+    return { j: fine(floor ? (floor.y - this.base) / H : height), fresh: true };
+  }
+
+  /** Storey for a wall that starts a structure: down to the lower end of the ground under it, within reason. */
+  private footing(s: Spot, feet: number): number {
+    const o = this.origin(s), { heightAt } = this.sim.level, along = s.dir % 2 === 0;
+    if (Math.abs(heightAt(o.x, o.z) - feet) > 2.4) return (feet - this.base) / H;
+    let low = Infinity;
+    for (const a of [-1.9, 0, 1.9]) low = Math.min(low, along ? heightAt(o.x + a, o.z) : heightAt(o.x, o.z + a));
+    return (clamp(low, feet - 1.3, feet + 0.9) - this.base) / H;
+  }
+
+  /** Every piece folded in the squares around a point. */
+  *near(x: number, z: number, reach: number): Generator<Piece> {
+    if (this.pieces.size === 0) return;
+    const i0 = Math.floor((x - reach) / C), i1 = Math.floor((x + reach) / C), k0 = Math.floor((z - reach) / C), k1 = Math.floor((z + reach) / C);
+    for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) { const l = this.squares.get(squareKey(i, k)); if (l) yield* l; }
+  }
+
   /** Folds a piece where the fighter is looking. Says why if it cannot. */
   fold(f: Fighter, kind: PieceKind): Piece | FoldWhy {
     const t = this.target(f, kind);
@@ -224,7 +278,8 @@ export class Folds {
     if (!t.ok) return t.why!;
     const p = this.put(t, f.stock, f.id);
     if (typeof p === 'string') return p;
-    if (!f.infiniteSheets) f.sheets[f.stock]! -= F.cost;
+    if (!f.infiniteSheets) f.sheets[f.stock]! -= this.sim.foldCost(f);
+    f.tally.folded++;
     return p;
   }
 
@@ -247,6 +302,8 @@ export class Folds {
     };
     this.pieces.set(id, p);
     this.slots.set(slotKey(p), p);
+    const square = squareKey(p.i, p.k), here = this.squares.get(square);
+    if (here) here.push(p); else this.squares.set(square, [p]);
     this.link(p);
     this.version++;
     this.sim.emit({ type: 'fold', piece: id, fighter: owner, kind: p.kind, stock, at: this.middle(p) });
@@ -269,14 +326,6 @@ export class Folds {
     return out;
   }
 
-  /** Everything standing in or around one square of one storey. */
-  around(i: number, j: number, k: number): Piece[] {
-    const out: Piece[] = [];
-    const add = (kind: PieceKind, dir: number): void => { const p = this.at(kind, i, j, k, dir); if (p) out.push(p); };
-    for (let d = 0; d < 4; d++) add(PANEL, d);
-    add(BRIDGE, 0); add(SLOPE, 0);
-    return out;
-  }
 
   middle(p: Spot & { x: number; y: number; z: number }): Vec3 { return { x: p.x, y: p.y + (p.kind === BRIDGE ? 0 : p.kind === DOME ? 1.4 : H / 2), z: p.z }; }
 
@@ -297,7 +346,7 @@ export class Folds {
   private bodies(o: { x: number; y: number; z: number }): Array<readonly [Fighter, BodyShape]> {
     const out: Array<readonly [Fighter, BodyShape]> = [];
     for (const f of this.sim.fighters) {
-      if (!f.alive || f.motion === 'mantle' || Math.abs(f.pos.x - o.x) > C || Math.abs(f.pos.z - o.z) > C || Math.abs(f.pos.y - o.y) > H * 1.5) continue;
+      if (!f.here || f.motion === 'mantle' || Math.abs(f.pos.x - o.x) > C || Math.abs(f.pos.z - o.z) > C || Math.abs(f.pos.y - o.y) > H * 1.5) continue;
       const shape: BodyShape = f.motion === 'slide' ? 'slide' : f.crouched ? 'crouch' : 'stand';
       if (this.sim.physics.fits(shape, f.pos)) out.push([f, shape]);
     }
@@ -386,7 +435,7 @@ export class Folds {
 
   /** A blast hurts every piece it reaches, most in the middle. */
   blast(at: Vec3, radius: number, edge: number, damage: number, by: number, weapon: WeaponId, direct: number): void {
-    for (const p of [...this.pieces.values()]) {
+    for (const p of [...this.near(at.x, at.z, radius + C)]) {
       const d = p.id === direct ? 0 : this.distance(p, at);
       if (d < radius) this.damage(p.id, damage * WEAPONS[weapon].structure * lerp(1, edge, clamp01(d / radius)), by, weapon, at, vec(0, 1, 0));
     }
@@ -423,6 +472,9 @@ export class Folds {
   remove(p: Piece, why: Gone, by: number): void {
     if (!this.pieces.delete(p.id)) return;
     this.slots.delete(slotKey(p));
+    const square = squareKey(p.i, p.k), here = this.squares.get(square)!;
+    here.splice(here.indexOf(p), 1);
+    if (here.length === 0) this.squares.delete(square);
     this.sim.fire.drop(p);
     this.unlink(p);
     this.sim.physics.removeFold(p.colliders);
@@ -482,7 +534,7 @@ export class Folds {
   aimed(o: Vec3, d: Vec3, from: Vec3, reach: number, wall: number): CutTarget | null {
     let best: CutTarget | null = null;
     let nearest = wall + 0.2;
-    for (const p of this.pieces.values()) {
+    for (const p of this.near(from.x, from.z, reach + C)) {
       if (p.fallAt >= 0 || Math.abs(p.x - from.x) > reach + C || Math.abs(p.z - from.z) > reach + C || Math.abs(p.y - from.y) > reach + H) continue;
       const a = this.local(p, o), b = this.local({ x: 0, y: 0, z: 0, dir: p.dir }, d);
       for (const sheet of pieceSheets(p.kind, 0)) {

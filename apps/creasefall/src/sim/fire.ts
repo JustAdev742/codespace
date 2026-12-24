@@ -4,14 +4,31 @@ import type { Vec3 } from '../core/math.ts';
 import type { Piece } from './build.ts';
 import type { Fighter } from './fighter.ts';
 import type { Sim } from './sim.ts';
+import type { Level } from './types.ts';
 
 const F = BALANCE.fire;
 const EVERY = Math.round(F.interval / DT);
-const C = F.cell, H = BALANCE.fold.level;
+const C = F.cell;
 
 export const FRESH = 0, BURNING = 1, BURNT = 2;
 /** Neighbours of a square of ground: column, row, and how much of the heat reaches that far. */
 const AROUND = [-1, 0, 1].flatMap((r) => [-1, 0, 1].map((c) => [c, r, 1 / Math.hypot(c, r)] as const)).filter(([c, r]) => c !== 0 || r !== 0);
+
+const surveyed = new WeakMap<Level, { dry: Uint8Array; ground: Float32Array }>();
+/** What the ground is like square by square. It never changes, so a rematch does not measure it again. */
+function survey(level: Level, cols: number, rows: number): { dry: Uint8Array; ground: Float32Array } {
+  const had = surveyed.get(level);
+  if (had) return had;
+  const dry = new Uint8Array(cols * rows), ground = new Float32Array(cols * rows);
+  for (let i = 0; i < dry.length; i++) {
+    const x = level.bounds.x0 + ((i % cols) + 0.5) * C, z = level.bounds.z0 + (Math.floor(i / cols) + 0.5) * C;
+    dry[i] = level.dryAt(x, z) ? 1 : 0;
+    ground[i] = level.heightAt(x, z);
+  }
+  const made = { dry, ground };
+  surveyed.set(level, made);
+  return made;
+}
 
 /**
  * Fire over ground and folded pieces, by one rule: every flame warms what lies next to it, more so
@@ -42,20 +59,16 @@ export class Fire {
 
   constructor(sim: Sim) {
     this.sim = sim;
-    const { bounds: b, dryAt, heightAt } = sim.level;
+    const { bounds: b } = sim.level;
     this.x0 = b.x0; this.z0 = b.z0;
     this.cols = Math.ceil((b.x1 - b.x0) / C); this.rows = Math.ceil((b.z1 - b.z0) / C);
     const n = this.cols * this.rows;
-    this.dry = new Uint8Array(n); this.state = new Uint8Array(n);
-    this.ground = new Float32Array(n); this.heat = new Float32Array(n);
+    const { dry, ground } = survey(sim.level, this.cols, this.rows);
+    this.dry = dry; this.ground = ground; this.state = new Uint8Array(n);
+    this.heat = new Float32Array(n);
     this.since = new Int32Array(n); this.heatTick = new Int32Array(n);
     this.driedTick = new Int32Array(n).fill(-1);
     this.by = new Int16Array(n).fill(-1);
-    for (let i = 0; i < n; i++) {
-      const x = this.xOf(i), z = this.zOf(i);
-      this.dry[i] = dryAt(x, z) ? 1 : 0;
-      this.ground[i] = heightAt(x, z);
-    }
   }
 
   xOf(i: number): number { return this.x0 + ((i % this.cols) + 0.5) * C; }
@@ -70,12 +83,18 @@ export class Fire {
   /** Under the ink, or not yet dry since it was. */
   wetCell(i: number): boolean {
     const g = this.ground[i]!, { ink } = this.sim;
-    return g < ink.peak && (g < ink.at(this.xOf(i), this.zOf(i)) || (g >= ink.level ? this.driedTick[i]! <= ink.peakTick : false));
+    // Compared against the ink as if it stood level, so a leaning flood follows the same rule.
+    const x = this.xOf(i), z = this.zOf(i), flat = g - ink.lift(x, z);
+    return flat < ink.peak && (g < ink.at(x, z) || (flat >= ink.level ? this.driedTick[i]! <= ink.peakTick : false));
   }
 
   dryOut(x: number, z: number, radius: number): void { this.each(x, z, radius, (i) => { this.driedTick[i] = this.sim.tick; }); }
 
   /** Calls back for every square whose middle lies within a circle. */
+  /** Dry grass that could still be lit here, and grass on fire here. */
+  fuelAt(x: number, z: number): boolean { const i = this.cellAt(x, z); return i >= 0 && this.dry[i] === 1 && this.state[i] === FRESH && !this.wetCell(i); }
+  burnsAt(x: number, z: number): boolean { const i = this.cellAt(x, z); return i >= 0 && this.state[i] === BURNING; }
+
   each(x: number, z: number, radius: number, go: (i: number, d: number) => void): void {
     const c0 = Math.max(0, Math.floor((x - radius - this.x0) / C)), c1 = Math.min(this.cols - 1, Math.floor((x + radius - this.x0) / C));
     const r0 = Math.max(0, Math.floor((z - radius - this.z0) / C)), r1 = Math.min(this.rows - 1, Math.floor((z + radius - this.z0) / C));
@@ -217,7 +236,7 @@ export class Fire {
 
   private stepGround(): void {
     const { sim, cols, rows, burning } = this;
-    const { tick, folds } = sim, base = sim.level.foldBase;
+    const { tick, folds } = sim;
     for (const i of [...burning]) {
       const age = (tick - this.since[i]!) * DT;
       if (age >= F.grassBurn) {
@@ -238,12 +257,9 @@ export class Fire {
       }
       if (folds.pieces.size === 0) continue;
       const x = this.xOf(i), z = this.zOf(i), at = { x, y: g + 0.5, z };
-      const level = Math.floor((g + 0.4 - base) / H);
-      for (let j = level; j <= Math.floor((g + 1.4 - base) / H); j++) {
-        for (const p of folds.around(Math.floor(x / 4), j, Math.floor(z / 4))) {
-          if (p.litAt >= 0 || !STOCKS[p.stock].burns || folds.distance(p, at) > 1.5) continue;
-          this.warmPiece(p, F.grassToPiece * power * this.push(p.x - x, p.z - z, 0), by);
-        }
+      for (const p of folds.near(x, z, 3)) {
+        if (p.litAt >= 0 || !STOCKS[p.stock].burns || p.y > g + 1.6 || folds.distance(p, at) > 1.5) continue;
+        this.warmPiece(p, F.grassToPiece * power * this.push(p.x - x, p.z - z, 0), by);
       }
     }
   }

@@ -63,7 +63,7 @@ export function stepWeapons(sim: Sim, f: Fighter, cmd: InputCommand, down = fals
   const spec = WEAPONS[w.id];
   const rarity = RARITIES[w.rarity]!;
 
-  const canAim = (held & Button.Aim) !== 0 && f.equipLeft <= 0 && f.motion !== 'glide' && f.motion !== 'mantle'
+  const canAim = (held & Button.Aim) !== 0 && f.equipLeft <= 0 && f.motion !== 'glide' && f.motion !== 'mantle' && f.motion !== 'reel'
     && !(spec.scoped && f.reloadLeft > 0);
   f.ads = approach(f.ads, canAim ? 1 : 0, DT / spec.adsTime);
 
@@ -73,7 +73,7 @@ export function stepWeapons(sim: Sim, f: Fighter, cmd: InputCommand, down = fals
   const trigger = (held & Button.Fire) !== 0;
   f.fireBuffer = pressed & Button.Fire ? A.fireBuffer : Math.max(0, f.fireBuffer - DT);
   const wants = trigger || f.fireBuffer > 0;
-  const busy = f.motion === 'glide' || f.motion === 'mantle' || f.equipLeft > 0;
+  const busy = f.motion === 'glide' || f.motion === 'mantle' || f.motion === 'reel' || f.equipLeft > 0;
 
   stepReload(sim, f, w, spec, rarity, pressed, wants);
 
@@ -88,7 +88,7 @@ export function stepWeapons(sim: Sim, f: Fighter, cmd: InputCommand, down = fals
   if (w.mag <= 0) {
     f.firing = false;
     if (pressed & Button.Fire) sim.emit({ type: 'dry', fighter: f.id });
-    if (w.reserve > 0 || f.infiniteReserve) startReload(sim, f, w, spec, rarity);
+    if (f.refills[w.id] > 0 || f.infiniteReserve) startReload(sim, f, w, spec, rarity);
     return;
   }
   // The remainder carries over, so the average rate is exact although ticks are 1/60 s.
@@ -159,7 +159,7 @@ function selectSlot(sim: Sim, f: Fighter, cmd: InputCommand, pressed: number): v
 }
 
 function startReload(sim: Sim, f: Fighter, w: WeaponState, spec: WeaponSpec, rarity: RaritySpec): void {
-  if (f.reloadLeft > 0 || w.mag >= spec.magazine || (w.reserve <= 0 && !f.infiniteReserve)) return;
+  if (f.reloadLeft > 0 || w.mag >= spec.magazine || (f.refills[w.id] <= 0 && !f.infiniteReserve)) return;
   f.reloadLeft = spec.reload * rarity.reload + (spec.reloadPerRound ? 0.12 : 0);
   sim.emit({ type: 'reload', fighter: f.id, weapon: w.id, phase: 'start', duration: f.reloadLeft });
 }
@@ -184,10 +184,10 @@ function stepReload(
   f.reloadLeft -= DT;
   if (f.reloadLeft > 0) return;
   const want = spec.reloadPerRound ? 1 : spec.magazine - w.mag;
-  const got = f.infiniteReserve ? want : Math.min(want, w.reserve);
+  const got = f.infiniteReserve ? want : Math.min(want, f.refills[w.id]);
   w.mag += got;
-  if (!f.infiniteReserve) w.reserve -= got;
-  const more = spec.reloadPerRound && w.mag < spec.magazine && (w.reserve > 0 || f.infiniteReserve);
+  if (!f.infiniteReserve) f.refills[w.id] -= got;
+  const more = spec.reloadPerRound && w.mag < spec.magazine && (f.refills[w.id] > 0 || f.infiniteReserve);
   f.reloadLeft = more ? spec.reload * rarity.reload : 0;
   sim.emit({ type: 'reload', fighter: f.id, weapon: w.id, phase: more ? 'round' : 'end', duration: f.reloadLeft });
 }
@@ -228,7 +228,7 @@ export function followArc(sim: Sim, f: Fighter, from: Vec3, dir: Vec3, spec: Wea
     copy(p, hit.point);
     vel.y -= shot.gravity * step;
     path?.push({ ...p });
-    if (struck || p.y < sim.ink.level) break;
+    if (struck || p.y < sim.ink.at(p.x, p.z)) break;
   }
   return Math.hypot(p.x - from.x, p.y - from.y, p.z - from.z);
 }
@@ -322,6 +322,7 @@ function fire(sim: Sim, f: Fighter, w: WeaponState, spec: WeaponSpec, rarity: Ra
 
   w.mag--;
   sim.shotsFired[f.id] = (sim.shotsFired[f.id] ?? 0) + 1;
+  f.tally.shots++;
   sim.emit({ type: 'shot', fighter: f.id, weapon: spec.id, rarity: w.rarity, origin, dir: centre, ends, last: w.mag === 0 });
 
   // Recoil and bloom.

@@ -14,7 +14,7 @@ const rig = makeRig();
 
 /** What refolding would act on right now, for the rules and for the preview. */
 export function refoldTarget(sim: Sim, f: Fighter, r?: Rig): CutTarget | null {
-  if (!f.alive || f.motion === 'glide' || sim.folds.pieces.size === 0) return null;
+  if (!f.here || f.motion === 'glide' || sim.folds.pieces.size === 0) return null;
   const g = r ?? fighterRig(sim, f, rig);
   const start = rayStart(g);
   const from = { x: g.cam.x + g.forward.x * start, y: g.cam.y + g.forward.y * start, z: g.cam.z + g.forward.z * start };
@@ -56,7 +56,7 @@ export function stepFolding(sim: Sim, f: Fighter, cmd: InputCommand): boolean {
   const tap = pressed & Button.Place || (swap && cmd.buttons & Button.Place) || (pressed & Button.Fire && !f.triggerSpent);
   const held = cmd.buttons & Button.Place || (cmd.buttons & Button.Fire && !f.triggerSpent);
   if (tap) f.foldWait = 0;
-  if (held && f.foldWait <= 1e-6 && f.motion !== 'glide' && f.motion !== 'mantle') {
+  if (held && f.foldWait <= 1e-6 && f.motion !== 'glide' && f.motion !== 'mantle' && f.motion !== 'reel') {
     const made = sim.folds.fold(f, f.folding as PieceKind);
     if (typeof made === 'string') {
       if (tap) sim.emit({ type: 'nofold', fighter: f.id, why: made });

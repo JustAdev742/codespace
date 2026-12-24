@@ -2,23 +2,29 @@ import { BALANCE, GADGETS, WEAPONS, WEAPON_ORDER } from '../config/balance.ts';
 import type { Rarity, Stock, WeaponId } from '../config/balance.ts';
 import { vec } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
+import type { Mind } from './bots/mind.ts';
 import type { DamageCause, GadgetId, InputCommand, Surface } from './types.ts';
 import { emptyCommand } from './types.ts';
 
-export type Motion = 'ground' | 'air' | 'slide' | 'mantle' | 'glide' | 'down';
+export type Motion = 'ground' | 'air' | 'slide' | 'mantle' | 'glide' | 'reel' | 'down';
 
 export interface WeaponState {
   id: WeaponId;
   rarity: Rarity;
   mag: number;
-  reserve: number;
 }
+
+export type Refills = Record<WeaponId, number>;
+const noRefills = (): Refills => ({ band: 0, stapler: 0, punch: 0, compass: 0, wax: 0 });
 
 /** Something carried besides weapons and sheets. `charge` counts uses left and refills with time. */
 export interface GadgetState { id: GadgetId; charge: number }
 
 export type Brain =
   | { kind: 'player' }
+  | { kind: 'bot'; mind: Mind }
+  /** A folded copy. It belongs to somebody, and lasts a while. */
+  | { kind: 'decoy'; owner: number; left: number; yaw: number }
   | { kind: 'still' }
   | { kind: 'strafe'; minX: number; maxX: number; dir: number; jumps: boolean; t: number }
   | { kind: 'sparrer'; seen: number; burst: number; pause: number; side: number; sideT: number; errYaw: number; errPitch: number; active: boolean };
@@ -61,6 +67,8 @@ export class Fighter {
   jumpBuffer = 0;
   jumpedFromGround = false;
   peakFall = 0;
+  /** Seconds spent hanging between things too steep to stand on. */
+  wedged = 0;
   slideTime = 0;
   sinceSlide = 9;
   glideLeft: number = BALANCE.glide.charge;
@@ -109,7 +117,23 @@ export class Fighter {
   kickPitch = 0;
   debtYaw = 0;
   debtPitch = 0;
+  /** Rounds in the pockets, by weapon, whether or not that weapon is carried. */
+  refills: Refills = noRefills();
   infiniteReserve = false;
+
+  /** Not in the world yet: waiting in the lamp, or a decoy that is still a folded sheet. */
+  away = false;
+  /** Thrown from the lighthouse and not down yet: the plane is faster and does not run out. */
+  flight = false;
+  /** Laminate sleeves and tubes of paste, and what is being used right now. */
+  sleeves = 0;
+  pastes = 0;
+  mending: 'sleeve' | 'paste' | null = null;
+  mendLeft = 0;
+  /** Where a ribbon holds, since when, and how long until it gets there. */
+  ribbon: { x: number; y: number; z: number; t: number; reach: number } | null = null;
+  /** What the end of the match is told with. */
+  tally = { defeats: 0, dealt: 0, shots: 0, hits: 0, folded: 0, opened: 0, outAt: 0, place: 0 };
 
   /** Piece whose sheet is in hand, or -1 with a weapon up. */
   folding = -1;
@@ -147,6 +171,8 @@ export class Fighter {
     this.brain = brain;
   }
 
+  /** Whether anything in the world can see, touch or hurt this body. */
+  get here(): boolean { return this.alive && !this.away; }
   get weapon(): WeaponState | null { return this.slots[this.active] ?? null; }
   get tool(): GadgetState | null { return this.gadgets[this.gadget] ?? null; }
 
@@ -165,8 +191,9 @@ export class Fighter {
 
   giveAll(rarity: Rarity): void {
     this.slots = WEAPON_ORDER.map((id) => ({
-      id, rarity, mag: WEAPONS[id].magazine, reserve: WEAPONS[id].reserve,
+      id, rarity, mag: WEAPONS[id].magazine,
     }));
+    for (const id of WEAPON_ORDER) this.refills[id] = WEAPONS[id].reserve;
   }
 
   restore(): void {
@@ -195,6 +222,7 @@ export class Fighter {
     this.inInk = false;
     this.alight = this.soaked = this.fireClock = 0;
     this.sinceShoved = this.sinceGadget = 99;
+    this.mending = this.ribbon = null;
     for (const g of this.gadgets) g.charge = GADGETS[g.id].charges;
     for (const s of this.slots) if (s) s.mag = WEAPONS[s.id].magazine;
   }

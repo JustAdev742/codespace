@@ -175,8 +175,8 @@ export const SOUNDS = {
 
 export type SoundId = keyof typeof SOUNDS;
 
-export const STEP: Record<Surface, SoundId> = { paper: 'stepPaper', card: 'stepCard', grass: 'stepGrass', foil: 'stepFoil', vellum: 'stepVellum', ink: 'stepInk' };
-export const IMPACT: Record<Surface, SoundId> = { paper: 'hitPaper', card: 'hitCard', grass: 'hitGrass', foil: 'hitFoil', vellum: 'hitVellum', ink: 'stepInk' };
+export const STEP: Record<Surface, SoundId> = { paper: 'stepPaper', card: 'stepCard', grass: 'stepGrass', foil: 'stepFoil', vellum: 'stepVellum', pleat: 'stepPaper', ink: 'stepInk' };
+export const IMPACT: Record<Surface, SoundId> = { paper: 'hitPaper', card: 'hitCard', grass: 'hitGrass', foil: 'hitFoil', vellum: 'hitVellum', pleat: 'hitPaper', ink: 'stepInk' };
 
 /** Draws one variant. The same id and variant always give the same samples. */
 export function render(id: SoundId, variant: number): Float32Array<ArrayBuffer> {

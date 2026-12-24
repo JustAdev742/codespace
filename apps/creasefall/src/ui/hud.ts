@@ -420,7 +420,7 @@ export class Hud {
     this.name.set(WEAPONS[w.id].name);
     this.stock.set(f.reloadLeft > 0 ? 'Reloading' : RARITIES[w.rarity]!.name);
     this.mag.set(String(w.mag));
-    this.reserve.set(f.infiniteReserve ? 'no limit' : String(w.reserve));
+    this.reserve.set(f.infiniteReserve ? 'no limit' : String(f.refills[w.id]));
     this.empty.set(w.mag === 0);
     if (w.mag !== this.lastMag) { if (w.mag < this.lastMag) replay(this.magBox, 'tick'); this.lastMag = w.mag; }
   }

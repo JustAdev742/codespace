@@ -23,6 +23,7 @@ const raised = vec();
 const AIR_CATCH = 0.3;
 const MIN_FLOOR = Math.cos((M.maxSlopeDeg * Math.PI) / 180);
 const DOWN = vec(0, -1, 0);
+const UP = vec(0, 1, 0);
 
 export function bodyShape(f: Fighter): BodyShape {
   if (f.motion === 'slide') return 'slide';
@@ -44,6 +45,7 @@ export function stepMovement(sim: Sim, f: Fighter, cmd: InputCommand): void {
     settleHeights(f);
     return;
   }
+  if (f.ribbon && stepRibbon(sim, f, pressed)) { settleHeights(f); return; }
 
   forwardOf(fwd, f.yaw, 0);
   rightOf(right, f.yaw);
@@ -90,8 +92,9 @@ function stepOnFoot(sim: Sim, f: Fighter, cmd: InputCommand, pressed: number, he
 
   // Jump, with coyote time and a small buffer.
   if (f.jumpBuffer > 0 && canGround && sim.physics.fits(f.motion === 'slide' ? 'crouch' : 'stand', f.pos)) {
-    const hop = f.sinceLand < M.hopPenaltyWindow && f.motion !== 'slide' ? M.hopPenalty : 1;
-    v.y = M.jumpSpeed * hop;
+    const hop = f.sinceLand < M.hopPenaltyWindow && f.motion !== 'slide' ? M.hopPenalty : 1, spring = f.surface === 'pleat';
+    v.y = spring ? BALANCE.match.pleatSpring : M.jumpSpeed * hop;
+    if (spring) sim.emit({ type: 'spring', fighter: f.id, at: { ...f.pos } });
     f.jumpBuffer = 0;
     f.jumpedFromGround = true;
     f.grounded = false;
@@ -106,6 +109,8 @@ function stepOnFoot(sim: Sim, f: Fighter, cmd: InputCommand, pressed: number, he
     if (f.grounded) f.glideWish = 0;
     else if ((pressed & Button.Jump) !== 0 && f.airTime > M.coyote * 0.5) f.glideWish = G.wishTime;
     else if ((held & Button.Jump) === 0) f.glideWish = Math.max(0, f.glideWish - DT);
+    // Nobody falls out of the sky at the start of a match: the plane opens by itself before the ground does.
+    if (f.flight && v.y < -12 && sim.physics.castRay(f.pos, DOWN, BALANCE.flight.opensAt)) f.glideWish = Math.max(f.glideWish, DT);
     if (f.glideWish > 0 && tryOpenGlide(sim, f)) { f.glideWish = 0; f.jumpBuffer = 0; return; }
   }
 
@@ -118,7 +123,7 @@ function stepOnFoot(sim: Sim, f: Fighter, cmd: InputCommand, pressed: number, he
       else if (f.crouched && sim.physics.fits('stand', f.pos)) f.crouched = false;
     }
     f.sprinting = (held & Button.Sprint) !== 0 && cmd.moveY > 0.35 && !aiming && !f.crouched
-      && f.fireBuffer <= 0 && f.sinceShot > 0.18;
+      && f.fireBuffer <= 0 && f.sinceShot > 0.18 && !f.mending;
 
     const top = topSpeed(f, cmd) * push;
     if (f.grounded) {
@@ -161,6 +166,7 @@ function topSpeed(f: Fighter, cmd: InputCommand): number {
   let top: number = f.crouched ? M.crouch : f.sprinting ? M.sprint : M.walk;
   if (cmd.moveY < -0.1) top *= M.backpedalScale;
   const w = f.weapon;
+  if (f.mending) top *= BALANCE.mend.moveScale;
   if (w) top *= lerp(1, WEAPONS[w.id].adsMoveScale, f.ads);
   return top;
 }
@@ -206,7 +212,7 @@ function integrate(sim: Sim, f: Fighter): void {
   const fallSpeed = -v.y;
 
   // Standing still costs nothing, apart from a regular look at whether the floor is still there.
-  if (wasGrounded && dx === 0 && dz === 0 && (sim.tick + f.id) % 4 !== 0) return;
+  if (wasGrounded && dx === 0 && dz === 0 && !f.inInk && (sim.tick + f.id) % 4 !== 0) return;
 
   const r = sim.physics.move(shape, p, dx, dy, dz, moved);
   let mx = r.dx, mz = r.dz;
@@ -221,6 +227,8 @@ function integrate(sim: Sim, f: Fighter): void {
     v.z = mz * s;
   }
   if (dy > 0 && my < dy * 0.4) v.y = 0;
+  // Scraping down something steep is no free fall: speed that did not happen must not hurt later.
+  if (dy < 0 && my > dy * 0.6) v.y = my / DT;
 
   const y0 = p.y;
   p.x += mx; p.z += mz;
@@ -254,6 +262,14 @@ function integrate(sim: Sim, f: Fighter): void {
     }
   }
 
+  // Deep ink carries a body up instead of closing over it.
+  const surface = sim.ink.at(p.x, p.z), afloat = surface - BALANCE.flood.float;
+  if (p.y < afloat && v.y < 1) {
+    const lift = Math.min(afloat - p.y, BALANCE.flood.rise * DT + Math.max(0, -v.y) * DT);
+    p.y += sim.physics.move(shape, p, 0, lift, 0, moved).dy;
+    if (!floor || floor.y < p.y - 0.02) floor = { y: p.y, normal: UP, surface: 'ink' as const };
+  }
+
   if (floor) {
     const rise = floor.y - p.y;
     p.y = floor.y;
@@ -264,37 +280,49 @@ function integrate(sim: Sim, f: Fighter): void {
     copy(f.groundNormal, floor.normal);
     f.surface = floor.surface;
     f.grounded = true;
-    if (!wasGrounded) land(sim, f, fallSpeed);
+    if (!wasGrounded && land(sim, f, fallSpeed)) return;
     v.y = 0;
     f.airTime = 0;
     f.jumpedFromGround = false;
     if (f.motion === 'air') f.motion = 'ground';
     f.glideLeft = Math.min(G.charge, f.glideLeft + DT * 4);
+    f.flight = false;
   } else {
     if (wasGrounded) {
       if (f.motion !== 'slide') f.motion = 'air';
       v.y = 0;
       f.jumpedFromGround = false;
     }
+    // Caught between two steep things with nothing to stand on: that counts as standing, or nobody could ever leave.
+    f.wedged = !wasGrounded && dy < -0.02 && Math.hypot(p.x - f.prevPos.x, p.y - f.prevPos.y, p.z - f.prevPos.z) < 0.004 ? f.wedged + DT : 0;
+    if (f.wedged > 0.12) { f.wedged = 0; f.grounded = true; f.airTime = 0; f.jumpedFromGround = false; f.peakFall = 0; f.sinceLand = 9; v.y = 0; if (f.motion === 'air') f.motion = 'ground'; f.flight = false; return; }
     f.grounded = false;
     f.airTime += DT;
     f.peakFall = Math.max(f.peakFall, -v.y);
   }
 
-  const wet = p.y < sim.ink.at(p.x, p.z) - 0.12;
+  const wet = p.y < surface - 0.12;
   if (wet && !f.inInk) sim.emit({ type: 'splash', fighter: f.id });
   f.inInk = wet;
 }
 
-function land(sim: Sim, f: Fighter, speed: number): void {
+/** Returns whether the floor threw the fighter straight back up. */
+function land(sim: Sim, f: Fighter, speed: number): boolean {
   f.sinceLand = 0;
+  if (f.surface === 'pleat' && speed > 5.5 && !f.crouched && f.motion !== 'slide' && f.motion !== 'glide') {
+    f.vel.y = Math.min(BALANCE.match.pleatSpring, speed * 0.82);
+    f.grounded = false; f.motion = 'air'; f.airTime = 1; f.jumpedFromGround = true; f.peakFall = 0;
+    sim.emit({ type: 'spring', fighter: f.id, at: { ...f.pos } });
+    return true;
+  }
   sim.emit({ type: 'land', fighter: f.id, speed, surface: f.surface });
   const { safeSpeed, lethalSpeed } = BALANCE.fall;
-  if (speed > safeSpeed && !f.inInk) {
+  if (speed > safeSpeed && !f.inInk && f.surface !== 'ink' && f.surface !== 'pleat' && !f.flight) {
     const share = clamp01((speed - safeSpeed) / (lethalSpeed - safeSpeed));
     sim.damage(f, Math.round(200 * share), f.id, 'fall', f.pos, DOWN, false, 0);
   }
   f.peakFall = 0;
+  return false;
 }
 
 function footsteps(sim: Sim, f: Fighter): void {
@@ -434,14 +462,18 @@ export function closeGlide(sim: Sim, f: Fighter): void {
 function stepGlide(sim: Sim, f: Fighter, cmd: InputCommand, pressed: number): void {
   const v = f.vel;
   f.glideTime += DT;
-  f.glideLeft = Math.max(0, f.glideLeft - DT);
+  // Thrown from the lighthouse, the plane is quicker and lasts until it is down.
+  const fast = f.flight ? BALANCE.flight.speed : 1;
+  // High up it waits for the ground to come closer, so no height is a trap.
+  const high = f.pos.y - Math.max(sim.level.heightAt(f.pos.x, f.pos.z), sim.ink.at(f.pos.x, f.pos.z)) > G.keepsAbove;
+  f.glideLeft = f.flight ? G.charge : high ? f.glideLeft : Math.max(0, f.glideLeft - DT);
   const folded = f.glideTime > G.foldTime;
 
   // Nose down trades height for speed, nose up the other way round.
   const dive = clamp01(-f.pitch / 0.95);
   const flare = clamp01(f.pitch / 0.7);
   const speed = Math.hypot(v.x, v.z);
-  const target = lerp(lerp(G.cruise, G.diveSpeed, dive), G.minSpeed, flare);
+  const target = lerp(lerp(G.cruise, G.diveSpeed, dive), G.minSpeed, flare) * fast;
   const next = approach(speed, target, G.accel * DT * (target > speed ? 1 : 0.6));
   let heading = speed > 0.5 ? yawOf(v.x, v.z) : f.yaw;
   const steer = wrapAngle(f.yaw + cmd.moveX * -0.5 - heading);
@@ -449,9 +481,9 @@ function stepGlide(sim: Sim, f: Fighter, cmd: InputCommand, pressed: number): vo
   v.x = -Math.sin(heading) * next;
   v.z = -Math.cos(heading) * next;
   const lift = clamp01(speed / G.cruise);
-  const sink = lerp(lerp(G.sink, G.diveSink, dive), G.flareSink + (1 - lift) * 5, flare);
+  const sink = lerp(lerp(G.sink, G.diveSink, dive), G.flareSink + (1 - lift) * 5, flare) * (f.flight ? BALANCE.flight.sink : 1);
   // Hot air carries a plane, and holds the paper stiff while it does.
-  const hot = sim.fire.updraft(f.pos);
+  const hot = sim.lift(f.pos);
   if (hot > 0) f.glideLeft = Math.min(G.charge, f.glideLeft + DT * Math.min(1, hot * 2));
   v.y = lerp(v.y, hot * BALANCE.fire.updraft - sink, damp(folded ? 5 : 2.5, DT));
 
@@ -467,6 +499,35 @@ function stepGlide(sim: Sim, f: Fighter, cmd: InputCommand, pressed: number): vo
   }
   const wantsOut = folded && (pressed & (Button.Jump | Button.Crouch | Button.Fire)) !== 0;
   if (wantsOut || f.glideLeft <= 0) closeGlide(sim, f);
+}
+
+// ---------------------------------------------------------------- ribbon
+
+/** Flies out, takes hold, and reels the fighter in. Returns whether it is doing the moving. */
+function stepRibbon(sim: Sim, f: Fighter, pressed: number): boolean {
+  const R = BALANCE.ribbon, r = f.ribbon!, v = f.vel, p = f.pos;
+  r.t += DT;
+  if (f.motion !== 'reel') {
+    if (r.t < r.reach) return false;
+    f.motion = 'reel';
+    f.grounded = f.crouched = f.sprinting = false;
+    f.reloadLeft = 0;
+    sim.emit({ type: 'ribbon', fighter: f.id, phase: 'hold', at: { x: r.x, y: r.y, z: r.z } });
+  }
+  const dx = r.x - p.x, dy = r.y - 0.7 - p.y, dz = r.z - p.z, d = Math.hypot(dx, dy, dz) || 1;
+  const pull = (have: number, to: number): number => approach(have, (to / d) * R.speed, R.accel * DT);
+  v.x = pull(v.x, dx); v.y = pull(v.y, dy); v.z = pull(v.z, dz);
+  const m = sim.physics.move('crouch', p, v.x * DT, v.y * DT, v.z * DT, moved), went = Math.hypot(m.dx, m.dy, m.dz);
+  p.x += m.dx; p.y += m.dy; p.z += m.dz;
+  const stuck = r.t > r.reach + 0.12 && went < 0.25 * Math.hypot(v.x, v.y, v.z) * DT;
+  const jump = (pressed & Button.Jump) !== 0;
+  if (d > R.release && !stuck && !jump && r.t < R.longest) return true;
+  // Let go with a hop, so that a ledge just above is within reach.
+  f.ribbon = null;
+  f.motion = 'air'; f.airTime = 1; f.jumpedFromGround = true; f.peakFall = 0; f.jumpBuffer = 0; f.sinceMantle = 9;
+  v.x *= 0.55; v.z *= 0.55; v.y = Math.max(v.y * 0.4, dy > -1.5 || jump ? R.hop : 0);
+  sim.emit({ type: 'ribbon', fighter: f.id, phase: 'end', at: { x: r.x, y: r.y, z: r.z } });
+  return true;
 }
 
 // ---------------------------------------------------------------- shared
