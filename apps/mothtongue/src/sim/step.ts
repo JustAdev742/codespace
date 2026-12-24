@@ -11,10 +11,13 @@ import { GASP } from './words/road.ts';
 import { TRAMP, beat, beginLast, chatter, elbowRoom, gather, sendSomeone, stepPerson } from './people.ts';
 import { updateBlows, updateBurning } from './powers.ts';
 import { DT, type Hero, type Intent, type Person, type World } from './types.ts';
+import { pulling } from './unravel.ts';
 import { approach, flat, turn, yawTo } from './vec.ts';
 
 /** How slowly the world goes by while one person, alone, holds a pose. */
 const HELD_BREATH = 0.22;
+/** And how slowly while she is looking at something that has already happened. */
+const LOOKING_BACK = 0.03;
 
 export const idle = (view = 0): Intent => ({ mx: 0, my: 0, view, jump: false, dodge: false, strike: false, ring: false, glimpse: false });
 
@@ -296,7 +299,7 @@ export function step(world: World, intents: readonly Intent[]): void {
   // Alone, the world holds its breath with her. With a friend it doesn't: they are doing the framing.
   const alone = world.heroes.length === 1;
   const holding = world.heroes.some((h) => h.ring?.phase === 'hold');
-  const want = alone && holding ? HELD_BREATH : world.phase === 'word' && world.phaseT < 0.25 ? 0.35 : 1;
+  const want = alone && holding ? HELD_BREATH : alone && world.heroes[0]?.pull ? LOOKING_BACK : world.phase === 'word' && world.phaseT < 0.25 ? 0.35 : 1;
   world.pace = approach(world.pace, want, (want < world.pace ? 12 : 5) * DT);
   const dt = DT * world.pace;
   if (world.waiting) {
@@ -314,11 +317,16 @@ export function step(world: World, intents: readonly Intent[]): void {
   if (!abroad) props(world, dt);
   wind(world, dt);
   if (!abroad) updateKnots(world, dt);
-  world.heroes.forEach((h, n) => {
+  const hands = world.heroes.map((h, n) => {
     const i = intents[n] ?? idle(h.view);
     if (world.phase === 'word') theWord(world, h, i, dt);
     else if (world.phase === 'after') turnAway(world, h, i);
-    stepHero(world, h, i, dt, DT);
+    // Whatever puts the thread down does only that.
+    const busy = pulling(world, h, i);
+    const now = busy ? idle(i.view) : i;
+    stepHero(world, h, now, dt, DT);
+    if (busy) Object.assign(h.held, { jump: i.jump, dodge: i.dodge, strike: i.strike, ring: i.ring, glimpse: i.glimpse });
+    return now;
   });
   if (abroad) {
     world.phaseT += dt;
@@ -326,7 +334,7 @@ export function step(world: World, intents: readonly Intent[]): void {
     elbowRoom(world);
     updateBlows(world, dt);
     stepRoad(world, dt);
-    stepTown(world, intents, dt);
+    stepTown(world, hands, dt);
     moveSolids(world);
     return;
   }

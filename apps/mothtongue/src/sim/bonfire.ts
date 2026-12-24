@@ -162,6 +162,7 @@ export function makeHero(id: number, x: number, z: number, yaw: number): Hero {
     knots: [],
     shy: 0,
     said: [],
+    pull: null,
     damp: 0,
     onKnot: null,
     want: { jump: 0, dodge: 0, strike: 0, ring: 0 },

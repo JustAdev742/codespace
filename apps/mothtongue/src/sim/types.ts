@@ -1,6 +1,7 @@
 import type { Country } from './country.ts';
 import type { Rng } from './rng.ts';
 import type { Habit, Saying, ThingId } from './tale.ts';
+import type { Pull } from './unravel.ts';
 import type { Vec3 } from './vec.ts';
 
 /** The whole game runs on this step. Slow motion scales the world's share of it, never the step itself. */
@@ -302,6 +303,8 @@ export interface Hero {
   shy: number;
   /** What this valley says she is, as much of it as has been sewn on yet. */
   said: Saying[];
+  /** The end of the story they tell about her, if she has hold of it, and how far back she has pulled it. */
+  pull: Pull | null;
   /** Seconds until something that has had a bucket of water over it is going again. */
   damp: number;
   /** The knot she was last on, and how long ago. A clank a stride late still counts. */
@@ -438,7 +441,12 @@ export type SimEvent =
   | { type: 'port'; how: ThingId }
   | { type: 'breakfast' }
   | { type: 'knock' }
-  | { type: 'sit'; hero: number };
+  | { type: 'sit'; hero: number }
+  // ---- the thread
+  /** She has got hold of it, or let it go. */
+  | { type: 'pull'; hero: number; on: boolean }
+  /** And that is another mouth it has come out of: the last of them is nobody's but her own. */
+  | { type: 'unwind'; hero: number; n: number; of: number };
 
 export interface World {
   seed: number;

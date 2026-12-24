@@ -2,13 +2,19 @@
 // anything that couldn't have happened by itself, given an hour and a bit of luck.
 
 import { evening } from './country.ts';
+import { CRIES } from './cries.ts';
+import { glimpse } from './glimpse.ts';
 import { rout, standing } from './harm.ts';
-import { taleOf, taleOfTheFerry } from './legend.ts';
+import { eyeOf, spotsFor } from './knots.ts';
+import { taleOf, taleOfTheField, taleOfTheFerry } from './legend.ts';
+import { clear } from './solids.ts';
 import { STOPS, tellerOf } from './souls.ts';
 import { idle, step } from './step.ts';
 import { tell, type Mood, type Size, type Tale, type ThingId } from './tale.ts';
 import { arriveWith } from './town.ts';
-import type { CryId, Deed, Hero, Intent, Person, World } from './types.ts';
+import type { CryId, Deed, Hero, Intent, Person, Prop, World } from './types.ts';
+import { treadY, inTown } from './valley.ts';
+import type { Vec3 } from './vec.ts';
 
 const PROP: Record<CryId, string> = { fire: 'bonfire', wings: 'moon', horns: 'thorn', giant: 'lantern', arms: 'scythes', crows: 'crows' };
 
@@ -22,19 +28,40 @@ const wait = (w: World, seconds: number, hands: (h: Hero) => Partial<Intent> | n
   }
 };
 
+/** Where she would have had to be standing to be taken for it, and which of them would have done the taking. */
+function posed(w: World, prop: Prop, not: ReadonlySet<number>): { who: Person; pos: Vec3; eye: Vec3 } | null {
+  let best: { who: Person; pos: Vec3; eye: Vec3 } | null = null;
+  let most = 0;
+  for (const who of w.people) {
+    const eye = eyeOf(who);
+    if (who.kind !== 'recruit' || not.has(who.id)) continue;
+    for (const pos of spotsFor(w, eye, prop)) {
+      const slack = clear(w, pos.x, pos.z, pos.y, 0.42) ? (glimpse(eye, pos, w).find((s) => s.prop === prop.id)?.slack ?? 0) : 0;
+      if (slack > most) [best, most] = [{ who, pos, eye }, slack];
+    }
+  }
+  return best;
+}
+
 /** A night that has already been won: these Cries, each believed by so many, and one man left who fell for all of them. */
 export function won(seed: number, cries: readonly (readonly [CryId, number])[]): World {
   const w = evening(seed);
   w.nextBlow = Infinity;
   w.wind.next = Infinity;
   const h = w.heroes[0] as Hero;
+  const stood = new Set<number>();
+  const poses = cries.map(([cry]) => {
+    const p = posed(w, w.props.find((q) => q.id === PROP[cry]) as Prop, stood);
+    if (p) stood.add(p.who.id);
+    return p;
+  });
   for (const p of w.people) rout(w, p, h);
   wait(w, 3);
   const last = standing(w)[0] as Person;
   cries.forEach(([cry, believed], i) => {
-    const who = w.people[(seed + i) % 12] as Person;
+    const { who, pos, eye } = poses[i] ?? { who: w.people[(seed + i) % 12] as Person, pos: h.pos, eye: eyeOf(last) };
     last.spent.push(cry);
-    w.record.push({ at: w.t + i, hero: 0, cry, part: 'back', prop: PROP[cry], witness: who.id, witnessName: who.name, heroPos: { ...h.pos, x: h.pos.x + i }, eye: { ...who.pos }, believed, routed: 1 } as Deed);
+    w.record.push({ at: w.t + i, hero: 0, cry, part: CRIES[cry].part, prop: PROP[cry], witness: who.id, witnessName: who.name, heroPos: { ...pos }, eye: { ...eye }, believed, routed: 1 } satisfies Deed);
   });
   h.pos.x = last.pos.x + 2;
   h.pos.z = last.pos.z;
@@ -60,26 +87,36 @@ export function taleFrom(q: string): Tale {
   );
 }
 
-/** `at=road&cries=fire:7,wings:4`, `at=gate&said=bull:3:sweet,river`, or `at=gate&deed=ferry&by=marrow,tib,comfit`. */
+/**
+ * `at=road&cries=fire:7,wings:4`, `at=gate&said=bull:3:sweet,river`, `at=gate&deed=ferry&by=marrow,tib,comfit`,
+ * or `at=gate&cries=fire:7,wings:4&by=comfit,tib`. With `at=town` it has all been said, and she is standing in the square.
+ */
 export function openAt(q: URLSearchParams): World | null {
   const seed = Number(q.get('seed') ?? 3);
   const at = q.get('at');
-  if (at === 'road')
-    return released(
-      seed,
-      (q.get('cries') ?? 'fire:7,wings:4').split(',').map((s) => {
-        const [id, n] = s.split(':');
-        return [id as CryId, Number(n ?? 4)] as const;
-      }),
-    );
-  if (at !== 'gate') return null;
-  let tale = q.get('deed') === 'ferry' ? taleOfTheFerry() : taleFrom(q.get('said') ?? 'fire:3');
+  const cries = (q.get('cries') ?? 'fire:7,wings:4').split(',').map((s) => {
+    const [id, n] = s.split(':');
+    return [id as CryId, Number(n ?? 4)] as const;
+  });
+  if (at === 'road') return released(seed, cries);
+  if (at !== 'gate' && at !== 'town') return null;
+  const w = q.has('cries') ? won(seed, cries) : evening(seed);
+  let tale = q.has('cries') ? taleOfTheField(w, 0, standing(w)[0] as Person) : q.get('deed') === 'ferry' ? taleOfTheFerry() : taleFrom(q.get('said') ?? 'fire:3');
   for (const key of (q.get('by') ?? '').split(',').filter(Boolean)) {
     const s = STOPS.find((k) => k.key === key);
     if (s) tale = tell(tale, tellerOf(s));
   }
-  const w = evening(seed);
   // They all have to have been somewhere.
   wait(w, 0.1);
-  return arriveWith(w, tale);
+  arriveWith(w, tale);
+  return at === 'town' ? toldInTown(w) : w;
+}
+
+/** In through the arch, and all the way through it, to where she is let go. */
+export function toldInTown(w: World): World {
+  const h = w.heroes[0] as Hero;
+  const p = inTown(0, 5.9);
+  h.pos = { x: p.x, y: treadY(p.x, p.z), z: p.z };
+  wait(w, 40, () => (w.phase === 'town' ? null : {}));
+  return w;
 }

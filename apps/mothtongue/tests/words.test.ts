@@ -5,8 +5,9 @@ import { everyCaption } from '../src/game/witness.ts';
 import { everyLine as everySpoken } from '../src/sim/lines.ts';
 import { everyRoadLine } from '../src/sim/words/road.ts';
 import { everyTownLine } from '../src/sim/words/town.ts';
+import { everyFilmLine } from '../src/sim/words/unravel.ts';
 
-const everyLine = (): string[] => [...everySpoken(), ...everyRoadLine(), ...everyTownLine(), ...everyCaption()];
+const everyLine = (): string[] => [...everySpoken(), ...everyRoadLine(), ...everyTownLine(), ...everyFilmLine(), ...everyCaption()];
 
 const read = (f: string): string => {
   const at = new URL(`../${f}`, import.meta.url);

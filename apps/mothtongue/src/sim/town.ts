@@ -195,16 +195,13 @@ function turning(world: World, h: Hero, i: Intent, dt: number): void {
   }
 }
 
-/** What there is to pull. Somebody has told her about it by now. */
-export const loose = (world: World): boolean => (world.country?.town.becoming ?? null) === null && (world.heroes[0]?.said.length ?? 0) > 0;
-
 // ---------------------------------------------------------------- how they carry on
 
 /** They come up to her because of what they have heard. It is always the same thing they want, and it is never her. */
 function attend(world: World, h: Hero): void {
   const c = country(world);
   const t = c.town;
-  if (world.t < t.next || h.said.length === 0 || h.state === 'wedged' || h.state === 'sit') return;
+  if (world.t < t.next || h.said.length === 0 || h.state === 'wedged' || h.state === 'sit' || h.pull) return;
   const said = strongest(h.said);
   const s = said[t.round % said.length] as Saying;
   const rule = SAYINGS[s.thing];
@@ -812,7 +809,7 @@ const HERS = inTown(BENCH.u - 0.02, BENCH.v + 0.38);
 function porridge(world: World, h: Hero, dt: number): void {
   const c = country(world);
   const p = c.town.porridge;
-  if (p.mode === 'no') return;
+  if (p.mode === 'no' || h.pull) return;
   const before = p.t;
   p.t += dt;
   const at = (s: number): boolean => before < s && p.t >= s;
@@ -896,7 +893,7 @@ function singing(world: World, h: Hero, dt: number): void {
   const c = country(world);
   const s = c.town.song;
   s.hush = Math.max(0, s.hush - dt);
-  if (c.town.heard === null || !c.tale || s.hush > 0 || c.town.becoming) return;
+  if (c.town.heard === null || !c.tale || s.hush > 0 || c.town.becoming || h.pull) return;
   const verses: readonly (readonly string[])[] = [SONG_FIRST, ...strongest(arrive(c.tale, '')).map((d) => SONG[d.thing]), SONG_LAST];
   if (s.verse >= verses.length || flat(h.pos, SINGING) > 7.5) return;
   const before = s.t;
