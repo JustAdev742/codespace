@@ -59,12 +59,15 @@ export interface Block {
   /** How far the middle of the ridge has sunk. */
   sag: number;
   seed: number;
+  /** How deep the straw lies on it, and how far it sticks out over the ends. */
+  thick?: number;
+  out?: number;
 }
 
 /** A straw hat for a house: thick, steep, pulled well down, and sunk a little in the middle. */
-export function thatch(into: Skinned, o: Block, turn: (p: P3) => P3): void {
-  const THICK = 0.4;
-  const out = 0.42;
+export function thatch(into: Skinned, o: Block, turn: (p: P3) => P3, close = false): void {
+  const THICK = o.thick ?? 0.4;
+  const out = o.out ?? 0.42;
   // Up the front, over, and down the back: how far across, how high, and the same on the underside.
   const half = (t: number): [number, number] => [t * o.deep, t * (o.ridge - o.eave)];
   const over: [number, number][] = [];
@@ -72,7 +75,9 @@ export function thatch(into: Skinned, o: Block, turn: (p: P3) => P3): void {
   const steep = Math.hypot(o.deep, o.ridge - o.eave);
   const nz = (o.ridge - o.eave) / steep;
   const ny = o.deep / steep;
-  for (const t of [-0.16, 0.05, 0.3, 0.55, 0.8]) {
+  // Near enough to touch, it has to be as round as straw is.
+  const down = close ? [-0.16, -0.1, -0.02, 0.08, 0.2, 0.34, 0.48, 0.62, 0.76, 0.88] : [-0.16, 0.05, 0.3, 0.55, 0.8];
+  for (const t of down) {
     const [z, y] = half(1 - t);
     // Straw lies a little fuller in the middle than at either end.
     const full = THICK * (0.78 + 0.32 * Math.sin(Math.PI * Math.min(1, Math.max(0, (t + 0.16) / 1.1))));
@@ -84,8 +89,11 @@ export function thatch(into: Skinned, o: Block, turn: (p: P3) => P3): void {
     [s * ((under[0] as [number, number])[0] - 0.18), (under[0] as [number, number])[1] + 0.12],
     [s * ((under[0] as [number, number])[0] + 0.1), (under[0] as [number, number])[1] - 0.12],
   ];
-  const line = [...lip(1), ...over.map(([z, y]): [number, number] => [z, y]), [0.2, top - 0.08], [-0.2, top - 0.08], ...over.map(([z, y]): [number, number] => [-z, y]).reverse(), ...lip(-1).reverse()] as [number, number][];
-  const inner = [...lip(1), ...under, [0.12, o.ridge], [-0.12, o.ridge], ...under.map(([z, y]): [number, number] => [-z, y]).reverse(), ...lip(-1).reverse()] as [number, number][];
+  const k = THICK / 0.4;
+  const cap: [number, number][] = close ? [[0.2 * k, top - 0.07 * k], [0.1 * k, top - 0.02 * k], [0, top], [-0.1 * k, top - 0.02 * k], [-0.2 * k, top - 0.07 * k]] : [[0.2, top - 0.08], [-0.2, top - 0.08]];
+  const roost: [number, number][] = close ? [[0.12, o.ridge - 0.04], [0.06, o.ridge], [0, o.ridge], [-0.06, o.ridge], [-0.12, o.ridge - 0.04]] : [[0.12, o.ridge], [-0.12, o.ridge]];
+  const line = [...lip(1), ...over.map(([z, y]): [number, number] => [z, y]), ...cap, ...over.map(([z, y]): [number, number] => [-z, y]).reverse(), ...lip(-1).reverse()] as [number, number][];
+  const inner = [...lip(1), ...under, ...roost, ...under.map(([z, y]): [number, number] => [-z, y]).reverse(), ...lip(-1).reverse()] as [number, number][];
   const rows: P3[][] = [];
   const add = (x: number, of: readonly [number, number][], pull: number): void => {
     const u = x / (o.long + out);
@@ -98,11 +106,23 @@ export function thatch(into: Skinned, o: Block, turn: (p: P3) => P3): void {
     );
   };
   const end = o.long + out;
-  add(-end + 0.06, inner, 1);
-  add(-end, line, 0.955);
-  for (const u of [-0.93, -0.55, 0, 0.55, 0.93]) add(u * end, line, 1);
-  add(end, line, 0.955);
-  add(end - 0.06, inner, 1);
+  if (close) {
+    // Rolled over at the ends, the way it is when it has been put on by hand a bundle at a time.
+    const roll = [0, 0.14, 0.32, 0.52, 0.72, 0.89, 1];
+    const at = (e: number): [number, number][] => line.map(([z, y], j) => [(inner[j] as [number, number])[0] + (z - (inner[j] as [number, number])[0]) * e, (inner[j] as [number, number])[1] + (y - (inner[j] as [number, number])[1]) * e]);
+    const r = THICK * 0.52;
+    const round = (e: number, side: number): void => add(side * (end - r * (1 - Math.sin(Math.acos(Math.max(-1, Math.min(1, e * 1.45 - 0.45))) as number))), at(e), 1);
+    for (const e of roll) round(e, -1);
+    const n = Math.max(4, Math.round((end * 2) / 0.5));
+    for (let i = 1; i < n; i++) add(-end + r + ((end - r) * 2 * i) / n, line, 1);
+    for (const e of [...roll].reverse()) round(e, 1);
+  } else {
+    add(-end + 0.06, inner, 1);
+    add(-end, line, 0.955);
+    for (const u of [-0.93, -0.55, 0, 0.55, 0.93]) add(u * end, line, 1);
+    add(end, line, 0.955);
+    add(end - 0.06, inner, 1);
+  }
   const m = line.length;
   sheet(
     into,

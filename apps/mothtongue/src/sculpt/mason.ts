@@ -306,8 +306,8 @@ const LOOSE = [straws('stubble', 0.74), straws('stubbleDark', 1.2), straws('raff
 function skinOfRoof(o: Block, x: number, t: number, side: number): { p: P3; n: P3; down: P3 } {
   const steep = Math.hypot(o.deep, o.ridge - o.eave);
   const [nz, ny] = [(o.ridge - o.eave) / steep, o.deep / steep];
-  const thick = 0.4 * (0.78 + 0.32 * Math.sin(Math.PI * clamp1((1 - t + 0.16) / 1.1)));
-  const u = x / (o.long + 0.42);
+  const thick = (o.thick ?? 0.4) * (0.78 + 0.32 * Math.sin(Math.PI * clamp1((1 - t + 0.16) / 1.1)));
+  const u = x / (o.long + (o.out ?? 0.42));
   const y0 = o.ridge - t * (o.ridge - o.eave) + ny * thick;
   const z0 = t * o.deep + nz * thick;
   const n = noise3(x * 0.9 + o.seed, y0 * 0.8, side * z0 * 0.9 + o.seed) * 0.1;
@@ -318,14 +318,30 @@ function skinOfRoof(o: Block, x: number, t: number, side: number): { p: P3; n: P
 /** A roof near enough to pick straws out of. */
 export function roof(into: Skinned, o: Roof, plain: boolean): void {
   const { turn, loose = 420, slopes = [1, -1] } = o;
-  thatch(into, o, turn);
+  thatch(into, o, turn, !plain);
   if (plain) return;
   const home = turn([0, 0, 0]);
   const one = (v: P3): P3 => {
     const a = turn(v);
     return [a[0] - home[0], a[1] - home[1], a[2] - home[2]];
   };
-  const end = o.long + 0.42;
+  const end = o.long + (o.out ?? 0.42);
+  const deep = o.thick ?? 0.4;
+  // The ends of it, where every reed has been cut off square and has frayed since.
+  for (const gable of [1, -1])
+    for (const side of slopes)
+      for (let i = 0; i < Math.round(Math.hypot(o.deep, o.ridge - o.eave) * 62); i++) {
+        const k = i * 11 + o.seed * 73 + side * 401 + gable * 1009 + 5000;
+        const t = span(k, 0.0, 1.12);
+        const e = span(k + 1, 0.04, 0.86) ** 0.8;
+        const { p, n, down } = skinOfRoof(o, gable * end, t, side);
+        const x = gable * (end - deep * 0.5 * Math.max(0, e - 0.4) ** 2 * 2.4 - 0.03);
+        const long = span(k + 2, 0.07, 0.17);
+        const sink = deep * (1 - e);
+        const at = (u: number, sag: number): P3 => turn([x + gable * long * u, p[1] - n[1] * sink + down[1] * long * 0.55 * u - sag, p[2] - n[2] * sink + down[2] * long * 0.55 * u]);
+        const out = turn([gable * 0.55, 0.5, side * 0.6]);
+        straw(into, [at(0, 0), at(0.6, 0.004), at(1, 0.025)], [out[0] - home[0], out[1] - home[1], out[2] - home[2]], span(k + 4, 0.014, 0.03), LOOSE[k % 4] as Skin, span(k + 5, 0.5, 1.05), { foot: 0.6, end: 0.55 });
+      }
   for (const side of slopes) {
     // Hanging off the edge of it, all along.
     const lip = 1.13;
@@ -353,23 +369,24 @@ export function roof(into: Skinned, o: Roof, plain: boolean): void {
   // Along the top another layer, cut in scallops, and pinned down with hazel.
   const scallop = (x: number): number => 0.62 + 0.13 * Math.abs(Math.sin((x * Math.PI) / 0.62));
   const rows: P3[][] = [];
-  const n = Math.max(10, Math.round((end * 2) / 0.155));
+  const tip = end - deep * 0.34;
+  const n = Math.max(10, Math.round((tip * 2) / 0.155));
   const steep = Math.hypot(o.deep, o.ridge - o.eave);
   const over = (x: number, metres: number, side: number, lift: number): P3 => {
     const { p, n: m } = skinOfRoof(o, x, metres / steep, side);
     return turn([p[0], p[1] + m[1] * lift, p[2] + m[2] * lift]);
   };
   for (let i = 0; i <= n; i++) {
-    const x = mix(-end + 0.02, end - 0.02, i / n);
+    const x = mix(-tip, tip, i / n);
     const s = scallop(x);
     rows.push([over(x, s, 1, 0.0), over(x, s - 0.02, 1, 0.055), over(x, 0.3, 1, 0.075), over(x, 0.02, 1, 0.1), over(x, 0.02, -1, 0.1), over(x, 0.3, -1, 0.075), over(x, s - 0.02, -1, 0.055), over(x, s, -1, 0.0)]);
   }
   sheet(into, rows, REED, (p, i) => 0.86 + 0.34 * noise3(p[0] * 2.3, p[1] * 2, p[2] * 2.3 + i), (_p, i, j) => (j === 0 || j === 7 || i === 0 || i === n ? 0.45 : 1));
   const hazel = timber('timber', 0.8);
   for (const side of slopes) {
-    for (const m of [0.16, 0.5]) pole(into, (u) => over(mix(-end + 0.1, end - 0.1, u), m, side, 0.088), () => 0.014, hazel, 0, { sides: 4, steps: Math.round(end * 3) });
+    for (const m of [0.16, 0.5]) pole(into, (u) => over(mix(-tip + 0.06, tip - 0.06, u), m, side, 0.088), () => 0.014, hazel, 0, { sides: 4, steps: Math.round(end * 3) });
     const each = 0.62;
-    for (let x = -end + 0.12; x < end - each; x += each) {
+    for (let x = -tip + 0.08; x < tip - each; x += each) {
       pole(into, (u) => over(x + each * u, mix(0.16, 0.5, u), side, 0.095), () => 0.011, hazel, 0, { sides: 4, steps: 3 });
       pole(into, (u) => over(x + each * u, mix(0.5, 0.16, u), side, 0.1), () => 0.011, hazel, 0, { sides: 4, steps: 3 });
     }

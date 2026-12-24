@@ -11,17 +11,17 @@ import { clamp, forward, lerp, smooth, yawTo } from '../sim/vec.ts';
 import { Body, CHANNEL, type Pose, type Style } from './body.ts';
 import { hash, noise3 } from './noise.ts';
 
-const TURN = Math.PI * 2;
+export const TURN = Math.PI * 2;
 /** 0 before `a`, 1 after `b`. */
-const ramp = (t: number, a: number, b: number): number => smooth((t - a) / (b - a));
+export const ramp = (t: number, a: number, b: number): number => smooth((t - a) / (b - a));
 /** Rises to 1 at the middle and falls again. */
-const hump = (t: number, a: number, b: number): number => {
+export const hump = (t: number, a: number, b: number): number => {
   const k = clamp((t - a) / (b - a), 0, 1);
   return Math.sin(k * Math.PI);
 };
 
 /** Blinks, stares and talks. */
-class Face {
+export class Face {
   private blink: number;
   private shut = 0;
   private talk = 0;
@@ -92,7 +92,7 @@ const FOLK: readonly { style: Partial<Style>; stoop: number; crouch: number; jig
 type Fright = 'brace' | 'hug' | 'squint' | 'pray' | 'cheeks' | 'scold' | 'point' | 'shade';
 const FRIGHT: readonly Fright[] = ['brace', 'shade', 'squint', 'pray', 'cheeks', 'scold', 'point', 'point', 'hug', 'cheeks', 'cheeks', 'shade'];
 
-const styleOf = (s: Partial<Style>): Style => ({ walk: 1.1, run: 2.35, lift: 1, bounce: 1, sway: 1, wide: 1.05, toes: 0.2, ...s });
+export const styleOf = (s: Partial<Style>): Style => ({ walk: 1.1, run: 2.35, lift: 1, bounce: 1, sway: 1, wide: 1.05, toes: 0.2, ...s });
 
 /** Where someone's head is, for being looked at. */
 export const HEAD = 1.55;

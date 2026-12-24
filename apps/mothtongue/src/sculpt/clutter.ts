@@ -393,7 +393,7 @@ export const tollHut: Thin = (into, plain) => {
   const sides = [faceOf(-hx, hz, hx, hz), faceOf(hx, hz, hx, -hz), faceOf(hx, -hz, -hx, -hz), faceOf(-hx, -hz, -hx, hz)];
   sides.forEach((f, i) => planks(into, f, 0, f.long, 0, (s) => (i % 2 ? eave + 0.05 : eave + (ridge - eave) * (1 - Math.abs(s / f.long - 0.5) * 2)), 7, wood, { seed: i * 20 + 5, steps: 3 }));
   for (const [x, z] of [[-hx, hz], [hx, hz], [hx, -hz], [-hx, -hz]] as const) board(into, [x, -0.2, z], [x, eave + 0.08, z], [1, 0, 0], 0.1, 0.1, tinted(DARK, 1.1), { steps: 4, seed: x + z });
-  roof(into, { long: hz, deep: hx + 0.04, eave, ridge, sag: 0.05, seed: 71, loose: 60, turn: ([x, y, z]) => [z, y, x] }, false);
+  roof(into, { long: hz, deep: hx + 0.04, eave, ridge, sag: 0.05, seed: 71, loose: 60, thick: 0.3, out: 0.2, turn: ([x, y, z]) => [z, y, x] }, false);
   const f = sides[0] as Face;
   casement(into, f, hx, 1.44, 0.62, 0.56, { glow: 0, bars: [1, 1], shutters: timber('madder', 0.72), seed: 73, off: 0.075 });
   // A shelf, for the money, and a plate that has something to say about it.

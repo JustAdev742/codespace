@@ -1,9 +1,10 @@
 // A turntable for looking at puppets, for the person making them.
-// ?scene=puppets&who=hero, or &who=0,1,2 for a line-up
+// ?scene=puppets&who=hero, or &who=0,1,2 for a line-up, or &who=mump,wick for people off the road
 
 import * as THREE from 'three';
 import { night, paint } from '../render/paint.ts';
 import type { Job } from '../sculpt/jobs.ts';
+import type { SoulKey } from '../sim/souls.ts';
 import { BONE, BONES } from '../sculpt/rig.ts';
 import { geometryOf, isPuppet, sculptAll } from '../sculpt/workshop.ts';
 
@@ -17,7 +18,7 @@ export async function puppets(q: URLSearchParams): Promise<void> {
   scene.background = new THREE.Color(solid ? '#d8cfb8' : '#232a3d');
   const t0 = performance.now();
   const who = (q.get('who') ?? 'hero').split(',');
-  const jobs = who.map((w): Job => (w === 'hero' ? { kind: 'hero' } : { kind: 'folk', id: Number(w) }));
+  const jobs = who.map((w): Job => (w === 'hero' ? { kind: 'hero' } : /^\d+$/.test(w) ? { kind: 'folk', id: Number(w) } : { kind: 'soul', key: w as SoulKey }));
   const made = (await sculptAll(jobs)).filter(isPuppet);
   const gap = Number(q.get('gap') ?? 0.95);
   const mat = solid ? new THREE.MeshBasicMaterial({ color: 0 }) : paint();

@@ -22,6 +22,8 @@ export interface Figure {
   extra?: (out: Skinned, far: boolean) => void;
   /** 1 is the hero's own standard; larger is coarser. */
   coarse?: number;
+  /** And smaller is finer, for the face alone. */
+  keen?: number;
 }
 
 const BOX: { min: P3; max: P3 } = { min: [-1, -0.05, -0.95], max: [1, 2.5, 0.95] };
@@ -32,7 +34,7 @@ export function skinOf(f: Figure, far = false): Skinned {
   const out = empty();
   const pieces = [
     { lumps: f.body, cell: 0.0195 * (c > 1 ? c * 1.16 : c), melt: 0.035 },
-    { lumps: f.face, cell: 0.0098 * c * (far ? 0.8 : 1), melt: 0.022 },
+    { lumps: f.face, cell: 0.0098 * c * (far ? 0.8 : (f.keen ?? 1)), melt: 0.022 },
     { lumps: f.hands, cell: 0.0115 * (c > 1 ? c * 1.08 : c), melt: 0.012 },
   ].map((p) => ({ ...p, block: measure(p.lumps, { ...BOX, cell: p.cell }) }));
   const shade = pieces.map((p) => p.block).filter((b): b is Block => b !== null);

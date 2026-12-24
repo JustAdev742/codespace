@@ -102,11 +102,11 @@ export interface Stop {
 
 export const STOPS: readonly Stop[] = [
   { key: 'mump', to: null, habit: 'forget', lamp: 'lantern', at: 9, off: -3.7, light: [0.9, 0.35, 0.62] },
-  { key: 'comfit', to: null, habit: 'sweeten', lamp: 'lantern', at: 17.4, off: 3.5, light: [1.15, 0.45, 1.75] },
+  { key: 'comfit', to: null, habit: 'sweeten', lamp: 'lantern', at: 17.4, off: 3.5, light: [0.85, -0.62, 1.75] },
   { key: 'tib', to: 'odo', habit: 'swap', lamp: 'jars', at: 26.6, off: -3.5, light: [0.75, 0.55, 0.3] },
   { key: 'marrow', to: 'sculley', habit: 'grow', lamp: 'fire', at: 34.8, off: -4.3, light: [0.95, 0.55, 0.35] },
   { key: 'crake', to: null, habit: 'sour', lamp: 'window', at: 42.2, off: -2.9, light: [0.35, 0.8, 1.5] },
-  { key: 'tunnock', to: null, habit: 'join', lamp: 'lantern', at: 56.4, off: 2.5, light: [0.7, -0.5, 1.15], story: TUNNOCKS },
+  { key: 'tunnock', to: null, habit: 'join', lamp: 'lantern', at: 56.4, off: 2.5, light: [-0.85, -0.3, 1.15], story: TUNNOCKS },
 ];
 export const tellerOf = (s: Stop): Teller => ({ id: s.key, habit: s.habit, ...(s.story ? { story: s.story } : {}) });
 /** Which nights which of them are sitting up with a light. There are always three, or nearly. */
@@ -127,19 +127,19 @@ export const HOME = MILES[61] as number;
 
 const onRoad = (at: number, off: number, face: number, seat = 0): Post => {
   const p = beside(at, off);
-  // Nought is along the road, back towards the field; a quarter is across it.
-  return { x: p.x, z: p.z, yaw: p.yaw + Math.PI + face, seat };
+  // Nought is along the road, back towards the field; a quarter of a turn is straight across it, whichever side they are on.
+  return { x: p.x, z: p.z, yaw: p.yaw + Math.PI - Math.sign(off) * face, seat };
 };
 const post = (u: number, v: number, face = 0, seat = 0): Post => ({ ...inTown(u, v), yaw: townYaw(face), seat });
 
 export const NIGHT_POST: Partial<Record<SoulKey, Post>> = {
-  mump: onRoad(9, -3.7, -0.75, 0.46),
+  mump: onRoad(9, -3.7, 0.8, 0.46),
   comfit: onRoad(17.4, 3.5, 0.9, 0.44),
-  tib: onRoad(26.6, -3.5, -0.9),
-  odo: onRoad(27.9, -3.1, 2.1, 0.24),
-  marrow: onRoad(34.8, -4.3, -0.6, 0.42),
-  sculley: onRoad(36.6, -3.9, -2.5, 0.42),
-  crake: onRoad(42.2, -2.9, -1.2),
+  tib: onRoad(26.6, -3.5, 1.5),
+  odo: onRoad(27.9, -3.1, 1.0, 0.24),
+  marrow: onRoad(34.8, -4.3, 1.7, 0.42),
+  sculley: onRoad(36.6, -3.9, 0.7, 0.42),
+  crake: onRoad(42.2, -2.9, 1.1),
   tunnock: onRoad(56.4, 2.5, 0.8, 0.5),
 };
 

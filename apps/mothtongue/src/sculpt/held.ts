@@ -1,0 +1,196 @@
+// What people have in their hands. Each is held at nought with its business end up, and faces the way they
+// are facing. Small enough to be drawn, and most of them are only out for a moment.
+
+import { noise3 } from '../render/noise.ts';
+import type { Skinned } from './mesh.ts';
+import type { P3, Skin } from './shape.ts';
+import { felted, flesh, glass, leather, metal, timber, toned, wool } from './skins.ts';
+import { coin, cord, pole, through, type Line } from './sweep.ts';
+import { tool } from './tools.ts';
+
+export type Held =
+  | 'crook' | 'mothnet' | 'mothjar' | 'mug' | 'oar' | 'horn' | 'tankard' | 'spoon' | 'candle' | 'pin' | 'hammer' | 'scroll' | 'stick'
+  | 'loaf' | 'bucket' | 'bowl' | 'letter' | 'carrot' | 'cup' | 'baby';
+
+type Thin = (into: Skinned, plain: boolean) => void;
+const TAU = Math.PI * 2;
+const B = 0;
+const PEWTER: Skin = { ...metal('stonePale', 0.62), layer: 'brush', scale: 2.2, rough: 0.42 };
+
+/** Something turned on a wheel or a lathe: from here to there, so thick at each height. */
+const turned = (into: Skinned, at: P3, high: number, r: (u: number) => number, skin: Skin, plain: boolean, o: { sides?: number; steps?: number; along?: P3; seed?: number } = {}): void => {
+  const a = o.along ?? [0, 1, 0];
+  pole(into, (u) => [at[0] + a[0] * high * u, at[1] + a[1] * high * u, at[2] + a[2] * high * u], r, skin, B, { sides: plain ? 6 : (o.sides ?? 12), steps: plain ? 4 : (o.steps ?? 9), plain, seed: o.seed ?? 1 });
+};
+/** A handle to put fingers through. */
+const loop = (c: P3, a: P3, b: P3, u0: number, u1: number): Line => (u) => {
+  const t = (u0 + (u1 - u0) * u) * TAU;
+  return [c[0] + a[0] * Math.cos(t) + b[0] * Math.sin(t), c[1] + a[1] * Math.cos(t) + b[1] * Math.sin(t), c[2] + a[2] * Math.cos(t) + b[2] * Math.sin(t)];
+};
+
+const CREAM = leather('oatPale', 0.95);
+
+const MAKE: Record<Held, Thin> = {
+  crook: (into, plain) => tool(into, 'crook', 3.1, plain ? 2 : 0),
+
+  // For moths. It has never caught one.
+  mothnet: (into, plain) => {
+    pole(into, through([[0, -0.3, 0], [0.004, 0.2, 0.002], [-0.003, 0.7, 0]]), (u) => 0.0125 - 0.003 * u, timber('timberPale', 1), B, { sides: plain ? 4 : 7, steps: plain ? 2 : 8, plain });
+    const r = 0.15;
+    const c: P3 = [0, 0.7 + r, 0];
+    cord(into, loop(c, [r, 0, 0], [0, r, 0], 0, 1), plain ? 0.012 : 0.008, timber('bark', 1.2), B, { turns: 0, strands: 1, steps: plain ? 10 : 24, sides: 5 });
+    if (plain) return;
+    // Gauze: ribs of it, blowing out behind.
+    for (let i = 0; i < 11; i++) {
+      const a = (i / 11) * TAU;
+      cord(into, (u) => {
+        const k = r * (1 - u * u * 0.96);
+        return [Math.cos(a) * k + 0.03 * u * Math.sin(i), c[1] + Math.sin(a) * k - 0.05 * u, -0.34 * u];
+      }, 0.0036, wool('linen', 1.05), B, { turns: 0, strands: 1, steps: 8, sides: 3 });
+    }
+    for (let j = 1; j < 7; j++) {
+      const u = j / 7;
+      const k = r * (1 - u * u * 0.96);
+      cord(into, loop([0, c[1] - 0.05 * u, -0.34 * u], [k, 0, 0], [0, k, 0], 0, 1), 0.0032, wool('linen', 1.0), B, { turns: 0, strands: 1, steps: 14, sides: 3 });
+    }
+  },
+
+  // Three of them, going round and round, and a cloth over the top with a string on.
+  mothjar: (into, plain) => {
+    turned(into, [0, -0.075, 0], 0.17, (u) => 0.066 * (u < 0.06 ? 0.86 : u < 0.76 ? 1 : 0.8), { ...glass('goldPale', 1.05) }, plain);
+    turned(into, [0, 0.088, 0], 0.028, (u) => 0.058 - 0.012 * u, wool('oatPale', 0.95), plain, { steps: 3 });
+    if (!plain) {
+      cord(into, loop([0, 0.088, 0], [0.057, 0, 0], [0, 0, 0.057], 0, 1), 0.005, wool('madder', 1), B, { turns: 10, steps: 18, sides: 4 });
+      for (let i = 0; i < 3; i++) {
+        const a = i * 2.1 + 0.4;
+        const p: P3 = [Math.sin(a) * 0.068, -0.02 + i * 0.03, Math.cos(a) * 0.068];
+        for (const m of [-1, 1]) coin(into, [p[0] + Math.cos(a) * 0.012 * m, p[1] + 0.004, p[2] - Math.sin(a) * 0.012 * m], [Math.sin(a) + 0.4 * m * Math.cos(a), 0.2, Math.cos(a) - 0.4 * m * Math.sin(a)], 0.013, wool('linen', 1.3), B, 7);
+      }
+    }
+  },
+
+  // It holds four pints, and he has another at home.
+  mug: (into, plain) => {
+    turned(into, [0, -0.09, 0.07], 0.2, (u) => 0.082 * (u < 0.05 ? 1.04 : u > 0.94 ? 1.05 : 0.98 + 0.04 * Math.sin(u * 9)), leather('goldDeep', 1.05), plain, { sides: 18 });
+    if (!plain) {
+      coin(into, [0, 0.106, 0.07], [0, 1, 0], 0.072, wool('oatPale', 1.05), B, 18);
+      cord(into, (u) => [0.0835 * Math.sin(u * TAU), 0.055, 0.07 + 0.0835 * Math.cos(u * TAU)], 0.006, leather('oatPale', 0.95), B, { turns: 0, strands: 1, steps: 18, sides: 4 });
+    }
+    pole(into, loop([0, 0.01, -0.012], [0, 0.066, 0], [0, 0, -0.052], 0, 0.5), () => 0.0135, leather('goldDeep', 0.98), B, { sides: 6, steps: plain ? 4 : 10, plain });
+  },
+
+  oar: (into, plain) => {
+    const w = timber('timberPale', 0.95);
+    pole(into, through([[0, -0.95, 0], [0, 0, 0], [0, 0.95, 0]]), (u) => 0.021 - 0.003 * u, w, B, { sides: plain ? 4 : 8, steps: plain ? 2 : 10, plain, seed: 5 });
+    for (const m of [-1, 0, 1]) pole(into, through([[m * 0.035, 0.86, 0], [m * 0.046, 1.06, 0], [m * 0.044, 1.36, 0]]), (u) => (0.03 + 0.004 * u) * (u > 0.96 ? 0.6 : 1), m === 0 ? w : toned(w, 0.94), B, { sides: 6, steps: plain ? 3 : 8, plain, seed: m + 2 });
+    if (!plain) cord(into, (u) => [Math.sin(u * TAU) * 0.024, 0.16, Math.cos(u * TAU) * 0.024], 0.01, wool('madder', 1), B, { turns: 5, steps: 14, sides: 5 });
+  },
+
+  // For hearing with. He puts the wrong end in.
+  horn: (into, plain) => {
+    pole(into, through([[0, -0.02, -0.06], [0, 0.0, 0.02], [0, 0.05, 0.11], [0, 0.13, 0.18]]), (u) => 0.013 + 0.062 * u ** 2.6, metal('gold', 1.05), B, { sides: plain ? 6 : 13, steps: plain ? 4 : 12, plain });
+    if (!plain) coin(into, [0, 0.128, 0.178], [0, 0.72, 0.7], 0.062, leather('black', 0.6), B, 13);
+  },
+
+  tankard: (into, plain) => {
+    turned(into, [0, -0.075, 0.056], 0.165, (u) => 0.062 * (u < 0.06 ? 1.1 : u > 0.95 ? 1.04 : 1.02 - 0.12 * u), PEWTER, plain, { sides: 16 });
+    // Two bands round it, and a dent from somebody's head.
+    if (!plain) for (const y of [-0.05, 0.062]) cord(into, (u) => [Math.sin(u * TAU) * 0.064, y, 0.056 + Math.cos(u * TAU) * 0.064], 0.0055, PEWTER, B, { turns: 0, strands: 1, steps: 18, sides: 4 });
+    if (!plain) coin(into, [0, 0.087, 0.056], [0, 1, 0], 0.05, wool('oatPale', 1.05), B, 12);
+    pole(into, loop([0, 0.01, -0.006], [0, 0.056, 0], [0, 0, -0.042], 0, 0.5), () => 0.0095, PEWTER, B, { sides: 5, steps: plain ? 4 : 9, plain });
+  },
+
+  spoon: (into, plain) => {
+    const w = timber('timberPale', 1.05);
+    pole(into, through([[0, -0.12, 0], [0, 0.1, 0.004], [0, 0.27, 0]]), () => 0.0098, w, B, { sides: 6, steps: plain ? 2 : 6, plain });
+    turned(into, [0, 0.25, 0], 0.1, (u) => 0.034 * Math.sin(Math.min(1, u * 1.02) * Math.PI) ** 0.6 + 0.002, w, plain, { sides: 9, steps: 7 });
+  },
+
+  // Not lit. That's what it's for.
+  candle: (into, plain) => {
+    turned(into, [0, -0.05, 0], 0.19, (u) => 0.0185 * (1 + 0.1 * noise3(u * 5, 1, 2)) * (u > 0.95 ? 0.72 : 1), { ...CREAM, color: toned(leather('oatPale', 1.12), 1).color }, plain, { sides: 9 });
+    if (!plain) {
+      pole(into, through([[0, 0.135, 0], [0.002, 0.152, 0.001], [0.007, 0.165, 0.002]]), () => 0.0032, wool('bark', 0.8), B, { sides: 4, steps: 3 });
+      for (const [a, l] of [[0.4, 0.05], [2.6, 0.036], [4.4, 0.065]] as const) pole(into, through([[Math.sin(a) * 0.017, 0.133, Math.cos(a) * 0.017], [Math.sin(a) * 0.0205, 0.133 - l, Math.cos(a) * 0.0205]]), (u) => 0.0042 + 0.0022 * u, CREAM, B, { sides: 5, steps: 3 });
+    }
+  },
+
+  pin: (into, plain) => {
+    const w = timber('timberPale', 1);
+    turned(into, [0, 0.06, 0], 0.3, (u) => (u < 0.03 || u > 0.97 ? 0.028 : 0.034), w, plain);
+    turned(into, [0, -0.06, 0], 0.13, (u) => 0.0145 + 0.005 * Math.sin(u * 4), w, plain, { sides: 7, steps: 5 });
+    turned(into, [0, 0.355, 0], 0.09, (u) => 0.0145 + 0.005 * Math.sin(u * 4), w, plain, { sides: 7, steps: 5 });
+  },
+
+  hammer: (into, plain) => {
+    pole(into, through([[0, -0.12, 0], [0, 0.12, 0.003], [0, 0.3, 0]]), () => 0.0145, timber('timberPale', 0.95), B, { sides: 7, steps: plain ? 2 : 6, plain });
+    turned(into, [0, 0.3, -0.078], 0.156, (u) => (u < 0.25 || u > 0.75 ? 0.036 : 0.03), metal('ironWorn', 0.95), plain, { along: [0, 0, 1], sides: 9, steps: 8 });
+  },
+
+  // The record. There's a good deal more of it in the shed.
+  scroll: (into, plain) => {
+    turned(into, [-0.24, 0.02, 0], 0.48, (u) => 0.044 * (u < 0.02 || u > 0.98 ? 0.86 : 1), wool('linen', 0.98), plain, { along: [1, 0, 0], sides: 11, steps: 10 });
+    for (const x of [-0.27, 0.24]) turned(into, [x, 0.02, 0], 0.03, () => 0.02, timber('timber', 1), plain, { along: [1, 0, 0], sides: 7, steps: 2 });
+    if (!plain) for (const [x, c] of [[-0.12, wool('madder', 1)], [0.13, wool('gold', 1)]] as const) cord(into, (u) => [x, 0.02 + 0.046 * Math.cos(u * TAU), 0.046 * Math.sin(u * TAU)], 0.007, c, B, { turns: 6, steps: 16, sides: 4 });
+  },
+
+  stick: (into, plain) => pole(into, through([[0.012, -0.78, 0], [-0.008, -0.5, 0.008], [0.01, -0.2, -0.004], [0, 0.02, 0], [0, 0.07, 0.028], [0, 0.066, 0.09]]), (u) => 0.0165 - 0.004 * (1 - u) + 0.004 * Math.max(0, noise3(u * 15, 3, 1)), timber('bark', 1.5), B, { sides: plain ? 4 : 8, steps: plain ? 5 : 20, plain, seed: 9 }),
+
+  loaf: (into, plain) => {
+    const crust = { ...leather('goldDeep', 1.45), rough: 0.72, fuzz: 0.2 };
+    pole(into, (u) => [-0.15 + 0.3 * u, 0.05 + 0.02 * Math.sin(u * Math.PI), 0.03], (u) => 0.078 * Math.sin(Math.min(1, Math.max(0, u)) * Math.PI) ** 0.42 + 0.003, crust, B, { sides: plain ? 7 : 14, steps: plain ? 5 : 16, plain, seed: 4 });
+    if (!plain) for (const x of [-0.07, 0, 0.07]) pole(into, through([[x - 0.03, 0.108, 0.085], [x, 0.142, 0.03], [x + 0.03, 0.118, -0.025]]), (u) => 0.011 * Math.sin(u * Math.PI) ** 0.5 + 0.002, { ...crust, color: wool('oatPale', 1.0).color }, B, { sides: 5, steps: 6 });
+  },
+
+  bucket: (into, plain) => {
+    pole(into, loop([0, -0.13, 0], [0.125, 0, 0], [0, 0.13, 0], 0, 0.5), () => 0.007, metal('ironWorn', 1), B, { sides: 5, steps: plain ? 5 : 14, plain });
+    turned(into, [0, -0.38, 0], 0.25, (u) => 0.098 + 0.03 * u, timber('timberPale', 0.85), plain, { sides: 13 });
+    if (!plain) {
+      for (const y of [-0.33, -0.18]) cord(into, loop([0, y, 0], [0.108 + 0.03 * ((y + 0.38) / 0.25), 0, 0], [0, 0, 0.108 + 0.03 * ((y + 0.38) / 0.25)], 0, 1), 0.008, metal('ironWorn', 0.9), B, { turns: 0, strands: 1, steps: 18, sides: 4 });
+      coin(into, [0, -0.128, 0], [0, 1, 0], 0.118, glass('indigoPale', 0.9), B, 16);
+    }
+  },
+
+  bowl: (into, plain) => {
+    turned(into, [0, -0.045, 0.07], 0.085, (u) => 0.05 + 0.062 * u ** 0.55, leather('indigoPale', 1.0), plain, { sides: 14 });
+    if (!plain) {
+      cord(into, loop([0, 0.038, 0.07], [0.111, 0, 0], [0, 0, 0.111], 0, 1), 0.0065, leather('oatPale', 1), B, { turns: 0, strands: 1, steps: 20, sides: 4 });
+      coin(into, [0, 0.034, 0.07], [0, 1, 0], 0.104, { ...wool('oatPale', 0.98), layer: 'clay' }, B, 16);
+      pole(into, through([[0.02, 0.02, 0.1], [0.07, 0.09, 0.02], [0.1, 0.15, -0.04]]), () => 0.0085, timber('timberPale', 1.1), B, { sides: 5, steps: 4 });
+    }
+  },
+
+  letter: (into, plain) => {
+    turned(into, [0, -0.05, 0], 0.18, () => 0.02, wool('linen', 1.12), plain, { sides: 8, steps: 3 });
+    if (!plain) {
+      cord(into, loop([0, 0.04, 0], [0.021, 0, 0], [0, 0, 0.021], 0, 1), 0.005, wool('madderBright', 1), B, { turns: 5, steps: 12, sides: 4 });
+      coin(into, [0, 0.04, 0.026], [0, 0, 1], 0.014, leather('madderBright', 1.05), B, 9);
+    }
+  },
+
+  carrot: (into, plain) => {
+    pole(into, through([[0, 0.26, 0.02], [0, 0.12, 0.004], [0, 0, 0]]), (u) => 0.004 + 0.027 * u ** 0.7, { ...leather('madderBright', 1.25), color: [0.72, 0.17, 0.035] }, B, { sides: plain ? 5 : 9, steps: plain ? 3 : 9, plain, seed: 2 });
+    if (!plain) for (let i = 0; i < 6; i++) pole(into, through([[0, 0, 0], [Math.sin(i * 1.1) * 0.024, -0.07, Math.cos(i * 1.1) * 0.024], [Math.sin(i * 1.1) * 0.06, -0.13 + 0.01 * (i % 3), Math.cos(i * 1.1) * 0.06]]), (u) => 0.0058 * (1 - 0.6 * u), felted('moss', 1.25), B, { sides: 4, steps: 4 });
+  },
+
+  cup: (into, plain) => {
+    turned(into, [0, -0.045, 0.032], 0.1, (u) => 0.036 + 0.01 * u, leather('oatPale', 0.9), plain, { sides: 11, steps: 6 });
+    if (!plain) coin(into, [0, 0.052, 0.032], [0, 1, 0], 0.041, leather('goldDeep', 0.8), B, 11);
+  },
+
+  // Asleep. It sleeps through all of it.
+  baby: (into, plain) => {
+    pole(into, (u) => [-0.2 + 0.36 * u, 0.02 + 0.03 * u, 0.09], (u) => 0.03 + 0.068 * Math.sin(Math.min(1, u * 0.86 + 0.14) * Math.PI) ** 0.6, wool('oatPale', 0.95), B, { sides: plain ? 7 : 14, steps: plain ? 5 : 14, plain, seed: 6 });
+    if (plain) return;
+    for (let i = 0; i < 4; i++) cord(into, (u) => {
+      const [t, k] = [u * TAU, 0.05 + i * 0.075];
+      const r = 0.03 + 0.068 * Math.sin(Math.min(1, k * 2.3 * 0.86 + 0.14) * Math.PI) ** 0.6 + 0.003;
+      return [-0.2 + k * 0.9 + 0.018 * Math.sin(t), 0.02 + 0.027 * k + r * Math.cos(t), 0.09 + r * Math.sin(t)];
+    }, 0.0075, wool('indigoPale', 0.95), B, { turns: 0, strands: 1, steps: 16, sides: 4 });
+    pole(into, (u) => [0.115 + 0.06 * u, 0.075 + 0.03 * u, 0.115 + 0.055 * u], (u) => 0.058 * Math.sin(Math.min(1, 0.32 + u * 0.68) * Math.PI) ** 0.5 + 0.002, flesh('skinRuddy', 1.25), B, { sides: 12, steps: 9 });
+    coin(into, [0.182, 0.107, 0.174], [0.62, 0.3, 0.62], 0.012, flesh('skinRuddy', 1.05), B, 8);
+  },
+};
+
+export const HELD = Object.keys(MAKE) as Held[];
+export const held = (kind: Held): Thin => MAKE[kind];

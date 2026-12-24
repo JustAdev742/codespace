@@ -7,10 +7,10 @@ import { badge, belt, buttons, isTrim, medal, rope, STRAW, wornBy, type Piece } 
 import { tool, type Tool } from './tools.ts';
 import { ball, blend, both, below, drum, egg, eyes, filled, hand, head, legs, limb, lump, neck, over, ring, rough, shapeHang as hang, slab, sleeve, weapon, within, without, type Face, type Field, type Hang, type Lump, type P3, type Skin } from './kit.ts';
 import { BONE, coatBones, restOf, type Frame, type Rest } from './rig.ts';
-import { felted, flesh, knitted, leather, metal, straws, timber, toned, wool } from './skins.ts';
+import { felted, flesh, knitted, leather, metal, straws, toned, wool } from './skins.ts';
 import type { Rgb } from './shape.ts';
 
-interface Torso {
+export interface Torso {
   /** Half width and depth at the chest, the waist and the hem. */
   chest: readonly [number, number];
   waist: readonly [number, number];
@@ -28,7 +28,7 @@ interface Torso {
 }
 
 /** Shirt, robe or skirts: one piece of cloth from the shoulders down. */
-function torso(f: Frame, o: Torso): Lump {
+export function torso(f: Frame, o: Torso): Lump {
   const waist = f.hip + 0.13;
   const b = o.belly ?? 0;
   const s = f.stoop;
@@ -62,25 +62,25 @@ function torso(f: Frame, o: Torso): Lump {
 }
 
 /** A garment cut from the one beneath it. */
-const overlay = (base: Lump, by: number, where: Field, skin: Skin, f: Frame, loose: number, k = 0.012): Lump => lump(over(base.d, by, where), BONE.hips, skin, k, { bones: coatBones(f, loose), whole: over(base.whole ?? base.d, by, where) });
+export const overlay = (base: Lump, by: number, where: Field, skin: Skin, f: Frame, loose: number, k = 0.012): Lump => lump(over(base.d, by, where), BONE.hips, skin, k, { bones: coatBones(f, loose), whole: over(base.whole ?? base.d, by, where) });
 
-const pit = (f: Field, deep: number, tight: number, seed: number): Field => rough(f, (x, y, z) => noise3(x * tight + seed, y * tight, z * tight - seed) * deep);
+export const pit = (f: Field, deep: number, tight: number, seed: number): Field => rough(f, (x, y, z) => noise3(x * tight + seed, y * tight, z * tight - seed) * deep);
 
-interface Head {
+export interface Head {
   f: Frame;
   at: (x: number, y: number, z: number) => P3;
   s: (v: number) => number;
 }
-const headOf = (f: Frame): Head => {
+export const headOf = (f: Frame): Head => {
   const h = f.crown - f.chin;
   return { f, at: (x, y, z) => [x * h, f.chin + y * h, f.stoop + z * h], s: (v) => v * h };
 };
-const on = (d: Field, skin: Skin, k = 0.012, bone: number = BONE.head): Lump => lump(d, bone, skin, k);
+export const on = (d: Field, skin: Skin, k = 0.012, bone: number = BONE.head): Lump => lump(d, bone, skin, k);
 
-const span = (n: number, a: number, b: number): number => a + (b - a) * hash(n);
+export const span = (n: number, a: number, b: number): number => a + (b - a) * hash(n);
 
 /** Hair: a cap of it, leaving the face open, and a row of fat locks laid on over that, each ending where it likes. */
-function hair(h: Head, skin: Skin, o: { long?: number; fringe?: number; wide?: number; tight?: boolean; flick?: number } = {}): Lump[] {
+export function hair(h: Head, skin: Skin, o: { long?: number; fringe?: number; wide?: number; tight?: boolean; flick?: number } = {}): Lump[] {
   const w = o.wide ?? 1;
   const long = o.long ?? 0.3;
   const face = egg(h.at(0, 0.32, 0.42), [h.s(0.31), h.s(0.42 - (o.fringe ?? 0) * 0.1), h.s(0.34)]);
@@ -117,14 +117,14 @@ function hair(h: Head, skin: Skin, o: { long?: number; fringe?: number; wide?: n
 }
 
 /** Long loose hair or a beard, as a bundle of locks. */
-function locks(points: readonly (readonly [P3, P3, P3])[], r0: number, r1: number, skin: Skin, bones: readonly [number, number]): Lump[] {
+export function locks(points: readonly (readonly [P3, P3, P3])[], r0: number, r1: number, skin: Skin, bones: readonly [number, number]): Lump[] {
   return points.flatMap(([a, b, c], i) => [
     lump(pit(limb(a, b, r0, (r0 + r1) * 0.55), 0.004, 40, i), bones[0], skin, 0.012),
     lump(pit(limb(b, c, (r0 + r1) * 0.55, r1), 0.004, 40, i + 9), bones[1], skin, 0.012),
   ]);
 }
 
-interface Look {
+export interface Look {
   frame: Frame;
   face: Face;
   skin: Tint;
@@ -132,12 +132,12 @@ interface Look {
   hands?: number;
   eyes?: { size?: number; pupil?: number; iris?: Tint };
   dress: (f: Frame, r: Rest, h: Head) => { body: Piece[]; face?: Lump[] };
-  weapon: Tool | 'club' | 'horn';
+  weapon?: Tool | 'club' | 'horn';
   mud?: number;
   flour?: number;
 }
 
-const F = (hip: number, shoulder: number, chin: number, crown: number, wide: number, more: Partial<Frame> = {}): Frame => ({ hip, shoulder, chin, crown, wide, hipWide: 0.088, arm: (shoulder - hip) * 1.13, stoop: 0.03, ...more });
+export const F = (hip: number, shoulder: number, chin: number, crown: number, wide: number, more: Partial<Frame> = {}): Frame => ({ hip, shoulder, chin, crown, wide, hipWide: 0.088, arm: (shoulder - hip) * 1.13, stoop: 0.03, ...more });
 
 function twin(cap: Tint, other: Tint): Look {
   return {
@@ -566,8 +566,8 @@ const LOOKS: Record<number, Look> = {
 
 export const FOLK_COUNT = Object.keys(LOOKS).length;
 
-export function folkFigure(id: number): Figure {
-  const look = LOOKS[id] as Look;
+/** Dressed, and made ready to be sculpted. `id` is only so that no two of them are marked the same. */
+export function figureOf(look: Look, id: number): Figure {
   const f = look.frame;
   const r = restOf(f);
   const h = headOf(f);
@@ -575,16 +575,18 @@ export function folkFigure(id: number): Figure {
   const { body: pieces, face } = look.dress(f, r, h);
   const body = pieces.filter((p): p is Lump => !isTrim(p));
   const flour = look.flour ?? 0;
-  void timber;
+  const held = look.weapon;
+  // How far up the mud comes, on somebody that high.
+  const splash = 0.34 * Math.min(1, f.hip / 0.8);
   return {
     frame: f,
     rest: r,
     body,
     face: [...head(r, f, { ...look.face, light: look.light }), ...(face ?? [])],
     hands: [...hand(r, 'L', skin, (look.hands ?? 1) * 1.1), ...hand(r, 'R', skin, (look.hands ?? 1) * 1.1)],
-    weapon: look.weapon === 'club' || look.weapon === 'horn' ? weapon(look.weapon, id * 3.7) : [],
+    weapon: held === 'club' || held === 'horn' ? weapon(held, id * 3.7) : [],
     tool: (into, care) => {
-      if (look.weapon !== 'club' && look.weapon !== 'horn') tool(into, look.weapon, id * 3.7, care);
+      if (held && held !== 'club' && held !== 'horn') tool(into, held, id * 3.7, care);
     },
     coarse: 1.32,
     extra: (out, far) => {
@@ -593,7 +595,7 @@ export function folkFigure(id: number): Figure {
       for (const p of pieces) if (isTrim(p)) p.on(out, worn, far);
     },
     tone: (p, n, c) => {
-      const mud = Math.max(0, Math.min(1, (0.34 - p[1] + noise3(p[0] * 7 + id, p[1] * 3, p[2] * 7) * 0.16) / 0.36)) * 0.7;
+      const mud = Math.max(0, Math.min(1, (splash - p[1] + noise3(p[0] * 7 + id, p[1] * 3, p[2] * 7) * 0.16) / 0.36)) * (look.mud ?? 0.7);
       const pot = 1 + noise3(p[0] * 3.1 + id * 5, p[1] * 2.3, p[2] * 3.1) * 0.2;
       const white = flour * Math.max(0, n[1] * 0.6 + 0.25 + noise3(p[0] * 9, p[1] * 9, p[2] * 9) * 0.6);
       const mudC: Rgb = [0.07, 0.048, 0.033];
@@ -606,3 +608,5 @@ export function folkFigure(id: number): Figure {
     },
   };
 }
+
+export const folkFigure = (id: number): Figure => figureOf(LOOKS[id] as Look, id);

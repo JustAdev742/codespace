@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import type { Baked, Job, Made, Paint, Puppet } from './jobs.ts';
 import { fetchMade, keepMade } from './shelf.ts';
 
-const nameOf = (j: Job): string => (j.kind === 'hero' ? 'hero' : j.kind === 'folk' ? `folk${j.id}` : j.kind === 'paint' ? `paint${j.layer}` : j.name);
+const nameOf = (j: Job): string => (j.kind === 'hero' ? 'hero' : j.kind === 'folk' ? `folk${j.id}` : j.kind === 'soul' ? `soul-${j.key}` : j.kind === 'paint' ? `paint${j.layer}` : j.name);
 
 /** Everything asked for, off the shelf where it can be and sculpted where it can't. */
 async function finish<T extends Made | Paint>(jobs: readonly Job[], onEach?: (done: number, of: number) => void): Promise<T[]> {

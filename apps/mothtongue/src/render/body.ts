@@ -232,6 +232,12 @@ export class Body {
   private wrap = 0;
   private started = false;
   private jumps = false;
+  /** How far down their skirts go, for anybody who is going to sit on something, and whether they are. */
+  hem: number | null = null;
+  lap = 0;
+  private lapped = 0;
+  /** How much of its own length each corner has room to hang to. */
+  private readonly tall: [number, number, number, number] = [1, 1, 1, 1];
   /** Pendulums: four coat corners and two lengths of hood, each swinging two ways. */
   private readonly hang = new Float32Array(12);
   private readonly hangV = new Float32Array(12);
@@ -690,7 +696,8 @@ export class Body {
         b.compose(this.loose.p, this.loose.q, a1.set(1, 1, 1));
         continue;
       }
-      b.compose(P[i] as THREE.Vector3, Q[i] as THREE.Quaternion, a1.set(1, 1, 1)).premultiply(this.root);
+      const short = i >= BONE.coatFL && i <= BONE.coatBR ? (this.tall[i - BONE.coatFL] as number) : 1;
+      b.compose(P[i] as THREE.Vector3, Q[i] as THREE.Quaternion, a1.set(1, short, 1)).premultiply(this.root);
     }
     (this.mesh.boundingSphere as THREE.Sphere).center.set(this.pos.x, this.pos.y + 0.9, this.pos.z);
   }
@@ -765,6 +772,8 @@ export class Body {
     coat(BONE.coatFR, 2, -1, true, kr);
     coat(BONE.coatBL, 4, 1, false, kl);
     coat(BONE.coatBR, 6, -1, false, kr);
+    this.lapped = this.started || dt > 0 ? this.lapped + (this.lap - this.lapped) * (dt > 0 && this.started ? 1 - Math.exp(-dt * 9) : 1) : this.lap;
+    if (this.hem !== null) this.settle(this.hem, this.lapped);
     // The long end of a hood: streams behind, slaps round on a stop.
     const tp = swing(8, clamp(-lz * 0.1 - fall * 0.09, -0.25, 1.25), 2.1, 0.3);
     const tr = swing(9, clamp(lx * 0.075, -0.8, 0.8), 1.9, 0.28);
@@ -774,6 +783,34 @@ export class Body {
     const tr2 = swing(11, tr * 1.2, 1.5, 0.26);
     this.child(BONE.tail2, BONE.tail, q1.setFromEuler(euler.set(tp2 * 0.8 - bend, 0, tr2 * 0.8, 'XYZ')));
     void P;
+  }
+
+  /**
+   * Skirts, on somebody who is sitting down: over the knee and then straight down from it, instead of straight
+   * out in front like a tray. Whatever is too long for how low they are is gathered up rather than let into the ground.
+   */
+  private settle(hem: number, lap: number): void {
+    const P = this.p;
+    const Q = this.q;
+    const J = this.j;
+    for (let i = 0; i < 4; i++) {
+      const b = BONE.coatFL + i;
+      const front = i < 2;
+      const at = P[b] as THREE.Vector3;
+      const was = J[b] as THREE.Vector3;
+      let short = clamp((at.y - 0.035) / Math.max(0.05, was.y - hem), 0.2, 1);
+      if (front && lap > 0.002) {
+        const shin = i === 0 ? BONE.shinL : BONE.shinR;
+        const [now, then] = [P[shin] as THREE.Vector3, J[shin] as THREE.Vector3];
+        const top = now.y + 0.085;
+        const s = clamp((top - 0.035) / Math.max(0.05, then.y - hem), 0.12, 1);
+        a2.set(was.x + now.x - then.x, top + s * (was.y - then.y), was.z + now.z - then.z);
+        at.lerp(a2, lap);
+        (Q[b] as THREE.Quaternion).slerp(q2.setFromEuler(euler.set(0, 0, 0, 'XYZ')), lap * 0.94);
+        short = lerp(short, s, lap);
+      }
+      this.tall[i] = short;
+    }
   }
 
   /** Lets go of whatever was being held, with a spin. */

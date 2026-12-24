@@ -6,6 +6,8 @@ import { axis, ball, blend, both, drum, egg, limb, lump, over, ring, rough, shap
 import { empty, sculpt, type Skinned } from './mesh.ts';
 import { felted, glass, leather, metal, rock, straws, timber, toned, wool } from './skins.ts';
 import { sheet } from './house.ts';
+import { sheep } from './beasts.ts';
+import { HELD, held, type Held } from './held.ts';
 import * as clutter from './clutter.ts';
 import { edge, gable, gableWood } from './ruin.ts';
 import { bench, breadBoat, cottage, cottageBack, cottageDoor, cottageRoom, gateLeaf, inn, innSign, landing, portFrame, portLog, portcullis, quay, townWall, yard, yardDoor } from './slub.ts';
@@ -888,6 +890,8 @@ const ALL = {
   stonebridge: drawn(clutter.stoneBridge),
   stake: drawn(clutter.stake),
   spilt: drawn(clutter.spiltStraw),
+  sheep: { make: sheep, cell: 0.026, box: 0.95 },
+  ...(Object.fromEntries(HELD.map((k) => [k, drawn(held(k))])) as Record<Held, Plan>),
 } as const satisfies Record<string, Plan>;
 
 export type ThingName = keyof typeof ALL;
