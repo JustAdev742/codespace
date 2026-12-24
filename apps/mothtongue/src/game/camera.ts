@@ -57,8 +57,8 @@ export class Eye {
   private lift = 0;
   /** Seconds since the player last moved the camera themselves. */
   private idle = 9;
-  /** Drift round behind her as she runs, for anybody without a hand on the mouse. */
-  helps = false;
+  /** How much it drifts round behind her as she runs, for anybody without a hand on the mouse. */
+  helps = 0;
   private started = false;
   /** Something enormous that ought to be in the picture along with her, and how high it goes. */
   tall: { x: number; y: number; z: number; high: number } | null = null;
@@ -201,7 +201,7 @@ export class Eye {
     const pace = Math.hypot(h.vel.x, h.vel.z);
     if (this.helps && !this.hint && this.idle > 0.9 && pace > 2 && h.state !== 'dodge') {
       const d = wrap(Math.atan2(h.vel.x, h.vel.z) - this.yaw);
-      this.yaw = wrap(this.yaw + Math.sin(d) * 1.05 * dt * Math.min(1, this.idle - 0.9) * (Math.abs(d) > 2.5 ? 0 : 1));
+      this.yaw = wrap(this.yaw + Math.sin(d) * 1.05 * this.helps * dt * Math.min(1, this.idle - 0.9) * (Math.abs(d) > 2.5 ? 0 : 1));
       this.pitch += (LEVEL - this.pitch) * (1 - Math.exp(-dt * 0.7));
     }
 

@@ -241,8 +241,7 @@ export function paint(o: PaintOptions = {}): THREE.MeshStandardMaterial {
         /* glsl */ `#include <common>
 attribute vec4 aSurf;
 attribute vec2 aBake;
-flat varying float vLayer;
-varying float vBare;
+${o.ground ? 'varying float vBare;' : 'flat varying float vLayer;'}
 // Taken where the triangle really is, not in the middle of the dot: at the very edge of something those are
 // two different places, and off the end of a fold there is no such colour.
 centroid varying vec4 vSurf;
@@ -275,8 +274,7 @@ vAx = normalMatrix * turned[0];
 vAy = normalMatrix * turned[1];
 vRest = position + restOffset + vec3(sin(uBoil * 12.9898), sin(uBoil * 78.233), sin(uBoil * 37.719)) * uBoilAmount;
 vRestN = normal;
-vLayer = aSurf.x;
-vBare = aSurf.x;
+${o.ground ? 'vBare' : 'vLayer'} = aSurf.x;
 vSurf = vec4(aSurf.yzw, aBake.x);`,
       )
       .replace('#include <skinning_vertex>', `#include <skinning_vertex>\n${o.sway ?? ''}`)
@@ -306,8 +304,7 @@ vSpot = vec4((modelMatrix * seenAt).xyz, aBake.y);`,
       .replace(
         '#include <common>',
         /* glsl */ `#include <common>
-flat varying float vLayer;
-varying float vBare;
+${o.ground ? 'varying float vBare;' : 'flat varying float vLayer;'}
 centroid varying vec4 vSurf;
 varying vec3 vRest;
 varying vec3 vRestN;

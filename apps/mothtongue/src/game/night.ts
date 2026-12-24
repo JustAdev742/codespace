@@ -150,7 +150,7 @@ export class Night {
       if (this.hands && !this.staged) eye.turn(look.x, look.y);
       // When they get it back it will be looking the way the picture was, so that away is still away.
       if (this.last.take) eye.face(this.last.take.yaw);
-      eye.helps = input.helped && this.hands;
+      eye.helps = this.hands ? input.helped : 0;
       this.left += dt;
       let n = 0;
       while (this.left >= DT) {

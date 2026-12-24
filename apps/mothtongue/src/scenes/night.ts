@@ -42,7 +42,7 @@ export async function nightScene(q: URLSearchParams): Promise<void> {
   words.portrait = (id) => show.portrait(id);
   const cry = q.get('cry') as CryId | null;
   if (cry) arrange(night.world, cry, Number(q.get('n') ?? 6), (i) => night.push(i), () => night.eye.yaw);
-  const label = (): void => show.hoop.label(tape([input.ringKey], { size: 46, padX: 26, padY: 22, fray: 9 }, 2, 5));
+  const label = (): void => show.hoop.label(tape([input.ringKey ?? 'E'], { size: 46, padX: 26, padY: 22, fray: 9 }, 2, 5));
   label();
   input.onDevice = label;
   Object.assign(window, { mothtongue: { night, input, canvas: r.domElement } });

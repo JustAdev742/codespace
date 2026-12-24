@@ -110,6 +110,7 @@ export class Show {
     r.shadowMap.type = THREE.PCFShadowMap;
     r.info.autoReset = false;
     this.print = print;
+    this.small = clamp(860 / h, 1, 1.7);
     this.cam.aspect = w / h;
     this.cam.updateProjectionMatrix();
     this.set = new FieldSet(cast.things);
@@ -140,7 +141,11 @@ export class Show {
     this.print.uniforms.uStuff.value = night.uStuff.value;
   }
 
+  /** On a small picture everything might as well be further off: nobody can count the stitches on a telephone. */
+  private small = 1;
+
   resize(w: number, h: number): void {
+    this.small = clamp(860 / h, 1, 1.7);
     this.print.resize(w, h);
     this.cam.aspect = w / h;
     this.cam.updateProjectionMatrix();
@@ -522,7 +527,7 @@ export class Show {
     this.fx.update(world, slow, dt, this.cam.position);
     // A long lens brings a thing nearer.
     const lens = Math.tan((this.cam.fov * Math.PI) / 360) / Math.tan((50 * Math.PI) / 360);
-    this.told.forEach((t, i) => t.seen(this.cam.position.distanceTo((this.heroes[i] as HeroActor).body.pos) * lens));
+    this.told.forEach((t, i) => t.seen(this.cam.position.distanceTo((this.heroes[i] as HeroActor).body.pos) * lens * this.small));
     this.gold.update(world, slow, dt, this.cam.position);
     this.print.uniforms.uLinen.value = this.fx.linen;
   }
@@ -641,7 +646,7 @@ export class Show {
     night.uPixel.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / this.print.target.height;
     for (const f of this.folk) {
       if (!f.body.shade.visible) continue;
-      f.body.show(true, f.body.pos.distanceTo(c.position), (f.body.mesh.material as THREE.Material).userData.worn.value > 0.98);
+      f.body.show(true, f.body.pos.distanceTo(c.position) * this.small, (f.body.mesh.material as THREE.Material).userData.worn.value > 0.98);
     }
     this.set.shade(night.uTime.value);
     this.set.tracks.flush(this.r, performance.now() / 1000);

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { night } from './paint.ts';
 import { GOLD_LAYER } from './set.ts';
 import { LAYER } from './textures.ts';
+import { page } from '../ui/page.ts';
 
 /** How far off it hangs. Nothing else is ever this close. */
 const FAR = 0.4;
@@ -230,34 +231,34 @@ export class LongCloth {
   /** Hung across a screen this wide. All in pixels: `mid` is how far down the middle of it comes, `ground` how far down they stand. */
   hang(o: { mid: number; high: number; ground: number }): void {
     // It starts out of sight on the left, and there is more than enough of it.
-    this.at = { mid: o.mid, high: o.high, wide: innerWidth * 1.08 };
-    this.shared.uSpan.value = o.high / innerHeight;
+    this.at = { mid: o.mid, high: o.high, wide: page.w * 1.08 };
+    this.shared.uSpan.value = o.high / page.h;
     this.shared.uGround.value = (o.mid - o.ground) / o.high;
   }
 
   /** How far it has dropped by here, in pixels, and how much it slopes. */
   sag(x: number): { down: number; turn: number } {
     const { wide, high } = this.at;
-    const u = ((x - innerWidth / 2) / wide) * 2;
+    const u = ((x - page.w / 2) / wide) * 2;
     const s = this.shared.uSag.value * high;
     return { down: s * (1 - u * u), turn: (s * 4 * u) / wide };
   }
 
   /** Puts it in front of `cam`, unrolled as far as `edge` pixels from the left of the screen. */
   update(cam: THREE.PerspectiveCamera, edge: number): void {
-    const unit = (2 * FAR * Math.tan((cam.fov * Math.PI) / 360)) / innerHeight;
+    const unit = (2 * FAR * Math.tan((cam.fov * Math.PI) / 360)) / page.h;
     const { mid, high, wide } = this.at;
     const g = this.group;
     g.matrix.multiplyMatrices(cam.matrixWorld, new THREE.Matrix4().makeTranslation(0, 0, -FAR).scale(new THREE.Vector3(unit, unit, unit)));
     g.matrixWorldNeedsUpdate = true;
-    const left = (innerWidth - wide) / 2;
+    const left = (page.w - wide) / 2;
     const e = (edge - left) / high;
     // The less there is left on it the thinner it gets.
-    const r = 0.076 - 0.021 * Math.min(1, Math.max(0, edge / innerWidth));
+    const r = 0.076 - 0.021 * Math.min(1, Math.max(0, edge / page.w));
     this.shared.uTurn.value += (e - this.shared.uEdge.value) * 0.6;
     this.shared.uEdge.value = e;
     this.shared.uRoll.value = r;
-    const y = innerHeight / 2 - mid;
+    const y = page.h / 2 - mid;
     const set = (m: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>, x: number, w: number, tall: number, z: number): void => {
       m.position.set(x, y, z / unit);
       m.scale.set(w * high, tall * high, 1);
@@ -266,7 +267,7 @@ export class LongCloth {
     this.on.position.z = 0.0015 / unit;
     set(this.strip, 0, wide / high, 1.12, 0);
     set(this.dusk, 0, wide / high, 1.7, -0.004);
-    set(this.roll, edge - innerWidth / 2, r * 2.4, 1.2, 0.003);
+    set(this.roll, edge - page.w / 2, r * 2.4, 1.2, 0.003);
     this.roll.position.y -= this.sag(edge).down;
   }
 }

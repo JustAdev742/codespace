@@ -2,6 +2,7 @@
 
 import * as THREE from 'three';
 import { Sound } from '../audio/sound.ts';
+import { arrange } from '../input/glass.ts';
 import { Input, type Nav } from '../input/input.ts';
 import { night as light } from '../render/paint.ts';
 import { Print } from '../render/post.ts';
@@ -14,8 +15,10 @@ import type { SimEvent, World } from '../sim/types.ts';
 import { AWAY, START, ground } from '../sim/bonfire.ts';
 import { clamp, forward, lerp, rightOf, smooth, wrap } from '../sim/vec.ts';
 import { Captions } from '../ui/captions.ts';
-import { handsCard } from '../ui/hands.ts';
+import { glassCard, handsCard } from '../ui/hands.ts';
 import { Menu, capSize, type Page } from '../ui/menu.ts';
+import { fingers, lay, onTurn, page, spot } from '../ui/page.ts';
+import { Patches } from '../ui/patches.ts';
 import { LINEN, PALE, badge, bare, clapper, tape, weave } from '../ui/sewn.ts';
 import { keepSettings, readSettings, type Settings } from '../ui/settings.ts';
 import { Album } from './album.ts';
@@ -34,8 +37,10 @@ const ringTag = (key: string): HTMLCanvasElement =>
 
 export type Stage = 'sewing' | 'title' | 'play' | 'stopped' | 'closing' | 'album';
 
-/** Sharpness gives way before smoothness does. */
-const SHARP = [1, 0.85, 0.72, 0.6] as const;
+/** Sharpness gives way before smoothness does, and smooth edges after that. How many dots there are for each of the page's, and how many times the edges are gone over. */
+const DESK = [[1, 4], [0.85, 4], [0.72, 4], [0.6, 4], [0.52, 2]] as const;
+/** The dots on a telephone are smaller, and there is less inside it to draw them with. It starts one from the top, and goes up if that is no trouble. */
+const PALM = [[1.9, 4], [1.5, 4], [1.25, 4], [1.05, 2], [0.85, 0]] as const;
 
 /** Out among them, looking at what they are looking at: somebody standing in front of a fire, exactly in front of it. */
 export function titleShot(t: number): Shot {
@@ -76,6 +81,7 @@ export const CLEAR = [84, 136, 88, 46, 68, 146];
 export class Game {
   stage: Stage = 'sewing';
   readonly input: Input;
+  readonly patches: Patches;
   readonly menu = new Menu();
   readonly words: Captions;
   readonly album = new Album();
@@ -107,7 +113,8 @@ export class Game {
   private scene: Take | null = null;
   private made = 0;
   private learned = 0;
-  private scale = 0;
+  private readonly sharps = fingers() ? PALM : DESK;
+  private scale = fingers() ? 1 : 0;
   /** What that was before the night was over. */
   private sharp = 0;
   private slow = 0;
@@ -125,7 +132,7 @@ export class Game {
     r.toneMapping = THREE.NoToneMapping;
     r.setPixelRatio(1);
     const c = r.domElement;
-    c.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;display:block;opacity:0;transition:opacity .5s ease';
+    c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .5s ease;touch-action:none';
     c.setAttribute('role', 'img');
     c.setAttribute('aria-label', 'A field at night, with a bonfire in it');
     this.r = r;
@@ -133,12 +140,16 @@ export class Game {
     const h1 = document.createElement('h1');
     h1.className = 'sr';
     h1.textContent = 'Mothtongue';
-    this.motto.style.cssText = 'position:fixed;left:50%;margin:0;transform:translateX(-50%);opacity:0;transition:opacity .9s ease;z-index:3;pointer-events:none';
+    this.motto.style.cssText = 'position:absolute;left:50%;margin:0;transform:translateX(-50%);opacity:0;transition:opacity .9s ease;z-index:3;pointer-events:none';
     this.motto.setAttribute('aria-label', 'You are what they say you are.');
+    const sheet = lay(root);
     this.input = new Input(c);
+    this.input.spot = spot;
+    this.patches = new Patches(this.input.glass);
+    this.lie();
     this.words = new Captions((id) => (id < 0 ? 'Her' : ([...RECRUITS, HERALD][id]?.name ?? '')));
     this.words.portrait = (id) => this.show?.portrait(id) ?? null;
-    root.append(h1, c, this.words.el, this.album.el, this.motto, this.menu.el);
+    sheet.append(h1, c, this.words.el, this.album.el, this.patches.el, this.motto, this.menu.el);
     const { w, h } = this.pixels();
     r.setSize(w, h, false);
     this.print = new Print(r, w, h);
@@ -152,11 +163,14 @@ export class Game {
     this.album.onLine = (told) => this.sound.closing(told);
     this.menu.onMove = () => this.sound.move();
     this.menu.onPick = () => this.sound.choose();
-    window.addEventListener('resize', () => this.resize());
+    onTurn(() => this.resize());
     window.addEventListener('keydown', () => this.album.skip());
     window.addEventListener('pointerdown', () => this.album.skip());
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.stage === 'play') this.stop();
+    });
+    document.addEventListener('fullscreenchange', () => {
+      if (!document.fullscreenElement && this.input.device === 'touch') this.stop();
     });
     this.input.onNav = (n) => this.nav(n);
     this.input.onLost = () => this.stop();
@@ -166,11 +180,12 @@ export class Game {
 
   /** How many real pixels to draw. */
   private pixels(): { w: number; h: number } {
-    const k = Math.min(devicePixelRatio, 1.5) * (SHARP[this.scale] as number);
-    let w = innerWidth * k;
-    let h = innerHeight * k;
+    const [by] = this.sharps[this.scale] as readonly [number, number];
+    const k = this.sharps === PALM ? Math.min(devicePixelRatio, by) : Math.min(devicePixelRatio, 1.5) * by;
+    let w = page.w * k;
+    let h = page.h * k;
     // A great big screen gets the same picture, a little larger.
-    const most = Math.sqrt(Math.min(this.cap, 2_800_000) / Math.max(1, w * h));
+    const most = Math.sqrt(Math.min(this.cap, this.sharps === PALM ? 2_000_000 : 2_800_000) / Math.max(1, w * h));
     if (most < 1) {
       w *= most;
       h *= most;
@@ -178,8 +193,17 @@ export class Game {
     return { w: Math.max(2, Math.round(w)), h: Math.max(2, Math.round(h)) };
   }
 
+  /** Sews everything a thumb presses on where thumbs are. */
+  private lie(): void {
+    this.input.glass.letGo();
+    this.input.glass.sewn = arrange(page.w, page.h, page.safe);
+    if (this.patches.el.childElementCount) this.patches.sew();
+  }
+
   resize(): void {
+    this.lie();
     const { w, h } = this.pixels();
+    this.print.samples = (this.sharps[this.scale] as readonly [number, number])[1];
     this.r.setSize(w, h, false);
     if (this.show) this.show.resize(w, h);
     else this.print.resize(w, h);
@@ -250,7 +274,7 @@ export class Game {
     const size = capSize() * 1.12;
     const c = bare([{ text: 'You are what they say you are.', size, thread: PALE }], Math.min(2, devicePixelRatio), 21);
     this.motto.replaceChildren(c);
-    this.motto.style.bottom = `${innerHeight * 0.032 + capSize() * 2.62}px`;
+    this.motto.style.bottom = `${page.h * 0.032 + capSize() * 2.62}px`;
   }
 
   // ------------------------------------------------------------------ pages
@@ -271,7 +295,8 @@ export class Game {
 
   /** Both of these keep clear of the title when they are opened under it. */
   private hands(back: () => void, at: Page['at'] = 'side'): Page {
-    return { name: 'Controls', at, top: handsCard(), back, items: [{ kind: 'go', label: 'Back', act: back }] };
+    const top = (): HTMLElement => (this.input.device === 'touch' ? glassCard() : handsCard());
+    return { name: 'Controls', at, top: top(), again: top, back, items: [{ kind: 'go', label: 'Back', act: back }] };
   }
 
   private dials(back: () => void, at: Page['at'] = 'side'): Page {
@@ -328,6 +353,17 @@ export class Game {
     this.motto.style.opacity = '0';
     this.input.live = true;
     if (this.input.device === 'keys') this.input.grab();
+    if (this.input.device === 'touch') this.fill();
+  }
+
+  /** All of the glass, on anything that will allow it, and no turning round when it is tilted. */
+  private fill(): void {
+    const root = document.documentElement;
+    if (document.fullscreenElement || !root.requestFullscreen) return;
+    root
+      .requestFullscreen({ navigationUI: 'hide' })
+      .then(() => (screen.orientation as unknown as { lock?: (way: string) => Promise<void> }).lock?.('landscape'))
+      .catch(() => undefined);
   }
 
   /** The title comes undone, and the camera walks round behind her. */
@@ -402,7 +438,8 @@ export class Game {
 
   /** The key that rings the Tongue, until it has been used often enough to know. */
   private tag(): void {
-    this.show?.hoop.label(this.learned >= 2 ? null : ringTag(this.input.ringKey));
+    const key = this.input.ringKey;
+    this.show?.hoop.label(this.learned >= 2 || key === null ? null : ringTag(key));
   }
 
   private hear(world: World, e: SimEvent): void {
@@ -453,11 +490,12 @@ export class Game {
       dt,
       (id) => {
         const p = show.headOf(id);
-        return p && { x: p.x * innerWidth, y: p.y * innerHeight, r: p.r * innerHeight, mouth: p.mouth && { x: p.mouth.x * innerWidth, y: p.mouth.y * innerHeight }, far: p.far, behind: p.behind };
+        return p && { x: p.x * page.w, y: p.y * page.h, r: p.r * page.h, mouth: p.mouth && { x: p.mouth.x * page.w, y: p.mouth.y * page.h }, far: p.far, behind: p.behind };
       },
-      hoop && { x: hoop.x * innerHeight, y: hoop.y * innerHeight, r: hoop.r * innerHeight, low: hoop.low * innerHeight },
-      this.night ? show.herOn(this.night.world).map((b) => ({ x: b.x * innerWidth, y: b.y * innerHeight, w: b.w * innerHeight, h: b.h * innerHeight })) : [],
-      this.night ? show.polesOn(this.night.world).map(([x, y]) => ({ x: x * innerWidth, y: y * innerHeight + 15, w: 30, h: 30 })) : [],
+      hoop && { x: hoop.x * page.h, y: hoop.y * page.h, r: hoop.r * page.h, low: hoop.low * page.h },
+      this.night ? show.herOn(this.night.world).map((b) => ({ x: b.x * page.w, y: b.y * page.h, w: b.w * page.h, h: b.h * page.h })) : [],
+      this.night ? show.polesOn(this.night.world).map(([x, y]) => ({ x: x * page.w, y: y * page.h + 15, w: 30, h: 30 })) : [],
+      this.patches.boxes(),
     );
   }
 
@@ -515,7 +553,7 @@ export class Game {
     this.linen += ((stage === 'stopped' ? 1 : 0) - this.linen) * (1 - Math.exp(-dt * 9));
     this.words.hidden = stage === 'stopped';
     // It moves over to make room for the menu, so that there is still something to look at while you think.
-    show?.slide(innerWidth / innerHeight > 1.25 ? 0.15 * smooth(this.linen) : 0);
+    show?.slide(page.w / page.h > 1.25 ? 0.15 * smooth(this.linen) : 0);
     if (night && show && !whole) night.frame(real, false);
     else if (night && show && stage === 'title') night.frame(real, false);
 
@@ -526,6 +564,9 @@ export class Game {
     if (hung) {
       const home = cam === this.over ? this.cloth : (show as Show).scene;
       if (title.group.parent !== home) home.add(title.group);
+      // On something small there isn't room for that and a page of anything else.
+      const up = stage === 'title' && this.menu.isOpen && this.menu.name !== 'Mothtongue' && page.h < 560 ? 1.15 : 0;
+      title.lift += (up - title.lift) * (1 - Math.exp(-dt * 10));
       title.update(dt, cam, stage === 'play');
     }
     if (this.stage === 'album' && show) album.update(dt, show.cam);
@@ -536,6 +577,13 @@ export class Game {
     u.uShut.value = smooth(this.shut);
     u.uLinen.value = Math.max(show?.fx.linen ?? 0, 0.8 * this.linen) * (1 - smooth(this.dim));
     u.uDrain.value = 0.7 * this.linen;
+    const h = night?.hero;
+    this.patches.update(dt, {
+      on: stage === 'play' && this.input.device === 'touch' && (this.opened > 1.5 || this.input.glass.stick.on),
+      away: !night?.hands || night.staged !== null || night.world.phase === 'after' || night.world.phase === 'over',
+      ready: !!show && show.hoop.shown && show.hoop.cry !== null,
+      iron: !h?.tongue,
+    });
     this.listen(dt);
     if (!draw) return;
     if (whole) {
@@ -568,7 +616,7 @@ export class Game {
     this.quick = real < 1 / 57 ? this.quick + real : 0;
     this.usual += (real - this.usual) * (1 - Math.exp(-real * 2));
     this.trial = Math.max(0, this.trial - real);
-    if (this.slow > 1.6 && this.trial === 0 && this.scale < SHARP.length - 1) {
+    if (this.slow > 1.6 && this.trial === 0 && this.scale < this.sharps.length - 1) {
       // A screen that is only ever given thirty pictures a second is no quicker for being blurred.
       if (this.scale > 0 && this.usual > this.before * 0.93) {
         this.scale--;
@@ -601,6 +649,11 @@ export class Game {
 
   get canvas(): HTMLCanvasElement {
     return this.r.domElement;
+  }
+
+  /** How sharp the picture is, and how many steps down from the best that is. */
+  get sharpness(): { w: number; h: number; step: number; of: number } {
+    return { w: this.print.target.width, h: this.print.target.height, step: this.scale, of: this.sharps.length };
   }
 
   /** What was in the last picture. */

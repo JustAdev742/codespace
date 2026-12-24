@@ -180,6 +180,8 @@ export class Title {
   /** Anything nearer than this belongs to the title, and the linen goes behind it. */
   readonly keep = FAR + 0.16;
   readonly far = FAR;
+  /** How far it has been hauled up out of the way, in halves of the height of the picture. */
+  lift = 0;
   /** 0 to 1: how much of it has been sewn. */
   done = 0;
   private readonly rig = new Rig([[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]);
@@ -238,7 +240,7 @@ export class Title {
     // Everything here is measured in halves of the height of the picture, so that it stays put while the lens changes.
     const half = Math.tan((cam.fov * Math.PI) / 360) * FAR;
     const k = Math.min((1.32 * cam.aspect) / this.wide, 0.66) * half;
-    const base = new THREE.Matrix4().multiplyMatrices(cam.matrixWorld, new THREE.Matrix4().makeTranslation(0, LINE * half, -FAR).scale(new THREE.Vector3(k, k, k)));
+    const base = new THREE.Matrix4().multiplyMatrices(cam.matrixWorld, new THREE.Matrix4().makeTranslation(0, (LINE + this.lift) * half, -FAR).scale(new THREE.Vector3(k, k, k)));
     const turn = new THREE.Matrix4();
     const m = new THREE.Matrix4();
     // It has come down on the end of the last letter, and is not quite still.

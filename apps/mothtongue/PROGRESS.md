@@ -68,11 +68,13 @@ A box is ticked only when its check has passed.
   - [x] Straw hung in front of the first picture of the game. It was the title, coming undone. Now the title turns into moths and flies off over the field.
   - [x] From behind, her wings and her crows hid her. The wings are set wider, and nobody sits on the back of her hood.
   - [x] Smaller things: round stars, thumbprints that look like thumbs, puddles without outlines, cart ruts that come and go, words that stay beside whoever said them, a whole hay cart on the Long Cloth.
+- [x] Played by touch, which came after the rest. `tests/glass.test.ts`: every patch is clear of the others on ten sizes of glass from a small phone to a big tablet, with a notch and without; three fingers do three things; a player with two thumbs, who can look or press but not both, gets at least 95% of the previewed Cries over 16 nights. Two pretend phones, one held each way up, each played a whole evening by real touch events through every menu, with no complaints; the controls, dials and ending photographed on a small phone, two usual ones and a tablet. **No real phone has been tried.**
 
 What is worse than I would want, or not known:
 
 - Nobody has played it. Whether it is fun, funny or fair is for a person to say.
 - Nobody has heard it. Every sound was measured, and none of them listened to.
+- Phones draw a smaller picture, and drop to a rougher one if they struggle, but how fast any real one is I can't tell. `?speed` on the address says.
 - Speed is judged by triangles and draw calls only. There is no graphics card here. If a machine is slow the picture gets softer before it gets jerky.
 - Mouse capture was only ever tried with a stand-in for the browser's own.
 - The second Cry gives about seven seconds of real power, not the nine or ten I was asked for: there are fewer left to believe it, and the Herald is on his way. The first gives ten.

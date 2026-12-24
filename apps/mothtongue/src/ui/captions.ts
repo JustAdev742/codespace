@@ -3,6 +3,7 @@
 // it is painted, on a board, with a black edge, and nobody has ever kept one.
 
 import { wrapLines } from './font.ts';
+import { page } from './page.ts';
 import { INK, RED, badge, notice, tape } from './sewn.ts';
 
 export type How = 'shout' | 'talk' | 'mutter' | 'hero';
@@ -120,7 +121,7 @@ export class Captions {
 
   constructor(name: (who: number) => string) {
     this.name = name;
-    this.el.style.cssText = 'position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:2;transition:opacity .16s ease';
+    this.el.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:2;transition:opacity .16s ease';
     this.live.setAttribute('aria-live', 'polite');
     this.live.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap';
     this.threads.setAttribute('aria-hidden', 'true');
@@ -129,7 +130,7 @@ export class Captions {
   }
 
   private get base(): number {
-    return Math.max(13, Math.min(27, innerHeight * 0.0176)) * this.scale;
+    return Math.max(13, Math.min(27, page.h * 0.0176)) * this.scale;
   }
 
   say(who: number, text: string, how: How, on: On = 'tape'): void {
@@ -138,7 +139,7 @@ export class Captions {
     for (const c of this.list.filter((c) => c.who === who)) this.drop(c);
     const loud = on !== 'tape' || how === 'hero';
     const size = this.base * (on === 'banner' ? 1.9 : on === 'board' ? 1.16 : how === 'hero' ? 2 : how === 'shout' ? 1.2 : how === 'mutter' ? 0.92 : 1);
-    const max = (Math.min(innerWidth * (loud ? 0.5 : 0.3), size * (on === 'board' ? 26 : 20)) * 14) / size;
+    const max = (Math.min(page.w * (loud ? 0.5 : 0.3), size * (on === 'board' ? 26 : 20)) * 14) / size;
     const seed = ++this.n * 7 + who;
     const px = Math.min(2, devicePixelRatio);
     const strip = on === 'board' ? notice(wrapLines(text.toUpperCase(), max), size, px, seed) : tape(wrapLines(text, max), { size, thread: how === 'hero' ? RED : INK }, px, seed);
@@ -227,14 +228,14 @@ export class Captions {
     const [l, r] = [p.face < 0 ? wide : 0, p.face > 0 ? wide : 0];
     const at = p.kind === 'near' && s ? { x: s.x + p.x, y: s.y + p.y } : p;
     const half = Math.max(h / 2, tall);
-    const x = within(at.x, PAD + w / 2 + l, innerWidth - PAD - w / 2 - r);
-    const mid = within(at.y - h / 2, PAD + half, innerHeight * 0.955 - half);
+    const x = within(at.x, PAD + w / 2 + l, page.w - PAD - w / 2 - r);
+    const mid = within(at.y - h / 2, PAD + half, page.h * 0.955 - half);
     return { x, y: mid + h / 2, all: { l: x - w / 2 - l, r: x + w / 2 + r, t: mid - half, b: mid + half } };
   }
 
   /** How bad a place it is. Over anything that can't be covered, it is no place at all. */
   private cost(c: Caption, p: Place, s: Spot | null, size: number, full: readonly Rect[], her: readonly Rect[], poles: readonly Rect[]): number {
-    const [W, H] = [innerWidth, innerHeight];
+    const [W, H] = [page.w, page.h];
     const { x, y, all } = this.lie(c, p, s, size);
     if (full.some((f) => all.l < f.r + 5 && all.r > f.l - 5 && all.t < f.b + 5 && all.b > f.t - 5)) return Infinity;
     let n = 0;
@@ -276,7 +277,7 @@ export class Captions {
 
   /** `others` are words that are up already, and that would have to get out of the way. */
   private choose(c: Caption, s: Spot | null, size: number, full: readonly Rect[], her: readonly Rect[], poles: readonly Rect[], others: readonly Rect[]): Place {
-    const [W, H] = [innerWidth, innerHeight];
+    const [W, H] = [page.w, page.h];
     const [w, h] = [c.w * size, c.h * size];
     const tries: Place[] = [];
     if (s && !s.behind) {
@@ -304,9 +305,10 @@ export class Captions {
     return best;
   }
 
-  /** `at` says where on the screen somebody's head is, `clear` and `keep` what has to stay in plain sight, and `poles` what had better. */
-  update(dt: number, at: (who: number) => Spot | null, clear: Round | null = null, keep: readonly Box[] = [], poles: readonly Box[] = []): void {
+  /** `at` says where on the screen somebody's head is, `clear` and `keep` what has to stay in plain sight, `poles` what had better, and `sewn` where there is something in the way already. */
+  update(dt: number, at: (who: number) => Spot | null, clear: Round | null = null, keep: readonly Box[] = [], poles: readonly Box[] = [], sewn: readonly Box[] = []): void {
     const full: Rect[] = clear ? [{ l: clear.x - clear.r, r: clear.x + clear.r, t: clear.y - clear.r, b: clear.y + clear.low }] : [];
+    full.push(...sewn.map(rect));
     const her = keep.map(rect);
     const sharp = poles.map(rect);
     for (const c of [...this.list]) {

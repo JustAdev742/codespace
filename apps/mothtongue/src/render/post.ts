@@ -64,10 +64,13 @@ export class Print {
   private readonly final: THREE.ShaderMaterial;
   private readonly r: THREE.WebGLRenderer;
   samples: number;
+  /** Whether this machine can be told how far off things are in a picture whose edges have been smoothed. */
+  private readonly sound: boolean;
 
   constructor(r: THREE.WebGLRenderer, w: number, h: number, samples = 4) {
     this.r = r;
     this.samples = samples;
+    this.sound = samples === 0 || this.trust();
     const tri = this.quad.geometry;
     tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     this.quad.frustumCulled = false;
@@ -215,8 +218,46 @@ void main() {
     return { uDepth, uNear, uFar, uFocus, uDeep, uNearly, uKeep };
   }
 
+  /**
+   * Draws something at a depth it knows, and asks how far off it was. Some phones get this wrong when the edges are being
+   * smoothed as well, and then everything would be out of focus. Rough edges are better than that.
+   */
+  private trust(): boolean {
+    const { r } = this;
+    const to = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: this.samples, depthBuffer: true, stencilBuffer: false });
+    to.depthTexture = new THREE.DepthTexture(8, 8, THREE.UnsignedIntType);
+    const out = new THREE.WebGLRenderTarget(8, 8, { depthBuffer: false });
+    const tri = new THREE.BufferGeometry();
+    tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+    const put = new THREE.ShaderMaterial({ vertexShader: 'void main() { gl_Position = vec4(position.xy, -0.4, 1.0); }', fragmentShader: 'void main() { gl_FragColor = vec4(1.0); }' });
+    const ask = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: 'varying vec2 vUv; uniform sampler2D uDepth; void main() { gl_FragColor = vec4(texture2D(uDepth, vUv).x, 0.0, 0.0, 1.0); }', uniforms: { uDepth: { value: to.depthTexture } }, depthTest: false, depthWrite: false });
+    const mesh = new THREE.Mesh(tri, put as THREE.Material);
+    mesh.frustumCulled = false;
+    const scene = new THREE.Scene();
+    scene.add(mesh);
+    const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const px = new Uint8Array(4);
+    let right = false;
+    try {
+      r.setRenderTarget(to);
+      r.clear();
+      r.render(scene, cam);
+      mesh.material = ask;
+      r.setRenderTarget(out);
+      r.render(scene, cam);
+      r.readRenderTargetPixels(out, 4, 4, 1, 1, px);
+      right = Math.abs((px[0] as number) / 255 - 0.3) < 0.03;
+    } catch {
+      right = false;
+    }
+    r.setRenderTarget(null);
+    for (const t of [to, out, tri, put, ask]) t.dispose();
+    to.depthTexture.dispose();
+    return right;
+  }
+
   private makeTarget(w: number, h: number): THREE.WebGLRenderTarget {
-    const t = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.samples, depthBuffer: true, stencilBuffer: false });
+    const t = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.sound ? this.samples : 0, depthBuffer: true, stencilBuffer: false });
     t.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
     return t;
   }

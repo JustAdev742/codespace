@@ -290,6 +290,7 @@ export class Body {
   }
 
   /** Whether to show any of it, and which copy. Somebody worn right away still has a shadow. */
+  /** `dist` is how far off they look, which isn't only a matter of where they are. */
   show(here: boolean, dist: number, worn = false): void {
     const far = this.far;
     // A little slack either side, so nobody flickers between the two.

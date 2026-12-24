@@ -7,7 +7,8 @@ import { CRIES } from '../sim/cries.ts';
 import type { CryId, Deed, World } from '../sim/types.ts';
 import { smooth } from '../sim/vec.ts';
 import { wrapLines } from '../ui/font.ts';
-import { capSize } from '../ui/menu.ts';
+import { capSize, lowTop } from '../ui/menu.ts';
+import { page } from '../ui/page.ts';
 import { INK, RED, bare, sprig, tape } from '../ui/sewn.ts';
 import type { Show } from './show.ts';
 import { closing, trusted } from './witness.ts';
@@ -59,7 +60,7 @@ export class Album {
   private lined = false;
 
   constructor() {
-    this.el.style.cssText = 'position:fixed;inset:0;z-index:3;pointer-events:none;overflow:hidden;transition:opacity .3s ease';
+    this.el.style.cssText = 'position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden;transition:opacity .3s ease';
   }
 
   /** Keeps what the shouter saw, at the moment they said so. */
@@ -114,7 +115,7 @@ export class Album {
     for (const p of this.pages) this.cloth.on.add(p.keep.mesh);
     this.cloth.group.visible = this.pages.length > 0;
     this.t = 0;
-    this.edge = -innerWidth * 0.12;
+    this.edge = -page.w * 0.12;
     this.sewn = 0;
     this.lined = false;
     this.told = world.ending === 'told';
@@ -124,7 +125,7 @@ export class Album {
   layout(): void {
     if (!this.words) return;
     const px = Math.min(2, devicePixelRatio);
-    const [W, H] = [innerWidth, innerHeight];
+    const [W, H] = [page.w, page.h];
     const size = capSize();
     const n = this.pages.length;
     // The widest any of the writing may be.
@@ -154,14 +155,20 @@ export class Album {
     // As big as there is height for, or as big as will fit side by side with a finger's breadth between.
     const finger = size * 0.7;
     const room = W * 0.9;
+    // The last line goes between the cloth and whatever there is to press.
+    const big = size * 1.08;
+    const strip = tape(wrapLines(this.words.line, ((W * (H < 560 ? 0.93 : 0.8) - big * 2) * 14) / big), { size: big }, px, 77);
+    const floor = lowTop();
+    const top = Math.max(H * 0.052 - Math.max(0, 560 - H) * 0.05, 6);
+    const most = Math.min(H * 0.655, floor - strip.height / px - size * 0.5 - top);
     // The writing goes under whatever hangs down furthest.
     const hang = Math.max(0, ...spans.map((s) => s.under));
     const drop = (d: number): number => Math.max(size * 0.8, hang * d + size * 0.3);
     let d = H * 0.47;
-    while (d > H * 0.12 && (width(d) + (n - 1) * finger > room || d * 0.9 + text + drop(d) + size * 0.7 > H * 0.655 * 0.79)) d *= 0.99;
+    while (d > H * 0.12 && (width(d) + (n - 1) * finger > room || d * 0.9 + text + drop(d) + size * 0.7 > most * 0.79)) d *= 0.99;
     const least = text + drop(d) + size * 0.7;
     const high = (d * 0.9 + least) / 0.79;
-    const mid = Math.max(high / 2 + H * 0.052, H * 0.375);
+    const mid = Math.max(high / 2 + top, Math.min(H * 0.375, top + most - high / 2));
     const ground = mid - high / 2 + high * 0.105 + d * 0.9;
     // Whatever is left over goes between them, up to a point, and the rest at the two ends.
     const between = n > 1 ? Math.min((room - width(d)) / (n - 1), H * 0.2) : 0;
@@ -201,13 +208,12 @@ export class Album {
       return c;
     });
     const end = document.createElement('p');
-    const big = size * 1.08;
     const low = mid + high / 2;
     // With no cloth to go under it goes up in the sky, and leaves her in the field.
-    const top = n > 0 ? low + (H * 0.885 - low) * 0.5 : H * 0.17;
-    end.style.cssText = `position:absolute;left:50%;top:${top}px;transform:translate(-50%,-50%) rotate(-.25deg);margin:0;opacity:0;transition:opacity .8s ease`;
+    const line = n > 0 ? low + (floor - low) * 0.5 : H * 0.17;
+    end.style.cssText = `position:absolute;left:50%;top:${line}px;transform:translate(-50%,-50%) rotate(-.25deg);margin:0;opacity:0;transition:opacity .8s ease`;
     end.setAttribute('aria-label', this.words.line);
-    end.append(tape(wrapLines(this.words.line, (W * 0.8 * 14) / big), { size: big }, px, 77));
+    end.append(strip);
     this.last = end;
     this.el.replaceChildren(...this.trees, ...this.figures, end);
   }
@@ -219,7 +225,7 @@ export class Album {
     const n = this.pages.length;
     // On to the next one as each is finished, and a little way past the last. The rest is for some other night.
     const next = Math.min(n, Math.floor((this.t - LEAD + 0.55) / EACH) + 1);
-    const to = this.t < LEAD - 0.55 ? -innerWidth * 0.1 : (ends[Math.max(1, next) - 1] ?? 0);
+    const to = this.t < LEAD - 0.55 ? -page.w * 0.1 : (ends[Math.max(1, next) - 1] ?? 0);
     this.edge += (to - this.edge) * (1 - Math.exp(-dt * 6.5));
     this.cloth.update(cam, this.edge);
     this.pages.forEach((p, i) => {
@@ -233,7 +239,7 @@ export class Album {
       const m = p.keep.mesh;
       m.renderOrder = 92;
       // Nothing floats.
-      m.position.set(x - innerWidth / 2, innerHeight / 2 - (ground + s.down) - (FEET / 2 + p.keep.spans().over) * d, 0);
+      m.position.set(x - page.w / 2, page.h / 2 - (ground + s.down) - (FEET / 2 + p.keep.spans().over) * d, 0);
       m.rotation.z = -s.turn;
       m.scale.setScalar(d);
       m.material.uniforms.uDone!.value = smooth((this.t - from) / 1.35);

@@ -1,7 +1,10 @@
 // The page that says which button does what.
 
-import { INK, sew, tape, wideOf } from './sewn.ts';
+import type { Patch } from '../input/glass.ts';
 import { capSize } from './menu.ts';
+import { page } from './page.ts';
+import { button, patch } from './patches.ts';
+import { INK, RED, sew, tape, wideOf } from './sewn.ts';
 
 const ROWS: readonly (readonly [string, string, string])[] = [
   ['Walk', 'W A S D', 'left stick'],
@@ -35,10 +38,78 @@ export function handsCard(): HTMLElement {
     sew(g, r[2], x2, y, size, INK, 50 + i);
   });
   const f = document.createElement('figure');
-  f.style.cssText = 'margin:0 0 2.4vh';
+  f.style.cssText = 'margin:0 0 calc(var(--h) * 2.4)';
   const cap = document.createElement('figcaption');
   cap.className = 'sr';
   cap.textContent = ROWS.map((r) => `${r[0]}: ${r[1]}; on a gamepad, ${r[2]}.`).join(' ');
+  f.append(c, cap);
+  return f;
+}
+
+const FINGERS: readonly (readonly [Patch | 'walk' | 'look', string, string])[] = [
+  ['walk', 'Walk', 'left thumb, anywhere'],
+  ['ring', 'Ring the Tongue', 'then stand still'],
+  ['look', 'Look about', 'right thumb, anywhere'],
+  ['strike', 'Swing the Tongue', ''],
+  ['glimpse', 'See what they see', 'hold it down'],
+  ['jump', 'Jump, and climb', ''],
+  ['pause', 'Stop a while', ''],
+  ['dodge', 'Throw yourself aside', ''],
+];
+
+/** A thumb's worth of yarn, with a head on each end: this way, or that way. */
+function slide(g: CanvasRenderingContext2D, r: number): void {
+  g.lineCap = g.lineJoin = 'round';
+  for (const [d, w, style] of [[1.4, 5, 'rgba(30,18,8,0.35)'], [0, 4.4, RED.color], [-0.6, 1.5, RED.shine]] as const) {
+    g.strokeStyle = style;
+    g.lineWidth = (w * r) / 22;
+    g.beginPath();
+    g.moveTo(-r * 0.86, d);
+    g.quadraticCurveTo(0, -r * 0.34 + d, r * 0.86, d);
+    for (const s of [-1, 1]) {
+      g.moveTo(s * r * 0.5, -r * 0.46 + d);
+      g.lineTo(s * r * 0.92, d);
+      g.lineTo(s * r * 0.42, r * 0.28 + d);
+    }
+    g.stroke();
+  }
+}
+
+/** The same page for somebody holding a pane of glass: the patches themselves, and what each is for. */
+export function glassCard(): HTMLElement {
+  const size = Math.min(capSize() * 0.8, page.w / 58);
+  const small = size * 0.82;
+  const row = Math.min(size * 4.6, (page.h * 0.94 - capSize() * 5) / 4.5);
+  const r = row * 0.41;
+  const gap = r * 2 + size * 1.1;
+  const col = [0, 1].map((i) => Math.max(...FINGERS.filter((_, j) => j % 2 === i).map(([, a, b]) => Math.max(wideOf(a, size), wideOf(b, small)))));
+  const [w0, w1] = col as [number, number];
+  const pad = size * 1.6;
+  const w = w0 + w1 + gap * 2 + size * 2.4;
+  const high = row * 4 + size * 1.2;
+  const px = Math.min(3, devicePixelRatio);
+  const c = tape([''], { size, min: w, padX: pad, padY: (high - size * 1.12) / 2 }, px, 23);
+  const g = c.getContext('2d') as CanvasRenderingContext2D;
+  FINGERS.forEach(([what, name, how], i) => {
+    const x = pad + (i % 2 ? w0 + gap + size * 2.4 : 0);
+    const y = size * 0.6 + row * (Math.floor(i / 2) + 0.5);
+    g.save();
+    g.translate(x + r, y);
+    if (what === 'look') slide(g, r);
+    else {
+      const pic = what === 'walk' ? button(r * 0.86, px) : patch(what, r, px);
+      const wide = parseFloat(pic.style.width);
+      g.drawImage(pic, -wide / 2, -wide / 2, wide, wide);
+    }
+    g.restore();
+    sew(g, name, x + gap, y + (how ? -size * 0.1 : size * 0.5), size, INK, 10 + i);
+    if (how) sew(g, how, x + gap, y + size * 1.5, small, RED, 40 + i);
+  });
+  const f = document.createElement('figure');
+  f.style.cssText = 'margin:0 0 calc(var(--h) * 1.6)';
+  const cap = document.createElement('figcaption');
+  cap.className = 'sr';
+  cap.textContent = FINGERS.map(([, name, how]) => `${name}${how ? `: ${how}` : ''}.`).join(' ');
   f.append(c, cap);
   return f;
 }

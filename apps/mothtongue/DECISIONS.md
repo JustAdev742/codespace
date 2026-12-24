@@ -159,3 +159,13 @@ One line each, newest last. Later plot is left out on purpose.
 - Dunstan half saw a bull once and has never got over it. He is the one who asks whether it is the bull.
 - The title doesn't fade when the night begins: it turns into the news. The stitched moth goes first, then the letters come undone from the last to the first and every bit of thread leaves as a moth, some of them for the bonfire. None of it hangs over the first portrait.
 - Wings are set wide on her shoulders, and nobody sits on the back of her hood when she is all crows. Whoever is playing sees her from behind nearly all night, and there has to be somebody there.
+
+## Thumbs
+
+- Touch controls are patches sewn on where thumbs already are, each with a small embroidered picture of what it does and no letters. The walking stick is a coat button on red yarn, and it follows the thumb.
+- Anywhere on the left walks and anywhere else looks, so nobody has to find anything. A thumb resting on a patch can slide to look about without letting go of it.
+- The camera drifts round behind her more eagerly by touch, because that thumb has everything else to do as well.
+- A phone held upright gets the picture laid on its side, rather than being told to turn round.
+- Phones start with fewer dots than they have, count stitches as if everything were further off, and give up smooth edges last of all. The rules are the same.
+- If a phone can't be trusted to say how far off things are, it is asked once at the start, and then it goes without smooth edges rather than without focus.
+- The words, the album and the title keep out of the way of thumbs and of each other on small glass.

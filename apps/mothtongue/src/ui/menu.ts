@@ -1,6 +1,7 @@
 // Menus: strips of tape with words sewn on them, and a gold thread run under the one you are on.
 
 import type { Nav } from '../input/input.ts';
+import { onTurn, page, place, spot } from './page.ts';
 import { INK, RED, sew, tape, wideOf } from './sewn.ts';
 
 export type Item =
@@ -12,8 +13,9 @@ export interface Page {
   /** For anybody having the screen read to them. */
   name: string;
   items: Item[];
-  /** Something to look at above the items. */
+  /** Something to look at above the items, and how to make it again if the page changes size. */
   top?: HTMLElement;
+  again?: () => HTMLElement;
   back?: () => void;
   at?: 'low' | 'lower' | 'middle' | 'foot' | 'side';
   /** Side by side rather than one under another. */
@@ -22,20 +24,25 @@ export interface Page {
 }
 
 const px = (): number => Math.min(2, devicePixelRatio);
-export const capSize = (): number => Math.max(15, Math.min(34, Math.min(innerHeight * 0.0262, innerWidth * 0.0165)));
+export const capSize = (): number => Math.max(15, Math.min(34, Math.min(page.h * 0.0262, page.w * 0.0165)));
+/** Where the top of one row of tapes comes, when it is put low down. There is less room to spare under it on a telephone. */
+const under = (): number => Math.max(10 + page.safe.bottom * 0.5, page.h * 0.075 - Math.max(0, 560 - page.h) * 0.07);
+export const lowTop = (): number => page.h - under() - capSize() * 2.36 - 12;
 
 const CSS = `
-.sheet { position: fixed; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; pointer-events: none; opacity: 0; transition: opacity .22s ease; }
+.sheet { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; pointer-events: none; opacity: 0; transition: opacity .22s ease; }
 .sheet.on { opacity: 1; }
-.sheet.low { justify-content: flex-end; padding-bottom: 7.5vh; }
-.sheet.lower { justify-content: flex-end; padding-bottom: 2vh; }
+.sheet.low { justify-content: flex-end; }
+.sheet.lower { justify-content: flex-end; padding-bottom: calc(var(--h) * 2); }
 .sheet.middle { justify-content: center; }
-.sheet.foot { justify-content: flex-end; padding-bottom: 3.2vh; }
+.sheet.foot { justify-content: flex-end; padding-bottom: calc(var(--h) * 3.2); }
 .sheet.side { justify-content: center; }
-@media (min-aspect-ratio: 5/4) { .sheet.side { align-items: flex-start; padding-left: 7.5vw; } .sheet.side .items { align-items: flex-start; } }
-.sheet .items { display: flex; flex-direction: column; align-items: center; gap: .55vh; margin: 0; padding: 0; list-style: none; }
-.sheet .items.across { flex-direction: row; gap: 1.4vw; }
-.sheet button, .sheet [role=slider] { position: relative; display: block; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; outline: none; transition: transform .16s cubic-bezier(.2,.9,.3,1.2); touch-action: manipulation; }
+.wide .sheet.side { align-items: flex-start; padding-left: calc(var(--w) * 7.5); }
+.wide .sheet.side .items { align-items: flex-start; }
+.sheet .items { display: flex; flex-direction: column; align-items: center; gap: calc(var(--h) * .55); margin: 0; padding: 0; list-style: none; }
+.sheet .items.across { flex-direction: row; gap: calc(var(--w) * 1.4); }
+.sheet button, .sheet [role=slider] { position: relative; display: block; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; outline: none; transition: transform .16s cubic-bezier(.2,.9,.3,1.2); touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.sheet [role=slider] { touch-action: none; }
 .sheet button canvas, .sheet [role=slider] canvas { display: block; }
 .sheet .hot { position: absolute; inset: 0; opacity: 0; }
 .sheet .run { position: absolute; left: 50%; bottom: -.35em; transform: translateX(-50%); opacity: 0; clip-path: inset(0 100% 0 0); transition: clip-path .26s ease-out, opacity .08s; pointer-events: none; }
@@ -118,8 +125,8 @@ export class Menu {
       e.preventDefault();
       this.nav(n);
     });
-    window.addEventListener('resize', () => {
-      if (this.page) this.open({ ...this.page, first: this.at });
+    onTurn(() => {
+      if (this.page) this.open({ ...this.page, ...(this.page.top && this.page.again ? { top: this.page.again() } : {}), first: this.at });
     });
   }
 
@@ -137,6 +144,7 @@ export class Menu {
     this.page = p;
     const sheet = document.createElement('div');
     sheet.className = `sheet ${p.at ?? 'middle'}`;
+    if (p.at === 'low') sheet.style.paddingBottom = `${under()}px`;
     sheet.setAttribute('role', 'dialog');
     sheet.setAttribute('aria-label', p.name);
     if (p.top) sheet.append(p.top);
@@ -254,18 +262,33 @@ export class Menu {
       this.onMove();
       paint();
     };
-    b.onclick = (e: MouseEvent) => {
+    b.onclick = () => {
       if (it.kind === 'go') {
         this.onPick();
         it.act();
-      } else if (it.kind === 'dial') {
-        const r = b.getBoundingClientRect();
-        const size = capSize();
-        const end = size * 9.4;
-        const x = r.right - (size * 1.25 + size * 0.42 + 4) - end;
-        if (e.clientX > x - size) change(Math.round(Math.max(0, Math.min(1, (e.clientX - x) / end)) * 10) - it.value);
-      } else change(1);
+      } else if (it.kind === 'flip') change(1);
     };
+    if (it.kind === 'dial') {
+      // The bead goes along the thread with whatever has hold of it.
+      let held = -1;
+      const at = (e: PointerEvent): number => {
+        const [size, r] = [capSize(), place(b)];
+        const k = (r.right - r.left) / b.offsetWidth;
+        return ((spot(e).x - r.right) / k + size * (1.25 + 0.42 + 9.4) + 4) / (size * 9.4);
+      };
+      b.onpointerdown = (e) => {
+        if (at(e) < -0.12) return;
+        held = e.pointerId;
+        b.setPointerCapture(e.pointerId);
+        b.onpointermove?.(e);
+      };
+      b.onpointermove = (e) => {
+        if (e.pointerId !== held) return;
+        const v = Math.round(Math.max(0, Math.min(1, at(e))) * 10);
+        if (v !== it.value) change(v - it.value);
+      };
+      b.onpointerup = b.onpointercancel = () => (held = -1);
+    }
     (b as unknown as { nudge: (by: number) => void }).nudge = change;
     return b;
   }

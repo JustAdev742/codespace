@@ -85,7 +85,7 @@ export function sew(c: CanvasRenderingContext2D, text: string, x: number, y: num
 }
 
 /** The Tongue, swinging: worked in satin stitch, with its top at (0, 0) and `size` long. */
-export function clapper(c: CanvasRenderingContext2D, size: number, t: Thread = INK, seed = 5): void {
+export function clapper(c: CanvasRenderingContext2D, size: number, t: Thread = INK, seed = 5, loud = true): void {
   // Half as wide as this at each height, from the ring it hangs by down to the knob on the end.
   const half = (v: number): number => {
     if (v < 0.24) return 0;
@@ -124,7 +124,7 @@ export function clapper(c: CanvasRenderingContext2D, size: number, t: Thread = I
   lay(0, 0, fine * 0.55, t.shine, (q) => q > 0.55, 0.6);
   c.globalAlpha = 1;
   // And the noise it makes.
-  for (const s of [-1, 1])
+  for (const s of loud ? [-1, 1] : [])
     for (const k of [0, 1]) {
       const r = size * (0.3 + 0.13 * k);
       for (const [w, style] of [[size * 0.05, t.hot], [size * 0.022, t.hotShine]] as const) {

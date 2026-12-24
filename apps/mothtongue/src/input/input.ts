@@ -1,11 +1,12 @@
-// Keyboard and mouse, or a gamepad, turned into what she is trying to do.
+// Keyboard and mouse, or a gamepad, or ten fingers and a pane of glass, turned into what she is trying to do.
 
 import type { Intent } from '../sim/types.ts';
 import { clamp } from '../sim/vec.ts';
+import { Glass, arrange, type Patch } from './glass.ts';
 
 export type Act = 'forward' | 'back' | 'left' | 'right' | 'lookLeft' | 'lookRight' | 'lookUp' | 'lookDown' | 'jump' | 'dodge' | 'strike' | 'ring' | 'glimpse' | 'pause';
 export type Nav = 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'pause';
-export type Device = 'keys' | 'pad';
+export type Device = 'keys' | 'pad' | 'touch';
 
 /** Physical keys, so that they sit under the same fingers on every layout. */
 export const KEYS: Record<Act, readonly string[]> = {
@@ -34,6 +35,7 @@ const PAD: Partial<Record<Act, readonly number[]>> = {
   glimpse: [6, 4],
   pause: [9],
 };
+const GLASS: Partial<Record<Act, Patch>> = { jump: 'jump', dodge: 'dodge', strike: 'strike', ring: 'ring', glimpse: 'glimpse' };
 const PAD_NAV: readonly (readonly [number, Nav])[] = [
   [12, 'up'],
   [13, 'down'],
@@ -57,8 +59,8 @@ function stick(x: number, y: number): { x: number; y: number } {
 
 export class Input {
   device: Device = 'keys';
-  /** True while the player is steering with keys alone, or a stick, and might like the camera to help. */
-  helped = true;
+  /** How much the camera ought to help: 0 for somebody with a hand on a mouse, 1 with a stick or with keys alone, and more for a thumb that has everything else to do as well. */
+  helped = 1;
   /** False while a menu has the keys. */
   live = false;
   /** How fast the camera turns, and which way is up. */
@@ -68,6 +70,9 @@ export class Input {
   onDevice: (d: Device) => void = () => undefined;
   /** The browser has given the mouse back. */
   onLost: () => void = () => undefined;
+  /** Where fingers are, and where on the page a touch is. */
+  readonly glass = new Glass(arrange(innerWidth, innerHeight));
+  spot: (e: { clientX: number; clientY: number }) => { x: number; y: number } = (e) => ({ x: e.clientX, y: e.clientY });
 
   private readonly down = new Set<string>();
   private readonly fresh = new Set<string>();
@@ -81,6 +86,8 @@ export class Input {
   private padId = '';
   /** The browser won't lend us the mouse, so it is followed about instead. */
   private loose = false;
+  /** When a finger last did anything. For a little while afterwards there is a mouse that isn't there. */
+  private touched = -9999;
 
   constructor(at: HTMLElement) {
     this.at = at;
@@ -98,7 +105,9 @@ export class Input {
     });
     window.addEventListener('keyup', (e) => this.down.delete(e.code));
     window.addEventListener('blur', () => this.letGo());
+    this.feel();
     at.addEventListener('mousedown', (e) => {
+      if (this.ghost(e)) return;
       this.use('keys');
       if (!this.live) return;
       e.preventDefault();
@@ -114,6 +123,7 @@ export class Input {
       if (this.live) e.preventDefault();
     });
     window.addEventListener('mousemove', (e) => {
+      if (this.ghost(e)) return;
       if (!this.live || (!this.locked && !this.loose && e.isTrusted)) return;
       // Some browsers report one enormous jump as the pointer is taken.
       if (Math.abs(e.movementX) > 600 || Math.abs(e.movementY) > 600) return;
@@ -125,6 +135,47 @@ export class Input {
       if (this.locked) this.loose = false;
       else if (this.live) this.onLost();
     });
+  }
+
+  /** After a tap a browser pretends that there was a mouse. */
+  private ghost(e: MouseEvent): boolean {
+    return e.isTrusted && performance.now() - this.touched < 900;
+  }
+
+  private feel(): void {
+    const { glass } = this;
+    const finger = (e: PointerEvent): boolean => {
+      if (e.pointerType !== 'touch') return false;
+      this.touched = performance.now();
+      return true;
+    };
+    window.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (!finger(e)) return;
+        this.use('touch');
+        if (!this.live) return;
+        e.preventDefault();
+        const { x, y } = this.spot(e);
+        if (glass.down(e.pointerId, x, y) === 'pause') this.onNav('pause');
+      },
+      { capture: true },
+    );
+    window.addEventListener(
+      'pointermove',
+      (e) => {
+        if (!finger(e) || !this.live) return;
+        const { x, y } = this.spot(e);
+        glass.move(e.pointerId, x, y);
+      },
+      { capture: true },
+    );
+    for (const end of ['pointerup', 'pointercancel'] as const) window.addEventListener(end, (e) => finger(e) && glass.up(e.pointerId), { capture: true });
+    // Nor should it scroll, or zoom, or go back a page, or want to know whether anybody would like to look a word up.
+    const no = (e: Event): void => {
+      if (this.live && e.cancelable) e.preventDefault();
+    };
+    for (const t of ['touchstart', 'touchmove', 'gesturestart', 'dblclick'] as const) window.addEventListener(t, no, { passive: false });
   }
 
   get locked(): boolean {
@@ -154,6 +205,7 @@ export class Input {
   private letGo(): void {
     this.down.clear();
     this.fresh.clear();
+    this.glass.letGo();
     this.dx = this.dy = 0;
   }
 
@@ -175,20 +227,24 @@ export class Input {
     return best;
   }
 
-  /** Whatever is painted on the button that rings the Tongue. */
-  get ringKey(): string {
+  /** Whatever is painted on the button that rings the Tongue. On glass it is a picture of the Tongue already. */
+  get ringKey(): string | null {
+    if (this.device === 'touch') return null;
     if (this.device === 'keys') return 'E';
     return /054c|sony|dual|playstation/i.test(this.padId) ? '△' : 'Y';
   }
 
   private is(a: Act, pad: Gamepad | null): boolean {
     if (KEYS[a].some((k) => this.down.has(k) || this.fresh.has(k))) return true;
+    const patch = GLASS[a];
+    if (patch && this.glass.is(patch)) return true;
     return (PAD[a] ?? []).some((b) => (pad?.buttons[b]?.value ?? 0) > 0.35);
   }
 
   /** Call once a frame, before anything else. Tells the menus about the pad. */
   poll(dt: number): void {
     this.mouse += dt;
+    this.glass.still += dt;
     const p = this.pad();
     if (!p) return;
     this.padId = p.id;
@@ -214,10 +270,11 @@ export class Input {
     const r = p ? stick(p.axes[2] ?? 0, p.axes[3] ?? 0) : { x: 0, y: 0 };
     const curve = (v: number): number => Math.sign(v) * Math.abs(v) ** 1.6;
     const k = (a: Act): number => (KEYS[a].some((c) => this.down.has(c) || this.fresh.has(c)) ? 1 : 0);
-    const x = this.dx + (curve(r.x) * 3 + (k('lookRight') - k('lookLeft')) * 2.1) * dt;
-    const y = this.dy + (curve(r.y) * 1.8 + (k('lookDown') - k('lookUp')) * 1.1) * dt;
+    const slid = this.glass.looked();
+    const x = this.dx + slid.x + (curve(r.x) * 3 + (k('lookRight') - k('lookLeft')) * 2.1) * dt;
+    const y = this.dy + slid.y + (curve(r.y) * 1.8 + (k('lookDown') - k('lookUp')) * 1.1) * dt;
     this.dx = this.dy = 0;
-    this.helped = this.device === 'pad' || this.mouse > 5;
+    this.helped = this.device === 'touch' ? 1.7 : this.device === 'pad' || this.mouse > 5 ? 1 : 0;
     return { x: x * this.speed, y: y * this.speed * (this.flip ? -1 : 1) };
   }
 
@@ -225,8 +282,9 @@ export class Input {
     const p = this.pad();
     const l = p ? stick(p.axes[0] ?? 0, p.axes[1] ?? 0) : { x: 0, y: 0 };
     const k = (a: Act): number => (this.is(a, null) ? 1 : 0);
-    let mx = k('right') - k('left') + l.x;
-    let my = k('forward') - k('back') - l.y;
+    const thumb = this.glass.stick;
+    let mx = k('right') - k('left') + l.x + thumb.mx;
+    let my = k('forward') - k('back') - l.y + thumb.my;
     const m = Math.hypot(mx, my);
     if (m > 1) {
       mx /= m;
@@ -238,10 +296,15 @@ export class Input {
   /** The world has seen every key that was tapped, however briefly. */
   spent(): void {
     this.fresh.clear();
+    this.glass.spent();
   }
 
   /** A thump in the hands, for those whose hands are holding something that thumps. */
   thump(strong: number, weak: number, ms: number): void {
+    if (this.device === 'touch') {
+      if (strong > 0.3) navigator.vibrate?.(Math.round(ms * (0.12 + 0.3 * strong)));
+      return;
+    }
     if (this.device !== 'pad') return;
     const v = (this.pad() as unknown as { vibrationActuator?: { playEffect?: (k: string, o: object) => Promise<unknown> } } | null)?.vibrationActuator;
     v?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak })?.catch?.(() => undefined);
