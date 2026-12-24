@@ -379,7 +379,7 @@ void Powertrain::step(PowertrainState& s, const PowerCommand& cmd, const WheelLo
     float tq = t > 0.02f ? t * lim : -regenDemand * m.regen * lim * clampf(w * 0.05f, -1, 1) * (s.soc < 0.995f ? 1.0f : 0.0f);
     float p = tq * w; src[nd] += tq;
     T[nd] += tq;
-    if (def.battery > 0) s.soc = clampf(s.soc - (p > 0 ? p / 0.92f : p * 0.88f) * dt / def.battery, 0, 1);
+    if (def.battery > 0) { const float by = s.socRest - (p > 0 ? p / 0.92f : p * 0.88f) * dt / def.battery, to = clampf(s.soc + by, 0, 1); s.socRest = to > 0 && to < 1 ? by - (to - s.soc) : 0; s.soc = to; }
     s.motorTemp += (absf(p) * 0.06f + tq * tq * 0.02f - 40.0f * std::sqrt(maxf(air, 0.0f) + 4) * (s.motorTemp - ambient) * 0.05f) * dt / (460.0f * m.mass * 0.3f);
     return tq;
   };

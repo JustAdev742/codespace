@@ -100,7 +100,8 @@ struct PowertrainState {
   EngineState eng;
   int32_t gear, target, gearPrev;       // current, requested; -1 reverse, 0 neutral
   float shiftT, clutch;                 // shift timer; clutch engagement 0 open .. 1 closed
-  float cvt, soc, motorTemp, spare;
+  float cvt, soc, motorTemp;
+  float socRest;                        // what was too little to change soc, which one step moves by its last digits only
   float brakeTemp[kMaxWheels];
   float lastShift, stallT;
   float outTorque;                      // at the gearbox output, for telemetry

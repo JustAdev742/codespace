@@ -290,6 +290,8 @@ struct Builder {
     // Cars idle near 800 rpm; a 125 cc kart engine at 2500 rpm comes out at 0.007 kg m^2, a litre motorcycle at 0.045.
     const float light = minf(1, sq(rpm(800) / maxf(wi, 1.0f)));
     g.J = (0.055f + 0.055f * disp) * (s.engineKind == 1 ? light : 1); g.fric0 = 5.5f * disp + 4; g.fric1 = 0.006f * disp; g.fric2 = 2.2e-5f * disp;
+    // The rotor of an electric car's motor: solid steel, 130 mm across and 150 mm long, for 280 Nm (Nissan Leaf); torque grows with its length.
+    if (s.engineKind == 2) { g.J = 1.2e-4f * s.torque; g.fric0 = g.fric1 = g.fric2 = 0; }
     if (s.turbo) { g.boostShare = 0.45f; g.boostFrom = minf(rpm(s.diesel ? 1400.f : 1700.f), 0.45f * wr); g.spool = 0.35f + 0.05f * disp; }
     float wt = wr * (s.turbo ? 0.28f : 0.62f), wp = wr * (s.diesel ? 0.88f : 0.90f);
     float Tp = minf(s.power / wp, s.torque);                                // torque where peak power is made
