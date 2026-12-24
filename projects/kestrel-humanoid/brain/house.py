@@ -968,6 +968,26 @@ def build():
 
 
 # ======================================================================= the simulated house with the robot in it
+class Levels:
+    """Floor height at world points to the centimetre. The walking policies' 5 cm height map smears an edge into half-steps
+    that are not there, which is no matter for a policy trained on it, but not something to aim a foot at."""
+    CELL = 0.01
+
+    def __init__(self, floor):
+        b = np.array(floor, float)
+        self.x0, self.y0 = b[:, 0].min(), b[:, 2].min()
+        n = lambda v, o: int(round((v - o) / self.CELL))        # noqa: E731
+        self.z = np.zeros((n(b[:, 3].max(), self.y0) + 1, n(b[:, 1].max(), self.x0) + 1), np.float32)
+        for x0, x1, y0, y1, top in b:                           # rugs and thresholds come last, on top
+            self.z[n(y0, self.y0):n(y1, self.y0), n(x0, self.x0):n(x1, self.x0)] = top
+
+    def __call__(self, x, y):
+        x, y = np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float))
+        i, j = np.floor((y - self.y0) / self.CELL).astype(int), np.floor((x - self.x0) / self.CELL).astype(int)
+        inside = (i >= 0) & (j >= 0) & (i < self.z.shape[0]) & (j < self.z.shape[1])
+        return np.where(inside, self.z[np.clip(i, 0, self.z.shape[0] - 1), np.clip(j, 0, self.z.shape[1] - 1)], 0.0)
+
+
 class House(SK.World):
     """The house with the robot (and people, a vacuum, objects). Same stepping and skills as skills.World."""
 
@@ -1018,6 +1038,7 @@ class House(SK.World):
             H[iy0:iy1 + 1, ix0:ix1 + 1] = top
         self.Hfloor = H
         e.hs = T.HeightSampler(H)
+        self.level = Levels(self.b.floor)        # the same with sharp edges, for placing feet
         # lawn on the ground plane
         for mm in (m, mv):
             g = mujoco.mj_name2id(mm, mujoco.mjtObj.mjOBJ_GEOM, "ground")

@@ -33,6 +33,7 @@ sys.path.insert(0, str(HERE))
 
 import env as E          # noqa: E402
 import model as KM       # noqa: E402
+import policy            # noqa: E402
 import terrain as T      # noqa: E402
 
 torch.set_num_threads(1)
@@ -40,10 +41,7 @@ REACH = 2.4                      # m from the tile centre
 
 
 def load_policy(run):
-    p = HERE / "runs" / run / "policy.pt"
-    pol = torch.jit.load(str(p))
-    pol.eval()
-    return lambda o: pol(torch.from_numpy(o)).detach().numpy()
+    return policy.load(policy.find(HERE / "runs" / run))
 
 
 def setup(e, i, row, col, yaw=0.0, cmd=(0.6, 0.0, 0.0)):

@@ -154,7 +154,7 @@ class World(A.Arena):
         act = np.array([m.actuator(j).id for j in joints])
         S.Sonic.tune(m, va, act)
         zero = np.array([math.pi / 2 if j.endswith("_elbow") else 0.0 for j in joints])     # 0 = straight in the house
-        self.body = Body(m, e.d[0], qa, va, floor_z=self.floor_under, zero=zero, heights=lambda x, y: self.e.hs(np.asarray(x), np.asarray(y)))
+        self.body = Body(m, e.d[0], qa, va, floor_z=self.floor_under, zero=zero, heights=self.heights)
         self.body.act_id = act
         self.body.hand_body = {s: m.jnt_bodyid[m.joint(named[f"{s}_wrist_yaw_joint"]).id] for s in ("left", "right")}
         ctrl = np.zeros(m.nu)
@@ -230,6 +230,11 @@ class World(A.Arena):
         """Pelvis height above the floor under the robot (the house's floor is a raised slab)."""
         d = self.e.d[0]
         return float(d.xpos[self.pelvis][2]) - self.floor_under(d.qpos[0], d.qpos[1])
+
+    def heights(self, x, y):
+        """Floor heights for placing feet (arrays): with sharp edges where the world knows them."""
+        level = getattr(self, "level", None)
+        return level(x, y) if level is not None else self.e.hs(np.asarray(x, float), np.asarray(y, float))
 
     def floor_under(self, x, y):
         return float(self.e.hs(np.array([x]), np.array([y]))[0])
@@ -561,10 +566,9 @@ class World(A.Arena):
 
     def stand_up_learned(self, path, max_s=7.0):
         """Run the stand-up policy: the observations it was trained on (standup_env.py), all 16 joints on stiff PD."""
-        import torch
+        import policy
         from env import quat_rotate_inv
-        pol = torch.jit.load(str(path))
-        pol.eval()
+        pol = policy.load(path)
         e, d = self.e, self.e.d[0]
         qadr = list(e.qadr) + self.arm_qadr
         vadr = list(e.vadr) + [e.m.jnt_dofadr[e.m.joint(j).id] for j in KM.ARM_JOINTS]
@@ -589,7 +593,7 @@ class World(A.Arena):
                 ang = quat_rotate_inv(quat, d.qvel[3:6][None])[0]
                 obs = np.concatenate([grav, ang * 0.25, d.qpos[qadr] - ref, d.qvel[vadr] * 0.05, last, [k / 350.0]])
                 with torch.no_grad():
-                    a = np.clip(pol(torch.from_numpy(obs.astype(np.float32))[None]).numpy()[0], -8.0, 8.0)
+                    a = np.clip(pol(obs[None])[0], -8.0, 8.0)
                 last = a
                 tgt = ref + 0.25 * a
                 if self.step(legs=tgt[:12], arms=tgt[12:]):

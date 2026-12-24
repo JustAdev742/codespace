@@ -54,17 +54,11 @@ def load_ac(path, device):
 
 
 def export(ac, path):
-    """A standalone TorchScript policy: normalised observation in, action out (CPU)."""
-    class Pol(torch.nn.Module):
-        def __init__(self, ac):
-            super().__init__()
-            self.norm, self.actor = ac.obs_norm, ac.actor
-
-        def forward(self, x):
-            return self.actor(self.norm(x))
-    m = Pol(ac).cpu().eval()
-    torch.jit.trace(m, torch.zeros(1, ac.obs_norm.mean.numel())).save(str(path))
-    ac.to(next(ac.parameters()).device)
+    """The policy as plain arrays (../policy.py): observation in, action out."""
+    import policy
+    n = ac.obs_norm
+    policy.save(Path(path).with_suffix(".npz"), n.mean.cpu().numpy(), torch.sqrt(n.var + n.eps).cpu().numpy(),
+                [(m.weight.detach().cpu().numpy(), m.bias.detach().cpu().numpy()) for m in ac.actor if hasattr(m, "weight")])
 
 
 # --------------------------------------------------------------------------------------------- warm start (4)

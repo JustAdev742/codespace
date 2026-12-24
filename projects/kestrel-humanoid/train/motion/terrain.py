@@ -22,6 +22,7 @@ SOLE = np.array([0.035, 0.0, -0.035])
 AHEAD, ASIDE = 0.085, 0.032                         # half the length and width of the sole's contact points
 SAME = 0.012                                        # m: heights closer than this are one level
 RISER = 0.13                                        # m: the most one step goes up or down
+MARGINS = (0.03, 0.012, 0.0)                        # m the sole keeps from an edge, if there is room
 CLEAR = 0.08                                        # m a swinging foot is told to keep over what it crosses (it stays a few cm lower)
 
 
@@ -134,7 +135,7 @@ class Terrain:
         (then rather a little further on, past the edge). level: the height it was told to come down on, if any."""
         k = np.arange(-22, 23) * 0.01 if level is not None else np.arange(-15, 16) * 0.01
         k = k[np.argsort(np.abs(k - (0.02 if down else 0.0)), kind="stable")]
-        for margin in (0.03, 0.012, 0.0):
+        for margin in MARGINS:
             for along in (True, False):
                 g = k if along else k[np.abs(k) <= 0.10]
                 dx, dy = (g * np.cos(yaw), g * np.sin(yaw)) if along else (-g * np.sin(yaw), g * np.cos(yaw))

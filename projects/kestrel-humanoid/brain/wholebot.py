@@ -42,6 +42,9 @@ def about(axis, a):
 
 
 class WholeBot(HB.HouseBot):
+    STEP_SPEED = 0.32
+    SQUARE = True
+
     def __init__(self, house, **kw):
         self._arms = None
         self.b = house.body
@@ -49,6 +52,13 @@ class WholeBot(HB.HouseBot):
         self._took = 0.0
         super().__init__(house, **kw)
         self.b.guard = self._guard
+
+    # ================================================================== stairs
+    def stairs(self, fl, up, **kw):
+        """A whole flight is beyond this body for now: on the bench it takes 2 to 6 steps up and falls, and one flight down
+        in four ends in a fall. Doorsteps are walked over (train/motion/terrain.py). It says so rather than try."""
+        self.say("cant", why="I can't take a whole flight of stairs safely yet")
+        return False
 
     # ================================================================== the body
     @property

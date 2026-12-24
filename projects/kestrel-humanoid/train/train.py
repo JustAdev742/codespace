@@ -108,23 +108,12 @@ class Pool:
 
 # ---------------------------------------------------------------------------------------- export
 def export_policy(ac, path):
-    """TorchScript module: raw actor observation (N,122) -> joint position offsets (N,12), deterministic."""
+    """The deterministic policy as plain arrays (policy.py): raw actor observation -> joint position offsets."""
+    import policy
     import torch
-
-    class Policy(torch.nn.Module):
-        def __init__(self, ac):
-            super().__init__()
-            self.register_buffer("mean", ac.obs_norm.mean.clone())
-            self.register_buffer("std", torch.sqrt(ac.obs_norm.var + ac.obs_norm.eps).clone())
-            self.actor = ac.actor
-
-        def forward(self, obs):
-            return self.actor(torch.clamp((obs - self.mean) / self.std, -5.0, 5.0))
-
-    # trace (not script): scripting re-reads this file's source, which breaks if it was edited mid-run
-    pol = Policy(ac).eval()
-    with torch.no_grad():
-        torch.jit.trace(pol, torch.zeros(1, ac.obs_norm.mean.shape[0])).save(str(path))
+    n = ac.obs_norm
+    policy.save(Path(path).with_suffix(".npz"), n.mean.cpu().numpy(), torch.sqrt(n.var + n.eps).cpu().numpy(),
+                [(m.weight.detach().cpu().numpy(), m.bias.detach().cpu().numpy()) for m in ac.actor if hasattr(m, "weight")])
 
 
 # ---------------------------------------------------------------------------------------- main
