@@ -529,3 +529,19 @@ Even a crash that cost nothing beyond driving would only be 4 to 5 times cheaper
 springs back more, so the wreck swings for longer, and the whole crash costs the same (16.9 ms against 16.2 ms at 400 Hz, 9.9 ms against 10.4 ms at 200 Hz), with 9 % more crush. What could still be had is moving the bodies in SIMD, a few
 percent. A solver that takes one long implicit step instead was tried in the bake-off and in section 9: folding changes the stiffness so
 abruptly that its iterations cost more than the substeps do.
+
+## 63. The driving benchmark starts at the edge of grip
+The scenario of `shunt_bench drive` opens with full throttle. When the boost arrives at about 40 km/h, the front tires of the saloon sit at the edge of their grip. At 200, 400, 800 and 1600 Hz they
+hold; at 1200, 2400, 3200 and 6400 Hz one of them lets go, and the traction control takes the throttle back for 0.7 s. That changes the speed at 6.5 s from 24.55 to 24.04 m/s and is the whole
+"error" of 2 % that the scorecard shows for 400 Hz. It is a tipping point of the car and not a drift of the solver: without it, at 65 % throttle, the results settle with the step.
+
+| 65 % throttle | speed at 6.5 s | distance | braking distance | yaw swing |
+|---|---|---|---|---|
+| engine 100 Hz against 3200 Hz | 1.8 % | 2.9 % | 1.9 % | 1.0 % |
+| engine 200 Hz | 0.6 % | 1.1 % | 0.8 % | 0.4 % |
+| engine 400 Hz | 0.2 % | 0.4 % | 0.4 % | 0.1 % |
+| baseline 2000 Hz against 16000 Hz | 1.1 % | 2.4 % | 0.5 % | 36 % |
+
+The scenario stays as it is. It is the better one for the baseline, whose wheels of nodes and beams follow a gentle slalom badly at 2000 Hz, and both solvers stay within 3 % of their finer runs except for
+that swing (22 % at full throttle). The finding "200 Hz is as exact as the baseline" does not depend on which way the tires tip, because the baseline's swing is the larger error by far, but it is a
+close call for the other three numbers.
