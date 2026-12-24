@@ -61,7 +61,7 @@ void Vehicle::touchBars(const World& w) {
       float u, t; closestOf(p0, p1, R.a, R.a + R.e, u, t); const v3 pa = lerp(p0, p1, u), pb = R.a + R.e * t, d = pa - pb; const float l = len(d), radius = lerpf(ra, rb, u); if (l < 1e-5f) continue;
       const bool out = dot(d, R.n) > 0; if (!out && (u <= 0 || u >= 1 || t <= 0 || t >= 1)) continue;
       const v3 n = d * ((out ? 1 : -1) / l); if (dot(n, R.m1) < -0.05f || dot(n, R.m2) < -0.05f) continue;
-      const Body3 P = bodyOf(a), Q = bodyOf(b); const v3 v = lerp(P.v + cross(P.w, pa - P.p), Q.v + cross(Q.w, pa - Q.p), u) - surfaceVelocity(w, S, T, pa);
+      const Body3 P = bodyOf(a), Q = bodyOf(b); const v3 at = pa - n * radius, v = lerp(P.v + cross(P.w, at - P.p), Q.v + cross(Q.w, at - Q.p), u) - surfaceVelocity(w, S, T, at);      // where it touches, not at its axis: it may spin
       const float vn = dot(v, n), gap = (out ? l : -l) - radius, before = gap - vn * h;
       if (minf(before, before + vn * dt) >= 0 && before > wk.fling) {                        // not in this step
         if (vn < -kWakeSpeed && before < -vn * kWakeSteps * dt && !(T.body >= 0 && w.bodies[T.body].invMass > 1 / 150.0f)) { rouse(a); rouse(b); }
@@ -71,7 +71,7 @@ void Vehicle::touchBars(const World& w) {
       // What it had pressed in there at the end of the last step. One that is past the edge without having come over it just now is let be.
       bool held = false; for (int j = 0; j < S.presses && !held; ++j) held = nearOf(S.press[j], i, u) < 0.15f;
       if (!out && !held && before + radius < -0.02f) continue;
-      const Bar now{(int16_t)i, r.tri, u, gap, before, out ? l : -l, 0, n, pa - n * radius, v}; const auto better = [](const Bar& x, const Bar& y) { return absf(x.d) < absf(y.d); };
+      const Bar now{(int16_t)i, r.tri, u, gap, before, out ? l : -l, 0, n, at, v}; const auto better = [](const Bar& x, const Bar& y) { return absf(x.d) < absf(y.d); };
       // The closest edge of all those that this place of the member touches.
       int same = -1, count = 0; for (int j = bars.n - 1; j >= 0; --j) if (bars[j].beam == i) { ++count; if (absf(bars[j].u - u) * beamLength[i] < 0.1f) same = j; }
       if (same >= 0) { if (better(now, bars[same])) bars[same] = now; } else if (count < 2 && bars.n < bars.cap) bars.d[bars.n++] = now;

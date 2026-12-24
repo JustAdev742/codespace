@@ -167,3 +167,18 @@ TEST(damage, mesh_follows) {
   BodyMesh body2(&q.al); generateBody(q.spec, q.m, body2); Fit g(&q.al); fitMesh(q.m, body2, kZUp, g); g.pose(pose.d, v); float nose0 = -9, nose = -9, tail = 0, unit = 0; for (int i = 0; i < g.out.n; ++i) { nose0 = maxf(nose0, body2.pos[i].x); nose = maxf(nose, g.out[i].x); if (body2.pos[i].x < -2.9f) tail = maxf(tail, len(g.out[i] - body2.pos[i])); unit = maxf(unit, absf(len(g.normal[i]) - 1)); }
   METRIC("nose pushed back", nose0 - nose, 0.25, 0.85, "m"); METRIC("tail moved", tail, 0, 0.03, "m"); METRIC("normals off unit length", unit, 0, 1e-3, "");
 }
+
+// Every contact with standing ground must know that the ground stands. One that takes the car's own speed at another place than where it
+// touches sees the ground move, and friction on moving ground drives the car: a spinning member on a kerb once gained 5 kJ that way.
+TEST(crash, the_ground_stands_still_for_every_contact) {
+  float worst[4] = {}; int seen[4] = {}; double off = 0;
+  for (int k = 0; k < 6; ++k) {
+    CarRig r(k & 1 ? "hatch" : "pickup"); const float a = 0.9f + 0.4f * k; const float q[24] = {-0.15f, -30, -0.3f, 0.15f, -30, -0.3f, -0.15f, 30, -0.3f, 0.15f, 30, -0.3f, -0.15f, -30, 0.3f, 0.15f, -30, 0.3f, -0.15f, 30, 0.3f, 0.15f, 30, 0.3f};
+    const int32_t t[36] = {0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4, 2, 6, 7, 2, 7, 3, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5}; r.w.addMesh({7, 0, 0}, q, 8, t, 12, nullptr, kConcrete);
+    r.car.place({0, 0, 0}, fromAxisAngle({0, 0, 1}, a), {20.0f + 2 * k, 0, 0}); r.car.controls.ignition = 0; const double E0 = booked(r.car, r.w), K0 = r.car.kinetic(); r.car.nPush = 0;
+    for (int i = 0; i < 700; ++i) { r.car.nPush = 0; r.step(); if (r.car.wk.impact) for (const Contact& c : r.car.con) if (c.body < 0 && c.kind <= kWheelWorld) { worst[c.kind] = maxf(worst[c.kind], len(c.other)); ++seen[c.kind]; } }
+    const double e = 100 * (booked(r.car, r.w) - E0) / K0; if (std::fabs(e) > std::fabs(off)) off = e;
+  }
+  const char* const name[4] = {"skin", "nodes", "members on edges", "wheels"}; for (int i = 0; i < 4; ++i) { CHECK(seen[i] > 100); METRIC((std::string("speed of the ground under ") + name[i]).c_str(), worst[i], 0, 2e-4, "m/s"); }
+  METRIC("energy unaccounted for", off, -2, 2, "%");
+}
