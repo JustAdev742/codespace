@@ -722,6 +722,7 @@ class HouseBot:
             if any(math.dist((sx, sy), h.person_xy(n)) < 1.4 for n in h.b.people):
                 continue                                  # never work right next to someone
             score = math.hypot(sx - x, sy - y) - 2.0 * min(clr[j, i], 0.5)
+            score += 2.0 * max(0.0, min(1.0, (0.45 - h.read(h.edge_dist, sx, sy)) / 0.25))     # not with its back to a step
             if cost is not None:
                 score += cost(yaw)
             if prefer_yaw is not None:
@@ -1457,15 +1458,18 @@ class HouseBot:
         self._swing(REST_ARMS, 1.2)
 
     def back_off(self, dist, max_s=5.0):
-        x0, y0, yaw = self.h.robot_pose()
-        t0 = self.h.t
-        behind = [self.h.floor_z(x0 - k * math.cos(yaw), y0 - k * math.sin(yaw)) for k in (0.2, 0.35, dist + 0.15)]
-        if max(abs(z - self.h.floor_z(x0, y0)) for z in behind) > 0.03:     # a step behind: never reverse off it
+        h = self.h
+        x0, y0, yaw = h.robot_pose()
+        t0, z0 = h.t, h.floor_z(x0, y0)
+        behind = lambda x, y, yaw, far: max(abs(h.floor_z(x - k * math.cos(yaw), y - k * math.sin(yaw)) - z0) for k in far)      # noqa: E731
+        if behind(x0, y0, yaw, (0.2, 0.35, dist + 0.15)) > 0.03:             # a step behind: never reverse off it
             for _ in range(int(1.5 / E.DT)):
                 self.step((0.0, 0.0, 0.5))                                   # turn a little instead
             self.stand_still(0.3)
             return
-        while self.h.t - t0 < max_s and math.dist((x0, y0), self.h.robot_pose()[:2]) < dist:
+        while h.t - t0 < max_s and math.dist((x0, y0), h.robot_pose()[:2]) < dist:
+            if behind(*h.robot_pose(), (0.2, 0.35)) > 0.03:                  # it has come round to one on the way
+                break
             self.step((-0.22, 0.0, 0.0))
         self.stand_still(0.5)
 
