@@ -35,10 +35,10 @@ void Overrides::tires() {
   if (!d) return; Reader g(*d, at("tires"), "overrides", "tires"); char b[8];
   for (int i = 0; i < s.axles; ++i) {
     TireDef& t = m.tires[i]; const char* nm = axle(i, b); Reader r(*d, g.object(nm), g.path, nm);
-    r.num("radius", t.R0, 0.05f, 1.2f, "m"); r.num("width", t.width, 0.03f, 0.8f, "m"); r.num("rimRadius", t.rimR, 0.03f, 0.8f, "m"); r.num("crownRadius", t.crown, 0.02f, 10, "m"); r.num("mass", t.mass, 0.3f, 200, "kg");
-    r.num("stiffness", t.k1, 1e4f, 5e6f, "N/m"); r.num("stiffnessGrowth", t.k2, 0, 1e8f, "N/m^2"); r.num("carcassShare", t.carcassShare, 0.01f, 0.9f, "share"); r.num("damping", t.cz, 0, 1e4f, "N s/m"); r.num("pressure", t.pNom, 2e4f, 1.2e6f, "Pa");
+    r.num("radius", t.R0, 0.05f, 1.2f, "m"); r.num("width", t.width, 0.03f, 0.8f, "m"); r.num("rimRadius", t.rimR, 0.03f, 0.8f, "m"); r.num("crownRadius", t.crown, 0.02f, 100, "m"); r.num("mass", t.mass, 0.3f, 500, "kg");
+    r.num("stiffness", t.k1, 1e4f, 3e7f, "N/m"); r.num("stiffnessGrowth", t.k2, 0, 1e10f, "N/m^2"); r.num("carcassShare", t.carcassShare, 0.01f, 1, "share"); r.num("damping", t.cz, 0, 1e5f, "N s/m"); r.num("pressure", t.pNom, 2e4f, 1.2e6f, "Pa");
     r.num("grip", t.mu, 0.1f, 4, "friction"); r.num("slidingGrip", t.slide, 0.2f, 1, "share of grip"); r.num("slidingSpeed", t.vSlide, 0.1f, 50, "m/s"); r.num("loadSensitivity", t.loadSens, 0, 0.6f, "exponent"); r.num("referencePressure", t.pcRef, 2e4f, 2e6f, "Pa");
-    r.num("treadStiffness", t.cp, 5e5f, 1e8f, "N/m^2"); r.num("patchLength", t.patch, 0.2f, 1.2f, "x sqrt(2 radius deflection)"); r.num("carcassLongitudinal", t.kcx, 2e4f, 1e7f, "N/m"); r.num("carcassLateral", t.kcy, 1e4f, 5e6f, "N/m"); r.num("carcassYaw", t.kcz, 100, 1e6f, "N m/rad");
+    r.num("treadStiffness", t.cp, 5e5f, 1e8f, "N/m^2"); r.num("patchLength", t.patch, 0.2f, 8, "x sqrt(2 radius deflection)"); r.num("carcassLongitudinal", t.kcx, 2e4f, 5e7f, "N/m"); r.num("carcassLateral", t.kcy, 1e4f, 5e7f, "N/m"); r.num("carcassYaw", t.kcz, 100, 1e6f, "N m/rad");
     r.num("dampingLongitudinal", t.ccx, 0, 1e5f, "N s/m"); r.num("dampingLateral", t.ccy, 0, 1e5f, "N s/m"); r.num("camberThrust", t.camberFactor, 0, 1, "share"); r.num("rollingResistance", t.crr, 0, 0.1f, "coefficient");
     r.num("treadDepth", t.tread, 0.0005f, 0.05f, "m"); r.num("wearRate", t.wearRate, 0, 1e-8f, "m^3/J"); r.num("bestTemperature", t.Topt, 0, 200, "C"); r.num("temperatureRange", t.Trange, 10, 500, "C"); r.num("offRoadTread", t.mudGrip, 0, 1, "0 road to 1 mud"); r.finish();
     if (t.rimR >= t.R0) r.e.add("overrides.tires.%s.rimRadius: has to be smaller than the radius (%g m)", nm, t.R0);

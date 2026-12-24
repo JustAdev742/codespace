@@ -1,0 +1,11 @@
+{
+  "format": "shunt-vehicle/1",
+  "name": "Badger tracked carrier",
+  "style": "tracked",
+  "mass": 12330,
+  "dimensions": { "length": 4.86, "width": 2.69, "height": 2.2, "clearance": 0.41, "frontOverhang": 0.35 },
+  "weight": { "front": 0.5, "cgHeight": 0.95 },
+  "tracks": { "roadWheels": 5, "contact": 2.67, "gauge": 2.16, "width": 0.38, "wheelSize": 0.61, "pitch": 0.152, "pads": "rubber", "frontHub": 0.62, "rearHub": 0.55 },
+  "engine": { "type": "diesel", "power": 205, "torque": 850, "redline": 2800, "idle": 650 },
+  "gearbox": { "type": "automatic", "gears": [5.0, 2.9, 1.7, 1.0], "reverse": 5.0 }
+}

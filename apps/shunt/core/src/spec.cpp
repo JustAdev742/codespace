@@ -1,4 +1,5 @@
 #include "reader.h"
+#include "tracks.h"
 #include <cstdarg>
 #include <cstdio>
 
@@ -13,7 +14,7 @@ void ErrorList::add(const char* fmt, ...) {
 namespace {
 #define N(a) (int)(sizeof(a) / sizeof((a)[0]))
 const Choice kSusp[] = {{"macpherson", kMacPherson}, {"double-wishbone", kDoubleWishbone}, {"multilink", kMultilink}, {"trailing-arm", kTrailingArm}, {"torsion-beam", kTorsionBeam}, {"solid-links", kSolidLinks}, {"solid-leaf", kLeaf}, {"fork", kFork}, {"rigid", kRigid}};
-const Choice kStyle[] = {{"sedan", kSedan}, {"hatchback", kHatch}, {"coupe", kCoupe}, {"suv", kSuv}, {"pickup", kPickup}, {"van", kVan}, {"bus", kBus}, {"truck", kTruck}, {"buggy", kBuggy}, {"kart", kKartBody}, {"motorcycle", kMotorcycle}, {"trailer", kTrailer}};
+const Choice kStyle[] = {{"sedan", kSedan}, {"hatchback", kHatch}, {"coupe", kCoupe}, {"suv", kSuv}, {"pickup", kPickup}, {"van", kVan}, {"bus", kBus}, {"truck", kTruck}, {"buggy", kBuggy}, {"kart", kKartBody}, {"motorcycle", kMotorcycle}, {"trailer", kTrailer}, {"tracked", kTracked}};
 const Choice kHitch[] = {{"none", 0}, {"ball", 1}, {"fifth-wheel", 2}};
 const Choice kEngine[] = {{"petrol", 1}, {"diesel", 3}, {"electric", 2}, {"none", 0}};
 const Choice kLayout[] = {{"transverse", 1}, {"longitudinal", 0}};
@@ -72,6 +73,10 @@ bool parseSpec(const Allocator& al, const char* js, size_t len, Spec& s, ErrorLi
   if (s.style == kTruck) { s.length = 6.95f; s.height = 3.75f; s.wheelbase = 3.75f; s.frontOverhang = 1.42f; s.mass = 8400; s.cgHeight = 1.02f; s.clearance = 0.32f; s.front = 0.60f; s.hitch.type = 2; s.hitch.x = -3.35f; s.hitch.z = 1.22f; s.hitch.load = 8000; }
   if (s.style == kBus) { s.length = 12.0f; s.height = 3.05f; s.wheelbase = 5.95f; s.frontOverhang = 2.72f; s.mass = 13500; s.cgHeight = 1.15f; s.clearance = 0.30f; s.front = 0.36f; F.susp = kSolidLinks; F.air = 1; }
   if (s.style == kTrailer) { s.length = 13.6f; s.height = 4.0f; s.wheelbase = 1.31f; s.frontOverhang = 9.4f; s.mass = 15000; s.cgHeight = 1.75f; s.clearance = 1.0f; s.axles = 2; s.drawbar.type = 2; s.drawbar.x = 7.8f; s.drawbar.z = 1.22f; s.drawbar.load = 0.36f; }
+  if (s.style == kTracked) {
+    s.length = 4.86f; s.width = 2.69f; s.height = 2.2f; s.frontOverhang = 0.35f; s.mass = 12300; s.cgHeight = 0.95f; s.clearance = 0.41f; s.front = 0.5f; s.transverse = 0; s.cd = 1.0f; s.liftF = s.liftR = 0; s.decel = 0.56f;
+    s.diesel = s.turbo = 1; s.power = 205e3f; s.torque = 850; s.redline = 2800; s.idle = 650; s.box = 1; s.gears = 4; const float g[4] = {4.0f, 2.5f, 1.57f, 1.0f}; for (int i = 0; i < 4; ++i) s.ratio[i] = g[i]; s.reverse = 4.0f; s.shiftTime = 0.8f;
+  }
   int o;
   r.num("mass", s.mass, 50, 80000, "kg");
   if (r.wants(o = r.object("dimensions"))) {
@@ -84,7 +89,10 @@ bool parseSpec(const Allocator& al, const char* js, size_t len, Spec& s, ErrorLi
     Reader d(doc, o, "", "weight"); d.num("front", s.front, 0.05f, 0.95f, "share"); d.num("cgHeight", s.cgHeight, 0.1f, 3, "m");
     d.num("rollInertia", s.inertiaScale[0], 0.3f, 3, "x default"); d.num("pitchInertia", s.inertiaScale[1], 0.3f, 3, "x default"); d.num("yawInertia", s.inertiaScale[2], 0.3f, 3, "x default"); d.finish(); }
   R.x = -s.wheelbase;
-  const bool many = j.find(0, "axles") >= 0;
+  const bool many = j.find(0, "axles") >= 0, belts = s.style == kTracked;
+  if (belts) for (const char* k : {"front", "rear", "axles"}) if (const int at = r.get(k); at >= 0) e.add("%s: a tracked vehicle has no axles; describe its road wheels under \"tracks\" (line %d)", k, j.n[at].line);
+  if (r.wants(o = r.object("tracks")) && (belts || o >= 0)) { if (belts) tracksRead(doc, o, s); else e.add("tracks: only a vehicle of style \"tracked\" has them (line %d)", j.n[o].line); }
+  if (belts) layTracks(s); else {
   if ((o = r.object("front")) >= 0 || (r.wants(o) && !many)) readAxle(doc, o, "front", F, false);
   if ((o = r.object("rear")) >= 0 || (r.wants(o) && !many)) readAxle(doc, o, "rear", R, false);
   if ((o = r.get("axles")) >= 0) {                           // more than two axles, or trailers: a list from the front
@@ -101,6 +109,7 @@ bool parseSpec(const Allocator& al, const char* js, size_t len, Spec& s, ErrorLi
       if (doc.write) doc.put(" ]");
       s.wheelbase = s.axles > 1 ? -s.axle[1].x : 1.0f; if (s.axles == 1) s.axle[1] = s.axle[0];
     }
+  }
   }
   auto coupling = [&](const char* k, HitchSpec& h, float lo, float hi, float most, const char* unit) {
     if ((o = r.object(k)) < 0 && !(h.type && r.wants(o)) && !doc.listen) return;
@@ -150,6 +159,7 @@ bool parseSpec(const Allocator& al, const char* js, size_t len, Spec& s, ErrorLi
   if (r.wants(o = r.object("overrides"))) doc.over = o;
   if (o >= 0 && !keep) e.add("overrides: cannot be read here");
   const bool w = doc.write; doc.write = false; r.finish(); doc.write = w;      // "overrides" is still to be written, by the generator
+  if (belts && s.engineKind == 2) e.add("engine.type: the steering of a tracked vehicle takes its power from a running engine; choose \"petrol\" or \"diesel\"");
   const float last = -s.axle[maxi(s.axles - 1, 1)].x; if (last > 0 && s.axles > 1 && s.length < last + s.frontOverhang * 0.98f && s.axles > 2) e.add("dimensions.length: %g m is shorter than the distance from the nose to the last axle (%g m)", s.length, last + s.frontOverhang);
   if (s.style == kTrailer && !s.drawbar.type) e.add("drawbar: a trailer needs one, for example { \"type\": \"ball\", \"x\": 3.2, \"z\": 0.45, \"load\": 0.07 }");
   if (s.length < s.wheelbase + s.frontOverhang) e.add("dimensions.length: %g m is shorter than wheelbase + frontOverhang (%g m); make it at least %g", s.length, s.wheelbase + s.frontOverhang, s.wheelbase + s.frontOverhang + 0.2f);

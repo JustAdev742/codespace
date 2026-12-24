@@ -92,12 +92,21 @@ export interface Deforming {
   update(): 'same' | 'moved' | 'torn';
   dispose(): void;
 }
+/** One belt of a tracked vehicle, made of `shoeMesh()` many times over. */
+export interface Belt {
+  /** Where each shoe goes, relative to the vehicle's `position`/`rotation`: 16 numbers, column by column, as instanced meshes take them. */
+  readonly matrices: Float32Array;
+  /** Brings them up to date. Returns how many shoes to draw: 0 once the belt has come off. */
+  update(): number;
+  dispose(): void;
+}
 /** Your own car model. Vertices are relative to the vehicle's `position`/`rotation`. `panels` may name the part of the car for each vertex. */
 export interface ModelMesh { positions: ArrayLike<number>; indices: ArrayLike<number>; panels?: ArrayLike<PanelName | null> }
 /** What it takes to draw a car. `Vehicle` and `RemoteVehicle` both do. */
 export interface DrawableVehicle {
   readonly position: Vec3; readonly rotation: Quat; readonly wheels: readonly WheelState[]; readonly info: VehicleInfo; readonly shape: number; readonly brake: number;
   bodyMesh(): MeshData; wheelMesh(wheel: number): MeshData; deformBody(): Deforming; deform(mesh: ModelMesh): Deforming;
+  shoeMesh(): MeshData | null; belts(): Belt[];
 }
 
 /** Thrown for a bad vehicle file. `problems` has one entry per field to fix. */

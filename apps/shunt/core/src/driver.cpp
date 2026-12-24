@@ -28,6 +28,15 @@ void driverStep(const DriverDef& d, const Assists& as, DriverState& s, const Con
   // ---- steering ----------------------------------------------------------------------
   float target = clampf(c.steer, -1, 1);
   if (d.rider) { ride(d, s, c, in, dt, o); if (s.down) s.throttle = s.brake = s.handbrake = 0; }      // nobody holds the grips of a machine that lies on its side
+  else if (d.tracked) {
+    // The controls ask for a yaw rate: as much as the unit has, and at speed no more than the friction of the shoes can follow.
+    // On the spot the gearbox goes to neutral and the engine to the speed that the turn needs.
+    const float shaped = c.device == kGamepad ? target * (0.4f + 0.6f * absf(target)) : target, on = c.device == kKeyboard ? 3.0f : 8.0f, off = c.device == kKeyboard ? 6.0f : 12.0f; s.steer = approach(s.steer, shaped, on * dt, off * dt);
+    if (as.autoGears && thr < 0.05f && brk < 0.05f && c.handbrake < 0.05f && absf(s.steer) > 0.05f && v < (s.pivot ? 2.2f : 1.5f)) s.pivot = 1; else s.pivot = 0;
+    const float have = maxf(d.turnMost * in.engineW / d.redline, 1e-3f), grip = lerpf(1e3f, 0.4f * d.muSteer * kGravity / maxf(v, 0.5f), as.steerAssist), back = s.gear < 0 && !s.pivot ? -1.0f : 1.0f;
+    // Stability control has the unit alone to work with: it asks for more or less than that by what the yaw rate is off.
+    const float want = s.steer * back * minf(d.turnMost, grip); o.turn = clampf((want + (v > 2 ? 3 * as.esc * (want - in.yawRate) : 0.0f)) / have, -1, 1);
+  }
   else if (c.device == kWheel) {
     // Direct: the driver is the filter. Nobody turns a steering wheel faster than this [rad/s], only a reset or a dropped packet does.
     constexpr float kHands = 25; const float most = kHands / maxf(d.steerLock * d.steerRatio, 0.1f) * dt; s.steer = approach(s.steer, target, most, most);
@@ -91,7 +100,8 @@ void driverStep(const DriverDef& d, const Assists& as, DriverState& s, const Con
 
   // ---- traction control -------------------------------------------------------------------
   float slipD = 0;
-  for (int i = 0; i < in.wheels; ++i) if (in.driven[i]) slipD = maxf(slipD, (absf(in.wheelSpeed[i]) * in.wheelR[i] - v) / maxf(v, 2.5f));
+  if (d.tracked) slipD = (0.5f * absf(in.wheelSpeed[0] * in.wheelR[0] + in.wheelSpeed[1] * in.wheelR[1]) - v) / maxf(v, 2.5f);      // a turn makes one track faster than the vehicle
+  else for (int i = 0; i < in.wheels; ++i) if (in.driven[i]) slipD = maxf(slipD, (absf(in.wheelSpeed[i]) * in.wheelR[i] - v) / maxf(v, 2.5f));
   // A PI controller on the slip of the fastest driven wheel: it holds the slip instead of chopping the power once it is too high.
   float cut = 0;
   if (as.tc > 0) {
@@ -103,7 +113,7 @@ void driverStep(const DriverDef& d, const Assists& as, DriverState& s, const Con
   // ---- stability control ---------------------------------------------------------------------
   for (float& b : s.escBrake) b = 0;
   s.escCut = maxf(s.escCut - 3 * dt, 0.0f); s.escActive = 0;
-  if (as.esc > 0 && in.speed > 6 && !d.rider) {
+  if (as.esc > 0 && in.speed > 6 && !d.rider && !d.tracked) {
     float delta = s.steer * d.steerLock;
     float ref = in.speed * delta / (d.wheelbase + d.understeer * in.speed * in.speed);
     float cap = 0.95f * d.muSteer * kGravity / in.speed; ref = clampf(ref, -cap, cap);
@@ -137,6 +147,7 @@ void driverStep(const DriverDef& d, const Assists& as, DriverState& s, const Con
       else if (in.engineW < dn && s.gear > d.startGear && s.absHold <= 0 && in.engineW * d.ratio[s.gear - 2] < 0.9f * (s.brake > 0.1f ? 0.95f * d.shiftUp : up) * d.ratio[s.gear - 1]) { --s.gear; s.gearHold = 0.45f; }
     }
   }
+  if (s.pivot) s.gear = 0;
   o.gear = s.gear;
   float pedal = clampf(c.clutch, 0, 1);
   if (as.autoClutch && d.gearboxKind != 1) {
@@ -158,6 +169,7 @@ void driverStep(const DriverDef& d, const Assists& as, DriverState& s, const Con
   o.release = s.absHold > 0;
   o.clutchPedal = pedal;
   o.throttle = s.throttle * (1 - s.tcCut) * (1 - s.escCut) * (1 - lift);
+  if (s.pivot) o.throttle = clampf((lerpf(d.idle, 0.8f * d.redline, absf(s.steer)) - in.engineW) * 0.03f, 0, 1);
   o.handbrake = s.handbrake;
   // Tires that hold a leaning machine up have less left for driving and braking. Current motorcycles measure the lean and keep the
   // engine and the brakes within the rest.

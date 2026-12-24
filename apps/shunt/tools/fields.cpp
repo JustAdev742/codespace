@@ -26,7 +26,7 @@ int main() {
   for (const char* q : {"double-wishbone", "trailing-arm", "torsion-beam", "solid-links", "solid-leaf", "rigid", "multilink"}) read(std::string(R"({ "front": { "suspension": "macpherson" }, "rear": { "suspension": ")") + q + "\" } }");
   for (const char* q : {"double-wishbone", "multilink", "solid-leaf"}) read(std::string(R"({ "front": { "suspension": ")") + q + "\" } }");
   for (const char* q : {"manual", "automatic", "dual-clutch", "cvt"}) read(std::string(R"({ "drive": "awd", "gearbox": { "type": ")") + q + R"(" }, "differentials": { "front": "helical", "rear": "clutch" }, "engine": { "type": "petrol", "hybridPower": 60 } })");
-  read(R"({ "engine": { "type": "electric" }, "differentials": { "front": "viscous" }, "hitch": { "type": "ball" } })"); read(R"({ "style": "motorcycle" })");
+  read(R"({ "engine": { "type": "electric" }, "differentials": { "front": "viscous" }, "hitch": { "type": "ball" } })"); read(R"({ "style": "motorcycle" })"); read(R"({ "style": "tracked" })");
   read(R"({ "style": "trailer", "drawbar": { "type": "ball", "x": 3.4, "z": 0.45, "load": 0.07 }, "axles": [ { "x": 0 }, { "x": -1.3 } ] })");
   read(R"({ "overrides": { "frame": { "members": { "dash-tunnel": { "remove": false } }, "add": [ { "from": "sillFront", "to": "roofMiddle", "tube": 0.04 } ] } } })");
   for (auto& p : order) std::printf("%s%s\n", p.c_str(), found[p].c_str());

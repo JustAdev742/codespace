@@ -301,7 +301,7 @@ struct Framer : FrameKit {
 
 bool generateFrame(const Spec& s, Model& m, ErrorList& e) {
   Framer f(s, m);
-  if (s.style == kKartBody) f.tubes(); else if (s.style == kBuggy) cageFrame(f); else if (s.style == kMotorcycle) bikeFrame(f); else if (s.style == kTruck || s.style == kBus || s.style == kTrailer) ladderFrame(f); else f.unibody();
+  if (s.style == kKartBody) f.tubes(); else if (s.style == kBuggy) cageFrame(f); else if (s.style == kMotorcycle) bikeFrame(f); else if (s.style == kTracked) hullFrame(f); else if (s.style == kTruck || s.style == kBus || s.style == kTrailer) ladderFrame(f); else f.unibody();
   Overrides(s, m).frame(f); if (e.count) return false;
   f.mounts(); f.masses(); m.frame.finish(); f.stiffness(); f.wheelPairs(); f.enginePairs();
   BodyMesh body(&m.al); generateBody(s, m, body); f.skin(body); f.panes(body); f.shafts();

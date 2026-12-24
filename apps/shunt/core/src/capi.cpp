@@ -3,6 +3,8 @@
 #include <cstdlib>
 #include <cstdio>
 #include "sim.h"
+#include "tracks.h"
+#include "bodykit.h"
 #include "fit.h"
 #include "reader.h"
 
@@ -13,8 +15,8 @@ struct sh_world { Allocator al; Sim* sim; };
 struct sh_fit { Allocator al; Fit f; explicit sh_fit(const Allocator& a) : al(a), f(&al) {} };
 struct sh_vehicle_type {
   Allocator al; Model model; int style = 0, users = 0;
-  BodyMesh body; BodyMesh* wheel[SH_MAX_WHEELS] = {};        // one wheel mesh per tire definition
-  explicit sh_vehicle_type(const Allocator& a) : al(a), model(a), body(&al) {}
+  BodyMesh body, shoe; BodyMesh* wheel[SH_MAX_WHEELS] = {};        // one wheel mesh per tire definition
+  explicit sh_vehicle_type(const Allocator& a) : al(a), model(a), body(&al), shoe(&al) {}
   ~sh_vehicle_type() { for (BodyMesh* w : wheel) destroy(al, w); }
 };
 
@@ -131,6 +133,7 @@ sh_vehicle_type* sh_vehicle_type_create(sh_world* w, const char* json, size_t le
   if (!generateModel(s, t->model, e)) { destroy(w->al, t); return nullptr; }
   generateBody(s, t->model, t->body);
   for (int i = 0; i < t->model.wheels.n; ++i) { int k = t->model.wheels[i].tire; if (!t->wheel[k]) { t->wheel[k] = create<BodyMesh>(w->al, &t->al); generateWheel(s, t->model.tires[k], t->model.wheels[i].axle, *t->wheel[k]); } }
+  if (t->model.belt.shoes) { Out o{t->shoe}; shoeMesh(s, o); finishBody(t->shoe); }
   return t;
 }
 size_t sh_vehicle_describe(sh_world* w, const char* json, size_t len, char* out, size_t size, char* errors, size_t cap) {
@@ -155,6 +158,8 @@ static_assert(sizeof(sh_mesh_part) == sizeof(BodyPart));
 static void meshOut(const BodyMesh& b, sh_mesh* o) { *o = {&b.pos.d->x, &b.nrm.d->x, b.uv.d, b.idx.d, (const sh_mesh_part*)b.part.d, b.pos.n, b.idx.n, b.part.n}; }
 void sh_vehicle_type_body_mesh(const sh_vehicle_type* t, sh_mesh* o) { meshOut(t->body, o); }
 void sh_vehicle_type_wheel_mesh(const sh_vehicle_type* t, int i, sh_mesh* o) { std::memset(o, 0, sizeof *o); if (i >= 0 && i < t->model.wheels.n) meshOut(*t->wheel[t->model.wheels[i].tire], o); }
+
+void sh_vehicle_type_shoe_mesh(const sh_vehicle_type* t, sh_mesh* o) { meshOut(t->shoe, o); }
 
 sh_fit* sh_fit_body(sh_world* w, const sh_vehicle_type* t, int axes) { sh_fit* f = create<sh_fit>(w->al, w->al); fitMesh(t->model, t->body, axes, f->f); return f; }
 sh_fit* sh_fit_mesh(sh_world* w, const sh_vehicle_type* t, int axes, const float* p, int nv, const int32_t* idx, int nt, const int32_t* panels) {
@@ -191,7 +196,7 @@ void sh_vehicle_place(sh_world* w, int id, const double p[3], const float q[4], 
 
 int sh_vehicle_hitch(sh_world* w, int front, int rear, int bring) { return w->sim->hitch(front, rear, bring != 0); }
 void sh_vehicle_unhitch(sh_world* w, int vehicle, int now) { w->sim->unhitch(vehicle, now != 0); }
-void sh_vehicle_cut_tire(sh_world* w, int id, int wheel) { if (Vehicle* v = w->sim->get(id); v && wheel >= 0 && wheel < v->m->wheels.n) v->cutTire(wheel); }
+void sh_vehicle_cut_tire(sh_world* w, int id, int wheel) { if (Vehicle* v = w->sim->get(id); v && wheel >= 0 && wheel < v->m->wheels.n) v->cutTire(wheel, true); }
 void sh_vehicle_add_force(sh_world* w, int id, const float f[3], const double at[3]) {
   if (Vehicle* v = w->sim->get(id)) { const v3 F = V(f); if (!(len2(F) < 1e18f)) return; v->pushF += F; v->pushT += cross(tof(D(at) - v->s->origin) - v->s->chassis().p, F); }
 }
@@ -235,6 +240,16 @@ void sh_vehicle_get_state(const sh_world* w, int id, sh_vehicle_state* o) {
     k.on_ground = T.onGround[i]; k.surface = T.surface[i]; k.flat = t.air < 0.3f ? t.flags & kDebeaded ? 2 : 1 : 0;
     const quat hub = nlerp(sl.prev.hub[i], sl.cur.hub[i], a); k.mount[0] = hub.x; k.mount[1] = hub.y; k.mount[2] = hub.z; k.mount[3] = hub.w;
   }
+}
+
+int sh_vehicle_get_shoes(const sh_world* w, int id, int side, float blend, sh_shoe* o, int room) {
+  const Vehicle* v = w->sim->get(id); if (!v || !v->m->belt.shoes || side < 0 || side > 1) return 0; const BeltDef& B = v->m->belt; if (v->m->power.cutOff(v->s->pt, side)) return 0;
+  if (!o || room <= 0) return B.shoes;
+  const Slot& sl = w->sim->slots[id]; const float a = blend < 0 ? w->sim->alpha : minf(blend, 1.0f); const d3 at = mix(sl.prev.body, sl.cur.body, a); const quat q = nlerp(sl.prev.q, sl.cur.q, a); v3 hub[8]; const int n = mini(v->m->wheels.n / 2, 8);
+  for (int i = 0; i < n; ++i) { const int k = 2 * i + side; hub[i] = unrotate(q, tof(mix(sl.prev.wheel[k], sl.cur.wheel[k], a) - at)); }
+  const int d = 2 * B.sprocket + side; const quat turn = conj(q) * nlerp(sl.prev.wq[d], sl.cur.wq[d], a);
+  ShoePose pose[128]; const int count = layShoes(B, hub, n, 2 * fatan2(turn.y, turn.w), pose, mini(room, 128)); for (int i = 0; i < count; ++i) { out(o[i].position, pose[i].p); o[i].rotation[0] = pose[i].q.x; o[i].rotation[1] = pose[i].q.y; o[i].rotation[2] = pose[i].q.z; o[i].rotation[3] = pose[i].q.w; }
+  return count;
 }
 
 void sh_vehicle_get_energy(const sh_world* w, int id, sh_energy* o) {

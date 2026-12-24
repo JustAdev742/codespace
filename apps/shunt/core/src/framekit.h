@@ -88,6 +88,7 @@ struct FrameKit {
 
 void ladderFrame(FrameKit&);                               // truck, bus, trailer
 void cageFrame(FrameKit&);                                 // buggy: tube frame with roll cage
+void hullFrame(FrameKit&);                                 // tracked vehicle: a welded hull
 void bikeFrame(FrameKit&);                                 // motorcycle with its rider
 
 }  // namespace sh

@@ -47,6 +47,9 @@ struct TireDef {
   float Topt = 75, Trange = 110;     // surface temperature for best grip, and tolerance [C]
   float mass = 10.5f;        // tire only [kg]
   float mudGrip = 0.0f;      // 0 road tread .. 1 aggressive off-road tread
+  int32_t solid = 0;         // holds no air: the belt of a tracked vehicle under one of its wheels
+  float shoe = 0;            // thickness of that belt [m]
+  float belt = 0, beltReach = 0;   // on soft ground a belt spreads the load like a wheel with a radius larger by this much, up to this far from below the wheel [m]
 };
 
 // One point of a wheel (0 to 2) that is pressed into a surface with this normal: how far [m]. Between kerb and road it meets two at once.
@@ -70,9 +73,10 @@ struct alignas(16) TireState {
   Sunk sunk[2][4];           // tread and rim against walls, or on the ground when the wheel lies on its side
   float deep[3];             // how far each rib reached into the ground in the last step [m]
   float press[3];            // speed at which the wheel pressed each rib into the ground then [m/s]
+  float taut[3];             // how stiff the rib was then, as a share of its full stiffness
   float skip[3];             // the part of it that no motion has pressed in, and which therefore pushes nobody [m]
 };
-enum { kPuncture = 1, kDebeaded = 2, kRimContact = 4 };
+enum { kPuncture = 1, kDebeaded = 2, kRimContact = 4, kBare = 8 };      // kBare: a road wheel whose belt has come off
 
 struct RibContact {
   bool on = false;
@@ -86,6 +90,8 @@ struct RibContact {
   float cp = 0;              // shear stiffness per length of patch, all ribs [N/m^2]
   int surface = 0, body = -1;
   v3 vg;                     // velocity of the ground (moving bodies)
+  v3 shift{0, 0, 0};         // under a belt: how far the contact lies from where the wheel alone would touch, see TireWork::share
+  bool between = false;      // on the belt between two wheels: `shift` points along it to the other one
 };
 
 // The tread under load in one step: groups of four cells, two per rib that touches.
@@ -107,11 +113,17 @@ struct TireWork {
   bool contact = false, soft = false;   // soft: on ground that gives way
   SoilRib soil[3]; float bank[2] = {0, 0};       // resistance of the soil on either side of the tire (left, right) against being pushed aside [N]
   v3 n, fwd, lat, p;         // load-weighted averages
+  // A belt that touches the ground beside its wheel does not push on that wheel alone. Between two wheels each takes a share of the
+  // force by the lever rule: `share` is that of the other wheel. On soft ground the belt bulges away from the wheels, away from the hull
+  // too, and the moment about the axle that comes from it, `lever`, is the hull's. `shift` is that offset, `arm` the lever arm of the
+  // wheel's own part. Without a belt, share, shift and lever are zero and arm is p.
+  bool spread = false; float share = 0, lever = 0; v3 shift{0, 0, 0}, arm{0, 0, 0};
   float Fz = 0, Fx = 0, Fy = 0, Mz = 0;
   float R_l = 0.3f, R_e = 0.3f;
   float rollRes = 0;         // rolling resistance torque capacity [N m]
   float visX = 0, visY = 0;  // d(force)/d(velocity) for the implicit solver [N s/m]
   float visN = 0;            // normal damping + stiffness*dt/2 [N s/m]
+  float visRock = 0;         // the same about fwd, for a wide belt that rocks from edge to edge [N m s/rad]
   float omega = 0;           // spin used for the final force
   v3 force, moment;          // on the wheel at the hub centre, world axes (moment excludes spin part)
   float spinTorque = 0;      // about the axle, from the ground
@@ -123,6 +135,7 @@ struct TireWork {
   float slip[2] = {0, 0};    // patch slip velocity
 };
 
+constexpr float kRamp = 0.65f;      // beyond that the road wheel itself is there first
 struct TireInput {
   float J = 1.2f;            // spin inertia of the wheel [kg m^2]
   v3 hub;                    // hub centre relative to the vehicle origin, at mid-step
@@ -130,6 +143,8 @@ struct TireInput {
   v3 down;                   // direction to look for ground, roughly the chassis' down
   v3 vel, angvel;            // of the wheel carrier; its turning about the axle is left out, as the wheel turns there by itself
   v3 lead{0, 0, 0};          // part of vel that is only expected by the end of the step
+  v3 ramp{0, 0, 0}, rampVel{0, 0, 0};      // tracked vehicles: from the hub of a sprocket or an idler along the belt that comes down to the next road wheel, kRamp of the way [m], and how fast that grows
+  v3 pitch{0, 0, 0};         // how fast the hull, and the belt under it, turns about the axis
   float dt;
 };
 

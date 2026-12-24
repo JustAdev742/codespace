@@ -40,7 +40,7 @@ export class Session {
 
   addCar(id: string, spawn: Spawn, paint?: number): Entry {
     const choice = [...cars, ...trailers].find(c => c.id === id)!, vehicle = this.world.addVehicle(vehicleFile(id));
-    const view = new CarView(vehicle, { paint: paint ?? choice.paint, metal: choice.metal, rim: choice.rim }).addTo(this.scene), e = { choice, vehicle, view, home: spawn };
+    const view = new CarView(vehicle, { paint: paint ?? choice.paint, metal: choice.metal, rim: choice.rim, matte: choice.matte }).addTo(this.scene), e = { choice, vehicle, view, home: spawn };
     this.entries.push(e); this.watch(e); this.place(e, spawn); this.forget(); return e;
   }
   removeCar(e: Entry): void { this.entries.splice(this.entries.indexOf(e), 1); e.view.remove(); e.vehicle.remove(); this.forget(); }

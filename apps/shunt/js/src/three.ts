@@ -7,8 +7,8 @@
  * function frame(dt) { world.step(dt); view.update(); renderer.render(scene, camera); }
  * ```
  */
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Group, Matrix4, Mesh, MeshStandardMaterial, Vector3, type ColorRepresentation, type Material, type Object3D } from 'three';
-import type { Deforming, DrawableVehicle, MeshPart, PanelName } from './types';
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Vector3, type ColorRepresentation, type Material, type Object3D } from 'three';
+import type { Belt, Deforming, DrawableVehicle, MeshData, MeshPart, PanelName } from './types';
 import { byMaterial, carriesWheel, looks, sortAgain, type MaterialName, type Run } from './view';
 
 export interface CarViewOptions {
@@ -31,7 +31,7 @@ export class CarView extends Group {
   /** Everything that moves with the car. Add lights, smoke or a camera to it. */
   readonly body = new Group();
   readonly wheels: Object3D[] = [];
-  private mounts: { wheel: number; object: Object3D }[] = []; private parts: { shape: Deforming; mesh: Mesh; runs: Run[] | null }[] = []; private own: { dispose(): void }[] = [];
+  private mounts: { wheel: number; object: Object3D }[] = []; private parts: { shape: Deforming; mesh: Mesh; runs: Run[] | null }[] = []; private belts: { belt: Belt; mesh: InstancedMesh }[] = []; private own: { dispose(): void }[] = [];
 
   constructor(readonly vehicle: DrawableVehicle, options: CarViewOptions = {}) {
     super(); this.add(this.body); const made = new Map<MaterialName, Material>();
@@ -45,15 +45,19 @@ export class CarView extends Group {
       const data = vehicle.bodyMesh(), shape = vehicle.deformBody(), order = byMaterial(data), g = this.geometry(shape.positions, shape.normals, order.index); g.setAttribute('uv', new BufferAttribute(data.uvs, 2));
       order.groups.forEach((x, i) => g.addGroup(x.start, x.count, i)); this.show(new Mesh(g, order.groups.map(x => material(x.material))), shape, order.runs);
     }
+    const solid = (data: MeshData, keep?: (p: MeshPart) => boolean): [BufferGeometry, Material[]] => {
+      const o = byMaterial(data, keep), g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(data.positions, 3)); g.setAttribute('normal', new BufferAttribute(data.normals, 3)); g.setAttribute('uv', new BufferAttribute(data.uvs, 2)); g.setIndex(new BufferAttribute(o.index, 1));
+      o.groups.forEach((x, k) => g.addGroup(x.start, x.count, k)); this.own.push(g); return [g, o.groups.map(x => material(x.material, true))];
+    };
     vehicle.wheels.forEach((_, i) => {
       const given = options.wheels?.[i]; if (given) { this.wheels.push(given); this.add(given); return; }
-      const w = new Group(), data = vehicle.wheelMesh(i), draw = (keep: (p: MeshPart) => boolean): Mesh => {
-        const o = byMaterial(data, keep), g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(data.positions, 3)); g.setAttribute('normal', new BufferAttribute(data.normals, 3)); g.setAttribute('uv', new BufferAttribute(data.uvs, 2)); g.setIndex(new BufferAttribute(o.index, 1));
-        o.groups.forEach((x, k) => g.addGroup(x.start, x.count, k)); this.own.push(g); const m = new Mesh(g, o.groups.map(x => material(x.material, true))); m.castShadow = m.receiveShadow = true; return m;
-      };
+      const w = new Group(), data = vehicle.wheelMesh(i), draw = (keep: (p: MeshPart) => boolean): Mesh => { const [g, m] = solid(data, keep), o = new Mesh(g, m); o.castShadow = o.receiveShadow = true; return o; };
       const tire = draw(p => !carriesWheel(p)); if (vehicle.info.wheel[i].position.z > 0) tire.rotation.x = Math.PI;      // the outside of a right-hand wheel faces right
       w.add(tire); this.wheels.push(w); this.add(w); if (data.parts.some(carriesWheel)) { const k = draw(carriesWheel); this.mounts.push({ wheel: i, object: k }); this.add(k); }
     });
+    const shoe = vehicle.shoeMesh(); if (shoe) {                                 // a tracked vehicle
+      const [g, m] = solid(shoe); for (const belt of vehicle.belts()) { const o = new InstancedMesh(g, m, 0); o.instanceMatrix = new InstancedBufferAttribute(belt.matrices, 16).setUsage(DynamicDrawUsage); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; this.body.add(o); this.belts.push({ belt, mesh: o }); this.own.push(belt, o); }
+    }
     this.update();
   }
 
@@ -78,11 +82,12 @@ export class CarView extends Group {
     const v = this.vehicle, p = v.position, q = v.rotation; this.body.position.set(p.x, p.y, p.z); this.body.quaternion.set(q.x, q.y, q.z, q.w);
     v.wheels.forEach((w, i) => { const o = this.wheels[i]; o.position.set(w.position.x, w.position.y, w.position.z); o.quaternion.set(w.rotation.x, w.rotation.y, w.rotation.z, w.rotation.w); });
     for (const m of this.mounts) { const w = v.wheels[m.wheel]; m.object.position.set(w.position.x, w.position.y, w.position.z); m.object.quaternion.set(w.mount.x, w.mount.y, w.mount.z, w.mount.w); }
+    for (const { belt, mesh } of this.belts) { mesh.count = belt.update(); mesh.instanceMatrix.needsUpdate = true; }
     for (const { mesh, shape, runs } of this.parts) {
       const what = shape.update(), g = mesh.geometry; if (what === 'same') continue; g.getAttribute('position').needsUpdate = g.getAttribute('normal').needsUpdate = true;
       if (what === 'torn') { if (runs) sortAgain(g.index!.array as Uint32Array, shape.indices, runs); g.index!.needsUpdate = true; }
     }
   }
   /** Takes it out of the scene and frees what it made. Your own model, wheels and materials stay. */
-  dispose(): void { this.removeFromParent(); for (const o of this.own) o.dispose(); this.own.length = this.parts.length = 0; }
+  dispose(): void { this.removeFromParent(); for (const o of this.own) o.dispose(); this.own.length = this.parts.length = this.belts.length = 0; }
 }

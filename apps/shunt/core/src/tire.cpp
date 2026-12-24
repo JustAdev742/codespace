@@ -81,11 +81,11 @@ static uint32_t soilUnder(const TireDef& d, const World& w, const TriSoup& soup,
   return soilBalance(a, R, dphi, R * dphi * d.width / 3, d.k1 * pr / 3, d.k2 * pr / 3, rim, firm, pen);
 }
 // Angle between the rays, so that they just cover the arc that can be in contact: up to where the tread leaves the ground, or a heap on it.
-static float soilSpan(const World& w, const TriSoup& soup, const int* list, int nl, d3 origin, v3 q, v3 down, v3 ahead, float R) {
+static float soilSpan(const World& w, const TriSoup& soup, const int* list, int nl, d3 origin, v3 q, v3 down, v3 ahead, float R, float reach) {
   float gap = R, heap = 0; SoilLook look{w.soil};
   for (int i = 0; i < nl; ++i) { const Tri& T = soup.t[list[i]]; if (const float c = -dot(T.n, down); c > 0.3f) gap = minf(gap, dot(T.n, q - T.a) / c); }
   for (int i = 0; i < 8; ++i) { const v3 p = q + ahead * (R * 0.2f * (i < 4 ? i - 4 : i - 3)); const d3 x = origin + p; heap = minf(heap, look.mid(x.x, x.y).w); }
-  return clampf(0.5f * kPi - fasin(clampf((gap + heap) / R, 0.25f, 1.0f)) + 0.06f, 0.25f, 1.31f) / 7.5f;
+  const float most = reach > 0 ? minf(fasin(reach / R), 1.31f) : 1.31f; return clampf(0.5f * kPi - fasin(clampf((gap + heap) / R, 0.25f, 1.0f)) + 0.06f, minf(0.25f, most), most) / 7.5f;
 }
 // Soil beside a wheel that stands in a rut resists being pushed aside. It gives way as is easier: it is pressed down to the bottom of the
 // rut, or a wedge of it slides up (passive earth pressure after Rankine, as in Wong's bulldozing resistance).
@@ -100,20 +100,21 @@ static void soilBeside(const TireDef& d, const World& w, const Surface& g, d3 at
 
 void tireContact(const TireDef& d, TireState& s, const TireInput& in, const World& w, const TriSoup& soup, d3 origin, TireWork& o) {
   for (auto& r : o.rib) r = RibContact{};
-  o.contact = o.soft = false; o.Fz = 0; o.R_l = o.R_e = d.R0; o.raised = 0;
-  float before[3], skipped[3], press[3]; for (int r = 0; r < 3; ++r) { before[r] = s.deep[r]; skipped[r] = s.skip[r]; press[r] = s.press[r]; s.deep[r] = s.skip[r] = s.press[r] = 0; }
+  o.contact = o.soft = o.spread = false; o.share = o.lever = 0; o.shift = {0, 0, 0}; o.Fz = 0; o.R_l = o.R_e = d.R0; o.raised = 0;
+  float before[3], skipped[3], press[3], stiff[3]; for (int r = 0; r < 3; ++r) { stiff[r] = s.taut[r]; s.taut[r] = 0; before[r] = s.deep[r]; skipped[r] = s.skip[r]; press[r] = s.press[r]; s.deep[r] = s.skip[r] = s.press[r] = 0; }
 
   // Triangles near this wheel.
   int list[TriSoup::kMax], nl = 0, nSoft = 0;
-  float reach = d.R0 + 0.02f;
+  float reach = d.R0 + 0.02f; const v3 rp = s.flags & kBare ? v3{0, 0, 0} : in.ramp - in.axis * dot(in.ramp, in.axis); const bool slant = len2(rp) > 0;
+  const v3 near_ = vmin(in.hub, in.hub + rp) - v3{reach, reach, reach}, far_ = vmax(in.hub, in.hub + rp) + v3{reach, reach, reach};
   for (int i = 0; i < soup.n; ++i) {
     const Tri& t = soup.t[i];
-    float dist = dot(t.n, in.hub - t.a);
-    if (dist < -0.05f) continue;
+    float dist = dot(t.n, in.hub - t.a); const float on = slant ? dot(t.n, rp) : 0.0f;
+    if (dist + maxf(on, 0.0f) < -0.05f) continue;
+    dist += minf(on, 0.0f);
     const bool gives = w.surfaces[t.surface].kphi > 0 && t.body < 0; if (dist > reach + (gives ? Soil::kHeap : 0.0f)) continue;
     v3 lo = vmin(t.a, vmin(t.a + t.e1, t.a + t.e2)), hi = vmax(t.a, vmax(t.a + t.e1, t.a + t.e2));
-    if (lo.x > in.hub.x + reach || hi.x < in.hub.x - reach || lo.y > in.hub.y + reach || hi.y < in.hub.y - reach ||
-        lo.z > in.hub.z + reach || hi.z < in.hub.z - reach) continue;
+    if (lo.x > far_.x || hi.x < near_.x || lo.y > far_.y || hi.y < near_.y || lo.z > far_.z || hi.z < near_.z) continue;
     if (gives) { list[nl++] = list[nSoft]; list[nSoft++] = i; } else list[nl++] = i;      // soft ground first: it wins where both lie in one plane
   }
   if (!nl) return;
@@ -144,11 +145,11 @@ void tireContact(const TireDef& d, TireState& s, const TireInput& in, const Worl
   }
   float spread = hw * 0.62f, reach_[3] = {0, 0, 0};         // reach_: length of ground that carries, where it is soft [m]
   float centre = clampf(lean, -(hw - spread * 0.35f), hw - spread * 0.35f); const bool follows = centre == lean;
-  float yr[3], Rr[3];
+  float yr[3], Rr[3]; const bool bare = s.flags & kBare;
   for (int r = 0; r < 3; ++r) {
     yr[r] = clampf(centre + (r - 1) * spread, -hw * 0.94f, hw * 0.94f);
     Rr[r] = (d.R0 - d.crown) + std::sqrt(maxf(sq(d.crown) - sq(yr[r]), 0));
-    Rr[r] -= s.wear[r];
+    Rr[r] -= s.wear[r] + (bare ? d.shoe : 0.0f);
   }
 
   if (flat) {  // make sure the single plane really covers the footprint
@@ -170,9 +171,10 @@ void tireContact(const TireDef& d, TireState& s, const TireInput& in, const Worl
   for (int r = 0; r < 3; ++r) {
     RibContact& c = o.rib[r];
     v3 q = in.hub + a * yr[r];
-    v3 n, radial; float delta; int tri = list[0];
+    v3 n, radial, side{0, 0, 0}; float delta, bulge = 0; v3 up{0, 0, 0}; float taut = 1; int tri = list[0];      // up: from the hub to the centre of the arc that meets the ground; side: the part of it along the ramp
+    const auto loose = [](float s) { return lerpf(1, 0.25f, minf(4 * s, 1.0f)); };      // between two wheels only the pull of the belt holds against the ground: 4 T / L with some 80 kN over 0.6 m
     if (flat) {
-      n = t0.n;
+      n = t0.n; if (slant && dot(n, rp) < 0) { up = side = rp; q += up; taut = loose(1); }
       v3 np = n - a * dot(a, n); float l = len(np);
       if (l < 0.2f) continue;                                // lying on its side: handled as body contact
       radial = np * (-1.0f / l);
@@ -184,7 +186,8 @@ void tireContact(const TireDef& d, TireState& s, const TireInput& in, const Worl
       static const float dphi = 0.17453293f;                // 10 degrees apart
       float S = 0, C = 0, Z = 0, Q = 0, dp = dphi; v3 ns{0, 0, 0}; float bestPen = 0;
       v3 to = dn, on = fw; SoilArc arc; float firm = s.firm[r], fine[2][16]; uint32_t yields = 0;
-      if (soft) dp = soilSpan(w, soup, list, nl, origin, q, to, on, Rr[r]);
+      if (soft && d.belt > 0 && !bare) { bulge = d.belt; up = to * -bulge; q += up; Rr[r] += bulge; }
+      if (soft) dp = soilSpan(w, soup, list, nl, origin, q, to, on, Rr[r], d.beltReach);
       f4v3 O{splat(q.x), splat(q.y), splat(q.z)};
       static const float phiC[4][4] = {
         {0.2588190f, 0.4226183f, 0.5735764f, 0.7071068f}, {0.8191520f, 0.9063078f, 0.9659258f, 0.9961947f},
@@ -215,7 +218,20 @@ void tireContact(const TireDef& d, TireState& s, const TireInput& in, const Worl
         if (S > 0) radial = norm(to * C + on * Z, to);
       };
       // A contact far to one side of the fan is looked at again with the fan turned towards it, so that none of it is cut off.
-      fan(); if (S > 0 && dot(radial, to) < 0.9f) { to = radial; on = cross(to, a); if (soft) dp = soilSpan(w, soup, list, nl, origin, q, to, on, Rr[r]); fan(); }
+      fan(); v3 aim = radial; bool again = S > 0 && dot(radial, to) < 0.9f;
+      // A belt that lies along the ground carries as described. At more than 15 degrees to it only the wheel is there to meet the ground.
+      if (bulge > 0 && S > 0) { const v3 g = norm(ns, up), u = norm(a * dot(g, a) - g, to); if (dot(u, to) < 0.966f) { aim = u; again = true; } }
+      if (again) { to = aim; on = cross(to, a); if (bulge > 0) { q -= up; up = {0, 0, 0}; Rr[r] -= bulge; bulge = 0; O = {splat(q.x), splat(q.y), splat(q.z)}; } if (soft) dp = soilSpan(w, soup, list, nl, origin, q, to, on, Rr[r], d.beltReach); fan(); }
+      if (slant) {                                             // eight more rays, square to the belt on its way down to the next wheel; where they reach deepest is where the wheel would have to be
+        const v3 below = norm(cross(a, rp) * (dot(cross(a, rp), in.down) < 0 ? -1.0f : 1.0f)), off = below * -bulge, from = q - up + off; float most = 0, sum = 0, at = 0;
+        const f4v3 D{splat(below.x * Rr[r]), splat(below.y * Rr[r]), splat(below.z * Rr[r])};
+        for (int b = 0; b < 2; ++b) {
+          const f4 u = set4(b * 0.5f + 0.0625f, b * 0.5f + 0.1875f, b * 0.5f + 0.3125f, b * 0.5f + 0.4375f); float t[4]; int id[4];
+          rays4({splat(from.x) + splat(rp.x) * u, splat(from.y) + splat(rp.y) * u, splat(from.z) + splat(rp.z) * u}, D, soup, list, nl, nSoft, 1.0f, t, id);
+          for (int k = 0; k < 4; ++k) if (const float pen = (1 - t[k]) * Rr[r]; id[k] >= 0 && pen > 0) { most = maxf(most, pen); sum += pen * pen; at += pen * pen * (b * 0.5f + 0.0625f + 0.125f * k); }
+        }
+        if (most > bestPen) { taut = loose(at / sum); side = rp * (at / sum); up = off + side; q = from + side; O = {splat(q.x), splat(q.y), splat(q.z)}; to = below; on = cross(to, a); if (soft) dp = soilSpan(w, soup, list, nl, origin, q, to, on, Rr[r], d.beltReach); fan(); }
+      }
       s.firm[r] = soft ? firm : 0.0f; o.soil[r].on = false;
       if (S <= 0) continue;
       if (soft) {
@@ -240,31 +256,39 @@ void tireContact(const TireDef& d, TireState& s, const TireInput& in, const Worl
       delta += sf.rough * (0.7f * noise2((float)g.x * il, (float)g.y * il) + 0.3f * noise2((float)g.x * il * 3.1f, (float)g.y * il * 3.1f));
       if (delta <= 0) continue;
     }
-    if (T.body >= 0) { const Body& B = w.bodies[T.body]; c.vg = B.vel + cross(B.ang, in.hub + radial * Rr[r] - tof(B.pos - origin)); } else c.vg = v3{0, 0, 0};
+    if (T.body >= 0) { const Body& B = w.bodies[T.body]; c.vg = B.vel + cross(B.ang, in.hub + up + radial * Rr[r] - tof(B.pos - origin)); } else c.vg = v3{0, 0, 0};
+    c.between = len2(side) > 0; c.shift = up + radial * bulge;
+    if (c.between) {
+      // Along the ramp the point of contact moves with both wheels.
+      const float s = clampf(dot(c.shift, rp) / len2(rp), 0, 1); c.shift = rp * s; c.vg -= in.rampVel * s - cross(in.angvel, c.shift);
+    } else if (bulge > 0) c.vg -= cross(in.pitch, c.shift);
     // A tire holds what was pressed into it. A rib that turns up deep in the ground, because the wheel lay on its side before or
     // because something else let go of it, starts from there, and so does one that meets the edge of a kerb between two steps; what it
     // skips is made good slowly.
-    s.press[r] = maxf(-dot(in.vel + cross(in.angvel, a * yr[r] + radial * Rr[r] + n * delta) - c.vg, n), 0.0f);
-    s.deep[r] = delta; const float good = minf(skipped[r], kMakeGood * in.dt), more = maxf(delta - before[r] - 1.2f * maxf(press[r], s.press[r]) * in.dt - 0.003f, 0.0f);
+    s.press[r] = maxf(-dot(in.vel + cross(in.angvel, a * yr[r] + up + radial * Rr[r] + n * delta) - c.vg, n), 0.0f);
+    s.deep[r] = delta; const float good = minf(skipped[r], kMakeGood * in.dt), more = maxf(delta - before[r] - 1.2f * maxf(press[r], s.press[r]) * in.dt - 0.003f, 0.0f)
+      // Nor does it give more because the ground has moved along the belt to where that is stiffer. The energy grows as the square of the depth or faster.
+      + (taut > stiff[r] && stiff[r] > 0 ? maxf(before[r] - skipped[r], 0.0f) * (1 - std::sqrt(stiff[r] / taut)) : 0.0f);
+    s.taut[r] = taut;
     s.skip[r] = minf(skipped[r] - good + more, delta); delta -= s.skip[r]; if (delta <= 0) continue;
     c.on = true; c.delta = delta; c.n = n;
-    c.p = a * yr[r] + radial * Rr[r] + n * delta;
+    c.p = a * yr[r] + up + radial * Rr[r] + n * delta;
     c.fwd = norm(cross(a, n), fw); c.lat = cross(n, c.fwd);
     const float an = dot(a, n), ln = std::sqrt(maxf(1 - an * an, 0.0f));
     c.side = follows && absf(yr[r]) < hw * 0.94f ? clampf(d.crown * ln * (-yr[r] * ln / std::sqrt(maxf(sq(d.crown) - sq(yr[r]), 1e-6f)) - an), -hw - yr[r], hw - yr[r]) : 0.0f;
-    float k1 = d.k1 * pr / 3, k2 = d.k2 * pr / 3;
+    float k1 = d.k1 * pr / 3 * taut, k2 = d.k2 * pr / 3 * taut;
     float F = delta * (k1 + k2 * delta); c.kz = k1 + 2 * k2 * delta;
     if (delta > deltaRim) {                                  // tire crushed against the rim
-      const float kr = 1.0e6f; F += kr * (delta - deltaRim); c.kz += kr;
+      const float kr = 1.0e6f * taut; F += kr * (delta - deltaRim); c.kz += kr;
       s.flags |= kRimContact;
     }
     o.raised += F * good;
-    c.spring = delta * delta * (0.5f * k1 + k2 * delta * (1.0f / 3)) + (delta > deltaRim ? 0.5e6f * sq(delta - deltaRim) : 0.0f);
+    c.spring = delta * delta * (0.5f * k1 + k2 * delta * (1.0f / 3)) + (delta > deltaRim ? 0.5e6f * taut * sq(delta - deltaRim) : 0.0f);
     v3 vp = in.vel + cross(in.angvel, c.p) - c.vg;
     float vn = dot(vp, n) + dot(in.angvel, c.fwd) * c.side;
     if (gives) vn = clampf((before[r] - s.deep[r]) / in.dt, minf(vn, 0.0f), maxf(vn, 0.0f));      // the ground moves as well: what counts is how fast the casing gives
     c.load = maxf(F - d.cz / 3 * vn, 0.0f);
-    c.a = gives && reach_[r] > 0 ? reach_[r] / 1.8f : d.patch * std::sqrt(2 * d.R0 * delta);      // 1.8 a of evenly loaded ground is as good as 2 a under the tread's pressure, which falls at the ends
+    c.a = gives && reach_[r] > 0 ? reach_[r] / 1.8f : (bare ? 0.6f : d.patch) * std::sqrt(2 * d.R0 * delta);      // 1.8 a of evenly loaded ground is as good as 2 a under the tread's pressure, which falls at the ends
     float pc = c.load / maxf(2 * c.a * d.width * 0.333f, 1e-5f);
     float dT = (s.Tsurf[r] - d.Topt) / d.Trange;
     float fT = clampf(1.0f - 0.35f * dT * dT, 0.62f, 1.0f);
@@ -294,12 +318,12 @@ void tireContact(const TireDef& d, TireState& s, const TireInput& in, const Worl
     o.contact = true;
   }
   if (!o.contact) return;
-  float sum = 0, dl = 0; v3 n{0, 0, 0}, pp{0, 0, 0};
+  float sum = 0, dl = 0; v3 n{0, 0, 0}, pp{0, 0, 0}, along{0, 0, 0}, bulged{0, 0, 0};
   o.visN = 0; o.rollRes = 0;
   // Rolling resistance grows as pressure drops and falls as the carcass warms.
   const float crr0 = d.crr * minf(fpow(maxf(p, 2e4f) / d.pNom, -0.45f), 4.0f) * clampf(1.25f - 0.0045f * s.Tcore, 0.75f, 1.35f);
   for (auto& c : o.rib) if (c.on) {
-    sum += c.load; float ww = c.load + 1e-3f; n += c.n * ww; pp += c.p * ww; dl += c.delta * ww;
+    sum += c.load; float ww = c.load + 1e-3f; n += c.n * ww; pp += c.p * ww; dl += c.delta * ww; if (c.between) along += c.shift * ww; else bulged += c.shift * ww;
     o.visN += d.cz / 3 + c.kz * in.dt * 0.5f;
     float crr = crr0 + w.surfaces[c.surface].rolling;
     if (c.delta > deltaRim) crr += 0.05f;
@@ -311,9 +335,12 @@ void tireContact(const TireDef& d, TireState& s, const TireInput& in, const Worl
     if (const SoilRib& b = o.soil[r]; o.rib[r].on && b.on) { const float bottom = maxf(b.to[7], b.to[8]); if (bottom > 0) soilBeside(d, w, w.surfaces[o.rib[r].surface], origin + b.q + b.down * b.R, a, b.R * b.dphi * (float)(b.last - b.first + 1), bottom, o.bank); }
   }
   float tot = sum + 3e-3f;
-  o.Fz = sum; o.n = norm(n); o.p = pp / tot; dl /= tot;
+  o.Fz = sum; o.n = norm(n); o.p = o.arm = pp / tot;
+  if (d.belt > 0 && len2(along) + len2(bulged) > 0) { o.spread = true; along *= 1 / tot; o.shift = bulged / tot; o.arm = o.p - along; if (slant) o.share = kRamp * dot(along, rp) / len2(rp); }
+  dl /= tot;
   o.R_l = d.R0 - dl; o.R_e = d.R0 - dl * 0.333f;
-  o.fwd = norm(cross(a, o.n), fw); o.lat = cross(o.n, o.fwd);
+  o.fwd = norm(cross(a, o.n), fw); o.lat = cross(o.n, o.fwd); o.visRock = 0;
+  if (d.belt > 0) for (auto& c : o.rib) if (c.on) o.visRock += (d.cz / 3 + c.kz * in.dt * 0.5f) * sq(dot(c.p - o.p, o.lat));
 }
 
 // Time each cell's tread has been under load during this step, and the motion of
@@ -416,7 +443,7 @@ void tireFinish(const TireDef& d, TireState& s, const TireInput& in, float omega
   // Series stiffness of tread and carcass seen by the hub over one step.
   const float tx = B.stX * B.gx / (B.stX + B.gx + 1e-3f), ty = B.stY * B.gy / (B.stY + B.gy + 1e-3f);
   o.slip[0] = o.slip[1] = 0;                                 // load-weighted over the ribs that touch
-  v3 F{0, 0, 0}, M{0, 0, 0}; float Mz = 0, vsl = 0, held = 0; f4 lost = zero4(); int k = 0; const f4 cx = splat(B.dex), cy = splat(B.dey + Vr * s.psi);      // slip as the hub sees it
+  o.lever = 0; v3 F{0, 0, 0}, M{0, 0, 0}; float Mz = 0, vsl = 0, held = 0; f4 lost = zero4(); int k = 0; const f4 cx = splat(B.dex), cy = splat(B.dey + Vr * s.psi);      // slip as the hub sees it
   for (int r = 0; r < 3; ++r) {
     RibContact& c = o.rib[r]; if (!c.on) continue;
     f4 sums = B.fx[k] + B.fx[k + 1], sy = B.fy[k] + B.fy[k + 1], arm = B.fy[k] * load4(kXi) + B.fy[k + 1] * load4(kXi + 4), vy = B.vy[k] + B.vy[k + 1]; transpose4(sums, sy, arm, vy);
@@ -427,6 +454,7 @@ void tireFinish(const TireDef& d, TireState& s, const TireInput& in, float omega
     }
     held += 0.5f * hsum(e);
     const v3 f = c.n * c.load + c.fwd * q[0] + c.lat * q[1]; F += f; M += cross(c.p + c.lat * s.ey, f) + c.fwd * (c.load * c.side) + c.n * mz; Mz += mz;
+    if (o.spread) { const v3 m = cross(c.shift, f); if (c.between) M -= m; else { const float l = dot(m, in.axis); o.lever += l; M -= in.axis * l; } }
     const float share = c.load / maxf(o.Fz, 1e-3f), side = q[3] * 0.125f; o.slip[0] += vx[0] * share; o.slip[1] += side * share; vsl += std::sqrt(sq(vx[0]) + sq(side)); k += 2;
   }
   vsl /= maxi(k / 2, 1); o.rubW = maxf(hsum(lost) - (held - o.strain) / dt, 0.0f);
@@ -438,7 +466,7 @@ void tireFinish(const TireDef& d, TireState& s, const TireInput& in, float omega
   const float am = maxf(o.rib[1].on ? o.rib[1].a : 0.05f, 0.02f), rate = minf((absf(Vr) + 0.5f * vsl) * dt / (2 * am), 1.0f);
   s.psi += (clampf(Mz / B.kcz, -0.12f, 0.12f) - s.psi) * rate * 0.7f;
   if (o.soft) {                                              // the wall of the rut on the side that the wheel moves to
-    s.bank = clampf(s.bank + dot(in.vel + cross(in.angvel, o.p), o.lat) * dt, -kBank, kBank); const float cap = o.bank[s.bank < 0], push = -cap * s.bank * (1 / kBank); F += o.lat * push; M += cross(o.p, o.lat * push);
+    s.bank = clampf(s.bank + dot(in.vel + cross(in.angvel, o.p), o.lat) * dt, -kBank, kBank); const float cap = o.bank[s.bank < 0], push = -cap * s.bank * (1 / kBank); F += o.lat * push; M += cross(o.arm, o.lat * push);
     if (absf(s.bank) < kBank) o.visY += cap * (1 / kBank) * dt;
   }
   o.Fx = B.Fx; o.Fy = B.Fy; o.Mz = Mz; o.force = F; o.spinTorque = -B.Fx * o.R_e; o.moment = M - in.axis * o.spinTorque; o.slideW = B.slideW;
@@ -492,6 +520,7 @@ void tireCommit(const TireDef& d, TireState& s, const TireInput& in, const World
   }
   const float speed = len(in.vel); tireHeat(d, s, w, speed, o.rollRes * absf(o.omega), dt, o);
   // ---- air, rim, bead -------------------------------------------------------------
+  if (d.solid) { s.flags &= kBare; return; }
   if (s.leak > 0) s.air = maxf(s.air - s.leak * dt * s.air - s.leak * dt * 0.02f, 0.0f);
   if (s.flags & kRimContact) {
     float over = 0; for (auto& c : o.rib) if (c.on) over = maxf(over, c.load);

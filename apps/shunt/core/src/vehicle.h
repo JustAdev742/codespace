@@ -86,7 +86,9 @@ struct AeroDef { float cdA = 0.65f, clFront = 0.02f, clRear = 0.02f; v3 cop{-1.3
 
 struct AirLoad { float drag, front, rear, side; };         // drag area, lift areas of the front and rear half, side area [m^2]
 
+struct BeltDef { int shoes = 0, teeth = 0, sprocket = 0; float pitch = 0, width = 0, thick = 0, R = 0; };      // each belt of a tracked vehicle, as it looks: `sprocket`: axle that drives; R: of the middle of the shoes on a wheel [m]
 struct Model {
+  BeltDef belt;
   Allocator al;
   char name[48] = "vehicle";
   float mass = 1400; v3 com{-1.2f, 0, 0.5f}; m3 inertia;   // chassis (sprung) body, about its centre of mass
@@ -190,6 +192,10 @@ struct Row {
   int n = 0; int blk[5]; Vec6 J[5];                        // an anti-roll bar may join four bodies, one of which flexes
   void end(int b, v3 r, v3 dir, float sgn) { v3 d = dir * sgn; put(b, d, cross(r, d)); }      // r: lever arm from the body's reference point, world axes
   void patch(int b, v3 hub, v3 p, v3 dir, v3 axle) { put(b, dir, cross(hub, dir) + across(cross(p, dir), axle)); }      // p: contact patch from the hub
+  // The same where a belt spreads the load: to the wheel at `next` from its own body, and by the bulge of the belt to the hull.
+  void belt(int b, v3 hub, int other, v3 next, int hull, const TireWork& t, v3 dir, v3 axle) {
+    const v3 d = dir * (1 - t.share), e = dir * t.share; put(b, d, cross(hub, d) + across(cross(t.arm, dir), axle)); if (t.share > 0) put(other, e, cross(next, e)); put(hull, {0, 0, 0}, axle * dot(axle, cross(t.shift, dir)));
+  }
   void put(int b, v3 d, v3 t) {
     for (int i = 0; i < n; ++i) if (blk[i] == b) {
       J[i].v[0] += d.x; J[i].v[1] += d.y; J[i].v[2] += d.z; J[i].v[3] += t.x; J[i].v[4] += t.y; J[i].v[5] += t.z; return;
@@ -255,6 +261,7 @@ struct Vehicle {
     Pose P[kMaxWheels], CP[kMaxClusters]; m3 IK[kMaxWheels], IC[kMaxClusters];   // carriers and clusters
     v3 fwd, left, up, below, axis[kMaxWheels], turning[kMaxWheels];      // axes of the chassis, the way things fall, axles, pace of steering without a rack
     TireInput ti[kMaxWheels]; WheelLoad wl[kMaxWheels]; float w0[kMaxWheels], power, twist[kMaxWheels];
+    v3 nextHub[kMaxWheels];                                // of the next wheel on the belt, from the centre of its carrier
     v3 L0[kMaxWheels]; uint32_t shoved;                    // angular momentum of loose carriers when the step began; bit per carrier that another car pushed
     DriverOut cmd; bool impact; float sub;                 // whether the step goes through impact.cpp, and its substep
     Vec6 fq;                                               // amplitudes of the frame's vibrations at the time of the poses
@@ -263,7 +270,7 @@ struct Vehicle {
   } wk;
   // Impact solver (impact.cpp).
   Array<ImpactBody> ib; Array<Vec6> ext, iu, iu0, ig, im; Array<Pull> pull; Array<NodeRow> rows; Array<BeamBatch> batch; Array<int16_t> rowIx, pairNear, pairOpen; Array<PairPress> pairDepth; Array<Contact> own;
-  Array<Capsule> caps; Array<int16_t> capUsed; Array<FramePair> near_; float wheelWork[kMaxWheels]; BrakeEase brakeEase[kMaxWheels]; v3 wheelPush[kMaxWheels], tireF[kMaxWheels], tireV[kMaxWheels][3], hubArm[kMaxWheels]; int kicks = 0; float swung = 0;
+  Array<Capsule> caps; Array<int16_t> capUsed; Array<FramePair> near_; float wheelWork[kMaxWheels]; BrakeEase brakeEase[kMaxWheels]; v3 wheelPush[kMaxWheels], tireF[kMaxWheels], tireV[kMaxWheels], hubArm[kMaxWheels]; float tireW[kMaxWheels], tireR[kMaxWheels], tireS[kMaxWheels]; int kicks = 0; float swung = 0;
   Array<MemberPress> pressOld; int slot = 0;               // slot: index in the simulation
   int group = 0, first = 0;                                        // used by stepGroup()
   bool topoDirty = true, topoWanted = false, skinDirty = true, audit = false;
@@ -319,6 +326,15 @@ struct Vehicle {
   void addWrench(int b, v3 f, v3 t);
   Body3 bodyOf(int node) const; v3 nodeAt(int node) const; Joint onNode(int node, v3 X, bool flexed = true) const; Joint jointAt(const Attach& a, bool flexed = true) const; void spinAt(const Attach& a, quat& q, v3& w) const; m3 axesAt(const Attach& a) const;
   // Suspension (suspension.cpp).
+  // How the ground feels wheel i move, from velocities `u` of the bodies: the point that its force acts on, the patch, and under a belt how
+  // fast the hull turns about the axle. Under a belt between two wheels that point moves with both, see TireWork::share.
+  struct PatchMotion { v3 hub, patch; float pitch; };
+  int nextOnBelt(int i) const { return i < 2 ? i + 2 : i >= m->wheels.n - 2 ? i - 2 : -1; }
+  PatchMotion patchMotion(int i, v3 hub, const Vec6* u) const {
+    const TireWork& t = tw[i]; const v3 ax = wk.axis[i]; const Vec6& a = u[m->wheels[i].carrier]; PatchMotion o{a.lin() + cross(a.ang(), hub), {}, 0};
+    if (t.share > 0) { const Vec6& b = u[m->wheels[nextOnBelt(i)].carrier]; o.hub = o.hub * (1 - t.share) + (b.lin() + cross(b.ang(), wk.nextHub[i])) * t.share; }
+    o.patch = o.hub + cross(across(a.ang(), ax), t.arm); if (t.spread) { o.pitch = dot(u[clBlk[0]].ang(), ax); o.patch += cross(ax, t.shift) * o.pitch; } return o;
+  }
   void beginSuspension(); void finishSuspension(); void levelAir(); void giveWay(SuspRow& a, float by, double work); double relaxSuspension(); void trimSuspension(); void tearSuspension(); void rubJoints(); double tieEnergy() const, suspensionEnergy() const; float arbTwist(int i) const; bool carrierLoose(int c) const { return s->loose >> c & 1; }
   void addForce(const Row& r, float f); void addStiffness(const Row& a, const Row& b, float k); bool holdsWheel(const SuspRow& a); void spreadWheels(); SuspRow& applyRow(const Row& r, float el, float d, float rate, float c, float k, float cap, RowKind kind, int id, int axis);
   bool evaluateRows(const Vec6* y); void assembleRows(); void modelRows(const Vec6* step, double& before, double& model); void mismatchRows(float& worst, double& power) const;
@@ -337,7 +353,10 @@ struct Vehicle {
   float crushRoom(int i) const { const NodeDef& d = m->frame.nodes[i]; return maxf((d.kind == kNodeRadiator ? 0.7f : 0.4f) * d.r - node[i].crush, 0.0f); }      // how far a lump or a section can still be flattened
   float nodeYield(int i) const { return m->frame.nodes[i].kind == kNodeRadiator ? kThinCrush : kNodeCrush; }
   float paneLeft(int i) const { const int p = m->frame.skin[i].panel; return isPane(p) && s->glass >> p & 1 ? 0.15f : 1.0f; }   // what a broken pane still resists
-  void cutTire(int wheel) { TireState& t = tire[wheel]; if (!(t.flags & kPuncture)) { t.flags |= kPuncture; t.leak = 2.5f; s->asleep = 0; s->quiet = 0; } }
+  void cutTire(int wheel, bool knife = false) {              // knife: not by an accident, but because the host says so. That is also how a track comes off without one
+    if (m->tires[m->wheels[wheel].tire].solid) { if (knife && !m->power.cutOff(s->pt, wheel & 1)) { s->pt.cut |= 1u << wheel; s->asleep = 0; s->quiet = 0; ++s->shape; } return; }
+    TireState& t = tire[wheel]; if (!(t.flags & kPuncture)) { t.flags |= kPuncture; t.leak = 2.5f; s->asleep = 0; s->quiet = 0; }
+  }
   void wakeSkin(int i) { const SkinPoint& p = m->frame.skin[i]; for (int k = 0; k < 3; ++k) if (p.w[k] > 0) rouse(p.node[k]); }
   // One car's share of a step cut into substeps (impact.cpp).
   void bookDrive(); void strainFlex();

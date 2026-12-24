@@ -1,7 +1,7 @@
 // Random cars in random trouble: drops, rollovers, kerbs, pile-ups, rough ground, walls, trailers, loose bodies, with random inputs.
 // Nothing may become infinite, fall through the ground, fly apart or gain energy. The usual test run does the first few hundred;
 //   ./dev.sh robust 10000
-// does as many as you like (seeds 0, 1, 2 ...). SHUNT_SEED=17 shows one of them, with every step in which the energy books are off by
+// does as many as you like (seeds 0, 1, 2 ...). SHUNT_CAR=crawler puts one of the vehicle files into every run. SHUNT_SEED=17 shows one of them, with every step in which the energy books are off by
 // more than SHUNT_STEP joules (200).
 #include "crash_rig.h"
 #include "test.h"
@@ -66,7 +66,9 @@ struct Run {
     for (const SkinPoint& p : v.m->frame.skin) see(v.worldPoint(p.x), 0); for (const NodeDef& n : v.m->frame.nodes) see(v.worldPoint(n.x), 0); for (const WheelDef& w : v.m->wheels) see(v.worldPoint(v.m->carriers[w.carrier].x + w.r), v.m->tires[w.tire].R0);
     v.s->origin.z += h - low;
   }
-  std::string car() { return r.one(2) ? std::string(r.pick(kFiles)) : anyCar(r); }
+  const char* first = std::getenv("SHUNT_CAR");      // takes the place of the first car, whatever it would have been
+  std::string car() { const std::string c = anyOrKnown(); if (!first) return c; const std::string mine = first; first = nullptr; return mine; }
+  std::string anyOrKnown() { return r.one(2) ? std::string(r.pick(kFiles)) : anyCar(r); }
   void ground(int surface) { const float q[12] = {-900, -900, 0, 900, -900, 0, 900, 900, 0, -900, 900, 0}; const int32_t t[6] = {0, 1, 2, 0, 2, 3}; S.world.addMesh({0, 0, 0}, q, 4, t, 2, nullptr, surface); floor_ = 0; }
   void box(const Block& at) {        // a solid block: kerbs, walls, poles
     const auto& [c, h, yaw] = at;
@@ -141,10 +143,10 @@ struct Run {
   }
 };
 
-void robust(uint64_t from, int count) {
+void robust(uint64_t from, int count, const char* car = nullptr) {
   int faults = 0, crashed = 0; double lo = 0, hi = 0, simulated = 0; std::vector<double> shares; const auto t0 = std::chrono::steady_clock::now();
   for (uint64_t seed = from; seed < from + (uint64_t)count; ++seed) {
-    Run run(seed, false); const Outcome o = run.go((int)(seed % 8)); simulated += o.seconds * o.cars; crashed += o.crushed > 100; lo = std::fmin(lo, o.share); hi = std::fmax(hi, o.share); shares.push_back(std::fabs(o.share));
+    Run run(seed, false); if (car) run.first = car; const Outcome o = run.go((int)(seed % 8)); simulated += o.seconds * o.cars; crashed += o.crushed > 100; lo = std::fmin(lo, o.share); hi = std::fmax(hi, o.share); shares.push_back(std::fabs(o.share));
     if (!o.fault.empty()) { ++faults; if (faults <= 40) std::printf("    seed %llu, %s,%s: %s\n", (unsigned long long)seed, kScene[o.scene], run.file.c_str(), o.fault.c_str()); }
   }
   std::sort(shares.begin(), shares.end()); INFO("runs", count, ""); INFO("runs with bent or broken parts", crashed, ""); INFO("simulated", simulated, "car seconds"); if (!shares.empty()) { INFO("energy unaccounted for, median", 100 * shares[shares.size() / 2], "%"); INFO("99th percentile", 100 * shares[shares.size() * 99 / 100], "%"); }
@@ -161,6 +163,8 @@ TEST(robust, random_runs) {
 TEST(robust, more_runs_50) { robust(50, runs()); }
 TEST(robust, more_runs_100) { robust(100, runs()); }
 TEST(robust, more_runs_150) { robust(150, runs()); }
+// The same with the tracked carrier in every run: its belts meet the ground between the wheels as well.
+TEST(robust, tracked) { robust(20000, runs(), "crawler"); }
 // Seeds that once found something: parts of a car pressed against the middle of its own members (contact springs gave energy), a CVT
 // taken out of drive at speed, a bus on its roof.
 TEST(robust, runs_that_once_failed) { for (const int seed : {4736, 5544, 6973, 7573, 8264, 8553, 9504, 5896}) robust((uint64_t)seed, 1); }

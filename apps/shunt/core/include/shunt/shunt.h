@@ -32,7 +32,7 @@ extern "C" {
 #endif
 
 #define SH_MAX_WHEELS 18
-#define SH_ABI_VERSION 4
+#define SH_ABI_VERSION 5
 
 typedef struct sh_world sh_world;
 typedef struct sh_vehicle_type sh_vehicle_type; /* one car design, shared by all its instances */
@@ -161,6 +161,7 @@ typedef struct sh_mesh_part { char name[20]; int panel, material, first_vertex, 
 typedef struct sh_mesh { const float *positions, *normals, *uvs; const int32_t* indices; const sh_mesh_part* parts; int vertex_count, index_count, part_count; } sh_mesh;
 SH_API void sh_vehicle_type_body_mesh(const sh_vehicle_type* t, sh_mesh* out);
 SH_API void sh_vehicle_type_wheel_mesh(const sh_vehicle_type* t, int wheel, sh_mesh* out);
+SH_API void sh_vehicle_type_shoe_mesh(const sh_vehicle_type* t, sh_mesh* out); /* one shoe of the belts of a tracked vehicle, see sh_vehicle_get_shoes(); empty for all others */
 
 /* Render meshes that bend with the car: the generated body, or your own model. Positions are in vehicle axes, in the
  * convention of your engine: where the core's forward x, left y and up z go, and which side of a triangle is its front. */
@@ -253,6 +254,12 @@ typedef struct sh_vehicle_state {
   int wheels; sh_wheel_state wheel[SH_MAX_WHEELS];
 } sh_vehicle_state;
 SH_API void sh_vehicle_get_state(const sh_world* w, int vehicle, sh_vehicle_state* out);
+
+/* Where the shoes of a belt are: draw sh_vehicle_type_shoe_mesh() at each of them. Side 0 is the left one, 1 the right one. In the
+ * vehicle's own axes, relative to sh_vehicle_state.pose; blend as for sh_vehicle_deform(). Returns how many shoes there are: none on
+ * wheels, and none once the track has come off (sh_vehicle_cut_tire(), or a sprocket torn out). `out` may be NULL. */
+typedef struct sh_shoe { float position[3], rotation[4]; } sh_shoe;
+SH_API int sh_vehicle_get_shoes(const sh_world* w, int vehicle, int side, float blend, sh_shoe* out, int capacity);
 
 /* Bends a mesh to the present shape of the car. blend is the moment between the last two steps (sh_world_step) or between the
  * start and the end of the last sh_world_step_fixed; pass a negative number to use the one the poses use. Writes 3 floats per

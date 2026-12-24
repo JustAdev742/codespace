@@ -193,6 +193,11 @@ void Vehicle::beginTires(const World& w) {
     S.steered[i] = ax; wk.axis[i] = C.R * ax;
     TireInput& t = wk.ti[i]; const v3 r = C.R * W.r; t.dt = dt; t.J = W.J; t.axis = wk.axis[i]; t.down = carrierLoose(W.carrier) ? wk.below : -wk.up; t.hub = C.p + r; t.vel = C.v + cross(C.w, r); t.angvel = across(C.w + turning, t.axis);
     t.lead = carrierLoose(W.carrier) ? v3{0, 0, 0} : wk.fwd * surge; t.vel += t.lead;
+    if (M.pt.belts) {
+      if (M.power.cutOff(S.pt, i & 1)) tire[i].flags |= kBare;
+      const int next = nextOnBelt(i); if (!carrierLoose(W.carrier)) t.pitch = t.axis * dot(wk.CP[0].w, t.axis);
+      if (next >= 0) { const WheelDef& N = M.wheels[next]; const Pose& P = wk.P[N.carrier]; wk.nextHub[i] = P.R * N.r; if (!carrierLoose(W.carrier) && !carrierLoose(N.carrier)) { t.ramp = (P.p + wk.nextHub[i] - t.hub) * kRamp; t.rampVel = (P.v + cross(P.w, wk.nextHub[i]) - C.v - cross(C.w, r)) * kRamp; } }
+    }
     tireContact(td, tire[i], t, w, soupOf(i), S.origin, tw[i]);
     tirePredict(td, tire[i], t, S.pt.w[i], tw[i]);
     wl[i].T0 = tw[i].spinTorque; wl[i].dT = tw[i].dTdw; wl[i].roll = tw[i].rollRes; wl[i].J = W.J;
@@ -200,7 +205,7 @@ void Vehicle::beginTires(const World& w) {
     wk.w0[i] = S.pt.w[i];
   }
 
-  PowerCommand pc; pc.throttle = dr.throttle; pc.clutchPedal = dr.clutchPedal; pc.gear = dr.gear; pc.ignition = controls.ignition != 0; pc.starter = dr.starter; pc.activeDiff = dr.activeDiff; pc.release = dr.release;
+  PowerCommand pc; pc.throttle = dr.throttle; pc.clutchPedal = dr.clutchPedal; pc.gear = dr.gear; pc.ignition = controls.ignition != 0; pc.starter = dr.starter; pc.activeDiff = dr.activeDiff; pc.release = dr.release; pc.turn = dr.turn;
   // Housings: the engine on its mounts, each differential on the structure it is bolted to or on its solid axle, brakes on the carriers.
   // A solid axle winds up under its own torque, far quicker than one step can follow. The shaft goes by the turning of the chassis then.
   Housings& H = wk.house; H = Housings{}; double loss = 0; wk.power = 0; int seat[1 + 8]; m3 frame[1 + 8]; const int seats = 1 + M.pt.axles;
@@ -224,12 +229,18 @@ void Vehicle::beginTires(const World& w) {
   for (int i = 0; i < nw; ++i) {
     const WheelDef& W = M.wheels[i]; const Pose& C = wk.P[W.carrier]; TireWork& t = tw[i];
     tireFinish(M.tires[W.tire], tire[i], wk.ti[i], S.pt.w[i], t);
+    // The ground's moment about the axle that does not turn the wheel goes to what holds the axle. When nothing does, it would only make
+    // the stub of the axle spin, faster and faster.
+    if (carrierLoose(W.carrier)) t.moment = across(t.moment, wk.axis[i]);
     const v3 r = C.R * W.r, spin = wk.axis[i] * (W.J * 0.5f * (wk.w0[i] + S.pt.w[i])), dir[3] = {t.n, t.fwd, t.lat}; const float vis[3] = {t.visN, t.visX * wk.along, t.visY};     // spin momentum: gyroscopic torque
-    if (t.contact) { v3 f{0, 0, 0}; for (int k = 1; k < 3; ++k) f += dir[k] * ((k == 1 ? t.visX : t.visY) * dot(dir[k], wk.ti[i].lead)); t.force += f; t.moment += across(cross(t.p, f), wk.axis[i]); }
-    addWrench(W.carrier, t.force, t.moment + cross(r, t.force) + wk.axis[i] * H.brake[i] - cross(C.w, spin));
+    if (t.contact) { v3 f{0, 0, 0}; for (int k = 1; k < 3; ++k) f += dir[k] * ((k == 1 ? t.visX : t.visY) * dot(dir[k], wk.ti[i].lead)); t.force += f; t.moment += across(cross(t.arm, f), wk.axis[i]); if (t.spread) t.lever += dot(wk.axis[i], cross(t.shift, f)); }
+    const int next = t.share > 0 ? M.wheels[nextOnBelt(i)].carrier : W.carrier; const v3 own = t.force * (1 - t.share);
+    addWrench(W.carrier, own, t.moment + cross(r, own) + wk.axis[i] * H.brake[i] - cross(C.w, spin));
+    if (t.contact && t.spread) { const v3 other = t.force * t.share; addWrench(next, other, cross(wk.nextHub[i], other)); addWrench(clBlk[0], {0, 0, 0}, wk.axis[i] * t.lever); }
     if (H.hold[i] > 0) { Row row; row.put(W.carrier, {0, 0, 0}, wk.axis[i]); addStiffness(row, row, H.grip(i)); }      // see Housings
     if (!t.contact) continue;
-    for (int k = 0; k < 3; ++k) { Row row; row.patch(W.carrier, r, t.p, dir[k], wk.axis[i]); addStiffness(row, row, vis[k]); }
+    for (int k = 0; k < 3; ++k) { Row row; if (t.spread) row.belt(W.carrier, r, next, wk.nextHub[i], clBlk[0], t, dir[k], wk.axis[i]); else row.patch(W.carrier, r, t.p, dir[k], wk.axis[i]); addStiffness(row, row, vis[k]); }
+    if (t.visRock > 0) { Row row; row.put(W.carrier, {0, 0, 0}, t.fwd); addStiffness(row, row, t.visRock); }
   }
 }
 
@@ -260,7 +271,7 @@ void Vehicle::bookDrive() {
   H.followed = wk.impact;
   for (int i = 0; i < m->wheels.n; ++i) {
     hub[i] = dot(sys.x[m->wheels[i].carrier].ang(), wk.axis[i]); H.eased[i] = -H.grip(i) * hub[i];
-    if (wk.impact) { const int k = m->power.twin[i] < 0 ? i : m->power.twin[i]; WheelLoad& l = wk.wl[i]; l.T0 -= l.dT * (H.hold[k] > 0 ? brakeEase[k].faster : s->pt.w[k] - wk.w0[k]); l.dT = 0; }      // the mean torque of the tire
+    if (wk.impact) { const int k = m->power.rotor(s->pt, i); WheelLoad& l = wk.wl[i]; l.T0 -= l.dT * (H.hold[k] > 0 ? brakeEase[k].faster : s->pt.w[k] - wk.w0[k]); l.dT = 0; }      // the mean torque of the tire
     if (wk.impact && H.hold[i] > 0) { const BrakeEase& e = brakeEase[i]; H.eased[i] = -e.sum / wk.dt; H.spin[i] = e.spin; H.end[i] = e.twist; H.slips[i] = e.slips; s->led.brake += (double)e.work - (double)(e.sum * (H.hub[i] + hub[i])); }
   }
   s->led.brake -= m->power.follow(s->pt, H, wk.w0, turned, hub, wk.dt);
@@ -321,14 +332,16 @@ void Vehicle::finishTires(const World& w) {
   VehicleState& S = *s; const Model& M = *m; Telemetry& T = S.tel; const float dt = wk.dt;
   for (int i = 0; i < M.wheels.n; ++i) {
     const WheelDef& W = M.wheels[i]; const Pose& C = wk.P[W.carrier]; TireWork& t = tw[i]; const TireInput& in = wk.ti[i]; const Vec6& y = sys.x[W.carrier];
-    const v3 rh = C.R * W.r, dv = y.lin() + cross(y.ang(), rh) + cross(across(y.ang(), wk.axis[i]), t.p); const float held = tire[i].E;
+    const v3 rh = C.R * W.r; const PatchMotion by = patchMotion(i, rh, sys.x.d); const v3 dv = by.patch; const float held = tire[i].E;
     tireCommit(M.tires[W.tire], tire[i], in, w, dv + t.fwd * ((wk.along - 1) * dot(dv, t.fwd)) - in.lead, t);
     if (t.soft) nSoil += tireMark(M.tires[W.tire], tire[i], in, w, S.origin, t, soil.d + nSoil, soil.n - nSoil);
     // Work done by the ground on the wheel this step, minus what the casing and tread stored.
     double work = 0.5 * (wk.w0[i] + S.pt.w[i]) * (wk.wl[i].T0 - wk.wl[i].dT * (S.pt.w[i] - wk.w0[i]));
     if (t.contact) {
-      const v3 vm = C.v + y.lin(), wm = C.w + y.ang(), vc = vm + cross(wm, rh) + cross(across(wm, wk.axis[i]), t.p);
-      work += wk.impact ? wheelWork[i] / dt : dot(t.force, vm + cross(wm, rh)) + dot(t.moment, wm) - t.visN * dot(dv, t.n) * dot(vc, t.n) - t.visX * wk.along * dot(dv, t.fwd) * dot(vc, t.fwd) - t.visY * dot(dv, t.lat) * dot(vc, t.lat);
+      const v3 wm = C.w + y.ang(); v3 hub = C.v + cross(C.w, rh); if (t.share > 0) { const Pose& P = wk.P[M.wheels[nextOnBelt(i)].carrier]; hub = hub * (1 - t.share) + (P.v + cross(P.w, wk.nextHub[i])) * t.share; }
+      hub += by.hub; const float pitch = t.spread ? dot(wk.CP[0].w, wk.axis[i]) + by.pitch : 0.0f; const v3 vc = hub + cross(across(wm, wk.axis[i]), t.arm) + cross(wk.axis[i], t.shift) * pitch;
+      work += wk.impact ? wheelWork[i] / dt : dot(t.force, hub) + dot(t.moment, wm) + t.lever * pitch - t.visN * dot(dv, t.n) * dot(vc, t.n) - t.visX * wk.along * dot(dv, t.fwd) * dot(vc, t.fwd) - t.visY * dot(dv, t.lat) * dot(vc, t.lat);
+      if (t.visRock > 0 && !wk.impact) work -= t.visRock * dot(y.ang(), t.fwd) * dot(wm, t.fwd);
       S.Re[i] = t.R_e;
     }
     v3 felt = t.force;                                                         // mean force that the car has felt

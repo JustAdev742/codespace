@@ -8,9 +8,9 @@ const q = new URLSearchParams(location.search), n = (k: string, d: number) => +(
 const files = import.meta.glob('../../vehicles/*.json', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const shunt = await loadShunt(), world = shunt.createWorld(); world.addGround();
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4a4a4c, roughness: 0.85 })); floor.receiveShadow = true; stage.scene.add(floor);
-const paints: Record<string, number> = { sedan: 0x7d8790, hatch: 0xc21a12, coupe: 0x1746b8, pickup: 0x20382c, kart: 0xe8a200, truck: 0xa3161c, bus: 0xd9a514, buggy: 0xe05a10, bike: 0x0f4fae, caravan: 0x3b6f8f, semitrailer: 0xa3161c };
+const paints: Record<string, number> = { sedan: 0x7d8790, hatch: 0xc21a12, coupe: 0x1746b8, pickup: 0x20382c, kart: 0xe8a200, truck: 0xa3161c, bus: 0xd9a514, buggy: 0xe05a10, bike: 0x0f4fae, caravan: 0x3b6f8f, semitrailer: 0xa3161c, crawler: 0x5a5f3c };
 const add = (name: string, x: number) => world.addVehicle(files[`../../vehicles/${name}.json`], { position: { x, y: 0, z: 0 } });
-const name = q.get('car') ?? 'sedan', car = add(name, 0), all = [new CarView(car, { paint: paints[name] ?? 0x888888 }).addTo(stage.scene)];
+const name = q.get('car') ?? 'sedan', car = add(name, 0), all = [new CarView(car, { paint: paints[name] ?? 0x888888, matte: name === 'crawler', metal: name === 'crawler' ? 0 : undefined }).addTo(stage.scene)];
 if (q.get('tow')) { const t = add(q.get('tow')!, -40); if (!car.tow(t)) throw new Error('does not fit'); all.push(new CarView(t, { paint: paints[name] }).addTo(stage.scene)); }
 car.controls.steer = n('steer', 0); car.controls.handbrake = 1; car.controls.gear = 0; car.controls.device = 'wheel'; for (let i = 0; i < 1200; ++i) world.stepFixed(1); all.forEach(c => c.update());
 const box = new THREE.Box3(); for (const c of all) { const i = c.vehicle.info, p = c.vehicle.position; box.expandByPoint(new THREE.Vector3(p.x + i.boundsMin.x, 0, p.z + i.boundsMin.z)); box.expandByPoint(new THREE.Vector3(p.x + i.boundsMax.x, i.boundsMax.y, p.z + i.boundsMax.z)); }

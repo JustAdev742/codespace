@@ -15,17 +15,17 @@
  * kilograms, seconds, radians. A vehicle's forward is always +x, its up is the
  * world's up and its left is -z in three.js, +z in Babylon.js.
  */
-import { ABI, Info, State, Damage as DamageLayout, Member as MemberLayout } from './layout';
+import { ABI, Info, State, Damage as DamageLayout, Member as MemberLayout, Shoe as ShoeLayout } from './layout';
 import { VehicleState } from './state';
 import {
   Frame, VehicleFileError, materials, memberKinds, panels, q4, surfaces, v3,
-  type Axes, type BodyOptions, type Damage, type Deforming, type InputDevice, type Member, type MeshData, type MeshPart, type ModelMesh, type Quat, type RayHit, type Surface, type SurfaceName, type Vec3, type VehicleInfo,
+  type Axes, type Belt, type BodyOptions, type Damage, type Deforming, type InputDevice, type Member, type MeshData, type MeshPart, type ModelMesh, type Quat, type RayHit, type Surface, type SurfaceName, type Vec3, type VehicleInfo,
 } from './types';
 import { RutMap, type RutTiles } from './ruts';
 export { RutMap, VehicleState };
 export type { RutTiles } from './ruts';
 export { VehicleFileError, materials, panels, surfaces } from './types';
-export type { Assists, Axes, BodyOptions, Controls, Damage, Deforming, DrawableVehicle, InputDevice, Member, MeshData, MeshPart, ModelMesh, PanelName, Quat, RayHit, Surface, SurfaceName, Vec3, VehicleInfo, WheelState } from './types';
+export type { Assists, Axes, Belt, BodyOptions, Controls, Damage, Deforming, DrawableVehicle, InputDevice, Member, MeshData, MeshPart, ModelMesh, PanelName, Quat, RayHit, Surface, SurfaceName, Vec3, VehicleInfo, WheelState } from './types';
 
 type Module = Record<string, (...a: number[]) => number> & { HEAPU8: Uint8Array; HEAPF32: Float32Array; HEAPF64: Float64Array; HEAP32: Int32Array; HEAPU32: Uint32Array };
 
@@ -242,6 +242,10 @@ export class Vehicle extends VehicleState {
   bodyMesh(): MeshData { const m = this.w.m, p = this.w.at(0); m._sh_vehicle_type_body_mesh(this.type, p); return this.w.mesh(p); }
   /** The generated wheel. Its axle is the car's left-right axis with the outside face to the left. */
   wheelMesh(wheel: number): MeshData { const m = this.w.m, p = this.w.at(0); m._sh_vehicle_type_wheel_mesh(this.type, wheel, p); return this.w.mesh(p); }
+  /** One shoe of the belts of a tracked vehicle, null for everything on wheels. */
+  shoeMesh(): MeshData | null { const m = this.w.m, p = this.w.at(0); m._sh_vehicle_type_shoe_mesh(this.type, p); const s = this.w.mesh(p); return s.indices.length ? s : null; }
+  /** The left and the right belt of a tracked vehicle, nothing for one on wheels. */
+  belts(): BeltPoses[] { const n = this.w.m._sh_vehicle_get_shoes(this.w.ptr, this.id, 0, -1, 0, 0) || this.w.m._sh_vehicle_get_shoes(this.w.ptr, this.id, 1, -1, 0, 0); return n ? [0, 1].map(side => new BeltPoses(this.w, this.id, side, n)) : []; }
   /** What is broken. Cheap, but there is no need to ask unless `shape` has changed. */
   damage(): Damage {
     const w = this.w, m = w.m, p = w.at(0); m._sh_vehicle_get_damage(w.ptr, this.id, p); const D = DamageLayout, f = (o: number) => m.HEAPF32[(p + o) >> 2], bits = (o: number) => { const b = m.HEAPU32[(p + o) >> 2]; return this.wheels.map((_, i) => !!(b >> i & 1)); };
@@ -318,6 +322,23 @@ export class DeformingMesh implements Deforming {
     if (!torn && !force) return 'moved'; this.indices.set(m.HEAPU32.subarray(i >> 2, (i >> 2) + ni)); return 'torn';
   }
   dispose(): void { if (!this.fit) return; this.w.m._sh_fit_destroy(this.w.ptr, this.fit); if (this.block) this.w.m._free(this.block); this.fit = this.block = 0; }
+}
+
+/** Where the shoes of one belt are. */
+export class BeltPoses implements Belt {
+  readonly matrices: Float32Array; private readonly p = v3(); private readonly q = q4();
+  /** @internal */ constructor(private readonly w: World, private readonly id: number, private readonly side: number, shoes: number) { this.matrices = new Float32Array(16 * shoes); this.update(); }
+  /** `blend` as in `DeformingMesh.update`. */
+  update(blend = -1): number {
+    const w = this.w, m = w.m, at = m._malloc(ShoeLayout.size * (this.matrices.length / 16)), n = m._sh_vehicle_get_shoes(w.ptr, this.id, this.side, blend, at, this.matrices.length / 16), F = m.HEAPF32, M = this.matrices, { p, q } = this;
+    for (let i = 0; i < n; ++i) {
+      const a = (at + i * ShoeLayout.size) >> 2, o = 16 * i; w.frame.fromCore(p, F[a], F[a + 1], F[a + 2]); w.frame.quatFromCore(q, F[a + 3], F[a + 4], F[a + 5], F[a + 6]); const { x, y, z, w: s } = q;
+      M[o] = 1 - 2 * (y * y + z * z); M[o + 1] = 2 * (x * y + z * s); M[o + 2] = 2 * (x * z - y * s); M[o + 4] = 2 * (x * y - z * s); M[o + 5] = 1 - 2 * (x * x + z * z); M[o + 6] = 2 * (y * z + x * s);
+      M[o + 8] = 2 * (x * z + y * s); M[o + 9] = 2 * (y * z - x * s); M[o + 10] = 1 - 2 * (x * x + y * y); M[o + 12] = p.x; M[o + 13] = p.y; M[o + 14] = p.z; M[o + 15] = 1;
+    }
+    m._free(at); return n;
+  }
+  dispose(): void {}
 }
 
 /** A moving object that belongs to your physics engine. Push its pose in, take the car's impulses out. */

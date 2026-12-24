@@ -5,6 +5,7 @@
 // other side is its mirror image. Bonnet, boot and roof are caps, the greenhouse joins
 // two loops. Every surface is cut into panels along the same lines as a real car.
 #include "bodykit.h"
+#include "tracks.h"
 #include <cstdio>
 
 namespace sh {
@@ -426,6 +427,7 @@ BodyLines bodyLines(const Spec& s) {
 }
 
 void generateBody(const Spec& s, const Model& m, BodyMesh& out) {
+  if (s.style == kTracked) { Out o{out}; hullBody(s, m, o); finish(out); return; }
   if (s.style == kTruck || s.style == kBus || s.style == kTrailer || s.style == kBuggy || s.style == kMotorcycle) { Out o{out}; heavyBody(s, m, o); finish(out); return; }
   Builder b(s, m, out);
   if (s.style == kKartBody) b.kart();
@@ -434,7 +436,8 @@ void generateBody(const Spec& s, const Model& m, BodyMesh& out) {
 }
 
 void generateWheel(const Spec& s, const TireDef& t, int axle, BodyMesh& out) {
-  Out o{out}; const int N = 40; float R = t.R0, w = t.width * 0.5f, r = t.rimR, side = R - r;
+  Out o{out}; if (s.style == kTracked) { beltWheel(s, axle, o); finish(out); return; }
+  const int N = 40; float R = t.R0, w = t.width * 0.5f, r = t.rimR, side = R - r;
   // Tire cross-section, outside bead to inside bead.
   struct P { float y, r; }; const P prof[] = {{w * 0.80f, r - 0.004f}, {w * 0.90f, r + 0.012f}, {w * 1.0f, r + side * 0.42f}, {w * 0.985f, r + side * 0.70f}, {w * 0.90f, R - side * 0.10f}, {w * 0.80f, R - 0.004f}, {w * 0.42f, R}, {w * 0.36f, R - 0.007f}, {w * 0.28f, R - 0.007f}, {w * 0.22f, R}, {-w * 0.22f, R}, {-w * 0.28f, R - 0.007f}, {-w * 0.36f, R - 0.007f}, {-w * 0.42f, R}, {-w * 0.80f, R - 0.004f}, {-w * 0.90f, R - side * 0.10f}, {-w * 0.985f, R - side * 0.30f}, {-w, r + side * 0.42f}, {-w * 0.90f, r + 0.012f}, {-w * 0.80f, r - 0.004f}};
   const int np = sizeof prof / sizeof prof[0];
@@ -446,7 +449,7 @@ void generateWheel(const Spec& s, const TireDef& t, int axle, BodyMesh& out) {
   if (heavy) {                                               // pressed steel disc with hand holes and a hub
     rh = 0.12f; const bool dished = axle > 0 || s.style == kTrailer; auto y = [&](float q) { return w * (dished ? mix(-0.05f, 0.62f, smooth01(clampf((q - 0.55f) / 0.4f, 0, 1))) : mix(0.62f, 0.10f, smooth01(clampf((q - 0.62f) / 0.35f, 0, 1)))); };
     o.grid(N, 8, [&](int i, int j) { const float a = -2 * kPi * i / N, q = mix(rh / r, 0.965f, 1 - j / 8.0f); return v3{q * r * fcos(a), y(q), q * r * fsin(a)}; });
-    const float yh = y(rh / r); o.tube({0, yh - 0.01f, 0}, {0, yh + 0.07f, 0}, rh, 24); o.disc({0, yh + 0.07f, 0}, {0, 1, 0}, rh, 0, 24); for (int k = 0; k < 10; ++k) { const float a = 2 * kPi * k / 10; o.box({1.42f * rh * fcos(a), yh + 0.014f, 1.42f * rh * fsin(a)}, {0.015f, 0.020f, 0.015f}); } o.end(); orientOut();
+    const float yh = y(rh / r); o.tube({0, yh - 0.01f, 0}, {0, yh + 0.07f, 0}, rh, 24); o.disc({0, yh + 0.07f, 0}, {0, 1, 0}, rh, 0, 24); for (int k = 0; k < 10; ++k) { const float a = 2 * kPi * k / 10; o.box({1.42f * rh * fcos(a), yh + 0.014f, 1.42f * rh * fsin(a)}, {0.015f, 0.020f, 0.015f}); } o.end(); orientOut(); o.twoSided();
     o.begin("holes", 1, kTrim); for (int k = 0; k < 10; ++k) { const float a = 2 * kPi * (k + 0.5f) / 10, q = 0.74f; o.disc({q * r * fcos(a), y(q) + 0.006f, q * r * fsin(a)}, {0, 1, 0}, 0.030f, 0, 14); } o.end();
   } else {
   // Spokes: tapered, dished blades.

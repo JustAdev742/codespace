@@ -3,6 +3,7 @@
 // Section sizes are typical of the real thing: 270 x 80 x 8.5 mm rails of 500 MPa steel under a tractor unit (channel sections there;
 // boxes of the same depth here, which fold like channels), 40 mm tubes in a buggy, a steering head, a spine and a subframe on a motorcycle.
 #include "framekit.h"
+#include "tracks.h"
 
 namespace sh {
 namespace {
@@ -93,6 +94,31 @@ void box(FrameKit& f, bool bus) {
 }  // namespace
 
 void ladderFrame(FrameKit& f) { if (f.s.style == kTruck) truck(f); else box(f, f.s.style == kBus); }
+
+// A tracked carrier: a tub between the tracks with sponsons over them, welded from 30 to 40 mm plates of 5083 aluminium. Each member
+// stands for a strip of plate along an edge of the hull, each brace for the field of plate between them.
+void hullFrame(FrameKit& f) {
+  const Spec& s = f.s; const HullLines h = hullLines(s); const float W = 0.5f * s.width, E = 70e9f, sy = 240e6f; const Sec edge = boxSec(0.30f, 0.16f, 0.016f), rib = boxSec(0.22f, 0.12f, 0.012f), sheet = boxSec(0.24f, 0.10f, 0.010f);
+  constexpr int N = 5; const float back = h.back + 0.08f; int lo[N], mid[N], up[N];
+  for (int i = 0; i < N; ++i) {
+    const float u = (float)i / (N - 1), xl = lerpf(h.nose - 0.28f, back, u), xm = lerpf(h.nose - 0.08f, back, u), xu = lerpf(h.brow - 0.04f, back, u);
+    lo[i] = f.pair(xl, h.tub - 0.03f, h.floor + (i ? 0.03f : 0.12f), 210); mid[i] = f.pair(xm, W - 0.06f, h.shelf + 0.03f, 170); up[i] = f.pair(xu, W - 0.10f, h.roof - 0.03f, 150);
+    f.name(lo[i], "floor", i + 1); f.name(mid[i], "sponson", i + 1); f.name(up[i], "roof", i + 1);
+  }
+  const auto sides = [&](int a, int b, const Sec& q, v3 way = {0, 0, 1}) { f.beam(a, b, q, sy, way, E); f.beam(a + 1, b + 1, q, sy, way, E); };
+  for (int i = 0; i < N; ++i) {
+    sides(lo[i], mid[i], rib, {1, 0, 0}); sides(mid[i], up[i], rib, {1, 0, 0}); f.beam(lo[i], lo[i] + 1, i == 0 || i == N - 1 ? edge : rib, sy, {0, 0, 1}, E); f.beam(up[i], up[i] + 1, i == 0 || i == N - 1 ? edge : rib, sy, {0, 0, 1}, E);
+    if (i == 0 || i == N - 1) f.beam(mid[i], mid[i] + 1, edge, sy, {0, 0, 1}, E);
+    if (i + 1 == N) break;
+    sides(lo[i], lo[i + 1], edge); sides(mid[i], mid[i + 1], edge); sides(up[i], up[i + 1], edge);
+    f.brace(lo[i], lo[i + 1] + 1, 0.8f, 0.009f, sy); f.brace(lo[i] + 1, lo[i + 1], 0.8f, 0.009f, sy); f.brace(up[i], up[i + 1] + 1, 0.8f, 0.009f, sy); f.brace(up[i] + 1, up[i + 1], 0.8f, 0.009f, sy);
+    if (i & 1) { f.braces(mid[i], up[i + 1], 0.6f, 0.010f, sy); f.braces(lo[i + 1], mid[i], 0.6f, 0.010f, sy); } else { f.braces(up[i], mid[i + 1], 0.6f, 0.010f, sy); f.braces(lo[i], mid[i + 1], 0.6f, 0.010f, sy); }
+  }
+  f.brace(mid[0], up[0] + 1, 0.8f, 0.010f, sy); f.brace(mid[0] + 1, up[0], 0.8f, 0.010f, sy); f.brace(lo[0], mid[0] + 1, 0.6f, 0.010f, sy); f.brace(lo[0] + 1, mid[0], 0.6f, 0.010f, sy); f.brace(mid[N - 1], up[N - 1] + 1, 0.8f, 0.008f, sy); f.brace(mid[N - 1] + 1, up[N - 1], 0.8f, 0.008f, sy);
+  const int c = f.node({f.F.nodes[lo[2]].x.x, 0, h.floor + 0.05f}, 300); f.F.anchor = c; f.name(c, "floorMiddle"); for (int i = 1; i <= 3; ++i) { f.beam(c, lo[i], sheet, sy, {0, 0, 1}, E); f.beam(c, lo[i] + 1, sheet, sy, {0, 0, 1}, E); }
+  const float me = f.m.pt.engine.mass; const int en = f.node({h.nose - 1.25f, 0, h.floor + 0.55f}, me, kNodeEngine, kShell, 0.34f, me * 0.05f), rad = f.node({h.brow - 0.55f, 0, h.roof - 0.22f}, 40, kNodeRadiator, kShell, 0.12f, 3); f.m.engineNode = en; f.m.radiatorNode = rad;
+  f.names({{en, "engine"}, {rad, "radiator"}}); for (int sd = 0; sd < 2; ++sd) { f.joint(en, lo[0] + sd, kMount, 8e6f, 6e3f, 1.6e5f); f.joint(en, lo[1] + sd, kMount, 8e6f, 6e3f, 1.6e5f); f.joint(rad, up[0] + sd, kMount, 3e6f, 500, 4e4f); f.joint(rad, up[1] + sd, kMount, 3e6f, 500, 4e4f); }
+}
 
 // Off-road buggy: a space frame of 40 mm tubes, the driver in the middle, the engine behind the seat.
 void cageFrame(FrameKit& f) {

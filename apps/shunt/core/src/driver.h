@@ -41,6 +41,7 @@ struct DriverDef {
   int wheels = 4;
   float wheelR = 0.3f;
   float slipPeak = 0.10f;        // slip ratio ABS and TC aim for
+  int32_t tracked = 0; float gauge = 2, turnMost = 1;             // steers by driving its tracks at different speeds; turnMost: yaw rate that the steering unit asks for with the engine at the redline [rad/s]
   int32_t rider = 0;             // single-track vehicle: somebody has to keep it upright
   float cgHeight = 0.6f, mass = 275, rake = 0.42f, front = 0.5f, torque = 100, clutchCap = 175; RiderGain ride[kRiderSpeeds] = {};
   float launchGrip = 0.5f;       // share of what the clutch can carry that just keeps the front wheel down when pulling away in first gear
@@ -58,6 +59,7 @@ struct DriverState {
   int32_t absActive, tcActive, escActive, reversing;
   float lean, leanRate, liftCut; // rider: lean asked for [rad] and its rate; throttle taken away to keep the front wheel down (its integral part)
   int32_t down;                  // the rider has come off
+  int32_t pivot;                 // a tracked vehicle turns on the spot, out of gear
 };
 struct Sensors {
   float speed;                   // longitudinal speed [m/s]
@@ -78,6 +80,7 @@ struct DriverOut {
   float throttle = 0, clutchPedal = 0; int gear = 0; bool starter = false;
   float brake[kMaxWheels] = {};  // fraction of full pressure per wheel
   float handbrake = 0, activeDiff = 0;
+  float turn = 0;                // stroke of the steering unit of a tracked vehicle, -1..1
   float balance = 0;             // moment with which a rider steadies the machine at walking pace, towards the left [N m]
   bool release = false;          // ask the driveline to open its clutches (ABS working)
 };

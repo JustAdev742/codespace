@@ -15,7 +15,7 @@ import { State } from './layout';
 import { VehicleState, type Heaps } from './state';
 import type { World } from './index';
 import { RutMap, type RutTiles } from './ruts';
-import { Frame as AxesFrame, VehicleFileError, q4, v3, type Axes, type BodyOptions, type Damage, type Deforming, type InputDevice, type Member, type MeshData, type ModelMesh, type Quat, type RayHit, type Surface, type SurfaceName, type Vec3 } from './types';
+import { Frame as AxesFrame, VehicleFileError, q4, v3, type Axes, type Belt, type BodyOptions, type Damage, type Deforming, type InputDevice, type Member, type MeshData, type ModelMesh, type Quat, type RayHit, type Surface, type SurfaceName, type Vec3 } from './types';
 import type { Added, Answer, Call, Frame, RemoteOptions, StepInput } from './protocol';
 export type { RemoteOptions } from './protocol';
 
@@ -36,7 +36,7 @@ export class RemoteWorld {
   onUpdate: (() => void) | null = null;
   /** Problems with calls that have no answer, such as addMesh with a bad index. By default they are thrown where the browser reports uncaught errors. */
   onError: (e: Error) => void = e => { setTimeout(() => { throw e; }); };
-  /** @internal */ readonly axes: AxesFrame; /** @internal */ readonly meshes = new Map<number, RemoteMesh>();
+  /** @internal */ readonly axes: AxesFrame; /** @internal */ readonly meshes = new Map<number, { take(data: ArrayBuffer, torn: boolean): void }>();
   private calls = new Map<number, { done(x: unknown): void; fail(e: Error): void }>(); private last = 0; private keys = 0; private busy = false; private owed = 0; private spare: ArrayBuffer[] = [];
 
   /** @internal */ constructor(private readonly worker: Worker, axes: Axes) {
@@ -108,6 +108,8 @@ export class RemoteVehicle extends VehicleState {
   bodyMesh(): MeshData { return this.a.body; }
   /** The generated wheel. Its axle is the car's left-right axis with the outside face to the left. */
   wheelMesh(wheel: number): MeshData { return this.a.wheels[wheel]; }
+  shoeMesh(): MeshData | null { return this.a.shoe; }
+  belts(): Belt[] { return this.a.belts.map((m, side) => new RemoteBelt(this.w, this.id, side, m)); }
   /** The generated body, bent with the car. */
   deformBody(): RemoteMesh { return new RemoteMesh(this.w, this.id, this.a.body, null); }
   /** Your own car model, bent with the car. The normals follow with the first answer of the worker. */
@@ -136,6 +138,15 @@ export class RemoteMesh implements Deforming {
     if (torn || this.news === 'same') this.news = torn ? 'torn' : 'moved';
   }
   update(): 'same' | 'moved' | 'torn' { const n = this.news; this.news = 'same'; return n; }
+  dispose(): void { if (this.w.meshes.delete(this.key)) this.w.tell('unfit', this.key); }
+}
+
+/** One belt of a tracked vehicle, with the shoes where the last states had them. */
+export class RemoteBelt implements Belt {
+  readonly matrices: Float32Array; private readonly key: number; private count: number;
+  /** @internal */ constructor(private readonly w: RemoteWorld, id: number, side: number, matrices: Float32Array) { this.matrices = matrices.slice(); this.count = matrices.length / 16; this.key = w.key(); w.meshes.set(this.key, this); w.tell('belt', id, side, this.key); }
+  /** @internal */ take(data: ArrayBuffer, gone: boolean): void { this.count = gone ? 0 : this.matrices.length / 16; if (!gone) this.matrices.set(new Float32Array(data)); }
+  update(): number { return this.count; }
   dispose(): void { if (this.w.meshes.delete(this.key)) this.w.tell('unfit', this.key); }
 }
 

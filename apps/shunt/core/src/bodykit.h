@@ -59,9 +59,9 @@ struct Out {
     v3 d = norm(b - a), e = norm(cross(d, absf(d.z) < 0.9f ? v3{0, 0, 1} : v3{1, 0, 0})), f = cross(d, e);
     grid(n, 1, [&](int i, int j) { float t = 2 * kPi * i / n; return (j ? b : a) + e * (r * fcos(t)) + f * (r * fsin(t)); });
   }
-  void disc(v3 c, v3 axis, float r0, float r1, int n) {
+  void disc(v3 c, v3 axis, float r0, float r1, int n) {        // looks towards `axis`
     v3 e = norm(cross(axis, absf(axis.z) < 0.9f ? v3{0, 0, 1} : v3{1, 0, 0})), f = cross(axis, e);
-    grid(n, 1, [&](int i, int j) { float t = -2 * kPi * i / n, r = j ? r1 : r0; return c + e * (r * fcos(t)) + f * (r * fsin(t)); });
+    grid(n, 1, [&](int i, int j) { float t = 2 * kPi * i / n, r = j ? r1 : r0; return c + e * (r * fcos(t)) + f * (r * fsin(t)); });
   }
   // Pull the outline of the last part in by `gap` and fold a hem of `depth` behind it, so shut lines read as dark gaps.
   void hem(float gap, float depth) {

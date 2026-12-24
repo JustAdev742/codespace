@@ -26,5 +26,5 @@ int main() {
   O(sh_damage, panel); O(sh_damage, energy); O(sh_damage, radiator); O(sh_damage, coolant); O(sh_damage, engine); O(sh_damage, shafts); O(sh_damage, wheels); O(sh_damage, tires); O(sh_damage, drag_area);
   std::printf("} as const;\nexport const Member = {\n  size: %zu,\n", sizeof(sh_member));
   O(sh_member, from); O(sh_member, to); O(sh_member, width); O(sh_member, height); O(sh_member, load); O(sh_member, kind); O(sh_member, wheel); O(sh_member, broken);
-  std::printf("} as const;\n");
+  std::printf("} as const;\nexport const Shoe = { size: %zu } as const;\n", sizeof(sh_shoe));
 }

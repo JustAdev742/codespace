@@ -36,7 +36,7 @@ export const towed: Record<string, string> = { truck: 'semitrailer', sedan: 'car
 /** Cars that the baseline can also be made from: four wheels and a body. */
 export const twins = ['coupe', 'hatch', 'sedan', 'pickup'];
 
-export interface CarChoice { id: string; name: string; note: string; paint: number; metal: number; rim?: number; cylinders: number; firing?: number[]; exhaust: number }
+export interface CarChoice { id: string; name: string; note: string; paint: number; metal: number; rim?: number; matte?: boolean; cylinders: number; firing?: number[]; exhaust: number }
 export const cars: CarChoice[] = [
   { id: 'coupe', name: 'Kestrel 330', note: 'Rear-drive coupe', paint: 0x1746b8, metal: 0.4, cylinders: 6, exhaust: 1.9 },
   { id: 'hatch', name: 'Pika GT', note: 'Front-drive hot hatch', paint: 0xc21a12, metal: 0.15, rim: 0x2b2e33, cylinders: 4, exhaust: 1.7 },
@@ -47,6 +47,7 @@ export const cars: CarChoice[] = [
   { id: 'bike', name: 'Kestrel 1000', note: 'Motorcycle, rider included', paint: 0x8e1116, metal: 0.2, rim: 0x2b2e33, cylinders: 4, exhaust: 0.6 },
   { id: 'truck', name: 'Longhaul 460', note: 'Tractor unit, 12 gears', paint: 0x234a7a, metal: 0.2, cylinders: 6, exhaust: 3.4 },
   { id: 'bus', name: 'Metro 12', note: 'City bus, air springs', paint: 0xc7a23a, metal: 0, cylinders: 6, exhaust: 3.4 },
+  { id: 'crawler', name: 'Badger', note: 'Tracked carrier, 12 t', paint: 0x5a5f3c, metal: 0, matte: true, cylinders: 6, exhaust: 2.6 },
 ];
 export const trailers: CarChoice[] = [
   { id: 'semitrailer', name: 'Box Trailer 13.6', note: 'Semitrailer', paint: 0xd9dcdf, metal: 0, cylinders: 0, exhaust: 1 },

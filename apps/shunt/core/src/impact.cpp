@@ -292,7 +292,7 @@ void Vehicle::impactBegin(float h) {
   std::memcpy((void*)iu0.d, iu.d, sizeof(Vec6) * (size_t)nb); std::memset((void*)im.d, 0, sizeof(Vec6) * (size_t)nb);
   beamsLoad();
   rowsBegin(h); swung = swing() * wk.ahead;      // the rows belong to where the bodies were expected half a step later
-  for (int i = 0; i < M.wheels.n; ++i) { wheelWork[i] = 0; brakeEase[i] = {}; wheelPush[i] = {0, 0, 0}; hubArm[i] = wk.P[M.wheels[i].carrier].R * M.wheels[i].r; tireF[i] = {0, 0, 0}; for (v3& v : tireV[i]) v = {0, 0, 0}; }
+  for (int i = 0; i < M.wheels.n; ++i) { wheelWork[i] = 0; brakeEase[i] = {}; wheelPush[i] = {0, 0, 0}; hubArm[i] = wk.P[M.wheels[i].carrier].R * M.wheels[i].r; tireF[i] = tireV[i] = {0, 0, 0}; tireW[i] = tireR[i] = tireS[i] = 0; }
   for (Contact& c : con) {
     if (c.pressed && *c.pressed > 0 && c.x0 < 0) { c.was = c.k; c.wasHard = c.hard; }
     c.other = c.a.velocity(iu0.d) - c.v0; c.moved = 0.5f * h; c.sum = {0, 0, 0}; c.all = c.push = 0;
@@ -395,12 +395,15 @@ void Vehicle::rowsForce(float h, bool last) {
 void Vehicle::tiresForce(float h, bool last) {
   for (int i = 0; i < m->wheels.n; ++i) {
     const TireWork& t = tw[i]; if (!t.contact) continue;
-    const int c = m->wheels[i].carrier; const Vec6 &u = iu[c], &u0 = iu0[c]; const v3 rh = hubArm[i], ax = wk.axis[i], w = u.ang(), vh = u.lin() + cross(w, rh), vc = vh + cross(across(w, ax), t.p), *was = tireV[i];
-    if (kicks) wheelWork[i] += 0.5f * h * (dot(t.force, vh + was[0]) + dot(t.moment, w + was[1]) + dot(tireF[i], vc + was[2])); if (last) continue;
-    const v3 dv = vc - u0.lin() - cross(u0.ang(), rh) - cross(across(u0.ang(), ax), t.p), dir[3] = {t.n, t.fwd, t.lat}; const float vis[3] = {t.visN, t.visX, t.visY};
+    const int c = m->wheels[i].carrier; const v3 rh = hubArm[i], ax = wk.axis[i]; const PatchMotion now = patchMotion(i, rh, iu.d), then = patchMotion(i, rh, iu0.d); const float power = dot(t.force, now.hub) + dot(t.moment, iu[c].ang()) + t.lever * now.pitch, rock = dot(iu[c].ang(), t.fwd);
+    if (kicks) wheelWork[i] += 0.5f * h * (power + tireW[i] + dot(tireF[i], now.patch + tireV[i]) - tireR[i] * (rock + tireS[i])); if (last) continue;
+    const v3 dv = now.patch - then.patch, dir[3] = {t.n, t.fwd, t.lat}; const float vis[3] = {t.visN, t.visX, t.visY};
     // Each may at most bring the part of the carrier that it meets to rest within a substep or two.
-    v3 f{0, 0, 0}; for (int k = 0; k < 3; ++k) { const v3 a = cross(rh, dir[k]) + across(cross(t.p, dir[k]), ax); f -= dir[k] * (minf(vis[k], 0.6f / (h * (ib[c].im + dot(a, ib[c].W * a)))) * dot(dir[k], dv)); }
-    wheelPush[i] += f * h; tireF[i] = f; tireV[i][0] = vh; tireV[i][1] = w; tireV[i][2] = vc; const v3 tq = cross(rh, f) + across(cross(t.p, f), ax); float* x = ig[c].v; x[0] += f.x; x[1] += f.y; x[2] += f.z; x[3] += tq.x; x[4] += tq.y; x[5] += tq.z;
+    v3 f{0, 0, 0}; for (int k = 0; k < 3; ++k) { const v3 a = cross(rh, dir[k]) + across(cross(t.arm, dir[k]), ax); f -= dir[k] * (minf(vis[k], 0.6f / (h * (ib[c].im + dot(a, ib[c].W * a)))) * dot(dir[k], dv)); }
+    wheelPush[i] += f * h; tireF[i] = f; tireV[i] = now.patch; tireW[i] = power; tireS[i] = rock;
+    const auto push = [&](int b, v3 g, v3 tq) { float* x = ig[b].v; x[0] += g.x; x[1] += g.y; x[2] += g.z; x[3] += tq.x; x[4] += tq.y; x[5] += tq.z; }; const v3 own = f * (1 - t.share); push(c, own, cross(rh, own) + across(cross(t.arm, f), ax));
+    if (t.visRock > 0) { tireR[i] = minf(t.visRock, 0.6f / (h * dot(t.fwd, ib[c].W * t.fwd))) * (rock - dot(iu0[c].ang(), t.fwd)); push(c, {0, 0, 0}, t.fwd * -tireR[i]); }
+    if (t.spread) { const v3 other = f * t.share; if (t.share > 0) push(m->wheels[nextOnBelt(i)].carrier, other, cross(wk.nextHub[i], other)); push(clBlk[0], {0, 0, 0}, ax * dot(ax, cross(t.shift, f))); }
   }
 }
 
@@ -413,7 +416,7 @@ void Vehicle::brakesForce(float h, bool last) {
   for (int i = 0; i < m->wheels.n; ++i) if (H.hold[i] > 0) {
     const int c = m->wheels[i].carrier; const v3 ax = wk.axis[i]; const float w = dot(iu[c].ang(), ax); BrakeEase& e = brakeEase[i];
     if (kicks) { e.sum += e.now * h; e.work += e.now * 0.5f * (w + e.w) * h; } if (last) continue;
-    const Powertrain& P = m->power; const Coupling& K = P.coup[P.cBrake[i]]; const float J = P.node[i].J, on = K.k * h + K.c;
+    const Powertrain& P = m->power; const Coupling& K = P.coup[P.cBrake[i]]; const float J = P.inertia(s->pt, i), on = K.k * h + K.c;
     if (!kicks) { e.spin = wk.w0[i]; e.twist = H.start[i]; }
     const float all = 1 / H.light[i], D = maxf(all - J / wk.dt, 0.0f), light = 1 / (J / h + D), T = all * (s->pt.w[i] - wk.w0[i]) + H.brake[i], free = e.spin + light * (T - D * (e.spin - wk.w0[i]));
     const float Y = h * dot(ax, ib[c].W * ax), was = kicks ? H.brake[i] - e.now : K.k * e.twist;            // all else that acts on the hub held it against that

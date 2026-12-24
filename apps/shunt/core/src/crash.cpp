@@ -213,6 +213,7 @@ void Vehicle::couplings(int nb, uint64_t (*adj)[BlockSys::kWords]) const {
   auto couple = [&](int a, int b) { pair(a, b); if (flexBlk >= 0) { pair(a, flexBlk); pair(b, flexBlk); } };      // what holds on to the frame also feels it flex
   auto blk = [&](const Attach& a) { return a.body >= 0 ? a.body : a.node >= 0 ? (int)nodeBlk[a.node] : clBlk[0]; };
   for (auto& e : M.links) couple(blk(e.a), blk(e.b));
+  if (M.pt.belts) for (int i = 0; i < M.wheels.n; ++i) { couple(M.wheels[i].carrier, clBlk[0]); if (const int k = nextOnBelt(i); k >= 0) couple(M.wheels[i].carrier, M.wheels[k].carrier); }
   for (auto& e : M.sliders) couple(blk(e.a), e.body < 0 ? clBlk[0] : e.body);
   for (auto& e : M.bushes) couple(blk(e.a), blk(e.b));
   for (auto& e : M.struts) couple(blk(e.a), blk(e.b));

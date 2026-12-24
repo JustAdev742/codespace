@@ -2,6 +2,7 @@
 // dampers, tires, driveline, brakes. All dimensions in metres; the origin is on
 // the ground under the front axle.
 #include "reader.h"
+#include "tracks.h"
 #include <cstdio>
 #include <cstdlib>
 
@@ -108,16 +109,19 @@ struct Builder {
     bool single = a.track <= 0.01f;                                     // motorcycle wheel
     int perSide = a.dual ? 2 : 1, wheels = single ? 1 : 2 * perSide;
     float scale = t.R0 / 0.316f, Fz = axleLoad[i] / (wheels);
-    const float R = t.R0 - tireSinks(t, Fz);                            // hub height at which the tires carry the vehicle
+    const float R = a.raise > 0 ? a.raise : t.R0 - tireSinks(t, Fz);    // hub height at which the tires carry the vehicle
+    const float carries = a.raise > 0 ? 0.5f * s.mass * kGravity : gross[i];      // what its bearings are built for; a sprocket takes the brakes, and the weight on the edge of a ditch
     float rimMass = 9.5f * fpow(t.rimR / 0.216f, 2) * (0.5f + 0.5f * t.width / 0.225f), hub = 15 * fpow(scale, 2) * (a.brakes ? 1.0f : 0.7f);
     if (s.style == kMotorcycle) { rimMass = 4.5f; hub = 7; }
     if (s.style == kKartBody) { rimMass = 1.2f; hub = 1.5f; }
+    if (a.belt) { rimMass = 50 * sq(s.tracks.wheelSize / 0.61f) * s.tracks.width / 0.38f; hub = 0.6f * rimMass; }
     float wm = (t.mass + rimMass) , cm = wm * perSide + hub;
     float J = t.mass * sq(0.88f * t.R0) + rimMass * 0.62f * sq(t.rimR) + (s.style == kMotorcycle || s.style == kKartBody ? 0.01f : 0.09f * fpow(scale, 4));
+    if (a.belt) J = t.mass * sq(t.R0) + 0.6f * rimMass * sq(t.rimR);      // the belt runs around the hull as fast as the hull runs over the ground
     float Jd = 0.5f * J + 0.01f;
     bool solid = a.susp == kSolidLinks || a.susp == kLeaf;
     const float beam = solid ? 55 * scale * scale * scale * (perSide > 1 ? 1.6f : 1.0f) : 0;      // of a solid axle, without wheels [kg]
-    float msc = maxf(gross[i] / kGravity / (single ? 1 : 2) - cm - 0.5f * beam, 10.0f);           // sprung mass per side
+    float msc = maxf(carries / kGravity / (single ? 1 : 2) - cm - 0.5f * beam, 10.0f);           // sprung mass per side
     float kw = sq(2 * kPi * a.frequency) * msc, cw = 2 * a.damping * std::sqrt(kw * msc);
     bool driven = s.drive == 2 || (s.drive == 0 && i == 0) || (s.drive == 1 && i > 0);
     (void)driven;
@@ -162,6 +166,7 @@ struct Builder {
         float sg = sd ? -1.f : 1.f; int corner = corner0 + sd; sideNow = single ? 0 : (int)sg;
         v3 H{x, sg * h, R};
         CarrierDef c; c.x = H; c.mass = cm; c.inertia = {Jd + 0.12f * scale, 0.10f * scale * scale + 0.02f, Jd + 0.12f * scale};
+          if (a.belt) { const float arm = hub * sq(0.42f * scale) / 3; c.inertia = {Jd + 0.25f * arm, arm + 0.1f, Jd + arm}; }      // a steel arm, which weighs as much as the wheel
         m.carriers.push(c); int id = m.carriers.n - 1; (sd ? cR : cL) = id;
         float kb = 1.6e7f * maxf(1.0f, msc / 420), yl = 4.2e4f * maxf(1.0f, msc / 400);
         float yIn = maxf(W * 0.40f, 0.30f), off = 0.075f + t.width * 0.10f;
@@ -201,7 +206,7 @@ struct Builder {
           float arm_ = 0.42f * scale; v3 pivot{};
           if (a.susp == kTrailingArm || single) {
             float yb = single ? 0.09f : 0.13f;
-            for (int k = 0; k < 2; ++k) { BushDef b; v3 p{x + arm_, H.y + (single ? (k ? yb : -yb) : -sg * (0.10f + (k ? 2 * yb : 0.0f))), R + 0.02f}; b.a = ch(p); b.b = at(id, p); b.k = {9e6f, 7e6f, 9e6f}; b.c = b.k * 0.0016f; b.corner = corner; b.part = part(k ? "armPivot2" : "armPivot1"); m.bushes.push(b); }
+            for (int k = 0; k < 2; ++k) { BushDef b; v3 p{x + arm_, H.y + (single ? (k ? yb : -yb) : -sg * (0.10f + (k ? 2 * yb : 0.0f))), R + 0.02f}; b.a = ch(p); b.b = at(id, p); b.k = v3{9e6f, 7e6f, 9e6f} * (a.belt ? 4.0f : 1.0f); b.c = b.k * 0.0016f; b.corner = corner; b.part = part(k ? "armPivot2" : "armPivot1"); m.bushes.push(b); }
           } else {
             BushDef b; v3 p{x + arm_, sg * (h - 0.20f), R + 0.03f}; pivot = p; b.a = ch(p); b.b = at(id, p); b.k = {5e6f, 4.0e6f, 6e6f}; b.c = b.k * 0.0016f; b.corner = corner; b.part = part("armPivot"); m.bushes.push(b);
           }
@@ -242,8 +247,8 @@ struct Builder {
       m.wheels.push(w);
     }
     // Brackets are built for the wheel load: nine times that as a force, and full braking torque with a margin of two.
-    const float load = gross[i] * (single ? 1.0f : 0.5f); for (WheelDef& w : m.wheels) if (w.axle == i) w.steerMost = 0.25f * load;      // turns the wheels at a standstill, where the tread needs about 0.15 m times the load
-    for (int q = bushes; q < m.bushes.n; ++q) { BushDef& b = m.bushes[q]; b.yield = maxf(b.yield, 9 * load); b.yieldTurn = maxf(b.yieldTurn, 2.2f * load * t.R0); }
+    const float load = carries * (single ? 1.0f : 0.5f); for (WheelDef& w : m.wheels) if (w.axle == i) w.steerMost = 0.25f * load;      // turns the wheels at a standstill, where the tread needs about 0.15 m times the load
+    for (int q = bushes; q < m.bushes.n; ++q) { BushDef& b = m.bushes[q]; b.yield = maxf(b.yield, 9 * load); b.yieldTurn = maxf(b.yieldTurn, 2.2f * load * t.R0); if (a.raise > 0) { b.yield = 5 * s.mass * kGravity; b.yieldTurn = b.yield * t.R0; } }      // a final drive is bolted to the hull with a ring of a dozen large bolts, and all of the vehicle may hang on it
     wheelMass[i] = cm;
   }
 
@@ -275,7 +280,7 @@ struct Builder {
     float T = maxf(0.5f * (s.axle[0].track + s.axle[1].track), 0.5f);
     float Ixx = 0.155f * s.mass * T * T * s.inertiaScale[0], Izz = 0.96f * s.mass * a * b * s.inertiaScale[2], Iyy = 0.92f * s.mass * a * b * s.inertiaScale[1];
     if (s.style == kMotorcycle) { Ixx = 0.075f * s.mass; Izz = 0.13f * s.mass; Iyy = 0.18f * s.mass; }      // with a rider on it
-    if (s.style == kTrailer || s.style == kBus) {                           // a box with its load spread out
+    if (s.style == kTrailer || s.style == kBus || s.style == kTracked) {                           // a box with its load spread out
       const float q = s.mass / 12, W = sq(s.width), H = sq(s.height - s.clearance), l = sq(0.92f * s.length); Ixx = q * (W + H) * s.inertiaScale[0]; Iyy = q * (l + H) * s.inertiaScale[1]; Izz = q * (l + W) * s.inertiaScale[2];
     }
     for (auto& c : m.carriers) {                                            // parallel axes: the wheels carry their own share
@@ -285,7 +290,7 @@ struct Builder {
     float r = 0.05f * s.mass; m.inertia = mdiag(maxf(Ixx, r), maxf(Iyy, r), maxf(Izz, r));
     float f = s.frontOverhang, rr = -(s.length - f), w = s.width * 0.5f;
     m.boundsLo = {rr, -w, 0.0f}; m.boundsHi = {f, w, s.height};
-    m.wheelbase = 0; for (int i = 1; i < s.axles; ++i) m.wheelbase -= s.axle[i].x / (s.axles - 1); if (m.wheelbase < 0.5f) m.wheelbase = 1.3f;     // to the middle of the rear axles
+    if (s.style == kTracked) m.wheelbase = s.wheelbase; else { m.wheelbase = 0; for (int i = 1; i < s.axles; ++i) m.wheelbase -= s.axle[i].x / (s.axles - 1); if (m.wheelbase < 0.5f) m.wheelbase = 1.3f; }     // to the middle of the rear axles
     auto half = [&](const HitchSpec& h, HitchDef& d, float load) {
       if (!h.type) return;
       d.type = h.type; d.at = ch({h.x, 0, h.z}); d.load = load * kGravity; d.strength = h.strength > 0 ? h.strength : h.type == 2 ? 4.5e5f : 1.2e5f;
@@ -333,7 +338,8 @@ struct Builder {
     if (b.kind == 3) { b.gears = 1; }
     // Final drive: engine at peak power at top speed, one gear below the overdrive.
     float R = m.tires[m.wheels[m.wheels.n - 1].tire].R0 * 0.985f, area = s.area > 0 ? s.area : 0.82f * s.width * (s.height - s.clearance * 0.6f), cda = s.cd * area;
-    float v = 30; for (int i = 0; i < 40; ++i) { float f = 0.6f * cda * v * v * v + 0.012f * s.mass * kGravity * v - 0.87f * (s.power + s.hybridPower * 0.5f), df = 1.8f * cda * v * v + 0.012f * s.mass * kGravity; v -= f / df; }
+    const float rolls = s.style == kTracked ? 0.06f : 0.012f;
+    float v = 30; for (int i = 0; i < 40; ++i) { float f = 0.6f * cda * v * v * v + rolls * s.mass * kGravity * v - 0.87f * (s.power + s.hybridPower * 0.5f), df = 1.8f * cda * v * v + rolls * s.mass * kGravity; v -= f / df; }
     float top = b.kind == 3 ? 0.55f : b.ratio[maxi(0, s.gears >= 6 ? s.gears - 2 : s.gears - 1)];
     float fin = s.final > 0 ? s.final : wp * R / (minf(v, s.engineKind == 2 ? 48.f : 75.f) * top);
     p.axles = 0; p.centre = 0;
@@ -343,12 +349,18 @@ struct Builder {
       p.axle[p.axles++] = a;
     };
     if (s.engineKind) {
-      if (s.drive == 0) driveAxle(0, s.diffF);
+      if (s.style == kTracked) {
+        driveAxle(0, 0); p.belts = 1; const float B = s.tracks.gauge, turn = s.tracks.turnRate * kPi / 180, W = s.mass * kGravity;      // both sprockets, wherever they are: the belts make one of all wheels
+        p.steerRatio = turn * B / (R * wr); p.steerCap = 1.4f * m.tires[0].mu * W * s.tracks.contact * 0.3f / B * R;      // turning on the spot against the friction of all shoes: mu W times their mean distance from the middle
+        p.beltDrag = 0.001f * 0.5f * W * R * R;                               // rolling resistance grows by 0.001 per m/s
+        AxleDrive& a = p.axle[0]; a.shaftBreak = maxf(a.shaftBreak, 1.6f * W * 0.5f * m.tires[0].mu * R); a.shaftK = maxf(a.shaftK, a.shaftBreak / 0.05f); a.shaftC = 0.0035f * a.shaftK;
+      }
+      else if (s.drive == 0) driveAxle(0, s.diffF);
       else if (s.drive == 1) { for (int i = 1; i < s.axles; ++i) if (!s.axle[i].steer && p.axles < 8 && (s.axles <= 2 || i <= 2 || s.style != kTruck)) driveAxle(i, s.diffR); }
       else { driveAxle(0, s.diffF); for (int i = 1; i < s.axles; ++i) driveAxle(i, s.diffR); p.centre = s.centre; p.centreSplit = s.centreSplit; p.centreCap = 1.1f * s.torque * b.ratio[0] * 0.5f; }
     }
     float J[kMaxWheels]; for (int i = 0; i < m.wheels.n; ++i) J[i] = m.wheels[i].J;
-    int8_t twin[kMaxWheels]; for (int i = 0; i < m.wheels.n; ++i) twin[i] = i > 0 && s.axle[m.wheels[i].axle].dual && m.wheels[i - 1].axle == m.wheels[i].axle && m.wheels[i - 1].side == m.wheels[i].side ? (int8_t)(i - 1) : (int8_t)-1;      // the inner of two tires turns with the outer
+    int8_t twin[kMaxWheels]; for (int i = 0; i < m.wheels.n; ++i) twin[i] = p.belts ? (int8_t)(i < 2 ? -1 : i & 1) : i > 0 && s.axle[m.wheels[i].axle].dual && m.wheels[i - 1].axle == m.wheels[i].axle && m.wheels[i - 1].side == m.wheels[i].side ? (int8_t)(i - 1) : (int8_t)-1;      // the inner of two tires turns with the outer
     { Overrides o(s, m); o.drive(p); }
     m.power.build(p, m.wheels.n, J, twin);
     // Aerodynamics.
@@ -360,6 +372,7 @@ struct Builder {
     if (s.style == kTruck) {                                 // pulls away in the highest gear that still moves a full load with a quarter of its weight
       const float load = (s.mass + 2.5f * s.hitch.load) * kGravity; d.skipGears = 1; for (int i = 1; i < b.gears && s.torque * b.ratio[i] * fin / R > 0.25f * load; ++i) d.startGear = i + 1;
     }
+    if (s.style == kTracked) { m.belt = beltDef(s); d.tracked = 1; d.gauge = s.tracks.gauge; d.turnMost = s.tracks.turnRate * kPi / 180; d.slipPeak = 0.12f; }
     d.rider = s.style == kMotorcycle; d.cgHeight = s.cgHeight; d.mass = s.mass; d.final = fin; d.rake = s.rake * kPi / 180; d.front = s.front; d.torque = s.torque; d.clutchCap = b.clutchCap;
     if (d.rider) { const double L = s.wheelbase; double spin = 0; for (const WheelDef& w : m.wheels) spin += w.J / m.tires[w.tire].R0; trainRider(d, {s.mass, s.cgHeight, (1 - s.front) * L, s.front * L, m.inertia.c0.x + 4.0, m.inertia.c2.z + 0.25 * L * L * 40, spin}); }
     if (d.rider) d.launchGrip = clampf(1.0f * s.mass * kGravity * minf(s.front * s.wheelbase / s.cgHeight, 1.1f) * R / (fin * b.ratio[0] * b.clutchCap), 0.1f, 0.9f);
@@ -375,6 +388,7 @@ struct Builder {
     int nf = m.wheels.n - nr;
     for (auto& w : m.wheels) {
       if (!s.axle[w.axle].brakes) { w.brakeMax = 0; continue; }
+      if (s.style == kTracked) { w.brakeMax = 0.5f * s.decel * s.mass * kGravity * m.tires[w.tire].R0; w.handbrakeMax = maxf(w.brakeMax, 0.35f * s.mass * kGravity * m.tires[w.tire].R0); continue; }      // on the sprockets
       float R = m.tires[w.tire].R0; const bool many = s.axles != 2 || s.drawbar.type || s.style == kTruck; float share = many ? gross[w.axle] / all / (2 * (s.axle[w.axle].dual ? 2 : 1)) : (w.axle == 0 ? bias / nf : (1 - bias) / nr);
       w.brakeMax = s.decel * (many ? all : s.mass * kGravity) * R * share;
       w.handbrakeMax = s.axle[w.axle].handbrake ? 1.5f * gross[w.axle] / (s.axle[w.axle].dual ? 4 : 2) * R : 0;
@@ -389,7 +403,7 @@ bool generateModel(const Spec& s, Model& m, ErrorList& e) {
   std::snprintf(m.name, sizeof m.name, "%s", s.name);
   Builder b{s, m, e};
   Overrides o(s, m); o.begin();
-  for (int i = 0; i < s.axles; ++i) { TireDef t; if (!tireFromSize(s.axle[i].tire, s.axle[i].compound, s.axle[i].pressure, t)) { e.add("no wheels could be built; check the tire sizes"); return false; }
+  for (int i = 0; i < s.axles; ++i) { TireDef t; if (s.axle[i].belt) t = trackTire(s, i); else if (!tireFromSize(s.axle[i].tire, s.axle[i].compound, s.axle[i].pressure, t)) { e.add("no wheels could be built; check the tire sizes"); return false; }
     // A kart has no dampers. What stops it from hopping on its tires is mostly its driver: a seated body takes up energy like a mass of 45 kg on a
     // spring of 5 Hz with 40 % of critical damping (ISO 5982, seated apparent mass), which at the 8 Hz of a kart on its tires is about 1800 N s/m.
     if (s.style == kKartBody) t.cz += 1800.0f / 4;

@@ -6,7 +6,7 @@
 namespace sh {
 
 enum SuspType { kMacPherson, kDoubleWishbone, kMultilink, kTrailingArm, kTorsionBeam, kSolidLinks, kLeaf, kRigid, kFork };
-enum BodyStyle { kSedan, kHatch, kCoupe, kSuv, kPickup, kVan, kBus, kTruck, kBuggy, kKartBody, kMotorcycle, kTrailer };
+enum BodyStyle { kSedan, kHatch, kCoupe, kSuv, kPickup, kVan, kBus, kTruck, kBuggy, kKartBody, kMotorcycle, kTrailer, kTracked };
 
 struct AxleSpec {
   float x = 0, track = 1.55f;
@@ -17,6 +17,12 @@ struct AxleSpec {
   int steer = 0; float steerRatio = 1; int brakes = 1, handbrake = 0, dual = 0;
   float load = -1;                             // share of weight, -1 auto
   int air = 0;                                 // air springs that keep the ride height whatever the load
+  int belt = 0; float raise = 0;               // wheels of a tracked vehicle; hub height of a sprocket or idler, 0 for wheels on the ground
+};
+struct TrackSpec {                             // both tracks of a tracked vehicle (tracks.cpp)
+  int wheels = 5; float contact = 2.67f, gauge = 2.16f, width = 0.38f, wheelSize = 0.61f, pitch = 0.152f, weight = 0;     // road wheels on each side; first to last of them, middle to middle of the tracks, shoe width, wheel diameter, shoe length [m]; [kg/m], 0 auto
+  int pads = 1, rearDrive = 0; float frontHub = 0.62f, rearHub = 0.52f;                                                 // rubber pads; sprocket behind; heights of sprocket and idler [m]
+  float frequency = 1.5f, damping = 0.35f, bump = 0.23f, droop = 0.13f, turnRate = 60;                                 // turnRate: that the steering unit asks for with the engine at full speed [deg/s]
 };
 struct HitchSpec {                             // where a trailer couples on, or its drawbar
   int type = 0;                                // 0 none, 1 ball, 2 fifth wheel
@@ -51,7 +57,7 @@ struct Spec {
   // steering
   float steerLock = 35, steerRatio = 15;       // degrees at the road wheel, overall ratio
   float rake = 24;                             // of a motorcycle fork [degrees]
-  HitchSpec hitch, drawbar; BodySpec body;
+  HitchSpec hitch, drawbar; BodySpec body; TrackSpec tracks;
   float curve[24][2] = {}; int curveN = 0;     // full-load torque [rpm, Nm]; none: made from power, torque and redline
   Doc* doc = nullptr;                          // the file this came from, while the model is made: it may override what is generated
 };

@@ -12,6 +12,7 @@ import { Color3 } from '@babylonjs/core/Maths/math.color.js';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector.js';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js';
+import '@babylonjs/core/Meshes/thinInstanceMesh.js';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh.js';
 import { SubMesh } from '@babylonjs/core/Meshes/subMesh.js';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer.js';
@@ -19,7 +20,7 @@ import { MultiMaterial } from '@babylonjs/core/Materials/multiMaterial.js';
 import { PBRMetallicRoughnessMaterial } from '@babylonjs/core/Materials/PBR/pbrMetallicRoughnessMaterial.js';
 import type { Material } from '@babylonjs/core/Materials/material.js';
 import type { Scene } from '@babylonjs/core/scene.js';
-import type { Deforming, DrawableVehicle, MeshPart, PanelName } from './types';
+import type { Belt, Deforming, DrawableVehicle, MeshPart, PanelName } from './types';
 import { byMaterial, carriesWheel, looks, sortAgain, type MaterialName, type Run } from './view';
 
 export interface CarViewOptions {
@@ -42,7 +43,7 @@ export class CarView {
   /** Parent of the whole car, at the middle of the world, and of everything that moves with the body. */
   readonly root: TransformNode; readonly body: TransformNode;
   readonly wheels: TransformNode[] = [];
-  private mounts: { wheel: number; object: TransformNode }[] = []; private parts: { shape: Deforming; mesh: Mesh; runs: Run[] | null; index: Uint32Array }[] = []; private own: { dispose(): void }[] = [];
+  private mounts: { wheel: number; object: TransformNode }[] = []; private parts: { shape: Deforming; mesh: Mesh; runs: Run[] | null; index: Uint32Array }[] = []; private belts: { belt: Belt; mesh: Mesh }[] = []; private own: { dispose(): void }[] = [];
 
   constructor(readonly vehicle: DrawableVehicle, private readonly scene: Scene, options: CarViewOptions = {}) {
     this.root = new TransformNode(vehicle.info.name, scene); this.body = new TransformNode('body', scene); this.body.parent = this.root; this.body.rotationQuaternion = new Quaternion(); const made = new Map<MaterialName, Material>();
@@ -63,6 +64,9 @@ export class CarView {
       const tire = draw(p => !carriesWheel(p)); if (vehicle.info.wheel[i].position.z < 0) tire.rotation.x = Math.PI;      // the outside of a right-hand wheel faces right
       tire.parent = w; w.parent = this.root; w.rotationQuaternion = new Quaternion(); this.wheels.push(w); if (data.parts.some(carriesWheel)) { const k = draw(carriesWheel); k.parent = this.root; k.rotationQuaternion = new Quaternion(); this.mounts.push({ wheel: i, object: k }); }
     });
+    const shoe = vehicle.shoeMesh(); if (shoe) for (const belt of vehicle.belts()) {                  // a tracked vehicle
+      const o = byMaterial(shoe), m = this.mesh('belt', shoe.positions, shoe.normals, o.index, shoe.uvs); several(m, o.groups, true); m.parent = this.body; m.thinInstanceSetBuffer('matrix', belt.matrices, 16, false); this.belts.push({ belt, mesh: m }); this.own.push(belt);
+    }
     this.update();
   }
 
@@ -88,11 +92,12 @@ export class CarView {
     const v = this.vehicle, p = v.position, q = v.rotation; this.body.position.set(p.x, p.y, p.z); this.body.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
     v.wheels.forEach((w, i) => { const o = this.wheels[i]; o.position.set(w.position.x, w.position.y, w.position.z); o.rotationQuaternion!.set(w.rotation.x, w.rotation.y, w.rotation.z, w.rotation.w); });
     for (const m of this.mounts) { const w = v.wheels[m.wheel]; m.object.position.set(w.position.x, w.position.y, w.position.z); m.object.rotationQuaternion!.set(w.mount.x, w.mount.y, w.mount.z, w.mount.w); }
+    for (const { belt, mesh } of this.belts) { const n = belt.update(); mesh.setEnabled(n > 0); if (n) { mesh.thinInstanceCount = n; mesh.thinInstanceBufferUpdated('matrix'); } }
     for (const { mesh, shape, runs, index } of this.parts) {
       const what = shape.update(); if (what === 'same') continue; mesh.updateVerticesData(VertexBuffer.PositionKind, shape.positions); mesh.updateVerticesData(VertexBuffer.NormalKind, shape.normals);
       if (what === 'torn') { if (runs) sortAgain(index, shape.indices, runs); mesh.updateIndices(index); }
     }
   }
   /** Frees what it made. Your own model, wheels and materials stay. */
-  dispose(): void { for (const o of this.own) o.dispose(); this.own.length = this.parts.length = 0; this.body.dispose(); this.root.dispose(); }
+  dispose(): void { for (const o of this.own) o.dispose(); this.own.length = this.parts.length = this.belts.length = 0; this.body.dispose(); this.root.dispose(); }
 }

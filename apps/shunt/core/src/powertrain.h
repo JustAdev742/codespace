@@ -86,6 +86,9 @@ struct PowertrainDef {
   v3 crankAxis{1, 0, 0};                // longitudinal or transverse engine
   float battery = 0;                    // capacity [J], 0 = none
   int hybridMotor = 0; EngineDef hybrid;// motor on the gearbox input
+  // A tracked vehicle: wheels 0 and 1 are its sprockets, and every other wheel turns with the one of its side while the belt holds. The
+  // steering unit turns the sprockets against each other by up to steerRatio times the speed of the engine.
+  int belts = 0; float steerRatio = 0, steerCap = 0, beltDrag = 0;      // steerCap: most torque between the two [N m]; beltDrag: of one belt in its bearings and pins [N m s/rad]
   float coolerUA = 900;                 // radiator conductance per sqrt(m/s) [W/K]
 };
 
@@ -120,6 +123,7 @@ struct PowerCommand {
   int gear = 0;                         // requested gear
   bool ignition = true, starter = false;
   float activeDiff = 0;                 // 0..1 for active differentials
+  float turn = 0;                       // -1..1: stroke of the steering unit of a tracked vehicle, towards the left
   bool release = false;                 // ABS is working: open lock-up and centre clutches so wheels can recover
 };
 
@@ -153,7 +157,7 @@ struct Powertrain {
   int engine = -1, input = -1, output = -1; // node ids
   int cage[8], motorNode[8], hybridNode = -1;
   int cClutch = -1, cGearA = -1, cGearB = -1, cLock = -1; // couplings
-  int cHybrid = -1, cCentre = -1;
+  int cHybrid = -1, cCentre = -1, cSteer = -1;
   int cDiff[8], cLsd[8], cProp[8], cBrake[kMaxWheels], cRoll[kMaxWheels];
   DriveNode node[kMaxDriveNodes];
   Coupling coup[kMaxCouplings];
@@ -162,7 +166,8 @@ struct Powertrain {
   int coupList[kMaxCouplings], nCoupList = 0;
   float disc[kMaxWheels];               // heat capacity of each brake [J/K], see setBrakes()
   float cool[kMaxWheels];               // its surface against that of a car's front brake (4200 J/K), over its heat capacity [K/J]
-  int8_t twin[kMaxWheels];              // the wheel that this one is bolted to (dual tires), -1: turns on its own
+  int8_t twin[kMaxWheels];              // the wheel that this one is bolted to (dual tires) or shares a belt with, -1: turns on its own
+  uint32_t side[2] = {0, 0};            // all wheels on each of the two belts
 
   void build(const PowertrainDef& d, int wheels, const float* wheelJ, const int8_t* twins = nullptr);
   void setBrakes(const float* heat);    // heat capacity of the brake of every wheel [J/K]; bolted wheels share one brake
@@ -175,9 +180,15 @@ struct Powertrain {
   void step(PowertrainState& s, const PowerCommand& cmd, const WheelLoad* wl, float dt, float airSpeed, float ambient,
             Housings& housings, float& power, double* heatLoss) const;
   float engineTorque(const PowertrainState& s, float w, float throttle, float& slope) const;
+  // Whether this wheel has lost its drive: a broken shaft, or a belt that came off because one of its wheels did.
+  bool cutOff(const PowertrainState& s, int wheel) const { return s.cut & (def.belts && wheel < 2 ? side[wheel] : 1u << wheel); }
+  // The wheel whose speed this one shares at the moment, or itself.
+  int rotor(const PowertrainState& s, int i) const { const int t = twin[i]; return t < 0 || (def.belts && s.cut & side[t]) ? i : t; }
+  // Inertia of all that turns with node i as one.
+  float inertia(const PowertrainState& s, int i) const { float J = node[i].J; if (def.belts && i < 2) for (int k = 2; k < nWheels; ++k) if (rotor(s, k) == i) J += node[k].J; return J; }
   // Weight of node k in a coupling, and the coupling's stiffness and damping. With one driveshaft of an axle broken, its
   // differential hands the other wheel only what its clutches or its lock can carry.
-  int cutWheel(const PowertrainState& s, const Coupling& c) const { if (c.kind != kDiff || !s.cut) return 0; for (int k = 1; k < 3; ++k) if (c.n[k] >= 0 && s.cut >> c.n[k] & 1) return k; return 0; }
+  int cutWheel(const PowertrainState& s, const Coupling& c) const { if (c.kind != kDiff || !s.cut) return 0; for (int k = 1; k < 3; ++k) if (c.n[k] >= 0 && cutOff(s, c.n[k])) return k; return 0; }
   float weight(const PowertrainState& s, const Coupling& c, int k) const { const int gone = cutWheel(s, c); return !gone || !k ? c.g[k] : k == gone ? 0.0f : 2 * c.g[k]; }
   float stiffness(const PowertrainState& s, int c) const { return (cutWheel(s, coup[c]) ? 0.5f : 1.0f) * coup[c].k * (1 - s.cs[c].eased); }
   float ratioOf(int gear) const { return gear == 0 ? 0 : (gear < 0 ? def.box.reverse : def.box.ratio[gear - 1]); }

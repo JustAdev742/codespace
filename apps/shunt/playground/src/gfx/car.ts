@@ -1,10 +1,10 @@
 // Draws one vehicle: the generated body merged into one draw call per material, wheels, lights.
 import * as THREE from 'three';
-import type { DeformingMesh, MeshData, MeshPart, PanelName, Vehicle } from 'shunt-physics';
+import type { BeltPoses, DeformingMesh, MeshData, MeshPart, PanelName, Vehicle } from 'shunt-physics';
 import { SuspensionView } from './structure';
 import { canvas, normalMap, tileNoise } from './textures';
 
-export interface Livery { paint: number; metal?: number; rim?: number }
+export interface Livery { paint: number; metal?: number; rim?: number; /** Without a clear coat. */ matte?: boolean }
 
 function cracks(): THREE.CanvasTexture {
   let seed = 7; const R = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -36,7 +36,7 @@ function makeShared() {
   return {
     flake, lampOff: lamp(false), lampOn: lamp(true), tailOff: tail(false), tailOn: tail(true), tread,
     trim: new M({ color: 0x15161a, roughness: 0.62, metalness: 0.05 }), chrome: new M({ color: 0xc9ced4, roughness: 0.16, metalness: 1 }), interior: new M({ color: 0x1b1c20, roughness: 0.85 }), underbody: new M({ color: 0x0c0d0e, roughness: 0.92 }),
-    grille: new M({ map: mesh, roughness: 0.5, metalness: 0.4 }), plate: new M({ map: plate, roughness: 0.45 }), frame: new M({ color: 0x9aa0a6, roughness: 0.34, metalness: 0.9 }), rubber: new M({ color: 0x17181a, roughness: 0.93 }),
+    grille: new M({ map: mesh, roughness: 0.5, metalness: 0.4 }), plate: new M({ map: plate, roughness: 0.45 }), frame: new M({ color: 0x9aa0a6, roughness: 0.34, metalness: 0.9 }), shoe: new M({ color: 0x55524d, roughness: 0.55, metalness: 0.75 }), rubber: new M({ color: 0x17181a, roughness: 0.93 }),
     glass: new THREE.MeshPhysicalMaterial({ color: 0x0a1014, roughness: 0.03, metalness: 0, transparent: true, opacity: 0.62, envMapIntensity: 1.35, specularIntensity: 1, side: THREE.DoubleSide, depthWrite: false }),
     cargo: new M({ color: 0xe6e8ea, roughness: 0.42, metalness: 0.15, side: THREE.DoubleSide }), suit: new M({ color: 0x23272e, roughness: 0.6, side: THREE.DoubleSide }),
     structure: new M({ color: 0x33363b, roughness: 0.55, metalness: 0.45, side: THREE.DoubleSide }), engine: new M({ color: 0x6d7074, roughness: 0.48, metalness: 0.75, side: THREE.DoubleSide }), smashed: new M({ color: 0x24282d, roughness: 0.35, metalness: 0.6, side: THREE.DoubleSide }),
@@ -62,7 +62,7 @@ function geometry(m: MeshData, order: string[], keep: (p: MeshPart) => boolean =
 const lampPanels: PanelName[] = ['headlight-l', 'headlight-r', 'taillight-l', 'taillight-r'];
 
 export class CarView {
-  readonly root = new THREE.Group(); readonly wheels: THREE.Group[] = []; private mounts: { wheel: number; mesh: THREE.Mesh }[] = [];
+  readonly root = new THREE.Group(); readonly wheels: THREE.Group[] = []; private mounts: { wheel: number; mesh: THREE.Mesh }[] = []; private belts: { belt: BeltPoses; mesh: THREE.InstancedMesh }[] = [];
   private suspension: SuspensionView; private lamp: THREE.MeshPhysicalMaterial; private tail: THREE.MeshPhysicalMaterial; private blob: THREE.Mesh; readonly body: THREE.Mesh; readonly glass: THREE.Mesh;
   private shape: DeformingMesh; private runs: Run[]; private paneRuns: Run[]; private materials: THREE.Material[]; private intact: THREE.Material[]; private firstLamp: number; private seen = 0; private broken = new Set<PanelName>();
   /** Called for every window and lamp that breaks, with a point on it and its panel. */
@@ -70,7 +70,7 @@ export class CarView {
 
   constructor(readonly vehicle: Vehicle, readonly livery: Livery) {
     const s = (shared ??= makeShared());
-    const paint = new THREE.MeshPhysicalMaterial({ color: livery.paint, metalness: livery.metal ?? 0.35, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.04, normalMap: (livery.metal ?? 0.35) > 0.2 ? s.flake : null, normalScale: new THREE.Vector2(0.12, 0.12), envMapIntensity: 1.1, side: THREE.DoubleSide });
+    const paint = new THREE.MeshPhysicalMaterial({ color: livery.paint, metalness: livery.metal ?? 0.35, roughness: livery.matte ? 0.72 : 0.38, clearcoat: livery.matte ? 0 : 1, clearcoatRoughness: 0.04, normalMap: (livery.metal ?? 0.35) > 0.2 ? s.flake : null, normalScale: new THREE.Vector2(0.12, 0.12), envMapIntensity: 1.1, side: THREE.DoubleSide });
     this.lamp = new THREE.MeshPhysicalMaterial({ map: s.lampOff, emissiveMap: s.lampOn, emissive: 0xffffff, emissiveIntensity: 1.1, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.02 });
     this.tail = new THREE.MeshPhysicalMaterial({ map: s.tailOff, emissiveMap: s.tailOn, emissive: 0xffffff, emissiveIntensity: 0.6, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.02 });
     const order: [string, THREE.Material][] = [['paint', paint], ['trim', s.trim], ['chrome', s.chrome], ['headlight', this.lamp], ['taillight', this.tail], ['grille', s.grille], ['interior', s.interior], ['underbody', s.underbody], ['plate', s.plate], ['frame', s.frame], ['structure', s.structure], ['engine', s.engine], ['cargo', s.cargo], ['suit', s.suit]];
@@ -85,12 +85,17 @@ export class CarView {
     this.glass = new THREE.Mesh(gg, [s.glass, s.glass]); this.glass.renderOrder = 7; this.glass.frustumCulled = false; this.root.add(this.glass);
     const rimColour = livery.rim ?? 0xaab0b6; if (!s.rims.has(rimColour)) s.rims.set(rimColour, new THREE.MeshStandardMaterial({ color: rimColour, roughness: 0.36, metalness: 0.75 }));
     vehicle.wheels.forEach((_, i) => {
-      const w = new THREE.Group(), data = vehicle.wheelMesh(i), still = (p: MeshPart) => p.name === 'fork' || p.name === 'arm', mesh = new THREE.Mesh(geometry(data, ['trim', 'chrome', 'frame'], p => !still(p)), [s.rubber, s.rims.get(rimColour)!, s.frame]); mesh.castShadow = mesh.receiveShadow = true;
+      const w = new THREE.Group(), data = vehicle.wheelMesh(i), still = (p: MeshPart) => p.name === 'fork' || p.name === 'arm', mesh = new THREE.Mesh(geometry(data, ['trim', 'chrome', 'frame', 'paint'], p => !still(p)), [s.rubber, s.rims.get(rimColour)!, data.parts.some(p => p.name === 'tire' && p.material === 'trim') ? s.frame : s.shoe, paint]); mesh.castShadow = mesh.receiveShadow = true;
       // What a motorcycle's wheel turns on follows it without spinning.
       if (data.parts.some(still)) { const k = new THREE.Mesh(geometry(data, ['trim', 'chrome', 'frame', 'paint', 'structure'], still), [s.trim, s.chrome, s.frame, paint, s.structure]); k.castShadow = k.receiveShadow = true; this.mounts.push({ wheel: i, mesh: k }); }
       if (vehicle.info.wheel[i].position.z > 0) mesh.rotation.x = Math.PI;    // right-hand wheels show their outside face too
       w.add(mesh); this.wheels.push(w);
     });
+    // Belts of a tracked vehicle: one shoe, drawn many times.
+    const shoe = vehicle.shoeMesh(); if (shoe) {
+      const g = geometry(shoe, ['frame', 'trim'], () => true);
+      for (const belt of vehicle.belts()) { const o = new THREE.InstancedMesh(g, [s.shoe, s.rubber], 0); o.instanceMatrix = new THREE.InstancedBufferAttribute(belt.matrices, 16).setUsage(THREE.DynamicDrawUsage); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; this.root.add(o); this.belts.push({ belt, mesh: o }); }
+    }
     this.suspension = new SuspensionView(this.root, vehicle);
     // Soft contact darkening under the car.
     const i = vehicle.info, tex = canvas(128, 128, c => { const g = c.createRadialGradient(64, 64, 8, 64, 64, 64); g.addColorStop(0, 'rgba(0,0,0,.72)'); g.addColorStop(0.55, 'rgba(0,0,0,.5)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, 128, 128); });
@@ -118,6 +123,7 @@ export class CarView {
       o.position.set(a[k] + (b[k] - a[k]) * alpha, a[k + 1] + (b[k + 1] - a[k + 1]) * alpha, a[k + 2] + (b[k + 2] - a[k + 2]) * alpha); o.quaternion.slerpQuaternions(u, w, alpha);
     });
     for (const m of this.mounts) { const w = this.wheels[m.wheel], q = v.wheels[m.wheel].mount; m.mesh.position.copy(w.position); m.mesh.quaternion.set(q.x, q.y, q.z, q.w); }
+    for (const { belt, mesh } of this.belts) { mesh.count = belt.update(alpha); mesh.instanceMatrix.needsUpdate = true; }
     this.bend(alpha); this.suspension.update();
     this.tail.emissiveIntensity = v.brake > 0.03 ? 5 : 0.6;
     const grounded = v.wheels.reduce((n, w) => n + (w.onGround ? 1 : 0), 0) / v.wheels.length; (this.blob.material as THREE.MeshBasicMaterial).opacity = grounded;
