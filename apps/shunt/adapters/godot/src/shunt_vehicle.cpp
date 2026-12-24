@@ -244,7 +244,7 @@ Array ShuntVehicle::get_wheels() const {
     Dictionary d;
     d["transform"] = shunt_axes::pose(s.pose); d["contact"] = shunt_axes::point(state.pose.position) + shunt_axes::vector(s.contact); d["normal"] = shunt_axes::vector(s.normal); d["load"] = s.load;
     d["slip_ratio"] = s.slip_ratio; d["slip_angle"] = s.slip_angle; d["slide_speed"] = s.slide_speed; d["slide_power"] = s.slide_power; d["spin"] = s.spin; d["suspension"] = s.suspension;
-    d["tread_temperature"] = s.tread_temp; d["brake_temperature"] = s.brake_temp; d["wear"] = s.wear; d["on_ground"] = s.on_ground != 0; d["flat"] = s.flat != 0; d["surface"] = String(s.surface >= 0 && s.surface < 12 ? ShuntWorld::kSurfaces[s.surface] : "own");
+    d["tread_temperature"] = s.tread_temp; d["brake_temperature"] = s.brake_temp; d["wear"] = s.wear; d["on_ground"] = s.on_ground != 0; d["flat"] = s.flat != 0; d["surface"] = world ? world->surface_name(s.surface) : String();
     all.push_back(d);
   }
   return all;

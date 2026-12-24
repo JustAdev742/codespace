@@ -7,8 +7,14 @@ var start: Transform3D
 
 func _ready() -> void:
 	start = car.global_transform
-	var asphalt := block(Vector3(0, -0.5, 100), Vector3(400, 1, 500), Color.WHITE, "shunt_asphalt")
-	asphalt.get_child(1).material_override = squares()
+	# Asphalt all round an opening for the mud pit.
+	for part in [[Vector3(-117, -0.5, 100), Vector3(166, 1, 500)], [Vector3(89, -0.5, 100), Vector3(222, 1, 500)],
+			[Vector3(-28, -0.5, -60), Vector3(12, 1, 180)], [Vector3(-28, -0.5, 210), Vector3(12, 1, 280)]]:
+		block(part[0], part[1], Color.WHITE, "shunt_asphalt").get_child(1).material_override = squares()
+	var pit := ShuntSoftGround.new()
+	pit.size = Vector2(12, 40)
+	pit.position = Vector3(-28, 0, 50)
+	add_child(pit)
 	block(Vector3(0, 1.2, 90), Vector3(14, 2.4, 1.5), Color(0.75, 0.25, 0.08), "shunt_concrete")
 	block(Vector3(14, 0.35, 45), Vector3(5, 0.5, 14), Color(0.75, 0.25, 0.08), "shunt_metal", Vector3(-9, 0, 0))
 	for i in 24:

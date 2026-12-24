@@ -30,7 +30,7 @@
 
 using namespace godot;
 
-const char *const ShuntWorld::kSurfaces[12] = {"asphalt", "wet_asphalt", "concrete", "gravel", "dirt", "mud", "sand", "grass", "snow", "ice", "metal", "rumble"};
+static const char *const kSurfaces[] = {"asphalt", "wet_asphalt", "concrete", "gravel", "dirt", "mud", "sand", "grass", "snow", "ice", "metal", "rumble"};
 
 struct ShuntWorld::Triangles {
   LocalVector<float> at;                 // core axes, relative to the origin
@@ -66,7 +66,10 @@ static void run_jobs(void (*job)(void *, int), void *context, int count, void *)
   pool->wait_for_group_task_completion(pool->add_native_group_task(run_job, &j, count, -1, true, "Shunt vehicles"));
 }
 
-ShuntWorld::ShuntWorld() { set_process_priority(100); }      // after the scripts that decide what the vehicles do
+ShuntWorld::ShuntWorld() {
+  set_process_priority(100);      // after the scripts that decide what the vehicles do
+  for (const char *name : kSurfaces) names.push_back(name);
+}
 ShuntWorld::~ShuntWorld() {
   if (!w) return;
   for (const KeyValue<String, sh_vehicle_type *> &t : types) sh_vehicle_type_destroy(w, t.value);
@@ -103,6 +106,7 @@ void ShuntWorld::_notification(int what) {
         desc.jobs.run = run_jobs;
         desc.step_hz = float(step_rate);
         desc.max_vehicles = 256;
+        desc.rut_area = rut_area;
         w = sh_world_create(&desc);
         ProjectSettings *settings = ProjectSettings::get_singleton();
         float g[3];
@@ -173,7 +177,9 @@ void ShuntWorld::step(double delta) {
     shunt_axes::point(pose.origin, p); shunt_axes::rotation(pose.basis.get_rotation_quaternion(), q); shunt_axes::vector(velocity, v); shunt_axes::vector(spin, o);
     sh_world_set_body(w, m.id, p, q, v, o);
   }
+  const uint64_t before = sh_world_steps(w);
   sh_world_step(w, float(delta));
+  if (sh_world_get_ruts(w, before, nullptr, nullptr, 1) > 0) ++rut_version;
   for (const Moving &m : bodies) {
     float j[3], l[3];
     sh_world_take_body_impulse(w, m.id, j, l);
@@ -191,7 +197,58 @@ void ShuntWorld::step(double delta) {
 void ShuntWorld::set_wind(const Vector3 &wind) { float v[3]; shunt_axes::vector(wind, v); if (w) sh_world_set_air(w, v[0], v[1], v[2], 1.204f, 20); }
 
 PackedByteArray ShuntWorld::save_state() const { PackedByteArray out; if (w) { out.resize(int64_t(sh_world_snapshot_size(w))); sh_world_save(w, out.ptrw()); } return out; }
-bool ShuntWorld::restore_state(const PackedByteArray &state) { return w && size_t(state.size()) == sh_world_snapshot_size(w) && sh_world_restore(w, state.ptr()) == 1; }
+bool ShuntWorld::restore_state(const PackedByteArray &state) { ++rut_version; return w && sh_world_restore(w, state.ptr(), size_t(state.size())) == 1; }
+
+// ---- kinds of ground, and ruts ----------------------------------------------------------------------------------------------------
+
+struct SurfaceField { const char *name; float sh_surface::*value; };
+static const SurfaceField kFields[] = {
+  {"grip", &sh_surface::grip}, {"slide", &sh_surface::slide}, {"rolling", &sh_surface::rolling}, {"roughness", &sh_surface::roughness}, {"roughness_length", &sh_surface::roughness_length},
+  {"water_depth", &sh_surface::water_depth}, {"kc", &sh_surface::kc}, {"kphi", &sh_surface::kphi}, {"n", &sh_surface::n}, {"cohesion", &sh_surface::cohesion},
+  {"tan_phi", &sh_surface::tan_phi}, {"shear_k", &sh_surface::shear_k}, {"density", &sh_surface::density}, {"depth", &sh_surface::depth}};
+
+bool ShuntWorld::set_surface(const String &name, const Dictionary &values, const String &like) {
+  ERR_FAIL_COND_V_MSG(!w, false, "This ShuntWorld is not in the scene yet.");
+  int64_t id = names.find(name);
+  const int64_t from = like.is_empty() ? MAX(id, int64_t(0)) : names.find(like);
+  ERR_FAIL_COND_V_MSG(from < 0, false, vformat("There is no surface \"%s\".", like));
+  sh_surface s;
+  sh_world_get_surface(w, int(from), &s);
+  const Array keys = values.keys();
+  for (int i = 0; i < keys.size(); ++i) {
+    const SurfaceField *field = nullptr;
+    for (const SurfaceField &f : kFields) if (String(keys[i]) == f.name) field = &f;
+    ERR_FAIL_COND_V_MSG(!field, false, vformat("A surface has no value \"%s\". It has grip, slide, rolling, roughness, roughness_length, water_depth, kc, kphi, n, cohesion, tan_phi, shear_k, density and depth.", keys[i]));
+    s.*(field->value) = float(double(values[keys[i]]));
+  }
+  if (id < 0) { ERR_FAIL_COND_V_MSG(names.size() >= SH_SURFACE_COUNT, false, "There are no more than 20 surfaces of your own."); id = names.size(); }
+  ERR_FAIL_COND_V_MSG(sh_world_set_surface(w, int(id), &s) != 1, false, vformat("The values of \"%s\" cannot be used.", name));
+  if (id == int64_t(names.size())) names.push_back(name);
+  return true;
+}
+
+Dictionary ShuntWorld::get_surface(const String &name) const {
+  Dictionary d;
+  const int64_t id = names.find(name);
+  sh_surface s;
+  if (id < 0 || !w || sh_world_get_surface(w, int(id), &s) != 1) return d;
+  for (const SurfaceField &f : kFields) d[f.name] = s.*f.value;
+  return d;
+}
+
+double ShuntWorld::get_rut_depth(const Vector3 &at) const { double p[3]; shunt_axes::point(at, p); return w ? sh_world_rut_depth(w, p[0], p[1]) : 0; }
+void ShuntWorld::clear_ruts() { ++rut_version; if (w) sh_world_clear_ruts(w); }
+
+PackedFloat32Array ShuntWorld::read_ruts(int x, int z, int count_x, int count_z) const {
+  PackedFloat32Array out;
+  if (!w || count_x < 1 || count_z < 1) return out;
+  LocalVector<float> cells;      // the core's x is our z, its y our x
+  cells.resize(uint32_t(count_x) * count_z); out.resize(int64_t(count_x) * count_z);
+  sh_world_read_ruts(w, z, x, count_z, count_x, cells.ptr());
+  float *to = out.ptrw();
+  for (int k = 0; k < count_z; ++k) for (int i = 0; i < count_x; ++i) *to++ = cells[uint32_t(i) * count_z + k];
+  return out;
+}
 
 // ---- Godot's moving bodies ----------------------------------------------------------------------------------------------------
 
@@ -260,7 +317,7 @@ bool ShuntWorld::is_ground(const Node *node) const {
 // "shunt_mud" and so on: a group of the body or of a node above it.
 int ShuntWorld::surface_of(const Node *node) const {
   for (; node; node = node->get_parent())
-    for (int i = 0; i < 12; ++i) if (node->is_in_group(String("shunt_") + kSurfaces[i])) return i;
+    for (uint32_t i = 0; i < names.size(); ++i) if (node->is_in_group("shunt_" + names[i])) return int(i);
   return default_surface;
 }
 
@@ -437,6 +494,13 @@ void ShuntWorld::_bind_methods() {
   ClassDB::bind_method(D_METHOD("save_state"), &ShuntWorld::save_state);
   ClassDB::bind_method(D_METHOD("restore_state", "state"), &ShuntWorld::restore_state);
   ClassDB::bind_method(D_METHOD("step", "delta"), &ShuntWorld::step);
+  ClassDB::bind_static_method("ShuntWorld", D_METHOD("of", "node"), &ShuntWorld::of);
+  ClassDB::bind_method(D_METHOD("set_surface", "name", "values", "like"), &ShuntWorld::set_surface, DEFVAL(""));
+  ClassDB::bind_method(D_METHOD("get_surface", "name"), &ShuntWorld::get_surface);
+  ClassDB::bind_method(D_METHOD("get_rut_depth", "position"), &ShuntWorld::get_rut_depth);
+  ClassDB::bind_method(D_METHOD("read_ruts", "x", "z", "count_x", "count_z"), &ShuntWorld::read_ruts);
+  ClassDB::bind_method(D_METHOD("clear_ruts"), &ShuntWorld::clear_ruts);
+  ClassDB::bind_method(D_METHOD("get_rut_version"), &ShuntWorld::get_rut_version);
   ClassDB::bind_method(D_METHOD("get_step_milliseconds"), &ShuntWorld::get_step_milliseconds);
 #define PROPERTY(type, name, ...) \
   ClassDB::bind_method(D_METHOD("set_" #name, #name), &ShuntWorld::set_##name); \
@@ -447,5 +511,6 @@ void ShuntWorld::_bind_methods() {
   PROPERTY(Variant::INT, default_surface, PROPERTY_HINT_ENUM, "Asphalt,Wet Asphalt,Concrete,Gravel,Dirt,Mud,Sand,Grass,Snow,Ice,Metal,Rumble");
   PROPERTY(Variant::FLOAT, standard_distance, PROPERTY_HINT_RANGE, "0,1000,1,suffix:m");
   PROPERTY(Variant::FLOAT, traffic_distance, PROPERTY_HINT_RANGE, "0,2000,1,suffix:m");
+  PROPERTY(Variant::INT, rut_area, PROPERTY_HINT_RANGE, "64,65536,1,suffix:m2");
 #undef PROPERTY
 }

@@ -1,6 +1,7 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/godot.hpp>
 
+#include "shunt_soft_ground.h"
 #include "shunt_vehicle.h"
 #include "shunt_world.h"
 
@@ -10,6 +11,7 @@ static void start(ModuleInitializationLevel level) {
   if (level != MODULE_INITIALIZATION_LEVEL_SCENE) return;
   GDREGISTER_CLASS(ShuntWorld);
   GDREGISTER_CLASS(ShuntVehicle);
+  GDREGISTER_CLASS(ShuntSoftGround);
 }
 static void stop(ModuleInitializationLevel) {}
 

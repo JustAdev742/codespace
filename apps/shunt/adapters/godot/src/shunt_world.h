@@ -28,6 +28,20 @@ public:
   bool restore_state(const godot::PackedByteArray &state);
   void step(double delta);
 
+  // What the ground is made of. A new name makes a new kind of ground, for the group "shunt_<name>".
+  bool set_surface(const godot::String &name, const godot::Dictionary &values, const godot::String &like = "");
+  godot::Dictionary get_surface(const godot::String &name) const;
+  godot::String surface_name(int id) const { return id >= 0 && id < int(names.size()) ? names[id] : godot::String(); }
+
+  // What wheels leave in soft ground: how far it lies below where it was made [m], heaps below zero.
+  static constexpr int kRutCells = 16;                         // per metre
+  double get_rut_depth(const godot::Vector3 &at) const;
+  godot::PackedFloat32Array read_ruts(int x, int z, int count_x, int count_z) const;      // cell (i, k) reaches from i / 16 to (i + 1) / 16 along x, likewise z; x first
+  void clear_ruts();
+  int get_rut_version() const { return rut_version; }          // changes whenever ruts change
+  void set_rut_area(int area) { rut_area = area; }
+  int get_rut_area() const { return rut_area; }
+
   void set_step_rate(int hz) { step_rate = hz; }
   int get_step_rate() const { return step_rate; }
   void set_ground_mask(uint32_t mask) { ground_mask = mask; }
@@ -44,8 +58,6 @@ public:
   sh_vehicle_type *type_of(const godot::String &json, godot::String &errors);      // vehicles made from the same file share one design
   void add(ShuntVehicle *v);
   void remove(ShuntVehicle *v);
-
-  static const char *const kSurfaces[12];
 
 protected:
   static void _bind_methods();
@@ -68,7 +80,8 @@ private:
   void find_bodies();
 
   sh_world *w = nullptr;
-  int step_rate = 400, default_surface = 0;
+  godot::LocalVector<godot::String> names;                     // of surfaces, by id
+  int step_rate = 400, default_surface = 0, rut_area = 4096, rut_version = 0;
   uint32_t ground_mask = 1;
   double standard_distance = 60, traffic_distance = 150, milliseconds = 0;
   bool built = false;

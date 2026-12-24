@@ -87,7 +87,7 @@ func fronts(m: MeshInstance3D) -> float:
 
 func _initialize() -> void:
 	await process_frame
-	for test in [driving, crash, crate, ground, own_mesh, trailers]:
+	for test in [driving, crash, crate, ground, soft_ground, own_mesh, trailers]:
 		var before := failures
 		await test.call()
 		print("ok   " if failures == before else "FAIL ", part)
@@ -250,6 +250,58 @@ func ground() -> void:
 	bridge.queue_free()
 	await run(0.5)
 	check(late.global_position.y < 9.5, "still on the bridge: %s" % late.global_position)
+
+func soft_ground() -> void:
+	await begin("soft ground")
+	block(Vector3(0, -0.5, 0), Vector3(400, 1, 400), "shunt_asphalt")
+	var physics := ShuntWorld.of(world)
+	var mud: Dictionary = physics.get_surface("mud")
+	check(mud.density > 1000 and mud.depth > 0.2 and mud.kphi > 0, "values of mud %s" % mud)
+	check(physics.set_surface("clay", {"depth": 0.12}, "mud") and physics.get_surface("clay").kphi == mud.kphi, "clay")
+	var pit := ShuntSoftGround.new()
+	pit.surface = "clay"
+	pit.size = Vector2(9, 21)
+	pit.position = Vector3(3.02, 0, 12.01)      # between two cells
+	world.add_child(pit)
+	var v := car("sedan", Transform3D(Basis.IDENTITY, Vector3(3, 0, 0)))
+	v.place(v.global_transform, 9)
+	var version := physics.get_rut_version()
+	v.throttle = 0.4
+	await run(1.2)
+	check(v.get_wheels()[3].surface == "clay" and physics.get_rut_version() > version, "on %s, ruts %d" % [v.get_wheels()[3].surface, physics.get_rut_version()])
+	var wheel: Vector3 = v.get_wheels()[3].transform.origin
+	var deep := physics.get_rut_depth(wheel)
+	check(deep > 0.02 and deep < 0.15, "%f m deep under a wheel" % deep)
+	# Both ways to read them agree, and the mesh follows.
+	var all := physics.read_ruts(-20, 10, 200, 400)
+	var wrong := 0
+	var seen := 0
+	for k in range(0, 400, 7):
+		for i in range(0, 200, 3):
+			var d := physics.get_rut_depth(Vector3((-20 + i + 0.5) / 16.0, 0, (10 + k + 0.5) / 16.0))
+			wrong += 1 if absf(d - all[k * 200 + i]) > 1e-5 else 0
+			seen += 1 if d != 0 else 0
+	check(wrong == 0 and seen > 50, "%d cells wrong, %d pressed" % [wrong, seen])
+	var pieces := 0
+	var low := 0.0
+	var high := 0.0
+	var off := 0.0
+	for child in pit.get_children(true):
+		if child is MeshInstance3D:
+			pieces += 1
+			check(fronts(child) == 1, "faces look up")
+			for p in vertices(child):
+				p += pit.position
+				low = minf(low, p.y)
+				high = maxf(high, p.y)
+				if absf(p.x - wheel.x) < 0.04 and absf(p.z - wheel.z) < 0.6:
+					off = maxf(off, absf(physics.get_rut_depth(p) + p.y))
+	check(pieces == 3 * 6 and low < -0.02 and high > 0.004 and off < 0.03, "%d pieces from %f to %f, off by %f" % [pieces, low, high, off])
+	var state := physics.save_state()
+	physics.clear_ruts()
+	check(physics.get_rut_depth(wheel) == 0, "ruts are gone")
+	check(physics.restore_state(state) and absf(physics.get_rut_depth(wheel) - deep) < 1e-6, "and back")
+	check(not physics.restore_state(state.slice(0, state.size() / 2)), "half a state is refused")
 
 func own_mesh() -> void:
 	await begin("own mesh")
