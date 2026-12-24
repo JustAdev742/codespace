@@ -10,7 +10,7 @@ import type { Saying, ThingId } from '../sim/tale.ts';
 import { blocked } from '../sim/glimpse.ts';
 import { TURNING } from '../sim/town.ts';
 import type { Hero, World } from '../sim/types.ts';
-import { SQUARE, inTown, toTown } from '../sim/valley.ts';
+import { GATE, SQUARE, inTown, toTown } from '../sim/valley.ts';
 import { clamp, flat, lerp, smooth, yawTo, type Vec3 } from '../sim/vec.ts';
 
 type P = readonly [u: number, v: number, up: number];
@@ -34,6 +34,9 @@ const world3 = ([u, v, up]: P): Vec3 => {
   const { x, z } = inTown(u, v);
   return { x, y: SQUARE + up, z };
 };
+
+/** From back along the road, where it can be seen what she is knocking on, and what it says over the top. */
+const KNOCK: Angle = { from: [-2.7, 17.4, 1.35], to: [0.25, 6.5, 2.72], fov: 43, by: [0.1, -0.16, 0.02], slow: 6 };
 
 /** From in among them. Somebody is coming in out of the light, and it is only a person in a coat. */
 const COMING: Angle = { from: [-0.75, -3.6, 1.62], to: [0.1, 5.2, 1.42], fov: 31, by: [0.05, 0.16, -0.02], lamp: [-0.8, 0.4, 2.2] };
@@ -89,9 +92,16 @@ export class Arrival {
   /** What is being shown, and for how long it has been. */
   private now: { key: string; angle: Angle; t: number; take: Take } | null = null;
   private aspect = WIDE;
+  /** She has had enough of standing there. */
+  private bored = false;
+  /** How fast she is getting anywhere, which isn't the same as how hard she is pushing at the gate. */
+  private going = 0;
+  private stood: { x: number; z: number } | null = null;
 
   again(): void {
     this.now = null;
+    this.bored = false;
+    this.stood = null;
   }
 
   get take(): Take | null {
@@ -100,6 +110,8 @@ export class Arrival {
 
   update(world: World, h: Hero, dt: number, aspect: number): void {
     this.aspect = aspect;
+    if (dt > 0) this.going += ((this.stood ? Math.hypot(h.pos.x - this.stood.x, h.pos.z - this.stood.z) / dt : 0) - this.going) * Math.min(1, dt * 14);
+    this.stood = { x: h.pos.x, z: h.pos.z };
     const next = this.choose(world, h);
     if (!next) {
       this.now = null;
@@ -128,6 +140,13 @@ export class Arrival {
     const town = world.country?.town;
     if (!town) return null;
     const b = town.becoming;
+    if (world.phase === 'road') {
+      // They are having a think about it. She can wait, or she can walk about.
+      const asked = town.gates.asked;
+      const there = toTown(h.pos.x, h.pos.z).v < GATE.v + 4.2;
+      if (this.now && this.going > 0.6) this.bored = true;
+      return asked > 0 && there && !this.bored && (this.now ? this.now.t < 5.7 : asked < 3) && this.going < 0.6 ? ['knock', () => KNOCK] : null;
+    }
     if (world.phase === 'gate' && b) {
       const first = b.gate ? TURNING.first : TURNING.sudden;
       const last = first + (b.said.length - 1) * TURNING.each + TURNING.lag;

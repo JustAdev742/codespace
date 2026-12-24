@@ -145,6 +145,8 @@ export class Told {
   staged = false;
   /** How far behind her the camera has room to be. */
   back = 9;
+  /** And where exactly the eye is, if there is one. */
+  lens: THREE.Vector3 | null = null;
   private clock = 0;
   /** Who still believes it, so that it can be seen who has stopped. */
   private readonly faithful = new Set<number>();
@@ -631,8 +633,10 @@ export class Told {
     // Some people have a few crows. Some people have all of them.
     const grown = this.swell.crows;
     const many = h.cry?.id === 'crows' ? FLOCK : Math.round(clamp(8 + (grown - 0.66) * 17, 8, FLOCK));
+    // Nor do they sit on anybody who has got horns already.
+    const taken = h.said.some((s) => s.part === 'head');
     this.flock.forEach((b, i) => {
-      const perch = PERCHES[i];
+      const perch = i === 0 && taken ? undefined : PERCHES[i];
       let open = 0;
       if (perch) {
         const on = this.on(perch.bone, m);
@@ -643,13 +647,14 @@ export class Told {
       } else {
         // The rest climb away over her head, round and round, as if she were the bottom of a tree of them. None of
         // them as low as her shoulders, or there would be nobody in the middle of it to look at.
-        const k = (i - PERCHES.length) / Math.max(1, many - PERCHES.length);
+        const k = ((i || PERCHES.length + 2.5) - PERCHES.length) / Math.max(1, many - PERCHES.length);
         const up = (k + t * 0.045) % 1;
         const w = up * 11 + t * 1.9 + hash(i) * 0.3;
         const r = lerp(0.95, 2.0, up) + 0.12 * Math.sin(t * 1.3 + i * 2.1);
         home.set(h.pos.x + Math.sin(w) * r, h.pos.y + lerp(1.95, 4.5, up) + 0.12 * Math.sin(t * 2.3 + i * 1.7), h.pos.z + Math.cos(w) * r);
         nose.set(Math.cos(w), 0.18, -Math.sin(w));
         out.set(-Math.sin(w) * 0.5, 1, -Math.cos(w) * 0.5);
+        this.aside(home, h, taken ? 1.92 : 1.68, taken ? 1.3 : 1.02);
       }
       const before = b.p.clone();
       let settle = 0;
@@ -709,6 +714,26 @@ export class Told {
         this.bird.at(i * 3 + (s > 0 ? 1 : 2)).copy(body).multiply(m.makeRotationFromEuler(e.set(0, s * fold, s * lift)));
       }
     });
+  }
+
+  /** None of them may get between whoever is looking and her face, or whatever she has on her head. */
+  private aside(p: THREE.Vector3, h: Hero, high: number, berth: number): void {
+    if (!this.lens) return;
+    const to = new V(h.pos.x, h.pos.y + high, h.pos.z).sub(this.lens);
+    const far = to.length();
+    to.divideScalar(Math.max(far, 0.01));
+    const off = p.clone().sub(this.lens);
+    const along = off.dot(to);
+    if (along < 0.2 || along > far + 0.15) return;
+    off.addScaledVector(to, -along);
+    const d = off.length();
+    // Less of one the nearer it is, since everything is.
+    const room = berth * (0.3 + 0.7 * clamp(along / far, 0, 1));
+    if (d >= room) return;
+    if (d < 0.05) off.set(0, 1, 0);
+    else off.divideScalar(d);
+    off.y += 0.35;
+    p.addScaledVector(off.normalize(), room - d);
   }
 
   /** The giant, while there is one: where it stands, or has stepped to, and how high it goes. */

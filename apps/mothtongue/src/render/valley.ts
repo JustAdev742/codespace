@@ -13,7 +13,7 @@ import { DUCHESS, NIGHT_POST, STOPS, type SoulKey } from '../sim/souls.ts';
 import { ROAD } from '../sim/place.ts';
 import type { World } from '../sim/types.ts';
 import type { Vec3 } from '../sim/vec.ts';
-import { ARCH, BARRELS, BRIDGE, CREELS, CROWMAN, DOCK, DOOR, GATE, LINE, MOORINGS, PORT, ROOM, SIGNPOST, SQUARE, STRAW_CART, TRESTLE, WELL, beside, inTown, quayAt, toTown, townYaw, treadY } from '../sim/valley.ts';
+import { ALONG, ARCH, BARRELS, BRIDGE, CREELS, CROWMAN, DOCK, DOOR, GATE, LINE, MOORINGS, PORT, ROOM, SIGNPOST, SQUARE, STRAW_CART, TRESTLE, WELL, beside, inTown, quayAt, toTown, townYaw, treadY } from '../sim/valley.ts';
 import { clamp, forward, lerp, offWay, smooth } from '../sim/vec.ts';
 import { BANK, bankEdge, bankY, laneY, outside } from './bank.ts';
 import { coat, shoreAt, countryAt } from './lane.ts';
@@ -212,6 +212,10 @@ export class ValleySet {
     const o = inTown(0, 0);
     t.position.set(o.x, SQUARE, o.z);
     t.rotation.y = townYaw(0);
+    // Half way through Mother Bannock's front wall, so that whatever stops there stops inside it.
+    const jamb = inTown(ROOM.u0 - 0.2, DOOR.v);
+    night.uPlaster.value.set(ALONG.x, ALONG.z, jamb.x * ALONG.x + jamb.z * ALONG.z, 0);
+    night.uHole.value.set(jamb.x * -ALONG.z + jamb.z * ALONG.x, DOOR.wide / 2 + 0.03, SQUARE + DOOR.high + 0.02);
     const mat = paint({ key: 'still', loose: true });
     const lone = (name: ThingName, use: THREE.Material = mat): THREE.Mesh => {
       const skin = geometryOf(made[name].skin);
@@ -451,6 +455,8 @@ export class ValleySet {
     const w = c.town;
     this.gate = approach(this.gate, w.gates.open, dt * 1.6);
     this.open(this.gate);
+    night.uAjar.value = this.gate;
+    night.uPlaster.value.w = world.heroes.some((h) => h.state === 'wedged') ? 1 : 0;
     const hung = this.sign;
     hung.rotation.x = 0.05 * Math.sin(t * 1.3) + 0.03 * Math.sin(t * 2.9);
     this.port.position.y = WATER + PORT.stuck - SQUARE + w.port.up * PORT.rise;

@@ -724,6 +724,7 @@ export class Show {
         told.from = yawTo(this.cam.position, at);
         told.staged = this.staged !== null;
         told.back = Math.hypot(this.cam.position.x - at.x, this.cam.position.z - at.z);
+        told.lens = this.cam.position;
         if (i === 0) {
           this.thread.staged = this.staged !== null || this.turning;
           this.thread.update(world, h, dt, this.cam, this.pulled);

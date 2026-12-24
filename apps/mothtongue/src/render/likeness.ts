@@ -123,6 +123,7 @@ export class Likeness {
       actor.update(world, h, h.pos, yaw, step, this.wind);
       told.view = told.from = yawTo(this.cam.position, h.pos);
       told.back = Math.hypot(this.cam.position.x - h.pos.x, this.cam.position.z - h.pos.z);
+      told.lens = this.cam.position;
       told.update(world, h, step, step);
     }
     this.sewn();

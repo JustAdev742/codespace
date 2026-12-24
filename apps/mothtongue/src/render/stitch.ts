@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import type { P3 } from '../sculpt/shape.ts';
-import { AIR, AIRS, TUNNEL, night, paint } from './paint.ts';
+import { AIR, AIRS, PLASTER, TUNNEL, night, paint } from './paint.ts';
 import { ACT, type Shadow } from './shadow.ts';
 import { LAYER } from './textures.ts';
 
@@ -125,6 +125,7 @@ ${BONES_GLSL}
 ${AIR}
 ${SATIN}
 ${TUNNEL}
+${PLASTER}
 float rand(float s) { return fract(sin(s * 91.17) * 43758.5453); }
 
 // When was this one last sewn, or last picked out?
@@ -174,6 +175,10 @@ void main() {
     return;
   }
 #endif
+  if (plastered(p0) || plastered(p1)) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
   // Never thinner than the eye can follow.
   float dist = length(cameraPosition - p0);
   w = max(w, dist * uPixel * 1.35);
@@ -514,6 +519,8 @@ export class Embroidery {
           uSeen: night.uSeen,
           uPeep: night.uPeep,
           uVast: night.uVast,
+          uPlaster: night.uPlaster,
+          uHole: night.uHole,
           ...her,
           uLash: this.lash,
           uGlow: this.glow,
@@ -565,11 +572,11 @@ export class Embroidery {
         vast: o.vast,
         side: THREE.DoubleSide,
         bump: 0.7,
-        uniforms: own,
+        uniforms: { ...own, uPlaster: night.uPlaster, uHole: night.uHole },
         declare: HIDE,
         sway: 'transformed += flutter(position, aSew.y); vSew = aSew.x;',
-        declareFragment: 'uniform float uCoverNow; varying float vSew;',
-        tint: `if (vSew > uCoverNow + (grain.height - 0.5) * 0.09${o.solid ? '' : ' || (uSeen.w > 0.5 && length(vSpot.xyz - cameraPosition) < 1.3 + (grain.height - 0.5) * 0.5)'}) discard;`,
+        declareFragment: `uniform float uCoverNow; varying float vSew;${PLASTER}`,
+        tint: `if (plastered(vSpot.xyz) || vSew > uCoverNow + (grain.height - 0.5) * 0.09${o.solid ? '' : ' || (uSeen.w > 0.5 && length(vSpot.xyz - cameraPosition) < 1.3 + (grain.height - 0.5) * 0.5)'}) discard;`,
       }),
     );
     this.cloth.bind(skeleton, new THREE.Matrix4());

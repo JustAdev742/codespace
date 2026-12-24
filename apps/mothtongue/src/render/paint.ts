@@ -43,6 +43,12 @@ export const night = {
   uPlash: { value: Array.from({ length: PLASHES }, () => new THREE.Vector3(0, 0, -99)) },
   /** Everything that has been written along the road, unrolled. */
   uLane: { value: null as THREE.Texture | null },
+  /** How far open the gate is, for whatever is lying in the road in front of it. */
+  uAjar: { value: 1 },
+  /** The inside of a wall: which way is indoors, how far along that is, and whether there is somebody stuck in it. */
+  uPlaster: { value: new THREE.Vector4(1, 0, 0, 0) },
+  /** And the hole in it: its middle, half its width, and how high the lintel is. */
+  uHole: { value: new THREE.Vector3(0, 0.5, 2) },
   // What follows is what a night looks like. `day.ts` knows what a morning does.
   /** How far on the morning is: nought is the middle of the night, and one is the sun on the wall. */
   uDay: { value: 0 },
@@ -301,6 +307,7 @@ const GATE_IN = ((): string => {
   const o = inTown(0, 0);
   const n = (x: number): string => x.toFixed(4);
   return /* glsl */ `
+uniform float uAjar;
 vec3 gateIn(vec3 p, vec3 d, vec3 sky) {
   vec2 q = p.xz - vec2(${n(o.x)}, ${n(o.z)});
   float v = dot(q, vec2(${n(OUT.x)}, ${n(OUT.z)}));
@@ -319,7 +326,9 @@ vec3 gateIn(vec3 p, vec3 d, vec3 sky) {
   float solid = smoothstep(soft, -soft, y - ${n(ARCH.wall)}) * smoothstep(soft, -soft, ${n(quayAt(GATE.v) - 0.5)} - u) * smoothstep(soft, -soft, u - 11.4);
   float house = smoothstep(soft, -soft, a - 2.56);
   float r = length(vec2(u, max(0.0, y - ${n(ARCH.high - ARCH.half)})));
-  vec3 leg = mix(stone * 1.55, vec3(0.03, 0.038, 0.07), smoothstep(soft, -soft, r - ${n(ARCH.half)}));
+  // Boards, if it is shut. If it isn't there is a town in there, and it is still in the shade.
+  vec3 within = mix(vec3(0.3, 0.155, 0.066) * (0.55 + 0.8 * tone) * (1.0 - 0.5 * smoothstep(0.42, 0.48, abs(fract(u * 3.2) - 0.5))), vec3(0.15, 0.125, 0.12) * (0.7 + 0.5 * tone), uAjar);
+  vec3 leg = mix(stone * 1.55, within, smoothstep(soft, -soft, r - ${n(ARCH.half)}));
   leg = mix(leg, stone * 0.95, smoothstep(${n(ARCH.half + 0.36)} - soft, ${n(ARCH.half + 0.36)} + soft, r));
   c = mix(c, leg, house * smoothstep(soft, -soft, y - 3.34));
   vec3 lime = vec3(0.6, 0.48, 0.31) * (0.75 + 0.4 * tone);
@@ -338,7 +347,15 @@ vec3 gateIn(vec3 p, vec3 d, vec3 sky) {
 })();
 
 /** And what any of the above needs to be told. */
-export const SKIES = { uSmallFire: night.uSmallFire, uDay: night.uDay, uLow: night.uLow, uMid: night.uMid, uHigh: night.uHigh, uGlint: night.uGlint, uTall: night.uTall };
+/** Cloth that has been squashed into a doorway stays on its own side of the wall. */
+export const PLASTER = /* glsl */ `
+uniform vec4 uPlaster;
+uniform vec3 uHole;
+bool plastered(vec3 p) {
+  return uPlaster.w > 0.5 && dot(p.xz, uPlaster.xy) > uPlaster.z && (abs(dot(p.xz, vec2(-uPlaster.y, uPlaster.x)) - uHole.x) > uHole.y || p.y > uHole.z);
+}`;
+
+export const SKIES = { uSmallFire: night.uSmallFire, uAjar: night.uAjar, uDay: night.uDay, uLow: night.uLow, uMid: night.uMid, uHigh: night.uHigh, uGlint: night.uGlint, uTall: night.uTall };
 
 /** A street: stones, the mud between them, and rain that hasn't made up its mind which way to go. */
 const STREET = /* glsl */ `vec2 inTown = vec2(dot(vSpot.xz, vec2(0.7725, -0.635)), dot(vSpot.xz, vec2(0.635, 0.7725)));
@@ -534,6 +551,12 @@ grain.slope *= 1.0 - 0.9 * min(uDay, 1.0) * smoothstep(5.0, 34.0, distance(vSpot
   grain.height = mix(grain.height, bare.height, w);
   grain.hollow = mix(grain.hollow, bare.hollow, w);
   diffuseColor.rgb = mix(diffuseColor.rgb, uMud, smoothstep(0.3, 0.7, mark.a + (bare.height - 0.5) * 0.4) * (1.0 - vBare));
+${
+  o.ground === 'lane'
+    ? `  // By night dry dust is the palest thing there is after the moon, or nobody would ever get home.
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(2.75, 2.3, 1.72), 0.8 * w * (1.0 - smoothstep(0.08, 0.36, mark.g)) * (1.0 - smoothstep(0.3, 0.95, uDay)));`
+    : ''
+}
   if (mark.r + mark.b + mark.g > 0.004) {
     // Wool springs back. Earth remembers.
     float soft = mix(0.42, 1.0, w);

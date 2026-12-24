@@ -169,3 +169,53 @@ One line each, newest last. Later plot is left out on purpose.
 - Phones start with fewer dots than they have, count stitches as if everything were further off, and give up smooth edges last of all. The rules are the same.
 - If a phone can't be trusted to say how far off things are, it is asked once at the start, and then it goes without smooth edges rather than without focus.
 - The words, the album and the title keep out of the way of thumbs and of each other on small glass.
+
+## The road and the gate
+
+- A telling follows fixed rules and uses no luck at all: same deed, same tellers, same body. The tests work out every chain twice.
+- Six things a teller can do, and each leaves its own mark on her: grow makes it bigger, swap makes it something else, join sews in a second colour of thread, sour darkens and droops it, sweeten gives it a gold edge, forget leaves a gap with loose ends. When a telling has nothing to change it grows the biggest thing, or swaps it if it is as big as it goes.
+- There are at most three tellings between the field and the town. Three or four people are sitting up by a lamp, and which ones changes from night to night; a fourth is there in case she puts one out.
+- What a Cry was isn't always what the last man says it was. He ran, it was dark, and it was a thorn tree: horns go down the road as a goat's.
+- She was either the whole of it or her shadow was. Crows and the giant are both told as her shadow, so that a night's tale can cover all of her.
+- If she silences him, a man who slept through the whole thing tells it instead. If they think she is dead, that is what goes down the road, and she walks into town unseen.
+- The tale is one big pale moth that goes from lamp to lamp at a pace she can follow, pass, or knock about. Everybody who tells it lets go of it changed.
+- She can listen in, run ahead, put the lamp out, ring the Tongue at them, or swat the moth. All of them only buy time. It always gets there.
+- If she gets to town first they let her in as nobody, and she can have a look round, and then it catches her up in the middle of the square in front of all of them.
+- At each lamp the story hangs up as a small stitched picture on linen, before and after, with the sign of whoever changed it. The pictures stay there when the moth has gone, so the road can be read backwards.
+- Linen for what is told, painted board for what is true, here as in the field.
+- A gold thread runs from whoever is telling to whoever hears it next.
+- What a teller does to a story can be read off them before they open their mouth: what they wear, what they carry and how big their lamp is. The six signs are shapes as well as colours: rising discs, two commas chasing each other, linked rings, a drooping tulip, a heart, and a moth-eaten patch.
+- Gaffer Mump's lantern has a sheep by it. Her name is Duchess.
+- The road runs along the river on a bank, because the water shows what the sky is doing. The night turns to morning with every mile, and the sun is behind her when she gets to the gate.
+- By night the dry road is the palest thing there is, so that she can find her way with no map and no arrow.
+- The country is made in the background while she fights, so the last man runs into somewhere that is already there.
+- The camera eases further back on the road than in the field.
+- The town gate is shut until somebody has asked who she is and the moth has answered. If she got there first, that wait has a picture of its own: one small person, one large door, and the name of the town.
+- Everybody is in the square when she comes in. The sun is behind her and low, so her shadow is on the wall of the inn in front of all of them.
+- It changes in time with the tune: two bars for each thing, biggest first, and the shadow has it one second before she does.
+- The shadow on the wall shows only the next thing. With all of them at once it was a blot. When the next thing is for her feet, or is nothing at all, it has ideas of its own.
+- The camera is moved for her while it happens, because a player can't look at a wall behind them and their own back at the same time: behind her for the shadow, in front for her face, from the crowd for the name. It stands as far off as the legend needs, and with a giant behind her it finds somewhere the giant would fit.
+- She looks for each new thing where it is: up for horns, at her hands, at her feet, over one shoulder and then the other for wings; and then round at everybody to see if they can see it too.
+- They give her a name made from the two biggest things, and somebody asks if she'd like some breakfast.
+- Fifteen Sayings, three to a part of the body. Each opens the water-gate its own way, gets on the wrong side of something in the square, and has its own way of not getting through a cottage door.
+- Only the strongest thing for each part of her shows. The rest are remembered.
+- Things grow by a third or so at each telling, but only the parts that stand clear of her. Ropes, collars and boots go on fitting.
+- The seven-field boots leave a road of running stitch behind them.
+- Soured crows go ash grey along the edges and red in the eye. Darker than black was scribble.
+- Crows sit anywhere on her but her face, and leave her horns alone.
+- She is allowed only so much thread at once, about twenty-six thousand stitches, and if she is wearing three things it is shared out.
+- Being stuck in a doorway is a thing to do and not a cut-scene: four good heaves, or patience.
+- In the doorway it stops being the town that looks at her and starts being one old woman, who gives her porridge. The picture comes inside with it. Nothing that is sewn to her gets through the wall, so from indoors she is just somebody in a coat, stuck.
+- A tale turns the town's song minor when it has gone sour. The song is sung in the inn in Slubwater's own style, on a squeezebox, and can be heard through the shut door before she goes anywhere near it. When nobody has heard of her there is no song.
+- Each of fifteen things has its own phrase of the tune, and things of one family share a shape. Each way of telling has its own instrument on the road.
+- What they sing about her is written on cloth as they sing it, with a gold knot that hops from word to word, and the edge of the cloth is a different shape for each mood.
+- The Unravelling is one long cloth wound past on rollers, and she walks backwards along it as a silk puppet through every version there was, to the painted truth under the stitches.
+- It reads the record. The words are the words that were said, by whoever said them, and the last picture is painted from the same pair of eyes at the moment of the Cry.
+- She pulls a loose thread on her own back to see it. There is a tag on the thread with the button on it, until it has been pulled once.
+- Hold to run it, or tap once and it runs by itself. The world nearly stops meanwhile, but not quite, so it is still her standing in a square.
+- The film's voices and tune run backwards, and only the truth is played the right way round.
+- Nobody can drown, be trapped or lose. She can fall through the landing stage, which is worse.
+- Townspeople who are behind the camera, or between it and her, come round to where they can be seen or step out of the way. If they can't, they fade.
+- Smoke, fluff on the air, teasels, a lamp by the gate and puddles that reflect the gatehouse, because the first town should look as if somebody has just put the kettle on.
+- The last line of an evening belongs to the town once she has had breakfast with it.
+- Once the sun is up the lamps' shadows are only redrawn now and then, since nobody can see them.
