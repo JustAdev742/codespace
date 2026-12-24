@@ -45,16 +45,16 @@ captures of it.
 <!-- scorecard -->
 | | Target | Measured | |
 |---|---|---|---|
-| CPU time to drive, at equal error | 5x | **7.3x** at 200 Hz | 3.7x at the default 400 Hz |
-| CPU time of the first second of a crash | 5x | **1.2x** | **Missed**: folding metal takes 2000 substeps a second here as well. At the default rates, not at equal error: against its own result at an 8 times finer step the engine is off by crush 1.1 %, peak g 5.5 %, change of speed 1.5 %, the baseline by crush 0.16 %, peak g 1.8 %, change of speed 0.77 % (means over 7 speeds). Worst frame 0.869 ms against 0.361 ms; 1.9x at 200 Hz |
+| CPU time to drive, at equal error | 5x | **7.4x** at 200 Hz | 3.7x at the default 400 Hz |
+| CPU time of the first second of a crash | 5x | **1.2x** | **Missed**: folding metal takes 2000 substeps a second here as well. At the default rates, not at equal error: against its own result at an 8 times finer step the engine is off by crush 1.1 %, peak g 5.5 %, change of speed 1.5 %, the baseline by crush 0.16 %, peak g 1.8 %, change of speed 0.77 % (means over 7 speeds). Worst frame 0.728 ms against 0.311 ms; 1.9x at 200 Hz |
 | Step rate that stays stable | 400 Hz | **40 Hz** driving | the baseline needs 1621 Hz. Not met while members fold, see above |
-| Cars in a 60 fps frame, full detail | 5x | **3x** | 146 against 49 on one thread, 2.6x in the browser, at 400 Hz; 5.2x and 4.7x at 200 Hz |
+| Cars in a 60 fps frame, full detail | 5x | **3.3x** | 196 against 59 on one thread, 2.8x in the browser, at 400 Hz; 5.6x and 5x at 200 Hz |
 | Values to write for a car | 5x fewer | **59x** | 28 against 1651 |
 
-Measured 2026-12-24 on Intel(R) Xeon(R) Processor @ 2.10GHz, 4 logical CPUs, one thread unless it says otherwise.
+Measured 2026-12-24 on Intel(R) Xeon(R) Processor @ 2.30GHz, 4 logical CPUs, one thread unless it says otherwise.
 
 A single steel part that is bent and shaken as a whole, with nothing at rest, costs 1.3x less for the tube, 1.3x less for the rail, 2.5x less for the ladder, both within 3 % of beam theory.
-More than half of the baseline's nodes are in its wheels. Against a variant with half of the wheel nodes the ratios are 2.8x for driving and 0.89x for a crash (both at 400 Hz) and 2.2x for the number of cars.
+More than half of the baseline's nodes are in its wheels. Against a variant with half of the wheel nodes the ratios are 2.8x for driving and 0.91x for a crash (both at 400 Hz) and 2.5x for the number of cars.
 <!-- end -->
 
 [`scorecard.json`](scorecard.json) has every number behind this table, and [docs/PROGRESS.md](docs/PROGRESS.md) says what is weak and what is untested.

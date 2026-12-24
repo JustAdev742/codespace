@@ -585,7 +585,10 @@ stretched between them. `fit.cpp` now treats it as sheet metal, which keeps its 
 - **It knows how it has suffered.** `wear`, 0 to 1 for each vertex, is there for hosts that want to scratch the paint. The playground uses it for scuffs, chips and bare metal.
 
 A mesh fine enough to show creases (6.5 cm between vertices) has 1.6 to 1.7 times as many of them for a car, and folding is work. So only the sheets that have moved are done again: by 0.8 mm for a node, 2.5 mm for a tire.
-`damage.mesh_shows_only_what_moved` holds that against doing all of them (4 mm apart at most in its two crashes). In WebAssembly on the Xeon at 2.1 GHz, bending the coupe takes 2.6 ms in most frames of a crash (1.7 ms before) and
+`damage.mesh_shows_only_what_moved` holds that against doing all of them (4 mm apart at most in its two crashes). In WebAssembly on the Xeon at 2.3 GHz, bending the coupe takes 2.6 ms in most frames of a crash (1.7 ms before) and
 nothing once it rests. Where that takes longer than 5 ms, as on a processor slowed down four times, the playground bends the mesh in every other frame.
+
+Neighbouring parts of the generated body have their corners in the same places where they meet. Where they did not (roof and rails, boot lid and tail), corners that happened to be within a centimetre
+shared their shading and the others did not, which drew a row of dark teeth along the edge.
 
 Also tried: rounding the refined mesh between its corners (scalloped highlights on cars without damage), and tearing at twice the length (long drips of metal hung from the roof).

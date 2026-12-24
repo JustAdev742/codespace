@@ -2,9 +2,9 @@
   "about": "Shunt against an explicit node-beam solver written in this repository (baseline/). BeamNG.drive itself was not measured. There are no captures in baselines/beamng/.",
   "command": "./dev.sh bench",
   "date": "2026-12-24",
-  "commit": "100c1c4",
+  "commit": "2cac0ba",
   "hardware": {
-    "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
     "logicalCpus": 4,
     "memoryGB": 16,
     "system": "linux x64",
@@ -13,15 +13,15 @@
   "ratios": {
     "drivingCost": {
       "target": 5,
-      "measured": 7.33,
+      "measured": 7.41,
       "met": true,
       "note": "The scenario starts at the edge of grip, and which way the front tires tip moves the results by 2 %: DECISIONS.md, section 63.",
       "atEqualError": {
         "engineHz": 200,
-        "ratio": 7.33
+        "ratio": 7.41
       },
-      "atDefaultRates": 3.7,
-      "againstLightBaseline": 2.81,
+      "atDefaultRates": 3.74,
+      "againstLightBaseline": 2.82,
       "largestError": {
         "engine": 0.024,
         "baseline": 0.22
@@ -29,15 +29,15 @@
     },
     "crashCost": {
       "target": 5,
-      "measured": 1.19,
+      "measured": 1.2,
       "met": false,
       "note": "At the default rates, not at equal error: against its own result at an 8 times finer step the engine is off by crush 1.1 %, peak g 5.5 %, change of speed 1.5 %, the baseline by crush 0.16 %, peak g 1.8 %, change of speed 0.77 % (means over 7 speeds).",
       "atEqualError": "the engine does not reach the errors of the baseline at any rate that was tried",
-      "againstLightBaseline": 0.894,
-      "at200Hz": 1.86,
+      "againstLightBaseline": 0.91,
+      "at200Hz": 1.87,
       "worstFrameMs": {
-        "engine": 0.869,
-        "baseline": 0.361
+        "engine": 0.728,
+        "baseline": 0.311
       },
       "largestError": {
         "engine": 0.055,
@@ -72,35 +72,35 @@
     },
     "carCount": {
       "target": 5,
-      "measured": 2.98,
+      "measured": 3.32,
       "met": false,
-      "note": "At the default 400 Hz. At 200 Hz, where the errors of driving are no larger than the baseline's, it is 5.2x native and 4.71x in the browser.",
+      "note": "At the default 400 Hz. At 200 Hz, where the errors of driving are no larger than the baseline's, it is 5.59x native and 4.98x in the browser.",
       "native": {
         "1 thread": {
-          "engine": 146,
-          "baseline": 49,
-          "light": 66,
-          "engineAtEqualError": 255,
-          "ratio": 2.98,
-          "ratioAtEqualError": 5.2,
-          "ratioToLight": 2.21
+          "engine": 196,
+          "baseline": 59,
+          "light": 79,
+          "engineAtEqualError": 330,
+          "ratio": 3.32,
+          "ratioAtEqualError": 5.59,
+          "ratioToLight": 2.48
         },
         "4 threads": {
-          "engine": 523,
-          "baseline": 191,
-          "light": 260,
-          "engineAtEqualError": 874,
-          "ratio": 2.74,
-          "ratioAtEqualError": 4.58,
-          "ratioToLight": 2.01
+          "engine": 658,
+          "baseline": 230,
+          "light": 301,
+          "engineAtEqualError": 1097,
+          "ratio": 2.86,
+          "ratioAtEqualError": 4.77,
+          "ratioToLight": 2.19
         }
       },
       "browser": {
-        "engine": 127,
-        "baseline": 49,
-        "engineAtEqualError": 231,
-        "ratio": 2.59,
-        "ratioAtEqualError": 4.71
+        "engine": 162,
+        "baseline": 58,
+        "engineAtEqualError": 289,
+        "ratio": 2.79,
+        "ratioAtEqualError": 4.98
       }
     },
     "authoring": {
@@ -119,7 +119,7 @@
         "hz": 400,
         "pieces": 6,
         "radius": 0,
-        "msPerSecond": 1.8,
+        "msPerSecond": 1.51,
         "frequencyError": -0.021,
         "amplitudeError": 0.014,
         "dampingPercent": -0.00007,
@@ -130,21 +130,21 @@
         "hz": 8000,
         "pieces": 6,
         "radius": 0.18,
-        "msPerSecond": 2.32,
+        "msPerSecond": 1.94,
         "frequencyError": -0.028,
         "amplitudeError": 0.028,
         "dampingPercent": 0,
         "lowestStableHz": 4000,
         "lowestAccurateHz": 8000
       },
-      "ratio": 1.29
+      "ratio": 1.28
     },
     "rail": {
       "engine": {
         "hz": 200,
         "pieces": 6,
         "radius": 0,
-        "msPerSecond": 0.926,
+        "msPerSecond": 0.77,
         "frequencyError": -0.027,
         "amplitudeError": 0.014,
         "dampingPercent": 0.00001,
@@ -155,21 +155,21 @@
         "hz": 4000,
         "pieces": 6,
         "radius": 0.25,
-        "msPerSecond": 1.17,
+        "msPerSecond": 0.979,
         "frequencyError": -0.025,
         "amplitudeError": 0.026,
         "dampingPercent": -0.00008,
         "lowestStableHz": 4000,
         "lowestAccurateHz": 4000
       },
-      "ratio": 1.26
+      "ratio": 1.27
     },
     "ladder": {
       "engine": {
         "hz": 400,
         "pieces": 4,
         "radius": 0,
-        "msPerSecond": 14,
+        "msPerSecond": 11.7,
         "frequencyError": -0.018,
         "amplitudeError": -0.0011,
         "dampingPercent": -0.00006,
@@ -180,19 +180,19 @@
         "hz": 16000,
         "pieces": 4,
         "radius": 0.12,
-        "msPerSecond": 34.3,
+        "msPerSecond": 29.7,
         "frequencyError": -0.02,
         "amplitudeError": 0.014,
         "dampingPercent": -0.00007,
         "lowestStableHz": 4000,
         "lowestAccurateHz": 16000
       },
-      "ratio": 2.45
+      "ratio": 2.54
     }
   },
   "driving": {
     "engine at 100 Hz": {
-      "msPerSecond": 1.299,
+      "msPerSecond": 1.085,
       "results": {
         "speed at 6.5 s": 24.272,
         "distance at 6.5 s": 76.587,
@@ -207,7 +207,7 @@
       }
     },
     "engine at 200 Hz": {
-      "msPerSecond": 2.61,
+      "msPerSecond": 2.175,
       "results": {
         "speed at 6.5 s": 24.489,
         "distance at 6.5 s": 77.784,
@@ -222,7 +222,7 @@
       }
     },
     "engine at 400 Hz": {
-      "msPerSecond": 5.171,
+      "msPerSecond": 4.315,
       "results": {
         "speed at 6.5 s": 24.548,
         "distance at 6.5 s": 78.188,
@@ -237,7 +237,7 @@
       }
     },
     "baseline at 2000 Hz": {
-      "msPerSecond": 19.13,
+      "msPerSecond": 16.12,
       "results": {
         "speed at 6.5 s": 19.389,
         "distance at 6.5 s": 58.28,
@@ -252,7 +252,7 @@
       }
     },
     "light at 2000 Hz": {
-      "msPerSecond": 14.52,
+      "msPerSecond": 12.15,
       "results": {
         "speed at 6.5 s": 18.874,
         "distance at 6.5 s": 56.674,
@@ -269,8 +269,8 @@
   },
   "crash": {
     "engine at 200 Hz": {
-      "msFirstSecond": 10.53,
-      "msWorstFrame": 0.599,
+      "msFirstSecond": 8.816,
+      "msWorstFrame": 0.515,
       "results": {
         "crush": 0.68108,
         "peak g": 46.906,
@@ -283,8 +283,8 @@
       }
     },
     "engine at 400 Hz": {
-      "msFirstSecond": 16.42,
-      "msWorstFrame": 0.869,
+      "msFirstSecond": 13.72,
+      "msWorstFrame": 0.728,
       "results": {
         "crush": 0.69085,
         "peak g": 47.387,
@@ -297,22 +297,22 @@
       }
     },
     "engine at 800 Hz": {
-      "msFirstSecond": 30.32,
-      "msWorstFrame": 1.46,
+      "msFirstSecond": 25.34,
+      "msWorstFrame": 1.22,
       "results": {
         "crush": 0.69512,
-        "peak g": 44.994,
+        "peak g": 44.995,
         "change of speed": 17.018
       },
       "errorAgainst8xFiner": {
         "crush": 0.0048,
-        "peak g": 0.02,
+        "peak g": 0.022,
         "change of speed": 0.011
       }
     },
     "baseline at 2000 Hz": {
-      "msFirstSecond": 19.59,
-      "msWorstFrame": 0.361,
+      "msFirstSecond": 16.5,
+      "msWorstFrame": 0.311,
       "results": {
         "crush": 0.70474,
         "peak g": 39.752,
@@ -325,8 +325,8 @@
       }
     },
     "light at 2000 Hz": {
-      "msFirstSecond": 14.68,
-      "msWorstFrame": 0.28,
+      "msFirstSecond": 12.48,
+      "msWorstFrame": 0.242,
       "results": {
         "crush": 0.70237,
         "peak g": 40.095,
@@ -342,23 +342,23 @@
   "browser": {
     "browser": "Chromium 159.0.8154.112, WebAssembly SIMD, one thread",
     "cars": {
-      "engine": 127,
-      "baseline": 49,
-      "engineAtEqualError": 231,
-      "ratio": 2.59,
-      "ratioAtEqualError": 4.71
+      "engine": 162,
+      "baseline": 58,
+      "engineAtEqualError": 289,
+      "ratio": 2.79,
+      "ratioAtEqualError": 4.98
     },
     "driving": {
-      "engine": 6.095,
-      "baseline": 19.745,
-      "engineAtEqualError": 3.1,
-      "ratio": 3.24,
-      "ratioAtEqualError": 6.37
+      "engine": 5.175,
+      "baseline": 17.175,
+      "engineAtEqualError": 2.605,
+      "ratio": 3.32,
+      "ratioAtEqualError": 6.59
     },
     "crash": {
-      "engine": 19.9,
-      "baseline": 21.1,
-      "ratio": 1.06
+      "engine": 18.2,
+      "baseline": 17.9,
+      "ratio": 0.984
     }
   },
   "baselineCar": {

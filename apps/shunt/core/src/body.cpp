@@ -213,8 +213,11 @@ struct Builder {
     int nt = col.n - 1 - nd;
     o.begin("deck_side", kQuarterL, kPaint); auto innerR = [&](int i) { v3 p = top(nd + i); return v3{maxf(p.x, h.xr + 0.11f), p.y * 0.86f, 0}; };
     o.grid(nt, 1, [&](int i, int j) { v3 a = top(nd + i); if (j == 0) return a; v3 b = innerR(i); b.z = deckZ(b.x, b.y); return b; }); o.end(); fixUp(); o.refine(kSheetMesh); o.mirror("deck_side", kQuarterR);
-    o.begin("boot", kBoot, kPaint); float xe = h.xr + 0.11f;
-    o.grid(16, 6, [&](int i, int j) { float t = 1 - 2.0f * i / 16; float s1 = j / 6.0f; float yb = 0.86f * yTop(mix(h.xDeck, xe, s1)); float y = yb * t; float x = mix(xe, deckX(y), 1 - s1); return v3{x, y, deckZ(x, y)}; }); o.end(); fixUp(); o.refine(kSheetMesh); if (!h.tallTail) o.hem(0.0035f, 0.03f);
+    // Its corners at the back are those of the strip behind it, as with the roof.
+    o.begin("boot", kBoot, kPaint); float xe = h.xr + 0.11f; Array<float> line(o.m.pos.al); line.push(1.0f);
+    for (int i = nd; i < col.n; ++i) if (const v3 p = top(i); p.x <= xe) if (const float t = p.y / yTop(xe); t > 0.02f && t < line[line.n - 1] - 0.02f) line.push(t);
+    const int half = line.n;
+    o.grid(2 * half, 6, [&](int i, int j) { float t = i == half ? 0.0f : i < half ? line[i] : -line[2 * half - i]; float s1 = j / 6.0f; float yb = 0.86f * yTop(mix(h.xDeck, xe, s1)); float y = yb * t; float x = mix(xe, deckX(y), 1 - s1); return v3{x, y, deckZ(x, y)}; }); o.end(); fixUp(); o.refine(kSheetMesh); if (!h.tallTail) o.hem(0.0035f, 0.03f);
   }
   float yTop(float x) const { for (int i = 0; i + 1 < col.n; ++i) if (col[i].zone >= 2 && col[i + 1].x < x) { v3 a = wall(col[i], 1), b = wall(col[i + 1], 1); return mix(a.y, b.y, clampf((x - a.x) / (b.x - a.x), 0, 1)); } return wall(col[col.n - 7], 1).y; }
   float deckZ(float x, float y) const { float zs = topZ(x), w = maxf(yTop(x), 0.2f), t = clampf(absf(y) / w, 0, 1); float lip = h.tallTail ? 0 : 0.022f * smooth01((x - h.xr < 0.35f ? (0.35f - (x - h.xr)) / 0.25f : 0)); return zs + (0.030f + lip) * (1 - t * t * t * t); }
@@ -272,7 +275,7 @@ struct Builder {
     float qB = qAt(h.door[1] + 0.02f), bw = 0.022f;
     sheet("windscreen", kWindscreen, kGlass, 0, 1 - aw, g0 * 0.4f, g1 + 0.02f, 18, 8);
     sheet("rear_glass", kRearGlass, kGlass, 2 + ca, 3, h.bed ? 0.25f : g0, g1, 14, 6);
-    sheet("header_front", kShell, kPaint, 0, 1 - aw, g1 + 0.02f, 1, 18, 1); sheet("header_rear", kShell, kPaint, 2 + ca, 3, g1, 1, 14, 1); sheet("base_rear", kShell, h.bed ? kPaint : kTrim, 2 + ca, 3, 0, h.bed ? 0.25f : g0, 14, 1); sheet("wiper_cowl", kShell, kTrim, 0, 1 - aw, 0, g0 * 0.4f, 18, 1);
+    sheet("header_front", kShell, kPaint, 0, 1 - aw, g1 + 0.02f, 1, 18, 1); sheet("header_rear", kShell, kPaint, 2 + ca, 3, g1, 1, 18, 1); sheet("base_rear", kShell, h.bed ? kPaint : kTrim, 2 + ca, 3, 0, h.bed ? 0.25f : g0, 14, 1); sheet("wiper_cowl", kShell, kTrim, 0, 1 - aw, 0, g0 * 0.4f, 18, 1);
     strip("pillar_a_l", "pillar_a_r", kShell, kShell, kPaint, 1 - aw, 1 + aw * 0.55f, 0, 1, 5, 8, true);
     float q2 = 2 - cw;
     strip("belt_l", "belt_r", kShell, kShell, kTrim, 1 + aw * 0.55f, q2, 0, g0, 16, 1, true);
@@ -281,9 +284,10 @@ struct Builder {
     strip("pillar_b_l", "pillar_b_r", kShell, kShell, van ? kPaint : kTrim, qB - bw, qB + bw, g0, g1, 1, 6, true);
     if (q2 > qB + bw + 0.03f) strip("glass_rl", "glass_rr", kGlassRL, kGlassRR, van ? kPaint : kGlass, qB + bw, q2, g0, g1, 9, 6, true);
     strip("pillar_c_l", "pillar_c_r", kShell, kShell, kPaint, q2, 2 + ca, 0, 1, 8, 8, true);
-    // Roof.
+    // Roof. Its corners are those of the pillars, the rails above the doors and the headers above the windows, so that the edges meet and shade as one.
+    const float qa = 1 + aw * 0.55f; const auto along = [&](int j) { return j == 0 ? 0.0f : j == 18 ? 1.0f : mix(qa, q2, (j - 1) / 16.0f) - 1; }; const auto across = [&](int i, float back) { return i == 0 ? 1.0f : i == 20 ? -1.0f : (1 - mix(aw, ca, back)) * (1 - 2.0f * (i - 1) / 18); };
     o.begin("roof", kRoof, kPaint);
-    o.grid(16, 14, [&](int i, int j) { float t = 1 - 2.0f * i / 16, s1 = j / 14.0f; v3 e = roofEdge(1 + s1), f = roofEdge(absf(t)), r = roofEdge(3 - absf(t)); float x = mix(f.x, r.x, s1); float y = t * e.y; float z = roofZ(x, y / maxf(e.y, 0.1f) * h.wRoof); if (i == 0 || i == 16) z = e.z; return v3{x, y, z}; }); o.end(); fixUp(); o.refine(kSheetMesh);
+    o.grid(20, 18, [&](int i, int j) { float s1 = along(j), t = across(i, s1); v3 e = roofEdge(1 + s1), f = roofEdge(absf(t)), r = roofEdge(3 - absf(t)); float x = mix(f.x, r.x, s1); float y = t * e.y; float z = roofZ(x, y / maxf(e.y, 0.1f) * h.wRoof); if (i == 0 || i == 20) z = e.z; return v3{x, y, z}; }); o.end(); fixUp(); o.refine(kSheetMesh);
     // Mirrors.
     v3 a = house(1.02f, 0.10f); float mx = a.x - 0.05f, my = maxf(a.y, sideY(a.x) - 0.05f) + 0.11f, mz = a.z + 0.05f;
     o.begin("mirror_l", kMirrorL, kPaint); o.grid(10, 8, [&](int i, int j) { float u = 2 * kPi * i / 10, v = kPi * j / 8 - kPi / 2; float c = fcos(v); return v3{mx + 0.07f * c * fcos(u) * (fcos(u) < 0 ? 0.35f : 1), my + 0.11f * fsin(v), mz + 0.068f * c * fsin(u)}; }); o.end(); orient({mx, my, mz}); o.mirror("mirror_r", kMirrorR);

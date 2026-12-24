@@ -9,7 +9,7 @@ node tools/validation.mjs     # fills the tables below
 ```
 
 <!-- run -->
-Measured 2026-12-24 on the tree at or just after commit c77e629, Intel(R) Xeon(R) Processor @ 2.30GHz, 4 logical CPUs, Linux x64.
+Measured 2026-12-24 on the tree at or just after commit 2cac0ba, Intel(R) Xeon(R) Processor @ 2.30GHz, 4 logical CPUs, Linux x64.
 <!-- end -->
 
 How to read it: **Allowed** is the range a test enforces; outside it, the test run fails. *Reported only* means that there is no reference to hold the
@@ -131,30 +131,30 @@ formulas that would balance by construction; section 4 of DECISIONS.md explains 
 | `crash.energy_rear` | rear | -0.0288 % | -2 to 2 |
 | `crash.energy_head_on` | head-on | -0.056 % | -2 to 2 |
 | `crash.energy_offset` | offset | -0.04 % | -2 to 2 |
-| `crash.energy_side` | side | -0.115 % | -2 to 2 |
+| `crash.energy_side` | side | -0.116 % | -2 to 2 |
 | `crash.barrier_fast` | energy unaccounted for | -0.0408 % | -2 to 2 |
 | `crash.barrier_fast` | crush | 1.43 m | reported only |
 | `crash.barrier_fast` | peak | 66.1 g | reported only |
-| `trailer.crash_caravan` | energy unaccounted for | -0.101 % | -2 to 2 |
+| `trailer.crash_caravan` | energy unaccounted for | -0.102 % | -2 to 2 |
 | `trailer.crash_caravan` | peak force in the coupling | 103 kN | reported only |
 | `trailer.crash_caravan` | still coupled | 1 | reported only |
-| `trailer.crash_caravan` | speed left | 2.68 km/h | reported only |
+| `trailer.crash_caravan` | speed left | 2.69 km/h | reported only |
 | `trailer.crash_semi` | energy unaccounted for | -0.159 % | -2 to 2 |
 | `trailer.crash_semi` | peak force in the coupling | 450 kN | reported only |
 | `trailer.crash_semi` | still coupled | 0 | reported only |
 | `trailer.crash_semi` | speed left | 4.32 km/h | reported only |
 | `damage.aftermath_hatch_pickup` | still moving with | 102 kJ | reported only |
-| `damage.aftermath_hatch_pickup` | the crash itself: energy unaccounted for | -0.0055 % | -2 to 2 |
-| `damage.aftermath_hatch_pickup` | what follows: energy made or lost | 6.4 × 10^-4 % of the energy before the crash | -1.5 to 1.5 |
+| `damage.aftermath_hatch_pickup` | the crash itself: energy unaccounted for | -0.00377 % | -2 to 2 |
+| `damage.aftermath_hatch_pickup` | what follows: energy made or lost | 0.00111 % of the energy before the crash | -1.5 to 1.5 |
 | `damage.aftermath_hatch_sedan` | still moving with | 852 kJ | reported only |
 | `damage.aftermath_hatch_sedan` | the crash itself: energy unaccounted for | -0.105 % | -2 to 2 |
-| `damage.aftermath_hatch_sedan` | what follows: energy made or lost | 0.0268 % of the energy before the crash | -1.5 to 1.5 |
-| `damage.aftermath_hatch_hatch` | still moving with | 403 kJ | reported only |
-| `damage.aftermath_hatch_hatch` | the crash itself: energy unaccounted for | 0.17 % | -2 to 2 |
-| `damage.aftermath_hatch_hatch` | what follows: energy made or lost | -0.0197 % of the energy before the crash | -1.5 to 1.5 |
+| `damage.aftermath_hatch_sedan` | what follows: energy made or lost | 0.0273 % of the energy before the crash | -1.5 to 1.5 |
+| `damage.aftermath_hatch_hatch` | still moving with | 404 kJ | reported only |
+| `damage.aftermath_hatch_hatch` | the crash itself: energy unaccounted for | 0.174 % | -2 to 2 |
+| `damage.aftermath_hatch_hatch` | what follows: energy made or lost | -0.0187 % of the energy before the crash | -1.5 to 1.5 |
 | `damage.aftermath_hatch_kart` | still moving with | 669 kJ | reported only |
-| `damage.aftermath_hatch_kart` | the crash itself: energy unaccounted for | -0.00595 % | -2 to 2 |
-| `damage.aftermath_hatch_kart` | what follows: energy made or lost | -1.4 × 10^-4 % of the energy before the crash | -1.5 to 1.5 |
+| `damage.aftermath_hatch_kart` | the crash itself: energy unaccounted for | -0.00634 % | -2 to 2 |
+| `damage.aftermath_hatch_kart` | what follows: energy made or lost | 5.5 × 10^-4 % of the energy before the crash | -1.5 to 1.5 |
 | `damage.loose_axle_keeps_its_energy` | energy drift over 20 s | 0.00815 % | 0 to 0.1 |
 | `damage.loose_axle_keeps_its_energy` | energy drift over 20 s | 0.0325 % | 0 to 0.1 |
 | `capi.energy_books_balance_while_driving` | driving balance | 4.8 × 10^-5 of engine work | 0 to 0.02 |
@@ -167,7 +167,7 @@ formulas that would balance by construction; section 4 of DECISIONS.md explains 
 <!-- table: crash.momentum_* trailer.coupling_keeps_momentum -->
 | Test | Quantity | Measured | Allowed |
 |---|---|---|---|
-| `crash.momentum_head_on` | momentum gained | 1.0 × 10^-6 % | 0 to 0.1 |
+| `crash.momentum_head_on` | momentum gained | 1.2 × 10^-5 % | 0 to 0.1 |
 | `crash.momentum_side` | momentum gained | 6.5 × 10^-5 % | 0 to 0.1 |
 | `trailer.coupling_keeps_momentum` | momentum gained | 6.8 × 10^-5 % | 0 to 0.1 |
 | `trailer.coupling_keeps_momentum` | energy unaccounted for | 0.00255 % | -1 to 1 |
@@ -447,16 +447,16 @@ of that and beyond it.
 |---|---|---|---|
 | `roof.pickup` | strength / weight within 127 mm | 6.08 | 3 to 7 |
 | `roof.pickup` | reached after | 127 mm | reported only |
-| `roof.pickup` | work of the plate not found in the books | 1.2 × 10^-4 | 0 to 0.02 |
+| `roof.pickup` | work of the plate not found in the books | 1.1 × 10^-4 | 0 to 0.02 |
 | `roof.sedan` | strength / weight within 127 mm | 6.31 | 3 to 7 |
 | `roof.sedan` | reached after | 78.2 mm | reported only |
-| `roof.sedan` | work of the plate not found in the books | 8.2 × 10^-5 | 0 to 0.02 |
+| `roof.sedan` | work of the plate not found in the books | 8.6 × 10^-5 | 0 to 0.02 |
 | `roof.hatch` | strength / weight within 127 mm | 6.2 | 3 to 7 |
 | `roof.hatch` | reached after | 88.2 mm | reported only |
-| `roof.hatch` | work of the plate not found in the books | 4.1 × 10^-5 | 0 to 0.02 |
+| `roof.hatch` | work of the plate not found in the books | 7.5 × 10^-5 | 0 to 0.02 |
 | `roof.coupe` | strength / weight within 127 mm | 6.81 | 3 to 7 |
 | `roof.coupe` | reached after | 78.2 mm | reported only |
-| `roof.coupe` | work of the plate not found in the books | 1.3 × 10^-4 | 0 to 0.02 |
+| `roof.coupe` | work of the plate not found in the books | 1.2 × 10^-4 | 0 to 0.02 |
 <!-- end -->
 
 ### No tunnelling at 400 km/h
@@ -469,7 +469,7 @@ closing speed is left.
 |---|---|---|---|
 | `crash.wall_400_hatch` | nodes behind the wall | 0 | 0 |
 | `crash.wall_400_hatch` | wheels behind the wall | 0 | 0 |
-| `crash.wall_400_hatch` | energy unaccounted for | -0.162 % | -2 to 2 |
+| `crash.wall_400_hatch` | energy unaccounted for | -0.163 % | -2 to 2 |
 | `crash.wall_400_hatch` | crush | 1.97 m | reported only |
 | `crash.wall_400_pickup` | nodes behind the wall | 0 | 0 |
 | `crash.wall_400_pickup` | wheels behind the wall | 0 | 0 |
@@ -477,20 +477,20 @@ closing speed is left.
 | `crash.wall_400_pickup` | crush | 2.53 m | reported only |
 | `crash.wall_400_coupe` | nodes behind the wall | 0 | 0 |
 | `crash.wall_400_coupe` | wheels behind the wall | 0 | 0 |
-| `crash.wall_400_coupe` | energy unaccounted for | -0.0864 % | -2 to 2 |
+| `crash.wall_400_coupe` | energy unaccounted for | -0.0873 % | -2 to 2 |
 | `crash.wall_400_coupe` | crush | 1.88 m | reported only |
 | `crash.wall_400_sedan` | nodes behind the wall | 0 | 0 |
 | `crash.wall_400_sedan` | wheels behind the wall | 0 | 0 |
-| `crash.wall_400_sedan` | energy unaccounted for | -0.103 % | -2 to 2 |
+| `crash.wall_400_sedan` | energy unaccounted for | -0.0996 % | -2 to 2 |
 | `crash.wall_400_sedan` | crush | 2.17 m | reported only |
 | `crash.wall_400_kart` | nodes behind the wall | 0 | 0 |
 | `crash.wall_400_kart` | wheels behind the wall | 0 | 0 |
 | `crash.wall_400_kart` | energy unaccounted for | 0.0252 % | -2 to 2 |
 | `crash.wall_400_kart` | crush | 1.21 m | reported only |
-| `crash.closing_400_sedan` | closing speed left | 3.15 % | -10 to 25 |
-| `crash.closing_400_sedan` | energy unaccounted for | -0.0209 % | -2 to 2 |
-| `crash.closing_400_pickup` | closing speed left | 5.32 % | -10 to 50 |
-| `crash.closing_400_pickup` | energy unaccounted for | 0.0225 % | -2 to 2 |
+| `crash.closing_400_sedan` | closing speed left | 3.2 % | -10 to 25 |
+| `crash.closing_400_sedan` | energy unaccounted for | -0.0199 % | -2 to 2 |
+| `crash.closing_400_pickup` | closing speed left | 5.35 % | -10 to 50 |
+| `crash.closing_400_pickup` | energy unaccounted for | 0.0267 % | -2 to 2 |
 | `crash.the_ground_stands_still_for_every_contact` | speed of the ground under skin | 1.9 × 10^-6 m/s | 0 to 2.0 × 10^-4 |
 | `crash.the_ground_stands_still_for_every_contact` | speed of the ground under nodes | 0 m/s | 0 to 2.0 × 10^-4 |
 | `crash.the_ground_stands_still_for_every_contact` | speed of the ground under members on edges | 3.8 × 10^-6 m/s | 0 to 2.0 × 10^-4 |
@@ -504,9 +504,9 @@ closing speed is left.
 | Test | Quantity | Measured | Allowed |
 |---|---|---|---|
 | `damage.tie_rod_bends_toe` | left toe before | 0.00854 deg | reported only |
-| `damage.tie_rod_bends_toe` | left toe after | 0.958 deg | reported only |
-| `damage.tie_rod_bends_toe` | toe changed by | 0.949 deg | 0.3 to 60 |
-| `damage.tie_rod_bends_toe` | the other wheel by | 0.0251 deg | 0 to 5 |
+| `damage.tie_rod_bends_toe` | left toe after | 0.963 deg | reported only |
+| `damage.tie_rod_bends_toe` | toe changed by | 0.955 deg | 0.3 to 60 |
+| `damage.tie_rod_bends_toe` | the other wheel by | 0.0261 deg | 0 to 5 |
 | `damage.broken_shaft_drives_nothing` | speed without driveshafts | 4.1 × 10^-4 m/s | -0.05 to 0.05 |
 | `damage.broken_shaft_drives_nothing` | speed with them | 4.95 m/s | reported only |
 | `damage.holed_radiator_overheats` | coolant, sound | 84.8 C | reported only |
@@ -520,13 +520,13 @@ closing speed is left.
 | `damage.barrier_breaks_the_front_only` | drag area against new | 1.83 | 1.05 to 2.5 |
 | `damage.torn_off_parts_come_to_rest` | panels torn off | 5 | 1 to 20 |
 | `damage.torn_off_parts_come_to_rest` | fastest part after 20 s | 0 m/s | 0 to 0.05 |
-| `damage.torn_off_parts_come_to_rest` | lowest part | 0.0199 m | -0.05 to 0.5 |
+| `damage.torn_off_parts_come_to_rest` | lowest part | 0.0197 m | -0.05 to 0.5 |
 | `damage.scattered_parts_stay_on_fine_ground` | cells of | 2 m | reported only |
-| `damage.scattered_parts_stay_on_fine_ground` | lowest part of the cars | -0.00553 m | -0.06 to 0.5 |
+| `damage.scattered_parts_stay_on_fine_ground` | lowest part of the cars | -0.00565 m | -0.06 to 0.5 |
 | `damage.scattered_parts_stay_on_fine_ground` | farthest part from its car | 57.2 m | 10 to 150 |
 | `damage.scattered_parts_stay_on_fine_ground` | cells of | 0.4 m | reported only |
-| `damage.scattered_parts_stay_on_fine_ground` | lowest part of the cars | -3.4 × 10^-4 m | -0.06 to 0.5 |
-| `damage.scattered_parts_stay_on_fine_ground` | farthest part from its car | 57.1 m | 10 to 150 |
+| `damage.scattered_parts_stay_on_fine_ground` | lowest part of the cars | -3.7 × 10^-4 m | -0.06 to 0.5 |
+| `damage.scattered_parts_stay_on_fine_ground` | farthest part from its car | 56.8 m | 10 to 150 |
 | `damage.mesh_follows` | undamaged: largest shift of a vertex | 0 mm | 0 to 0.5 |
 | `damage.mesh_follows` | nose pushed back | 0.452 m | 0.25 to 0.85 |
 | `damage.mesh_follows` | tail moved | 2.2 × 10^-4 m | 0 to 0.03 |
@@ -839,9 +839,9 @@ that weight and centrifugal force ask for.
 | `world.a_body_has_the_friction_the_host_gives_it` | what it stands on pushes with / its weight | 1.000 | 0.980 to 1.020 |
 | `world.a_body_has_the_friction_the_host_gives_it` | deceleration / g, friction 0.2 | 0.201 | 0.17 to 0.24 |
 | `world.a_body_has_the_friction_the_host_gives_it` | what it stands on pushes with / its weight | 1.000 | 0.980 to 1.020 |
-| `world.a_body_has_the_friction_the_host_gives_it` | deceleration / g, friction 0.6 | 0.603 | 0.51 to 0.72 |
+| `world.a_body_has_the_friction_the_host_gives_it` | deceleration / g, friction 0.6 | 0.604 | 0.51 to 0.72 |
 | `world.a_body_has_the_friction_the_host_gives_it` | what it stands on pushes with / its weight | 1.000 | 0.980 to 1.020 |
-| `world.a_body_has_the_friction_the_host_gives_it` | deceleration / g, friction 0.0 | 0.429 | 0.383 to 0.54 |
+| `world.a_body_has_the_friction_the_host_gives_it` | deceleration / g, friction 0.0 | 0.431 | 0.383 to 0.54 |
 | `sim.slipstream` | half a length behind | 0.212 less drag | 0.2 to 0.35 |
 | `sim.slipstream` | one length behind | 0.151 less drag | 0.12 to 0.28 |
 | `sim.slipstream` | ten lengths behind | 0.00859 less drag | 0.002 to 0.08 |
@@ -961,11 +961,11 @@ tighter turn it resists more than the formula says.
 | `detail.switching_shows_no_jump` | body, while switching | 0.392 mm | 0 to 1 |
 | `detail.switching_shows_no_jump` | wheels, always in full | 0.0569 mm | 0 to 0.5 |
 | `detail.switching_shows_no_jump` | wheels, while switching | 0.505 mm | 0 to 1 |
-| `detail.traffic_crashes_in_full` | difference in crush | 4.16 mm | -30 to 30 |
+| `detail.traffic_crashes_in_full` | difference in crush | 4.2 mm | -30 to 30 |
 | `detail.traffic_crashes_in_full` | energy unaccounted for | -0.179 % | -2 to 2 |
 | `flex.sag_is_kept_once` | sedan moved by | 0.48 mm | 0 to 2 |
 | `flex.sag_is_kept_once` | sedan energy | 1.18 of what it was | 0.7 to 1.4 |
-| `flex.sag_is_kept_once` | pickup moved by | 0.87 mm | 0 to 2 |
+| `flex.sag_is_kept_once` | pickup moved by | 0.869 mm | 0 to 2 |
 | `flex.sag_is_kept_once` | pickup energy | 1.07 of what it was | 0.7 to 1.4 |
 | `flex.sag_is_kept_once` | truck moved by | 0.995 mm | 0 to 2 |
 | `flex.sag_is_kept_once` | truck energy | 1.03 of what it was | 0.7 to 1.4 |
@@ -980,7 +980,7 @@ tighter turn it resists more than the formula says.
 | `rest.wakes_when_it_matters` | speed after driving off | 13.3 m/s | 5 to 40 |
 | `rest.hit_while_asleep` | speed of the struck car, slept over not | 1.001 | 0.960 to 1.040 |
 | `rest.hit_while_asleep` | momentum, slept over not | 1.000 | 0.990 to 1.010 |
-| `rest.snapshot_while_asleep` | struck car has moved by | 3.76 m | 0.2 to 50 |
+| `rest.snapshot_while_asleep` | struck car has moved by | 3.65 m | 0.2 to 50 |
 | `rest.parked_car_sleeps_and_stays` | asleep after | 2.44 s | 1 to 8 |
 | `rest.parked_car_sleeps_and_stays` | moved by waking up | 0.0566 mm | 0 to 0.1 |
 | `rest.parked_car_sleeps_and_stays` | moved in 60 s asleep | 0 mm | 0 to 1.0 × 10^-6 |
@@ -1004,7 +1004,7 @@ does the first 200, in four parts. The long run is `./dev.sh robust 10000`; its 
 | `robust.random_runs` | faults | 0 | 0 |
 | `robust.random_runs` | largest energy gain | 0.2 % | 0 to 2 |
 | `robust.random_runs` | largest energy loss | -0.228 % | -2 to 0 |
-| `robust.random_runs` | wall time | 16.2 s | reported only |
+| `robust.random_runs` | wall time | 22.7 s | reported only |
 | `robust.tracked` | runs | 50 | reported only |
 | `robust.tracked` | runs with bent or broken parts | 42 | reported only |
 | `robust.tracked` | simulated | 233 car seconds | reported only |
@@ -1012,17 +1012,17 @@ does the first 200, in four parts. The long run is `./dev.sh robust 10000`; its 
 | `robust.tracked` | 99th percentile | 0.271 % | reported only |
 | `robust.tracked` | faults | 0 | 0 |
 | `robust.tracked` | largest energy gain | 0.271 % | 0 to 2 |
-| `robust.tracked` | largest energy loss | -0.0238 % | -2 to 0 |
-| `robust.tracked` | wall time | 25 s | reported only |
+| `robust.tracked` | largest energy loss | -0.0239 % | -2 to 0 |
+| `robust.tracked` | wall time | 18.6 s | reported only |
 | `robust.more_runs_50` | runs | 50 | reported only |
 | `robust.more_runs_50` | runs with bent or broken parts | 40 | reported only |
 | `robust.more_runs_50` | simulated | 244 car seconds | reported only |
-| `robust.more_runs_50` | energy unaccounted for, median | 0.0282 % | reported only |
+| `robust.more_runs_50` | energy unaccounted for, median | 0.0322 % | reported only |
 | `robust.more_runs_50` | 99th percentile | 0.34 % | reported only |
 | `robust.more_runs_50` | faults | 0 | 0 |
 | `robust.more_runs_50` | largest energy gain | 0.34 % | 0 to 2 |
-| `robust.more_runs_50` | largest energy loss | -0.107 % | -2 to 0 |
-| `robust.more_runs_50` | wall time | 23 s | reported only |
+| `robust.more_runs_50` | largest energy loss | -0.109 % | -2 to 0 |
+| `robust.more_runs_50` | wall time | 15.6 s | reported only |
 | `robust.runs_that_once_failed` | runs | 1 | reported only |
 | `robust.runs_that_once_failed` | runs with bent or broken parts | 1 | reported only |
 | `robust.runs_that_once_failed` | simulated | 3.5 car seconds | reported only |
@@ -1031,16 +1031,16 @@ does the first 200, in four parts. The long run is `./dev.sh robust 10000`; its 
 | `robust.runs_that_once_failed` | faults | 0 | 0 |
 | `robust.runs_that_once_failed` | largest energy gain | 0.0711 % | 0 to 2 |
 | `robust.runs_that_once_failed` | largest energy loss | 0 % | -2 to 0 |
-| `robust.runs_that_once_failed` | wall time | 0.195 s | reported only |
+| `robust.runs_that_once_failed` | wall time | 0.129 s | reported only |
 | `robust.runs_that_once_failed` | runs | 1 | reported only |
 | `robust.runs_that_once_failed` | runs with bent or broken parts | 1 | reported only |
 | `robust.runs_that_once_failed` | simulated | 3.5 car seconds | reported only |
-| `robust.runs_that_once_failed` | energy unaccounted for, median | 0.128 % | reported only |
-| `robust.runs_that_once_failed` | 99th percentile | 0.128 % | reported only |
+| `robust.runs_that_once_failed` | energy unaccounted for, median | 0.115 % | reported only |
+| `robust.runs_that_once_failed` | 99th percentile | 0.115 % | reported only |
 | `robust.runs_that_once_failed` | faults | 0 | 0 |
 | `robust.runs_that_once_failed` | largest energy gain | 0 % | 0 to 2 |
-| `robust.runs_that_once_failed` | largest energy loss | -0.128 % | -2 to 0 |
-| `robust.runs_that_once_failed` | wall time | 0.207 s | reported only |
+| `robust.runs_that_once_failed` | largest energy loss | -0.115 % | -2 to 0 |
+| `robust.runs_that_once_failed` | wall time | 0.134 s | reported only |
 | `robust.runs_that_once_failed` | runs | 1 | reported only |
 | `robust.runs_that_once_failed` | runs with bent or broken parts | 1 | reported only |
 | `robust.runs_that_once_failed` | simulated | 2.5 car seconds | reported only |
@@ -1049,25 +1049,25 @@ does the first 200, in four parts. The long run is `./dev.sh robust 10000`; its 
 | `robust.runs_that_once_failed` | faults | 0 | 0 |
 | `robust.runs_that_once_failed` | largest energy gain | 0.0729 % | 0 to 2 |
 | `robust.runs_that_once_failed` | largest energy loss | 0 % | -2 to 0 |
-| `robust.runs_that_once_failed` | wall time | 0.207 s | reported only |
+| `robust.runs_that_once_failed` | wall time | 0.134 s | reported only |
 | `robust.runs_that_once_failed` | runs | 1 | reported only |
 | `robust.runs_that_once_failed` | runs with bent or broken parts | 1 | reported only |
 | `robust.runs_that_once_failed` | simulated | 2.5 car seconds | reported only |
-| `robust.runs_that_once_failed` | energy unaccounted for, median | 0.0696 % | reported only |
-| `robust.runs_that_once_failed` | 99th percentile | 0.0696 % | reported only |
+| `robust.runs_that_once_failed` | energy unaccounted for, median | 0.0689 % | reported only |
+| `robust.runs_that_once_failed` | 99th percentile | 0.0689 % | reported only |
 | `robust.runs_that_once_failed` | faults | 0 | 0 |
-| `robust.runs_that_once_failed` | largest energy gain | 0.0696 % | 0 to 2 |
+| `robust.runs_that_once_failed` | largest energy gain | 0.0689 % | 0 to 2 |
 | `robust.runs_that_once_failed` | largest energy loss | 0 % | -2 to 0 |
-| `robust.runs_that_once_failed` | wall time | 0.349 s | reported only |
+| `robust.runs_that_once_failed` | wall time | 0.215 s | reported only |
 | `robust.runs_that_once_failed` | runs | 1 | reported only |
 | `robust.runs_that_once_failed` | runs with bent or broken parts | 1 | reported only |
 | `robust.runs_that_once_failed` | simulated | 3.5 car seconds | reported only |
-| `robust.runs_that_once_failed` | energy unaccounted for, median | 0.209 % | reported only |
-| `robust.runs_that_once_failed` | 99th percentile | 0.209 % | reported only |
+| `robust.runs_that_once_failed` | energy unaccounted for, median | 0.211 % | reported only |
+| `robust.runs_that_once_failed` | 99th percentile | 0.211 % | reported only |
 | `robust.runs_that_once_failed` | faults | 0 | 0 |
 | `robust.runs_that_once_failed` | largest energy gain | 0 % | 0 to 2 |
-| `robust.runs_that_once_failed` | largest energy loss | -0.209 % | -2 to 0 |
-| `robust.runs_that_once_failed` | wall time | 0.225 s | reported only |
+| `robust.runs_that_once_failed` | largest energy loss | -0.211 % | -2 to 0 |
+| `robust.runs_that_once_failed` | wall time | 0.145 s | reported only |
 | `robust.runs_that_once_failed` | runs | 1 | reported only |
 | `robust.runs_that_once_failed` | runs with bent or broken parts | 1 | reported only |
 | `robust.runs_that_once_failed` | simulated | 4 car seconds | reported only |
@@ -1076,16 +1076,16 @@ does the first 200, in four parts. The long run is `./dev.sh robust 10000`; its 
 | `robust.runs_that_once_failed` | faults | 0 | 0 |
 | `robust.runs_that_once_failed` | largest energy gain | 0.0976 % | 0 to 2 |
 | `robust.runs_that_once_failed` | largest energy loss | 0 % | -2 to 0 |
-| `robust.runs_that_once_failed` | wall time | 0.193 s | reported only |
+| `robust.runs_that_once_failed` | wall time | 0.125 s | reported only |
 | `robust.runs_that_once_failed` | runs | 1 | reported only |
 | `robust.runs_that_once_failed` | runs with bent or broken parts | 1 | reported only |
 | `robust.runs_that_once_failed` | simulated | 3.5 car seconds | reported only |
-| `robust.runs_that_once_failed` | energy unaccounted for, median | 0.043 % | reported only |
-| `robust.runs_that_once_failed` | 99th percentile | 0.043 % | reported only |
+| `robust.runs_that_once_failed` | energy unaccounted for, median | 0.0429 % | reported only |
+| `robust.runs_that_once_failed` | 99th percentile | 0.0429 % | reported only |
 | `robust.runs_that_once_failed` | faults | 0 | 0 |
 | `robust.runs_that_once_failed` | largest energy gain | 0 % | 0 to 2 |
-| `robust.runs_that_once_failed` | largest energy loss | -0.043 % | -2 to 0 |
-| `robust.runs_that_once_failed` | wall time | 0.213 s | reported only |
+| `robust.runs_that_once_failed` | largest energy loss | -0.0429 % | -2 to 0 |
+| `robust.runs_that_once_failed` | wall time | 0.14 s | reported only |
 | `robust.runs_that_once_failed` | runs | 1 | reported only |
 | `robust.runs_that_once_failed` | runs with bent or broken parts | 1 | reported only |
 | `robust.runs_that_once_failed` | simulated | 3.5 car seconds | reported only |
@@ -1094,16 +1094,16 @@ does the first 200, in four parts. The long run is `./dev.sh robust 10000`; its 
 | `robust.runs_that_once_failed` | faults | 0 | 0 |
 | `robust.runs_that_once_failed` | largest energy gain | 0.52 % | 0 to 2 |
 | `robust.runs_that_once_failed` | largest energy loss | 0 % | -2 to 0 |
-| `robust.runs_that_once_failed` | wall time | 0.115 s | reported only |
+| `robust.runs_that_once_failed` | wall time | 0.0736 s | reported only |
 | `robust.more_runs_100` | runs | 50 | reported only |
 | `robust.more_runs_100` | runs with bent or broken parts | 37 | reported only |
 | `robust.more_runs_100` | simulated | 227 car seconds | reported only |
-| `robust.more_runs_100` | energy unaccounted for, median | 0.0281 % | reported only |
+| `robust.more_runs_100` | energy unaccounted for, median | 0.025 % | reported only |
 | `robust.more_runs_100` | 99th percentile | 0.423 % | reported only |
 | `robust.more_runs_100` | faults | 0 | 0 |
-| `robust.more_runs_100` | largest energy gain | 0.19 % | 0 to 2 |
+| `robust.more_runs_100` | largest energy gain | 0.196 % | 0 to 2 |
 | `robust.more_runs_100` | largest energy loss | -0.423 % | -2 to 0 |
-| `robust.more_runs_100` | wall time | 20.5 s | reported only |
+| `robust.more_runs_100` | wall time | 16.4 s | reported only |
 | `robust.no_car_is_built_of_tiny_members` | shortest member | 95 mm | 70 to 1000 |
 | `robust.more_runs_150` | runs | 50 | reported only |
 | `robust.more_runs_150` | runs with bent or broken parts | 35 | reported only |
@@ -1113,7 +1113,7 @@ does the first 200, in four parts. The long run is `./dev.sh robust 10000`; its 
 | `robust.more_runs_150` | faults | 0 | 0 |
 | `robust.more_runs_150` | largest energy gain | 0.134 % | 0 to 2 |
 | `robust.more_runs_150` | largest energy loss | -0.246 % | -2 to 0 |
-| `robust.more_runs_150` | wall time | 13.4 s | reported only |
+| `robust.more_runs_150` | wall time | 21.1 s | reported only |
 <!-- end -->
 
 ## Determinism
