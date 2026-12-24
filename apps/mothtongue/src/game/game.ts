@@ -763,6 +763,7 @@ export class Game {
     this.patches.update(dt, {
       on: stage === 'play' && this.input.device === 'touch' && (this.opened > 1.5 || this.input.glass.stick.on),
       away: !night?.hands || reel || night.staged !== null || night.world.phase === 'after' || night.world.phase === 'over',
+      faint: !!night?.ear.shot,
       ready: !!show && show.hoop.shown && show.hoop.cry !== null,
       iron: !h?.tongue,
       hanging: show?.thread.asking ?? false,

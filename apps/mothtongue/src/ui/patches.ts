@@ -418,6 +418,8 @@ export interface Mood {
   on: boolean;
   /** Something is being looked at, and nobody wants thumbs in it. */
   away: boolean;
+  /** She has stopped to listen. They are still there, for whoever wants to get on, but they aren't in the way. */
+  faint: boolean;
   /** She is standing where the Tongue would do some good. */
   ready: boolean;
   /** She has it, to ring or to swing. */
@@ -453,6 +455,7 @@ export class Patches {
   private knob: HTMLCanvasElement | null = null;
   private out = 0;
   private lit = 0;
+  private faint = false;
   private long = 1;
 
   constructor(glass: Glass) {
@@ -497,13 +500,14 @@ export class Patches {
 
   /** What they cover, so that nothing worth reading is put under them. */
   boxes(): { x: number; y: number; w: number; h: number }[] {
-    if (this.out < 0.5) return [];
+    if (this.out < 0.5 || this.faint) return [];
     const { patches, stick } = this.glass.sewn;
     return [...PATCHES.map((p) => patches[p]), stick].map(({ x, y, r }) => ({ x, y: y + r, w: r * 2, h: r * 2 }));
   }
 
   update(dt: number, m: Mood): void {
     const on = m.on && !m.away;
+    this.faint = m.faint;
     if (m.on && !this.rounds.size) this.sew();
     // They come one after another, and go all at once.
     this.out = on ? Math.min(1, this.out + dt / 0.55) : Math.max(0, this.out - dt / 0.16);
@@ -517,13 +521,13 @@ export class Patches {
       d.classList.toggle('in', glass.held(p));
       const gone = !m.iron && (p === 'ring' || p === 'strike');
       const here = this.out * 1.6 > 0.1 * i + 0.1 && on;
-      d.style.opacity = here ? (gone ? '.38' : '1') : '0';
+      d.style.opacity = here ? (m.faint ? '.13' : gone ? '.38' : '1') : '0';
     });
     this.rounds.get('ring')?.classList.toggle('ready', m.ready && m.iron);
     this.rounds.get('glimpse')?.classList.toggle('ready', m.hanging);
     const s = glass.stick;
     this.lit += ((s.on ? 1 : 0.72) - this.lit) * (1 - Math.exp(-dt * 14));
-    const o = String(Math.round(this.lit * this.out * 100) / 100);
+    const o = String(Math.round(this.lit * this.out * (m.faint ? 0.18 : 1) * 100) / 100);
     const { r } = glass.sewn.stick;
     for (const el of [this.ring, this.line, this.knob]) if (el) el.style.opacity = o;
     if (this.ring) this.ring.style.transform = `translate(${s.ox - r - OUT}px, ${s.oy - r - OUT}px)`;

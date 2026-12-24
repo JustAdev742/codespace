@@ -93,7 +93,7 @@ export class Ear {
     const home = p && q ? Math.atan2(q.x - p.x, q.z - p.z) : 0;
     const came = Math.atan2(eye.pos.x - mid.x, eye.pos.z - mid.z);
     const best = Math.acos(Math.min(1, 2.7 / Math.max(0.1, d)));
-    let most = 1.3;
+    let most = 1.15;
     let found: { a: number; far: number; up: number; tilt: number } | null = null;
     for (const s of [1, -1])
       for (const by of [0, 0.18, -0.18, 0.36, -0.36, 0.6, -0.6]) {
@@ -113,7 +113,10 @@ export class Ear {
           for (let k = 1; k < 7; k++) if (world.ground(lerp(at.x, x, k / 7), lerp(at.z, z, k / 7)) > lerp(up, y, k / 7) - 0.1) return 0.2;
           return 1;
         };
-        const score = sees(m.x, m.y, m.z) + sees(h.pos.x, h.pos.y + 1.45, h.pos.z) - Math.abs(by) * 0.35 - Math.abs(up - m.y) * 0.3 - Math.abs(wrap(a - came)) * 0.06 + 0.1 * Math.cos(a + Math.PI - home);
+        // Two heads over the top of a wall isn't two people talking.
+        let hid = 0;
+        for (let k = 0; k <= 5; k++) hid += sees(lerp(m.x, h.pos.x, k / 5), lerp(m.y - 0.5, h.pos.y + 0.8, k / 5), lerp(m.z, h.pos.z, k / 5)) < 1 ? 0.14 : 0;
+        const score = sees(m.x, m.y, m.z) + sees(h.pos.x, h.pos.y + 1.45, h.pos.z) - hid - Math.abs(by) * 0.35 - Math.abs(up - m.y) * 0.3 - Math.abs(wrap(a - came)) * 0.06 + 0.1 * Math.cos(a + Math.PI - home);
         if (score > most) [most, found] = [score, { a, far, up, tilt: tilt - (up - eyes) / far }];
       }
     return found;

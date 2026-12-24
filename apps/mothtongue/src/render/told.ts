@@ -132,6 +132,9 @@ export class Told {
   private giantHere = false;
   /** Whether it is standing for its picture, or doing what she does. */
   private giantPosed = false;
+  /** Whether that is somewhere behind whoever is looking, and which way they were looking. */
+  private giantPast = false;
+  private giantSeen = 0;
   private giantSide: -1 | 0 | 1 = 0;
   /** 1 while there is nothing under the coat but birds. */
   hidden = 0;
@@ -837,9 +840,14 @@ export class Told {
     const lit = said ? { x: h.pos.x + OUT.x * 60, z: h.pos.z + OUT.z * 60 } : lamp && lamp.shape !== 'sky' ? lamp : null;
     this.giantSide = sideOf(h.pos, lit, this.view, this.giantSide);
     // Nobody sees it cross the field between one picture and the next.
-    const cut = this.staged !== this.giantPosed;
+    const v = forward(this.view);
+    // If we are looking at something else, with her behind us, then it is behind us too.
+    const past = this.staged && this.lens !== null && (h.pos.x - this.lens.x) * v.x + (h.pos.z - this.lens.z) * v.z < 0.6;
+    const cut = this.staged !== this.giantPosed || past !== this.giantPast || (this.staged && Math.abs(wrap(this.view - this.giantSeen)) > 0.4);
     this.giantPosed = this.staged;
-    const to = looms(world.solids, h.pos, lit, this.view, size, this.staged ? 0 : this.giantSide, this.back, this.giantHere && !cut ? this.giantAt : null);
+    this.giantPast = past;
+    this.giantSeen = this.view;
+    const to = looms(world.solids, h.pos, lit, past ? this.view + Math.PI : this.view, size, this.staged ? 0 : this.giantSide, this.back, this.giantHere && !cut ? this.giantAt : null);
     const { x, z } = to;
     let yaw = h.yaw;
     let w = 0;
