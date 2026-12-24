@@ -180,6 +180,9 @@ int sh_vehicle_deform(const sh_world* w, int id, sh_fit* fit, float blend, float
   return changed;
 }
 
+uint32_t sh_fit_moves(const sh_fit* f) { return f ? f->f.moves : 0; }
+void sh_fit_get_wear(const sh_fit* f, float* o) { if (f && o) for (int i = 0; i < f->f.worn.n; ++i) o[i] = f->f.worn[i]; }
+
 void sh_vehicle_get_damage(const sh_world* w, int id, sh_damage* o) {
   static_assert((int)SH_PANEL_COUNT == (int)kPanelCount); std::memset(o, 0, sizeof *o); const Vehicle* v = w->sim->get(id); if (!v) return;
   const VehicleState& s = *v->s; if (s.shape) for (int i = kBonnet; i <= kBumperR; ++i) o->panel[i] = (uint8_t)v->panelState(i);

@@ -4,6 +4,7 @@ import { loadShunt, type Assists } from 'shunt-physics';
 import { Stage } from './gfx/stage';
 import { Pace } from './gfx/pace';
 import { Effects } from './gfx/effects';
+import { rehearsal } from './gfx/wreck';
 import { ForceOverlay } from './gfx/overlay';
 import { StressOverlay } from './gfx/structure';
 import { Ground } from './world/ground';
@@ -29,7 +30,7 @@ const fingers = matchMedia('(pointer: coarse)').matches, quality = (query.get('q
 
 async function main(): Promise<void> {
   const sharpest = Math.min(2, devicePixelRatio || 1), stage = new Stage(document.getElementById('view') as HTMLCanvasElement, fingers && quality === 'low' ? { quality, sharpness: sharpest } : { quality }), pace = fingers && !query.has('quality') && !query.has('manualclock') ? new Pace(sharpest, Math.min(sharpest, 0.8), r => stage.setSharpness(r)) : null, ground = new Ground(), scenery = new Scenery(ground, quality), effects = new Effects(stage.airUniforms), overlay = new ForceOverlay(), stress = new StressOverlay(), versus = new VersusPanel();
-  stage.scene.add(scenery.group, effects.group, overlay.group); stage.air.add(effects.air);
+  stage.scene.add(scenery.group, effects.group, overlay.group, rehearsal()); stage.air.add(effects.air);
   const session = new Session(await loadShunt(), stage.scene, ground); await session.init(); scenery.showMud(ground, session.world, quality);
   const grips = new Map<string, number>(), gripOf = (s: string) => { let g = grips.get(s); if (g === undefined) grips.set(s, (g = Math.max(0.05, session.world.surface(s).grip))); return g; };
   const rig = new CameraRig(stage.camera, session.world, stage.renderer.domElement), pads = new TouchPads(), input = new Input(window, pads, fingers ? 'touch' : 'keyboard'), sound = new Sound(), hud = new Hud(), telemetry = new Telemetry(), menu = new Menu({ car: query.get('car') ?? 'coupe', place: query.get('place') ?? 'course' });
@@ -121,8 +122,8 @@ async function main(): Promise<void> {
   setCar(menu.state.car); go(menu.state.place); setMenu(!query.has('drive')); layout(); if (query.has('drive')) { rig.mode = 'chase'; rig.cut(); }
   // A sudden change of velocity within one tick is a hit: it knocks the camera, sounds and throws grit.
   const drift = new THREE.Vector3();                                         // the player's velocity, averaged over about a tenth of a second
-  session.onTick = () => { for (const e of session.entries) { const v = e.vehicle, now = new THREE.Vector3(v.velocity.x, v.velocity.y, v.velocity.z), last = before.get(e); if (e === player) { if (last) drift.lerp(now, 0.06); else drift.copy(now); if (v.contactForce > 0 && now.distanceTo(drift) > 5) rig.wrecked(player.view); } if (last && v.contactForce > 0) { const dv = now.distanceTo(last), age = (hits.get(e) ?? 0); if (dv > 0.35 && session.world.time - age > 0.09) { hits.set(e, session.world.time); if (e === player) { rig.hit(dv * 3); input.rumble(dv / 2, 0.3); } sound.hit(v, dv * 4); effects.impact(new THREE.Vector3(v.contactPoint.x, v.contactPoint.y, v.contactPoint.z), last, Math.min(12, dv * 4)); } } before.set(e, now); } };
-  session.onBreak = (e, at, _panel, size) => { const v = e.vehicle; effects.shatter(at, new THREE.Vector3(v.velocity.x, v.velocity.y, v.velocity.z), size, v.position.y + 0.01); };
+  session.onTick = () => { for (const e of session.entries) { const v = e.vehicle, now = new THREE.Vector3(v.velocity.x, v.velocity.y, v.velocity.z), last = before.get(e); if (e === player) { if (last) drift.lerp(now, 0.06); else drift.copy(now); if (v.contactForce > 0 && now.distanceTo(drift) > 5) rig.wrecked(player.view); } if (last && v.contactForce > 0) { const dv = now.distanceTo(last), age = (hits.get(e) ?? 0); if (dv > 0.35 && session.world.time - age > 0.09) { hits.set(e, session.world.time); if (e === player) { rig.hit(dv * 3); input.rumble(dv / 2, 0.3); } sound.hit(v, dv * 4); effects.impact(new THREE.Vector3(v.contactPoint.x, v.contactPoint.y, v.contactPoint.z), last, Math.min(12, dv * 4), e.view.livery.paint, v.position.y); } } before.set(e, now); } };
+  session.onBreak = (e, at, panel, size) => { const v = e.vehicle; effects.shatter(at, new THREE.Vector3(v.velocity.x, v.velocity.y, v.velocity.z), size, v.position.y + 0.01, panel); };
   const hits = new Map<Entry, number>(), eyeRight = new THREE.Vector3(); let last = performance.now(), wall = 0;
   const frame = (dt: number, draw = true) => {
     wall += dt; const v = player.vehicle; rate += (wantRate - rate) * Math.min(1, 9 * dt); if (Math.abs(rate - wantRate) < 0.005) rate = wantRate; const paused = document.hidden;

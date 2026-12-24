@@ -128,13 +128,13 @@ export class RemoteVehicle extends VehicleState {
 
 /** A mesh that follows its car. The arrays are refilled whenever the worker has sent a new shape. */
 export class RemoteMesh implements Deforming {
-  readonly positions: Float32Array; readonly normals: Float32Array; readonly indices: Uint32Array; private readonly key: number; private news: 'same' | 'moved' | 'torn' = 'same';
+  readonly positions: Float32Array; readonly normals: Float32Array; readonly indices: Uint32Array; readonly wear: Float32Array; private readonly key: number; private news: 'same' | 'moved' | 'torn' = 'same';
   /** @internal */ constructor(private readonly w: RemoteWorld, id: number, from: { positions: Float32Array; normals?: Float32Array; indices: Uint32Array }, mesh: ModelMesh | null) {
-    this.positions = from.positions.slice(); this.normals = from.normals?.slice() ?? new Float32Array(this.positions.length); this.indices = from.indices.slice(); this.key = w.key(); w.meshes.set(this.key, this);
+    this.positions = from.positions.slice(); this.normals = from.normals?.slice() ?? new Float32Array(this.positions.length); this.indices = from.indices.slice(); this.wear = new Float32Array(this.positions.length / 3); this.key = w.key(); w.meshes.set(this.key, this);
     w.ask<{ positions: Float32Array; normals: Float32Array; indices: Uint32Array }>('fit', id, this.key, mesh).then(m => { if (this.news !== 'same') return; this.positions.set(m.positions); this.normals.set(m.normals); this.indices.set(m.indices); this.news = 'torn'; }, w.onError);
   }
   /** @internal */ take(data: ArrayBuffer, torn: boolean): void {
-    const n = this.positions.length; this.positions.set(new Float32Array(data, 0, n)); this.normals.set(new Float32Array(data, 4 * n, n)); if (torn) this.indices.set(new Uint32Array(data, 8 * n));
+    const n = this.positions.length; this.positions.set(new Float32Array(data, 0, n)); this.normals.set(new Float32Array(data, 4 * n, n)); this.wear.set(new Float32Array(data, 8 * n, n / 3)); if (torn) this.indices.set(new Uint32Array(data, 8 * n + (4 * n) / 3));
     if (torn || this.news === 'same') this.news = torn ? 'torn' : 'moved';
   }
   update(): 'same' | 'moved' | 'torn' { const n = this.news; this.news = 'same'; return n; }

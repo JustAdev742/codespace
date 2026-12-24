@@ -88,6 +88,8 @@ export interface BodyOptions { shape: 'box' | 'sphere' | 'cylinder'; halfExtents
 /** A mesh that bends with its car: see `DeformingMesh`, or `RemoteMesh` for a world in a worker. */
 export interface Deforming {
   readonly positions: Float32Array; readonly normals: Float32Array; readonly indices: Uint32Array;
+  /** How badly each vertex has suffered, 0 as built to 1 crushed: for scratched paint and bare metal. */
+  readonly wear: Float32Array;
   /** 'moved': upload positions and normals. 'torn': the indices as well. */
   update(): 'same' | 'moved' | 'torn';
   dispose(): void;

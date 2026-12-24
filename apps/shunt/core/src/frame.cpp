@@ -269,6 +269,7 @@ struct Framer : FrameKit {
       for (int k = 0; k < 4; ++k) bind(q.x[k], panelCarrier(p), q.node[k], q.w[k], 3);
       int e = 0; for (int i = 0; i < 4; ++i) for (int j = i + 1; j < 4; ++j) q.rest[e++] = len(q.x[i] - q.x[j]);
       q.play = lamp ? 0.02f : side ? 0.010f : 0.004f; F.panes.push(q);
+      if (lamp) { const v3 c = (q.x[0] + q.x[1] + q.x[2] + q.x[3]) * 0.25f; const float r = 0.5f * len(q.x[3] - q.x[0]) + 0.08f; for (SkinPoint& k : F.skin) if (len2(k.x - c) < sq(r)) k.lamp = p; }
     }
   }
   void shafts() {

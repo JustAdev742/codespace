@@ -16,11 +16,12 @@ constexpr int panelCarrier(int panel) {
   switch (panel) { case kMirrorL: case kGlassFL: return kDoorFL; case kMirrorR: case kGlassFR: return kDoorFR; case kGlassRL: return kDoorRL; case kGlassRR: return kDoorRR; default: return panel; }
 }
 constexpr float kKartSeat = 0.12f;             // the seat of a kart stands to the left of the middle [m], to balance the engine on the right
+struct Kin { int32_t lead = -1, a = -1, b = -1; };          // the vertex this one moves with; the two it was put halfway between; below 0: none
 struct BodyPart { char name[20]; int32_t panel, material, v0, nv, i0, ni; };
 struct BodyMesh {
-  Array<v3> pos, nrm; Array<float> uv; Array<int32_t> idx; Array<BodyPart> part; Array<Bone> bone;
+  Array<v3> pos, nrm; Array<float> uv; Array<int32_t> idx; Array<BodyPart> part; Array<Bone> bone; Array<Kin> kin;
   Array<int32_t> adjStart, adj;                              // triangles that shape each vertex normal (across shut lines too)
-  explicit BodyMesh(const Allocator* al) : pos(al), nrm(al), uv(al), idx(al), part(al), bone(al), adjStart(al), adj(al) {}
+  explicit BodyMesh(const Allocator* al) : pos(al), nrm(al), uv(al), idx(al), part(al), bone(al), kin(al), adjStart(al), adj(al) {}
   void begin(const char* name, int panel, int mat);
 };
 

@@ -310,15 +310,17 @@ export class Vehicle extends VehicleState {
  * those of a shattered window have become empty.
  */
 export class DeformingMesh implements Deforming {
-  private shape = 0; private epoch = -1; private block = 0; private moving = false;
-  /** @internal */ constructor(private readonly w: World, private readonly vehicle: Vehicle, private fit: number, readonly positions: Float32Array, readonly normals: Float32Array, readonly indices: Uint32Array) {}
+  private shape = 0; private epoch = -1; private block = 0; private moving = false; private moves = -1;
+  /** How badly each vertex has suffered, 0 as built to 1 crushed: for scratched paint and bare metal. */ readonly wear: Float32Array;
+  /** @internal */ constructor(private readonly w: World, private readonly vehicle: Vehicle, private fit: number, readonly positions: Float32Array, readonly normals: Float32Array, readonly indices: Uint32Array) { this.wear = new Float32Array(positions.length / 3); }
   /** `blend` 0 to 1 picks the moment between the last two steps, or within the last stepFixed(); by default the one that `position` shows. */
   update(blend = -1, force = false): 'same' | 'moved' | 'torn' {
     const v = this.vehicle, w = this.w, m = w.m; if (!this.fit) return 'same';
     if (!force && this.shape === v.shape && this.epoch === w.epoch && !v.movingParts && !this.moving) return 'same';
     this.moving = v.movingParts || this.shape !== v.shape; this.shape = v.shape; this.epoch = w.epoch;       // once more after it has come to rest
-    const nv = this.positions.length, ni = this.indices.length; this.block ||= m._malloc(4 * (2 * nv + ni)); const p = this.block, n = p + 4 * nv, i = n + 4 * nv;
-    const torn = m._sh_vehicle_deform(w.ptr, v.id, this.fit, blend, p, n, i); this.positions.set(m.HEAPF32.subarray(p >> 2, (p >> 2) + nv)); this.normals.set(m.HEAPF32.subarray(n >> 2, (n >> 2) + nv));
+    const nv = this.positions.length, ni = this.indices.length; this.block ||= m._malloc(4 * (2 * nv + ni + nv / 3)); const p = this.block, n = p + 4 * nv, i = n + 4 * nv, worn = i + 4 * ni;
+    const torn = m._sh_vehicle_deform(w.ptr, v.id, this.fit, blend, p, n, i), moves = m._sh_fit_moves(this.fit); if (moves === this.moves && !force) return 'same'; this.moves = moves; this.positions.set(m.HEAPF32.subarray(p >> 2, (p >> 2) + nv)); this.normals.set(m.HEAPF32.subarray(n >> 2, (n >> 2) + nv));
+    m._sh_fit_get_wear(this.fit, worn); this.wear.set(m.HEAPF32.subarray(worn >> 2, (worn >> 2) + nv / 3));
     if (!torn && !force) return 'moved'; this.indices.set(m.HEAPU32.subarray(i >> 2, (i >> 2) + ni)); return 'torn';
   }
   dispose(): void { if (!this.fit) return; this.w.m._sh_fit_destroy(this.w.ptr, this.fit); if (this.block) this.w.m._free(this.block); this.fit = this.block = 0; }

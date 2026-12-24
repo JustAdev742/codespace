@@ -4,20 +4,9 @@ import { LooseBelt, type GroundAt } from './loosebelt';
 import type { BeltPoses, DeformingMesh, MeshData, MeshPart, PanelName, Vehicle } from 'shunt-physics';
 import { SuspensionView } from './structure';
 import { canvas, normalMap, tileNoise } from './textures';
+import { brokenGlass, undersealed, wearable } from './wreck';
 
 export interface Livery { paint: number; metal?: number; rim?: number; /** Without a clear coat. */ matte?: boolean }
-
-function cracks(): THREE.CanvasTexture {
-  let seed = 7; const R = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  return canvas(1024, 512, c => {
-    c.fillStyle = 'rgba(12,18,22,.62)'; c.fillRect(0, 0, 1024, 512);
-    for (const [x, y, size] of [[330, 170, 1], [742, 250, 0.8]] as [number, number, number][]) {
-      const n = 30, ray = Array.from({ length: n }, (_, i) => ({ a: ((i + 0.7 * R()) / n) * 2 * Math.PI, l: (170 + 330 * R()) * size })), g = c.createRadialGradient(x, y, 2, x, y, 95 * size); g.addColorStop(0, 'rgba(235,242,245,.9)'); g.addColorStop(0.35, 'rgba(220,230,235,.35)'); g.addColorStop(1, 'rgba(220,230,235,0)'); c.fillStyle = g; c.fillRect(0, 0, 1024, 512);
-      for (const r of ray) { let px = x, py = y, a = r.a; for (let d = 0; d < r.l; d += 14) { const t = d / r.l; a += (R() - 0.5) * 0.16; const qx = px + 14 * Math.cos(a), qy = py + 14 * Math.sin(a); c.strokeStyle = `rgba(232,240,244,${0.85 * (1 - t)})`; c.lineWidth = 2.4 - 1.7 * t; c.beginPath(); c.moveTo(px, py); c.lineTo(qx, qy); c.stroke(); px = qx; py = qy; } }
-      for (let d = 12; d < 210 * size; d *= 1.32) for (let i = 0; i < n; ++i) { if (R() < 0.18 + d / 420) continue; const a = ray[i].a, b = ray[(i + 1) % n].a + (i === n - 1 ? 2 * Math.PI : 0), k = d * (0.92 + 0.16 * R()); c.strokeStyle = `rgba(232,240,244,${0.75 * (1 - d / (230 * size))})`; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x + k * Math.cos(a), y + k * Math.sin(a)); c.lineTo(x + k * Math.cos(b), y + k * Math.sin(b)); c.stroke(); }
-    }
-  });
-}
 
 let shared: ReturnType<typeof makeShared> | null = null;
 function makeShared() {
@@ -40,9 +29,7 @@ function makeShared() {
     grille: new M({ map: mesh, roughness: 0.5, metalness: 0.4 }), plate: new M({ map: plate, roughness: 0.45 }), frame: new M({ color: 0x9aa0a6, roughness: 0.34, metalness: 0.9 }), shoe: new M({ color: 0x55524d, roughness: 0.55, metalness: 0.75 }), rubber: new M({ color: 0x17181a, roughness: 0.93 }),
     glass: new THREE.MeshPhysicalMaterial({ color: 0x0a1014, roughness: 0.03, metalness: 0, transparent: true, opacity: 0.62, envMapIntensity: 1.35, specularIntensity: 1, side: THREE.DoubleSide, depthWrite: false }),
     cargo: new M({ color: 0xe6e8ea, roughness: 0.42, metalness: 0.15, side: THREE.DoubleSide }), suit: new M({ color: 0x23272e, roughness: 0.6, side: THREE.DoubleSide }),
-    structure: new M({ color: 0x33363b, roughness: 0.55, metalness: 0.45, side: THREE.DoubleSide }), engine: new M({ color: 0x6d7074, roughness: 0.48, metalness: 0.75, side: THREE.DoubleSide }), smashed: new M({ color: 0x24282d, roughness: 0.35, metalness: 0.6, side: THREE.DoubleSide }),
-    // Laminated glass stays in one piece: rings and spokes around where it was hit, milky where it is crushed.
-    cracked: new THREE.MeshPhysicalMaterial({ map: cracks(), color: 0xffffff, roughness: 0.22, transparent: true, envMapIntensity: 1.1, side: THREE.DoubleSide, depthWrite: false }),
+    structure: new M({ color: 0x33363b, roughness: 0.55, metalness: 0.45, side: THREE.DoubleSide }), engine: new M({ color: 0x8b8f93, roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide }),
     shell: new M({ color: 0x9fb2c4, roughness: 0.3, metalness: 0.2, transparent: true, opacity: 0.13, depthWrite: false }),
     rims: new Map<number, THREE.Material>(),
   };
@@ -69,20 +56,22 @@ export class CarView {
   /** How high the ground is, for tracks that come off. */
   groundAt: GroundAt = () => 0;
   private suspension: SuspensionView; private lamp: THREE.MeshPhysicalMaterial; private tail: THREE.MeshPhysicalMaterial; private blob: THREE.Mesh; readonly body: THREE.Mesh; readonly glass: THREE.Mesh;
-  private shape: DeformingMesh; private runs: Run[]; private paneRuns: Run[]; private materials: THREE.Material[]; private intact: THREE.Material[]; private firstLamp: number; private seen = 0; private broken = new Set<PanelName>();
+  private parts: MeshPart[]; private shape: DeformingMesh; private runs: Run[]; private paneRuns: Run[]; private materials: THREE.Material[]; private intact: THREE.Material[]; private firstLamp: number; private seen = 0; private rest = false; private broken = new Set<PanelName>();
   /** Called for every window and lamp that breaks, with a point on it and its panel. */
   onBreak: ((at: THREE.Vector3, panel: PanelName, size: number) => void) | null = null;
 
   constructor(readonly vehicle: Vehicle, readonly livery: Livery) {
     const s = (shared ??= makeShared());
     const paint = new THREE.MeshPhysicalMaterial({ color: livery.paint, metalness: livery.metal ?? 0.35, roughness: livery.matte ? 0.72 : 0.38, clearcoat: livery.matte ? 0 : 1, clearcoatRoughness: 0.04, normalMap: (livery.metal ?? 0.35) > 0.2 ? s.flake : null, normalScale: new THREE.Vector2(0.12, 0.12), envMapIntensity: 1.1, side: THREE.DoubleSide });
+    // The same colour without gloss inside the engine bay (down to the underseal), and on the folded edges that shut lines show.
+    const dull = { color: livery.paint, metalness: 0.15, roughness: 0.68, side: THREE.DoubleSide }, bay = undersealed(new THREE.MeshStandardMaterial({ ...dull, color: new THREE.Color(livery.paint).multiplyScalar(0.7) })), edge = wearable(new THREE.MeshStandardMaterial(dull), true), worn = wearable(paint.clone());
     this.lamp = new THREE.MeshPhysicalMaterial({ map: s.lampOff, emissiveMap: s.lampOn, emissive: 0xffffff, emissiveIntensity: 1.1, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.02 });
     this.tail = new THREE.MeshPhysicalMaterial({ map: s.tailOff, emissiveMap: s.tailOn, emissive: 0xffffff, emissiveIntensity: 0.6, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.02 });
-    const order: [string, THREE.Material][] = [['paint', paint], ['trim', s.trim], ['chrome', s.chrome], ['headlight', this.lamp], ['taillight', this.tail], ['grille', s.grille], ['interior', s.interior], ['underbody', s.underbody], ['plate', s.plate], ['frame', s.frame], ['structure', s.structure], ['engine', s.engine], ['cargo', s.cargo], ['suit', s.suit]];
+    const order: [string, THREE.Material][] = [['paint', worn], ['trim', s.trim], ['chrome', s.chrome], ['headlight', this.lamp], ['taillight', this.tail], ['grille', s.grille], ['interior', s.interior], ['underbody', s.underbody], ['plate', s.plate], ['frame', s.frame], ['structure', undersealed(s.structure.clone())], ['engine', s.engine], ['cargo', s.cargo], ['suit', s.suit], ['bay', bay], ['edge', edge]];
     // Lamps have a group each, and the windscreen is separate from the other glass, because they break one by one.
-    const mesh = vehicle.bodyMesh(), names = order.map(o => o[0]), first = order.length, a = arrange(mesh, first + 4, p => { const k = lampPanels.indexOf(p.panel); return k >= 0 && (p.material === 'headlight' || p.material === 'taillight') ? first + k : names.indexOf(p.material); });
-    this.runs = a.runs; this.shape = vehicle.deformBody(); this.materials = [...order.map(o => o[1]), this.lamp, this.lamp, this.tail, this.tail]; this.intact = [...this.materials]; this.firstLamp = first;
-    const g = new THREE.BufferGeometry(), dyn = (a: Float32Array) => new THREE.BufferAttribute(a, 3).setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', dyn(this.shape.positions)); g.setAttribute('normal', dyn(this.shape.normals)); g.setAttribute('uv', new THREE.BufferAttribute(mesh.uvs, 2)); g.setIndex(new THREE.BufferAttribute(a.index, 1)); a.groups.forEach(([start, count], k) => { if (count) g.addGroup(start, count, k); }); g.computeBoundingSphere();
+    const mesh = vehicle.bodyMesh(), painted = new Set(mesh.parts.filter(p => p.material === 'paint').map(p => p.name)), names = order.map(o => o[0]), first = order.length, a = arrange(mesh, first + 4, p => { const k = lampPanels.indexOf(p.panel); return k >= 0 && (p.material === 'headlight' || p.material === 'taillight') ? first + k : names.indexOf(p.name === 'bay' ? 'bay' : p.material === 'trim' && painted.has(p.name) ? 'edge' : p.material); });
+    this.parts = mesh.parts; this.runs = a.runs; this.shape = vehicle.deformBody(); this.materials = [...order.map(o => o[1]), this.lamp, this.lamp, this.tail, this.tail]; this.intact = [...this.materials]; this.firstLamp = first;
+    const g = new THREE.BufferGeometry(), dyn = (a: Float32Array) => new THREE.BufferAttribute(a, 3).setUsage(THREE.DynamicDrawUsage); g.setAttribute('position', dyn(this.shape.positions)); g.setAttribute('normal', dyn(this.shape.normals)); g.setAttribute('uv', new THREE.BufferAttribute(mesh.uvs, 2)); g.setAttribute('wear', new THREE.BufferAttribute(this.shape.wear, 1).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('rest', new THREE.BufferAttribute(this.shape.positions.slice(), 3)); g.setIndex(new THREE.BufferAttribute(a.index, 1)); a.groups.forEach(([start, count], k) => { if (count) g.addGroup(start, count, k); }); g.computeBoundingSphere();
     this.body = new THREE.Mesh(g, this.materials); this.body.castShadow = this.body.receiveShadow = true; this.body.frustumCulled = false; this.root.add(this.body);
     // Glass is drawn after smoke and dust, which it should tint; it shares the body's vertices.
     const panes = arrange(mesh, 2, p => (p.material !== 'glass' ? -1 : p.panel === 'windscreen' ? 1 : 0)), gg = new THREE.BufferGeometry(); this.paneRuns = panes.runs; for (const n of ['position', 'normal', 'uv']) gg.setAttribute(n, g.getAttribute(n));
@@ -140,16 +129,18 @@ export class CarView {
   }
   /** Brings the meshes in line with the structure. */
   private bend(alpha: number): void {
-    const v = this.vehicle, g = this.body.geometry, what = this.shape.update(alpha);
-    if (what !== 'same') { g.getAttribute('position').needsUpdate = g.getAttribute('normal').needsUpdate = true; (this.blob.material as THREE.MeshBasicMaterial).visible = true; }
+    const v = this.vehicle, g = this.body.geometry; if (this.rest) { this.rest = false; return; }
+    // Where bending the mesh takes long, as on a phone, every other frame has to do: the car itself still moves in all of them.
+    const from = performance.now(), what = this.shape.update(alpha); this.rest = performance.now() - from > 5;
+    if (what !== 'same') { g.getAttribute('position').needsUpdate = g.getAttribute('normal').needsUpdate = g.getAttribute('wear').needsUpdate = true; (this.blob.material as THREE.MeshBasicMaterial).visible = true; }
     if (what === 'torn') for (const [geo, runs] of [[g, this.runs], [this.glass.geometry, this.paneRuns]] as const) { const ix = geo.index!; for (const r of runs) (ix.array as Uint32Array).set(this.shape.indices.subarray(r.from, r.from + r.count), r.to); ix.needsUpdate = true; }
     if (v.shape === this.seen) return; this.seen = v.shape;
-    const s = shared!, now = new Set(v.shape ? v.damage().broken : []);
+    const s = shared!, smashed = brokenGlass(), now = new Set(v.shape ? v.damage().broken : []);
     for (const p of now) if (!this.broken.has(p) && this.onBreak) { const c = this.centre(p); if (c) this.onBreak(c.at.applyMatrix4(this.root.matrixWorld), p, c.size); }
-    this.broken = now; lampPanels.forEach((p, i) => { this.materials[this.firstLamp + i] = now.has(p) ? s.smashed : this.intact[this.firstLamp + i]; }); (this.glass.material as THREE.Material[])[1] = now.has('windscreen') ? s.cracked : s.glass;
+    this.broken = now; lampPanels.forEach((p, i) => { this.materials[this.firstLamp + i] = now.has(p) ? (i < 2 ? smashed.head : smashed.tail) : this.intact[this.firstLamp + i]; }); const pane = this.glass.material as THREE.Material[]; if (!now.has('windscreen')) pane[1] = s.glass; else if (pane[1] === s.glass) pane[1] = smashed.screen[Math.floor(v.damage().energy) % smashed.screen.length];
   }
   private centre(panel: PanelName): { at: THREE.Vector3; size: number } | null {
-    const p = this.vehicle.bodyMesh().parts.find(q => q.panel === panel && (q.material === 'glass' || q.material === 'headlight' || q.material === 'taillight')); if (!p) return null;
+    const p = this.parts.find(q => q.panel === panel && (q.material === 'glass' || q.material === 'headlight' || q.material === 'taillight')); if (!p) return null;
     const box = new THREE.Box3(), t = new THREE.Vector3(); for (let i = p.firstVertex; i < p.firstVertex + p.vertexCount; ++i) box.expandByPoint(t.fromArray(this.shape.positions, 3 * i)); return { at: box.getCenter(new THREE.Vector3()), size: box.getSize(t).length() };
   }
   private speed = new THREE.Vector3(); private static qa = new THREE.Quaternion(); private static qb = new THREE.Quaternion();

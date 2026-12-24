@@ -266,6 +266,10 @@ SH_API int sh_vehicle_get_shoes(const sh_world* w, int vehicle, int side, float 
  * vertex; triangles across a tear or of a broken window are written with three equal indices. Any output may be NULL.
  * Returns 1 if the indices differ from the last call for this mesh. */
 SH_API int sh_vehicle_deform(const sh_world* w, int vehicle, sh_fit* f, float blend, float* positions, float* normals, int32_t* indices);
+/* How badly the last sh_vehicle_deform left each vertex, 0 (as built) to 1 (crushed): for scratched paint and bare metal. One float per vertex. */
+SH_API void sh_fit_get_wear(const sh_fit* f, float* wear);
+/* Goes up whenever sh_vehicle_deform changed any vertex. If it is as it was, there is nothing new to hand to the graphics card. */
+SH_API uint32_t sh_fit_moves(const sh_fit* f);
 
 typedef struct sh_damage {
   uint8_t panel[SH_PANEL_COUNT]; /* SH_PANEL_*: 0 as built, 1 hanging loose or broken glass, 2 torn off */

@@ -520,6 +520,7 @@ void Vehicle::applyContact(const Contact& c, float fn, float give, v3 impulse, f
     if (c.kind == kSkinWorld || c.kind == kSkinCar) {
       const NodeState& N = node[m->frame.skin[c.id].node[0]]; const quat q = N.cluster < 0 ? N.b.q : S.cl[N.cluster].b.q * N.b.q;
       dent[c.id] += unrotate(q, c.n) * give; skinDirty = true; ++S.shape; const int p = m->frame.skin[c.id].panel; if (isPane(p) && len2(dent[c.id]) > sq(0.006f)) S.glass |= 1u << p;
+      const int l = m->frame.skin[c.id].lamp; if (l >= 0 && len2(dent[c.id]) > sq(0.02f)) S.glass |= 1u << l;       // a lens does not give way with the sheet around it
     } else if (c.kind == kNodeWorld) node[c.id].crush += give;
     else if (c.kind == kBarWorld) for (const Bar& q : bars) if (&q.depth == c.pressed) { const BeamDef& B = m->frame.beams[c.id]; const float r0 = crushRoom(B.a) * (1 - q.u), r1 = crushRoom(B.b) * q.u, s = give / maxf(r0 + r1, give); node[B.a].crush += s * r0; node[B.b].crush += s * r1; }
   }

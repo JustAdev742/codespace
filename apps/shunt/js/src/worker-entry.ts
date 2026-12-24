@@ -14,8 +14,8 @@ function frame(steps: number): void {
   new Uint8Array(states).set(raw);
   for (const [key, b] of bodies) { const { impulse: p, angularImpulse: a } = b.takeImpulse(); if (p.x || p.y || p.z || a.x || a.y || a.z) out.impulses.push({ key, impulse: { ...p }, angularImpulse: { ...a } }); }
   for (const [key, { mesh }] of meshes) {
-    const what = mesh.update(); if (what === 'same') continue; const n = mesh.positions.length, torn = what === 'torn', data = buffer(4 * (2 * n + (torn ? mesh.indices.length : 0))), f = new Float32Array(data, 0, 2 * n);
-    f.set(mesh.positions); f.set(mesh.normals, n); if (torn) new Uint32Array(data, 8 * n).set(mesh.indices); out.meshes.push({ key, torn, data }); transfer.push(data);
+    const what = mesh.update(); if (what === 'same') continue; const n = mesh.positions.length, torn = what === 'torn', data = buffer(4 * (2 * n + n / 3 + (torn ? mesh.indices.length : 0))), f = new Float32Array(data, 0, 2 * n + n / 3);
+    f.set(mesh.positions); f.set(mesh.normals, n); f.set(mesh.wear, 2 * n); if (torn) new Uint32Array(data, 8 * n + (4 * n) / 3).set(mesh.indices); out.meshes.push({ key, torn, data }); transfer.push(data);
   }
   for (const [key, { belt }] of belts) {
     const n = belt.update(), data = buffer(n ? belt.matrices.byteLength : 0); if (n) new Float32Array(data).set(belt.matrices); out.meshes.push({ key, torn: !n, data }); transfer.push(data);

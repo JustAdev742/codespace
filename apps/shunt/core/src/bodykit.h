@@ -24,23 +24,46 @@ struct Curve {
 
 struct Out {
   BodyMesh& m; int flangeMat = kTrim;
-  Bone bone{-1, -1, 0};
+  Bone bone{-1, -1, 0}; Kin kin;
   void begin(const char* name, int panel, int mat) { m.begin(name, panel, mat); }
-  int v(v3 p, float u = 0, float w = 0) { m.pos.push(p); m.bone.push(bone); m.uv.push(u); m.uv.push(w); return m.pos.n - 1; }
+  int v(v3 p, float u = 0, float w = 0) { m.pos.push(p); m.bone.push(bone); m.kin.push(kin); m.uv.push(u); m.uv.push(w); return m.pos.n - 1; }
   void tri(int a, int b, int c) { v3 A = m.pos[a], B = m.pos[b], C = m.pos[c]; if (len2(cross(B - A, C - A)) > 1e-14f) { m.idx.push(a); m.idx.push(b); m.idx.push(c); } }
   void quad(int a, int b, int c, int d) { if (len2(m.pos[a] - m.pos[c]) <= len2(m.pos[b] - m.pos[d])) { tri(a, b, c); tri(a, c, d); } else { tri(a, b, d); tri(b, c, d); } }
-  bool end() { BodyPart& p = m.part[m.part.n - 1]; p.nv = m.pos.n - p.v0; p.ni = m.idx.n - p.i0; if (!p.ni) { m.part.n--; m.pos.n = m.bone.n = p.v0; m.uv.n = 2 * p.v0; return false; } return true; }
+  bool end() { BodyPart& p = m.part[m.part.n - 1]; p.nv = m.pos.n - p.v0; p.ni = m.idx.n - p.i0; if (!p.ni) { m.part.n--; m.pos.n = m.bone.n = m.kin.n = p.v0; m.uv.n = 2 * p.v0; return false; } return true; }
   // Adds back faces to the last part, with their own vertices so both sides shade correctly.
   void twoSided(int fromV = -1, int fromI = -1) {
     BodyPart& p = m.part[m.part.n - 1]; int v0 = fromV < 0 ? p.v0 : fromV, i0 = fromI < 0 ? p.i0 : fromI, nv = m.pos.n - v0, i1 = m.idx.n, off = nv;
-    for (int i = 0; i < nv; ++i) { v3 q = m.pos[v0 + i]; float u = m.uv[2 * (v0 + i)], w = m.uv[2 * (v0 + i) + 1]; v(q, u, w); }
+    for (int i = 0; i < nv; ++i) { kin = kinOf(v0 + i, nv); v3 q = m.pos[v0 + i]; float u = m.uv[2 * (v0 + i)], w = m.uv[2 * (v0 + i) + 1]; v(q, u, w); } kin = {};
     for (int i = i0; i < i1; i += 3) { int a = m.idx[i] + off, b = m.idx[i + 1] + off, c = m.idx[i + 2] + off; m.idx.push(a); m.idx.push(c); m.idx.push(b); }
     end();
   }
+  // Splits the triangles of the last part until no edge is longer than `most` [m], so that the sheet can crease. The surface stays what it is:
+  // new vertices lie on the old triangles, and finish() gives them the normals that shading had there before.
+  void refine(float most) {
+    BodyPart& p = m.part[m.part.n - 1]; struct Edge { int32_t a, b, mid; }; Array<Edge> slot(m.pos.al); Array<int32_t> old(m.pos.al);
+    for (int pass = 0; pass < 5; ++pass) {
+      old.resize(p.ni); for (int i = 0; i < p.ni; ++i) old[i] = m.idx[p.i0 + i];
+      int cap = 64; while (cap < 3 * p.ni) cap *= 2; slot.resize(cap); for (Edge& e : slot) e.a = -1; bool any = false;
+      const auto half = [&](int a, int b) -> int {
+        if (len2(m.pos[a] - m.pos[b]) <= sq(most)) return -1; if (a > b) std::swap(a, b);
+        uint32_t h = ((uint32_t)a * 73856093u ^ (uint32_t)b * 19349663u) & (uint32_t)(cap - 1); while (slot[h].a >= 0 && !(slot[h].a == a && slot[h].b == b)) h = (h + 1) & (uint32_t)(cap - 1); if (slot[h].a >= 0) return slot[h].mid;
+        any = true; kin.a = a; kin.b = b; slot[h] = {a, b, v((m.pos[a] + m.pos[b]) * 0.5f, 0.5f * (m.uv[2 * a] + m.uv[2 * b]), 0.5f * (m.uv[2 * a + 1] + m.uv[2 * b + 1]))}; kin = {}; return slot[h].mid;
+      };
+      m.idx.n = p.i0;
+      for (int i = 0; i < old.n; i += 3) {
+        int t[3] = {old[i], old[i + 1], old[i + 2]}, h[3]; for (int k = 0; k < 3; ++k) h[k] = half(t[k], t[(k + 1) % 3]); const int cuts = (h[0] >= 0) + (h[1] >= 0) + (h[2] >= 0);
+        if (cuts == 0) { tri(t[0], t[1], t[2]); continue; } if (cuts == 3) { tri(t[0], h[0], h[2]); tri(h[0], t[1], h[1]); tri(h[2], h[1], t[2]); tri(h[0], h[1], h[2]); continue; }
+        int k = 0; while (cuts == 1 ? h[k] < 0 : h[k] >= 0) ++k; const int a = t[k], b = t[(k + 1) % 3], c = t[(k + 2) % 3];      // one cut: a-b is cut; two: a-b is whole
+        if (cuts == 1) { tri(a, h[k], c); tri(h[k], b, c); } else { const int q = h[(k + 1) % 3], r = h[(k + 2) % 3]; tri(r, q, c); quad(a, b, q, r); }
+      }
+      end(); if (!any) break;
+    }
+  }
+  Kin kinOf(int i, int by) const { Kin k = m.kin[i]; if (k.lead >= 0) k.lead += by; if (k.a >= 0) { k.a += by; k.b += by; } return k; }      // of the copy, `by` vertices further on
   // Copy of the last part on the other side of the car.
   void mirror(const char* name, int panel) {
-    BodyPart s = m.part[m.part.n - 1]; begin(name, panel, s.material);
-    for (int i = 0; i < s.nv; ++i) { v3 p = m.pos[s.v0 + i]; float u = m.uv[2 * (s.v0 + i)], w = m.uv[2 * (s.v0 + i) + 1]; v({p.x, -p.y, p.z}, u, w); }
+    BodyPart s = m.part[m.part.n - 1]; begin(name, panel, s.material); const int by = m.pos.n - s.v0;
+    for (int i = 0; i < s.nv; ++i) { kin = kinOf(s.v0 + i, by); v3 p = m.pos[s.v0 + i]; float u = m.uv[2 * (s.v0 + i)], w = m.uv[2 * (s.v0 + i) + 1]; v({p.x, -p.y, p.z}, u, w); } kin = {};
     int off = m.pos.n - s.nv - s.v0; for (int i = 0; i < s.ni; i += 3) { int a = m.idx[s.i0 + i], b = m.idx[s.i0 + i + 1], c = m.idx[s.i0 + i + 2]; m.idx.push(a + off); m.idx.push(c + off); m.idx.push(b + off); }
     end();
   }
@@ -77,7 +100,7 @@ struct Out {
     for (int i = 0; i < p.nv; ++i) { v3 q = m.pos[p.v0 + i]; moved[i] = q; if (next[i] < 0 && prev[i] < 0) continue; v3 a = prev[i] >= 0 ? m.pos[p.v0 + prev[i]] : q, b = next[i] >= 0 ? m.pos[p.v0 + next[i]] : q; v3 t = b - a; if (len2(t) < 1e-12f) continue; moved[i] = q + norm(cross(norm(nn[i]), norm(t))) * gap; }
     for (int i = 0; i < p.nv; ++i) m.pos[p.v0 + i] = moved[i];
     begin(p.name, p.panel, flangeMat);
-    for (int i = 0; i < p.nv; ++i) if (next[i] >= 0) { v3 a = moved[i], b = moved[next[i]], na = norm(nn[i]) * depth, nb = norm(nn[next[i]]) * depth; int q0 = v(a), q1 = v(b), q2 = v(b - nb), q3 = v(a - na); quad(q1, q0, q3, q2); }
+    for (int i = 0; i < p.nv; ++i) if (next[i] >= 0) { v3 a = moved[i], b = moved[next[i]], na = norm(nn[i]) * depth, nb = norm(nn[next[i]]) * depth; kin.lead = p.v0 + i; const int q0 = v(a), q3 = v(a - na); kin.lead = p.v0 + next[i]; const int q1 = v(b), q2 = v(b - nb); kin.lead = -1; quad(q1, q0, q3, q2); }
     end();
   }
 };

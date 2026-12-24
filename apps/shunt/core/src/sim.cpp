@@ -129,7 +129,12 @@ bool Sim::deform(int id, Fit& fit, float t) const {
     const NodePose &a = s.shapePrev[i], &b = s.shapeCur[i]; const v3 X = s.v->m->frame.nodes[i].x; p[i].q = nlerp(a.q, b.q, t);      // the node itself moves in a straight line
     p[i].t = lerp(a.t + rotate(a.q, X), b.t + rotate(b.q, X), t) - rotate(p[i].q, X);
   }
-  return fit.pose(p, *s.v);
+  const Model& m = *s.v->m; FitWheel w[kMaxWheels]; const PoseSample &a = s.prev, &b = s.cur;
+  for (int i = 0; i < m.wheels.n; ++i) {
+    const TireDef& d = m.tires[m.wheels[i].tire]; const v3 at0 = unrotate(a.q, tof(a.wheel[i] - a.body)), at1 = unrotate(b.q, tof(b.wheel[i] - b.body)), x0 = unrotate(a.q, rotate(a.hub[i], {0, 1, 0})), x1 = unrotate(b.q, rotate(b.hub[i], {0, 1, 0}));
+    w[i] = {t >= 1 ? at1 : lerp(at0, at1, t), norm(t >= 1 ? x1 : lerp(x0, x1, t), {0, 1, 0}), m.carriers[m.wheels[i].carrier].x + m.wheels[i].r, d.R0, 0.5f * d.width};
+  }
+  return fit.pose(p, *s.v, w, m.wheels.n);
 }
 
 // Decides who sleeps through this step. A car at rest wakes when something that moves comes near it, and so does everyone leaning on it.

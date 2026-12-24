@@ -71,7 +71,7 @@ struct SkinPoint {              // contact point on the outer surface
   int16_t node[3]; float w[3];  // carried by up to three nodes
   float Fy = 3000;              // force that dents the panel [N]
   float depth = 0.08f;          // distance the panel can be pushed in before it backs onto the frame [m]
-  int32_t panel = 0;
+  int32_t panel = 0, lamp = -1;                               // lamp: the one that sits here, if any
 };
 constexpr bool isPane(int panel) { return panel >= 14 && panel <= 23; }   // glass and lamps in PanelId (body.h)
 struct SkinTri { int16_t a, b, c; };

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import type { SurfaceName, Vehicle } from 'shunt-physics';
 import { sunDirection, type AirUniforms } from './stage';
+import { Debris } from './debris';
 import { canvas, tileNoise } from './textures';
 
 const MARKS = 6000, PUFFS = 1400, STREAKS = 900;
@@ -81,8 +82,8 @@ class Streaks {
 }
 
 export class Effects {
-  readonly group = new THREE.Group(); private marks = new SkidMarks(); private puffs: Puffs; /** Drawn after everything solid, see Stage.air. */ readonly air: THREE.Object3D; private streaks = new Streaks(); private debt = new Map<string, number>(); wind = new THREE.Vector3(0.9, 0, 0.4);
-  constructor(air: AirUniforms) { this.puffs = new Puffs(air); this.air = this.puffs.mesh; this.group.add(this.marks.mesh, this.streaks.mesh); }
+  readonly group = new THREE.Group(); private marks = new SkidMarks(); private puffs: Puffs; /** Drawn after everything solid, see Stage.air. */ readonly air: THREE.Object3D; private streaks = new Streaks(); private debris = new Debris(); private leaks = new Map<string, { at: number; rate: number }>(); private time = 0; private debt = new Map<string, number>(); wind = new THREE.Vector3(0.9, 0, 0.4);
+  constructor(air: AirUniforms) { this.puffs = new Puffs(air); this.air = this.puffs.mesh; this.group.add(this.marks.mesh, this.streaks.mesh, this.debris.mesh); }
 
   /** Turns one vehicle's state into marks and particles for a frame of `dt` simulated seconds. */
   vehicle(key: string, v: Vehicle, dt: number): void {
@@ -108,17 +109,27 @@ export class Effects {
       }
     });
     // Metal on something hard.
-    if (v.contactForce > 2500 && Math.hypot(v.velocity.x, v.velocity.y, v.velocity.z) > 2.5) { P.set(v.contactPoint.x, v.contactPoint.y, v.contactPoint.z); V.set(v.velocity.x, v.velocity.y, v.velocity.z); emit(key + 'k', Math.min(900, v.contactForce * 0.01 * Math.min(1.5, V.length() / 10)), () => this.spark(P, V, 1, P.y - 0.4)); }
+    if (v.contactForce > 2500 && Math.hypot(v.velocity.x, v.velocity.y, v.velocity.z) > 2.5) { P.set(v.contactPoint.x, v.contactPoint.y, v.contactPoint.z); V.set(v.velocity.x, v.velocity.y, v.velocity.z); emit(key + 'k', Math.min(240, v.contactForce * 0.003 * Math.min(1.5, V.length() / 10)), () => this.spark(P, V, 1, P.y - 0.4)); }
+    // A holed radiator: the coolant boils off over the engine until there is none left.
+    if (v.shape) {
+      let l = this.leaks.get(key); if (!l || this.time > l.at) { const d = v.damage(); this.leaks.set(key, (l = { at: this.time + 0.25, rate: d.coolant > 0.03 ? 24 * Math.min(1, d.radiator * 2.5) : 0 })); }
+      if (l.rate) emit(key + 'r', l.rate, () => { P.set(0.12 + 0.3 * (R() - 0.5), v.info.height * 0.52, 0.8 * (R() - 0.5)).applyQuaternion(v.rotation as THREE.Quaternion).add(v.position as THREE.Vector3); V.set(v.velocity.x * 0.6 + (R() - 0.5) * 0.5, 0.7 + 0.7 * R(), v.velocity.z * 0.6 + (R() - 0.5) * 0.5); this.puffs.add(P, V, [0.88, 0.90, 0.92], 0.10 + 0.10 * R(), 0.55 + 0.5 * R(), 1.2 + 1.1 * R(), 0.12, 0.8); });
+    } else this.leaks.delete(key);
   }
-  spark(at: THREE.Vector3, along: THREE.Vector3, n: number, floor: number): void { const R = Math.random; for (let k = 0; k < n; ++k) { const v = new THREE.Vector3(along.x * (0.3 + 0.6 * R()) + (R() - 0.5) * 6, along.y + 1 + 4 * R(), along.z * (0.3 + 0.6 * R()) + (R() - 0.5) * 6); this.streaks.add(at.clone().add(new THREE.Vector3((R() - 0.5) * 0.3, 0, (R() - 0.5) * 0.3)), v, [9, 4.2 + 2 * R(), 1.1], 0.004 + 0.004 * R(), 0.25 + 0.55 * R(), 0.028, 1, floor); } }
-  /** One hard knock: dust and grit from the point of impact. */
-  impact(at: THREE.Vector3, vel: THREE.Vector3, dv: number): void { const R = Math.random, n = Math.min(26, dv * 2.4); for (let k = 0; k < n; ++k) { const v = new THREE.Vector3((R() - 0.5) * dv, R() * dv * 0.3, (R() - 0.5) * dv).addScaledVector(vel, 0.3); this.puffs.add(at, v, [0.62, 0.58, 0.53], 0.25 + 0.3 * R(), 1.4, 1.2 + R(), 0.24, 0.05); this.streaks.add(at, v.clone().multiplyScalar(1.6), [0.05, 0.05, 0.055], 0.006 + 0.012 * R(), 1 + R(), 0.01, 0, at.y - 0.5); } }
+  spark(at: THREE.Vector3, along: THREE.Vector3, n: number, floor: number): void { const R = Math.random; for (let k = 0; k < n; ++k) { const v = new THREE.Vector3(along.x * (0.3 + 0.6 * R()) + (R() - 0.5) * 6, along.y + 1 + 4 * R(), along.z * (0.3 + 0.6 * R()) + (R() - 0.5) * 6); this.streaks.add(at.clone().add(new THREE.Vector3((R() - 0.5) * 0.3, 0, (R() - 0.5) * 0.3)), v, [7, 2.6 + 1.8 * R(), 0.55], 0.0018 + 0.0022 * R(), 0.15 + 0.4 * R(), 0.013, 1, floor); } }
+  /** Splinters that stay on the ground. */
+  scatter(at: THREE.Vector3, vel: THREE.Vector3, n: number, colours: readonly number[], size: number, floor: number, spread = 1): void {
+    const R = Math.random, c = new THREE.Color(); for (let k = 0; k < n; ++k) { const v = new THREE.Vector3((R() - 0.5) * 7 * spread, 0.6 + 3.4 * R() * spread, (R() - 0.5) * 7 * spread).addScaledVector(vel, 0.15 + 0.5 * R()); this.debris.add(at.clone().add(new THREE.Vector3((R() - 0.5) * 0.5, (R() - 0.3) * 0.4, (R() - 0.5) * 0.9)), v, c.setHex(colours[Math.floor(R() * colours.length)]), size * (0.35 + 1.1 * R() * R()), floor); }
+  }
+  /** One hard knock: dust, grit and splinters from the point of impact. `paint` is the colour of the car. */
+  impact(at: THREE.Vector3, vel: THREE.Vector3, dv: number, paint: number, floor: number): void { if (dv > 2.5) this.scatter(at, vel, Math.round(Math.min(26, dv * 2.6)), [0x16171a, 0x16171a, 0x1d1f23, paint, 0x8d9296], 0.10, floor); const R = Math.random, n = Math.min(26, dv * 2.4); for (let k = 0; k < n; ++k) { const v = new THREE.Vector3((R() - 0.5) * dv, R() * dv * 0.3, (R() - 0.5) * dv).addScaledVector(vel, 0.3); this.puffs.add(at, v, [0.62, 0.58, 0.53], 0.25 + 0.3 * R(), 1.4, 1.2 + R(), 0.24, 0.05); this.streaks.add(at, v.clone().multiplyScalar(1.6), [0.05, 0.05, 0.055], 0.006 + 0.012 * R(), 1 + R(), 0.01, 0, at.y - 0.5); } }
   /** A window or lamp that shatters: crumbs of glass that keep the speed of the car. */
-  shatter(at: THREE.Vector3, vel: THREE.Vector3, size: number, floor: number): void {
-    const R = Math.random, n = Math.round(Math.min(110, 60 * size)); for (let k = 0; k < n; ++k) { const v = new THREE.Vector3((R() - 0.5) * 5, R() * 3.2 - 0.4, (R() - 0.5) * 5).addScaledVector(vel, 0.55 + 0.45 * R()), g = 0.55 + 0.6 * R(); this.streaks.add(at.clone().add(new THREE.Vector3((R() - 0.5) * size, (R() - 0.5) * size * 0.4, (R() - 0.5) * size)), v, [g * 0.86, g * 0.97, g], 0.0035 + 0.0045 * R(), 1.4 + 1.8 * R(), 0.006, 0, floor); }
+  shatter(at: THREE.Vector3, vel: THREE.Vector3, size: number, floor: number, panel: string): void {
+    if (panel.startsWith('headlight')) this.scatter(at, vel, 9, [0xb9c4cc, 0x8d989f, 0x202327], 0.08, floor); else if (panel.startsWith('taillight')) this.scatter(at, vel, 9, [0x9c1014, 0x7a0b10, 0x202327], 0.08, floor);
+    const R = Math.random, n = Math.round(Math.min(110, 60 * size)); for (let k = 0; k < n; ++k) { const v = new THREE.Vector3((R() - 0.5) * 5, R() * 3.2 - 0.4, (R() - 0.5) * 5).addScaledVector(vel, 0.55 + 0.45 * R()), g = 0.55 + 0.6 * R(); this.streaks.add(at.clone().add(new THREE.Vector3((R() - 0.5) * size, (R() - 0.5) * size * 0.4, (R() - 0.5) * size)), v, [g * 0.86, g * 0.97, g], 0.003 + 0.004 * R(), 4 + 14 * R(), 0.006, 0, floor); }
   }
-  update(dt: number): void { this.puffs.update(dt, this.wind); this.streaks.update(dt); }
+  update(dt: number): void { this.time += dt; this.debris.update(dt); this.puffs.update(dt, this.wind); this.streaks.update(dt); }
   afterRender(): void { this.marks.flushed(); }
-  cut(): void { this.marks.cut(); this.puffs.clear(); this.streaks.clear(); }
+  cut(): void { this.marks.cut(); this.puffs.clear(); this.streaks.clear(); this.debris.clear(); this.leaks.clear(); }
   clear(): void { this.cut(); this.marks.clear(); }
 }

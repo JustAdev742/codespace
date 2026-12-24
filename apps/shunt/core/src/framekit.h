@@ -60,7 +60,10 @@ struct FrameKit {
     if (!q.round) d.springs = 4.5f * sy / E * 0.99f * fpow(cw / q.t, 2 / 3.0f) / 1.46f;
     // A member starts to fold where its plates buckle (von Karman's effective width with Winter's correction, as in EN 1993-1-5).
     auto part = [&](float c2) { const float l = c2 / q.t * std::sqrt(sy / E) / 1.9f; return l > 0.673f ? (1 - 0.22f / l) / l * c2 : c2; }; d.peak = clampf(2 * q.t * (part(q.h) + part(q.w)) * sy / d.Nc, 1.0f, d.Nt / d.Nc);
-    if (q.t < 0.001f) d.breakTurn = 9;                                         // sheet this thin can be folded flat without a crack
+    // How far a hinge folds before it cracks through: the angle its sheet can be bent to. Steels up to about 400 MPa fold flat on themselves
+    // (180 degrees); stronger ones crack earlier. Bending angles to VDA 238-100 at 1.5 mm: 400 and 450 MPa no crack by 130 degrees, where the
+    // test ends; 900 MPa 70 degrees, 1000 MPa 50 to 60 (thyssenkrupp, product information MBW, May 2025). The line runs through these.
+    d.breakTurn = q.t < 0.001f ? 9.0f : clampf(kPi - 1.92f * (sy - 400e6f) / 500e6f, 0.6f, kPi);
     F.beams.push(d); return F.beams[F.beams.n - 1];
   }
   void sides(int a, int c, const Sec& q, float sy, v3 up = {0, 0, 1}) { beam(a, c, q, sy, up); beam(a + 1, c + 1, q, sy, up); }

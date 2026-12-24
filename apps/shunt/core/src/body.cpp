@@ -11,6 +11,8 @@
 namespace sh {
 namespace {
 
+constexpr float kSheetMesh = 0.065f;          // longest edge of the triangles of a panel [m]: a crumple is 30 cm long
+
 struct Shape {
   float xf, xr, W, H, c;                                     // nose, tail, half width, height, sill height
   float xCowl, xHeadF, xHeadR, xDeck;                        // windscreen base and top, rear glass top and base
@@ -130,15 +132,15 @@ struct Builder {
       int q[4] = {vert(i, j), vert(i + 1, j), vert(i + 1, j + 1), vert(i, j + 1)};
       if (len2(o.m.pos[q[0]] - o.m.pos[q[2]]) <= len2(o.m.pos[q[1]] - o.m.pos[q[3]])) { emit(q[0], q[1], q[2]); emit(q[0], q[2], q[3]); } else { emit(q[0], q[1], q[3]); emit(q[1], q[2], q[3]); }
     }
-    if (!o.end()) return;
+    if (!o.end()) return; o.refine(kSheetMesh);
     if (hemGap > 0) { o.hem(hemGap, 0.022f); int n = o.m.part.n; BodyPart hemPart = o.m.part[n - 1]; (void)hemPart; mirrorTwo(nameR, panelR); }
     else o.mirror(nameR, panelR);
   }
   void mirrorTwo(const char* name, int panel) {              // panel and its hem
-    int n = o.m.part.n; BodyPart a = o.m.part[n - 2], b = o.m.part[n - 1];
+    int n = o.m.part.n; BodyPart a = o.m.part[n - 2], b = o.m.part[n - 1]; const int first = o.m.pos.n;
     for (const BodyPart& s_ : {a, b}) {
       o.begin(name, panel, s_.material);
-      for (int i = 0; i < s_.nv; ++i) { v3 p = o.m.pos[s_.v0 + i]; float u = o.m.uv[2 * (s_.v0 + i)], w = o.m.uv[2 * (s_.v0 + i) + 1]; o.v({p.x, -p.y, p.z}, u, w); }
+      for (int i = 0; i < s_.nv; ++i) { v3 p = o.m.pos[s_.v0 + i]; float u = o.m.uv[2 * (s_.v0 + i)], w = o.m.uv[2 * (s_.v0 + i) + 1]; o.kin = o.kinOf(s_.v0 + i, first - a.v0); o.v({p.x, -p.y, p.z}, u, w); } o.kin = {};
       int off = o.m.pos.n - s_.nv - s_.v0; for (int i = 0; i < s_.ni; i += 3) { int A = o.m.idx[s_.i0 + i], B = o.m.idx[s_.i0 + i + 1], C = o.m.idx[s_.i0 + i + 2]; o.m.idx.push(A + off); o.m.idx.push(C + off); o.m.idx.push(B + off); }
       o.end();
     }
@@ -198,21 +200,21 @@ struct Builder {
     // Edge of the bonnet opening that belongs to wall column i.
     auto inner = [&](int i) { v3 p = top(i); if (i >= n0) return v3{p.x, yShoulder(p.x) * yh, 0}; float y = p.y * yh; return v3{p.x - 0.05f - 0.02f * (float)i / n0, y, 0}; };
     o.begin("nose_cap", kFenderL, kPaint);
-    o.grid(nc, 1, [&](int i, int j) { v3 a = top(i); if (j == 0) return a; v3 b = inner(i); b.z = capZ(b.x, b.y); return b; }); o.end(); fixUp(); o.mirror("nose_cap", kFenderR);
+    o.grid(nc, 1, [&](int i, int j) { v3 a = top(i); if (j == 0) return a; v3 b = inner(i); b.z = capZ(b.x, b.y); return b; }); o.end(); fixUp(); o.refine(kSheetMesh); o.mirror("nose_cap", kFenderR);
     // Bonnet: lines run from its front edge to the cowl.
     o.begin("bonnet", kBonnet, kPaint);
     auto frontEdge = [&](float y) { float a = absf(y); for (int i = 0; i + 1 <= n0; ++i) { v3 p = inner(i), q = inner(i + 1); if (a <= q.y + 1e-5f && q.y > p.y) return mix(p.x, q.x, clampf((a - p.y) / (q.y - p.y), 0, 1)); } return inner(n0).x; };
-    o.grid(20, 14, [&](int i, int j) { float t = -1 + 2.0f * i / 20; float s1 = j / 14.0f; float yw = yShoulder(inner(n0).x) * yh * t; float x0 = frontEdge(yw), x1 = cowlX(yw) ; float x = mix(x0, x1, s1); float y = t * yh * yShoulder(minf(x, inner(n0).x)); return v3{x, y, capZ(x, y)}; }); o.end(); fixUp(); o.hem(0.0035f, 0.03f);
+    o.grid(20, 14, [&](int i, int j) { float t = -1 + 2.0f * i / 20; float s1 = j / 14.0f; float yw = yShoulder(inner(n0).x) * yh * t; float x0 = frontEdge(yw), x1 = cowlX(yw) ; float x = mix(x0, x1, s1); float y = t * yh * yShoulder(minf(x, inner(n0).x)); return v3{x, y, capZ(x, y)}; }); o.end(); fixUp(); o.refine(kSheetMesh); o.hem(0.0035f, 0.03f);
     // Shoulder ledge beside the cabin.
     int nd = h.bed ? colAt(h.xDeck) : colAt(maxf(h.xDeck, col[nSide].x + 0.001f));
-    o.begin("ledge_l", kShell, kPaint); o.grid(nd - nc, 1, [&](int i, int j) { v3 a = top(nc + i); if (j == 0) return a; return v3{a.x, h.wBelt * beltTaper(a.x), beltZ(a.x)}; }); o.end(); fixUp(); o.mirror("ledge_r", kShell);
+    o.begin("ledge_l", kShell, kPaint); o.grid(nd - nc, 1, [&](int i, int j) { v3 a = top(nc + i); if (j == 0) return a; return v3{a.x, h.wBelt * beltTaper(a.x), beltZ(a.x)}; }); o.end(); fixUp(); o.refine(kSheetMesh); o.mirror("ledge_r", kShell);
     if (h.bed) { bedBox(nd); return; }
     // Deck: from the rear glass to the tail, closing on the wall's top edge.
     int nt = col.n - 1 - nd;
     o.begin("deck_side", kQuarterL, kPaint); auto innerR = [&](int i) { v3 p = top(nd + i); return v3{maxf(p.x, h.xr + 0.11f), p.y * 0.86f, 0}; };
-    o.grid(nt, 1, [&](int i, int j) { v3 a = top(nd + i); if (j == 0) return a; v3 b = innerR(i); b.z = deckZ(b.x, b.y); return b; }); o.end(); fixUp(); o.mirror("deck_side", kQuarterR);
+    o.grid(nt, 1, [&](int i, int j) { v3 a = top(nd + i); if (j == 0) return a; v3 b = innerR(i); b.z = deckZ(b.x, b.y); return b; }); o.end(); fixUp(); o.refine(kSheetMesh); o.mirror("deck_side", kQuarterR);
     o.begin("boot", kBoot, kPaint); float xe = h.xr + 0.11f;
-    o.grid(16, 6, [&](int i, int j) { float t = 1 - 2.0f * i / 16; float s1 = j / 6.0f; float yb = 0.86f * yTop(mix(h.xDeck, xe, s1)); float y = yb * t; float x = mix(xe, deckX(y), 1 - s1); return v3{x, y, deckZ(x, y)}; }); o.end(); fixUp(); if (!h.tallTail) o.hem(0.0035f, 0.03f);
+    o.grid(16, 6, [&](int i, int j) { float t = 1 - 2.0f * i / 16; float s1 = j / 6.0f; float yb = 0.86f * yTop(mix(h.xDeck, xe, s1)); float y = yb * t; float x = mix(xe, deckX(y), 1 - s1); return v3{x, y, deckZ(x, y)}; }); o.end(); fixUp(); o.refine(kSheetMesh); if (!h.tallTail) o.hem(0.0035f, 0.03f);
   }
   float yTop(float x) const { for (int i = 0; i + 1 < col.n; ++i) if (col[i].zone >= 2 && col[i + 1].x < x) { v3 a = wall(col[i], 1), b = wall(col[i + 1], 1); return mix(a.y, b.y, clampf((x - a.x) / (b.x - a.x), 0, 1)); } return wall(col[col.n - 7], 1).y; }
   float deckZ(float x, float y) const { float zs = topZ(x), w = maxf(yTop(x), 0.2f), t = clampf(absf(y) / w, 0, 1); float lip = h.tallTail ? 0 : 0.022f * smooth01((x - h.xr < 0.35f ? (0.35f - (x - h.xr)) / 0.25f : 0)); return zs + (0.030f + lip) * (1 - t * t * t * t); }
@@ -256,7 +258,7 @@ struct Builder {
     // Loop runs nose -> left side, so outward is (up x along): flip to face out.
     BodyPart& p = o.m.part[o.m.part.n - 1]; v3 c{mix(h.xCowl, h.xDeck, 0.5f), 0, h.H * 0.6f}; float s1 = 0; for (int i = 0; i < p.ni; i += 3) { v3 a = o.m.pos[o.m.idx[p.i0 + i]], b = o.m.pos[o.m.idx[p.i0 + i + 1]], d = o.m.pos[o.m.idx[p.i0 + i + 2]]; s1 += dot(cross(b - a, d - a), a - c); }
     if (s1 < 0) for (int i = 0; i < p.ni; i += 3) { int t = o.m.idx[p.i0 + i + 1]; o.m.idx[p.i0 + i + 1] = o.m.idx[p.i0 + i + 2]; o.m.idx[p.i0 + i + 2] = t; }
-    (void)off; if (mirror) o.mirror(R, pR);
+    (void)off; if (mat == kPaint) o.refine(kSheetMesh); if (mirror) o.mirror(R, pR);
   }
   void sheet(const char* n, int panel, int mat, float q0, float q1, float v0, float v1, int nu, int nv) {   // spans both sides of the centre line
     o.begin(n, panel, mat); bool front = q0 < 1.5f; o.grid(nu, nv, [&](int i, int j) { float t = -1 + 2.0f * i / nu; float q = front ? q1 * absf(t) : 3 - (3 - q0) * absf(t); v3 p = house(q, mix(v0, v1, (float)j / nv)); if (t < 0) p.y = -p.y; return p; }); o.end();
@@ -281,7 +283,7 @@ struct Builder {
     strip("pillar_c_l", "pillar_c_r", kShell, kShell, kPaint, q2, 2 + ca, 0, 1, 8, 8, true);
     // Roof.
     o.begin("roof", kRoof, kPaint);
-    o.grid(16, 14, [&](int i, int j) { float t = 1 - 2.0f * i / 16, s1 = j / 14.0f; v3 e = roofEdge(1 + s1), f = roofEdge(absf(t)), r = roofEdge(3 - absf(t)); float x = mix(f.x, r.x, s1); float y = t * e.y; float z = roofZ(x, y / maxf(e.y, 0.1f) * h.wRoof); if (i == 0 || i == 16) z = e.z; return v3{x, y, z}; }); o.end(); fixUp();
+    o.grid(16, 14, [&](int i, int j) { float t = 1 - 2.0f * i / 16, s1 = j / 14.0f; v3 e = roofEdge(1 + s1), f = roofEdge(absf(t)), r = roofEdge(3 - absf(t)); float x = mix(f.x, r.x, s1); float y = t * e.y; float z = roofZ(x, y / maxf(e.y, 0.1f) * h.wRoof); if (i == 0 || i == 16) z = e.z; return v3{x, y, z}; }); o.end(); fixUp(); o.refine(kSheetMesh);
     // Mirrors.
     v3 a = house(1.02f, 0.10f); float mx = a.x - 0.05f, my = maxf(a.y, sideY(a.x) - 0.05f) + 0.11f, mz = a.z + 0.05f;
     o.begin("mirror_l", kMirrorL, kPaint); o.grid(10, 8, [&](int i, int j) { float u = 2 * kPi * i / 10, v = kPi * j / 8 - kPi / 2; float c = fcos(v); return v3{mx + 0.07f * c * fcos(u) * (fcos(u) < 0 ? 0.35f : 1), my + 0.11f * fsin(v), mz + 0.068f * c * fsin(u)}; }); o.end(); orient({mx, my, mz}); o.mirror("mirror_r", kMirrorR);
@@ -359,17 +361,23 @@ struct Builder {
   }
   void structure() {
     const Structure& F = m.frame; auto body = [&](int i) { return F.nodes[i].kind == kNodeBody || F.nodes[i].kind == kNodeBumper; };
-    o.begin("members", kShell, kStructure);
-    for (const BeamDef& d : F.beams) {
-      if (d.high <= 0 || !body(d.a) || !body(d.b)) continue;
-      const v3 a = F.nodes[d.a].x, c = F.nodes[d.b].x, e = norm(c - a), y = norm(cross(d.up, e)), z = cross(e, y); const int base = o.m.pos.n, rings = 6;
-      for (int j = 0; j <= rings; ++j) for (int k = 0; k < 8; ++k) {
-        const int q = (k + 1) / 2 % 4; const float t = (float)j / rings, sy = q == 0 || q == 3 ? 1.0f : -1.0f, sz = q < 2 ? 1.0f : -1.0f; o.bone = {d.a, d.b, t};
-        o.v(lerp(a, c, t) + y * (sy * 0.5f * d.wide) + z * (sz * 0.5f * d.high), (float)(k & 1), t);
+    // The rails, towers and cross members around the engine and in a boot are part of the painted shell and a part of their own; what stands
+    // around the cabin is trimmed. The bumper beams sit right behind their covers and move with them: they never show.
+    const int from = o.m.pos.n; const auto inBay = [&](const BeamDef& d) { const float x = 0.5f * (F.nodes[d.a].x.x + F.nodes[d.b].x.x); return x > h.xCowl || (!h.tallTail && !h.bed && x < h.xDeck + 0.1f); };
+    for (int bay = 1; bay >= 0; --bay) {
+      o.begin(bay ? "bay" : "members", kShell, kStructure);
+      for (const BeamDef& d : F.beams) {
+        if (d.high <= 0 || !body(d.a) || !body(d.b) || inBay(d) != (bay == 1) || (F.nodes[d.a].kind == kNodeBumper && F.nodes[d.b].kind == kNodeBumper)) continue;
+        const v3 a = F.nodes[d.a].x, c = F.nodes[d.b].x, e = norm(c - a), y = norm(cross(d.up, e)), z = cross(e, y); const int base = o.m.pos.n, rings = 6;
+        for (int j = 0; j <= rings; ++j) for (int k = 0; k < 8; ++k) {
+          const int q = (k + 1) / 2 % 4; const float t = (float)j / rings, sy = q == 0 || q == 3 ? 1.0f : -1.0f, sz = q < 2 ? 1.0f : -1.0f; o.bone = {d.a, d.b, t};
+          o.v(lerp(a, c, t) + y * (sy * 0.5f * d.wide) + z * (sz * 0.5f * d.high), (float)(k & 1), t);
+        }
+        for (int j = 0; j < rings; ++j) for (int k = 0; k < 8; k += 2) { const int p = base + j * 8 + k, q = p + 1; o.quad(p, p + 8, q + 8, q); }
       }
-      for (int j = 0; j < rings; ++j) for (int k = 0; k < 8; k += 2) { const int p = base + j * 8 + k, q = p + 1; o.quad(p, p + 8, q + 8, q); }
+      o.end();
     }
-    if (o.end()) tuck(o.m.part[o.m.part.n - 1].v0);
+    tuck(from);
     if (m.engineNode >= 0 && s.engineKind != 2) {
       const bool across = s.transverse; const int n = m.engineNode, g = m.engineSide >= 0 ? m.engineSide : n; const float all = F.nodes[n].m + (g != n ? F.nodes[g].m : 0.0f), q = 0.9f * fpow(maxf(all, 60.0f) / 170, 1 / 3.0f); const v3 p = (F.nodes[n].x + F.nodes[g].x) * 0.5f; o.bone = {(int16_t)n, (int16_t)g, g != n ? 0.5f : 0.0f};
       auto put = [&](v3 c, v3 h) { if (across) { std::swap(c.x, c.y); std::swap(h.x, h.y); } o.box(p + c * q, h * q); };
@@ -409,7 +417,15 @@ void finish(BodyMesh& m) {
     if (m.adj.n == m.adjStart[i]) for (int c = corner[i]; c >= 0; c = nextC[c]) m.adj.push(c / 3);
   }
   m.adjStart[nv] = m.adj.n;
-  for (int i = 0; i < nv; ++i) { v3 s{0, 0, 0}; for (int k = m.adjStart[i]; k < m.adjStart[i + 1]; ++k) s += fn[m.adj[k]]; m.nrm[i] = norm(s, {0, 0, 1}); }
+  // Mean of the faces around a vertex, weighted by the angle each takes up there, which does not change when a face is split.
+  for (int i = 0; i < nv; ++i) {
+    const Kin& q = m.kin[i]; if (q.a >= 0) { m.nrm[i] = norm(m.nrm[q.a] + m.nrm[q.b], m.nrm[q.a]); continue; }
+    v3 s{0, 0, 0}; for (int k = m.adjStart[i]; k < m.adjStart[i + 1]; ++k) {
+      const int32_t* t = m.idx.d + 3 * m.adj[k]; int c = 0; for (int j = 1; j < 3; ++j) if (len2(m.pos[t[j]] - m.pos[i]) < len2(m.pos[t[c]] - m.pos[i])) c = j;
+      const v3 e = m.pos[t[(c + 1) % 3]] - m.pos[t[c]], g = m.pos[t[(c + 2) % 3]] - m.pos[t[c]], x = cross(e, g); s += norm(x) * fatan2(len(x), dot(e, g));
+    }
+    m.nrm[i] = norm(s, {0, 0, 1});
+  }
 }
 }  // namespace
 
