@@ -22,7 +22,7 @@ export const CLAY = {
 
 /** In the yard, with the clapper. */
 export const SET_OFF: readonly Line[] = [
-  ['marl', 'That’s her tongue. It’s about what *you* weighed, when I got you.'],
+  ['marl', 'There she is. The tongue of {home}. She weighs what *you* did, when I got you.'],
   ['marl', 'Straight to the green with it. Don’t stop for anybody.'],
   ['marl', 'You’ll stop for everybody. Nobody in {home} ever carried their own *anything*.'],
 ];
@@ -68,6 +68,12 @@ export const WEDGE = {
   under: 'Put her down there, right under. It’s *Marl* does the hanging.',
 } as const;
 
+/** When there is only the talking left to do, and nobody to do it to. */
+export const NOT_YET = {
+  hen: 'I’m not starting without those two. And they’ll not come till that hen’s *in*.',
+  apples: 'Where’s Pomfrey? Not still up that *tree?* Somebody take his basket off him.',
+} as const;
+
 export const BATCH = {
   hello: ['Mind that tongue round my crusts.', 'One loaf each, and two for whoever’s carrying the tongue. That’s the rule. I’ve just made it.'],
   idle: ['I’ve got a speech. It’s short. It’s not *very* short.', 'You can’t get a crust like that outside of {home}. I’ve never *been* outside of {home}.'],
@@ -99,6 +105,8 @@ export const GATHER: readonly Line[] = [
   ['batch', '*This* is everybody.'],
 ];
 
+/** What they all know the words of. */
+export const RHYME = ['{home}, {home}, up on the hill,', 'half of it’s standing and half’s standing still.', '{home}, {home}, what do they do?', 'They sit on a wall and look down upon you.'] as const;
 /** The speech, and who joins in. */
 export const TOAST: readonly { at: number; who: readonly HomeKey[]; text: string }[] = [
   { at: 0.6, who: ['batch'], text: 'Friends. Neighbours. …Thole.' },
@@ -110,9 +118,13 @@ export const TOAST: readonly { at: number; who: readonly HomeKey[]; text: string
   { at: 15.0, who: ['batch'], text: 'And here’s to Marl, who made it, and who’s *late*.' },
   { at: 17.8, who: ['marl'], text: 'I came *round*.' },
   { at: 19.4, who: ['thole'], text: 'There’s a way *round?*' },
-  { at: 21.8, who: ['batch'], text: 'Cups up. *Up*. To every one of us. To dear old—' },
+  { at: 21.6, who: ['teasel', 'fitch', 'orrice', 'pomfrey', 'swithin', 'thole'], text: RHYME[0] },
+  { at: 25.6, who: ['teasel', 'fitch', 'orrice', 'pomfrey', 'swithin', 'thole'], text: RHYME[1] },
+  { at: 29.6, who: ['teasel', 'fitch', 'orrice', 'pomfrey', 'swithin', 'thole'], text: RHYME[2] },
+  { at: 33.6, who: ['teasel', 'fitch', 'orrice', 'pomfrey', 'swithin', 'thole'], text: RHYME[3] },
+  { at: 38.4, who: ['batch'], text: 'Cups up. *Up*. To every one of us. To dear old—' },
 ];
-export const TOASTED = 24.4;
+export const TOASTED = 41.2;
 /** From here on nobody says it. Nobody can. */
 export const LOST: readonly { at: number; who: HomeKey; text: string }[] = [
   { at: 1.6, who: 'batch', text: 'To dear old…' },
@@ -181,5 +193,5 @@ const all = (v: unknown): string[] => (typeof v === 'string' ? [v] : Array.isArr
 /** Whether it is something somebody says, and not somebody. */
 const spoken = (s: string): boolean => /[ .!?…—*]/.test(s);
 /** The part before, and the part after. */
-export const beforeIt = (): string[] => [CLAY, SET_OFF, LIFTED, STILL_THERE, THOLE, HENS, APPLES, WEDGE, BATCH, ORRICE, CLANKED, GATHER, TOAST].flatMap(all).filter(spoken);
+export const beforeIt = (): string[] => [CLAY, SET_OFF, LIFTED, STILL_THERE, THOLE, HENS, APPLES, WEDGE, BATCH, ORRICE, CLANKED, NOT_YET, GATHER, TOAST].flatMap(all).filter(spoken);
 export const afterIt = (): string[] => [LOST, MARL_KNOWS, GO_ON, LANDING, MOTH, ASK_AGAIN, GET_ON, CROSSING, OVERBOARD, PARSON_WAITS, HORNS, NO_IT_HASNT, ASHORE].flatMap(all).filter(spoken);

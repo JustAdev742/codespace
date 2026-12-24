@@ -9,7 +9,7 @@ import type { ThingName } from '../sculpt/things.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
 import { WATER } from '../sim/lie.ts';
 import { lampAt, type Lamp } from '../sim/country.ts';
-import { DUCHESS, NIGHT_POST, STOPS, type SoulKey } from '../sim/souls.ts';
+import { DUSK_STOPS, STOPS, duchessOf, furnitureOf, nightPosts, type SoulKey, type Stop } from '../sim/souls.ts';
 import { ROAD } from '../sim/place.ts';
 import type { World } from '../sim/types.ts';
 import type { Vec3 } from '../sim/vec.ts';
@@ -162,6 +162,8 @@ interface Stretch {
   x: number;
   z: number;
   r: number;
+  /** Whose evening it belongs to, if it isn't there on all of them. */
+  of: readonly Stop[] | null;
 }
 
 const V1 = new THREE.Vector3();
@@ -304,20 +306,13 @@ export class ValleySet {
       return { ...p, ground: laneY(p.x, p.z, i, off, 99) };
     };
     const by = (name: ThingName, p: { x: number; z: number; ground?: number }, yaw = 0, size = 1): Put => ({ made: made[name], x: p.x, y: p.ground ?? treadY(p.x, p.z), z: p.z, yaw, size });
-    const seat = (key: SoulKey, name: ThingName, size = 1): Put => {
-      const p = NIGHT_POST[key] as { x: number; z: number };
-      return by(name, p, p.x, size);
-    };
-    const lamp = STOPS.map((_, i) => lampAt(i));
-    const cart = road(18.7, 4.3);
     const hut = road(42.4, -4.15);
-    const boat = road(35.7, -5.6);
-    const stretch = (list: Put[]): void => {
+    const stretch = (list: Put[], of: readonly Stop[] | null = null): void => {
       const mesh = lot(list);
       const g = mesh.geometry;
       g.computeBoundingSphere();
       const b = g.boundingSphere as THREE.Sphere;
-      this.stretches.push({ mesh, x: b.center.x, z: b.center.z, r: b.radius });
+      this.stretches.push({ mesh, x: b.center.x, z: b.center.z, r: b.radius, of });
       this.group.add(mesh);
     };
     const stakes = (from: number, to: number, off: number): Put[] =>
@@ -325,9 +320,31 @@ export class ValleySet {
         const p = road(from + i * 1.3, off + Math.sin(i * 2.3) * 0.12);
         return { ...by('stake', p, i * 2, 0.9 + 0.2 * Math.abs(Math.sin(i * 1.7))), tilt: 0.09 * Math.sin(i * 3.1) };
       });
-    stretch([by('lamplow', lamp[0]!), seat('mump', 'stump'), { ...by('sheep', DUCHESS, DUCHESS.yaw), y: treadY(DUCHESS.x, DUCHESS.z) - 0.085 }, by('pedlar', cart, cart.yaw + Math.PI + 0.25), by('lampcart', lamp[1]!, cart.yaw + 0.6), seat('comfit', 'keg', 1.04), ...stakes(3, 8, 4.6)]);
-    stretch([by('jars', lamp[2]!, 0.8), seat('odo', 'stump', 0.55), by('hearthring', lamp[3]!), seat('marrow', 'keg'), seat('sculley', 'stump', 0.92), by('keelup', boat, boat.yaw), by('creel', road(35.1, -4.9), 0.5, 0.9), ...stakes(21, 33, 4.9)]);
-    stretch([by('tollhut', hut, hut.yaw - Math.PI / 2), by('lamphigh', lamp[5]!, 2.2), seat('tunnock', 'stump', 1.08), by('mooring', road(35.2, 4.3), 1), ...stakes(50.6, 55.6, -3.4)]);
+    // Everybody brings their own things with them, wherever it is that they are sitting tonight.
+    const kept: { x: number; z: number; r: number }[] = [{ ...hut, r: 2 }, { ...SIGNPOST, r: 0.5 }];
+    for (const stops of [STOPS, DUSK_STOPS]) {
+      const posts = nightPosts(stops);
+      const [sheep, put] = [duchessOf(stops), furnitureOf(stops)];
+      const seat = (key: SoulKey, name: ThingName, size = 1): Put => {
+        const p = posts[key] as { x: number; z: number };
+        return by(name, p, p.x, size);
+      };
+      const lampOf = (key: SoulKey): { x: number; y: number; z: number } => lampAt(stops.findIndex((s) => s.key === key), stops);
+      const [cart, boat] = [road(...put.cart), road(...put.boat)];
+      const mumps = [by('lamplow', lampOf('mump')), seat('mump', 'stump'), { ...by('sheep', sheep, sheep.yaw), y: treadY(sheep.x, sheep.z) - 0.085 }];
+      const pedlars = [by('pedlar', cart, cart.yaw + Math.PI + 0.25), by('lampcart', lampOf('comfit'), cart.yaw + 0.6), seat('comfit', 'keg', 1.04)];
+      const jars = [by('jars', lampOf('tib'), 0.8), seat('odo', 'stump', 0.55)];
+      const boatmens = [by('hearthring', lampOf('marrow')), seat('marrow', 'keg'), seat('sculley', 'stump', 0.92), by('keelup', boat, boat.yaw), by('creel', road(...put.creel), 0.5, 0.9), by('mooring', road(...put.mooring), 1)];
+      if (stops === STOPS) {
+        stretch([...mumps, ...pedlars, ...stakes(3, 8, 4.6)], stops);
+        stretch([...jars, ...boatmens, ...stakes(21, 33, 4.9)], stops);
+      } else {
+        stretch([...boatmens, ...mumps, ...stakes(3, 8, 4.6)], stops);
+        stretch([...jars, ...pedlars, ...stakes(21, 33, 4.9)], stops);
+      }
+      kept.push(...stops.map((_, i) => ({ ...lampAt(i, stops), r: 1 })), ...Object.values(posts).map((p) => ({ ...p, r: 1.1 })), { ...sheep, r: 0.9 }, { ...cart, r: 2.2 }, { ...boat, r: 2 });
+      if (stops === STOPS) stretch([by('tollhut', hut, hut.yaw - Math.PI / 2), by('lamphigh', lampOf('tunnock'), 2.2), seat('tunnock', 'stump', 1.08), ...stakes(50.6, 55.6, -3.4)]);
+    }
     // Everything on the ground has its own foot in it. The bridge has its foot in the water.
     const bridge = lone('stonebridge', wall);
     bridge.position.set(BRIDGE.x, WATER, BRIDGE.z);
@@ -344,7 +361,6 @@ export class ValleySet {
     this.pane.position.set(hut.x + Math.sin(f) * 0.885, treadY(hut.x, hut.z) + 1.72, hut.z + Math.cos(f) * 0.885);
     this.pane.rotation.y = f;
     // Nothing grows where people have been sitting, or through the bottom of a cart.
-    const kept = [...lamp.map((p) => ({ ...p, r: 1 })), ...Object.values(NIGHT_POST).map((p) => ({ ...p, r: 1.1 })), { ...DUCHESS, r: 0.9 }, { ...cart, r: 2.2 }, { ...hut, r: 2 }, { ...boat, r: 2 }, { ...SIGNPOST, r: 0.5 }];
     this.verge = makeVerge((x, z) => kept.every((p) => Math.hypot(p.x - x, p.z - z) > p.r));
     this.square = makeSquare();
     this.smoke = chimneySmoke();
@@ -382,7 +398,7 @@ export class ValleySet {
     this.bridge.visible = near(BRIDGE.x, BRIDGE.z, 44);
     this.smoke.visible = abroad;
     this.fluff.visible = this.town.visible && open && c.day > 0.4;
-    for (const s of this.stretches) s.mesh.visible = near(s.x, s.z, s.r + 26);
+    for (const s of this.stretches) s.mesh.visible = near(s.x, s.z, s.r + 26) && (s.of === null || s.of === (c?.stops ?? STOPS));
     if (!c) return null;
     const t = night.uTime.value;
     const flick = (i: number): number => 1 + 0.08 * Math.sin(t * 9.1 + i * 2) + 0.06 * Math.sin(t * 15.7 + i) + 0.04 * Math.sin(t * 27.3 + i * 5);

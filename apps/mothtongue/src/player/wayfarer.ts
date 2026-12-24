@@ -4,7 +4,7 @@
 import { downRoad, lampAt } from '../sim/country.ts';
 import { ROAD } from '../sim/place.ts';
 import { idle } from '../sim/step.ts';
-import { STOPS, milesOf, type Stop } from '../sim/souls.ts';
+import { milesOf, type Stop } from '../sim/souls.ts';
 import { strongest } from '../sim/sayings.ts';
 import type { ThingId } from '../sim/tale.ts';
 import { SEAT, songOf } from '../sim/town.ts';
@@ -92,16 +92,16 @@ export class Wayfarer {
     this.doing = 'walking';
     const walk = (hard = 1): Partial<Intent> => this.toward(h, to, this.ahead(h, downRoad(Math.max(3, m + 6))), hard);
     if (this.manner === 'run') return walk();
-    const near = (i: number): number => flat(h.pos, lampAt(i));
+    const near = (i: number): number => flat(h.pos, lampAt(i, c.stops));
     if (this.manner === 'swat' && c.moth && c.moth.mode === 'fly' && flat(c.moth.pos, h.pos) < 7) {
       this.doing = 'swatting';
       return { ...this.toward(h, c.moth.pos, h.view), strike: flat(c.moth.pos, h.pos) < 2.4 && this.tap(24) };
     }
     if (this.manner === 'douse') {
-      const i = c.lamps.findIndex((l, k) => l.lit && !this.done.has(`lamp${k}`) && milesOf(STOPS[k] as Stop) > m - 3 && near(k) < 7);
+      const i = c.lamps.findIndex((l, k) => l.lit && !this.done.has(`lamp${k}`) && milesOf(c.stops[k] as Stop) > m - 3 && near(k) < 7);
       if (i >= 0) {
         this.doing = 'putting it out';
-        const at = lampAt(i);
+        const at = lampAt(i, c.stops);
         const view = this.ahead(h, at);
         return { ...this.toward(h, at, view, near(i) > 1.5 ? 1 : 0.2), strike: near(i) < 2 && this.tap(40) };
       }
@@ -109,7 +109,7 @@ export class Wayfarer {
     const s = c.speech;
     // Somebody who came to listen stays to see it go.
     if (s && (!s.changed || (this.manner === 'listen' && s.t < 5.6))) {
-      const stop = STOPS[s.stop] as Stop;
+      const stop = c.stops[s.stop] as Stop;
       const d = flat(h.pos, downRoad(milesOf(stop), stop.off));
       if (d < 7.4) {
         this.doing = 'listening';

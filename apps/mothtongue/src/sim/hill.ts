@@ -7,7 +7,7 @@ import type { Solid } from './types.ts';
 import { bend, clamp, forward, lerp, offWay, rightOf, smooth, yawTo, type Vec3 } from './vec.ts';
 
 /** Towards the sun, on the flat. */
-export const SUNSET = { x: -0.834, z: -0.552 } as const;
+export const SUNSET = { x: -0.872, z: -0.49 } as const;
 /** How high the top of the hill is, the ground beside the river, and the river. */
 export const TOP = 9;
 export const LOW = 0.95;
@@ -45,7 +45,7 @@ export const BANKS = 11;
 export const offStream = (x: number, z: number): number => x - streamAt(z);
 
 /** The one place on the far side where anybody could walk out of it. */
-export const BEACH = { x: -84.8, z: -0.8 } as const;
+export const BEACH = { x: -84.6, z: 0.6 } as const;
 
 export function hillY(x: number, z: number): number {
   const d = downhill(x, z);
@@ -142,7 +142,7 @@ export const JETTY = { x: -62.2, z: 11.35, yaw: FERRY_YAW, hx: 1.0, hz: 2.5, dec
 export const JETTY_WEST = { x: -86.4, z: 9.1, yaw: FERRY_YAW, hx: 1.0, hz: 1.7, deck: 0.5 } as const;
 /** What she was sitting on when somebody came down off the hill; and where she gets back to, afterwards. */
 export const BOLLARD = { x: -62.6, z: 13.0 } as const;
-export const HAULED_OUT = { x: -62.4, z: 13.7 } as const;
+export const HAULED_OUT = { x: -64.2, z: 11.2 } as const;
 
 const boxed = (id: string, b: Omit<Building, 'id'>, more: Partial<Solid> = {}): Solid => {
   const y = hillY(b.x, b.z);
@@ -206,14 +206,14 @@ const OUT_AT_THE_GATE: Room = { way: LANE, r: 3.4 };
 const BLANK: Room = { way: [{ x: 9, z: -1 }, { x: -30, z: 8 }, { x: -44, z: 10 }], r: 17 };
 const BANKSIDE: Room = { way: [{ x: -60.5, z: 8 }, { x: -60.5, z: 15 }], r: 3.2 };
 const WATERS: Room = { way: [{ x: -74.4, z: -6 }, { x: -73.6, z: 15 }], r: 11.6 };
-const SHORE: Room = { way: [{ x: -84, z: -0.8 }, { x: -87.5, z: -1.6 }], r: 4.4 };
+const SHORE: Room = { way: [{ x: -83.6, z: 0.6 }, { x: -87.4, z: -1.0 }], r: 4.4 };
 const WESTWARD: Room = { way: AWAY_WEST, r: 3.6 };
 
 /** Before she leaves, afterwards, and once she has got wet. */
 export type Bounds = 'evening' | 'blank' | 'river';
 const ROOMS: Record<Bounds, readonly Room[]> = {
   evening: [VILLAGE, YARD, GAP, ROWS, { way: [{ x: -14, z: 3.4 }, { x: -18.4, z: 4.3 }], r: 3 }],
-  blank: [BLANK, OUT_AT_THE_GATE, BANKSIDE, { way: [{ x: -58, z: 12 }, { x: -68, z: 11 }], r: 2 }],
+  blank: [BLANK, OUT_AT_THE_GATE, BANKSIDE, { way: [{ x: -58, z: 12 }, { x: -68, z: 11 }], r: 1.3 }],
   river: [WATERS, SHORE, WESTWARD],
 };
 const onWay = (way: readonly P[], x: number, z: number): { d: number; x: number; z: number } => {

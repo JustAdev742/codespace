@@ -161,7 +161,7 @@ function shadeSpots(world: World, eye: Vec3, p: ShadeProp): Vec3[] {
 
 /** Places a hero could stand to be mistaken for this prop by someone looking from `eye`. */
 export function spotsFor(world: World, eye: Vec3, p: Prop): Vec3[] {
-  return p.shape === 'standing' ? standingSpots(world, eye, p) : p.shape === 'sky' ? skySpots(world, eye, p) : shadeSpots(world, eye, p);
+  return p.shape === 'standing' ? standingSpots(world, eye, p) : p.shape === 'sky' ? skySpots(world, eye, p) : p.shape === 'shade' ? shadeSpots(world, eye, p) : [];
 }
 
 const RING: readonly (readonly [number, number])[] = [0, 1, 2, 3, 4, 5].map((i) => {
@@ -347,6 +347,7 @@ export function goodSeat(world: World, prop: Prop, knot: Vec3 | null, back: numb
     const far = clamp((top.y1 + 1.42 - EYE) / Math.tan(prop.el), 6.5, 14);
     return { x: at.x - f.x * far, z: at.z - f.z * far };
   }
+  if (prop.shape !== 'shade') return null;
   const n = forward(prop.wall.yaw);
   return { x: prop.x + n.x * (back - 1.5), z: prop.z + n.z * (back - 1.5) };
 }

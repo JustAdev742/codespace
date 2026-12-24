@@ -1,35 +1,69 @@
 // Somebody who can find their way about: down a road, round a well, up to a door. Like the other test
 // player, it only has a stick and some buttons. It knows where the ground is because anybody can see that.
 
+import { roomAt } from '../sim/hill.ts';
 import { floorAt, over } from '../sim/solids.ts';
 import type { Hero, Intent, World } from '../sim/types.ts';
 import { inTown, toTown, treadY, wet, within } from '../sim/valley.ts';
 import { flat, wrap, yawTo } from '../sim/vec.ts';
 
-const CELL = 0.3;
 const SIDE = 96;
 
-/** A way across the town on foot, from here to there, round whatever is in the way. */
-export function wayTo(world: World, from: { x: number; z: number }, to: { x: number; z: number }, wading = false): { x: number; z: number }[] {
-  const a = toTown(from.x, from.z);
-  const b = toTown(to.x, to.z);
+/** A piece of paper with squares on it, laid over wherever she is. */
+interface Chart {
+  cell(p: { x: number; z: number }): number;
+  at(k: number): { x: number; z: number };
+  high(x: number, z: number): number;
+  room(x: number, z: number, wading: boolean): number;
+  wet(x: number, z: number): boolean;
+}
+const square = (a: number, b: number): number => Math.max(0, Math.min(SIDE - 1, Math.round(a))) + SIDE * Math.max(0, Math.min(SIDE - 1, Math.round(b)));
+
+const IN_TOWN: Chart = (() => {
+  const CELL = 0.3;
   const [u0, v0] = [-17, -15.5];
-  const cell = (p: { u: number; v: number }): number => Math.max(0, Math.min(SIDE - 1, Math.round((p.u - u0) / CELL))) + SIDE * Math.max(0, Math.min(SIDE - 1, Math.round((p.v - v0) / CELL)));
-  const at = (k: number): { x: number; z: number } => inTown(u0 + (k % SIDE) * CELL, v0 + Math.floor(k / SIDE) * CELL);
+  return {
+    cell(p) {
+      const t = toTown(p.x, p.z);
+      return square((t.u - u0) / CELL, (t.v - v0) / CELL);
+    },
+    at: (k) => inTown(u0 + (k % SIDE) * CELL, v0 + Math.floor(k / SIDE) * CELL),
+    high: treadY,
+    room: within,
+    wet,
+  };
+})();
+/** The hill is bigger than the town is, and nothing on it is as fiddly. */
+function onTheHill(world: World, from: { x: number; z: number }, to: { x: number; z: number }): Chart {
+  const CELL = 0.44;
+  const [x0, z0] = [(from.x + to.x) / 2 - (SIDE * CELL) / 2, (from.z + to.z) / 2 - (SIDE * CELL) / 2];
+  return {
+    cell: (p) => square((p.x - x0) / CELL, (p.z - z0) / CELL),
+    at: (k) => ({ x: x0 + (k % SIDE) * CELL, z: z0 + Math.floor(k / SIDE) * CELL }),
+    high: (x, z) => world.ground(x, z),
+    room: (x, z) => roomAt(x, z, (world.first as NonNullable<World['first']>).bounds),
+    wet: () => false,
+  };
+}
+
+/** A way there on foot, from here, round whatever is in the way. */
+export function wayTo(world: World, from: { x: number; z: number }, to: { x: number; z: number }, wading = false): { x: number; z: number }[] {
+  const chart = world.first ? onTheHill(world, from, to) : IN_TOWN;
+  const { at } = chart;
   const solids = world.solids.filter((s) => !s.low && s.y1 > -30 && flat(s, at(SIDE * (SIDE >> 1) + (SIDE >> 1))) < 40);
   const height = new Float32Array(SIDE * SIDE);
   const free = new Uint8Array(SIDE * SIDE);
   for (let k = 0; k < SIDE * SIDE; k++) {
     const p = at(k);
-    height[k] = treadY(p.x, p.z);
+    height[k] = chart.high(p.x, p.z);
     // Whatever they are already squeezed up against, they can squeeze along.
     const berth = flat(p, from) < 0.7 ? 0.08 : 0.33;
     // Nobody walks into a dock on purpose.
-    free[k] = within(p.x, p.z, wading) > 0.28 && (wading || !wet(p.x, p.z)) && !solids.some((s) => s.y1 > (height[k] as number) + 0.3 && s.y0 < (height[k] as number) + 1.6 && over(s, p.x, p.z, berth)) ? 1 : 0;
+    free[k] = chart.room(p.x, p.z, wading) > 0.28 && (wading || !chart.wet(p.x, p.z)) && !solids.some((s) => s.y1 > (height[k] as number) + 0.3 && s.y0 < (height[k] as number) + 1.6 && over(s, p.x, p.z, berth)) ? 1 : 0;
   }
-  const [start, goal] = [cell(a), cell(b)];
+  const [start, goal] = [chart.cell(from), chart.cell(to)];
   // Wherever they are, that is how high they are.
-  height[start] = treadY(from.x, from.z);
+  height[start] = chart.high(from.x, from.z);
   const cost = new Float32Array(SIDE * SIDE).fill(Infinity);
   const back = new Int32Array(SIDE * SIDE).fill(-1);
   const open: number[] = [start];
@@ -51,7 +85,7 @@ export function wayTo(world: World, from: { x: number; z: number }, to: { x: num
       if (dx !== 0 && dy !== 0 && (!free[cx + dx + SIDE * cy] || !free[cx + SIDE * (cy + dy)])) continue;
       const step = Math.abs((height[n] as number) - (height[k] as number));
       // Out of the water is up, and she can manage that much of it.
-      const out = wading && step < 1.6 && (height[n] as number) > (height[k] as number) && wet(at(k).x, at(k).z) && !wet(at(n).x, at(n).z);
+      const out = wading && step < 1.6 && (height[n] as number) > (height[k] as number) && chart.wet(at(k).x, at(k).z) && !chart.wet(at(n).x, at(n).z);
       if (step > 0.42 && !out) continue;
       const c = (cost[k] as number) + Math.hypot(dx, dy) + step;
       if (c >= (cost[n] as number) - 1e-6) continue;

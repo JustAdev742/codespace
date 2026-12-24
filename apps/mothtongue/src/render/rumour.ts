@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import type { Country as Land } from '../sim/country.ts';
 import { soul } from '../sim/country.ts';
 import { bound, mouthOf, wouldBe } from '../sim/road.ts';
-import { STOPS } from '../sim/souls.ts';
+import { STOPS, type Stop } from '../sim/souls.ts';
 import { fresh, type Tale } from '../sim/tale.ts';
 import type { Hero, SimEvent, World } from '../sim/types.ts';
 import { changed } from '../sim/unravel.ts';
@@ -164,7 +164,10 @@ interface Lamp {
 export class Rumour {
   readonly group = new THREE.Group();
   readonly press = new Press(FINE);
-  private readonly lamps: Lamp[];
+  private lamps: Lamp[];
+  /** The same ones, by whose they are; and whichever order they are sitting in this evening. */
+  private readonly theirs = new Map<string, Lamp>();
+  private stops: readonly Stop[] = STOPS;
   private readonly telling: Changing;
   private readonly asking: Changing;
   private now: number | null = null;
@@ -215,11 +218,19 @@ export class Rumour {
       this.group.add(hoop);
       return { rig, mark: gold(habitMark(s.habit), rig), hoop, pic, sheet: null, at: new V(), sign: new V(), big: 0, near: 99, mouth: new V(), told: false, out: 0, done: 0, glad: 0 };
     });
+    STOPS.forEach((s, i) => this.theirs.set(s.key, this.lamps[i] as Lamp));
     const p = new Pattern();
     mothPattern(p, 1);
     this.moth = gold(p, this.body);
     this.train.layers.set(GOLD_LAYER);
     this.group.add(this.train, this.trail.group);
+  }
+
+  /** Who is sitting where. */
+  private seat(c: Land): void {
+    if (this.stops === c.stops) return;
+    this.stops = c.stops;
+    this.lamps = c.stops.map((s) => this.theirs.get(s.key) as Lamp);
   }
 
   /** Whoever stands in for her beside her on the road, who has nothing else to do in town. */
@@ -261,6 +272,7 @@ export class Rumour {
   event(world: World, e: SimEvent): void {
     const c = world.country;
     if (!c?.open) return;
+    this.seat(c);
     if (e.type === 'telling' && c.speech && c.tale) {
       const l = this.lamps[e.stop] as Lamp;
       l.sheet ??= sheet(FINE);
@@ -323,8 +335,9 @@ export class Rumour {
       night.uMoth.value.w = 0;
       return;
     }
+    this.seat(c);
     // The lamp went out before they had got to the good bit.
-    if (this.now !== null && c.speech?.stop !== this.now && !c.tale?.tellings.some((t) => t.teller === STOPS[this.now as number]?.key)) {
+    if (this.now !== null && c.speech?.stop !== this.now && !c.tale?.tellings.some((t) => t.teller === c.stops[this.now as number]?.key)) {
       (this.lamps[this.now] as Lamp).told = false;
       this.now = null;
     }
@@ -463,14 +476,14 @@ export class Rumour {
     const c = world.country;
     if (!c?.open || world.phase !== 'road' || !c.tale || this.staged || this.between) return null;
     let best: { stop: number; d: number } | null = null;
-    STOPS.forEach((s, i) => {
+    c.stops.forEach((s, i) => {
       if (!(c.lamps[i] as Land['lamps'][number]).lit || c.told.includes(i) || c.speech?.stop === i || !wouldBe(world, i)) return;
       const d = flat(soul(world, s.key).pos, h.pos);
       if (d < (h.held.glimpse ? ASKED : BESIDE) && (!best || d < best.d)) best = { stop: i, d };
     });
     const b = best as { stop: number; d: number } | null;
     if (b) {
-      const s = soul(world, (STOPS[b.stop] as (typeof STOPS)[number]).key);
+      const s = soul(world, (c.stops[b.stop] as (typeof STOPS)[number]).key);
       return { key: `${b.stop}/${c.tale.tellings.length}`, who: s, auto: b.d < BESIDE };
     }
     return h.held.glimpse ? { key: `now/${c.tale.tellings.length}`, who: null, auto: false } : null;

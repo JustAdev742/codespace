@@ -8,7 +8,7 @@ import { downRoad, jointAt, lampAt, soul, stepSoul, type Country, type Moth, typ
 import { emit, say, setState } from './harm.ts';
 import { MISTAKEN, taleOfTheField } from './legend.ts';
 import { account, take } from './lines.ts';
-import { HOME, STOPS, milesOf, tellerOf, type Stop } from './souls.ts';
+import { HOME, milesOf, tellerOf, type Stop } from './souls.ts';
 import { fresh, tell, type Tale } from './tale.ts';
 import type { Hero, Person, World } from './types.ts';
 import { milesAt, treadY } from './valley.ts';
@@ -31,11 +31,12 @@ const LOST = 1.5;
 /** How far back a moth goes when it is hit with a piece of a bell, and how long before it knows where it is. */
 const KNOCKED_BACK = 10;
 const REELS = 1.5;
-/** From here on it is getting light. */
+/** From here on it is getting light; and on an evening when it wasn't dark to begin with, by here it is. */
 const DAWN = 34;
+const DUSK = 30;
 
 const country = (world: World): Country => world.country as Country;
-const stopOf = (i: number): Stop => STOPS[i] as Stop;
+const stopOf = (world: World, i: number): Stop => country(world).stops[i] as Stop;
 
 /**
  * Who will hear it next, from so far down the road: the nearest lit lamp between there and the town with
@@ -45,13 +46,13 @@ const stopOf = (i: number): Stop => STOPS[i] as Stop;
 export function whoNext(world: World, miles: number): number | null {
   const c = country(world);
   if (!c.tale || !fresh(c.tale)) return null;
-  for (let i = 0; i < STOPS.length; i++) if (milesOf(stopOf(i)) > miles - 0.8 && (c.lamps[i] as { lit: boolean }).lit && !c.told.includes(i)) return i;
+  for (let i = 0; i < c.stops.length; i++) if (milesOf(stopOf(world, i)) > miles - 0.8 && (c.lamps[i] as { lit: boolean }).lit && !c.told.includes(i)) return i;
   return null;
 }
 /** Where the story is now, along the road, whoever has it. */
 export function whereabouts(world: World): number | null {
   const c = country(world);
-  if (c.speech) return milesOf(stopOf(c.speech.stop));
+  if (c.speech) return milesOf(stopOf(world, c.speech.stop));
   if (c.moth && c.moth.mode !== 'in') return c.moth.miles;
   if (c.runner && (c.runner.mode === 'run' || c.runner.mode === 'gasp')) return c.runner.miles;
   return null;
@@ -59,13 +60,13 @@ export function whereabouts(world: World): number | null {
 /** What it would be once this one had told it. The same answer they will give, because it is the same question. */
 export const wouldBe = (world: World, stop: number): Tale | null => {
   const t = country(world).tale;
-  return t && fresh(t) && !country(world).told.includes(stop) ? tell(t, tellerOf(stopOf(stop))) : null;
+  return t && fresh(t) && !country(world).told.includes(stop) ? tell(t, tellerOf(stopOf(world, stop))) : null;
 };
 
 /** Just in front of their face. */
 export function mouthOf(world: World, stop: number): Vec3 {
-  const s = soul(world, stopOf(stop).key);
-  return { x: s.pos.x + Math.sin(s.yaw) * 0.25, y: s.pos.y + (s.post.seat > 0 ? s.post.seat + 0.72 : stopOf(stop).habit === 'swap' ? 1.02 : 1.5), z: s.pos.z + Math.cos(s.yaw) * 0.25 };
+  const s = soul(world, stopOf(world, stop).key);
+  return { x: s.pos.x + Math.sin(s.yaw) * 0.25, y: s.pos.y + (s.post.seat > 0 ? s.post.seat + 0.72 : stopOf(world, stop).habit === 'swap' ? 1.02 : 1.5), z: s.pos.z + Math.cos(s.yaw) * 0.25 };
 }
 
 // ---------------------------------------------------------------- setting off
@@ -86,6 +87,19 @@ export function letFly(world: World, from: Vec3, stop: number | null = null): vo
   emit(world, { type: 'lift', stop });
 }
 
+/** It happened to them as well, or they were in the water at the time. They tell it to each other as soon as there is anybody to hear. */
+function theyWereThere(world: World): void {
+  const c = country(world);
+  const near = Math.min(...world.heroes.map((h) => flat(h.pos, mouthOf(world, 0))));
+  if (near > HEARS - 0.6 && c.far < milesOf(stopOf(world, 0)) + 2) return;
+  if ((c.lamps[0] as { lit: boolean }).lit) startTelling(world, 0);
+  else {
+    // Or in the dark, which doesn't stop anybody, but nobody can make anything more of it than it was.
+    c.told.push(0);
+    letFly(world, mouthOf(world, 0));
+  }
+}
+
 /** Where the one who has it should go next, and how fast. Null, and he is staying where he is. */
 export function wayOf(world: World, p: Person): { x: number; z: number; pace: number } | null {
   const c = country(world);
@@ -98,7 +112,7 @@ export function wayOf(world: World, p: Person): { x: number; z: number; pace: nu
   if (r.mode !== 'run') return null;
   if (r.miles < 1) return { ...PLACE.gate, ...(flat(p.pos, PLACE.gate) < 1.4 ? downRoad(3) : {}), pace: 6.4 };
   const i = whoNext(world, r.miles);
-  if (i !== null && milesOf(stopOf(i)) - r.miles < 4) return { ...spotAt(i), pace: RUNS };
+  if (i !== null && milesOf(stopOf(world, i)) - r.miles < 4) return { ...spotAt(world, i), pace: RUNS };
   // It is shut at this time of night. He'll do it through the planks.
   const to = r.miles > HOME - 5 ? KNOCKS_AT : downRoad(r.miles + 3);
   return { x: to.x, z: to.z, pace: RUNS };
@@ -106,8 +120,8 @@ export function wayOf(world: World, p: Person): { x: number; z: number; pace: nu
 /** Beside the town gate, on the outside of it. */
 const KNOCKS_AT = downRoad(HOME - 1.2, 0.95);
 /** Where anybody stands to be listened to. */
-export const spotAt = (i: number): { x: number; z: number } => {
-  const s = stopOf(i);
+export const spotAt = (world: World, i: number): { x: number; z: number } => {
+  const s = stopOf(world, i);
   return downRoad(milesOf(s) + 0.5, s.off * 0.42);
 };
 
@@ -130,7 +144,7 @@ function stepRunner(world: World, dt: number): void {
       r.said++;
     }
     const i = whoNext(world, r.miles);
-    if (i !== null && flat(p.pos, spotAt(i)) < 0.7) {
+    if (i !== null && flat(p.pos, spotAt(world, i)) < 0.7) {
       Object.assign(r, { mode: 'gasp', t: 0, stop: i, said: 0 });
       setState(p, 'puffed', Infinity);
       p.hush = 0;
@@ -145,7 +159,7 @@ function stepRunner(world: World, dt: number): void {
   const near = Math.min(...world.heroes.map((h) => flat(h.pos, p.pos)));
   if (r.mode === 'gasp') {
     const i = r.stop as number;
-    p.yaw = yawTo(p.pos, soul(world, stopOf(i).key).pos);
+    p.yaw = yawTo(p.pos, soul(world, stopOf(world, i).key).pos);
     if (!(c.lamps[i] as { lit: boolean }).lit) {
       // Out it goes, and so does he. He has only got so many of these in him.
       r.mode = 'run';
@@ -182,7 +196,7 @@ const voice = (world: World, s: Stop, other: boolean): number => soul(world, oth
 
 export function startTelling(world: World, i: number): void {
   const c = country(world);
-  const s = stopOf(i);
+  const s = stopOf(world, i);
   const after = tell(c.tale as Tale, tellerOf(s));
   const t = after.tellings.at(-1) as (typeof after.tellings)[number];
   // Somebody says what they were told, and it is always the bit that isn't going to last.
@@ -217,7 +231,7 @@ function stepSpeech(world: World, dt: number): void {
     // It is too dark to tell anybody anything. It goes on to the next light just as it was.
     c.speech = null;
     c.told.push(s.stop);
-    say(world, voice(world, stopOf(s.stop), false), DOUSED[stopOf(s.stop).habit], 'shout');
+    say(world, voice(world, stopOf(world, s.stop), false), DOUSED[stopOf(world, s.stop).habit], 'shout');
     letFly(world, mouthOf(world, s.stop));
     return;
   }
@@ -274,11 +288,11 @@ function stepMoth(world: World, dt: number): void {
   }
   if (m.mode === 'fly') {
     const i = whoNext(world, m.miles);
-    const left = i === null ? Infinity : milesOf(stopOf(i)) - m.miles;
+    const left = i === null ? Infinity : milesOf(stopOf(world, i)) - m.miles;
     m.speed = approach(m.speed, left < 3 ? 4 : FLIES, 11 * dt);
     m.miles += m.speed * dt;
     const near = i === null ? 0 : smooth(1 - (left - 0.4) / 3.4);
-    go(near > 0 ? mix(overRoad(m.miles), near < 0.75 ? { ...lampAt(i as number), y: lampAt(i as number).y + 0.4 } : mouthOf(world, i as number), near) : overRoad(m.miles), 10);
+    go(near > 0 ? mix(overRoad(m.miles), near < 0.75 ? { ...lampAt(i as number, c.stops), y: lampAt(i as number, c.stops).y + 0.4 } : mouthOf(world, i as number), near) : overRoad(m.miles), 10);
     if (i !== null && left < 0.1) startTelling(world, i);
     else if (m.miles > HOME + 1.5) {
       getsThere(world);
@@ -308,10 +322,10 @@ function light(world: World, i: number, lit: boolean, hers: boolean): void {
   l.lit = lit;
   l.t = 0;
   emit(world, { type: 'lamp', stop: i, lit, hers });
-  const s = soul(world, stopOf(i).key);
+  const s = soul(world, stopOf(world, i).key);
   s.hush = 0;
-  if (lit) say(world, s.id, LIT[stopOf(i).habit], 'talk');
-  else if (country(world).speech?.stop !== i) say(world, s.id, DOUSED[stopOf(i).habit], 'talk');
+  if (lit) say(world, s.id, LIT[stopOf(world, i).habit], 'talk');
+  else if (country(world).speech?.stop !== i) say(world, s.id, DOUSED[stopOf(world, i).habit], 'talk');
 }
 
 /** Whatever is in the way of the iron, out here. Returns whether anything was. */
@@ -358,10 +372,10 @@ export function rungOnRoad(world: World, h: Hero): void {
   const c = country(world);
   const s = c.speech;
   if (!s || s.changed || c.rung.includes(s.stop)) return;
-  if (flat(soul(world, stopOf(s.stop).key).pos, h.pos) > RINGS) return;
+  if (flat(soul(world, stopOf(world, s.stop).key).pos, h.pos) > RINGS) return;
   c.rung.push(s.stop);
   emit(world, { type: 'rung', stop: s.stop });
-  say(world, voice(world, stopOf(s.stop), false), RUNG[stopOf(s.stop).habit], 'shout');
+  say(world, voice(world, stopOf(world, s.stop), false), RUNG[stopOf(world, s.stop).habit], 'shout');
   // Back to the beginning, with whatever they were told first.
   s.t = -LOST;
   const again = s.lines.filter((l) => l.change || l.at !== TELL.open);
@@ -371,7 +385,7 @@ export function rungOnRoad(world: World, h: Hero): void {
 /** They say something to anybody who goes by. They would to anybody. */
 function goodEvening(world: World): void {
   const c = country(world);
-  STOPS.forEach((s, i) => {
+  c.stops.forEach((s, i) => {
     const who = soul(world, s.key);
     const lamp = c.lamps[i] as Country['lamps'][number];
     if (!lamp.lit || c.speech?.stop === i || who.hush > 0 || lamp.t < 3) return;
@@ -393,7 +407,7 @@ function goodEvening(world: World): void {
 /** Which way they look: at whoever is talking, or at whoever is coming, or at their own knees. */
 function company(world: World, dt: number): void {
   const c = country(world);
-  STOPS.forEach((s, i) => {
+  c.stops.forEach((s, i) => {
     const lamp = c.lamps[i] as Country['lamps'][number];
     const pair = [soul(world, s.key), ...(s.to ? [soul(world, s.to)] : [])];
     const talking = c.speech?.stop === i ? c.speech : null;
@@ -421,7 +435,9 @@ export function stepRoad(world: World, dt: number): void {
     const w = offWay(ROAD, h.pos.x, h.pos.z);
     if (Math.hypot(h.pos.x, h.pos.z) > world.radius - 0.5) c.far = Math.max(c.far, milesAt(w.i));
   }
-  const light = Math.max(0, (Math.min(c.far, HOME) - DAWN) / (HOME - DAWN));
+  // On the one evening that starts in daylight, that goes first.
+  const light = c.dusk && c.far < DUSK ? (c.far - 3) / (DUSK - 3) - 1 : Math.max(0, (Math.min(c.far, HOME) - DAWN) / (HOME - DAWN));
+  if (c.dusk && c.told.length === 0 && !c.speech && !c.moth) theyWereThere(world);
   c.day = world.phase === 'town' || world.phase === 'gate' ? c.day + dt / 110 : approach(c.day, light, dt / 7);
   stepRunner(world, dt);
   stepSpeech(world, dt);
@@ -437,12 +453,12 @@ export function bound(world: World): { from: number; to: number | null; stop: nu
   const c = country(world);
   // Whoever has it now has already been counted.
   const i = c.speech ? next(world, c.speech) : whoNext(world, at);
-  return { from: at, to: i === null ? HOME : milesOf(stopOf(i)), stop: i };
+  return { from: at, to: i === null ? HOME : milesOf(stopOf(world, i)), stop: i };
 }
 function next(world: World, s: Speech): number | null {
   const c = country(world);
   if (!fresh(s.after)) return null;
-  for (let i = s.stop + 1; i < STOPS.length; i++) if ((c.lamps[i] as { lit: boolean }).lit && !c.told.includes(i)) return i;
+  for (let i = s.stop + 1; i < c.stops.length; i++) if ((c.lamps[i] as { lit: boolean }).lit && !c.told.includes(i)) return i;
   return null;
 }
 export { jointAt };

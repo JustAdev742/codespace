@@ -175,6 +175,11 @@ export function makeHero(id: number, x: number, z: number, yaw: number): Hero {
     dry: null,
     edge: 0,
     moving: 0,
+    arms: null,
+    throwAt: null,
+    deep: 0,
+    bare: false,
+    unused: 0,
   };
 }
 
@@ -291,6 +296,7 @@ export function bonfire(seed: number, heroes = 1): World {
     record: [],
     mourners: [],
     country: null,
+    first: null,
     used: new Set(),
     ids: 0,
     events: [],

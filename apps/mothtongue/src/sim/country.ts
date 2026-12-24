@@ -4,7 +4,9 @@
 import { bonfire } from './bonfire.ts';
 import type { Life } from './legend.ts';
 import { floorAt, pushOut } from './solids.ts';
-import { CROWD_POST, DAY_POST, DUCHESS, NIGHT_POST, SOUL_KEYS, STOPS, VIGILS, makeSoul, type AnyKey, type LampKind, type Post, type Soul, type SoulAct, type SoulKey } from './souls.ts';
+import { CROWD_POST, DAY_POST, DUSK_STOPS, DUSK_VIGIL, SOUL_KEYS, STOPS, VIGILS, duchessOf, furnitureOf, makeSoul, nightPosts, type AnyKey, type LampKind, type Post, type Soul, type SoulAct, type SoulKey, type Stop } from './souls.ts';
+import { taleOfTheFerry } from './legend.ts';
+import { setState } from './harm.ts';
 import type { Tale } from './tale.ts';
 import { BOAT, MILES, PORT, beside, holdIn, solidsOfRoad, solidsOfTown, treadY } from './valley.ts';
 import type { Solid, World } from './types.ts';
@@ -92,6 +94,10 @@ export interface Town {
 export interface Country {
   /** She has been let out. From here on the edge of the world is wherever `valley.ts` says it is. */
   open: boolean;
+  /** Who is where along the road tonight, in the order she will come to them. */
+  stops: readonly Stop[];
+  /** It is the evening she got wet, and not a night at all to begin with. */
+  dusk: boolean;
   lamps: Lamp[];
   souls: Soul[];
   tale: Tale | null;
@@ -133,8 +139,8 @@ const freshTown = (): Town => ({
 });
 
 /** Where a lamp is: so far along from whoever sits by it, and so far to the river's side of them, and so high. */
-export function lampAt(stop: number): Vec3 {
-  const s = STOPS[stop] as (typeof STOPS)[number];
+export function lampAt(stop: number, stops: readonly Stop[] = STOPS): Vec3 {
+  const s = stops[stop] as Stop;
   const p = beside(s.at, s.off);
   const [along, river, high] = s.light;
   const x = p.x + Math.sin(p.yaw) * along - Math.cos(p.yaw) * river;
@@ -154,11 +160,13 @@ export function jointAt(miles: number): number {
 export const downRoad = (miles: number, off = 0): { x: number; z: number; yaw: number } => beside(jointAt(miles), off);
 
 /** What anybody on the road is sitting on, and what is standing next to them. */
-function solidsOfStops(): Solid[] {
+function solidsOfStops(stops: readonly Stop[]): Solid[] {
   const out: Solid[] = [];
-  STOPS.forEach((s, i) => {
-    const p = NIGHT_POST[s.key] as Post;
-    const l = lampAt(i);
+  const posts = nightPosts(stops);
+  const [sheep, put] = [duchessOf(stops), furnitureOf(stops)];
+  stops.forEach((s, i) => {
+    const p = posts[s.key] as Post;
+    const l = lampAt(i, stops);
     const y = treadY(p.x, p.z);
     const round = (id: string, x: number, z: number, r: number, high: number): void => void out.push({ id, x, z, yaw: 0, hx: 0, hz: 0, r, y0: y - 1, y1: y + high, stand: false, blocks: false, breaks: false, low: false });
     if (s.lamp === 'fire') round(`lamp${i}`, l.x, l.z, 0.42, 0.5);
@@ -167,24 +175,28 @@ function solidsOfStops(): Solid[] {
   const off = (at: number, o: number): { x: number; z: number; yaw: number } => beside(at, o);
   const box = (id: string, p: { x: number; z: number; yaw: number }, hx: number, hz: number, high: number, blocks = false): void =>
     void out.push({ id, x: p.x, z: p.z, yaw: p.yaw, hx, hz, r: 0, y0: treadY(p.x, p.z) - 2, y1: treadY(p.x, p.z) + high, stand: false, blocks, breaks: false, low: false });
-  out.push({ id: 'duchess', x: DUCHESS.x, z: DUCHESS.z, yaw: 0, hx: 0, hz: 0, r: 0.46, y0: treadY(DUCHESS.x, DUCHESS.z) - 1, y1: treadY(DUCHESS.x, DUCHESS.z) + 0.6, stand: false, blocks: false, breaks: false, low: false });
+  out.push({ id: 'duchess', x: sheep.x, z: sheep.z, yaw: 0, hx: 0, hz: 0, r: 0.46, y0: treadY(sheep.x, sheep.z) - 1, y1: treadY(sheep.x, sheep.z) + 0.6, stand: false, blocks: false, breaks: false, low: false });
   // The pedlar's cart, the boat the boatmen have turned over to lean on, and the hut on the bridge.
-  box('pedlarcart', off(18.7, 4.3), 0.62, 0.95, 1.5, true);
-  box('upturned', off(35.7, -5.6), 0.62, 1.7, 0.8);
+  box('pedlarcart', off(...put.cart), 0.62, 0.95, 1.5, true);
+  box('upturned', off(...put.boat), 0.62, 1.7, 0.8);
   box('tollhut', off(42.4, -4.15), 0.8, 0.85, 2.6, true);
   return out;
 }
 
 /** One evening that doesn't stop at the field gate. */
-export function openCountry(world: World): World {
-  const vigil = VIGILS[world.seed % VIGILS.length] as readonly SoulKey[];
-  const souls = SOUL_KEYS.map((k) => makeSoul(k, NIGHT_POST[k] ?? DAY_POST[k]));
+export function openCountry(world: World, dusk = false): World {
+  const stops = dusk ? DUSK_STOPS : STOPS;
+  const vigil = dusk ? DUSK_VIGIL : (VIGILS[world.seed % VIGILS.length] as readonly SoulKey[]);
+  const posts = nightPosts(stops);
+  const souls = SOUL_KEYS.map((k) => makeSoul(k, posts[k] ?? DAY_POST[k]));
   world.ground = treadY;
   for (const s of souls) s.pos.y = treadY(s.pos.x, s.pos.z);
-  world.solids.push(...solidsOfRoad(), ...solidsOfStops(), ...solidsOfTown());
+  world.solids.push(...solidsOfRoad(), ...solidsOfStops(stops), ...solidsOfTown());
   world.country = {
     open: false,
-    lamps: STOPS.map((s, i) => ({ stop: i, kind: s.lamp, pos: lampAt(i), lit: vigil.includes(s.key), t: 99 })),
+    stops,
+    dusk,
+    lamps: stops.map((s, i) => ({ stop: i, kind: s.lamp, pos: lampAt(i, stops), lit: vigil.includes(s.key), t: 99 })),
     souls,
     tale: null,
     moth: null,
@@ -205,8 +217,30 @@ export function openCountry(world: World): World {
 /** The whole of an evening, from the bonfire to breakfast. */
 export const evening = (seed: number, heroes = 1): World => openCountry(bonfire(seed, heroes));
 
+/** How far along the road she is when it is next worth looking at. */
+const SETS_OUT = 3.2;
+/** The road, on the evening she got wet. There is nobody in the field, and nobody has ever heard of her. */
+export function duskRoad(seed: number): World {
+  const world = openCountry(bonfire(seed), true);
+  const c = world.country as Country;
+  world.phase = 'road';
+  world.phaseT = 0;
+  world.ending = 'told';
+  c.open = true;
+  c.day = -1;
+  c.tale = taleOfTheFerry(0);
+  for (const p of world.people) setState(p, 'gone');
+  for (const h of world.heroes) {
+    const at = downRoad(SETS_OUT, 0);
+    h.pos = { x: at.x, y: treadY(at.x, at.z), z: at.z };
+    h.yaw = h.view = at.yaw;
+    h.dry = { ...h.pos };
+  }
+  return world;
+}
+
 export const soul = (world: World, key: SoulKey): Soul => (world.country as Country).souls[SOUL_KEYS.indexOf(key)] as Soul;
-export const soulBy = (world: World, id: number): Soul | undefined => world.country?.souls.find((s) => s.id === id);
+export const soulBy = (world: World, id: number): Soul | undefined => (world.first?.souls ?? world.country?.souls)?.find((s) => s.id === id);
 
 // ---------------------------------------------------------------- walking about
 
@@ -282,8 +316,8 @@ export function stepSoul(world: World, s: Soul, dt: number): void {
   s.pos.z += s.vel.z * dt;
   if (s.to) {
     pushOut(world, s.pos, RADIUS, 1.5);
-    holdIn(s.pos, RADIUS);
-    for (const o of (world.country as Country).souls) {
+    if (!world.first) holdIn(s.pos, RADIUS);
+    for (const o of world.first?.souls ?? (world.country as Country).souls) {
       if (o === s || o.act === 'gone') continue;
       const d = flat(o.pos, s.pos);
       if (d > 0.62 || d < 1e-4) continue;
@@ -295,7 +329,7 @@ export function stepSoul(world: World, s: Soul, dt: number): void {
     const meant = Math.hypot(s.vel.x, s.vel.z) * dt;
     s.stuck = meant > 0.6 * dt && went < meant * 0.5 ? s.stuck + dt : Math.max(0, s.stuck - 0.5 * dt);
   }
-  s.pos.y = floorAt(world, s.pos.x, s.pos.z, treadY(s.pos.x, s.pos.z) + 0.2);
+  s.pos.y = floorAt(world, s.pos.x, s.pos.z, world.ground(s.pos.x, s.pos.z) + 0.2);
   const v = Math.hypot(s.vel.x, s.vel.z);
   if (s.to && !s.to.facing && v > 0.4) s.yaw = turn(s.yaw, Math.atan2(s.vel.x, s.vel.z), 7 * dt);
   else if (s.eyes && s.act !== 'sleep') s.yaw = turn(s.yaw, yawTo(s.pos, s.eyes), (s.act === 'sit' ? 1.6 : 3.6) * dt);

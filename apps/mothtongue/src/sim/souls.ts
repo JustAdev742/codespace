@@ -136,6 +136,20 @@ export const STOPS: readonly Stop[] = [
   { key: 'crake', to: null, habit: 'sour', lamp: 'window', at: 42.2, off: -2.9, light: [0.35, 0.8, 1.5] },
   { key: 'tunnock', to: null, habit: 'join', lamp: 'lantern', at: 56.4, off: 3.1, light: [-0.85, -0.3, 1.15], story: TUNNOCKS },
 ];
+const stopOf = (key: SoulKey): Stop => STOPS.find((s) => s.key === key) as Stop;
+/**
+ * The first evening she ever came this way. The boatmen were on the road before her, and sat down at the first
+ * place there was to get dry; so everybody else was further along it than they are on other nights.
+ */
+export const DUSK_STOPS: readonly Stop[] = [
+  { ...stopOf('marrow'), at: 9, off: -3.9 },
+  { ...stopOf('mump'), at: 17.4 },
+  stopOf('tib'),
+  { ...stopOf('comfit'), at: 34.8 },
+  stopOf('crake'),
+  stopOf('tunnock'),
+];
+export const DUSK_VIGIL: readonly SoulKey[] = ['marrow', 'tib', 'comfit'];
 export const tellerOf = (s: Stop): Teller => ({ id: s.key, habit: s.habit, ...(s.story ? { story: s.story } : {}) });
 /** Which nights which of them are sitting up with a light. There are always three, or nearly. */
 export const VIGILS: readonly (readonly SoulKey[])[] = [
@@ -160,19 +174,39 @@ const onRoad = (at: number, off: number, face: number, seat = 0): Post => {
 };
 const post = (u: number, v: number, face = 0, seat = 0): Post => ({ ...inTown(u, v), yaw: townYaw(face), seat });
 
-export const NIGHT_POST: Partial<Record<SoulKey, Post>> = {
-  mump: onRoad(9, -3.7, 0.8, 0.46),
-  comfit: onRoad(17.4, 3.5, 0.9, 0.44),
-  tib: onRoad(26.6, -3.5, 1.5),
-  odo: onRoad(27.9, -3.1, 1.0, 0.24),
-  marrow: onRoad(34.8, -4.3, 1.7, 0.42),
-  sculley: onRoad(36.6, -3.9, 0.7, 0.42),
-  crake: onRoad(42.2, -2.9, 1.1),
-  tunnock: onRoad(56.4, 3.1, 0.8, 0.5),
+/** Which way each of them faces, and what they are sitting on. Two of them have somebody with them. */
+const SITS: Record<string, readonly [number, number, number, number]> = {
+  mump: [0, 0, 0.8, 0.46],
+  comfit: [0, 0, 0.9, 0.44],
+  tib: [0, 0, 1.5, 0],
+  odo: [1.3, 0.4, 1.0, 0.24],
+  marrow: [0, 0, 1.7, 0.42],
+  sculley: [1.8, 0.4, 0.7, 0.42],
+  crake: [0, 0, 1.1, 0],
+  tunnock: [0, 0, 0.8, 0.5],
 };
+export function nightPosts(stops: readonly Stop[]): Partial<Record<SoulKey, Post>> {
+  const out: Partial<Record<SoulKey, Post>> = {};
+  for (const s of stops)
+    for (const key of [s.key, ...(s.to ? [s.to] : [])]) {
+      const [along, river, face, seat] = SITS[key] as readonly [number, number, number, number];
+      out[key] = onRoad(s.at + along, s.off + river, face, seat);
+    }
+  return out;
+}
+export const NIGHT_POST = nightPosts(STOPS);
 
 /** Mump's sheep, on the other side of the lantern from him. She goes everywhere with him, and he has been looking for her since Tuesday. */
-export const DUCHESS: Post = onRoad(10.7, -3.55, 1.15);
+export const duchessOf = (stops: readonly Stop[]): Post => {
+  const m = stops.find((s) => s.key === 'mump') as Stop;
+  return onRoad(m.at + 1.7, m.off + 0.15, 1.15);
+};
+export const DUCHESS: Post = duchessOf(STOPS);
+/** What else there is by the side of the road, which goes with whoever it belongs to: a pedlar's cart, and a boat with its bottom in the air. */
+export function furnitureOf(stops: readonly Stop[]): { cart: readonly [number, number]; boat: readonly [number, number]; creel: readonly [number, number]; mooring: readonly [number, number] } {
+  const [c, m] = [stops.find((s) => s.key === 'comfit') as Stop, stops.find((s) => s.key === 'marrow') as Stop];
+  return { cart: [c.at + 1.3, c.off + 0.8], boat: [m.at + 0.9, m.off - 1.3], creel: [m.at + 0.3, m.off - 0.6], mooring: [m.at + 0.4, 4.3] };
+}
 
 /** Where they stand to see her come in: on either side, out of the light. */
 export const CROWD_POST: Record<SoulKey, Post> = {

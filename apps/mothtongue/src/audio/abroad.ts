@@ -6,7 +6,7 @@ import { has } from '../sim/legend.ts';
 import { offRiver, riverHalf } from '../sim/lie.ts';
 import { ROAD } from '../sim/place.ts';
 import { strongest } from '../sim/sayings.ts';
-import { DUCHESS, FIRST_SOUL, HOME, SOUL_KEYS, STOPS, type SoulKey } from '../sim/souls.ts';
+import { FIRST_SOUL, HOME, SOUL_KEYS, duchessOf, type SoulKey, type Stop } from '../sim/souls.ts';
 import type { Detail, Tale, ThingId } from '../sim/tale.ts';
 import { TURNING, songOf } from '../sim/town.ts';
 import type { Hero, SimEvent, World } from '../sim/types.ts';
@@ -194,7 +194,7 @@ export class Abroad {
     const { ears, inn } = this;
     const { band, now } = ears;
     const h = world.heroes['hero' in e && typeof e.hero === 'number' ? e.hero : 0] ?? (world.heroes[0] as Hero);
-    const lampOf = (i: number): At => lampAt(i);
+    const lampOf = (i: number): At => lampAt(i, c.stops);
     switch (e.type) {
       case 'lamp': {
         const at = lampOf(e.stop);
@@ -206,7 +206,7 @@ export class Abroad {
       case 'telling': {
         const s = ears.spot(lampOf(e.stop).x, lampOf(e.stop).z, 11);
         ears.there('cloth', lampOf(e.stop), 0.4, { carry: 8, rate: 0.9 });
-        band.lean(now + 0.25, (STOPS[e.stop] as (typeof STOPS)[number]).habit, s.gain, s.pan);
+        band.lean(now + 0.25, (c.stops[e.stop] as Stop).habit, s.gain, s.pan);
         break;
       }
       case 'retold': {
@@ -473,7 +473,8 @@ export class Abroad {
     this.bleat -= dt;
     if (this.bleat < 0) {
       this.bleat = 7 + 6 * Math.abs(Math.sin(now * 1.7));
-      if (flat(DUCHESS, h.pos) < 24) ears.there('sheep', DUCHESS, 0.5, { carry: 7, echo: 0.2 });
+      const sheep = duchessOf(c.stops);
+      if (flat(sheep, h.pos) < 24) ears.there('sheep', sheep, 0.5, { carry: 7, echo: 0.2 });
     }
 
     // Whatever they were singing in there, they have heard who is in the square. The bar begins now, so that

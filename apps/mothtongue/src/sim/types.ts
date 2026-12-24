@@ -1,4 +1,6 @@
 import type { Country } from './country.ts';
+import type { First, Part } from './first.ts';
+import type { LoadId } from './load.ts';
 import type { Rng } from './rng.ts';
 import type { Habit, Saying, ThingId } from './tale.ts';
 import type { Pull } from './unravel.ts';
@@ -63,7 +65,26 @@ export interface ShadeProp extends PropBase {
   wall: { x: number; z: number; yaw: number; half: number; top: number };
 }
 
-export type Prop = StandingProp | SkyProp | ShadeProp;
+/** Something across her shoulders, with the sun behind it. */
+export interface BorneProp extends PropBase {
+  shape: 'borne';
+  /** Whoever has got it. */
+  hero: number;
+  x: number;
+  y: number;
+  z: number;
+  /** How much of it there is to either side of her, and from how far off the ground to how far. */
+  half: number;
+  y0: number;
+  y1: number;
+  /** Where the light is, and how wide the glare of it. */
+  az: number;
+  glare: number;
+  /** Any nearer than this and anybody can see what it is. */
+  far: number;
+}
+
+export type Prop = StandingProp | SkyProp | ShadeProp | BorneProp;
 
 /** Anything that stops feet or eyes. Round when `r` is set, otherwise a turned box. */
 export interface Solid {
@@ -236,7 +257,15 @@ export type HeroState =
   // in front of everybody
   | 'held'
   | 'wedged'
-  | 'sit';
+  | 'sit'
+  // with something in her arms, or having something done to her
+  | 'lift'
+  | 'lower'
+  | 'toss'
+  | 'tied'
+  | 'utter'
+  // over her shoulder
+  | 'look';
 
 /** What a player's hands are doing, however they are doing it. */
 export interface Intent {
@@ -323,6 +352,13 @@ export interface Hero {
   /** How long she has been pushing against the edge of something high. */
   edge: number;
   moving: number;
+  /** What she has got hold of, where she means to throw it, and how much of her is under water. */
+  arms: LoadId | null;
+  throwAt: Vec3 | null;
+  deep: number;
+  /** Nobody has hung the Tongue on her yet; or they have, and she isn't used to it. */
+  bare: boolean;
+  unused: number;
 }
 
 // ---------------------------------------------------------------- what happened
@@ -342,7 +378,7 @@ export interface Deed {
   routed: number;
 }
 
-export type Phase = 'cornered' | 'fight' | 'last' | 'word' | 'after' | 'road' | 'gate' | 'town' | 'over';
+export type Phase = 'home' | 'cornered' | 'fight' | 'last' | 'word' | 'after' | 'road' | 'gate' | 'town' | 'over';
 export type Ending = 'told' | 'silent' | 'dead';
 
 /** Travelling harm: a wave of flame, a wingbeat, a giant's fist. */
@@ -368,7 +404,7 @@ export interface Blow {
 }
 
 export type SimEvent =
-  | { type: 'say'; who: number; text: string; how: 'shout' | 'talk' | 'mutter' | 'hero' | 'sing' }
+  | { type: 'say'; who: number; text: string; how: 'shout' | 'talk' | 'mutter' | 'hero' | 'sing'; /** Whoever else is saying it. */ with?: readonly number[] }
   | { type: 'clank'; hero: number; heard: number }
   | { type: 'pose'; hero: number; cry: CryId | null }
   | { type: 'fizzle'; hero: number; broke: boolean }
@@ -446,7 +482,29 @@ export type SimEvent =
   /** She has got hold of it, or let it go. */
   | { type: 'pull'; hero: number; on: boolean }
   /** And that is another mouth it has come out of: the last of them is nobody's but her own. */
-  | { type: 'unwind'; hero: number; n: number; of: number };
+  | { type: 'unwind'; hero: number; n: number; of: number }
+  // ---- before any of it
+  | { type: 'part'; part: Part }
+  | { type: 'heft'; hero: number; what: LoadId }
+  | { type: 'putdown'; hero: number; what: LoadId; x: number; y: number; z: number }
+  | { type: 'throw'; hero: number; what: LoadId }
+  | { type: 'landed'; what: LoadId; x: number; y: number; z: number; hard: number }
+  /** The wedge has gone in as far as that. */
+  | { type: 'wedge'; n: number }
+  | { type: 'hen'; act: 'roof' | 'in' | 'cross' }
+  /** Somebody has stopped, half way through something. */
+  | { type: 'pause'; who: number }
+  | { type: 'tied'; hero: number }
+  | { type: 'shove'; hero: number }
+  /** The tune has stopped. */
+  | { type: 'hush' }
+  /** She has been asked where she is from. */
+  | { type: 'utter'; hero: number }
+  | { type: 'splash'; x: number; z: number; big: boolean }
+  | { type: 'tip' }
+  /** For as long as it takes to blink. */
+  | { type: 'sight'; hero: number; who: number; cry: CryId }
+  | { type: 'unsee'; hero: number };
 
 export interface World {
   seed: number;
@@ -490,6 +548,8 @@ export interface World {
   mourners: number[];
   /** Everything there is past the gate. Null, and there is only the field. */
   country: Country | null;
+  /** And everything there was before any of it. Null, once there isn't. */
+  first: First | null;
   used: Set<string>;
   ids: number;
   events: SimEvent[];

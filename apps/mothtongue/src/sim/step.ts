@@ -5,6 +5,8 @@ import { sendForHerald, stepHerald } from './herald.ts';
 import { updateKnots } from './knots.ts';
 import { CORNERED, DEAD, DEAD_TRUTH, DOWN, LAST_WORD, RAISED, WHICH_BIT, account, take } from './lines.ts';
 import { START } from './bonfire.ts';
+import { stepFirst } from './first.ts';
+import { handle } from './load.ts';
 import { carry, letFly, stepRoad } from './road.ts';
 import { stepTown, moveSolids } from './town.ts';
 import { GASP } from './words/road.ts';
@@ -312,6 +314,18 @@ export function step(world: World, intents: readonly Intent[]): void {
   }
   world.t += dt;
   world.dull = Math.max(0, world.dull - dt);
+
+  if (world.first) {
+    wind(world, dt);
+    world.phaseT += dt;
+    world.heroes.forEach((h, n) => {
+      const i = intents[n] ?? idle(h.view);
+      stepHero(world, h, handle(world, h, i, dt), dt, DT);
+      Object.assign(h.held, { jump: i.jump, dodge: i.dodge, strike: i.strike, ring: i.ring, glimpse: i.glimpse });
+    });
+    stepFirst(world, dt);
+    return;
+  }
 
   const abroad = world.country?.open ?? false;
   if (!abroad) props(world, dt);

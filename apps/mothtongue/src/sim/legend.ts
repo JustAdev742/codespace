@@ -2,6 +2,7 @@
 // room it takes, what it does on wet stone. What it does to a town is in `town.ts`.
 
 import { CRIES } from './cries.ts';
+import { burden } from './load.ts';
 import { scaleOf } from './sayings.ts';
 import { PARTS, begin, partOf, type Detail, type Saying, type Size, type Tale, type ThingId, type Truth } from './tale.ts';
 import type { CryId, Deed, Hero, PartId, Person, World } from './types.ts';
@@ -35,7 +36,8 @@ export function gait(h: Hero): { run: number; go: number; stop: number } {
   const seven = much(h, 'strides');
   const heavy = h.cry?.id === 'giant' ? 0.86 : much(h, 'church') > 0 ? 0.9 : 1;
   // A field to a step is a fine thing until what you want is to be stood in front of a door.
-  return { run: (1 + 0.62 * seven) * heavy, go: seven > 0 ? 0.42 : 1, stop: seven > 0 ? 0.2 : 1 };
+  const b = burden(h);
+  return { run: (1 + 0.62 * seven) * heavy * b.run, go: (seven > 0 ? 0.42 : 1) * b.go, stop: seven > 0 ? 0.2 : 1 };
 }
 
 // ---------------------------------------------------------------- what they saw in the field

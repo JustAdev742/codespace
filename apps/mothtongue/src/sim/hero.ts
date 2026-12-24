@@ -35,6 +35,8 @@ const SWINGS = [
 
 /** Out past the gate, where nobody is going to shout anything for her. */
 const abroad = (world: World): boolean => world.country?.open ?? false;
+/** And before there was anybody to shout anything. */
+const home = (world: World): boolean => world.first !== null;
 /** How much she can do with what they say she has: what twelve people will shout, or what a town will swear to. */
 const power = (h: Hero, thing: 'wings' | 'bull' | 'goat' | 'crows'): number => (h.cry ? mightOf(h) : clamp((has(h, thing)?.size ?? 0) * 0.25 + 0.1, 0, 1));
 const isWinged = (h: Hero): boolean => h.cry?.id === 'wings' || has(h, 'wings') !== null;
@@ -197,12 +199,13 @@ function stepRing(world: World, h: Hero, w: { m: number }, real: number): void {
       h.pos.y = lerp(r.from.y, r.to.y, k);
     }
     if (r.t < SWING) return;
-    if (abroad(world)) {
+    if (abroad(world) || home(world)) {
       // There is nobody out here to hold still for.
       h.ring = null;
       h.ringWait = 0.4;
       setHero(h, 'move');
       clank(world, h, false);
+      if (home(world)) return;
       rungOnRoad(world, h);
       rungInTown(world, h);
       return;
@@ -346,6 +349,18 @@ function mindTheBank(world: World, h: Hero, from: { x: number; z: number }): voi
   h.pos.z = from.z;
 }
 
+/** The side of a jetty, for anybody who is in the water next to it. */
+function mindTheSide(world: World, h: Hero, from: { x: number; z: number }): void {
+  const high = (x: number, z: number): boolean => world.ground(x, z) > h.pos.y + 0.55;
+  if (!high(h.pos.x, h.pos.z) || high(from.x, from.z)) return;
+  if (!high(h.pos.x, from.z)) h.pos.z = from.z;
+  else if (!high(from.x, h.pos.z)) h.pos.x = from.x;
+  else {
+    h.pos.x = from.x;
+    h.pos.z = from.z;
+  }
+}
+
 /** Holding on to things, landing on things, bumping into things. */
 function settle(world: World, h: Hero, dt: number): void {
   const from = { x: h.pos.x, z: h.pos.z };
@@ -358,6 +373,7 @@ function settle(world: World, h: Hero, dt: number): void {
   const aloft = has(h, 'river') !== null || (!h.grounded && (isWinged(h) || has(h, 'strides') !== null));
   if (keepIn(world, h.pos, RADIUS, aloft)) friction(h, 30, dt);
   if (abroad(world)) mindTheBank(world, h, from);
+  else if (home(world)) mindTheSide(world, h, from);
   const floor = floorAt(world, h.pos.x, h.pos.z, h.pos.y);
   if (h.grounded) {
     if (floor < h.pos.y - 0.4) {
@@ -703,11 +719,20 @@ export function stepHero(world: World, h: Hero, i: Intent, dt: number, real: num
 
     case 'held':
       // Somebody else is saying where she goes.
-      if (world.phase !== 'gate') friction(h, 90, dt);
+      if (world.phase !== 'gate') friction(h, home(world) ? 6 : 90, dt);
       break;
 
     case 'wedged':
       h.vel.x = h.vel.z = 0;
+      break;
+
+    case 'lift':
+    case 'lower':
+    case 'toss':
+    case 'tied':
+    case 'utter':
+    case 'look':
+      friction(h, 60, dt);
       break;
 
     case 'sit':

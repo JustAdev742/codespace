@@ -4,7 +4,7 @@
 // stitched picture and the tests all ask this and nothing else, so no picture can promise
 // something the rules would not deliver.
 
-import type { PartId, Prop, ShadeProp, Sight, SkyProp, Solid, StandingProp } from './types.ts';
+import type { BorneProp, PartId, Prop, ShadeProp, Sight, SkyProp, Solid, StandingProp } from './types.ts';
 import { DEG, clamp, forward, rightOf, wrap, type Vec3 } from './vec.ts';
 
 /** How far off a line-up can be, in the witness's view, and still fool them. */
@@ -12,6 +12,8 @@ export const FORGIVE = 5 * DEG;
 /** Nearer than this they can see perfectly well what you are. Farther, they can't see you. */
 export const TOO_NEAR = 2.6;
 export const TOO_FAR = 24;
+/** Unless all they are looking at is a shape with the sun behind it. */
+export const OUTLINE = 31;
 
 export const EYE = 1.58;
 
@@ -193,6 +195,17 @@ function shade(eye: Vec3, hero: Vec3, p: ShadeProp, solids: readonly Solid[]): S
   return { prop: p.id, cry: p.cry, part: p.part, miss: deg(miss), slack: deg(allow - miss), dist: part.d };
 }
 
+/** Whatever is on her shoulders is part of her outline, if all that can be seen of either of them is an outline. */
+function borne(eye: Vec3, hero: Vec3, p: BorneProp): Sight | null {
+  if (Math.hypot(p.x - hero.x, p.z - hero.z) > 0.6) return null;
+  const part = look(eye, hero.x, hero.y + PART_HEIGHT[p.part], hero.z);
+  if (part.d < p.far) return null;
+  const miss = Math.abs(wrap(part.az - p.az));
+  const allow = FORGIVE + p.glare;
+  if (miss > allow) return null;
+  return { prop: p.id, cry: p.cry, part: p.part, miss: deg(miss), slack: deg(allow - miss), dist: part.d };
+}
+
 /**
  * Everything a witness could mistake the hero for, best first.
  *
@@ -201,18 +214,20 @@ function shade(eye: Vec3, hero: Vec3, p: ShadeProp, solids: readonly Solid[]): S
  */
 export function glimpse(eye: Vec3, hero: Vec3, world: GlimpseWorld): Sight[] {
   const d = Math.hypot(hero.x - eye.x, hero.z - eye.z);
-  if (d < TOO_NEAR || d > TOO_FAR) return [];
+  if (d < TOO_NEAR || d > OUTLINE) return [];
   if (blocked(world.solids, eye.x, eye.y, eye.z, hero.x, hero.y + SHOULDERS, hero.z, null)) return [];
 
   const seen: Sight[] = [];
   for (const p of world.props) {
-    if (!p.on) continue;
+    if (!p.on || (d > TOO_FAR && p.shape !== 'borne')) continue;
     const s =
       p.shape === 'standing'
         ? standing(eye, hero, p, world.solids)
         : p.shape === 'sky'
           ? sky(eye, hero, p, world.solids)
-          : shade(eye, hero, p, world.solids);
+          : p.shape === 'borne'
+            ? borne(eye, hero, p)
+            : shade(eye, hero, p, world.solids);
     if (s) seen.push(s);
   }
   return seen.sort((a, b) => b.slack - a.slack || (a.prop < b.prop ? -1 : 1));
