@@ -983,6 +983,8 @@ export const NEAR = THINGS.slice(0, THINGS.indexOf('townwall'));
 export const FAR = THINGS.slice(NEAR.length, THINGS.indexOf('foundry'));
 /** And what is only wanted by somebody who hasn't left home yet. */
 export const HOME = THINGS.slice(NEAR.length + FAR.length);
+/** And what they have there that turns up again further on. */
+export const BORROWED: readonly ThingName[] = ['mooring', 'goat', 'goatslung', ...HELD.map((h) => h as ThingName)];
 
 const BOX = { min: [-5, -0.4, -2.4] as P3, max: [5, 6.6, 2.4] as P3 };
 

@@ -14,9 +14,12 @@ import { hash } from '../render/noise.ts';
 import { Likeness } from '../render/likeness.ts';
 import { Rumour } from '../render/rumour.ts';
 import { Tellers } from '../render/teller.ts';
-import { FieldSet, GOLD_LAYER, SHADE_LAYER } from '../render/set.ts';
+import { HillSet, since } from '../render/hill.ts';
+import { Label } from '../render/label.ts';
+import { FieldSet, GOLD_LAYER, SHADE_LAYER, shadeMat } from '../render/set.ts';
 import { Told } from '../render/told.ts';
 import { ValleySet, makeBank } from '../render/valley.ts';
+import { Word } from '../render/word.ts';
 import type { Made, Puppet } from '../sculpt/jobs.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
 import { BONE } from '../sculpt/rig.ts';
@@ -24,6 +27,7 @@ import type { ThingName } from '../sculpt/things.ts';
 import { BRAM } from '../sim/folk.ts';
 import { girth } from '../sim/sayings.ts';
 import { blocked } from '../sim/glimpse.ts';
+import { idOf } from '../sim/souls.ts';
 import { THE_INN } from '../sim/town.ts';
 import type { CryId, SimEvent, World } from '../sim/types.ts';
 import { ROOM as INDOORS, SINGING, SQUARE, toTown } from '../sim/valley.ts';
@@ -103,6 +107,8 @@ const KEY = new THREE.Color('#ffb98a');
 const AWAY_FOR = 0.7;
 /** Whoever is having their portrait done, and nobody else, is on this layer. */
 const SITTING = 6;
+/** Whoever has hold of the Tongue before she does. */
+const MARL = idOf('marl');
 /** Nobody can see what anybody is doing in the field from further down the road than this. */
 const OUT_OF_SIGHT = 47;
 /** Until she is this far from the middle of the field, the moon has the whole of the field to do. */
@@ -128,6 +134,8 @@ export class Show {
   front = 0;
   /** She has pulled it before, and knows what it does. */
   pulled = false;
+  /** Where she was before any of it, if anybody has made that. */
+  home: HillSet | null = null;
   /** Everything past the field gate, once there is anything there. */
   valley: ValleySet | null = null;
   locals: Locals | null = null;
@@ -154,11 +162,13 @@ export class Show {
     this.cam.aspect = w / h;
     this.cam.updateProjectionMatrix();
     this.set = new FieldSet(cast.things);
-    this.scene.add(this.set.group, makeBank());
+    this.bank = makeBank();
+    this.scene.add(this.set.group, this.bank);
     this.set.group.traverse((o) => {
       if ((o as THREE.Light).isLight) o.layers.enable(SITTING);
     });
-    const clay = paint({ key: 'puppet', figure: 1 });
+    // Whatever else is forgotten, she isn't. Not by whoever is looking at her.
+    const clay = paint({ key: 'puppet', figure: 1, kept: true });
     const she = new HeroActor(cast.hero, clay, SHADE_LAYER);
     this.heroes.push(she);
     this.told.push(new Told(cast.hero, she.body, SHADE_LAYER));
@@ -179,11 +189,16 @@ export class Show {
     this.hoop = new Hoop(new THREE.Mesh(geometryOf(cast.things.hoop.skin), paint({ key: 'puppet', solid: true })), cast.things, this.told[0] as Told);
     this.fx = new Fx(this.gold.floss, this.heroes, this.folk, cast.hero.seam ?? [], this.set.windows.asleep);
     this.thread = new Loose(she.body, (this.told[0] as Told).yarns, cast.hero.seam ?? []);
-    this.scene.add(this.gold.group, this.hoop.group, this.fx.group, this.thread.tag);
+    this.gold.other = (id) => this.locals?.actors.get(id)?.body ?? null;
+    this.tags = new Label(this.gold.floss);
+    this.scene.add(this.gold.group, this.hoop.group, this.fx.group, this.thread.tag, this.tags.mesh, this.word.group);
     this.gold.warm();
     // Whoever mixed the paint has mixed it by now.
     this.print.uniforms.uStuff.value = night.uStuff.value;
   }
+
+  /** The river the field has. */
+  private readonly bank: THREE.Object3D;
 
   /** On a small picture everything might as well be further off: nobody can count the stitches on a telephone. */
   private small = 1;
@@ -235,40 +250,66 @@ export class Show {
     this.truly(cam, -1, 32).dispose();
   }
 
-  /**
-   * Puts up the road and the town and everybody in them, a piece at a time, so that somebody in the middle of a
-   * fight feels nothing. All of it is handed to the graphics card here, or it would be on the way in at the gate.
-   */
-  async settle(made: Country): Promise<void> {
-    const { r, cam, print } = this;
-    // As much of it at a time as fits between one picture and the next. On a slow machine there aren't many pictures to go between.
-    let since = performance.now();
-    const breath = async (): Promise<void> => {
-      if (performance.now() - since < 5) return;
+  /** As much at a time as fits between one picture and the next. On a slow machine there aren't many pictures to go between. */
+  private breather(): () => Promise<void> {
+    let last = performance.now();
+    return async () => {
+      if (performance.now() - last < 5) return;
       await new Promise((go) => setTimeout(go, 4));
-      since = performance.now();
+      last = performance.now();
     };
-    const valley = new ValleySet(made.things);
-    await breath();
-    const locals = new Locals(made.things, GOLD_LAYER, SHADE_LAYER);
+  }
+
+  /** Whoever isn't here already. */
+  private async people(made: Country, breath: () => Promise<void>): Promise<Locals> {
+    const locals = this.locals ?? new Locals(made.things, GOLD_LAYER, SHADE_LAYER);
     for (const [key, puppet] of made.souls) {
       locals.add(key, puppet);
       await breath();
     }
-    // What she will be given to eat, and everything they will ever say she is, a piece at a time.
-    const kitchen = paint({ key: 'puppet' });
-    for (const a of this.heroes) {
-      a.lend(geometryOf(made.things.bowl.skin), geometryOf(made.things.spoon.skin), kitchen);
-      this.scene.add(...a.meal);
-    }
-    for (const t of this.told)
-      for (const c of CUTS) {
-        t.legend.ready(c);
-        await breath();
-      }
     const { tracks } = this.set;
-    locals.onPlant = (x, y, z, yaw, side, child) => tracks.step(x, y, z, yaw, side, child ? 0.68 : 1.04, 0.85);
-    for (const g of [valley.group, locals.group]) {
+    locals.onPlant = (x, y, z, yaw, side, child) => {
+      // Cloth remembers one person.
+      if (this.first && since(this.first, x, z) > 0) return;
+      tracks.step(x, y, z, yaw, side, child ? 0.68 : 1.04, 0.85);
+    };
+    if (!this.locals) {
+      locals.begin();
+      this.scene.add(locals.group);
+      this.locals = locals;
+    }
+    return locals;
+  }
+  private first: World['first'] = null;
+  /** Keys, on scraps of cloth, tied to whatever wants one. */
+  readonly tags: Label;
+  /** The first thing she ever says. */
+  readonly word = new Word();
+
+  /** Puts up the village. There is nobody to feel it: she is in the dark, waiting for something to cool. */
+  async house(made: Country): Promise<void> {
+    if (this.home) return;
+    const breath = this.breather();
+    const home = new HillSet(made.things);
+    await breath();
+    const goat = new THREE.Mesh(geometryOf(made.things.goatslung.skin), paint({ key: 'still', loose: true }));
+    const under = new THREE.Mesh(geometryOf(made.things.goatslung.shade), shadeMat);
+    under.castShadow = true;
+    under.layers.set(SHADE_LAYER);
+    goat.receiveShadow = true;
+    goat.add(under);
+    this.heroes[0]?.yoke(goat);
+    const locals = await this.people(made, breath);
+    home.group.visible = false;
+    this.scene.add(home.group, goat);
+    await this.hand([home.group, locals.group, goat], breath);
+    this.home = home;
+  }
+
+  /** All of it is handed to the graphics card here, or it would be on the way in at the gate. */
+  private async hand(groups: readonly THREE.Object3D[], breath: () => Promise<void>): Promise<void> {
+    const { r, cam, print } = this;
+    for (const g of groups) {
       r.setRenderTarget(print.target);
       const ready = r.compileAsync(g, cam, this.scene);
       r.setRenderTarget(null);
@@ -278,13 +319,12 @@ export class Show {
     const stamp = new THREE.WebGLRenderTarget(1, 1);
     const plain = new THREE.MeshBasicMaterial();
     const one = new THREE.Scene();
-    const seen = new Set<THREE.BufferGeometry>();
     const all: THREE.BufferGeometry[] = [];
-    for (const g of [valley.group, locals.group, ...this.told.map((t) => t.legend.group)])
+    for (const g of [...groups, ...this.told.map((t) => t.legend.group)])
       g.traverse((o) => {
         const geo = (o as THREE.Mesh).geometry;
-        if (!geo || seen.has(geo) || (geo as THREE.InstancedBufferGeometry).isInstancedBufferGeometry) return;
-        seen.add(geo);
+        if (!geo || this.handed.has(geo) || (geo as THREE.InstancedBufferGeometry).isInstancedBufferGeometry) return;
+        this.handed.add(geo);
         all.push(geo);
       });
     for (const geo of all) {
@@ -303,6 +343,35 @@ export class Show {
       geo.setDrawRange(start, count);
       await breath();
     }
+    stamp.dispose();
+    plain.dispose();
+  }
+  private readonly handed = new WeakSet<THREE.BufferGeometry>();
+
+  /**
+   * Puts up the road and the town and everybody in them, a piece at a time, so that somebody in the middle of a
+   * fight feels nothing.
+   */
+  async settle(made: Country): Promise<void> {
+    const { r, cam } = this;
+    const breath = this.breather();
+    const valley = new ValleySet(made.things);
+    await breath();
+    const locals = await this.people(made, breath);
+    // What she will be given to eat, and everything they will ever say she is, a piece at a time.
+    const kitchen = paint({ key: 'puppet' });
+    for (const a of this.heroes) {
+      a.lend(geometryOf(made.things.bowl.skin), geometryOf(made.things.spoon.skin), kitchen);
+      this.scene.add(...a.meal);
+    }
+    for (const t of this.told)
+      for (const c of CUTS) {
+        t.legend.ready(c);
+        await breath();
+      }
+    await this.hand([valley.group, locals.group], breath);
+    const stamp = new THREE.WebGLRenderTarget(1, 1);
+    const one = new THREE.Scene();
     for (const t of this.told)
       for (const { e } of t.legend.made.values()) {
         const m = new THREE.Mesh(e.thread.geometry, e.thread.material);
@@ -318,7 +387,6 @@ export class Show {
         await breath();
       }
     stamp.dispose();
-    plain.dispose();
     // Whoever it is that they are all talking about, twice: once for whoever is telling it, and once for her to look at.
     const [she, told] = [this.heroes[0] as HeroActor, this.told[0] as Told];
     const stand = (): Likeness => new Likeness(this.cast.hero, she, told);
@@ -329,10 +397,8 @@ export class Show {
     this.hoop.consider = (w, key, way, dt) => rumour.consider(w, key, way, dt);
     this.hoop.paint = (q, to, m) => rumour.paint(q, to, m);
     valley.again();
-    locals.begin();
-    this.scene.add(valley.group, locals.group, rumour.group);
+    this.scene.add(valley.group, rumour.group);
     this.valley = valley;
-    this.locals = locals;
     this.rumour = rumour;
     this.tellers = new Tellers(made.things, valley.pieces, locals, rumour.marks);
   }
@@ -444,12 +510,24 @@ export class Show {
     this.fx.clear();
     for (const t of this.told) t.begin();
     this.set.again();
-    this.set.hour(world.country?.day ?? 0);
+    this.first = world.first;
+    this.word.begin();
+    this.home?.again(world);
+    this.home?.update(world, 0, this.cam.position);
+    this.over = false;
+    this.set.hour(this.day(world));
     this.valley?.again();
     this.locals?.begin();
     this.rumour?.begin();
     this.set.tracks.begin(world);
   }
+
+  /** What time it is, wherever this is. */
+  private day(world: World): number {
+    return world.first ? (this.home?.day ?? -2) : (world.country?.day ?? 0);
+  }
+  /** Whether she has got to the other side of the river, and there is somewhere new to leave footprints. */
+  private over = false;
 
   /** Called after every step of the simulation. */
   stepped(world: World): void {
@@ -463,7 +541,7 @@ export class Show {
       if (t) follow(t, p.pos, p.yaw);
       else this.folkTrack[p.id] = track(p.pos, p.yaw);
     }
-    if (world.country?.open) this.locals?.stepped(world);
+    if (world.first || world.country?.open) this.locals?.stepped(world);
   }
 
   event(world: World, e: SimEvent): void {
@@ -477,7 +555,8 @@ export class Show {
     if (e.type === 'say') {
       const loud = e.how === 'shout' ? 1 : e.how === 'mutter' ? 0.25 : 0.55;
       if (e.how === 'hero') this.heroes[-1 - e.who]?.face.say(e.text, loud);
-      else (this.folk[e.who] ?? this.locals?.actors.get(e.who))?.face.say(e.text, loud);
+      // One line, and as many mouths as want to join in.
+      else for (const who of [e.who, ...(e.with ?? [])]) (this.folk[who] ?? this.locals?.actors.get(who))?.face.say(e.text, loud);
     } else if (e.type === 'pose') {
       const a = this.heroes[e.hero];
       if (a) a.aimFor = e.cry;
@@ -756,10 +835,10 @@ export class Show {
       const t = this.heroTrack[i];
       if (!a || !t) return;
       this.heroAt(i, alpha, at);
-      a.update(world, h, at, t.pyaw + wrap(t.yaw - t.pyaw) * alpha, dt, this.wind);
+      a.update(world, h, at, t.pyaw + wrap(t.yaw - t.pyaw) * alpha, dt, this.wind, world.first ? (this.locals?.actors.get(MARL)?.body ?? null) : null);
       // Backed right up against something: she thins out too, rather than fill the picture with coat.
       const near = this.cam.position.distanceTo(this.spot.set(at.x, at.y + 1.2, at.z));
-      a.thin = 0.9 * smooth(clamp((1.7 - near) / 0.7, 0, 1));
+      a.thin = this.staged ? 0 : 0.9 * smooth(clamp((1.7 - near) / 0.7, 0, 1));
       (a.body.mesh.material as THREE.Material).userData.worn.value = a.thin;
       const told = this.told[i];
       if (told) {
@@ -769,6 +848,11 @@ export class Show {
         told.back = Math.hypot(this.cam.position.x - at.x, this.cam.position.z - at.z);
         told.lens = this.cam.position;
         if (i === 0) {
+          if (world.first) {
+            const mouth = this.heroes[0]?.body.point(BONE.head, 0, 1.49, 0.15, this.spot);
+            if (mouth) this.word.update(world, dt, mouth, this.ahead.set(Math.sin(h.yaw), 0, Math.cos(h.yaw)), this.cam);
+          }
+          this.tags.update(this.staged || this.turning || this.posing ? null : (world.first?.tag ?? null), dt, this.cam);
           this.thread.staged = this.staged !== null || this.turning;
           this.thread.update(world, h, dt, this.cam, this.pulled);
         }
@@ -781,7 +865,7 @@ export class Show {
         const l = this.set.herLight;
         l.position.copy(told.light.pos);
         l.color.copy(told.light.color);
-        l.intensity = told.light.power * (world.country?.open ? 19 : 13);
+        l.intensity = told.light.power * (world.country?.open || world.first ? 19 : 13);
         // Somebody who is on fire doesn't need a lamp held for her. Everybody else is lit by her, and her face by the odd one out.
         const glows = this.staged !== null && !this.folk[this.staged.witness] && told.light.power > 0.25;
         this.burning = glows ? told.light.power : 0;
@@ -824,7 +908,7 @@ export class Show {
       f.update(world, p, at, t.pyaw + wrap(t.yaw - t.pyaw) * alpha, slow, this.wind);
       this.wear(f.body, f.id, this.cam.position, dt);
     }
-    this.friendly = world.country?.open ?? false;
+    this.friendly = world.first !== null || (world.country?.open ?? false);
     if (this.locals) {
       this.locals.update(world, alpha, slow, this.wind, this.cam.position);
       for (const [id, a] of this.locals.actors) if (a.here) this.wear(a.body, id, this.cam.position, dt);
@@ -877,7 +961,26 @@ export class Show {
 
   /** The road, the town, and what time it is there. */
   private country(world: World, dt: number): void {
-    const { set, valley, cam } = this;
+    const { set, valley, home, cam } = this;
+    const f = world.first;
+    if (home) {
+      const lent = home.update(world, dt, cam.position);
+      this.bank.visible = !f;
+      if (f && lent) {
+        if (valley) valley.group.visible = false;
+        set.update(world, dt, cam.position, lent);
+        const h = world.heroes[0];
+        // The sun goes down behind whatever she happens to be standing on.
+        if (h) set.hour(home.day, h.pos.x, h.pos.z, 22, h.pos.y);
+        const q = f.quiet;
+        if (f.part === 'overboard' && !this.over) {
+          this.over = true;
+          set.tracks.across();
+        } else if (!this.over && q.front > 0.5 && f.part !== 'lost') set.tracks.blank(q.x, q.z, q.front);
+        return;
+      }
+    }
+    if (valley) valley.group.visible = true;
     const lent = valley?.update(world, dt, cam.position) ?? null;
     set.update(world, dt, cam.position, lent);
     set.windows.near(valley?.town.visible ?? false);
@@ -992,6 +1095,7 @@ export class Show {
   private due = false;
 
   private readonly spot = new THREE.Vector3();
+  private readonly ahead = new THREE.Vector3();
 
   draw(world: World): void {
     this.r.info.reset();
@@ -1027,7 +1131,7 @@ export class Show {
     }
     // In a picture that has been arranged, whoever isn't near it isn't in focus either.
     if (this.locals) for (const a of this.locals.actors.values()) if (a.here) a.show(true, a.body.pos.distanceTo(c.position) * this.small * (this.staged ? 1.25 : 1));
-    this.set.shade(night.uTime.value, this.still, world.country?.day ?? 0);
+    this.set.shade(night.uTime.value, this.still, this.day(world));
     this.set.tracks.flush(this.r, performance.now() / 1000);
     this.r.setRenderTarget(this.print.target);
     this.r.clear();

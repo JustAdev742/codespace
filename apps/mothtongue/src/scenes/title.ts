@@ -3,10 +3,27 @@
 //   ?at=road&cries=fire:7,wings:4               he has just been let go, with that to tell
 //   ?at=gate&said=bull:3:sweet,river            she is outside the town, and that is what it has heard
 //   ?at=gate&deed=ferry&by=marrow,tib,comfit    and that is what those three made of a true thing
+// Or from somewhere further back:
+//   ?at=home&part=toast&secs=12&home=7          the last evening, in the eighth of the forty villages, that far into it
+//   ?at=dusk                                    on the road that night
 
 import { CLEAR, Game } from '../game/game.ts';
+import { ahead } from '../player/ahead.ts';
+import type { Errands } from '../player/villager.ts';
+import { duskRoad } from '../sim/country.ts';
+import type { Part } from '../sim/first.ts';
 import { openAt } from '../sim/later.ts';
+import type { World } from '../sim/types.ts';
+import { NAMES } from '../sim/words/names.ts';
 import { speed } from '../ui/speed.ts';
+
+/** Anywhere there is. */
+function openIt(q: URLSearchParams): World | null {
+  const seed = Number(q.get('seed') ?? 3);
+  if (q.get('at') === 'home') return ahead((q.get('part') ?? 'yard') as Part, NAMES[Number(q.get('home') ?? 0)] as string, seed, (q.get('run') ?? 'helpful') as Errands, Number(q.get('secs') ?? 0));
+  if (q.get('at') === 'dusk') return duskRoad(seed);
+  return openAt(q);
+}
 
 export async function titleScene(q: URLSearchParams): Promise<void> {
   const seed = Number(q.get('seed') ?? CLEAR[0]);
@@ -14,7 +31,7 @@ export async function titleScene(q: URLSearchParams): Promise<void> {
   Object.assign(window, { mothtongue: { game, input: game.input, canvas: game.canvas } });
   if (!q.has('still')) game.run();
   if (q.has('speed')) speed(game);
-  const later = openAt(q);
+  const later = openIt(q);
   await game.load();
   if (later) await game.skipTo(later);
   document.documentElement.dataset.ready = 'title';

@@ -6,6 +6,7 @@ import { over } from '../sim/solids.ts';
 import { WAKE } from '../sim/step.ts';
 import type { CryId, Hero, World } from '../sim/types.ts';
 import { blocked } from '../sim/glimpse.ts';
+import { STREAM, hillY } from '../sim/hill.ts';
 import { WATER } from '../sim/lie.ts';
 import { PLACE } from '../sim/place.ts';
 import { ARCH, DOCK, GATE, ROOM, SQUARE, STEPS, quayAt, toTown } from '../sim/valley.ts';
@@ -25,6 +26,8 @@ const LEVEL = 0.115;
 /** How far to one side of her the closing picture is taken from. */
 const SHOULDER = 1.2;
 export const FOV = 52;
+/** The corner of the country that has a village in it. */
+const HILL = [-134, -62] as const;
 /** What gets out of its way when it is on the other side of it from her. */
 const HOUSE: ReadonlySet<string> = new Set(['gable', 'hearth', 'joists', 'corner0', 'corner1']);
 /** How finely it looks about for somewhere to stand. */
@@ -302,7 +305,7 @@ export class Eye {
     this.pos.x = this.look.x + bx * this.dist;
     this.pos.y = this.look.y + by * this.dist;
     this.pos.z = this.look.z + bz * this.dist;
-    const floor = Math.max(world.ground(this.pos.x, this.pos.z), WATER) + 0.32;
+    const floor = (world.first ? Math.max(hillY(this.pos.x, this.pos.z), STREAM) : Math.max(world.ground(this.pos.x, this.pos.z), WATER)) + 0.32;
     if (this.pos.y < floor) this.pos.y = floor;
 
     // Tilted up, as far as it takes to get all of something enormous in, and no further than she can spare.
@@ -400,7 +403,7 @@ export class Eye {
     const edgy = this.tall !== null || this.aside !== 0;
     if (here >= enough && (!edgy || (room(this.yaw + STEP) >= enough && room(this.yaw - STEP) >= enough))) return 0;
     // Down in the dock with a wall at her back there may be nothing for it but to go nearly all the way round.
-    const wide = Math.round((this.tall ? 2.2 : world.country?.open && here < 1.4 ? 2.1 : 1.4) / STEP);
+    const wide = Math.round((this.tall ? 2.2 : (world.country?.open || world.first) && here < 1.4 ? 2.1 : 1.4) / STEP);
     const all: number[] = [];
     for (let i = -wide - 1; i <= wide + 1; i++) all.push(i === 0 ? here : room(this.yaw + i * STEP));
     const snug = (i: number): number => Math.min(all[i + wide] as number, all[i + wide + 1] as number, all[i + wide + 2] as number);
@@ -532,6 +535,7 @@ export class Eye {
 
   /** Whether the camera could be here. A wagon or a house it can look through, thanks to the moths, but not from the middle of. */
   private solid(world: World, x: number, y: number, z: number, room = 0.24): typeof NOTHING | typeof WAGON | typeof WALL {
+    if (world.first) return y < Math.max(about(hillY, x, z, HILL), STREAM) + 0.28 ? WALL : this.among(world, x, y, z, room);
     const abroad = world.country?.open === true;
     const ground = abroad ? about(world.ground, x, z) : world.ground(x, z);
     if (y < ground + 0.28) return WALL;
@@ -541,6 +545,11 @@ export class Eye {
     // Once the fighting is over it can go by a hand's breadth above.
     if (d > world.radius - 0.1 && d < world.radius + 1.6 && y < ground + (this.round === null ? 1.75 : 1.5) && !(abroad && Math.hypot(x - PLACE.gate.x, z - PLACE.gate.z) < 1.7)) return WALL;
     if (d < this.hot && y < 3.6) return WALL;
+    return this.among(world, x, y, z, room);
+  }
+
+  /** And whatever has been put there. */
+  private among(world: World, x: number, y: number, z: number, room: number): typeof NOTHING | typeof WAGON | typeof WALL {
     let what: typeof NOTHING | typeof WAGON = NOTHING;
     for (const s of world.solids) {
       // Posts, sheaves and scarecrows are too slight to stop a camera, and the moths see to them.

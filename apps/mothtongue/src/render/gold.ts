@@ -10,7 +10,9 @@ import { shadowOnWall } from '../sim/glimpse.ts';
 import type { CryId, Hero, Knot, Person, SimEvent, World } from '../sim/types.ts';
 import type { P3 } from '../sculpt/shape.ts';
 import { clamp, forward, smooth, wrap, yawTo } from '../sim/vec.ts';
+import { idOf } from '../sim/souls.ts';
 import type { FolkActor, HeroActor } from './act.ts';
+import type { Body } from './body.ts';
 import { Floss, type Strand } from './floss.ts';
 import { hash } from './noise.ts';
 import { tint } from './palette.ts';
@@ -126,11 +128,48 @@ export class Gold {
   }
 
   private eyes(id: number, out: THREE.Vector3): THREE.Vector3 {
-    const f = this.folk[id];
-    if (!f) return out;
-    f.body.joint(BONE.eyeL, out);
-    return out.add(f.body.joint(BONE.eyeR, this.spare)).multiplyScalar(0.5);
+    const body = this.folk[id]?.body ?? this.other(id);
+    if (!body) return out;
+    body.joint(BONE.eyeL, out);
+    return out.add(body.joint(BONE.eyeR, this.spare)).multiplyScalar(0.5);
   }
+  /** Anybody who isn't in the field. */
+  other: (id: number) => Body | null = () => null;
+
+  /**
+   * The first there ever was. It lies about on the water, like any other thread, until she says it; and then it is
+   * as tight as a rope, for about as long as it takes to blink.
+   */
+  private sight(hero: number, who: number): void {
+    let t = 0;
+    const top = new V();
+    this.seen = this.floss.add({
+      width: 0.03,
+      color: GOLD,
+      glow: 0.6,
+      loose: 0.4,
+      head: 0,
+      needle: true,
+      live: (q, dt) => {
+        t += dt;
+        this.eyes(who, q.a);
+        const a = this.heroes[hero];
+        if (a) q.b.copy(a.body.point(BONE.head, 0, 1.86, 0.02, top));
+        const d = q.a.distanceTo(q.b);
+        const tight = smooth(clamp((t - 0.2) / 0.24, 0, 1));
+        const hum = Math.exp(-Math.max(0, t - 0.44) * 4.2) * tight;
+        q.c.lerpVectors(q.a, q.b, 0.5);
+        q.c.y += -0.16 * d * (1 - tight) + 0.022 * d * hum * Math.sin(t * 74);
+        q.loose = 0.4 * (1 - tight);
+        q.head = smooth(clamp(t / 0.34, 0, 1));
+        q.pulse = t > 0.44 ? (t - 0.44) / 0.34 : -9;
+        q.glow = 0.35 + 0.8 * hum;
+        q.width = 0.018 + 0.012 * hum;
+        return true;
+      },
+    });
+  }
+  private seen: Strand | null = null;
 
   /** Over her heart, which is where all of it is sewn on. */
   private heart(hero: number, out: THREE.Vector3): THREE.Vector3 {
@@ -205,6 +244,11 @@ export class Gold {
       // Whatever he was going to say, that was the end of it.
       this.drop(this.bond, true);
       this.bond = null;
+    } else if (e.type === 'sight') {
+      this.sight(e.hero, idOf('wherry'));
+    } else if (e.type === 'unsee') {
+      if (this.seen) this.drop(this.seen, true);
+      this.seen = null;
     } else if (e.type === 'cry') {
       this.fasten(world, e.hero, e.prop);
     } else if (e.type === 'cryEnd') {
@@ -656,7 +700,7 @@ export class Gold {
     this.tie.clear();
     this.sewn.clear();
     this.look = null;
-    this.bond = null;
+    this.bond = this.seen = null;
     for (const t of this.tied) {
       t.id = null;
       t.grown = false;

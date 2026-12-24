@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { ARCH, GATE, ROOM, SQUARE, inTown } from '../sim/valley.ts';
 import { NOISE } from './fire.ts';
 import { hash } from './noise.ts';
-import { AIR, AIRS, night } from './paint.ts';
+import { AIR, AIRS, QUIET, night } from './paint.ts';
 import { HOUSES } from './town.ts';
 
 /** The layer that only the player's own camera looks at: nobody else would think to mention any of this. */
@@ -83,11 +83,13 @@ export function chimneySmoke(from: readonly Pot[] = breakfasts()): THREE.Mesh<TH
       blending: THREE.CustomBlending,
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
-      uniforms: { ...AIRS, uStuff: night.uStuff, uTime: night.uTime, uWind: night.uWind, uDay: night.uDay, uLow: night.uLow, uMid: night.uMid, uDrain: night.uDrain },
+      uniforms: { ...AIRS, uStuff: night.uStuff, uTime: night.uTime, uWind: night.uWind, uDay: night.uDay, uLow: night.uLow, uMid: night.uMid, uDrain: night.uDrain, uQuiet: night.uQuiet },
       vertexShader: /* glsl */ `
 attribute vec4 aGo;
 attribute float aBig;
 uniform float uTime;
+varying float vStill;
+${QUIET}
 uniform vec3 uWind;
 varying vec4 vGo;
 varying vec3 vAt;
@@ -105,6 +107,8 @@ vec3 way(float t) {
 }
 void main() {
   vGo = aGo;
+  // It goes when the fire under it does, from the bottom up.
+  vStill = 1.0 - smoothstep(0.35, 0.8, sinceQuiet(position.xz) - aGo.x * 0.55);
   vAt = way(aGo.x);
   vec4 a = viewMatrix * vec4(vAt, 1.0);
   vec4 b = viewMatrix * vec4(way(aGo.x + 0.04), 1.0);
@@ -123,7 +127,9 @@ uniform vec3 uMid;
 uniform float uDrain;
 varying vec4 vGo;
 varying vec3 vAt;
+varying float vStill;
 void main() {
+  if (vStill < 0.01) discard;
   float beat = floor(uTime * 12.0) / 12.0;
   float t = vGo.x;
   float own = vGo.z * 7.0;
@@ -132,7 +138,7 @@ void main() {
   float lock = lick(vec2(vGo.y * wide * 0.16 + own, t * 0.52 - beat * 0.03));
   float hair = brush(vec2(vGo.y * wide * 0.55 + own, t * 0.5 - beat * 0.03));
   float a = smoothstep(1.0, 0.1, abs(vGo.y) + (0.5 - lock) * 1.1 + (0.5 - hair) * 0.5);
-  a *= smoothstep(0.0, 0.05, t) * pow(1.0 - t, 1.25) * (0.35 + 0.3 * hair) * vGo.w;
+  a *= smoothstep(0.0, 0.05, t) * pow(1.0 - t, 1.25) * (0.35 + 0.3 * hair) * vGo.w * vStill;
   vec3 dir = normalize(vAt - cameraPosition);
   float toward = pow(clamp(dot(dir, uMoonDir) * 0.5 + 0.5, 0.0, 1.0), 3.0);
   vec3 c = mix(uAirDark * 2.0 + uAirMoon * 0.25, uMid * 0.62 + uAirMoon * (0.2 + 0.75 * toward), smoothstep(0.1, 0.9, uDay)) * (0.62 + 0.62 * hair + 0.25 * lock);

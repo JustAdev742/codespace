@@ -1,0 +1,106 @@
+// A scrap of cloth with a key sewn on it, hung on whatever it is that wants pressing. There is only ever one: whoever
+// tied it on takes it off again to use somewhere else.
+
+import * as THREE from 'three';
+import { clamp, smooth } from '../sim/vec.ts';
+import type { Floss, Strand } from './floss.ts';
+import { tint } from './palette.ts';
+import { GOLD_LAYER } from './set.ts';
+
+const HIGH = 0.3;
+interface At {
+  key: string;
+  x: number;
+  y: number;
+  z: number;
+}
+
+export class Label {
+  readonly mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.35 }));
+  private readonly cloths = new Map<string, { map: THREE.CanvasTexture; wide: number }>();
+  private readonly at = new THREE.Vector3();
+  private readonly was = new THREE.Vector3();
+  private readonly spare = new THREE.Vector3();
+  private key = '';
+  private out = 0;
+  private swing = 0;
+  private spin = 0;
+  private t = 0;
+  private yarn: Strand | null = null;
+  private readonly floss: Floss;
+
+  constructor(floss: Floss) {
+    this.floss = floss;
+    this.mesh.layers.set(GOLD_LAYER);
+    this.mesh.visible = false;
+    this.mesh.material.color.setScalar(0.92);
+  }
+
+  /** What is sewn on the one that goes with that. */
+  sew(key: string, cloth: HTMLCanvasElement): void {
+    this.cloths.get(key)?.map.dispose();
+    const map = new THREE.CanvasTexture(cloth);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 4;
+    this.cloths.set(key, { map, wide: cloth.width / cloth.height });
+    if (key === this.key) this.key = '';
+  }
+
+  update(at: At | null, real: number, cam: THREE.PerspectiveCamera): void {
+    this.t += real;
+    const same = at !== null && at.key === this.key && this.at.distanceTo(this.spare.set(at.x, at.y, at.z)) < 2.5;
+    // It has to come off one thing before it can go on another.
+    const on = at !== null && (same || this.out < 0.02);
+    this.out = clamp(this.out + (on ? real / 0.32 : -real / 0.13), 0, 1);
+    if (at && on) {
+      const cloth = this.cloths.get(at.key);
+      if (!cloth) return;
+      if (at.key !== this.key) {
+        this.key = at.key;
+        this.mesh.material.map = cloth.map;
+        this.mesh.material.needsUpdate = true;
+      }
+      if (!same) this.was.set(at.x, at.y, at.z);
+      this.at.set(at.x, at.y, at.z);
+    }
+    this.mesh.visible = this.out > 0.02 && this.key !== '';
+    if (!this.mesh.visible) return;
+    this.hang();
+    const right = this.spare.set(1, 0, 0).transformDirection(cam.matrixWorld);
+    const side = this.was.sub(this.at).dot(right) / Math.max(real, 1e-3);
+    this.was.copy(this.at);
+    this.spin += (-this.swing * 60 - this.spin * 6 + clamp(side, -4, 4) * 9) * Math.min(real, 0.03);
+    this.swing = clamp(this.swing + this.spin * Math.min(real, 0.03), -0.9, 0.9);
+    // It is as big as it has to be to be read, from however far off anybody has noticed it.
+    const far = this.at.distanceTo(cam.position) * Math.tan((cam.fov * Math.PI) / 360);
+    const size = clamp(far * 0.125, HIGH, 1.5) * smooth(this.out) * (1 + 0.12 * (1 - this.out));
+    this.mesh.quaternion.copy(cam.quaternion);
+    this.mesh.rotateZ(this.swing + 0.05 * Math.sin(this.t * 1.9) - 0.05);
+    this.mesh.scale.set(size * (this.cloths.get(this.key)?.wide ?? 1), size, 1);
+    this.mesh.position.copy(this.at).addScaledVector(this.spare.set(0, 0, 1).transformDirection(cam.matrixWorld), 0.1);
+    this.mesh.position.y += 0.03 * Math.sin(this.t * 2.3) + size * 0.5;
+  }
+
+  /** The bit of wool it is tied on by. */
+  private hang(): void {
+    if (this.yarn) return;
+    this.yarn = this.floss.add({
+      width: 0.018,
+      color: tint('oatPale', 1.1),
+      glow: 0.1,
+      loose: 0.12,
+      live: (s) => {
+        if (!this.mesh.visible) {
+          this.yarn = null;
+          return false;
+        }
+        s.a.copy(this.at).y -= 0.72;
+        s.b.copy(this.mesh.position).y -= this.mesh.scale.y * 0.42;
+        s.c.lerpVectors(s.a, s.b, 0.5);
+        s.c.x += 0.05 * Math.sin(this.t * 1.7);
+        s.head = smooth(this.out);
+        return true;
+      },
+    });
+  }
+}

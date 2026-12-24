@@ -101,6 +101,8 @@ export interface First {
 
 /** Somewhere behind the orchard. */
 const FROM = { x: 12, z: -44 } as const;
+/** And by the time it gets to the gate it is coming from everywhere up there at once. */
+const AFTER_HER = { x: 34, z: -8 } as const;
 const CREW: readonly AnyKey[] = ['wherry', 'sculley', 'marrow'];
 export const soulAt = (f: First, key: AnyKey): Soul => f.souls.find((s) => s.key === key) as Soul;
 
@@ -619,6 +621,9 @@ function marl(world: World, f: First, h: Hero, dt: number): void {
     emit(world, { type: 'shove', hero: h.id });
     out(world, f, 'marl', MARL_KNOWS[2] as string);
     f.bounds = 'blank';
+    const q = f.quiet;
+    q.front += flat(GATE, AFTER_HER) - flat(GATE, q);
+    Object.assign(q, AFTER_HER);
     go(world, f, 'leave');
   } else if (f.t > 9 && quietFor(f) > 6 && !spent(f, 'go on', GO_ON)) add(f, 'marl', [another(f, 'go on', GO_ON)]);
 }
@@ -632,7 +637,7 @@ function leave(world: World, f: First, h: Hero, dt: number): void {
   h.unused = m.act === 'pause' ? approach(h.unused, 0, dt / 5) : 1;
   const from = flat(h.pos, GATE);
   // It comes down the hill after her, and never quite as fast as she can run.
-  const reach = flat(h.pos, FROM) - (m.act === 'pause' ? 7.5 : 14);
+  const reach = flat(h.pos, f.quiet) - (m.act === 'pause' ? 7.5 : 14);
   f.quiet.front = approach(f.quiet.front, Math.max(f.quiet.front, reach), (m.act === 'pause' ? 6.2 : 2.4) * dt);
   if (m.act !== 'pause') {
     heading(m, h.pos);
@@ -641,7 +646,7 @@ function leave(world: World, f: First, h: Hero, dt: number): void {
   // She would have to be made of something else not to look round.
   if (h.state === 'look') {
     if (h.st > 0.45) h.yaw = turn(h.yaw, yawTo(h.pos, GATE), 3.4 * dt);
-    f.quiet.front = approach(f.quiet.front, flat(h.pos, FROM) - 5.5, 7 * dt);
+    f.quiet.front = approach(f.quiet.front, flat(h.pos, f.quiet) - 2.6, 5.2 * dt);
     if (h.st > LOOKS) {
       h.state = 'move';
       h.st = 0;

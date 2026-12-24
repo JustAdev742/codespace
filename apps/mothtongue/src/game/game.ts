@@ -14,24 +14,26 @@ import { PYM, isTruth } from '../sim/lines.ts';
 import type { SimEvent, World } from '../sim/types.ts';
 import { AWAY, START, ground } from '../sim/bonfire.ts';
 import { evening } from '../sim/country.ts';
+import { idOf } from '../sim/souls.ts';
 import { songOf } from '../sim/town.ts';
 import { clamp, forward, lerp, rightOf, smooth, wrap, yawTo } from '../sim/vec.ts';
 import { Captions } from '../ui/captions.ts';
 import { glassCard, handsCard } from '../ui/hands.ts';
 import { Menu, capSize, type Page } from '../ui/menu.ts';
 import { fingers, lay, onTurn, page, spot } from '../ui/page.ts';
-import { Patches } from '../ui/patches.ts';
+import { Patches, patch } from '../ui/patches.ts';
 import { LINEN, PALE, badge, bare, clapper, tape, weave } from '../ui/sewn.ts';
 import { keepSettings, readSettings, type Settings } from '../ui/settings.ts';
 import { Album } from './album.ts';
 import { FOV, type Eye } from './camera.ts';
 import { Film } from './film.ts';
-import { makeCast, makeCountry } from './cast.ts';
+import { makeCast, makeCountry, makeHome, type Country } from './cast.ts';
 import { nameOf } from './names.ts';
 import { Night } from './night.ts';
 import { Show, type Cast, type Shot } from './show.ts';
 import type { Take } from './take.ts';
 
+const WHERRY = idOf('wherry');
 /** How long it takes the camera to come round behind her when the night begins. */
 const ROUND = 3;
 
@@ -138,6 +140,10 @@ export class Game {
   private waited = false;
   /** When the rest of the country is finished. */
   private abroad: Promise<void> = Promise.resolve();
+  /** And the village, from when anybody first asked for it. */
+  private built: Promise<void> | null = null;
+  private village: Country | null = null;
+  private cast: Cast | null = null;
   private closed = 0;
   private t = 0;
   private opened = 9;
@@ -266,6 +272,7 @@ export class Game {
     this.print.uniforms.uStuff.value = light.uStuff.value;
     this.r.domElement.style.opacity = '1';
     const cast = await makeCast((n, of) => (this.made = n / of));
+    this.cast = cast;
     this.made = 1;
     const { w, h } = this.pixels();
     const show = new Show(this.r, cast, w, h, this.print);
@@ -288,9 +295,18 @@ export class Game {
     this.abroad = this.beyond(cast, show);
   }
 
+  /** The village, and everybody in it. Nobody makes it until somebody is going there. */
+  private raise(): Promise<void> {
+    return (this.built ??= (async () => {
+      if (!this.cast || !this.show) return;
+      this.village = await makeHome(this.cast, Math.min(6, navigator.hardwareConcurrency || 4));
+      await this.show.house(this.village);
+    })());
+  }
+
   /** Somewhere further on, with no title and no waiting for the rest of the world to be made on the way there. */
   async skipTo(world: World): Promise<void> {
-    await this.abroad;
+    await (world.first ? this.raise() : this.abroad);
     const { night } = this;
     if (!night) return;
     this.words.clear();
@@ -388,7 +404,8 @@ export class Game {
 
   /** She has got to the gate before anybody has finished what is on the other side of it. */
   private get early(): boolean {
-    return this.stage === 'play' && this.night?.world.country?.open === true && !this.show?.valley;
+    const w = this.night?.world;
+    return this.stage === 'play' && !!w && ((w.country?.open === true && !this.show?.valley) || (w.first !== null && !this.show?.home));
   }
 
   /** The opening picture, with the title hung over it. */
@@ -582,6 +599,10 @@ export class Game {
     this.show?.hoop.label(this.learned >= 2 || key === null ? null : ringTag(key));
     const pull = this.input.glimpseKey;
     this.show?.thread.label(pull === null ? null : pullTag(pull));
+    for (const act of ['ring', 'strike', 'jump'] as const) {
+      const k = this.input.keyFor(act);
+      this.show?.tags.sew(act, k === null ? patch(act, 40, 2) : tape([k], { size: 46, padX: 26, padY: 24, fray: 9 }, 2, 5 + act.length));
+    }
   }
 
   private hear(world: World, e: SimEvent): void {
@@ -597,8 +618,12 @@ export class Game {
         if (this.show) this.album.add(this.show, world, e.cry, e.shouter);
         break;
       case 'say':
-        this.words.say(e.who, e.text, e.how, e.who === PYM && isTruth(e.text) ? 'board' : e.how === 'shout' && e.who === this.crier ? 'banner' : 'tape', e.how === 'sing' ? lineIn(songOf(world), e.text)?.line : null);
+        this.words.say(e.who, e.text, e.how, e.who === PYM && isTruth(e.text) ? 'board' : e.how === 'shout' && e.who === this.crier ? 'banner' : 'tape', e.how === 'sing' ? lineIn(songOf(world), e.text)?.line : null, e.with);
         this.crier = -1;
+        break;
+      case 'sight':
+        // Before anybody else ever did.
+        this.crier = WHERRY;
         break;
       case 'last':
         this.last = e.who;

@@ -413,6 +413,7 @@ export class HillSet {
   private readonly basket: THREE.Object3D;
   private readonly hen: THREE.Object3D;
   private readonly flap: THREE.Object3D;
+  private readonly rope: THREE.Object3D;
   readonly goat: THREE.Object3D;
   private readonly names: { bell: THREE.Mesh; gate: THREE.Mesh };
   private readonly smoke: THREE.Mesh;
@@ -530,19 +531,23 @@ export class HillSet {
     for (const [key, list] of rows) stays(crowd(key.split('/')[0] as ThingName, list, leaves));
 
     // Dry stone, down the side of the lane that needs holding up.
-    const walls: Put[] = [];
+    // Each piece goes from the end of the last one, and leans the way the hill does, so there is never an end to see.
+    const line: { x: number; z: number }[] = [];
     for (let i = 3; i < LANE.length - 9; i++) {
       const [a, b] = [LANE[i]!, LANE[i + 1]!];
-      const long = Math.hypot(b.x - a.x, b.z - a.z);
-      for (let s = 0; s < long; s += 0.5) walls.push({ made: made.wall0, x: lerp(a.x, b.x, s / long), y: 0, z: lerp(a.z, b.z, s / long), yaw: Math.atan2(b.x - a.x, b.z - a.z) });
+      const r = rightOf(Math.atan2(b.x - a.x, b.z - a.z));
+      line.push({ x: a.x + r.x * 2.75, z: a.z + r.z * 2.75 });
     }
     const kept: Put[] = [];
-    for (let i = 0; i < walls.length; i += 8) {
-      const p = walls[i] as Put;
-      if (hash(i + 77) < 0.16) continue;
-      const r = rightOf(p.yaw as number);
-      const [x, z] = [p.x + r.x * 2.75, p.z + r.z * 2.75];
-      kept.push(put((['wall0', 'wall1', 'wall0', 'wall2'] as const)[Math.floor(hash(i + 78) * 4)] as ThingName, x, z, (p.yaw as number) + Math.PI / 2 + (hash(i + 79) - 0.5) * 0.08, { y: hillY(x, z) - 0.08 }));
+    let from = line[0]!;
+    for (const [i, p] of line.entries()) {
+      const d = Math.hypot(p.x - from.x, p.z - from.z);
+      if (d < 3.36) continue;
+      const to = { x: lerp(from.x, p.x, 3.36 / d), z: lerp(from.z, p.z, 3.36 / d) };
+      const [x, z] = [(from.x + to.x) / 2, (from.z + to.z) / 2];
+      const [down, up] = [hillY(to.x, to.z), hillY(from.x, from.z)];
+      kept.push(put((['wall0', 'wall1', 'wall0', 'wall2'] as const)[Math.floor(hash(i + 78) * 4)] as ThingName, x, z, Math.atan2(to.x - from.x, to.z - from.z) + Math.PI / 2, { y: (down + up) / 2 - 0.08, lean: (up - down) / 3.36 }));
+      from = to;
     }
     for (let i = 0; i < kept.length; i += 4) stays(lot(kept.slice(i, i + 4)));
 
@@ -574,7 +579,7 @@ export class HillSet {
     // The water, and how anybody gets over it.
     lot([put('jetty', JETTY.x, JETTY.z, JETTY.yaw, { y: STREAM }), put('mooring', BOLLARD.x, BOLLARD.z, 2.2)]);
     lot([put('jettywest', JETTY_WEST.x, JETTY_WEST.z, JETTY_WEST.yaw, { y: STREAM }), put('mooring', JETTY_WEST.x - 1.6, JETTY_WEST.z + 1.7, 4.0)]);
-    lone('ferryrope', (FERRY.from.x + FERRY.to.x) / 2, STREAM, (FERRY.from.z + FERRY.to.z) / 2, FERRY_YAW);
+    this.rope = lone('ferryrope', (FERRY.from.x + FERRY.to.x) / 2, STREAM, (FERRY.from.z + FERRY.to.z) / 2, FERRY_YAW);
     this.ferry = lone('ferry', FERRY.from.x, STREAM, FERRY.from.z, FERRY_YAW);
 
     // Everything that gets carried about.
@@ -658,6 +663,8 @@ export class HillSet {
 
     const b = f.ferry;
     this.ferry.position.set(b.x, STREAM + 0.02 * Math.sin(t * 1.3) - 0.35 * smooth((b.tilt - 0.3) / 0.7), b.z);
+    // That was the end of the rope, as well. Nobody will miss it until tomorrow.
+    this.rope.position.y = STREAM - (f.part === 'overboard' ? 2.2 * smooth((f.t - 3) / 1.6) : f.part === 'ashore' || f.part === 'away' ? 2.2 : 0);
     this.ferry.rotation.set(0.014 * Math.sin(t * 1.1 + 1), FERRY_YAW, 1.5 * b.tilt + 0.012 * Math.sin(t * 1.7), 'YXZ');
 
     for (const l of f.loads) {

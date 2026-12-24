@@ -28,6 +28,8 @@ interface Place {
 
 interface Caption {
   who: number;
+  /** And whoever is saying it with them. */
+  with: readonly number[];
   how: How;
   on: On;
   el: HTMLDivElement;
@@ -158,9 +160,9 @@ export class Captions {
     return page.h < 560;
   }
 
-  /** `song` is where in the tune it comes, if there is one. */
-  say(who: number, text: string, how: How, on: On = 'tape', song: SungLine | null = null): void {
-    this.live.textContent = `${this.name(who)}${song ? ', singing' : ''}: ${text.replaceAll('*', '')}`;
+  /** `song` is where in the tune it comes, if there is one, and `others` is whoever joins in. */
+  say(who: number, text: string, how: How, on: On = 'tape', song: SungLine | null = null, others: readonly number[] = []): void {
+    this.live.textContent = `${others.length ? 'Everybody' : this.name(who)}${song ? ', singing' : ''}: ${text.replaceAll('*', '')}`;
     if (!this.on) return;
     if (on === 'tape' && how !== 'hero' && !song) text = text.replace(/\*([^*]+)\*/g, (all, w: string) => (TOLD.test(w) ? all : `~${w}~`));
     for (const c of this.list.filter((c) => c.who === who)) this.drop(c);
@@ -207,14 +209,30 @@ export class Captions {
     const spare = up.filter((c) => c.on === 'tape' || loud || c.t > 1.2).sort((a, b) => b.t / b.life - a.t / a.life);
     const go = spare.slice(0, Math.max(0, spare.length - most));
     for (const c of go) c.life = Math.max(c.t, 0) + 0.12;
-    this.list.push({ who, how, on, el, face: null, seed, line, w, h, t: go.length && !song ? -0.1 : 0, life: song ? 2 * BAR * EIGHTH + 0.12 : (loud ? 1.9 : 1.25) + plain * 0.052, x: 0, y: 0, ax: 0, ay: 0, dx: 0, dy: 0, place: null, sent: false, box: null, since: -9, out: 0, end: -1, placed: false, lean: on === 'board' ? 0 : (((seed * 37) % 100) / 100 - 0.5) * (song ? 0.5 : 1), hop });
+    this.list.push({ who, with: others, how, on, el, face: null, seed, line, w, h, t: go.length && !song ? -0.1 : 0, life: song ? 2 * BAR * EIGHTH + 0.12 : (loud ? 1.9 : 1.25) + plain * 0.052, x: 0, y: 0, ax: 0, ay: 0, dx: 0, dy: 0, place: null, sent: false, box: null, since: -9, out: 0, end: -1, placed: false, lean: on === 'board' ? 0 : (((seed * 37) % 100) / 100 - 0.5) * (song ? 0.5 : 1), hop });
   }
 
   /** Somebody who has only just turned up may have started talking before anybody had a look at them. */
   private sew(c: Caption): void {
     const pic = c.face || c.who < 0 ? null : this.portrait(c.who);
     if (!pic) return;
-    c.face = badge(pic, Math.max(56, this.base * (c.on === 'tape' ? 5 : 5.4)), Math.min(2, devicePixelRatio), c.seed, c.on === 'board');
+    const px = Math.min(2, devicePixelRatio);
+    const wide = Math.max(56, this.base * (c.on === 'tape' ? 5 : 5.4));
+    c.face = badge(pic, wide, px, c.seed, c.on === 'board');
+    // Three of them will do for everybody.
+    const more = c.with.map((id) => this.portrait(id)).filter((p) => p !== null).slice(0, 2);
+    if (more.length) {
+      const row = document.createElement('canvas');
+      const by = wide * 0.52;
+      row.width = Math.ceil((wide + by * more.length) * px);
+      row.height = c.face.height;
+      row.style.width = `${wide + by * more.length}px`;
+      row.style.height = c.face.style.height;
+      const g = row.getContext('2d') as CanvasRenderingContext2D;
+      more.forEach((p, i) => g.drawImage(badge(p, wide, px, c.seed + 5 + i), by * (more.length - i) * px, 0));
+      g.drawImage(c.face, 0, 0);
+      c.face = row;
+    }
     c.face.style.cssText += ';position:absolute;top:50%;opacity:0';
     c.el.append(c.face);
   }
@@ -398,11 +416,12 @@ export class Captions {
       if (c.place.face) c.end = c.place.face;
       const to = c.place.face ? 1 : 0;
       c.out = c.placed ? c.out + Math.sign(to - c.out) * Math.min(Math.abs(to - c.out), dt * 7) : to;
-      this.put(c, p.x, p.y, size, dt, near ? s : null);
+      const also = near ? c.with.map(at).filter((o): o is Spot => o !== null && !o.behind && o.mouth !== null) : [];
+      this.put(c, p.x, p.y, size, dt, near ? s : null, also);
     }
   }
 
-  private put(c: Caption, x: number, y: number, size: number, dt: number, s: Spot | null): void {
+  private put(c: Caption, x: number, y: number, size: number, dt: number, s: Spot | null, also: readonly Spot[]): void {
     if (!c.placed) {
       c.ax = x;
       c.ay = y;
@@ -444,7 +463,8 @@ export class Captions {
       c.face.style.opacity = c.out.toFixed(2);
       c.face.style.transform = `translate(${c.end < 0 ? -wide * LAP : c.w - wide * (1 - LAP)}px, -50%) scale(${(0.5 + 0.5 * c.out).toFixed(2)})`;
     }
-    const d = s ? this.tail(c, s, size) : '';
+    // One length of yarn each, out of the same words.
+    const d = s ? [s, ...also].map((o) => this.tail(c, o, size)).join('') : '';
     c.line.forEach((l, i) => {
       l.setAttribute('d', d || 'M0 0');
       l.setAttribute('opacity', d ? (seen * (i ? 1 : 0.7)).toFixed(2) : '0');

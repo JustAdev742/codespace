@@ -230,9 +230,14 @@ export class Input {
 
   /** Whatever is painted on the button that rings the Tongue. On glass it is a picture of the Tongue already. */
   get ringKey(): string | null {
+    return this.keyFor('ring');
+  }
+
+  /** What to press, as it is written on the thing itself. Nothing at all is written on glass. */
+  keyFor(act: 'ring' | 'strike' | 'jump'): string | null {
     if (this.device === 'touch') return null;
-    if (this.device === 'keys') return 'E';
-    return /054c|sony|dual|playstation/i.test(this.padId) ? '△' : 'Y';
+    if (this.device === 'keys') return { ring: 'E', strike: 'Click', jump: 'Space' }[act];
+    return /054c|sony|dual|playstation/i.test(this.padId) ? { ring: '△', strike: '□', jump: '×' }[act] : { ring: 'Y', strike: 'X', jump: 'A' }[act];
   }
 
   /** And the one for looking, which is also the one for pulling. */

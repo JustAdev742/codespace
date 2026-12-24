@@ -292,6 +292,8 @@ export class Told {
     if (c && faith > 0 && faith < 2.6) to += 0.1 * noise3(this.clock * 7, h.id, 0);
     // The moment it is said, more of it is true than there are people to hold it up.
     if (c) to = Math.max(to, 0.86 * (1 - smooth((world.t - c.since - 0.4) / 1.2)));
+    // One person, once, for one heartbeat. While she thinks so there is no doubt about it at all.
+    if (c && world.first) to = 1;
     const lash = 1 + 0.1 * Math.min(6, Math.hypot(h.vel.x, h.vel.z));
     this.heed(world, h);
     const cried = mightOf(h);
@@ -315,7 +317,7 @@ export class Told {
         // Only the one of them that has a shadow has it come first.
         e.ahead = dusk;
         e.aside = clamp(e.aside + (only && only !== id ? dt : -dt) / 0.2, 0, 1);
-        e.update(dt, Math.max(mine, known), mine > 0 ? 2.3 : 1 / SEWS, h.damp > 0 ? 3 : 0.45, lash);
+        e.update(dt, Math.max(mine, known), world.first ? 3.4 : mine > 0 ? 2.3 : 1 / SEWS, h.damp > 0 ? 3 : world.first ? 1.1 : 0.45, lash);
       }
       if (known > 0 && (list[0] as Embroidery).cover >= known) this.legend.caught(id as ThingId);
       this.age[id] = this.out(id) && was ? this.age[id] + real : 0;

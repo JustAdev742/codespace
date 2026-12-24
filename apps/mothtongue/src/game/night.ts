@@ -8,6 +8,7 @@ import { DT, type Hero, type Intent, type SimEvent, type World } from '../sim/ty
 import { lerp, smooth, type Vec3 } from '../sim/vec.ts';
 import { Eye } from './camera.ts';
 import { Ear } from './ear.ts';
+import { Evening } from './evening.ts';
 import { Arrival } from './gate.ts';
 import { Last } from './last.ts';
 import type { Shot, Show } from './show.ts';
@@ -45,6 +46,8 @@ export class Night {
   readonly last = new Last();
   /** And the ones a town has of her. */
   readonly arrival = new Arrival();
+  /** And the ones there were before there was anybody to have any. */
+  readonly evening = new Evening();
   /** And one for when she stops to listen. */
   readonly ear = new Ear();
   /** While this is true nobody's hands are on her. */
@@ -79,6 +82,7 @@ export class Night {
     this.cut = null;
     this.last.again();
     this.arrival.again();
+    this.evening.again();
     this.ear.again();
     this.paused = false;
     this.hands = true;
@@ -169,6 +173,41 @@ export class Night {
         eye.jolt(0.22);
         input.thump(0.4, 0.2, 70);
         break;
+      case 'heft':
+        input.thump(e.what === 'hen' ? 0.15 : 0.45, 0.2, 90);
+        break;
+      case 'putdown':
+      case 'throw':
+        input.thump(0.3, 0.25, 70);
+        break;
+      case 'landed':
+        if (e.what === 'tongue') eye.jolt(0.1 + 0.3 * Math.min(1, e.hard / 9));
+        break;
+      case 'wedge':
+        eye.jolt(0.34);
+        input.thump(0.8, 0.4, 130);
+        break;
+      case 'tied':
+        input.thump(0.5, 0.3, 160);
+        break;
+      case 'shove':
+        eye.jolt(0.3);
+        input.thump(0.6, 0.4, 140);
+        break;
+      case 'utter':
+        input.thump(0.05, 0.4, 900);
+        break;
+      case 'tip':
+        eye.jolt(0.8);
+        input.thump(1, 0.8, 420);
+        break;
+      case 'splash':
+        if (e.big) input.thump(0.5, 0.3, 160);
+        break;
+      case 'sight':
+        // Once, on the top of her head.
+        input.thump(0.3, 0.2, 90);
+        break;
       default:
     }
   }
@@ -183,7 +222,7 @@ export class Night {
 
   /** Whichever of those there is. */
   get staged(): Take | null {
-    return this.cut?.on ? this.cut.take : (this.last.take ?? this.arrival.take);
+    return this.cut?.on ? this.cut.take : (this.last.take ?? this.arrival.take ?? this.evening.take);
   }
 
   /** What to look at: whatever somebody has arranged, and otherwise what the player is looking at. She walks out of a picture on the road; she doesn't blink out of it. */
@@ -194,7 +233,7 @@ export class Night {
 
   private hers(theirs: Shot | null, dt: number): Shot {
     const { eye } = this;
-    if (theirs || !this.world.country?.open) {
+    if (theirs || (!this.world.country?.open && !this.world.first)) {
       this.given = theirs && { shot: theirs, t: 0 };
       return theirs ?? eye;
     }
@@ -228,6 +267,9 @@ export class Night {
       if (this.cut && (!this.cut.update(dt, this.hands && (about || i.strike)) || world.phase === 'word')) this.cut = null;
       this.last.update(world, h, dt, this.hands && about, show.cam.aspect, eye.pos);
       this.arrival.update(world, h, dt, show.cam.aspect);
+      this.evening.update(world, h, dt, this.hands && about, show.cam.aspect);
+      if (this.evening.then !== null) eye.face(this.evening.then);
+      if (this.evening.cuts) this.given = null;
       // Nobody turns a camera they aren't looking through.
       if (this.hands && !this.staged) eye.turn(look.x, look.y);
       // When they get it back it will be looking the way the picture was, so that away is still away.
@@ -250,7 +292,7 @@ export class Night {
       this.ear.update(world, h, dt, (this.hands && about) || this.staged !== null, show.cam.aspect, eye);
       show.stage(this.staged, world);
       if (show.rumour) show.rumour.between = this.ear.shot && this.ear.stop !== null ? { stop: this.ear.stop, at: this.ear.disc, size: this.ear.size } : null;
-      show.look(this.view((this.cut?.on ? this.cut.shot() : null) ?? this.last.shot() ?? this.arrival.shot() ?? shot ?? null, dt));
+      show.look(this.view((this.cut?.on ? this.cut.shot() : null) ?? this.last.shot() ?? this.arrival.shot() ?? this.evening.take ?? shot ?? null, dt));
       show.animate(world, dt, a);
       for (const f of this.after) f(dt);
     }

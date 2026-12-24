@@ -1,7 +1,7 @@
 import type { Job, Made, Puppet } from '../sculpt/jobs.ts';
-import { FAR, NEAR, type ThingName } from '../sculpt/things.ts';
+import { BORROWED, FAR, HOME, NEAR, type ThingName } from '../sculpt/things.ts';
 import { isPuppet, sculptAll } from '../sculpt/workshop.ts';
-import { SOUL_KEYS, type SoulKey } from '../sim/souls.ts';
+import { HOME_KEYS, SOUL_KEYS, type AnyKey } from '../sim/souls.ts';
 import type { Cast } from './show.ts';
 
 const JOBS: Job[] = [{ kind: 'hero' }, ...Array.from({ length: 13 }, (_, id): Job => ({ kind: 'folk', id })), ...NEAR.map((name): Job => ({ kind: 'thing', name }))];
@@ -17,17 +17,28 @@ export async function makeCast(done: (n: number, of: number) => void = () => und
   return { hero: puppets[0] as Cast['hero'], folk: puppets.slice(1), things: things as Cast['things'] };
 }
 
-/** Everything on the other side of the field gate. */
+/** Everything there is somewhere, and everybody in it. */
 export interface Country {
   things: Record<ThingName, Made>;
-  souls: readonly (readonly [SoulKey, Puppet])[];
+  souls: readonly (readonly [AnyKey, Puppet])[];
 }
 
-/** And everybody down the road, by fewer hands, while somebody is busy in the field. */
-export async function makeCountry(cast: Cast, most = 6): Promise<Country> {
-  const jobs: Job[] = [...FAR.map((name): Job => ({ kind: 'thing', name })), ...SOUL_KEYS.map((key): Job => ({ kind: 'soul', key }))];
-  const made = await sculptAll(jobs, undefined, most);
-  const things: Things = { ...cast.things };
-  FAR.forEach((name, i) => (things[name] = made[i] as Made));
-  return { things: things as Country['things'], souls: SOUL_KEYS.map((k, i) => [k, made[FAR.length + i] as Puppet] as const) };
+async function make(cast: Cast, names: readonly ThingName[], keys: readonly AnyKey[], most: number, done: (n: number, of: number) => void, have: Country | null): Promise<Country> {
+  const things: Things = { ...cast.things, ...have?.things };
+  const known = new Map(have?.souls);
+  const wanted = names.filter((n) => !things[n]);
+  const who = keys.filter((k) => !known.has(k));
+  const jobs: Job[] = [...who.map((key): Job => ({ kind: 'soul', key })), ...wanted.map((name): Job => ({ kind: 'thing', name }))];
+  let n = 0;
+  const made = await sculptAll(jobs, () => done(++n, jobs.length), most);
+  who.forEach((k, i) => known.set(k, made[i] as Puppet));
+  wanted.forEach((name, i) => (things[name] = made[who.length + i] as Made));
+  return { things: things as Country['things'], souls: keys.map((k) => [k, known.get(k) as Puppet] as const) };
 }
+const quietly = (): void => undefined;
+
+/** Everything on the other side of the field gate, and everybody down the road, by fewer hands, while somebody is busy in the field. */
+export const makeCountry = (cast: Cast, most = 6, have: Country | null = null): Promise<Country> => make(cast, FAR, SOUL_KEYS, most, quietly, have);
+
+/** The village, and whoever has the ferry. */
+export const makeHome = (cast: Cast, most = 6, done: (n: number, of: number) => void = quietly): Promise<Country> => make(cast, [...HOME, ...BORROWED], [...HOME_KEYS, 'sculley', 'marrow'], most, done, null);

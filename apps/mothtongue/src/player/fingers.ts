@@ -6,6 +6,7 @@ import { percept } from '../sim/percept.ts';
 import type { Hero, Intent, World } from '../sim/types.ts';
 import { wrap } from '../sim/vec.ts';
 import { SKILLS, Tester } from './tester.ts';
+import { Villager, type Errands } from './villager.ts';
 import { Wayfarer, type Manner } from './wayfarer.ts';
 
 /** The way somebody wants to go, in terms of a picture that is turned a little from where they are looking. */
@@ -22,13 +23,17 @@ export class Fingers {
   readonly mind: Tester;
   /** Who takes over when the fighting is done. */
   readonly feet: Wayfarer;
+  /** And who there was before there was any. */
+  readonly home: Villager;
   private yaw: number;
   private readonly held = new Set<string>();
   private readonly at: HTMLElement;
 
-  constructor(at: HTMLElement, seed: number, skill: keyof typeof SKILLS, view: number, mercy = true, manner: Manner = 'listen') {
+  constructor(at: HTMLElement, seed: number, skill: keyof typeof SKILLS, view: number, mercy = true, manner: Manner | Errands = 'listen') {
     this.at = at;
-    this.feet = new Wayfarer(manner);
+    const errands = manner === 'straight' || manner === 'helpful' || manner === 'slow';
+    this.feet = new Wayfarer(errands ? 'listen' : manner);
+    this.home = new Villager(errands ? manner : 'helpful');
     this.mind = new Tester(seed, SKILLS[skill], view, mercy);
     this.yaw = view;
   }
@@ -50,7 +55,8 @@ export class Fingers {
   play(world: World, yaw: number, dt: number, heading = yaw): void {
     if (Math.abs(wrap(yaw - this.yaw)) > JUMP) this.mind.shown(yaw);
     this.yaw = yaw;
-    if (world.country?.open) this.press(this.feet.play(world), yaw, heading);
+    if (world.first) this.press(this.home.play(world), yaw, heading);
+    else if (world.country?.open) this.press(this.feet.play(world), yaw, heading);
     else this.press(this.mind.play(percept(world, world.heroes[0] as Hero), dt), yaw, heading, this.mind.watching);
   }
 

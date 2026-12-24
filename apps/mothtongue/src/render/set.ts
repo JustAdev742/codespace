@@ -33,6 +33,8 @@ export interface Put {
   yaw?: number;
   size?: number;
   tilt?: number;
+  /** How much further up it is for every metre along it, for what is built on a slope and doesn't want steps in it. */
+  lean?: number;
 }
 
 /** One of the lights, put somewhere else for the time being. */
@@ -81,6 +83,7 @@ export function merge(list: readonly { b: Baked; p: Put }[]): Baked {
   for (const { b, p } of list) {
     const s = p.size ?? 1;
     m.compose(new THREE.Vector3(p.x, p.y, p.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(p.tilt ?? 0, p.yaw ?? 0, 0, 'YXZ')), new THREE.Vector3(s, s, s));
+    if (p.lean) m.multiply(new THREE.Matrix4().set(1, 0, 0, 0, p.lean, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1));
     const count = b.position.length / 3;
     for (let i = 0; i < count; i++) {
       a.fromArray(b.position, i * 3).applyMatrix4(m).toArray(out.position, (at + i) * 3);

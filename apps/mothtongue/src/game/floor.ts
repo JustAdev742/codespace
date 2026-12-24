@@ -3,13 +3,15 @@
 // every half a metre, and only the once.
 
 const CELL = 0.5;
-const [X0, Z0, WIDE, LONG] = [-125, -145, 300, 340];
+const [X0, Z0, WIDE, LONG] = [-125, -145, 340, 340];
 type Ground = (x: number, z: number) => number;
 const maps = new WeakMap<Ground, Float32Array>();
 
-export function about(ground: Ground, x: number, z: number): number {
-  const gx = (x - X0) / CELL;
-  const gz = (z - Z0) / CELL;
+/** `from` is the north-west corner of wherever this is. */
+export function about(ground: Ground, x: number, z: number, from: readonly [number, number] = [X0, Z0]): number {
+  const [x0, z0] = from;
+  const gx = (x - x0) / CELL;
+  const gz = (z - z0) / CELL;
   const i = Math.floor(gx);
   const j = Math.floor(gz);
   if (i < 0 || j < 0 || i >= WIDE - 1 || j >= LONG - 1) return ground(x, z);
@@ -19,7 +21,7 @@ export function about(ground: Ground, x: number, z: number): number {
     const n = b * WIDE + a;
     const known = (map as Float32Array)[n] as number;
     if (!Number.isNaN(known)) return known;
-    return ((map as Float32Array)[n] = ground(X0 + a * CELL, Z0 + b * CELL));
+    return ((map as Float32Array)[n] = ground(x0 + a * CELL, z0 + b * CELL));
   };
   const u = gx - i;
   const v = gz - j;

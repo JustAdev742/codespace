@@ -2018,6 +2018,7 @@ export class HeroActor {
     const planted = h.state === 'ring' || h.state === 'cast' || h.state === 'speak' || h.state === 'wedged' || h.state === 'sit';
     b.update(still ? 0.0001 : dt, at, yaw, still || planted ? 0 : this.gone.x, still || planted ? 0 : this.gone.z, ground, wind);
     this.serve(yaw);
+    this.slung(h);
     b.point(BONE.weapon, 0, 0.86, 0, this.tip);
     b.point(BONE.weapon, 0, 0.3, 0, this.neck);
   }
@@ -2051,6 +2052,29 @@ export class HeroActor {
   }
 
   private readonly hem: number;
+
+  /** Him, for as long as she is carrying him. */
+  private parson: THREE.Mesh | null = null;
+
+  /** Something to be carried across her shoulders, one day. */
+  yoke(goat: THREE.Mesh): void {
+    this.parson = goat;
+    goat.matrixAutoUpdate = false;
+    goat.visible = false;
+  }
+
+  private slung(h: Hero): void {
+    const g = this.parson;
+    if (!g) return;
+    const on = h.arms === 'goat' ? (h.state === 'lift' ? ramp(h.st, 0.34, 0.66) : 1) : 0;
+    g.visible = on > 0;
+    if (!g.visible) return;
+    const { rest } = this.body;
+    const c = rest.joint[BONE.chest] as readonly number[];
+    g.matrix.copy(this.body.boneMatrix(BONE.chest)).multiply(this.across.makeTranslation(-(c[0] as number), 1.375 - (c[1] as number) - 0.5 * (1 - on), -(c[2] as number) + 0.3 * (1 - on)));
+    g.matrixWorldNeedsUpdate = true;
+  }
+  private readonly across = new THREE.Matrix4();
 
   /** Which attitude to strike. Null for the awkward one. */
   aimFor: CryId | null = null;
