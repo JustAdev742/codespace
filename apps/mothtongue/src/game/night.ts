@@ -7,6 +7,7 @@ import { idle, step } from '../sim/step.ts';
 import { DT, type Hero, type Intent, type SimEvent, type World } from '../sim/types.ts';
 import { lerp, smooth, type Vec3 } from '../sim/vec.ts';
 import { Eye } from './camera.ts';
+import { Ear } from './ear.ts';
 import { Arrival } from './gate.ts';
 import { Last } from './last.ts';
 import type { Shot, Show } from './show.ts';
@@ -44,6 +45,8 @@ export class Night {
   readonly last = new Last();
   /** And the ones a town has of her. */
   readonly arrival = new Arrival();
+  /** And one for when she stops to listen. */
+  readonly ear = new Ear();
   /** While this is true nobody's hands are on her. */
   hands = true;
   /** The last picture that was somebody else's idea, and how long ago it stopped being. */
@@ -76,6 +79,7 @@ export class Night {
     this.cut = null;
     this.last.again();
     this.arrival.again();
+    this.ear.again();
     this.paused = false;
     this.hands = true;
     this.eye = new Eye(this.hero.view);
@@ -184,6 +188,11 @@ export class Night {
 
   /** What to look at: whatever somebody has arranged, and otherwise what the player is looking at. She walks out of a picture on the road; she doesn't blink out of it. */
   private view(theirs: Shot | null, dt: number): Shot {
+    const own = this.hers(theirs, dt);
+    return theirs ? own : (this.ear.shot ?? own);
+  }
+
+  private hers(theirs: Shot | null, dt: number): Shot {
     const { eye } = this;
     if (theirs || !this.world.country?.open) {
       this.given = theirs && { shot: theirs, t: 0 };
@@ -238,7 +247,9 @@ export class Night {
       eye.aspect = show.cam.aspect;
       eye.update(world, h, this.at, dt);
       const shot = this.shot?.(eye, dt);
+      this.ear.update(world, h, dt, (this.hands && about) || this.staged !== null, show.cam.aspect, eye);
       show.stage(this.staged, world);
+      if (show.rumour) show.rumour.between = this.ear.shot && this.ear.stop !== null ? { stop: this.ear.stop, at: this.ear.disc, size: this.ear.size } : null;
       show.look(this.view((this.cut?.on ? this.cut.shot() : null) ?? this.last.shot() ?? this.arrival.shot() ?? shot ?? null, dt));
       show.animate(world, dt, a);
       for (const f of this.after) f(dt);

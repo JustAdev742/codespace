@@ -755,7 +755,7 @@ export class Game {
 
     u.uFade.value = this.fade;
     u.uKeep.value = this.stage === 'album' || reel ? album.cloth.near : hung ? title.keep : 0;
-    u.uDim.value = Math.max(smooth(this.dim), 0.72 * (film?.dark ?? 0));
+    u.uDim.value = Math.max(smooth(this.dim), 0.93 * (film?.dark ?? 0));
     u.uShut.value = smooth(this.shut);
     u.uLinen.value = Math.max(show?.fx.linen ?? 0, 0.8 * this.linen) * (1 - smooth(this.dim));
     u.uDrain.value = 0.7 * this.linen;

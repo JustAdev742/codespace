@@ -16,7 +16,7 @@ import { TELLER_WIDE, type Tellers } from '../render/teller.ts';
 import type { SoulKey } from '../sim/souls.ts';
 import type { Detail } from '../sim/tale.ts';
 import type { PartId } from '../sim/types.ts';
-import { FILM, beatAt, type Look, type Pull, type Reel } from '../sim/unravel.ts';
+import { FILM, beatAt, changed, type Look, type Pull, type Reel } from '../sim/unravel.ts';
 import { clamp, lerp, smooth } from '../sim/vec.ts';
 import { AS_THEY_HAVE_IT, FROM_THERE } from '../sim/words/unravel.ts';
 import { wrapLines } from '../ui/font.ts';
@@ -90,14 +90,6 @@ interface Plan {
 
 const PARTS_AT: Record<PartId, readonly [number, number]> = { head: [0, 1.8], hands: [0.3, 0.95], back: [0.1, 1.35], feet: [0, 0.12], shadow: [0.2, 0.3] };
 
-/** Which part of her it was that they had been at. */
-function changed(was: Look, is: Look): PartId {
-  const same = (a: Detail, b: Detail | undefined): boolean => b !== undefined && a.thing === b.thing && a.size === b.size && a.mood === b.mood;
-  for (const d of was.details) if (!same(d, is.details.find((q) => q.part === d.part))) return d.part;
-  for (const d of is.details) if (!was.details.some((q) => q.part === d.part)) return d.part;
-  return 'back';
-}
-
 const SCRAP_FRAG = /* glsl */ `
 uniform sampler2D uMap;
 uniform vec2 uClip;
@@ -155,6 +147,8 @@ export class Film {
   private readonly moth: THREE.Mesh;
   private readonly mothed: Embroidery;
   private readonly floor = under(GROUND);
+  /** What there was, for when nobody kept a picture of it. */
+  private really: { it: THREE.Object3D; tall: number }[] = [];
   /** Where whoever is telling it has their mouth, in pixels on the cloth, from where they are and from the ground. */
   private readonly lips = new THREE.Vector2(20, 100);
 
@@ -230,7 +224,13 @@ export class Film {
     this.due = this.dueThem = 9;
     this.kept = reel.sights.map((s) => this.find(s.detail));
     this.her.sews = OFF;
+    this.her.only = null;
     this.her.scene.add(this.thread, this.moth, this.floor);
+    this.really = this.kept.some(Boolean) ? [] : reel.sights.flatMap((s) => this.tellers.really(s.truth.prop) ?? []);
+    for (const { it } of this.really) {
+      it.visible = false;
+      this.her.scene.add(it);
+    }
     this.layout();
     this.cloth.group.visible = true;
     this.el.style.visibility = 'visible';
@@ -251,7 +251,8 @@ export class Film {
     this.clearScraps();
     this.kept = [];
     this.reel = null;
-    this.her.scene.remove(this.thread, this.moth, this.floor);
+    this.her.scene.remove(this.thread, this.moth, this.floor, ...this.really.map((w) => w.it));
+    this.really = [];
     this.cloth.group.visible = false;
     this.el.style.visibility = 'hidden';
     this.voice.textContent = '';
@@ -281,8 +282,10 @@ export class Film {
     const ground = mid + high * 0.182;
     // A tenth of it is under their feet.
     const pic = (high * PICTURE) / (1 - GROUND);
-    const gap = Math.min(W * 0.385, high * 1.16);
-    const her = W * 0.5 + gap * 0.29;
+    // On anything wider than it is high there is room for whoever it was on one side and what they made of her on the other, each over their own words.
+    const broad = W > high * 1.5;
+    const gap = Math.min(W * (broad ? 0.41 : 0.385), high * 1.2);
+    const her = W * 0.5 + gap * (broad ? 0.42 : 0.29);
     const them = her - gap;
     const least = high * 0.056;
     const half = Math.min(W * 0.5 - high * 0.075, W * 0.47);
@@ -303,6 +306,8 @@ export class Film {
     // The town only has to be drawn once.
     if (!this.town) {
       this.town = this.plate(1);
+      // The wall goes on; whoever was sewing it didn't.
+      this.town.pic.uniforms.uHem!.value = 0.24;
       const p = new Press(this.n, 1);
       this.tellers.town(this.r, p, this.town.sheet, 1, 8.6);
       p.dispose();
@@ -321,6 +326,7 @@ export class Film {
       return mine;
     });
     this.plan = { mid, high, ground, pic, her, them, half, least, leaf, d, at };
+    const edge = W * 0.5 + half - high * 0.075;
     this.cloth.hang({ mid, high, ground });
     this.cloth.lies(W * 0.5 + half - leaf * (n + 1) + high * 0.05, W * 0.5 + half * 0.36);
 
@@ -341,20 +347,22 @@ export class Film {
     // Who they say she is.
     const name = reel.name ?? '';
     let big = size * 1.75;
-    while (name && big > size && (fit(name, big, half * 1.7).length > 1 || (big + size * 0.98) * 1.62 > room)) big *= 0.96;
-    const title = bare([...(name ? fit(name, big, half * 1.7).map((text) => ({ text, size: big, thread: { ...RED, weight: 2.35 } })) : []), { text: AS_THEY_HAVE_IT.replace('*', reel.town), size: size * 0.98, thread: INK }], px, 3);
-    this.pages.push(put(0, W * 0.5, under, title, null));
+    const whole = broad ? (edge - her) * 2 : half * 1.7;
+    while (name && big > size && (fit(name, big, whole).length > 1 || (big + size * 0.98) * 1.62 > room)) big *= 0.96;
+    const title = bare([...(name ? fit(name, big, whole).map((text) => ({ text, size: big, thread: { ...RED, weight: 2.35 } })) : []), { text: AS_THEY_HAVE_IT.replace('*', reel.town), size: size * 0.98, thread: INK }], px, 3);
+    this.pages.push(put(0, broad ? her : W * 0.5, under, title, null));
     reel.undoings.forEach((u, i) => {
-      const middle = (them + her) / 2;
-      const most = Math.min(half * 1.72, (middle - W * 0.5 + half - high * 0.09) * 2);
+      const middle = broad ? her : (them + her) / 2;
+      const most = broad ? Math.min(gap * 1.12, (edge - her) * 2) : Math.min(half * 1.72, (middle - W * 0.5 + half - high * 0.09) * 2);
       // As big as it can be and still go in two rows.
       let s = size * 1.06;
       while (s > size * 0.7 && (fit(u.line, s, most).length > 2 || fit(u.line, s, most).length * s * 1.62 + size * 0.82 * 1.62 > room)) s *= 0.97;
       const line = bare(fit(u.line, s, most).map((text) => ({ text, size: s, thread: { ...RED, weight: 2.15 } })), px, i * 7 + 5);
-      const who = bare([{ text: `${u.who}, ${u.where}`, size: size * 0.82, thread: INK }], px, i * 5 + 2);
+      const theirs = fit(`${u.who}, ${u.where}`, size * 0.86, broad ? gap * 0.8 : half * 1.72);
+      const who = bare(theirs.map((text) => ({ text, size: size * 0.86, thread: INK })), px, i * 5 + 2);
       const l = put(i + 1, middle, under, line, null);
       this.lines.push(l);
-      this.pages.push(l, put(i + 1, middle, under + line.height / px - size * 0.2, who, null));
+      this.pages.push(l, broad ? put(i + 1, them, under + s * 0.2, who, null) : put(i + 1, middle, under + line.height / px - size * 0.2, who, null));
     });
     this.shouts = [];
     this.truths = [];
@@ -364,9 +372,11 @@ export class Film {
       const k = this.kept[i];
       const w = k ? d * k.broad * 1.04 : gap;
       const from = `${s.who}, ${FROM_THERE[s.place] ?? s.place}`;
-      const rows = [...(s.shout ? fit(s.shout, size * 1.02, w).map((text) => ({ text, size: size * 1.02, thread: { ...RED, weight: 2.2 } })) : []), ...fit(from, size * 0.8, w).map((text) => ({ text, size: size * 0.8, thread: INK }))];
+      // Nobody has to be told twice who it was.
+      const again = this.really.length > 0 && i > 0 && !s.shout;
+      const rows = [...(s.shout ? fit(s.shout, size * 1.02, w).map((text) => ({ text, size: size * 1.02, thread: { ...RED, weight: 2.2 } })) : []), ...(again ? [] : fit(from, size * 0.8, w)).map((text) => ({ text, size: size * 0.8, thread: INK }))];
       const shout = bare(rows, px, i * 9 + 4);
-      const a = put(n + 1, at[i] as number, under + Math.max(0, Math.min(hangs, room - shout.height / px)), shout, null);
+      const a = put(n + 1, this.really.length > 0 ? W * 0.5 : (at[i] as number), under + Math.max(0, Math.min(hangs, room - shout.height / px)), shout, null);
       // On one line if it will go on one; and never over the border.
       let plain = size * 1.1;
       while (plain > size * 0.8 && fit(s.really, plain, w).length > 1) plain *= 0.96;
@@ -377,6 +387,15 @@ export class Film {
       this.truths.push(b);
       this.pages.push(a, b);
     });
+    if (this.really.length > 0) {
+      // It is all one picture, and it only wants the one line.
+      for (const t of this.truths) this.pages.splice(this.pages.indexOf(t), 1);
+      const all = reel.sights.map((s) => s.really).filter(Boolean).join(' ');
+      const c = bare(fit(all, size * 1.2, half * 1.5).map((text) => ({ text, size: size * 1.2, thread: INK })), px, 31);
+      const one = put(n + 1, W * 0.5, under + high * 0.03, c, null);
+      this.truths = [one];
+      this.pages.push(one);
+    }
     this.strip.replaceChildren(...this.pages);
 
     // Something growing beside the road, so that there is a road for it to be beside.
@@ -429,7 +448,10 @@ export class Film {
 
   private drawThem(i: number, now = this.seen): void {
     const p = this.theirs[i] as Plate;
-    if (now) this.tellers.draw(this.r, this.press, p.sheet);
+    if (now) {
+      this.tellers.draw(this.r, this.press, p.sheet);
+      this.tellers.features(p.pic);
+    }
     this.owed.them = now ? -1 : i;
     const m = this.tellers.mouth();
     const { pic } = this.plan;
@@ -443,13 +465,21 @@ export class Film {
     const p = this.hers as Plate;
     const { h } = her;
     const now = this.state(b);
+    // The moment there is nothing left on her, there is whatever there was.
+    const bare = now === NOTHING;
+    for (const { it } of this.really) {
+      it.visible = bare;
+      it.position.set(h.pos.x, 0, h.pos.z);
+      it.rotation.y = h.yaw;
+    }
+    const least = bare ? this.really.reduce((t, w) => Math.max(t, w.tall), 2.6) : 0;
     if (now !== this.look) {
       const first = this.look === null;
       this.look = now;
       her.wear(now.details, now.gaps);
       if (first) this.tall = heightFor(now.details);
     }
-    this.tall += (heightFor(now.details) - this.tall) * (1 - Math.exp(-dt * 7));
+    this.tall += ((least || heightFor(now.details)) - this.tall) * (1 - Math.exp(-dt * 7));
     her.look(this.tall, 0, p.wide, this.stands);
     const m = her.cam.matrixWorld.elements;
     const right = new V(m[0], m[1], m[2]);
@@ -472,7 +502,7 @@ export class Film {
       const [x, y, out] = [((a.x + b.x) / 2) * p.wide, (a.y + b.y) / 2, Math.max(least, (Math.abs(b.x - a.x) / 2) * p.wide)];
       u.set(x - out, y, x + out, y);
     };
-    eyes(her.eyes(), 0.014, p.pic.uniforms.uFace!.value as THREE.Vector4);
+    her.face(p.pic, p.wide);
     eyes(her.bigEyes(), 0.034, p.pic.uniforms.uEyes!.value as THREE.Vector4);
   }
 
@@ -577,7 +607,7 @@ export class Film {
     this.due += dt * BEATS;
     this.dueThem += dt * BEATS;
     // Never both of them at once.
-    if (this.due >= 1 && this.due >= this.dueThem - 0.5) {
+    if (this.due >= 1 && (truth || this.due >= this.dueThem - 0.5)) {
       this.drawHer(Math.min(0.2, this.due / BEATS), speed, giving, b);
       this.due = this.due > 2 ? 0 : this.due - 1;
     } else if (this.dueThem >= 1 && !truth) {
@@ -605,7 +635,9 @@ export class Film {
     const left = pictured ? 1 - smooth((b.s - 0.12) / 0.5) : 1;
     hers.pic.uniforms.uDone!.value = left;
     hers.mesh.visible = left > 0.01;
-    lay(hers.mesh, plan.her - ((this.stands * hers.wide) / 2) * plan.pic, feet, plan.pic, 0.9);
+    // She comes to the middle of it by herself, once there is nobody left to tell it.
+    const by = truth && !pictured ? lerp(plan.her, page.w * 0.5, eased) : plan.her;
+    lay(hers.mesh, by - ((this.stands * hers.wide) / 2) * plan.pic, feet, plan.pic, 0.9);
     this.theirs.forEach((p, i) => {
       const k = this.on[i] as number;
       const x = plan.them + wound - k * leaf;
@@ -614,7 +646,7 @@ export class Film {
       lay(p.mesh, x - (((this.middles[i] as number) * p.wide) / 2) * plan.pic, feet, plan.pic, 0);
     });
     if (this.town) {
-      const x = page.w * 0.5 + half - plan.pic * 0.4 + wound;
+      const x = page.w * 0.5 + half - high * 0.05 - plan.pic * 0.42 + wound;
       this.town.mesh.visible = x < page.w * 0.5 + half + plan.pic;
       this.town.pic.uniforms.uDone!.value = 1;
       lay(this.town.mesh, x, feet, plan.pic, -0.9);

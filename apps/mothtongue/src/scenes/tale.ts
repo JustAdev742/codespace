@@ -3,6 +3,7 @@
 //   to=goat;…         half way to being this instead, `at=.5` seconds after somebody says so
 //   cloth=.02,.03,.07 what it is sewn on             size=256         how fine a drawing
 //   walk=1.4          going along, sideways on
+//   only=head         the rest of her is left in outline
 //   marks=1           instead of all that, what is over the heads of the people who tell it
 
 import * as THREE from 'three';
@@ -41,7 +42,7 @@ export async function tale(q: URLSearchParams): Promise<void> {
     const all = [...HABITS.map(habitMark), ...(['fire', 'wings', 'horns', 'giant', 'arms', 'crows'] as const).map(emblem)];
     all.forEach((p, i) => {
       const rig = new Rig([[0, 0, 0]]);
-      rig.at(0).makeTranslation((i % 6) - 2.5, 0.55 - Math.floor(i / 6) * 1.3, 0);
+      rig.at(0).makeTranslation((i % 6) - 2.5, i < 6 ? 1.05 : -0.75, 0);
       const e = new Embroidery(p, rig.skeleton, 0, { shadow: false });
       e.shade.visible = false;
       e.glow.value = 1;
@@ -71,6 +72,7 @@ export async function tale(q: URLSearchParams): Promise<void> {
     const to = sheet(n);
     const m = satin(to);
     her.cut();
+    her.only = (q.get('only') as PartId | null) ?? null;
     her.wear(read(s), (q.get('gaps') ?? '').split(',').filter(Boolean) as PartId[]);
     const walk = num('walk', 0);
     const tall = Math.max(roomFor(her.h.said), into[i] ? roomFor(read(into[i] as string)) : 0);
@@ -89,8 +91,7 @@ export async function tale(q: URLSearchParams): Promise<void> {
     }
     her.look(tall, num('turn', walk ? 0.2 : 0));
     her.draw(r, press, to);
-    const e = her.eyes();
-    if (e) m.uniforms.uFace!.value.set(e[0].x, e[0].y, e[1].x, e[1].y);
+    her.face(m);
     const b = her.bigEyes();
     if (b) m.uniforms.uEyes!.value.set(b[0].x, b[0].y, b[1].x, b[1].y);
     m.uniforms.uDone!.value = 1;

@@ -12,7 +12,7 @@ import { HOME, STOPS, milesOf, tellerOf, type Stop } from './souls.ts';
 import { fresh, tell, type Tale } from './tale.ts';
 import type { Hero, Person, World } from './types.ts';
 import { milesAt, treadY } from './valley.ts';
-import { approach, flat, lerp, offWay, smooth, wrap, yawTo, type Vec3 } from './vec.ts';
+import { approach, flat, lerp, offWay, smooth, turn, wrap, yawTo, type Vec3 } from './vec.ts';
 import { DOUSED, GASP, HEARD, KNOCKED, LIT, OPENERS, PASSING, RUNG, SAID_IT, SWATTED, WARNED, WATER_PLEASE, changeLine } from './words/road.ts';
 
 /** How fast he can go with that much to say, and how fast it goes without him. */
@@ -201,10 +201,15 @@ export function startTelling(world: World, i: number): void {
   emit(world, { type: 'telling', stop: i });
 }
 
+/** How near anybody has to be to look round at whoever is talking. */
+const HEARS = 9;
+
 function stepSpeech(world: World, dt: number): void {
   const c = country(world);
   const s = c.speech;
   if (!s) return;
+  const at = mouthOf(world, s.stop);
+  for (const h of world.heroes) if (h.state === 'move' && Math.hypot(h.vel.x, h.vel.z) < 0.2 && flat(h.pos, at) < HEARS) h.yaw = turn(h.yaw, yawTo(h.pos, at), 3.2 * dt);
   const before = s.t;
   s.t += dt;
   const lamp = c.lamps[s.stop] as Country['lamps'][number];

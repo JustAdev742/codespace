@@ -9,13 +9,13 @@ import { BONE } from '../sculpt/rig.ts';
 import { bonfire, makeHero } from '../sim/bonfire.ts';
 import type { Country } from '../sim/country.ts';
 import { extent, scaleOf } from '../sim/sayings.ts';
-import type { Detail, Saying } from '../sim/tale.ts';
-import type { Hero, PartId, World } from '../sim/types.ts';
+import { MISTAKEN } from '../sim/legend.ts';
+import { partOf, type Detail, type Saying, type ThingId } from '../sim/tale.ts';
+import type { CryId, Hero, PartId, World } from '../sim/types.ts';
 import { OUT } from '../sim/valley.ts';
 import { yawTo } from '../sim/vec.ts';
 import { HeroActor } from './act.ts';
-import { NOBODY, Press, plain, silk, type Fronts, type Sheet } from './draft.ts';
-import type { ThingId } from '../sim/tale.ts';
+import { NOBODY, Press, plain, putFace, silk, type Fronts, type Sheet } from './draft.ts';
 import type { Embroidery } from './stitch.ts';
 import { SHADE_LAYER } from './set.ts';
 import { Told } from './told.ts';
@@ -28,6 +28,8 @@ const LENGTH = 0.42;
 const SEWS = 0.95;
 
 interface Piece {
+  /** Which part of her it goes on. */
+  part: PartId;
   e: Embroidery;
   f: Fronts;
   mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
@@ -88,21 +90,24 @@ export class Likeness {
     this.actor.body.reset();
   }
 
-  private piece(e: Embroidery, loose = false): Piece {
+  /** Only what they are talking about is in colour, and she is gone round with a line and left. If they aren't talking about any of it in particular, it is all in colour. */
+  only: PartId | null = null;
+
+  private piece(e: Embroidery, part: PartId, loose = false): Piece {
     const had = this.pieces.get(e);
     if (had) return had;
     const f: Fronts = { sewn: { value: -LENGTH }, gild: { value: -LENGTH }, sour: { value: -LENGTH } };
     const mesh = silk(e, 2, this.pixel, { fronts: f, mouth: loose ? NOBODY : this.mouth });
     this.scene.add(mesh);
-    const p: Piece = { e, f, mesh, loose };
+    const p: Piece = { part, e, f, mesh, loose };
     this.pieces.set(e, p);
     return p;
   }
 
   /** All of it that is made has something to be drawn with. */
   sewn(): void {
-    for (const [id, list] of Object.entries(this.told.forms)) list.slice(0, id === 'giant' ? 1 : list.length).forEach((e) => this.piece(e));
-    for (const [id, m] of this.told.legend.made) this.piece(m.e, id === 'seam');
+    for (const [id, list] of Object.entries(this.told.forms) as [CryId, readonly Embroidery[]][]) list.slice(0, id === 'giant' ? 1 : list.length).forEach((e) => this.piece(e, partOf(MISTAKEN[id])));
+    for (const [id, m] of this.told.legend.made) this.piece(m.e, id === 'seam' ? 'feet' : id.startsWith('no ') ? (id.slice(3) as PartId) : partOf(id as ThingId), id === 'seam');
   }
 
   /** A moment goes by. `yaw` is which way she is facing, and `vel` how fast she is going, whichever way that is. */
@@ -136,8 +141,11 @@ export class Likeness {
         }
       p.mesh.visible = p.f.sewn.value > -LENGTH && p.e.group.visible;
       (p.mesh.material.uniforms.uLent as THREE.IUniform).value = p.e.lent.value.w;
+      (p.mesh.material.uniforms.uHush as THREE.IUniform).value = this.only !== null && p.part !== this.only ? 1 : 0;
     }
-    ((this.she.material as THREE.ShaderMaterial).uniforms.uSilk as THREE.IUniform).value = told.legend.thin > 0.3 ? 11 : -1;
+    const she = (this.she.material as THREE.ShaderMaterial).uniforms;
+    she.uSilk!.value = told.legend.thin > 0.3 ? 11 : -1;
+    she.uHush!.value = this.only !== null ? 1 : 0;
     this.snap = false;
   }
 
@@ -190,14 +198,12 @@ export class Likeness {
     return this.actor.body.joint(BONE.chest, out);
   }
 
-  /** Where her eyes come in the picture, from −1 to 1, for whoever sews them in. Null if they can't be seen. */
-  eyes(): readonly [THREE.Vector3, THREE.Vector3] | null {
-    if (!this.told.facing(this.cam.position)) return null;
-    const [a, b] = this.told.herEyes();
-    return [a.project(this.cam), b.project(this.cam)];
+  /** Puts her eyes and her mouth in, for whoever sews them. `wide` is how many times as wide as it is high the picture is. */
+  face(m: THREE.ShaderMaterial, wide = 1): void {
+    putFace(m, 0, this.told.legend.thin > 0.3 ? null : this.actor.body, this.cam, wide);
   }
 
-  /** And the great big one's, if there is one. */
+  /** Where the great big one's eyes come in it, from −1 to 1, if there is one. */
   bigEyes(): readonly [THREE.Vector3, THREE.Vector3] | null {
     const e = this.told.giantEyes();
     return e && [e[0].project(this.cam), e[1].project(this.cam)];

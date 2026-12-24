@@ -24,6 +24,8 @@ export const night = {
   uFire: { value: new THREE.Vector4(0, 1.2, 0, 1) },
   /** How far the colour has been squeezed out of things (being hurt, going down). */
   uDrain: { value: 0 },
+  /** The story, on its way past, and how much light it is giving off. */
+  uMoth: { value: new THREE.Vector4(0, 0, 0, 0) },
   /** Where she is. Nothing nearer the camera is allowed to hide her. */
   uSeen: { value: new THREE.Vector4(0, 1, 0, 0) },
   /** Where the stitched picture is, and how big. Nothing hides that either. */
@@ -554,6 +556,7 @@ varying vec3 vRestN;
 centroid varying vec4 vSpot;
 /** How woolly it is just here. */
 float fuzzHere;
+uniform vec4 uMoth;
 uniform float uTime;
 uniform vec3 uRim;
 uniform vec3 uEdge;
@@ -667,6 +670,13 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.
       .replace(
         '#include <emissivemap_fragment>',
         /* glsl */ `totalEmissiveRadiance += diffuseColor.rgb * vSpot.w;
+if (uMoth.w > 0.0) {
+  // A story gives off a little light of its own.
+  vec3 to = uMoth.xyz - vSpot.xyz;
+  float d2 = dot(to, to);
+  float faced = 0.22 + 0.78 * saturate(dot(normal, normalize((viewMatrix * vec4(to, 0.0)).xyz)) * 0.8 + 0.2);
+  totalEmissiveRadiance += (diffuseColor.rgb + 0.008) * vec3(1.0, 0.7, 0.36) * uMoth.w * faced * vSurf.w * (2.4 / (0.5 + d2) * smoothstep(42.0, 6.0, d2));
+}
 ${
   o.ground
     ? `{

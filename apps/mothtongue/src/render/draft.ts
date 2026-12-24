@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import type { Made } from '../sculpt/jobs.ts';
+import { BONE } from '../sculpt/rig.ts';
 import type { ThingName } from '../sculpt/things.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
 import { MOON, PLACE, ground, solidsOfField } from '../sim/bonfire.ts';
@@ -48,7 +49,7 @@ const FLAT_VERT = /* glsl */ `
 #include <skinning_pars_vertex>
 varying vec3 vN;
 varying float vShade;
-#ifdef SHADED
+#if defined(SHADED) || defined(STUFF)
 attribute vec2 aBake;
 attribute vec4 aSurf;
 flat varying vec2 vOf;
@@ -64,20 +65,26 @@ void main() {
   #include <project_vertex>
   vN = transformedNormal;
   vShade = 1.0;
-#ifdef SHADED
+#if defined(SHADED) || defined(STUFF)
   vShade = aBake.x;
   vOf = aSurf.xy;
 #endif
 }`;
+
+/** What is only there to stand next to the thing they are talking about is gone round with a line, and left at that. */
+const HUSH = /* glsl */ `
+uniform float uHush;
+float hushed(float k) { return uHush > 0.5 && k > 0.5 && k < 10.5 ? 1.0 : k; }`;
 
 const FLAT_FRAG = /* glsl */ `
 #include <common>
 #include <color_pars_fragment>
 uniform float uSilk;
 uniform float uId;
+${HUSH}
 varying vec3 vN;
 varying float vShade;
-#ifdef SHADED
+#if defined(SHADED) || defined(STUFF)
 flat varying vec2 vOf;
 #endif
 ${CHOOSE}
@@ -86,17 +93,32 @@ void main() {
 #ifdef USE_COLOR
   if (k < 0.0) k = silkOf(vColor.rgb);
 #endif
+#ifdef STUFF
+  // Nobody sews every stone in a wall its own colour. What a thing is made of says what reel it is, unless somebody painted it.
+  if (uSilk < 0.0) {
+    float of = floor(vOf.x);
+    if (of == ${LAYER.straw.toFixed(1)}) k = 4.0;
+    else if (of == ${LAYER.stone.toFixed(1)}) k = 10.0;
+    else if (of == ${LAYER.wood.toFixed(1)} && k != 3.0 && k != 7.0 && k != 9.0 && k != 0.0) k = 2.0;
+    else if (of == ${LAYER.brush.toFixed(1)}) k = 9.0;
+  }
+#endif
 #ifdef SHADED
-  // Two tones and no more: the light side of her, and the folds.
-  float lit = (dot(normalize(vN), normalize(vec3(-0.5, 0.62, 0.6))) * 0.5 + 0.5) * vShade;
-  if (k == 1.0 && lit < 0.3) k = 2.0;
-  // And a face, which has to be seen from the other side of a field.
-  if (abs(vOf.x - ${LAYER.clay.toFixed(1)}) < 0.5 && abs(vOf.y - ${SKIN.toFixed(2)}) < 0.2) k = 8.0;
+  // One colour to each thing, and no shading.
+  // A face has to be seen from the other side of a field; and nothing that isn't skin is the colour of it.
+  bool bare = abs(vOf.x - ${LAYER.clay.toFixed(1)}) < 0.5 && abs(vOf.y - ${SKIN.toFixed(2)}) < 0.2;
+  if (bare) k = 8.0;
+  else if (k == 8.0) k = vColor.g < 0.44 * vColor.r ? 3.0 : 2.0;
   // Somebody nobody has ever seen: there is the edge of her, and nothing in it.
   if (uSilk > 10.5) k = 11.0;
 #endif
+#ifndef SHADED
+  if (k == 8.0) k = 2.0;
+#endif
   // Her face is ruled off from her hood, or between them they are somebody with a beard.
-  gl_FragColor = vec4((k * 16.0 + 8.0) / 255.0, (k == 8.0 ? 9.0 : uId) / 16.0, 0.0, 1.0);
+  bool face = k == 8.0;
+  k = hushed(k);
+  gl_FragColor = vec4((k * 16.0 + 8.0) / 255.0, (face ? 9.0 : uId) / 16.0, 0.0, 1.0);
 }`;
 
 /** How many pieces of thread are on their way to or from a mouth at once. */
@@ -190,6 +212,7 @@ const SOUR = [0, 10, 0, 2, 2, 3, 10, 0, 2, 0, 7] as const;
 
 const THREAD_FRAG = /* glsl */ `
 uniform float uId;
+${HUSH}
 varying vec3 vCol;
 #ifdef TALE
 flat varying float vReel;
@@ -202,6 +225,7 @@ void main() {
   if (vReel >= 0.0) k = vReel;
   else if (vReel < -1.5) k = SOUR[int(k)];
 #endif
+  k = hushed(k);
   gl_FragColor = vec4((k * 16.0 + 8.0) / 255.0, uId / 16.0, 0.0, 1.0);
 }`;
 
@@ -213,6 +237,7 @@ uniform highp sampler2D uFar;
 uniform vec2 uTexel;
 uniform vec2 uLens;
 uniform float uWide;
+uniform float uSoft;
 in vec2 vUv;
 layout(location = 0) out vec4 oA;
 layout(location = 1) out vec4 oB;
@@ -229,8 +254,8 @@ void main() {
   for (int y = -3; y <= 3; y++)
     for (int x = -3; x <= 3; x++) {
       vec2 o = vec2(float(x), float(y));
-      vec4 s = texture(uFrom, vUv + o * 1.3 * uTexel);
-      float near = exp(-dot(o, o) * 0.34);
+      vec4 s = texture(uFrom, vUv + o * uSoft * uTexel);
+      float near = exp(-dot(o, o) * 0.26);
       each += near;
       int k = int(s.r * 255.0 / 16.0);
       // The last reel has nothing on it.
@@ -247,6 +272,9 @@ void main() {
   d *= here / max(1e-4, each * sum);
   vec4 c = texture(uFrom, vUv);
   float z = c.a > 0.5 ? off(vUv) : 1e5;
+  // Round the outside of everything goes one line, the same all the way along: it follows the shape, and not the pieces it was cut out in.
+  float cover = here / each;
+  float rim = smoothstep(0.17, 0.3, cover) * smoothstep(0.74, 0.6, cover);
   float n = 0.0;
   float all = 0.0;
   for (int i = 0; i < 22; i++) {
@@ -261,9 +289,9 @@ void main() {
     if (abs(c.g * 16.0 - 9.0) < 0.3 && c.a > 0.5 && r > 0.42) continue;
     float q = off(uv);
     // Whatever is behind gives way to whatever is in front.
-    if (q < z - 0.015 && (c.a < 0.5 || abs(s.g - c.g) > 0.01 || z - q > 0.15)) n += w;
+    if (c.a > 0.5 && q < z - 0.015 && (abs(s.g - c.g) > 0.01 || z - q > 0.15)) n += w;
   }
-  float line = smoothstep(0.03, 0.22, n / all);
+  float line = max(rim, smoothstep(0.05, 0.24, n / all) * smoothstep(0.4, 0.6, cover));
   oA = mix(a, vec4(1.0, 0.0, 0.0, 0.0), line);
   oB = b * (1.0 - line);
   oC = d * (1.0 - line);
@@ -327,14 +355,14 @@ export function blaze(wide: number, high: number, seed: number): THREE.BufferGeo
 }
 
 /** Something in flat colours, for the board: `id` is which thing it is, so that a line is ruled round it, and `silk` which reel. Below nought, whichever is nearest. */
-export const flat = (id: number, silk: number, o: { color?: boolean; shaded?: boolean } = {}): THREE.ShaderMaterial =>
+export const flat = (id: number, silk: number, o: { color?: boolean; shaded?: boolean; stuff?: boolean } = {}): THREE.ShaderMaterial =>
   new THREE.ShaderMaterial({
     vertexShader: FLAT_VERT,
     fragmentShader: FLAT_FRAG,
     vertexColors: o.color === true,
     side: THREE.DoubleSide,
-    defines: o.shaded ? { SHADED: 1 } : {},
-    uniforms: { uSilk: { value: silk }, uId: { value: id } },
+    defines: o.shaded ? { SHADED: 1 } : o.stuff ? { STUFF: 1 } : {},
+    uniforms: { uSilk: { value: silk }, uId: { value: id }, uHush: { value: 0 } },
   });
 
 /** Two triangles for each stitch, and the same stitches. */
@@ -366,6 +394,7 @@ export function silk(e: Embroidery, id: number, pixel: THREE.IUniform, tale: { f
       defines: tale ? { TALE: 1 } : {},
       uniforms: {
         uId: { value: id },
+        uHush: { value: 0 },
         uPixel: pixel,
         uBones: e.thread.material.uniforms.uBones as THREE.IUniform,
         ...(tale ? { uFront: tale.fronts.sewn, uGild: tale.fronts.gild, uSour: tale.fronts.sour, uLent: { value: 0 }, uMouth: tale.mouth, uMany: { value: e.count } } : {}),
@@ -385,6 +414,46 @@ export function plain(body: Body, id: number): THREE.SkinnedMesh {
   m.bind(from.skeleton, new THREE.Matrix4());
   m.frustumCulled = false;
   return m;
+}
+
+/** How many people anybody would put a face on, in one picture. */
+export const HEADS = 3;
+/** Where nobody has a face. */
+const GONE = 9;
+
+/**
+ * Puts in somebody's eyes, and their brows, and their mouth, which is left till last and done with a finer needle. `n` is whose face it
+ * is, and `x` and `y` are how far it is from the middle of the picture to the sides of it, and to the top.
+ */
+export function putFace(m: THREE.ShaderMaterial, n: number, body: Body | null, cam: THREE.Camera, x = 1, y = 1): void {
+  const [eyes, rest] = [n * 2, n * 2 + 1].map((i) => (m.uniforms.uFaces!.value as THREE.Vector4[])[i]) as [THREE.Vector4, THREE.Vector4];
+  eyes.set(GONE, GONE, GONE, GONE);
+  rest.set(GONE, GONE, 0, 0);
+  if (!body) return;
+  const e = body.boneMatrix(BONE.head).elements as unknown as number[];
+  const [side, up, out] = [0, 4, 8].map((i) => new THREE.Vector3(e[i], e[i + 1], e[i + 2]).normalize()) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+  const [a, b, jaw] = [BONE.eyeL, BONE.eyeR, BONE.jaw].map((j) => body.joint(j, new THREE.Vector3())) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+  const mid = a.clone().add(b).multiplyScalar(0.5);
+  const to = cam.position.clone().sub(mid).normalize();
+  // From behind them there is nothing to put in.
+  if (out.dot(to) < -0.12) return;
+  const put = (p: THREE.Vector3): THREE.Vector2 => {
+    const q = p.clone().project(cam);
+    return new THREE.Vector2(q.x * x, q.y * y);
+  };
+  const low = mid.clone().sub(jaw).dot(up);
+  const lips = mid.clone().addScaledVector(up, -1.42 * low).addScaledVector(out, 0.035);
+  const [m0, m1] = [put(mid), put(mid.clone().addScaledVector(up, 0.14))];
+  const size = m0.distanceTo(m1);
+  const seen = [a, b].map((p, i) => side.clone().multiplyScalar(i ? -0.46 : 0.46).add(out).normalize().dot(to) > 0.2 && p) as (THREE.Vector3 | false)[];
+  const at = seen.map((p) => (p ? put(p.clone().addScaledVector(out, 0.03)) : null));
+  // The far one goes when there is no room left for it to be an eye in.
+  if (at[0] && at[1] && at[0].distanceTo(at[1]) < size * 0.42) at[side.dot(to) > 0 ? 1 : 0] = null;
+  eyes.set(at[0]?.x ?? GONE, at[0]?.y ?? GONE, at[1]?.x ?? GONE, at[1]?.y ?? GONE);
+  const j = body.boneMatrix(BONE.jaw).elements as unknown as number[];
+  const drop = Math.acos(Math.min(1, new THREE.Vector3(j[8], j[9], j[10]).normalize().dot(out)));
+  const mouth = put(lips);
+  rest.set(mouth.x, mouth.y, size, Math.min(1, drop / 0.3));
 }
 
 /** Where things are roughed out in flat colours, and then gone round with a line. */
@@ -417,7 +486,7 @@ export class Press {
       fragmentShader: TRACE,
       depthTest: false,
       depthWrite: false,
-      uniforms: { uFrom: { value: this.rough.texture }, uFar: { value: this.rough.depthTexture }, uTexel: { value: new THREE.Vector2(1 / w, 1 / n) }, uLens: { value: new THREE.Vector2(0.4, 260) }, uWide: { value: n / 82 } },
+      uniforms: { uFrom: { value: this.rough.texture }, uFar: { value: this.rough.depthTexture }, uTexel: { value: new THREE.Vector2(1 / w, 1 / n) }, uLens: { value: new THREE.Vector2(0.4, 260) }, uWide: { value: n / 82 }, uSoft: { value: n / 176 } },
     });
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.trace);
     quad.frustumCulled = false;
@@ -487,7 +556,7 @@ export class Board {
       scene.add(o);
       return o;
     };
-    const skin = (name: ThingName, id: number): THREE.Mesh => new THREE.Mesh(geometryOf(made[name].skin), flat(id, -1, { color: true }));
+    const skin = (name: ThingName, id: number): THREE.Mesh => new THREE.Mesh(geometryOf(made[name].skin), flat(id, -1, { color: true, stuff: true }));
     const dark = (name: ThingName, id: number, silk: number): THREE.Mesh => new THREE.Mesh(geometryOf(made[name].shade), flat(id, silk));
     const fire = (wide: number, high: number, lift: number): THREE.Group => {
       const g = new THREE.Group();

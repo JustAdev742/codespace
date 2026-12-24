@@ -1,16 +1,16 @@
 // The story itself, going down the road without her. It is a pale moth, sewn like anything else that is only
-// said. Gold thread runs from it to whoever is going to hear it next, and over the head of each of them hangs
-// what they do to a story when they tell one. When they have told it, what they made of her hangs there instead,
-// so that anybody who comes along behind can see how it got to be what it is.
+// said, and it lights up whoever it goes by. Each of them has a patch in their hat, with what they do to a story
+// when they tell one. When they have told it, what they made of her hangs over them as well, so that anybody who
+// comes along behind can see how it got to be what it is.
 
 import * as THREE from 'three';
 import type { Country as Land } from '../sim/country.ts';
-import { downRoad, soul } from '../sim/country.ts';
+import { soul } from '../sim/country.ts';
 import { bound, mouthOf, wouldBe } from '../sim/road.ts';
-import { HOME, STOPS } from '../sim/souls.ts';
+import { STOPS } from '../sim/souls.ts';
 import { fresh, type Tale } from '../sim/tale.ts';
 import type { Hero, SimEvent, World } from '../sim/types.ts';
-import { treadY } from '../sim/valley.ts';
+import { changed } from '../sim/unravel.ts';
 import { clamp, flat, lerp, smooth } from '../sim/vec.ts';
 import { Press, sheet, type Sheet } from './draft.ts';
 import type { Floss } from './floss.ts';
@@ -18,19 +18,21 @@ import { satin } from './hoop.ts';
 import { Likeness, roomFor } from './likeness.ts';
 import { flock, mothGeometry } from './moths.ts';
 import { hash } from './noise.ts';
-import { mixTint, tint } from './palette.ts';
+import { night } from './paint.ts';
+import { mixTint } from './palette.ts';
 import { Rig } from './rig.ts';
 import { GOLD_LAYER } from './set.ts';
 import { habitMark } from './signs.ts';
 import { Embroidery, Pattern, type Rgb } from './stitch.ts';
 import { mothPattern } from './title.ts';
+import { Trail } from './trail.ts';
 
 const V = THREE.Vector3;
 
 /** Plain linen, by lamplight: whatever anybody says about her will show up on it, good or bad. */
 const LINEN = [0.42, 0.31, 0.19] as const;
 /** How big a picture over a lamp is, from close to, and how far off it stops being worth hanging. */
-const WIDE = 1.35;
+const WIDE = 1.95;
 const FAR = 40;
 /** How far off you can tell what somebody is going to do to a story. */
 const TELLS = 28;
@@ -42,9 +44,12 @@ const FINE = 256;
 const BESIDE = 7;
 const ASKED = 16;
 /** How many little ones go with it. */
-const TRAIN = 14;
-const GOLD: Rgb = tint('gold', 1.5);
-const PALE: Rgb = mixTint('oatPale', 'goldPale', 0.4, 1.3);
+const TRAIN = 5;
+/** Stories are wool. Gold is for what somebody has seen with their own eyes. */
+const WOOL: Rgb = mixTint('oatPale', 'goldPale', 0.3, 1.15);
+/** How far over a mouth the crown of a hat is, and how wide a patch goes in it. */
+const CROWN = 0.27;
+const PATCH = 0.5;
 
 /** One version of her turning into the next, over and over or only the once. */
 export class Changing {
@@ -75,6 +80,7 @@ export class Changing {
     const { her } = this;
     her.h.pos.x = her.h.pos.z = 0;
     her.cut();
+    her.only = will ? changed(was, will) : null;
     her.look(this.tall);
     her.wear(this.from, this.gone);
   }
@@ -127,7 +133,7 @@ export class Changing {
       const [x, y, out] = [(a.x + b.x) / 2, (a.y + b.y) / 2, Math.max(least, Math.abs(b.x - a.x) / 2)];
       u.set(x - out, y, x + out, y);
     };
-    put(her.eyes(), 0.02, m.uniforms.uFace!.value as THREE.Vector4);
+    her.face(m);
     put(her.bigEyes(), 0.034, m.uniforms.uEyes!.value as THREE.Vector4);
     m.uniforms.uFoot!.value = new V(her.h.pos.x, 0, her.h.pos.z).project(her.cam).y + 0.03;
     (m.uniforms.uCloth!.value as THREE.Vector3).set(...LINEN);
@@ -151,6 +157,8 @@ interface Lamp {
   told: boolean;
   out: number;
   done: number;
+  /** Whether it is their turn next. */
+  glad: number;
 }
 
 export class Rumour {
@@ -166,19 +174,18 @@ export class Rumour {
   readonly moth: Embroidery;
   private readonly at = new V();
   private readonly was = new V();
-  private readonly laid = new V();
   private readonly vel = new V();
   private there = 0;
   private flown = false;
   private readonly train = flock(mothGeometry(), 0, TRAIN, [1.2, 2.6]);
   private readonly path: THREE.Vector3[] = [];
   private t = 0;
-  private wayTo: { from: number; to: number; stop: number | null } | null = null;
-  private wayUp = 0;
-  private threads = 0;
+  private readonly trail = new Trail();
   private readonly eye = new V();
   /** Somebody has arranged a picture, and none of this is in it. */
   staged = false;
+  /** She has stopped to hear one of them, and the picture of it hangs between the two of them instead of over anybody: where, and how big. */
+  between: { stop: number; at: { x: number; y: number; z: number }; size: number } | null = null;
 
   constructor(wood: THREE.BufferGeometry, mat: THREE.Material, floss: Floss, one: Likeness, two: Likeness) {
     this.floss = floss;
@@ -206,13 +213,13 @@ export class Rumour {
       hoop.add(frame, disc);
       hoop.visible = false;
       this.group.add(hoop);
-      return { rig, mark: gold(habitMark(s.habit), rig), hoop, pic, sheet: null, at: new V(), sign: new V(), big: 0, near: 99, mouth: new V(), told: false, out: 0, done: 0 };
+      return { rig, mark: gold(habitMark(s.habit), rig), hoop, pic, sheet: null, at: new V(), sign: new V(), big: 0, near: 99, mouth: new V(), told: false, out: 0, done: 0, glad: 0 };
     });
     const p = new Pattern();
     mothPattern(p, 1);
     this.moth = gold(p, this.body);
     this.train.layers.set(GOLD_LAYER);
-    this.group.add(this.train);
+    this.group.add(this.train, this.trail.group);
   }
 
   /** Whoever stands in for her beside her on the road, who has nothing else to do in town. */
@@ -240,9 +247,7 @@ export class Rumour {
     this.there = 0;
     this.flown = false;
     this.path.length = 0;
-    this.wayTo = null;
-    this.wayUp = 0;
-    this.threads = 0;
+    this.trail.clear();
     this.asked = null;
     this.moth.clear();
     for (const l of this.lamps) {
@@ -276,16 +281,16 @@ export class Rumour {
     const l = this.lamps[stop] as Lamp;
     const m = mouthOf(world, stop);
     l.mouth.set(m.x, m.y, m.z);
-    l.at.set(m.x, m.y + 1.5, m.z);
+    l.at.set(m.x, m.y + 1.72, m.z);
   }
 
   /** From their mouth to the picture, for as long as they are there to have one. */
   private thread(world: World, stop: number): void {
     const l = this.lamps[stop] as Lamp;
     this.floss.add({
-      width: 0.02,
-      color: GOLD,
-      glow: 0.4,
+      width: 0.024,
+      color: WOOL,
+      glow: 0.3,
       loose: 0.08,
       live: (s) => {
         const m = mouthOf(world, stop);
@@ -294,7 +299,6 @@ export class Rumour {
         s.c.lerpVectors(s.a, s.b, 0.5).y -= 0.08;
         s.c.x += 0.1 * Math.sin(this.t * 1.3 + stop);
         s.head = l.hoop.visible && !this.staged && flat(m, l.mouth) < 1 ? smooth(l.out) : 0;
-        s.pulse = this.now === stop ? (this.t * 1.4) % 1.5 : -9;
         return l.told;
       },
     });
@@ -304,9 +308,9 @@ export class Rumour {
   *boxes(): Generator<{ at: THREE.Vector3; r: number }> {
     if (this.staged) return;
     for (const l of this.lamps) {
-      if (l.hoop.visible && l.out > 0.3) yield { at: l.hoop.position, r: 0.62 * l.hoop.scale.x };
+      if (l.hoop.visible && l.out > 0.3) yield { at: l.hoop.position, r: 0.6 * l.hoop.scale.x };
       // Nor over what they are about to do to it.
-      else if (l.mark.cover > 0.5 && l.near < 16) yield { at: l.sign, r: 0.42 * l.big };
+      else if (l.mark.cover > 0.5 && l.near < 16) yield { at: l.sign, r: 0.55 * l.big };
     }
   }
 
@@ -315,7 +319,10 @@ export class Rumour {
     this.t += dt;
     this.eye.copy(cam.position);
     this.group.visible = c?.open === true && !this.staged;
-    if (!c?.open) return;
+    if (!c?.open) {
+      night.uMoth.value.w = 0;
+      return;
+    }
     // The lamp went out before they had got to the good bit.
     if (this.now !== null && c.speech?.stop !== this.now && !c.tale?.tellings.some((t) => t.teller === STOPS[this.now as number]?.key)) {
       (this.lamps[this.now] as Lamp).told = false;
@@ -323,10 +330,10 @@ export class Rumour {
     }
     this.overHeads(world, c, dt, cam);
     this.fly(c, dt, cam);
-    this.follow(world, c, dt);
   }
 
   private overHeads(world: World, c: Land, dt: number, cam: THREE.PerspectiveCamera): void {
+    const next = world.phase === 'road' && c.tale && c.town.heard === null ? (bound(world)?.stop ?? null) : null;
     const to = new V();
     const right = new V().setFromMatrixColumn(cam.matrixWorld, 0);
     const up = new V().setFromMatrixColumn(cam.matrixWorld, 1);
@@ -339,13 +346,16 @@ export class Rumour {
         const k = l.out;
         // Out of the mouth it comes, a bit too far, and back.
         const grown = smooth(k) * (1 + 0.16 * Math.sin(Math.min(1, k) * Math.PI));
-        const size = WIDE * clamp(far / 8.5, 0.9, 1.6) * Math.max(0.02, grown);
+        const b = this.between?.stop === i ? this.between : null;
+        const size = (b?.size ?? WIDE * clamp(far / 8.5, 0.9, 1.6)) * Math.max(0.02, grown);
         to.copy(l.at).y += (size - WIDE) * 0.5;
+        if (b) to.set(b.at.x, b.at.y, b.at.z);
         l.hoop.position.lerpVectors(l.mouth, to, smooth(Math.min(1, k * 1.15)));
         l.hoop.position.y += 0.03 * Math.sin(this.t * 1.4 + i);
         l.hoop.rotation.set(0.06, turn, 0.05 * Math.sin(this.t * 1.1 + i * 2) + (1 - smooth(k)) * 1.6, 'YXZ');
         l.hoop.scale.setScalar(size);
-        l.hoop.visible = k > 0.02 && far < FAR;
+        // Whatever anybody said before isn't what is being said now.
+        l.hoop.visible = k > 0.02 && far < FAR && (!this.between || b !== null);
         l.pic.uniforms.uDone!.value = l.done;
         l.pic.uniforms.uLift!.value = 0.9 + 0.35 * Math.exp(-Math.max(0, this.now === i ? this.telling.since : 9) * 2) * (c.speech?.changed ? 1 : 0);
         if (this.now === i) this.telling.way.set(l.mouth.clone().sub(l.hoop.position).dot(right), l.mouth.clone().sub(l.hoop.position).dot(up)).normalize();
@@ -356,21 +366,25 @@ export class Rumour {
       const could = c.tale !== null && fresh(c.tale) && lamp.lit && !c.told.includes(i) && world.phase === 'road';
       const m = mouthOf(world, i);
       const near = Math.hypot(this.eye.x - m.x, this.eye.z - m.z);
-      const on = l.told ? l.hoop.visible : could && near < TELLS;
+      const on = l.told ? l.hoop.visible : could && near < TELLS && !this.between;
       if (on || l.mark.cover > 0) {
-        const s = clamp(near / 8.5, 0.9, 1.9);
-        const big = l.told ? lerp(0.62 * s, 0.34 * l.hoop.scale.x, smooth(l.out)) : 0.62 * s;
-        to.set(m.x, m.y + 0.62 + 0.03 * Math.sin(this.t * 1.3 + i), m.z);
+        const before = PATCH * clamp(near / 8.5, 0.95, 2);
+        const big = l.told ? lerp(before, 0.27 * l.hoop.scale.x, smooth(l.out)) : before;
+        // Pinned in their hat, on whichever side of it you are.
+        const [ex, ez] = [(this.eye.x - m.x) / near, (this.eye.z - m.z) / near];
+        to.set(m.x + ex * 0.16, m.y + CROWN + 0.44 * before, m.z + ez * 0.16);
         // It is tied on to the top of the frame, once there is a frame.
-        if (l.told) to.lerp(new V(l.hoop.position.x, l.hoop.position.y + 0.585 * l.hoop.scale.y, l.hoop.position.z).addScaledVector(new V(Math.sin(turn), 0, Math.cos(turn)), 0.07), smooth(l.out));
-        else l.at.set(m.x, m.y + 1.5, m.z);
+        if (l.told) to.lerp(new V(l.hoop.position.x, l.hoop.position.y + 0.56 * l.hoop.scale.y, l.hoop.position.z).addScaledVector(new V(Math.sin(turn), 0, Math.cos(turn)), 0.07), smooth(l.out));
+        else l.at.set(m.x, m.y + 1.72, m.z);
         const face = Math.atan2(this.eye.x - to.x, this.eye.z - to.z);
         l.sign.copy(to);
         l.big = big;
         l.near = near;
-        l.rig.at(0).makeRotationFromEuler(new THREE.Euler(0, face, 0.05 * Math.sin(this.t * 1.1 + i), 'YXZ')).scale(new V(big, big, big)).setPosition(to);
+        l.rig.at(0).makeRotationFromEuler(new THREE.Euler(0, face, 0.05 * Math.sin(this.t * 1.1 + i) + 0.1 * l.glad * Math.sin(this.t * 5.2), 'YXZ')).scale(new V(big, big, big)).setPosition(to);
       }
-      l.mark.glow.value = 0.75 + 0.14 * Math.sin(this.t * 2.6 + i);
+      // Whoever is going to hear it next can hardly sit still.
+      l.glad += ((next === i ? 1 : 0) - l.glad) * (1 - Math.exp(-dt * 3));
+      l.mark.glow.value = 0.62 + l.glad * (0.42 + 0.3 * Math.sin(this.t * 5.2));
       l.mark.update(dt, on ? 1 : 0, 2.1, 3.4);
       l.mark.seen(near, 9);
     });
@@ -393,7 +407,6 @@ export class Rumour {
       const p = this.was.set(m.pos.x, m.pos.y, m.pos.z);
       if (!this.flown || this.at.distanceTo(p) > 6) {
         this.at.copy(p);
-        this.laid.copy(p);
         this.path.length = 0;
         this.vel.set(0, 0, 0);
       }
@@ -401,10 +414,6 @@ export class Rumour {
       const before = this.at.clone();
       this.at.lerp(p, 1 - Math.exp(-dt * 22));
       if (dt > 0) this.vel.lerp(this.at.clone().sub(before).divideScalar(dt), 1 - Math.exp(-dt * 6));
-      if (this.laid.distanceTo(this.at) > 1.7) {
-        this.lay(this.laid.clone(), this.at.clone());
-        this.laid.copy(this.at);
-      }
       this.path.unshift(this.at.clone());
       if (this.path.length > 70) this.path.pop();
     } else this.flown = this.there > 0.02;
@@ -424,12 +433,13 @@ export class Rumour {
     for (const [i, s] of [[1, 1], [2, -1]] as const) this.body.at(i).copy(on0).multiply(new THREE.Matrix4().makeRotationY(-s * beat));
     this.moth.glow.value = 1.25 + 0.5 * (1 - this.there);
     this.moth.update(dt, on ? 1 : 0, 6, 5);
+    this.trail.update(dt, this.at, on ? smooth(this.there) : 0, size);
     // And whatever else was asleep on that lamp.
     const at = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     for (let i = 0; i < TRAIN; i++) {
-      const p = this.path[Math.min(this.path.length - 1, Math.floor(6 + (i + 1) * 4.2))];
-      const s = p && on ? 0.075 * (0.7 + 0.6 * hash(i + 3)) * this.there : 0;
+      const p = this.path[Math.min(this.path.length - 1, Math.floor(6 + (i + 1) * 9))];
+      const s = p && on ? 0.12 * (0.7 + 0.5 * hash(i + 3)) * this.there : 0;
       const w = this.t * (1.4 + hash(i) * 2) + i * 2.4;
       if (p) at.compose(this.was.set(p.x + Math.sin(w) * 0.42, p.y + Math.sin(w * 1.7 + 1) * 0.36 - 0.1, p.z + Math.cos(w * 1.2) * 0.42), q.setFromEuler(new THREE.Euler(0.4, turn + Math.sin(w * 0.9), 0.4 * Math.sin(w * 1.3))), new V(s, s, s));
       else at.makeScale(0, 0, 0);
@@ -437,73 +447,6 @@ export class Rumour {
     }
     this.train.instanceMatrix.needsUpdate = true;
     this.train.visible = on && this.path.length > 6;
-  }
-
-  /** It leaves a running stitch behind it, that lasts about as long as anybody remembers where they heard a thing. */
-  private lay(a: THREE.Vector3, b: THREE.Vector3): void {
-    let t = 0;
-    this.floss.add({
-      a,
-      b,
-      c: a.clone().lerp(b, 0.5),
-      width: 0.034,
-      color: PALE,
-      glow: 0.5,
-      loose: 0.1,
-      dash: 0.34,
-      live: (s, dt) => {
-        t += dt;
-        s.glow = 0.42 * Math.max(0, 1 - t / 3.6);
-        s.width = 0.034 * (1 - 0.5 * smooth(t / 3.6));
-        s.tail = this.staged ? 1 : clamp((t - 2.4) / 1.4, 0, 1);
-        return t < 3.8;
-      },
-    });
-  }
-
-  /** Gold thread along the road from wherever it has got to, to whoever is next. */
-  private follow(world: World, c: Land, dt: number): void {
-    const b = world.phase === 'road' && c.tale && c.town.heard === null ? bound(world) : null;
-    const to = b && { from: Math.max(0, b.from), to: b.to ?? HOME, stop: b.stop };
-    if (to && this.wayTo && to.stop !== this.wayTo.stop) this.wayUp = 0;
-    if (to) this.wayTo = to;
-    this.wayUp = clamp(this.wayUp + (to ? dt * 1.3 : -dt * 3), 0, 1);
-    if (!this.wayTo || this.wayUp <= 0) return;
-    const LEGS = 9;
-    while (this.threads < LEGS) {
-      const k = this.threads++;
-      this.floss.add({
-        width: 0.03,
-        color: GOLD,
-        glow: 0.3,
-        loose: 0,
-        dash: 0.52,
-        head: 0,
-        live: (s) => {
-          const w = this.wayTo;
-          if (!w || this.wayUp <= 0 || k >= this.threads) {
-            this.threads = Math.min(this.threads, k);
-            return false;
-          }
-          const long = Math.max(0.01, w.to - w.from);
-          const put = (u: number, out: THREE.Vector3): void => {
-            const p = downRoad(lerp(w.from, w.to, u), 0.55);
-            out.set(p.x, treadY(p.x, p.z) + 0.07, p.z);
-            // Up off the road at both ends of it: out of a mouth, and into another.
-            const end = w.stop !== null && this.now === null && u > 0.999 ? mouthOf(world, w.stop) : null;
-            if (end) out.set(end.x, end.y + 0.3, end.z);
-          };
-          put(k / LEGS, s.a);
-          put((k + 1) / LEGS, s.b);
-          put((k + 0.5) / LEGS, s.c);
-          s.c.set(2 * s.c.x - (s.a.x + s.b.x) / 2, 2 * s.c.y - (s.a.y + s.b.y) / 2, 2 * s.c.z - (s.a.z + s.b.z) / 2);
-          s.head = this.staged || long < 1.5 ? 0 : clamp(this.wayUp * LEGS - k, 0, 1);
-          const pulse = ((this.t * 9) / long) % 1.3;
-          s.pulse = pulse * LEGS - k;
-          return true;
-        },
-      });
-    }
   }
 
   // ---------------------------------------------------------------- what they would make of it
@@ -517,7 +460,7 @@ export class Rumour {
    */
   wonder(world: World, h: Hero): { key: string; who: { id: number; pos: Hero['pos'] } | null; auto: boolean } | null {
     const c = world.country;
-    if (!c?.open || world.phase !== 'road' || !c.tale || this.staged) return null;
+    if (!c?.open || world.phase !== 'road' || !c.tale || this.staged || this.between) return null;
     let best: { stop: number; d: number } | null = null;
     STOPS.forEach((s, i) => {
       if (!(c.lamps[i] as Land['lamps'][number]).lit || c.told.includes(i) || c.speech?.stop === i || !wouldBe(world, i)) return;

@@ -9,7 +9,7 @@ import type { CryId, Hero, Person, World } from '../sim/types.ts';
 import { clamp, flat, smooth } from '../sim/vec.ts';
 import type { Made } from '../sculpt/jobs.ts';
 import type { ThingName } from '../sculpt/things.ts';
-import { Board, sheet, type Sheet } from './draft.ts';
+import { Board, HEADS, putFace, sheet, type Sheet } from './draft.ts';
 import { GOLD_LAYER } from './set.ts';
 import { LAYER } from './textures.ts';
 import type { Told } from './told.ts';
@@ -62,7 +62,7 @@ uniform sampler2D uB;
 uniform sampler2D uC;
 uniform vec3 uCloth;
 uniform vec4 uEyes;
-uniform vec4 uFace;
+uniform vec4 uFaces[${HEADS * 2}];
 uniform float uRows;
 uniform float uDone;
 uniform float uLift;
@@ -132,6 +132,41 @@ vec3 satin(vec2 at, vec3 silk, float slant, float seed, float edge, out float or
   vec3 c = silk * (0.86 + 0.26 * who) * pad * turn;
   return c * (0.36 + 0.72 * round * (0.35 + 0.65 * ends)) + (c * 0.5 + 0.025) * shine * 0.55 * (0.5 + 0.5 * soft(at * 3.0 + 9.0));
 }
+/** An eye, and a brow over it, and a mouth. */
+vec3 features(vec2 at, vec3 col) {
+  for (int i = 0; i < ${HEADS}; i++) {
+    vec4 e = uFaces[i * 2];
+    vec4 m = uFaces[i * 2 + 1];
+    float s = m.z;
+    if (s <= 0.0 || distance(at, m.xy) > s * 3.0) continue;
+    vec2 mid = e.x > 8.0 ? e.zw : e.z > 8.0 ? e.xy : (e.xy + e.zw) * 0.5;
+    // Which way up their head is.
+    vec2 up = mid - m.xy;
+    up = length(up) > 1e-4 ? normalize(mix(vec2(0.0, 1.0), normalize(up), e.x > 8.0 || e.z > 8.0 ? 0.0 : 1.0)) : vec2(0.0, 1.0);
+    vec2 side = vec2(up.y, -up.x);
+    float px = fwidth(at.y) / s;
+    // From a long way off it is two dots, however good anybody is with a needle.
+    float fine = smoothstep(0.14, 0.075, px);
+    for (int j = 0; j < 2; j++) {
+      vec2 c = j == 0 ? e.xy : e.zw;
+      if (c.x > 8.0) continue;
+      vec2 q = vec2(dot(at - c, side), dot(at - c, up)) / s;
+      float almond = abs(q.y) / 0.155 + pow(abs(q.x) / 0.27, 1.8);
+      float d = (almond - 1.0) * 0.11;
+      col = mix(col, SILK[0], fine * smoothstep(px, -px, d - 0.05));
+      col = mix(col, SILK[6], fine * smoothstep(px, -px, d + 0.012));
+      col = mix(col, SILK[0], smoothstep(px, -px, length(q - vec2(0.0, 0.012)) - mix(0.17, 0.105, fine)));
+      float arch = q.y - (0.335 - 0.9 * q.x * q.x);
+      col = mix(col, SILK[0], fine * smoothstep(px, -px, abs(arch) - 0.042) * smoothstep(px, -px, abs(q.x) - 0.31));
+    }
+    vec2 q = vec2(dot(at - m.xy, side), dot(at - m.xy, up)) / s;
+    float open = m.w;
+    float lips = length(vec2(q.x / 0.25, (q.y + 0.1 * open) / (0.055 + 0.17 * open)));
+    col = mix(col, SILK[3], fine * smoothstep(1.0 + 4.0 * px, 1.0 - 4.0 * px, lips));
+    col = mix(col, SILK[0], fine * smoothstep(0.1, 0.3, open) * smoothstep(1.0 + 4.0 * px, 1.0 - 4.0 * px, lips * 1.5));
+  }
+  return col;
+}
 void main() {
   float r = length(vAt);
   if ((uBare < 0.5 && r > 1.0) || vAt.x < uClip.x || vAt.x > uClip.y) discard;
@@ -151,7 +186,7 @@ void main() {
     float row = floor(dot(at, vec2(-dir.y, dir.x)) * uRows * 0.5);
     float win2;
     float any2;
-    int k2 = reel(at + dir * (rand(vec2(row, float(k))) - 0.5) * 0.03, win2, any2);
+    int k2 = reel(at + dir * (rand(vec2(row, float(k))) - 0.5) * 0.014, win2, any2);
     if (any2 > 0.5 && k2 != 0) { k = k2; win = win2; }
     c = satin(at, SILK[k], LAY[k], float(k) * 3.7, win, order);
   } else if (cord) {
@@ -200,11 +235,7 @@ void main() {
     dark = smoothstep(0.2, 0.7, a2) * smoothstep(0.3, 0.7, uDone);
   }
   vec3 col = sewn ? c : cloth * (1.0 - 0.6 * dark);
-  // Two dots, if she is looking this way.
-  for (int i = 0; i < 2; i++) {
-    float d = length((vAt - (i == 0 ? uFace.xy : uFace.zw)) * vec2(1.0, 0.78));
-    col = mix(col, SILK[0], step(0.6, uDone) * smoothstep(0.0165, 0.011, d));
-  }
+  if (uDone > 0.6 && figure) col = features(vAt, col);
   // And the great big one has the same two, only great big, with the lamp in them.
   for (int i = 0; i < 2; i++) {
     vec2 to = vAt - (i == 0 ? uEyes.xy : uEyes.zw);
@@ -226,7 +257,7 @@ export const satin = (from: Sheet): THREE.ShaderMaterial =>
       uC: { value: from.textures[2] },
       uCloth: { value: new THREE.Vector3(...NIGHT) },
       uEyes: { value: new THREE.Vector4(9, 9, 9, 9) },
-      uFace: { value: new THREE.Vector4(9, 9, 9, 9) },
+      uFaces: { value: Array.from({ length: HEADS * 2 }, (_, i) => new THREE.Vector4(9, 9, i % 2 ? 0 : 9, i % 2 ? 0 : 9)) },
       uRows: { value: 64 },
       uDone: { value: 0 },
       uLift: { value: 1 },
@@ -556,13 +587,7 @@ export class Hoop {
       const out = Math.max(0.034, Math.abs(b.x - a.x) / 2);
       eyes.set((a.x + b.x) / 2 - out, (a.y + b.y) / 2, (a.x + b.x) / 2 + out, (a.y + b.y) / 2);
     }
-    const face = m.uniforms.uFace!.value as THREE.Vector4;
-    face.set(9, 9, 9, 9);
-    if (told.facing(cam.position)) {
-      const [a, b] = told.herEyes().map(put) as [THREE.Vector3, THREE.Vector3];
-      const out = Math.max(0.02, Math.abs(b.x - a.x) / 2);
-      face.set((a.x + b.x) / 2 - out, (a.y + b.y) / 2, (a.x + b.x) / 2 + out, (a.y + b.y) / 2);
-    }
+    putFace(m, 0, told.body, cam, over * broad, over);
     (m.uniforms.uCloth!.value as THREE.Vector3).set(...(GROUND[cry ?? 'none'] ?? NIGHT));
     m.uniforms.uFoot!.value = new V(h.pos.x, world.ground(h.pos.x, h.pos.z), h.pos.z).project(cam).y + 0.03;
     this.board.draw(r, cam, world, cry, prop, to, line ? new V(h.pos.x, world.ground(h.pos.x, h.pos.z), h.pos.z) : null);

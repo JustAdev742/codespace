@@ -13,7 +13,7 @@ import { NIGHT_POST, STOPS, makeSoul, type Post, type Soul, type SoulKey } from 
 import type { Size, ThingId } from '../sim/tale.ts';
 import type { World } from '../sim/types.ts';
 import { ARCH, GATE, OUT, SQUARE, beside, inTown, townYaw, treadY } from '../sim/valley.ts';
-import { Press, SILK, blaze, flat, plain, silk, under, type Sheet } from './draft.ts';
+import { HEADS, Press, SILK, blaze, flat, plain, putFace, silk, under, type Sheet } from './draft.ts';
 import { GROUND } from './likeness.ts';
 import type { Locals } from './locals.ts';
 import { Rig } from './rig.ts';
@@ -59,6 +59,25 @@ function rays(from: number, to: number, n: number): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 2 ? 1 : 0)), 3));
+  return g;
+}
+
+/** Water, as anybody would draw it: a long strip of it that goes up and down. */
+function ripple(wide: number, high: number): THREE.BufferGeometry {
+  const n = 60;
+  const p: number[] = [];
+  const at: number[] = [];
+  for (let i = 0; i <= n; i++) {
+    const x = (i / n - 0.5) * wide;
+    const y = 0.035 * Math.sin((i / n) * 6.2832 * 6);
+    const h = high * Math.min(1, 8 * Math.min(i / n, 1 - i / n)) * 0.5;
+    p.push(x, y - h, 0, x, y + h, 0);
+    if (i < n) at.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(p.map((_, i) => (i % 3 === 2 ? 1 : 0)), 3));
+  g.setIndex(at);
   return g;
 }
 
@@ -124,7 +143,7 @@ export class Tellers {
     const faces: THREE.Object3D[] = [];
     const flicker: THREE.Object3D[] = [];
     const put = (name: ThingName, p: { x: number; z: number }, id: number, yaw = 0, size = 1): THREE.Mesh => {
-      const m = new THREE.Mesh(geometryOf(made[name].skin), flat(id, -1, { color: true }));
+      const m = new THREE.Mesh(geometryOf(made[name].skin), flat(id, -1, { color: true, stuff: true }));
       m.position.set(p.x, treadY(p.x, p.z), p.z);
       m.rotation.y = yaw;
       m.scale.setScalar(size);
@@ -249,7 +268,7 @@ export class Tellers {
     cam.projectionMatrix.elements[9] = (v.tall / 2 - GROUND * v.tall - EYE) / (v.tall / 2);
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     cam.updateMatrixWorld(true);
-    for (const { soul } of st.people) soul.eyes = { x: at.x + Math.cos(a) * 2.6 + Math.sin(a) * 0.9, y: at.y + up, z: at.z - Math.sin(a) * 2.6 + Math.cos(a) * 0.9 };
+    for (const { soul } of st.people) soul.eyes = { x: at.x + Math.cos(a) * 2.1 + Math.sin(a) * 1.9, y: at.y + up, z: at.z - Math.sin(a) * 2.1 + Math.cos(a) * 1.9 };
     for (const f of st.faces) f.rotation.y = Math.atan2(cam.position.x - f.position.x, cam.position.z - f.position.z);
   }
 
@@ -298,6 +317,71 @@ export class Tellers {
     return this.lips().project(this.cam);
   }
 
+  /** Everybody's eyes, and their mouths, for whoever sews them. */
+  features(m: THREE.ShaderMaterial): void {
+    for (let i = 0; i < HEADS; i++) putFace(m, i, this.now?.people[i]?.actor.body ?? null, this.cam, TELLER_WIDE);
+  }
+
+  /**
+   * What was really there, whatever anybody had to say about it: put beside her, or on her, as she stands in a likeness of her own.
+   * Null if there was nothing there at all.
+   */
+  really(prop: string): { it: THREE.Object3D; tall: number } | null {
+    const g = new THREE.Group();
+    const put = (name: ThingName, x: number, y: number, z: number, yaw = 0, size = 1): void => {
+      const m = new THREE.Mesh(geometryOf(this.made[name].skin), flat(4, -1, { color: true, stuff: true }));
+      m.position.set(x, y, z);
+      m.rotation.y = yaw;
+      m.scale.setScalar(size);
+      g.add(m);
+    };
+    const burn = (wide: number, high: number, x: number, y: number, z: number): void => {
+      const m = new THREE.Mesh(blaze(wide, high, 1), flat(5, -1, { color: true }));
+      m.position.set(x, y, z);
+      g.add(m);
+    };
+    switch (prop) {
+      case 'goat':
+        put('goatslung', 0, 1.37, 0);
+        return { it: g, tall: 2.5 };
+      case 'river':
+        for (const [y, z, silk, high] of [[0.13, -0.5, SILK.indigo, 0.09], [0.05, 0.42, SILK.indigo, 0.1], [0.13, 0.4, SILK.cream, 0.024]] as const) {
+          const m = new THREE.Mesh(ripple(3.4, high), flat(6, silk));
+          m.position.set(0, y, z);
+          g.add(m);
+        }
+        return { it: g, tall: 2.5 };
+      case 'bonfire':
+        put('logs', 0.2, 0, -1.2);
+        burn(1.1, 3.1, 0.2, 0.12, -1.2);
+        return { it: g, tall: 3.9 };
+      case 'brazier':
+        put('brazier', 0.9, 0, -0.7);
+        burn(0.36, 1.2, 0.9, 0.72, -0.7);
+        return { it: g, tall: 2.9 };
+      case 'thorn':
+        put('thorn', 0.5, 0, -2.2, 0.4);
+        return { it: g, tall: 4.6 };
+      case 'lantern':
+        put('lantern', 0.95, 0, 0.5);
+        return { it: g, tall: 2.6 };
+      case 'scythes':
+        put('scythes', 0.2, 0, -0.9);
+        return { it: g, tall: 2.9 };
+      case 'moon': {
+        const m = new THREE.Mesh(new THREE.CircleGeometry(0.5, 40), flat(5, SILK.cream));
+        m.position.set(1.15, 2.75, -2.5);
+        g.add(m);
+        return { it: g, tall: 3.7 };
+      }
+      case 'crows':
+        put('scarecrow', 1.25, 0, -0.9, -0.3);
+        return { it: g, tall: 2.9 };
+      default:
+        return null;
+    }
+  }
+
   /** Where their feet are, across it. */
   get middle(): number {
     return this.now?.view.at ?? 0;
@@ -320,7 +404,7 @@ export class Tellers {
     town.rotation.y = townYaw(0);
     const all: THREE.Material[] = [];
     const add = (name: ThingName, id: number, u = 0, v = 0, yaw = 0): void => {
-      const mat = flat(id, -1, { color: true });
+      const mat = flat(id, -1, { color: true, stuff: true });
       all.push(mat);
       const m = new THREE.Mesh(this.pieces.get(name), mat);
       m.position.set(u, 0, v);

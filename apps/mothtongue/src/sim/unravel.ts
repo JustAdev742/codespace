@@ -9,7 +9,7 @@ import { MISTAKEN, type Life } from './legend.ts';
 import { strongest } from './sayings.ts';
 import type { SoulKey } from './souls.ts';
 import type { Detail, Tale, Telling, Truth } from './tale.ts';
-import { DT, type CryId, type Hero, type Intent, type World } from './types.ts';
+import { DT, type CryId, type Hero, type Intent, type PartId, type World } from './types.ts';
 import { changeLine } from './words/road.ts';
 import { ADDRESS, IT_WAS } from './words/unravel.ts';
 
@@ -43,6 +43,14 @@ export interface Look {
   details: readonly Detail[];
   gaps: Telling['gaps'];
 }
+/** Which part of her it was that they had been at. */
+export function changed(was: Pick<Look, 'details'>, is: Pick<Look, 'details'>): PartId {
+  const same = (a: Detail, b: Detail | undefined): boolean => b !== undefined && a.thing === b.thing && a.size === b.size && a.mood === b.mood;
+  for (const d of was.details) if (!same(d, is.details.find((q) => q.part === d.part))) return d.part;
+  for (const d of is.details) if (!was.details.some((q) => q.part === d.part)) return d.part;
+  return 'back';
+}
+
 /** One thing that somebody saw, and one thing that was there. */
 export interface Sight {
   detail: Detail;

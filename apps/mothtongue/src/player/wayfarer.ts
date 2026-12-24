@@ -107,7 +107,8 @@ export class Wayfarer {
       }
     }
     const s = c.speech;
-    if (s && !s.changed) {
+    // Somebody who came to listen stays to see it go.
+    if (s && (!s.changed || (this.manner === 'listen' && s.t < 5.6))) {
       const stop = STOPS[s.stop] as Stop;
       const d = flat(h.pos, downRoad(milesOf(stop), stop.off));
       if (d < 7.4) {
