@@ -7,7 +7,12 @@
 import * as THREE from 'three';
 import type { P3 } from '../sculpt/shape.ts';
 import { AIR, AIRS, TUNNEL, night, paint } from './paint.ts';
+import { ACT, type Shadow } from './shadow.ts';
 import { LAYER } from './textures.ts';
+
+/** What nearly every shadow does, which is as it is told. */
+const STILL = { value: new THREE.Vector4() };
+const ACROSS = { value: new THREE.Vector2(1, 0) };
 
 export type Rgb = readonly [number, number, number];
 
@@ -453,7 +458,7 @@ export class Embroidery {
   /** The threads that can be seen to come out, if it was asked for any: the long ones, from all over. */
   readonly rows: readonly Row[];
 
-  constructor(p: Pattern, skeleton: THREE.Skeleton, layer: number, o: { shadow?: boolean; solid?: boolean; vast?: boolean; loose?: number } = {}) {
+  constructor(p: Pattern, skeleton: THREE.Skeleton, layer: number, o: { shadow?: boolean; solid?: boolean; vast?: boolean; loose?: number; /** Whose shadow it is part of, if that has ideas of its own. */ shade?: Shadow } = {}) {
     if (!skeleton.boneTexture) skeleton.computeBoneTexture();
     this.count = p.count;
     this.skeleton = skeleton;
@@ -552,10 +557,12 @@ export class Embroidery {
     const hide = (m: THREE.Material): THREE.Material => {
       m.side = THREE.DoubleSide;
       m.onBeforeCompile = (s) => {
-        Object.assign(s.uniforms, own, { uTime: night.uTime, uWind: night.uWind, uCoverNow: this.dusk });
+        Object.assign(s.uniforms, own, { uTime: night.uTime, uWind: night.uWind, uCoverNow: this.dusk }, o.shade?.uniforms ?? { uAct: STILL, uSide: ACROSS });
         s.vertexShader = s.vertexShader
-          .replace('#include <common>', `#include <common>\nattribute vec2 aSew;\nuniform float uCoverNow;\n${FLUTTER}`)
-          .replace('#include <skinning_vertex>', '#include <skinning_vertex>\ntransformed += flutter(position, aSew.y);\nif (aSew.x > uCoverNow) transformed = vec3(0.0, -90.0, 0.0);');
+          .replace('#include <common>', `#include <common>\nattribute vec2 aSew;\nvarying float vSew;\n${FLUTTER}\n${ACT}`)
+          .replace('#include <skinning_vertex>', '#include <skinning_vertex>\ntransformed = act(transformed + flutter(position, aSew.y));\nvSew = aSew.x;');
+        // It stops where the sewing has got to, wherever in the cloth that is.
+        s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float uCoverNow;\nvarying float vSew;\nvoid main() {\nif (vSew > uCoverNow) discard;');
       };
       return m;
     };

@@ -235,6 +235,8 @@ export class Body {
   /** How far down their skirts go, for anybody who is going to sit on something, and whether they are. */
   hem: number | null = null;
   lap = 0;
+  /** What they are sitting on the back of it on, and how high up that is. */
+  seat = 0;
   private lapped = 0;
   /** How much of its own length each corner has room to hang to. */
   private readonly tall: [number, number, number, number] = [1, 1, 1, 1];
@@ -808,6 +810,10 @@ export class Body {
         at.lerp(a2, lap);
         (Q[b] as THREE.Quaternion).slerp(q2.setFromEuler(euler.set(0, 0, 0, 'XYZ')), lap * 0.94);
         short = lerp(short, s, lap);
+      } else if (!front && lap > 0.002 && this.seat > 0) {
+        // Out over the back of whatever it is, and down behind.
+        (Q[b] as THREE.Quaternion).slerp(q2.setFromEuler(euler.set(1.02, 0, i === 2 ? 0.16 : -0.16, 'XYZ')), lap * 0.94);
+        short = lerp(short, 0.62, lap);
       }
       this.tall[i] = short;
     }

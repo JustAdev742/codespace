@@ -37,6 +37,9 @@ export function hemOf(made: Puppet): number {
   return Math.max(0.02, low);
 }
 
+/** A big spoon in a kitchen is a small one at a table. */
+const SPOON = 0.72;
+
 /** Blinks, stares and talks. */
 export class Face {
   private blink: number;
@@ -960,7 +963,7 @@ export class HeroActor {
    * Being turned into it, with everybody looking. Her shadow goes first, and she sees it go; and then whatever
    * it is, and she has to find out about it like anybody else. `v` is how long since it came true, which may not be yet.
    */
-  private find(part: PartId, v: number, t: number): void {
+  private find(part: PartId, thing: ThingId | undefined, v: number, t: number): void {
     const q = this.body.pose;
     const on = ramp(v, 0.12, 0.42) * (1 - ramp(v, 1.55, 1.95));
     if (v < 0) {
@@ -976,11 +979,12 @@ export class HeroActor {
     if (on <= 0) return;
     if (part === 'head') {
       // Up to see how far it goes. It goes on for some time.
-      const far = 0.2 + 0.16 * hump(v, 0.5, 1.5);
+      const out = 0.12 * hump(v, 0.5, 1.5);
+      const [wide, high] = thing === 'bull' ? [0.36 + out * 1.6, 1.4] : thing === 'king' ? [0.2, 1.33 + out * 0.6] : [0.15 + out * 0.4, 1.38 + out * 1.5];
       q.spine(-0.06 * on);
       q.head(-0.16 * on, 0.16 * Math.sin(v * 5) * on, 0.1 * on);
-      q.handL(lerp(0.31, far, on), lerp(0.61, 1.45, on), 0.04, 0.8);
-      if (v > 0.45) q.handR(-far * 0.94, 1.42, 0.05, 0.8);
+      q.handL(lerp(0.31, wide, on), lerp(0.61, high, on), 0.06, 0.8);
+      if (v > 0.45) q.handR(-wide * 0.94, high - 0.03, 0.06, 0.8);
     } else if (part === 'hands') {
       const over = Math.sin(clamp((v - 0.5) * 3.6, 0, 3) * 2) * 0.5;
       q.spine(0.14 * on);
@@ -1138,7 +1142,7 @@ export class HeroActor {
               b.gaze.set(at.x + Math.sin(yaw + 0.55 * Math.sin(being.t * 1.7)) * 8, at.y + 1.4, at.z + Math.cos(yaw + 0.55 * Math.sin(being.t * 1.7)) * 8);
             } else {
               const v = u - i * TURNING.each - TURNING.lag;
-              this.find(part, v, t);
+              this.find(part, being.said[i]?.thing, v, t);
               // Her eyes get there before her head does.
               const f = forward(yaw);
               if (v < 0 || part === 'shadow') b.gaze.set(at.x + f.x * 9, at.y + (v < 0 ? 1.9 : 3.2), at.z + f.z * 9);
@@ -1213,6 +1217,7 @@ export class HeroActor {
         const low = (seat + 0.105 - hip) / sh;
         b.hem = this.hem;
         b.lap = 1;
+        b.seat = seat;
         q.snap = 1.4;
         // Down to the bowl, up again, and a bit of a think in between.
         const u = (t * 0.27) % 1;
@@ -1229,6 +1234,15 @@ export class HeroActor {
         q.handR(lerp(-0.12, -0.05, Math.max(dip, up)), lerp(0.8 + low, 1.13 + low, up), lerp(0.36, 0.25, up), 0.4);
         gape = 0.25 * hump(u, 0.28, 0.42) * (has ? 1 : 0) + 0.06 * Math.max(0, Math.sin(t * 9)) * ramp(u, 0.45, 0.5) * (1 - ramp(u, 0.7, 0.8));
         brow = 0.15;
+        if (much(h, 'hot')) {
+          // It was hot enough already. She has it on her knees, and is keeping her hands well out of it.
+          const w = 0.03 * Math.sin(t * 1.7);
+          q.spine(0.1 + 0.03 * Math.sin(t * 0.9), 0.05 * Math.sin(t * 0.5));
+          q.head(0.34 - 0.3 * ramp(u, 0.6, 0.7) * (1 - ramp(u, 0.9, 1)), this.look * 0.6 * ramp(u, 0.6, 0.7), 0.07);
+          q.handL(0.5, 0.7 + low + w, 0.3, 0.4);
+          q.handR(-0.5, 0.7 + low - w, 0.3, 0.4);
+          gape = 0.12 * hump(u, 0.2, 0.5);
+        }
         for (const m of this.meal) m.visible = has;
         break;
       }
@@ -1619,14 +1633,23 @@ export class HeroActor {
     const l = b.joint(BONE.handL, new THREE.Vector3());
     const r = b.joint(BONE.handR, new THREE.Vector3());
     const f = forward(yaw);
+    if (l.distanceTo(r) > 0.75) {
+      // Nobody is holding it. It is on her knees, with the spoon stood up in it.
+      const k = b.joint(BONE.shinL, new THREE.Vector3()).add(b.joint(BONE.shinR, new THREE.Vector3())).multiplyScalar(0.5);
+      bowl.matrix.makeRotationY(yaw).setPosition(k.x - f.x * 0.16, k.y + 0.135, k.z - f.z * 0.16);
+      spoon.matrix.compose(new THREE.Vector3(k.x - f.x * 0.09, k.y + 0.25, k.z - f.z * 0.09), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-f.z * 0.3, -1, f.x * 0.3).normalize()), new THREE.Vector3(1, 1, 1));
+      bowl.matrixWorldNeedsUpdate = spoon.matrixWorldNeedsUpdate = true;
+      return;
+    }
     // Between her two hands, on her knees, whichever of them is there.
     bowl.matrix.makeRotationY(yaw).setPosition(l.x + f.x * 0.09 - f.z * 0.1, l.y + 0.025, l.z + f.z * 0.09 + f.x * 0.1);
     const to = new THREE.Vector3(l.x + f.x * 0.12 - f.z * 0.1, l.y + 0.06, l.z + f.z * 0.12 + f.x * 0.1);
     const mouth = b.joint(BONE.jaw, new THREE.Vector3()).add(new THREE.Vector3(f.x * 0.17, 0, f.z * 0.17));
     // It points at whichever of the two it is nearer.
     const k = smooth(clamp((r.y - l.y - 0.08) / 0.34, 0, 1));
-    const d = to.lerp(mouth, k).sub(r).normalize();
-    spoon.matrix.compose(r.addScaledVector(d, 0.05), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d), new THREE.Vector3(1, 1, 1));
+    const d = to.lerp(mouth, k).clone().sub(r).normalize();
+    // It is the far end of it that has to get there. Her hand is wherever that leaves it.
+    spoon.matrix.compose(to.addScaledVector(d, -0.3 * SPOON), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d), new THREE.Vector3(SPOON, SPOON, SPOON));
     bowl.matrixWorldNeedsUpdate = spoon.matrixWorldNeedsUpdate = true;
   }
 

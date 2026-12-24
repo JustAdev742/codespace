@@ -9,6 +9,7 @@ import type { P3 } from '../sculpt/shape.ts';
 import { scaleOf } from '../sim/sayings.ts';
 import type { Saying, Size, ThingId } from '../sim/tale.ts';
 import type { Hero, PartId, World } from '../sim/types.ts';
+import { OUT } from '../sim/valley.ts';
 import { clamp, lerp, smooth } from '../sim/vec.ts';
 import type { Body } from './body.ts';
 import { hash, noise3 } from './noise.ts';
@@ -16,6 +17,7 @@ import { night } from './paint.ts';
 import { tint } from './palette.ts';
 import { FISH, RINGS, SEAM, SEAMS, WAVES, bull, church, ends, goat, grip, hooves, hot, king, river, seam, strides, unseen, type Piece } from './pieces.ts';
 import { Rig } from './rig.ts';
+import type { Shadow } from './shadow.ts';
 import { Embroidery } from './stitch.ts';
 import type { Yarns } from './yarn.ts';
 
@@ -96,8 +98,13 @@ export class Legend {
   private next = 0;
   private readonly trod = new V(0, -99, 0);
 
-  constructor(made: Puppet, body: Body, layer: number, yarns: Yarns) {
+  /** Something behind her would like it known that it is there. */
+  private swish = 0;
+  private readonly shadow: Shadow;
+
+  constructor(made: Puppet, body: Body, layer: number, yarns: Yarns, shadow: Shadow) {
     this.her = made;
+    this.shadow = shadow;
     this.body = body;
     this.layer = layer;
     this.yarns = yarns;
@@ -119,7 +126,7 @@ export class Legend {
     };
     const p = what in cut ? cut[what as Own | 'seam']() : ends(what.slice(3) as PartId, rest);
     const rig = new Rig(p.joints);
-    const e = new Embroidery(p.pattern, rig.skeleton, this.layer, { shadow: what !== 'unseen' && what !== 'river' && what !== 'seam', loose: isOwn(what as ThingId) ? 14 : 0 });
+    const e = new Embroidery(p.pattern, rig.skeleton, this.layer, { shadow: what !== 'unseen' && what !== 'river' && what !== 'seam', loose: isOwn(what as ThingId) ? 14 : 0, shade: this.shadow });
     if (what === 'hot') e.sheen.value = 0.3;
     this.yarns.watch(e, 1);
     this.group.add(e.group);
@@ -131,6 +138,7 @@ export class Legend {
   /** Somebody's shadow has grown something, and nobody has noticed yet but the smallest of them. */
   shade(thing: ThingId): void {
     this.dark.set(thing, 0);
+    if (thing === 'hooves') this.swish = 2.6;
     if (isOwn(thing)) this.ready(thing);
   }
 
@@ -154,6 +162,11 @@ export class Legend {
     return this.dark.get(thing) ?? 0;
   }
 
+  /** All of it is here now, and has a shadow of its own. */
+  caught(thing: ThingId): void {
+    this.dark.delete(thing);
+  }
+
   begin(): void {
     this.dark.clear();
     for (const m of this.made.values()) {
@@ -172,6 +185,7 @@ export class Legend {
     for (const s of h.said) if (isOwn(s.thing)) this.ready(s.thing);
     if (h.said.some((s) => s.thing === 'strides')) this.ready('seam');
     for (const p of gaps) this.ready(`no ${p}`);
+    this.swish = Math.max(0, this.swish - dt);
     let thin = 0;
     this.heat = 0;
     for (const [id, m] of this.made) {
@@ -300,6 +314,12 @@ export class Legend {
         const s = flames * lick;
         to.compose(p0, turn, tip.set(flames * 0.92, s, flames * 0.92));
         return;
+      }
+      if (this.swish > 0 && give > 0.3) {
+        const s = Math.sin(this.clock * 8.5) * 0.62 * l * Math.min(1, this.swish);
+        tip.x += OUT.z * s;
+        tip.z -= OUT.x * s;
+        tip.y += 0.4 * Math.abs(s);
       }
       // Said badly it hangs its head.
       tip.y -= l * sour * (0.62 + 0.5 * give);

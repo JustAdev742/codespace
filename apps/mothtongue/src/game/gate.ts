@@ -1,0 +1,226 @@
+// How a town sees her come in. From in among them, while she is nobody, with the sun behind her; over her
+// shoulder, while her shadow finds out; from in front, while she does; and then from wherever you would have to
+// stand to see what the child has brought. After that whoever is playing can have her back, for as long as it
+// takes to get stuck in a door.
+
+import { room } from './take.ts';
+import type { Take } from './take.ts';
+import { girth } from '../sim/sayings.ts';
+import type { Saying } from '../sim/tale.ts';
+import { blocked } from '../sim/glimpse.ts';
+import { TURNING } from '../sim/town.ts';
+import type { Hero, World } from '../sim/types.ts';
+import { SQUARE, inTown, toTown } from '../sim/valley.ts';
+import { clamp, flat, lerp, smooth, yawTo, type Vec3 } from '../sim/vec.ts';
+
+type P = readonly [u: number, v: number, up: number];
+
+/** Somewhere to stand in the square, something to look at, and which way to drift while looking. */
+interface Angle {
+  from: P;
+  to: P;
+  fov: number;
+  by?: P;
+  /** Where the lamp for her face is held, if it isn't beside whoever is looking. */
+  lamp?: P;
+  /** How long it takes to stop drifting. */
+  slow?: number;
+}
+
+const NOBODY: ReadonlySet<number> = new Set<number>();
+/** The shape of the picture they were all thought of for. */
+const WIDE = 16 / 9;
+const world3 = ([u, v, up]: P): Vec3 => {
+  const { x, z } = inTown(u, v);
+  return { x, y: SQUARE + up, z };
+};
+
+/** From in among them. Somebody is coming in out of the light, and it is only a person in a coat. */
+const COMING: Angle = { from: [-0.75, -3.6, 1.62], to: [0.1, 5.2, 1.42], fov: 31, by: [0.05, 0.16, -0.02], lamp: [-0.8, 0.4, 2.2] };
+
+/** Past her shoulder, at the wall, where the light is. First one shoulder and then the other. */
+const behind = (s: Saying, n: number): Angle => {
+  const side = n % 2 ? -1 : 1;
+  const [fov, up] = s.thing === 'giant' ? [44, 2.1] : s.thing === 'wings' || s.thing === 'church' || s.thing === 'strides' ? [34, 1.55] : [29, 1.3];
+  return { from: [0.92 * side, 6.32, 1.52], to: [-0.3 * side, -7.1, up], fov, by: [-0.02 * side, -0.05, 0], lamp: [2.4 * side, 6.4, 2.6] };
+};
+
+/** The second time everybody knows where to look. Only the wall, then, and whatever is on it. */
+const wall = (s: Saying): Angle => {
+  const up = s.thing === 'giant' || s.thing === 'strides' ? 2.0 : 1.25;
+  return { from: [-0.72, 0.9, 1.5], to: [0.12, -7.1, up], fov: s.thing === 'giant' || s.thing === 'wings' || s.thing === 'church' || s.thing === 'strides' ? 42 : 34, by: [0.02, -0.12, 0] };
+};
+
+/** From in front, near enough to see what she thinks of it. */
+const before = (s: Saying, n: number): Angle => {
+  const side = n % 2 ? 1 : -1;
+  switch (s.part) {
+    case 'head':
+      return n % 2 ? { from: [4.5, 1.4, 1.92], to: [-0.5, 3.35, 1.42], fov: 43, by: [-0.12, 0, 0] } : { from: [-0.4, -1.3, 1.25], to: [0, 3.2, 1.66], fov: 38, by: [0.03, 0.16, 0.02] };
+    case 'hands':
+      return { from: [0.75 * side, -0.55, 1.34], to: [0, 3.2, 1.22], fov: 36, by: [-0.05 * side, 0.12, 0] };
+    case 'back':
+      return { from: [-1.55, -0.95, 1.2], to: [0.06, 3.3, 1.58], fov: 42, by: [0.12, 0.05, 0.02] };
+    case 'feet':
+      return { from: [-0.95, 0.15, 0.5], to: [0.02, 3.25, 0.66], fov: 40, by: [0.05, 0.08, 0.02] };
+    default:
+      return s.thing === 'giant' ? { ...behind(s, n), by: [0, 0.2, 0.06] } : { from: [0.5, -1.1, 1.3], to: [0, 3.2, 1.5], fov: 38, by: [-0.03, 0.14, 0] };
+  }
+};
+
+/** All of them, and her in the middle of them, being given a name. */
+const NAMING: Angle = { from: [-0.35, -5.6, 2.85], to: [0.05, 3.2, 1.15], fov: 34, by: [0.03, 0.26, -0.07] };
+
+/** From across the porridge. */
+const FROM_INSIDE: Angle = { from: [8.7, 1.2, 1.4], to: [6.1, 0.36, 1.3], fov: 43, by: [-0.05, 0, 0] };
+/** And from out in the square, where it is worse. */
+const FROM_OUTSIDE: Angle = { from: [2.7, -2.1, 1.25], to: [6.0, 0.62, 1.55], fov: 43, by: [0.1, 0.06, 0] };
+/** Somebody has just gone in at the front of that house. */
+const ROUND_THE_BACK: Angle = { from: [2.6, 6.0, 3.4], to: [7.9, 1.7, 0.7], fov: 50 };
+
+const BREAKFAST: Angle = { from: [2.35, 0.55, 1.18], to: [5.62, 1.68, 0.92], fov: 41, by: [0.17, 0.05, -0.02], slow: 7 };
+
+export class Arrival {
+  /** What is being shown, and for how long it has been. */
+  private now: { key: string; angle: Angle; t: number; take: Take } | null = null;
+  private aspect = WIDE;
+
+  again(): void {
+    this.now = null;
+  }
+
+  get take(): Take | null {
+    return this.now?.take ?? null;
+  }
+
+  update(world: World, h: Hero, dt: number, aspect: number): void {
+    this.aspect = aspect;
+    const next = this.choose(world, h);
+    if (!next) {
+      this.now = null;
+      return;
+    }
+    if (this.now?.key !== next[0]) this.now = { key: next[0], angle: next[1](), t: 0, take: null as unknown as Take };
+    else this.now.t += dt;
+    this.now.take = this.look(h);
+  }
+
+  private look(h: Hero): Take {
+    const { angle, t } = this.now as NonNullable<Arrival['now']>;
+    const slow = angle.slow ?? 3.4;
+    // Always just coming to a stop.
+    const k = slow * (1 - (1 - clamp(t / slow, 0, 1)) ** 2) * 0.5 * 1.4;
+    const [bu, bv, bup] = angle.by ?? [0, 0, 0];
+    const pos = world3([angle.from[0] + bu * k, angle.from[1] + bv * k, angle.from[2] + bup * k]);
+    const look = world3(angle.to);
+    const focus = Math.hypot(h.pos.x - pos.x, h.pos.y + 1.1 - pos.y, h.pos.z - pos.z);
+    // Everything that was in it stays in it, on a screen that isn't as wide.
+    const fov = this.aspect < WIDE ? (360 / Math.PI) * Math.atan(Math.tan((angle.fov * Math.PI) / 360) * Math.min(1.9, WIDE / this.aspect)) : angle.fov;
+    return { witness: -1, out: NOBODY, gone: [], yaw: yawTo(pos, look), pos, look, fov, focus, soft: focus * 0.32, score: 0, tall: 0.5, lamp: angle.lamp && world3(angle.lamp), who: [0, 0], she: [0, 0], why: [0, 0] };
+  }
+
+  private choose(world: World, h: Hero): readonly [string, () => Angle] | null {
+    const town = world.country?.town;
+    if (!town) return null;
+    const b = town.becoming;
+    if (world.phase === 'gate' && b) {
+      const first = b.gate ? TURNING.first : TURNING.sudden;
+      const last = first + (b.said.length - 1) * TURNING.each + TURNING.lag;
+      if (b.t < first - 0.35) return b.gate ? ['in', () => COMING] : ['up', () => this.near(world, h, 0)];
+      if (b.t < last + TURNING.named - 0.12) {
+        const n = clamp(Math.floor((b.t - first + 0.35) / TURNING.each), 0, b.said.length - 1);
+        const s = b.said[n] as Saying;
+        const into = b.t - first - n * TURNING.each;
+        if (!b.gate) return [`near${n}`, () => this.near(world, h, n)];
+        // The first time, both of them at once. After that the wall first, and then what it was talking about.
+        if (n > 0) return into < TURNING.lag - 0.08 ? [`wall${n}`, () => wall(s)] : [`before${n}`, () => before(s, n)];
+        return into < TURNING.lag + 0.72 ? ['behind', () => behind(s, n)] : ['before', () => before(s, n)];
+      }
+      if (b.t < last + TURNING.asked - 0.75) return ['named', () => (b.gate ? NAMING : this.near(world, h, b.said.length))];
+      return ['child', () => this.child(world, h)];
+    }
+    if (world.phase !== 'town' && world.phase !== 'over') return null;
+    if (h.state === 'sit' && h.st > 0.55) return ['porridge', () => BREAKFAST];
+    const d = town.door;
+    if (d.hero !== h.id || d.how === null) return null;
+    if (d.at === 'jammed') return d.t < 1.7 || (d.t < 3.1 && d.heaves < 2) ? ['stuck', () => FROM_INSIDE] : ['still stuck', () => FROM_OUTSIDE];
+    if (d.at === 'done' && h.state === 'held') return d.how === 'strides' ? ['round', () => ROUND_THE_BACK] : ['slide', () => FROM_INSIDE];
+    return null;
+  }
+
+  /** One of them has something to ask. Side on, from down where she is, and with the light behind them if there is any. */
+  private child(world: World, h: Hero): Angle {
+    const w = world.country?.souls.find((s) => s.key === 'wick');
+    const a = toTown(h.pos.x, h.pos.z);
+    const c = w ? toTown(w.to?.x ?? w.pos.x, w.to?.z ?? w.pos.z) : { u: a.u, v: a.v - 1.3 };
+    const mid = { u: (a.u + c.u) / 2, v: (a.v + c.v) / 2 };
+    const l = Math.hypot(c.u - a.u, c.v - a.v) || 1;
+    const side = [(c.v - a.v) / l, -(c.u - a.u) / l] as const;
+    let best: Angle | null = null;
+    let most = -Infinity;
+    // However far up she goes, there is a small person at the bottom of it.
+    const top = 1.86 + girth(h.said).high;
+    const far = clamp(((top - 0.1) / 2 / Math.tan((40 * Math.PI) / 360)) * 1.02, 2.75, 4.4);
+    for (const s of [1, -1])
+      for (const turn of [-0.22, -0.45, 0]) {
+        const [du, dv] = [side[0] * s * Math.cos(turn) + ((c.u - a.u) / l) * Math.sin(turn), side[1] * s * Math.cos(turn) + ((c.v - a.v) / l) * Math.sin(turn)];
+        const from: P = [mid.u + du * far, mid.v + dv * far, 0.92];
+        const to: P = [mid.u, mid.v, 0.1 + (top + 0.1) / 2];
+        // Into the light, with nobody's back in the way.
+        const score = -0.35 * dv - 0.5 * Math.abs(turn + 0.22) - this.crowded(world, h, from, to, 'wick');
+        if (score <= most) continue;
+        most = score;
+        best = { from, to, fov: 40, by: [-du * 0.1, -dv * 0.1, 0.01] };
+      }
+    return best as Angle;
+  }
+
+  /** She has been standing in the square for some time when it gets here. From in front of her, wherever that is. */
+  private near(world: World, h: Hero, n: number): Angle {
+    const a = toTown(h.pos.x, h.pos.z);
+    let best: Angle | null = null;
+    let most = -Infinity;
+    const f = { u: Math.sin(h.yaw), v: Math.cos(h.yaw) };
+    // Which way she is facing, as the town would put it.
+    const ahead = toTown(h.pos.x + f.u, h.pos.z + f.v);
+    const face = Math.atan2(ahead.u - a.u, ahead.v - a.v);
+    for (let i = 0; i < 16; i++)
+      for (const far of [3.4, 4.4]) {
+        const turn = (i / 16) * Math.PI * 2;
+        const d = face + turn;
+        const from: P = [a.u + Math.sin(d) * far, a.v + Math.cos(d) * far, 1.25];
+        const to: P = [a.u, a.v, 1.45];
+        const off = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
+        const want = 0.35 + 0.3 * (n % 2);
+        const score = -0.55 * Math.abs(off - want) + (Math.sin(turn) > 0 === (n % 2 === 0) ? 0.12 : 0) - this.crowded(world, h, from, to, '');
+        if (score <= most) continue;
+        most = score;
+        best = { from, to, fov: 40, by: [-Math.sin(d) * 0.1, -Math.cos(d) * 0.1, 0.02] };
+      }
+    return best as Angle;
+  }
+
+  /** What is wrong with standing there. */
+  private crowded(world: World, h: Hero, from: P, to: P, but: string): number {
+    const pos = world3(from);
+    const { u, v } = { u: from[0], v: from[1] };
+    let bad = 0;
+    if (u < -7 || u > 5.4 || v > 6.2 || v < -6.6) bad += 4;
+    // As far as that is concerned there is only the field.
+    if (!room({ ...world, radius: 1e6 }, pos)) bad += 2.5;
+    const eye = world3([to[0], to[1], 1.5]);
+    if (blocked(world.solids, pos.x, pos.y, pos.z, eye.x, eye.y, eye.z, null)) bad += 2.5;
+    for (const s of world.country?.souls ?? []) {
+      if (s.act === 'gone' || s.key === but) continue;
+      const along = ((s.pos.x - pos.x) * (h.pos.x - pos.x) + (s.pos.z - pos.z) * (h.pos.z - pos.z)) / Math.max(0.01, flat(pos, h.pos) ** 2);
+      if (along < -0.1 || along > 0.92) continue;
+      const by = Math.hypot(s.pos.x - lerp(pos.x, h.pos.x, along), s.pos.z - lerp(pos.z, h.pos.z, along));
+      bad += 1.4 * (1 - smooth(by / (0.55 + 0.25 * (1 - along))));
+    }
+    return bad;
+  }
+
+  shot(): Take | null {
+    return this.take;
+  }
+}

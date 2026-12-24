@@ -14,13 +14,15 @@ import { taleFrom } from '../sim/later.ts';
 import { arriveWith } from '../sim/town.ts';
 import type { Saying } from '../sim/tale.ts';
 import { DT, type Hero, type PartId } from '../sim/types.ts';
-import { inTown, townYaw, treadY } from '../sim/valley.ts';
+import { SQUARE, inTown, townYaw, treadY } from '../sim/valley.ts';
 
 export async function wear(q: URLSearchParams): Promise<void> {
   const num = (k: string, d: number): number => Number(q.get(k) ?? d);
   const list = (k: string, d: string): number[] => (q.get(k) ?? d).split(',').map(Number);
   const sets = (q.get('said') ?? 'goat').split(';');
-  const turns = list('turn', '25');
+  // Where to look from: round her, or anywhere in the square: u,v,up, u,v,up, how wide.
+  const spots = (q.get('cams') ?? '').split(';').filter(Boolean).map((s) => s.split(',').map(Number));
+  const turns = spots.length ? spots.map((_, i) => i) : list('turn', '25');
   const cols = num('cols', turns.length);
   const count = sets.length * turns.length;
   const rows = Math.ceil(count / cols);
@@ -44,6 +46,7 @@ export async function wear(q: URLSearchParams): Promise<void> {
   const her = world.heroes[0] as Hero;
   country.town.becoming = null;
   world.phase = 'town';
+  if (!q.has('shut')) country.town.gates = { ...country.town.gates, open: 1 };
   country.day = num('hour', 1);
   if (!q.has('crowd')) for (const s of country.souls) s.act = 'gone';
   const [u = 0, v = 1.5, yaw = 180] = list('where', '0,1.5,180');
@@ -62,11 +65,21 @@ export async function wear(q: URLSearchParams): Promise<void> {
     const [sx, cz] = [Math.sin(her.yaw), Math.cos(her.yaw)];
     her.vel = { x: sx * ahead - cz * side, y: 0, z: cz * ahead + sx * side };
     if (q.has('state')) her.state = q.get('state') as Hero['state'];
+    if (her.state === 'wedged') country.town.door = { ...country.town.door, at: 'jammed', how: (her.said[0]?.thing ?? null) as never, t: 0.5 };
     her.st = num('st', 0);
     for (const t of show.told) t.begin();
+    // Only what the light has heard so far.
+    if (q.has('shade')) her.said = [];
     show.stepped(world);
     show.stepped(world);
     const aim = (turn: number): void => {
+      if (spots.length) {
+        const [a, b, c0, d0, e, f, fov] = spots[turn] as [number, number, number, number, number, number, number];
+        const [from, to] = [inTown(a, b), inTown(d0, e)];
+        const pos = { x: from.x, y: SQUARE + c0, z: from.z };
+        show.look({ pos, look: { x: to.x, y: SQUARE + f, z: to.z }, fov, focus: Math.hypot(pos.x - her.pos.x, pos.z - her.pos.z), deep: num('deep', 1) });
+        return;
+      }
       const a = her.yaw + (turn * Math.PI) / 180;
       const d = num('d', 4);
       const y = her.pos.y + num('at', 1.0);
@@ -78,6 +91,7 @@ export async function wear(q: URLSearchParams): Promise<void> {
     her.pos.z -= her.vel.z * DT * steps;
     her.pos.y = treadY(her.pos.x, her.pos.z);
     show.begin(world);
+    if (q.has('shade')) for (const d of taleFrom(set).details) show.told[0]!.legend.shade(d.thing);
     aim(turns[0] as number);
     for (let i = 0; i < steps; i++) {
       world.t += DT;

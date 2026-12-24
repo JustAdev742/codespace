@@ -18,6 +18,7 @@ import { clamp, forward, lerp, smooth, wrap, yawTo } from '../sim/vec.ts';
 import type { Body } from './body.ts';
 import { ARM, ARMS, FLOCK, LICKS, PERCHES, STRIP, WING, antlers, arms, crowCloak, crowRuff, flames, giant, strip, wings } from './forms.ts';
 import { Legend, SEWS, dye, mightOfSize } from './legend.ts';
+import { Shadow } from './shadow.ts';
 import { hash, noise3 } from './noise.ts';
 import { night } from './paint.ts';
 import { Rig } from './rig.ts';
@@ -147,9 +148,12 @@ export class Told {
   /** The last one to let go of her: they still have the end of the thread. */
   private readonly puller = new V(0, 1.5, 9);
   readonly yarns = new Yarns();
+  readonly shadow = new Shadow();
 
   constructor(made: Puppet, body: Body, layer: number) {
     this.body = body;
+    this.shadow.wear(body.shade);
+    body.shade.frustumCulled = false;
     this.rest = made.rest.joint.map((p) => new V(p[0], p[1], p[2]));
     const own = body.mesh.skeleton;
     const [a, b, c] = WING.joints;
@@ -162,7 +166,7 @@ export class Told {
     this.big = new Rig(made.rest.joint);
     this.path = new Rig(Array.from({ length: STRIP }, (): P3 => [0, 0, 0]));
     const make = (p: Pattern, s: THREE.Skeleton, loose: number, shadow = true, vast = false): Embroidery => {
-      const e = new Embroidery(p, s, layer, { shadow, vast, loose });
+      const e = new Embroidery(p, s, layer, { shadow, vast, loose, shade: vast ? undefined : this.shadow });
       this.yarns.watch(e, vast ? 2.6 : 1);
       this.group.add(e.group);
       return e;
@@ -179,7 +183,7 @@ export class Told {
     (this.forms.giant[0] as Embroidery).sheen.value = 0.42;
     // And moonlight on red silk is pink.
     (this.forms.fire[0] as Embroidery).sheen.value = 0.25;
-    this.legend = new Legend(made, body, layer, this.yarns);
+    this.legend = new Legend(made, body, layer, this.yarns, this.shadow);
     this.group.add(this.legend.group);
     // Only the player is there to see it go.
     this.yarns.mesh.layers.set(1);
@@ -203,6 +207,7 @@ export class Told {
   begin(): void {
     for (const e of Object.values(this.forms).flat()) e.clear();
     this.legend.begin();
+    this.shadow.begin();
     this.yarns.clear();
     this.faithful.clear();
     this.giantHere = false;
@@ -228,6 +233,7 @@ export class Told {
     if (!('hero' in e) || e.hero !== h.id) return;
     if (e.type === 'shade') {
       this.legend.shade(e.thing);
+      this.shadow.hear(e.thing);
       if (e.thing === 'crows') this.gather(h);
     } else if (e.type === 'cry') {
       this.age[e.cry] = 0;
@@ -289,9 +295,11 @@ export class Told {
         e.ahead = dusk;
         e.update(dt, Math.max(mine, known), mine > 0 ? 2.3 : 1 / SEWS, h.damp > 0 ? 3 : 0.45, lash);
       }
+      if (known > 0 && (list[0] as Embroidery).cover >= known) this.legend.caught(id as ThingId);
       this.age[id] = this.out(id) && was ? this.age[id] + real : 0;
     }
     this.legend.update(world, h, dt, gapsOf(world, h));
+    this.shadow.update(h, this.body.pos.y, dt);
 
     this.hidden = 0;
     const flick = 1 + 0.1 * Math.sin(this.clock * 17) + 0.07 * Math.sin(this.clock * 29 + 1);

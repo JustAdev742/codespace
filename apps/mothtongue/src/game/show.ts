@@ -585,7 +585,7 @@ export class Show {
         // There is less of her to see if nobody has ever seen her, and nothing at all to stand in the light.
         const { thin } = told.legend;
         if (thin > 0) (a.body.mesh.material as THREE.Material).userData.worn.value = Math.max(a.thin, thin);
-        if (thin > 0.3) a.body.shade.visible = false;
+        if (told.shadow.gone) a.body.shade.visible = false;
         const l = this.set.herLight;
         l.position.copy(told.light.pos);
         l.color.copy(told.light.color);
@@ -674,7 +674,9 @@ export class Show {
     // The lamp in the sky goes with her, once she is out of the field.
     const off = Math.hypot(h.pos.x, h.pos.z);
     const k = smooth((off - FIELDS_EDGE) / 9);
-    set.hour(world.country.day, h.pos.x * k, h.pos.z * k);
+    // Somebody has arranged this one: her in the light, and what the light makes of her on the wall.
+    if (this.staged && world.phase === 'gate') set.hour(world.country.day, h.pos.x, h.pos.z, 11.5, SQUARE + 5.5);
+    else set.hour(world.country.day, h.pos.x * k, h.pos.z * k);
   }
 
   /** And so do the thorn, the scythes and the house, all of each of them at once or not at all. */

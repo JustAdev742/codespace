@@ -41,8 +41,8 @@ function put(into: Skinned, p: P3, n: P3, skin: Skin, tone: number, shade: numbe
 }
 
 /** A pole: straight ones are never quite round, or quite straight. */
-export function pole(into: Skinned, line: Line, radius: (u: number) => number, skin: Skin, bone: number, o: { sides?: number; steps?: number; plain?: boolean; seed?: number } = {}): void {
-  const { sides = 9, steps = 14, plain = false, seed = 0 } = o;
+export function pole(into: Skinned, line: Line, radius: (u: number) => number, skin: Skin, bone: number, o: { sides?: number; steps?: number; plain?: boolean; seed?: number; /** Something to put things in: how far down the inside goes, in radii. */ open?: number } = {}): void {
+  const { sides = 9, steps = 14, plain = false, seed = 0, open } = o;
   skin = { ...skin, way: minus(line(1), line(0)) };
   const base = into.position.length / 3;
   let side: P3 = unit(cross(along(line, 0), [0.13, 0.2, 0.97]));
@@ -67,12 +67,12 @@ export function pole(into: Skinned, line: Line, radius: (u: number) => number, s
       const b = base + i * sides + ((k + 1) % sides);
       into.index.push(a, b, a + sides, b, b + sides, a + sides);
     }
-  // Both ends rounded over.
+  // Both ends rounded over, unless one of them is for looking into.
   for (const end of [0, 1]) {
     const c = line(end);
     const t = along(line, end);
     const m = end ? 1 : -1;
-    const r = radius(end) * 0.55;
+    const r = radius(end) * (end && open !== undefined ? -open : 0.55);
     const tip = into.position.length / 3;
     put(into, [c[0] + t[0] * m * r, c[1] + t[1] * m * r, c[2] + t[2] * m * r], [t[0] * m, t[1] * m, t[2] * m], skin, 1.05, 0.9, bone, plain);
     const from = base + (end ? steps * sides : 0);

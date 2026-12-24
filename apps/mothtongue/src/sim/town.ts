@@ -613,6 +613,8 @@ export function burstInTown(world: World, h: Hero): void {
 /** Those who are simply too much for it. */
 const WEDGE = new Set<ThingId>(['goat', 'bull', 'king', 'arms', 'wings', 'giant', 'church']);
 const threshold = inTown(DOOR.u - 0.12, DOOR.v);
+/** How far short of it each of them stops her. */
+const STICKS: Partial<Record<ThingId, number>> = { goat: 0.72, bull: 0.74, king: 0.66, arms: 0.45, wings: 0.42, church: 0.32, giant: 0.5 };
 /** How many good heaves it takes to get out of a doorway, and how long before the doorway gives up by itself. */
 const HEAVES = 4;
 const GIVES = 4.6;
@@ -665,6 +667,7 @@ function doorway(world: World, h: Hero, i: Intent, dt: number): void {
     if (WEDGE.has(top.thing)) {
       d.at = 'jammed';
       still('wedged');
+      d.out = out;
       emit(world, { type: 'door', act: 'jam' });
       if (top.thing === 'church') spill(world, h, 'floor', h.pos);
       // They would all like to be let in as well.
@@ -713,6 +716,12 @@ function doorway(world: World, h: Hero, i: Intent, dt: number): void {
   const me = d.hero === h.id;
 
   if (d.at === 'jammed' && me && h.state === 'wedged') {
+    // In the middle of it, and as far in as whatever it is will let her.
+    const in_ = inTown(DOOR.u + (d.out ? 1 : -1) * (STICKS[d.how as ThingId] ?? 0.5), DOOR.v);
+    const k = 1 - Math.exp(-dt * 26);
+    h.pos.x += (in_.x - h.pos.x) * k;
+    h.pos.z += (in_.z - h.pos.z) * k;
+    h.yaw = d.out ? INSIDE + Math.PI : INSIDE;
     const heave = (['jump', 'dodge', 'strike', 'ring'] as const).some((k) => h.want[k] > 0);
     if (heave && d.t > 0.5 && h.st > 0.26) {
       for (const k of ['jump', 'dodge', 'strike', 'ring'] as const) h.want[k] = 0;

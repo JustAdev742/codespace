@@ -413,8 +413,11 @@ export class FieldSet {
     near.add(...out([this.embers, this.smoke]));
   }
 
-  /** What time it is, and what everybody is standing in front of: the middle of whatever needs a shadow. */
-  hour(day: number, x = 0, z = 0): void {
+  /**
+   * What time it is, and what everybody is standing in front of: the middle of whatever needs a shadow. A picture
+   * that somebody has arranged only needs what is in it, and can have that twice as sharp.
+   */
+  hour(day: number, x = 0, z = 0, half = 22, y = 0): void {
     const d = daybreak(day);
     this.moon.color.copy(d.color);
     this.moon.intensity = d.power;
@@ -422,11 +425,18 @@ export class FieldSet {
     this.sky.groundColor.copy(d.below);
     this.sky.intensity = d.fill;
     // It moves a dot at a time, or the edges of all the shadows crawl.
-    const dot = 44 / 2048;
+    const dot = (2 * half) / 2048;
+    const c = this.moon.shadow.camera;
+    if (c.right !== half) {
+      c.left = c.bottom = -half;
+      c.right = c.top = half;
+      c.updateProjectionMatrix();
+      this.moon.shadow.needsUpdate = true;
+    }
     const side = this.spot.set(d.dir.z, 0, -d.dir.x).normalize();
     const [a, b] = [x * side.x + z * side.z, x * side.z - z * side.x];
     const [sa, sb] = [Math.round(a / dot) * dot, Math.round(b / dot) * dot];
-    this.moon.target.position.set(sa * side.x + sb * side.z, 0, sa * side.z - sb * side.x);
+    this.moon.target.position.set(sa * side.x + sb * side.z, y, sa * side.z - sb * side.x);
     this.moon.position.copy(this.moon.target.position).addScaledVector(d.dir, 60);
     this.moon.target.updateMatrixWorld();
   }

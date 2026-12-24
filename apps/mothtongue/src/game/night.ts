@@ -7,6 +7,7 @@ import { idle, step } from '../sim/step.ts';
 import { DT, type Hero, type Intent, type SimEvent, type World } from '../sim/types.ts';
 import { lerp, smooth, type Vec3 } from '../sim/vec.ts';
 import { Eye } from './camera.ts';
+import { Arrival } from './gate.ts';
 import { Last } from './last.ts';
 import type { Shot, Show } from './show.ts';
 import { Cut, compose, type Take } from './take.ts';
@@ -41,6 +42,8 @@ export class Night {
   cut: Cut | null = null;
   /** And the ones it all ends with. */
   readonly last = new Last();
+  /** And the ones a town has of her. */
+  readonly arrival = new Arrival();
   /** While this is true nobody's hands are on her. */
   hands = true;
   /** The last picture that was somebody else's idea, and how long ago it stopped being. */
@@ -72,6 +75,7 @@ export class Night {
     this.given = null;
     this.cut = null;
     this.last.again();
+    this.arrival.again();
     this.paused = false;
     this.hands = true;
     this.eye = new Eye(this.hero.view);
@@ -175,7 +179,7 @@ export class Night {
 
   /** Whichever of those there is. */
   get staged(): Take | null {
-    return this.cut?.on ? this.cut.take : this.last.take;
+    return this.cut?.on ? this.cut.take : (this.last.take ?? this.arrival.take);
   }
 
   /** What to look at: whatever somebody has arranged, and otherwise what the player is looking at. She walks out of a picture on the road; she doesn't blink out of it. */
@@ -214,6 +218,7 @@ export class Night {
       const about = Math.hypot(i.mx, i.my) > 0.3 || i.jump || i.dodge || Math.abs(look.x) + Math.abs(look.y) > 0.6 * dt;
       if (this.cut && (!this.cut.update(dt, this.hands && (about || i.strike)) || world.phase === 'word')) this.cut = null;
       this.last.update(world, h, dt, this.hands && about, show.cam.aspect, eye.pos);
+      this.arrival.update(world, h, dt, show.cam.aspect);
       // Nobody turns a camera they aren't looking through.
       if (this.hands && !this.staged) eye.turn(look.x, look.y);
       // When they get it back it will be looking the way the picture was, so that away is still away.
@@ -234,7 +239,7 @@ export class Night {
       eye.update(world, h, this.at, dt);
       const shot = this.shot?.(eye, dt);
       show.stage(this.staged, world);
-      show.look(this.view((this.cut?.on ? this.cut.shot() : null) ?? this.last.shot() ?? shot ?? null, dt));
+      show.look(this.view((this.cut?.on ? this.cut.shot() : null) ?? this.last.shot() ?? this.arrival.shot() ?? shot ?? null, dt));
       show.animate(world, dt, a);
       for (const f of this.after) f(dt);
     }

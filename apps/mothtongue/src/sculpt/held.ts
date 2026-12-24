@@ -18,9 +18,9 @@ const B = 0;
 const PEWTER: Skin = { ...metal('stonePale', 0.62), layer: 'brush', scale: 2.2, rough: 0.42 };
 
 /** Something turned on a wheel or a lathe: from here to there, so thick at each height. */
-const turned = (into: Skinned, at: P3, high: number, r: (u: number) => number, skin: Skin, plain: boolean, o: { sides?: number; steps?: number; along?: P3; seed?: number } = {}): void => {
+const turned = (into: Skinned, at: P3, high: number, r: (u: number) => number, skin: Skin, plain: boolean, o: { sides?: number; steps?: number; along?: P3; seed?: number; open?: number } = {}): void => {
   const a = o.along ?? [0, 1, 0];
-  pole(into, (u) => [at[0] + a[0] * high * u, at[1] + a[1] * high * u, at[2] + a[2] * high * u], r, skin, B, { sides: plain ? 6 : (o.sides ?? 12), steps: plain ? 4 : (o.steps ?? 9), plain, seed: o.seed ?? 1 });
+  pole(into, (u) => [at[0] + a[0] * high * u, at[1] + a[1] * high * u, at[2] + a[2] * high * u], r, skin, B, { sides: plain ? 6 : (o.sides ?? 12), steps: plain ? 4 : (o.steps ?? 9), plain, seed: o.seed ?? 1, open: o.open });
 };
 /** A handle to put fingers through. */
 const loop = (c: P3, a: P3, b: P3, u0: number, u1: number): Line => (u) => {
@@ -71,7 +71,7 @@ const MAKE: Record<Held, Thin> = {
 
   // It holds four pints, and he has another at home.
   mug: (into, plain) => {
-    turned(into, [0, -0.09, 0.07], 0.2, (u) => 0.082 * (u < 0.05 ? 1.04 : u > 0.94 ? 1.05 : 0.98 + 0.04 * Math.sin(u * 9)), leather('goldDeep', 1.05), plain, { sides: 18 });
+    turned(into, [0, -0.09, 0.07], 0.2, (u) => 0.082 * (u < 0.05 ? 1.04 : u > 0.94 ? 1.05 : 0.98 + 0.04 * Math.sin(u * 9)), leather('goldDeep', 1.05), plain, { sides: 18, open: 0.3 });
     if (!plain) {
       coin(into, [0, 0.106, 0.07], [0, 1, 0], 0.072, wool('oatPale', 1.05), B, 18);
       cord(into, (u) => [0.0835 * Math.sin(u * TAU), 0.055, 0.07 + 0.0835 * Math.cos(u * TAU)], 0.006, leather('oatPale', 0.95), B, { turns: 0, strands: 1, steps: 18, sides: 4 });
@@ -93,7 +93,7 @@ const MAKE: Record<Held, Thin> = {
   },
 
   tankard: (into, plain) => {
-    turned(into, [0, -0.075, 0.056], 0.165, (u) => 0.062 * (u < 0.06 ? 1.1 : u > 0.95 ? 1.04 : 1.02 - 0.12 * u), PEWTER, plain, { sides: 16 });
+    turned(into, [0, -0.075, 0.056], 0.165, (u) => 0.062 * (u < 0.06 ? 1.1 : u > 0.95 ? 1.04 : 1.02 - 0.12 * u), PEWTER, plain, { sides: 16, open: 0.3 });
     // Two bands round it, and a dent from somebody's head.
     if (!plain) for (const y of [-0.05, 0.062]) cord(into, (u) => [Math.sin(u * TAU) * 0.064, y, 0.056 + Math.cos(u * TAU) * 0.064], 0.0055, PEWTER, B, { turns: 0, strands: 1, steps: 18, sides: 4 });
     if (!plain) coin(into, [0, 0.087, 0.056], [0, 1, 0], 0.05, wool('oatPale', 1.05), B, 12);
@@ -144,7 +144,7 @@ const MAKE: Record<Held, Thin> = {
 
   bucket: (into, plain) => {
     pole(into, loop([0, -0.13, 0], [0.125, 0, 0], [0, 0.13, 0], 0, 0.5), () => 0.007, metal('ironWorn', 1), B, { sides: 5, steps: plain ? 5 : 14, plain });
-    turned(into, [0, -0.38, 0], 0.25, (u) => 0.098 + 0.03 * u, timber('timberPale', 0.85), plain, { sides: 13 });
+    turned(into, [0, -0.38, 0], 0.25, (u) => 0.098 + 0.03 * u, timber('timberPale', 0.85), plain, { sides: 13, open: 0.35 });
     if (!plain) {
       for (const y of [-0.33, -0.18]) cord(into, loop([0, y, 0], [0.108 + 0.03 * ((y + 0.38) / 0.25), 0, 0], [0, 0, 0.108 + 0.03 * ((y + 0.38) / 0.25)], 0, 1), 0.008, metal('ironWorn', 0.9), B, { turns: 0, strands: 1, steps: 18, sides: 4 });
       coin(into, [0, -0.128, 0], [0, 1, 0], 0.118, glass('indigoPale', 0.9), B, 16);
@@ -152,11 +152,10 @@ const MAKE: Record<Held, Thin> = {
   },
 
   bowl: (into, plain) => {
-    turned(into, [0, -0.045, 0.07], 0.085, (u) => 0.05 + 0.062 * u ** 0.55, leather('indigoPale', 1.0), plain, { sides: 14 });
+    turned(into, [0, -0.045, 0.07], 0.085, (u) => 0.05 + 0.062 * u ** 0.55, leather('indigoPale', 1.0), plain, { sides: 14, open: 0.3 });
     if (!plain) {
       cord(into, loop([0, 0.038, 0.07], [0.111, 0, 0], [0, 0, 0.111], 0, 1), 0.0065, leather('oatPale', 1), B, { turns: 0, strands: 1, steps: 20, sides: 4 });
       coin(into, [0, 0.034, 0.07], [0, 1, 0], 0.104, { ...wool('oatPale', 0.98), layer: 'clay' }, B, 16);
-      pole(into, through([[0.02, 0.02, 0.1], [0.07, 0.09, 0.02], [0.1, 0.15, -0.04]]), () => 0.0085, timber('timberPale', 1.1), B, { sides: 5, steps: 4 });
     }
   },
 
@@ -174,7 +173,7 @@ const MAKE: Record<Held, Thin> = {
   },
 
   cup: (into, plain) => {
-    turned(into, [0, -0.045, 0.032], 0.1, (u) => 0.036 + 0.01 * u, leather('oatPale', 0.9), plain, { sides: 11, steps: 6 });
+    turned(into, [0, -0.045, 0.032], 0.1, (u) => 0.036 + 0.01 * u, leather('oatPale', 0.9), plain, { sides: 11, steps: 6, open: 0.4 });
     if (!plain) coin(into, [0, 0.052, 0.032], [0, 1, 0], 0.041, leather('goldDeep', 0.8), B, 11);
   },
 

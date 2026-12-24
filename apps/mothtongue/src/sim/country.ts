@@ -69,7 +69,7 @@ export interface Town {
   port: { up: number; how: string | null; t: number; by: number };
   boat: { u: number; v: number; aground: boolean; sunk: boolean; t: number };
   /** The door of the cottage, and how somebody is getting on with it. */
-  door: { how: string | null; t: number; heaves: number; hero: number; at: 'shut' | 'open' | 'jammed' | 'off' | 'stuck' | 'done'; said: number };
+  door: { how: string | null; t: number; heaves: number; hero: number; at: 'shut' | 'open' | 'jammed' | 'off' | 'stuck' | 'done'; said: number; /** She was on her way out. */ out: boolean };
   porridge: { mode: 'no' | 'coming' | 'out' | 'eaten'; t: number };
   line: { up: boolean; t: number; on: number | null };
   cart: { how: 'whole' | 'burning' | 'burnt' | 'spilt'; t: number };
@@ -116,7 +116,7 @@ const freshTown = (): Town => ({
   becoming: null,
   port: { up: 0, how: null, t: 0, by: 0 },
   boat: { u: -12.6, v: 0.9, aground: false, sunk: false, t: 0 },
-  door: { how: null, t: 0, heaves: 0, hero: 0, at: 'open', said: 0 },
+  door: { how: null, t: 0, heaves: 0, hero: 0, at: 'open', said: 0, out: false },
   porridge: { mode: 'no', t: 0 },
   line: { up: true, t: 0, on: null },
   cart: { how: 'whole', t: 0 },
