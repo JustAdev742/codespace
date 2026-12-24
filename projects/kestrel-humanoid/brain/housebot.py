@@ -106,7 +106,9 @@ def wrap(a):
 
 
 class HouseBot:
+    EDGE = 0.03                     # m: a change of level it takes care over
     STEP_SPEED = 0.4                # m/s over a doorstep
+    LOOK = 0.6                      # m ahead that it starts to slow down and turn square to it
     SQUARE = False                  # face its edge squarely first
 
     def __init__(self, house, log=print, seed=0, top_speed=0.8):
@@ -357,10 +359,13 @@ class HouseBot:
         from scipy.ndimage import distance_transform_edt
         self._clr = clr = distance_transform_edt(~occ) * HS.GRID
         ny, nx = occ.shape
+        if self.SQUARE:                                   # for clear_line: no shortcut over the corner of a step either
+            self._clr = np.minimum(clr, h.edge_dist)
         cost = 1.0 + 3.0 * np.clip((0.65 - clr) / 0.35, 0, 1)
         soft = clr < HS.ROBOT_R
         cost[soft] += 30.0
-        cost[h.step_edge] += 4.0                          # cross steps straight on
+        cost[h.step_edge] += 4.0                          # cross steps straight on, and never walk along one with a
+        cost += 4.0 * np.clip((0.45 - h.edge_dist) / 0.25, 0, 1)        # foot up and a foot down
         hard = clr < 0.14
         # people: keep a social distance where there is room (1.6 m), never plan within 0.9 m of anyone
         X = HS.MAP_X[0] + (np.arange(nx) + 0.5) * HS.GRID
@@ -490,15 +495,17 @@ class HouseBot:
                                       min(h.static_dist.shape[1] - 1, int((x - HS.MAP_X[0]) / HS.GRID))])
             vmax = speed if clr > 0.6 else min(speed, 0.4)
             # a step or threshold ahead, or under the foot still to come: slowly and nearly straight until both are over it
-            near = [h.floor_z(x + k * math.cos(yaw), y + k * math.sin(yaw)) for k in (-0.4, -0.2, 0.0, 0.3, 0.6)]
-            uneven = max(near) - min(near) > 0.03
+            near = [h.floor_z(x + k * math.cos(yaw), y + k * math.sin(yaw)) for k in (-0.4, -0.2, 0.0, self.LOOK / 2, self.LOOK)]
+            uneven = max(near) - min(near) > self.EDGE
             if uneven:
                 vmax = min(vmax, self.STEP_SPEED)
             v = vmax * max(0.0, math.cos(b)) ** 2 * min(1.0, dgoal / 0.8 + 0.25)
             v = max(v, 0.18 * max(0.0, math.cos(b)) ** 4)
+            if self.SQUARE and abs(b) > 0.6 and self.edge_near(x, y):       # beside a step: turn first, then go
+                v = 0.0
             turn = 0.4 if uneven and abs(b) < 0.7 else 0.9
-            cmd = (v, 0.0, max(-turn, min(turn, 2.0 * b)))
-            if uneven and self.SQUARE:
+            cmd = (v, 0.0, max(-turn, min(turn, 2.0 * self.one_way(b))))
+            if self.SQUARE:
                 cmd = self.over_edge(cmd, yaw + b, v)
             if self.step(cmd, target_person=target_person):
                 return False
@@ -529,34 +536,69 @@ class HouseBot:
             self.turn_to(face)
         return True
 
+    def one_way(self, b):
+        """The turn still to make, kept to one side: with the goal right behind, left and right are equally far, and a
+        robot that chooses again at every step swings between them on the spot."""
+        last = getattr(self, "turning", 0.0)
+        if abs(b) > 2.4 and last * b < 0:
+            b += math.copysign(2 * math.pi, last)
+        self.turning = b if abs(b) > 1.0 else 0.0
+        return b
+
+    def edge_near(self, x, y, r=0.45):
+        """Is there a change of level within r of a floor point?"""
+        h = self.h
+        z = [h.floor_z(x + k * math.cos(a), y + k * math.sin(a)) for k in (r / 2, r) for a in np.arange(8) * math.pi / 4]
+        return max(z) - min(z) > self.EDGE
+
     def edge_across(self, course):
-        """Heading straight across the step nearest to the robot, on the side it is going to, or None."""
+        """The edge that the robot's way crosses, from just behind it to LOOK ahead: (heading straight across it, x, y)
+        or None."""
         h = self.h
         x, y, _ = h.robot_pose()
-        for r in (0.15, 0.3, 0.45, 0.6):
-            hits = []
-            for k in range(24):                         # a ring round the robot: where does the floor change level?
-                a = k * math.pi / 12
-                hits.append(h.floor_z(x + r * math.cos(a), y + r * math.sin(a)) - h.floor_z(x, y))
-            z = np.array(hits)
-            if np.ptp(z) > 0.03:
-                a = np.arange(24) * math.pi / 12
-                other = np.abs(z) > 0.03                # the middle of the arc on the other level is square to the edge
-                to = math.atan2(np.sin(a[other]).sum(), np.cos(a[other]).sum())
-                return to if abs(wrap(to - course)) < math.pi / 2 else wrap(to + math.pi)
-        return None
+        ux, uy = math.cos(course), math.sin(course)
+        s = np.arange(-0.30, self.LOOK + 0.02, 0.02)
+        z = np.array([h.floor_z(x + k * ux, y + k * uy) for k in s])
+        cut = np.flatnonzero(np.abs(np.diff(z)) > self.EDGE)
+        if not len(cut):
+            return None
+        k = s[cut[np.argmin(np.abs(s[cut]))]] + 0.01        # the crossing nearest to the robot
+        ex, ey = x + k * ux, y + k * uy
+        a = np.arange(24) * math.pi / 12                    # a small ring round it: the middle of the arc on the far
+        r = np.array([h.floor_z(ex + 0.12 * math.cos(t), ey + 0.12 * math.sin(t)) for t in a])      # level is square to it
+        near, far = h.floor_z(ex - 0.03 * ux, ey - 0.03 * uy), h.floor_z(ex + 0.03 * ux, ey + 0.03 * uy)
+        on = np.abs(r - far) < np.abs(r - near)
+        to = course if on.all() or not on.any() else math.atan2(np.sin(a[on]).sum(), np.cos(a[on]).sum())
+        return to, ex, ey
 
     def over_edge(self, cmd, course, v):
-        """The same way, but facing the edge squarely: a foot swung across at a slant catches its shin on the edge."""
-        to = self.edge_across(course)
-        if to is None:
-            return cmd
-        yaw = self.h.robot_pose()[2]
-        e, drift = wrap(to - yaw), wrap(course - yaw)
+        """The same way, but over an edge squarely and in one go: a foot swung across at a slant catches its shin on it,
+        and a turn begun with one foot still coming over it ends in a fall."""
+        h = self.h
+        x, y, yaw = h.robot_pose()
+        c = getattr(self, "crossing", None)             # an edge it has begun to cross: heading, point on it, since when
+        if c is not None:
+            past = (x - c[1]) * math.cos(c[0]) + (y - c[2]) * math.sin(c[0])
+            if past > 0.35 or past < -0.6 or h.t - c[3] > 8.0 or (past < -0.05 and math.cos(course - c[0]) < 0):
+                c = None
+        if c is None:
+            hit = self.edge_across(course)
+            if hit is None:
+                self.crossing = None
+                return cmd
+            c = (*hit, h.t)
+            past = (x - c[1]) * math.cos(c[0]) + (y - c[2]) * math.sin(c[0])
+            begun = past > -0.3 and abs(wrap(c[0] - yaw)) < 0.4
+            self.crossing = c if begun else None
+        to = c[0]
+        e = self.one_way(wrap(to - yaw))
         if abs(e) > 0.9:                                # nowhere near square yet: turn first, hardly moving
             return 0.0, 0.0, max(-0.7, min(0.7, 2.0 * e))
-        v = max(0.2, v) if abs(e) < 0.35 else 0.18
-        return v, max(-0.12, min(0.12, v * math.tan(max(-0.9, min(0.9, drift))))), max(-0.6, min(0.6, 2.0 * e))
+        if self.crossing is not None:                   # on its way over: straight on until both feet are past it
+            v, course = self.STEP_SPEED, to
+        v = min(self.STEP_SPEED, max(0.2, v)) if abs(e) < 0.35 else 0.18
+        drift = max(-0.9, min(0.9, wrap(course - yaw)))
+        return v, max(-0.12, min(0.12, v * math.tan(drift))), max(-0.6, min(0.6, 2.0 * e))
 
     def flight_ahead(self, path, i):
         """(flight, going up) if the path goes onto a flight of stairs within the next 1.2 m and the robot is not on it."""

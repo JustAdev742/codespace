@@ -1516,6 +1516,7 @@ class House(SK.World):
         edge[:, 1:] |= np.abs(np.diff(hz, axis=1)) > 0.04
         edge[1:, :] |= np.abs(np.diff(hz, axis=0)) > 0.04
         self.step_edge = binary_dilation(edge, iterations=2)
+        self.edge_dist = distance_transform_edt(~edge) * GRID
 
     def _raster(self, occ, m, d, g, pad=0.0):
         typ, size = m.geom_type[g], m.geom_size[g]

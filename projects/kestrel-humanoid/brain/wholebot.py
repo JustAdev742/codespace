@@ -43,7 +43,9 @@ def about(axis, a):
 
 
 class WholeBot(HB.HouseBot):
+    EDGE = 0.013                                    # a door strip too: caught with the toes while turning, it trips
     STEP_SPEED = 0.32
+    LOOK = 0.9
     SQUARE = True
 
     def __init__(self, house, **kw):
