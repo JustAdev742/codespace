@@ -4,9 +4,14 @@ import * as THREE from 'three';
 import type { Puppet } from '../sculpt/jobs.ts';
 import { BONE } from '../sculpt/rig.ts';
 import { RUN } from '../sim/hero.ts';
+import { much } from '../sim/legend.ts';
 import { JUMP, sinceBelief } from '../sim/people.ts';
+import { CHILDREN } from '../sim/souls.ts';
 import { WAKE } from '../sim/step.ts';
-import type { CryId, Hero, Person, World } from '../sim/types.ts';
+import type { ThingId } from '../sim/tale.ts';
+import { TURNING } from '../sim/town.ts';
+import type { CryId, Hero, PartId, Person, World } from '../sim/types.ts';
+import { BENCH } from '../sim/valley.ts';
 import { clamp, forward, lerp, smooth, yawTo } from '../sim/vec.ts';
 import { Body, CHANNEL, type Pose, type Style } from './body.ts';
 import { hash, noise3 } from './noise.ts';
@@ -19,6 +24,18 @@ export const hump = (t: number, a: number, b: number): number => {
   const k = clamp((t - a) / (b - a), 0, 1);
   return Math.sin(k * Math.PI);
 };
+
+/** How far off the ground whatever they are wearing stops. */
+export function hemOf(made: Puppet): number {
+  const { position, skinIndex: bone, skinWeight: weight } = made.skin;
+  let low = made.frame.hip;
+  for (let i = 0; i < position.length / 3; i++) {
+    let coat = 0;
+    for (let k = 0; k < 4; k++) if ((bone[i * 4 + k] as number) >= BONE.coatFL && (bone[i * 4 + k] as number) <= BONE.coatBR) coat += weight[i * 4 + k] as number;
+    if (coat > 0.6) low = Math.min(low, position[i * 3 + 1] as number);
+  }
+  return Math.max(0.02, low);
+}
 
 /** Blinks, stares and talks. */
 export class Face {
@@ -806,6 +823,13 @@ export class HeroActor {
   private hop = false;
   private dropped = false;
   private look = 0;
+  /** And how far down she has to look to do it. */
+  private nod = 0;
+  /** Where she was, for when somebody else is moving her. */
+  private readonly was = new THREE.Vector3();
+  private readonly gone = new THREE.Vector3();
+  /** How long she has been standing about. */
+  private idle = 0;
   private ringing = 0;
   private lay = 0;
   /** 0 when she is altogether crows. */
@@ -818,7 +842,188 @@ export class HeroActor {
 
   constructor(made: Puppet, mat: THREE.Material, layer: number) {
     this.body = new Body(made, mat, HERO_STYLE, layer);
+    this.hem = hemOf(made);
     this.body.sling = { bone: BONE.chest, at: SLUNG.clone(), q: slung(0) };
+  }
+
+  /**
+   * How she carries what a town has put on her. It all weighs something. Each part of her has its own say, so that
+   * any of it can be worn with any of the rest: her head and her back lean, her feet do as they like, and her hands,
+   * which have the most to complain about, go last.
+   */
+  private bear(h: Hero, t: number, run: number, phase: number, breathe: number): void {
+    const q = this.body.pose;
+    const on = (x: ThingId): number => much(h, x);
+    const [c, s] = [Math.cos(phase), Math.sin(phase)];
+    const n = (k: number, hz: number): number => noise3(t * hz, k * 7.3, 3);
+    const k = smooth(run * 1.4);
+    let lean = 0.05 + run * 0.17;
+    let nod = 0.02 + run * 0.02 + this.nod;
+    let roll = 0;
+    let sink = -0.012 - run * 0.012;
+    let twist = 0;
+    let L: [number, number, number, number] = [lerp(0.31, 0.26, k), lerp(0.61 + breathe * 0.4, 0.74 + 0.07 * c, k), lerp(0.07, 0.1 + 0.31 * c, k), 0.12];
+    let R: [number, number, number, number] = [-L[0], lerp(0.61 + breathe * 0.4, 0.74 - 0.07 * c, k), lerp(0.05, 0.1 - 0.31 * c, k), 0.12];
+    const wide = (x: number, y: number, z: number, flare: number, swing = 0.12): void => {
+      L = [x, y, z + swing * c * run, flare];
+      R = [-x, y, z - swing * c * run, flare];
+    };
+
+    // The shadow gets the least say. It isn't on her.
+    if (on('giant')) wide(0.44, 0.72, 0.14, 0.6, 0.16);
+    if (on('crows')) {
+      lean += 0.1;
+      roll += 0.13;
+      wide(0.46, 0.76, -0.14, 0.5);
+    }
+    // Hello? Over here.
+    if (on('unseen') && this.idle > 2.4 && (this.idle * 0.21) % 1 < 0.4) R = [-0.34 - 0.09 * Math.sin(t * 9), 1.32, 0.16, 0.8];
+
+    const river = on('river');
+    if (river) wide(0.33 + 0.05 * run, 0.55 + 0.05 * run, 0.16 - 0.06 * run, 0.5, 0.05);
+    const seven = on('strides');
+    if (seven) {
+      // They are off, and she is coming as fast as she can.
+      lean -= 0.3 * k;
+      nod += 0.12 * k;
+      wide(0.36 + 0.12 * k, 0.72 + 0.12 * k, 0.05 - 0.1 * k, 0.6, 0.3);
+    }
+    if (on('hooves')) {
+      sink += 0.016 * Math.abs(s) * run;
+      nod += 0.13 * Math.abs(s) * run - 0.06;
+      // Pawing the ground, when she would rather be going somewhere.
+      const paw = this.idle > 1.6 ? hump((this.idle * 0.27) % 1, 0.7, 0.98) : 0;
+      if (paw > 0) q.feet(0.09, 0, 0.02, -0.1, 0.15 * paw, 0.05 + 0.24 * paw * Math.cos(this.idle * 11));
+    }
+
+    const church = on('church');
+    if (church) {
+      // One good hand on each rope, and a look up now and then to see whether it is still there.
+      lean += 0.15 + 0.09 * church;
+      nod -= 0.17 + 0.2 * hump((t * 0.13) % 1, 0.8, 1);
+      sink -= 0.03 * church;
+      twist += 0.05 * s * run;
+      roll += 0.04 * Math.sin(t * 0.8);
+      L = [0.2, 0.93 + 0.02 * c * run, 0.25, 0.4];
+      R = [-0.2, 0.93 - 0.02 * c * run, 0.25, 0.4];
+    }
+    if (on('wings')) {
+      lean -= 0.1;
+      wide(0.46, 0.8, -0.04, 0.6, 0.08);
+    }
+    if (on('fire')) wide(0.44, 0.76 + 0.02 * Math.sin(t * 7), 0.12, 0.3);
+
+    const bull = on('bull');
+    if (bull) {
+      // The key to it is the neck.
+      lean += 0.09 * bull;
+      nod += 0.08 * bull;
+      roll += 0.05 * bull * (Math.sin(t * 0.8) + s * run);
+      sink -= 0.012 * bull;
+    }
+    if (on('goat')) {
+      lean -= 0.02;
+      nod -= 0.09;
+      // It has just had an idea.
+      roll += 0.24 * clamp(n(1, 0.45) * 2.4, -1, 1);
+    }
+    const king = on('king');
+    if (king) {
+      lean -= 0.08;
+      nod -= 0.1;
+      // Nobody can run in one of these without holding it on.
+      if (run > 0.25) R = [-0.17, 1.42, 0.06, 0.9];
+    }
+
+    if (on('arms')) wide(0.4, 0.86, 0.26, 0.6, 0.1);
+    const grip = on('grip');
+    if (grip) {
+      // They hang like two buckets, and they swing like them.
+      wide(0.44 + 0.07 * grip, 0.6, 0.14, 0.9, 0.22);
+      lean += 0.05 * grip;
+    }
+    if (on('hot')) {
+      // Well away from the coat. She only has the one.
+      wide(0.47, 0.8, 0.24, 0.5, 0.08);
+      L[1] += 0.015 * Math.sin(t * 6.1);
+      R[1] -= 0.015 * Math.sin(t * 6.1);
+    }
+
+    q.hips(0, sink, 0, run * 0.06, twist);
+    q.spine(lean + breathe, -twist * 0.6, roll * 0.2);
+    q.head(nod, this.look, roll);
+    q.handL(...L);
+    q.handR(...R);
+  }
+
+  /**
+   * Being turned into it, with everybody looking. Her shadow goes first, and she sees it go; and then whatever
+   * it is, and she has to find out about it like anybody else. `v` is how long since it came true, which may not be yet.
+   */
+  private find(part: PartId, v: number, t: number): void {
+    const q = this.body.pose;
+    const on = ramp(v, 0.12, 0.42) * (1 - ramp(v, 1.55, 1.95));
+    if (v < 0) {
+      // On the wall, in front of everybody. It isn't doing what she is doing.
+      q.spine(0.02);
+      q.head(0.05, 0.1 * Math.sin(t * 2.3), 0.1);
+      if (part === 'hands') {
+        q.handL(0.34, 0.8, 0.2, 0.5);
+        q.handR(-0.34, 0.8, 0.2, 0.5);
+      }
+      return;
+    }
+    if (on <= 0) return;
+    if (part === 'head') {
+      // Up to see how far it goes. It goes on for some time.
+      const far = 0.2 + 0.16 * hump(v, 0.5, 1.5);
+      q.spine(-0.06 * on);
+      q.head(-0.16 * on, 0.16 * Math.sin(v * 5) * on, 0.1 * on);
+      q.handL(lerp(0.31, far, on), lerp(0.61, 1.45, on), 0.04, 0.8);
+      if (v > 0.45) q.handR(-far * 0.94, 1.42, 0.05, 0.8);
+    } else if (part === 'hands') {
+      const over = Math.sin(clamp((v - 0.5) * 3.6, 0, 3) * 2) * 0.5;
+      q.spine(0.14 * on);
+      q.head(0.4 * on, 0.22 * Math.sin(v * 4.4) * on);
+      q.handL(lerp(0.31, 0.24, on), lerp(0.61, 1.0, on), 0.46 * on + 0.05, 0.5 + over);
+      q.handR(lerp(-0.31, -0.24, on), lerp(0.61, 1.0, on), 0.46 * on + 0.05, 0.5 - over);
+    } else if (part === 'back') {
+      // Over one shoulder; and then, in case, over the other.
+      const side = v < 0.95 ? 1 : -1;
+      q.spine(-0.02, 0.36 * side * on);
+      q.head(-0.12 * on, 1.05 * side * on, -0.1 * side * on);
+      q.handL(0.44, 0.78, -0.02, 0.6);
+      q.handR(-0.44, 0.78, -0.02, 0.6);
+    } else if (part === 'feet') {
+      q.spine(0.24 * on);
+      q.head(0.5 * on, 0.12 * Math.sin(v * 3));
+      q.handL(0.34, 0.6, 0.14, 0.5);
+      q.handR(-0.34, 0.6, 0.14, 0.5);
+      const up = hump(v, 0.5, 1.4);
+      if (up > 0) q.feet(0.09, 0, 0, -0.11, 0.17 * up, 0.2 * up);
+    } else {
+      // If she puts a hand up, so will it. She puts a hand up.
+      const one = ramp(v, 0.3, 0.6) * (1 - ramp(v, 1.5, 1.9));
+      const two = ramp(v, 0.95, 1.2) * (1 - ramp(v, 1.5, 1.9));
+      q.spine(-0.06 * on);
+      q.head(-0.2 * on, 0, 0.12 * on);
+      q.handR(lerp(-0.31, -0.42, one), lerp(0.61, 1.36, one), 0.16 * one, 0.7);
+      q.handL(lerp(0.31, 0.42, two), lerp(0.61, 1.36, two), 0.16 * two, 0.7);
+    }
+  }
+
+  /** Her porridge, when she has any. */
+  readonly meal: THREE.Mesh[] = [];
+
+  /** Two things out of somebody's kitchen: something to eat out of, and something to do it with. */
+  lend(bowl: THREE.BufferGeometry, spoon: THREE.BufferGeometry, mat: THREE.Material): void {
+    for (const g of [bowl, spoon]) {
+      const m = new THREE.Mesh(g, mat);
+      m.matrixAutoUpdate = false;
+      m.receiveShadow = true;
+      m.visible = false;
+      this.meal.push(m);
+    }
   }
 
   update(world: World, h: Hero, at: { x: number; y: number; z: number }, yaw: number, dt: number, wind: THREE.Vector3): void {
@@ -826,7 +1031,15 @@ export class HeroActor {
     const q = b.pose;
     const t = world.t;
     const s = h.st;
-    const speed = Math.hypot(h.vel.x, h.vel.z);
+    // Now and then it is somebody else who decides where she goes.
+    const carried = h.state === 'held' && dt > 0;
+    if (carried) {
+      this.gone.set((at.x - this.was.x) / dt, 0, (at.z - this.was.z) / dt).clampLength(0, 9);
+      if (Math.hypot(at.x - this.was.x, at.z - this.was.z) > 1.5) this.gone.set(0, 0, 0);
+    } else this.gone.set(h.vel.x, 0, h.vel.z);
+    this.was.set(at.x, at.y, at.z);
+    const speed = Math.hypot(this.gone.x, this.gone.z);
+    this.idle = speed < 0.3 && h.state === 'move' ? this.idle + dt : 0;
     const phase = b.phase * TURN;
     const run = clamp(speed / RUN, 0, 1);
     const cry = h.cry?.id ?? null;
@@ -854,9 +1067,24 @@ export class HeroActor {
     }
     const pinned = h.knots.find((k) => k.pinned);
     if (pinned) who = world.people.find((p) => p.id === pinned.witness) ?? who;
-    if (who) want = clamp(Math.atan2(Math.sin(yawTo(at, who.pos) - yaw), Math.cos(yawTo(at, who.pos) - yaw)), -1.1, 1.1);
+    // Or whoever wants something off her. Some of them she has to look down for.
+    let eyes: { x: number; y: number; z: number } | null = who ? { x: who.pos.x, y: who.pos.y + 1.5, z: who.pos.z } : null;
+    if (world.country?.open)
+      for (const p of world.country.souls) {
+        if (p.act === 'gone' || p.act === 'sleep') continue;
+        const d = Math.hypot(p.pos.x - at.x, p.pos.z - at.z) - (p.busy > 0 || p.act === 'offer' ? 2.5 : 0);
+        if (d >= best) continue;
+        best = d;
+        eyes = { x: p.pos.x, y: p.pos.y + (CHILDREN.has(p.key) ? 0.98 : 1.5) - (p.act === 'kneel' ? 0.6 : 0), z: p.pos.z };
+      }
+    let down = 0;
+    if (eyes) {
+      want = clamp(Math.atan2(Math.sin(yawTo(at, eyes) - yaw), Math.cos(yawTo(at, eyes) - yaw)), -1.1, 1.1);
+      down = clamp(Math.atan2(at.y + 1.5 - eyes.y, Math.max(0.6, Math.hypot(eyes.x - at.x, eyes.z - at.z))), -0.3, 0.55);
+    }
     this.look += (want * (1 - run * 0.55) - this.look) * Math.min(1, dt * 6);
-    if (who) b.gaze.set(who.pos.x, who.pos.y + 1.5, who.pos.z);
+    this.nod += (down * (1 - run) - this.nod) * Math.min(1, dt * 5);
+    if (eyes) b.gaze.set(eyes.x, eyes.y, eyes.z);
     else b.gaze.set(at.x + Math.sin(yaw) * 9, at.y + 1.4, at.z + Math.cos(yaw) * 9);
 
     q.snap = 1;
@@ -875,6 +1103,10 @@ export class HeroActor {
 
     const breathe = Math.sin(t * 2.1) * 0.012;
     const stand = (): void => {
+      if (h.said.length > 0 && !cry) {
+        this.bear(h, t, run, phase, breathe);
+        return;
+      }
       const lean = 0.05 + run * 0.17;
       q.hips(0, -0.012 - run * 0.012, 0, run * 0.06, 0);
       q.spine(lean + breathe, 0, 0);
@@ -885,7 +1117,122 @@ export class HeroActor {
       q.handR(lerp(-0.31, -0.26, k), lerp(0.61 + breathe * 0.4, 0.74 - 0.07 * c, k), lerp(0.05, 0.1 - 0.31 * c, k), 0.12);
     };
 
+    b.hem = null;
+    b.lap = 0;
+    for (const m of this.meal) m.visible = false;
     switch (h.state) {
+      case 'held': {
+        const c = world.country?.town;
+        const being = c?.becoming;
+        stand();
+        if (being && world.phase !== 'town') {
+          // In at the gate. They have all stopped talking.
+          const first = being.gate ? TURNING.first : TURNING.sudden;
+          const last = first + (being.said.length - 1) * TURNING.each + TURNING.lag;
+          if (speed < 0.4 && being.t < last + 2.1) {
+            const u = being.t - first;
+            const i = clamp(Math.floor(u / TURNING.each), 0, being.said.length - 1);
+            const part = being.said[i]?.part ?? 'head';
+            if (u < 0) {
+              q.head(0.04, 0.55 * Math.sin(being.t * 1.7), 0);
+              b.gaze.set(at.x + Math.sin(yaw + 0.55 * Math.sin(being.t * 1.7)) * 8, at.y + 1.4, at.z + Math.cos(yaw + 0.55 * Math.sin(being.t * 1.7)) * 8);
+            } else {
+              const v = u - i * TURNING.each - TURNING.lag;
+              this.find(part, v, t);
+              // Her eyes get there before her head does.
+              const f = forward(yaw);
+              if (v < 0 || part === 'shadow') b.gaze.set(at.x + f.x * 9, at.y + (v < 0 ? 1.9 : 3.2), at.z + f.z * 9);
+              else if (v < 1.7 && part === 'head') b.gaze.set(at.x + f.x * 0.8, at.y + 3, at.z + f.z * 0.8);
+              else if (v < 1.7 && part === 'hands') b.gaze.set(at.x + f.x * 0.5, at.y + 1.25, at.z + f.z * 0.5);
+              else if (v < 1.7 && part === 'feet') b.gaze.set(at.x + f.x * 0.6, at.y, at.z + f.z * 0.6);
+            }
+            wide = u < 0 ? 0.3 : 0.9;
+            gape = u < 0 ? 0 : 0.16;
+            brow = 0.7;
+          } else brow = 0.5;
+        } else if (c?.door.at === 'off') {
+          // It has come away in her hands. She was only going to push it.
+          const k = ramp(s, 0, 0.16);
+          q.snap = 1.8;
+          q.hips(0, -0.04, -0.06 * k, -0.06 * k);
+          q.spine(-0.12 * k);
+          q.head(0.02, 0.18 * Math.sin(s * 5), 0.08);
+          q.handL(0.36, 0.92, 0.5, 0.3);
+          q.handR(-0.36, 0.92, 0.5, 0.3);
+          wide = 1;
+          brow = 0.9;
+        } else if (c?.door.at === 'shut') {
+          // Hello?
+          const k = ramp(s, 0.5, 0.8) * (1 - ramp(s, 1.7, 2.0));
+          q.head(0.06 + 0.2 * ramp(s, 1.8, 2.1), 0, 0.12 * k);
+          q.handR(lerp(-0.31, -0.3 - 0.08 * Math.sin(s * 14), k), lerp(0.61, 1.26, k), 0.24 * k, 0.8);
+          brow = 0.6;
+        } else if (c?.door.how === 'river' || c?.door.how === 'hooves') {
+          // In she goes, and it doesn't seem to be up to her.
+          q.snap = 2;
+          q.hips(0, -0.08, -0.06, -0.18);
+          q.spine(-0.1, 0.1 * Math.sin(t * 13));
+          q.handL(0.62, 1.05 + 0.12 * Math.sin(t * 14), 0.1, 0.8);
+          q.handR(-0.62, 1.05 - 0.12 * Math.sin(t * 14), 0.1, 0.8);
+          q.feet(0.12, 0.01, 0.24, -0.12, 0.05, 0.05);
+          wide = 1;
+          gape = 0.4;
+          brow = 1;
+        }
+        break;
+      }
+
+      case 'wedged': {
+        // A hand on each side of the frame, both feet dug in, and none of it any use at all.
+        const go = ramp(s, 0, 0.09) * (1 - ramp(s, 0.16, 0.5));
+        const tremble = Math.sin(t * 31) * 0.012 * go;
+        const drop = 1 - go;
+        q.snap = 2.3;
+        // Whatever it is that is stuck, the rest of her is on the end of it.
+        const back = much(h, 'church') || much(h, 'wings') || much(h, 'arms') ? 1 : 0;
+        q.hips(0.03 * Math.sin(t * 2.2) * drop, -0.1 - 0.05 * go, lerp(0.04, -0.2, go), lerp(0.1, -0.22, go), 0.1 * Math.sin(t * 2.7) * drop);
+        q.spine(lerp(0.34, back ? 0.2 : 0.5, go) + tremble, 0.12 * Math.sin(t * 2.7) * drop, 0.05 * Math.sin(t * 3.1));
+        q.head(lerp(0.1, back ? -0.2 : 0.3, go) + tremble, back ? 0.8 * Math.sin(t * 1.3) * drop : 0, 0.12 * Math.sin(t * 2.4) * drop);
+        q.handL(0.43, 0.93, 0.3, 0.7);
+        q.handR(-0.43, 0.98, 0.3, 0.7);
+        q.feet(0.17, 0, lerp(0.02, 0.2, go), -0.16, 0.02 * go, lerp(-0.2, 0.12, go));
+        wide = go > 0.4 ? 0 : 0.5;
+        gape = 0.24 * go;
+        brow = go > 0.4 ? -1 : 0.6;
+        break;
+      }
+
+      case 'sit': {
+        // It is hot, and it isn't anybody's business.
+        stand();
+        const { rest } = b;
+        const sh = b.made.frame.shoulder;
+        const arm = (rest.upper + rest.fore) / 0.56;
+        const seat = BENCH.high;
+        const hip = (rest.joint[BONE.hips] as readonly [number, number, number])[1];
+        const low = (seat + 0.105 - hip) / sh;
+        b.hem = this.hem;
+        b.lap = 1;
+        q.snap = 1.4;
+        // Down to the bowl, up again, and a bit of a think in between.
+        const u = (t * 0.27) % 1;
+        const has = s > 1.1;
+        const up = has ? hump(u, 0.16, 0.52) : 0;
+        const dip = has ? hump(u, 0.0, 0.2) : 0;
+        q.hips(0, low, -0.02, -0.04);
+        q.spine(0.16 + 0.1 * dip + 0.03 * Math.sin(t * 0.9), 0.06 * Math.sin(t * 0.5));
+        q.head(0.12 + 0.22 * dip - 0.12 * up + this.nod * 0.4, this.look * (1 - dip) * 0.7, 0.05 * Math.sin(t * 0.7));
+        const out = (rest.thigh * 0.98) / arm;
+        const down = Math.max(rest.ankle, seat + 0.07 - rest.shin) / sh;
+        q.feet(0.13, down, out + 0.02, -0.12, down, out - 0.07);
+        q.handL(0.12, 0.76 + low, 0.36, 0.6);
+        q.handR(lerp(-0.12, -0.05, Math.max(dip, up)), lerp(0.8 + low, 1.13 + low, up), lerp(0.36, 0.25, up), 0.4);
+        gape = 0.25 * hump(u, 0.28, 0.42) * (has ? 1 : 0) + 0.06 * Math.max(0, Math.sin(t * 9)) * ramp(u, 0.45, 0.5) * (1 - ramp(u, 0.7, 0.8));
+        brow = 0.15;
+        for (const m of this.meal) m.visible = has;
+        break;
+      }
+
       case 'move':
         stand();
         if (cry === 'horns') {
@@ -1252,16 +1599,38 @@ export class HeroActor {
       b.sling.at.lerpVectors(SLUNG, FLAT, this.lay);
     }
     this.face.apply(q, dt, wide, gape, brow);
-    b.stride(dt, at, yaw, h.vel.x, h.vel.z);
+    b.stride(dt, at, yaw, this.gone.x, this.gone.z);
     // Her feet fall when the simulation says they do.
     const flatGround = h.state === 'climb' || h.state === 'burst' ? at.y : null;
     const ground = (x: number, z: number): number => flatGround ?? (Math.abs(world.ground(x, z) - at.y) < 0.5 ? world.ground(x, z) : at.y);
     const still = h.freeze > 0;
-    const planted = h.state === 'ring' || h.state === 'cast' || h.state === 'speak';
-    b.update(still ? 0.0001 : dt, at, yaw, still || planted ? 0 : h.vel.x, still || planted ? 0 : h.vel.z, ground, wind);
+    const planted = h.state === 'ring' || h.state === 'cast' || h.state === 'speak' || h.state === 'wedged' || h.state === 'sit';
+    b.update(still ? 0.0001 : dt, at, yaw, still || planted ? 0 : this.gone.x, still || planted ? 0 : this.gone.z, ground, wind);
+    this.serve(yaw);
     b.point(BONE.weapon, 0, 0.86, 0, this.tip);
     b.point(BONE.weapon, 0, 0.3, 0, this.neck);
   }
+
+  /** The bowl goes in the hand that isn't doing anything, and the spoon in the one that is. */
+  private serve(yaw: number): void {
+    const [bowl, spoon] = this.meal;
+    if (!bowl?.visible || !spoon) return;
+    const b = this.body;
+    const l = b.joint(BONE.handL, new THREE.Vector3());
+    const r = b.joint(BONE.handR, new THREE.Vector3());
+    const f = forward(yaw);
+    // Between her two hands, on her knees, whichever of them is there.
+    bowl.matrix.makeRotationY(yaw).setPosition(l.x + f.x * 0.09 - f.z * 0.1, l.y + 0.025, l.z + f.z * 0.09 + f.x * 0.1);
+    const to = new THREE.Vector3(l.x + f.x * 0.12 - f.z * 0.1, l.y + 0.06, l.z + f.z * 0.12 + f.x * 0.1);
+    const mouth = b.joint(BONE.jaw, new THREE.Vector3()).add(new THREE.Vector3(f.x * 0.17, 0, f.z * 0.17));
+    // It points at whichever of the two it is nearer.
+    const k = smooth(clamp((r.y - l.y - 0.08) / 0.34, 0, 1));
+    const d = to.lerp(mouth, k).sub(r).normalize();
+    spoon.matrix.compose(r.addScaledVector(d, 0.05), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d), new THREE.Vector3(1, 1, 1));
+    bowl.matrixWorldNeedsUpdate = spoon.matrixWorldNeedsUpdate = true;
+  }
+
+  private readonly hem: number;
 
   /** Which attitude to strike. Null for the awkward one. */
   aimFor: CryId | null = null;

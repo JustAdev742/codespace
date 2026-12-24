@@ -7,6 +7,7 @@ import { Print } from '../render/post.ts';
 import { Fx } from '../render/fx.ts';
 import { Gold } from '../render/gold.ts';
 import { Hoop } from '../render/hoop.ts';
+import { CUTS } from '../render/legend.ts';
 import { Locals } from '../render/locals.ts';
 import { hash } from '../render/noise.ts';
 import { FieldSet, GOLD_LAYER, SHADE_LAYER } from '../render/set.ts';
@@ -140,7 +141,10 @@ export class Show {
     for (const a of [...this.heroes, ...this.folk]) this.scene.add(...a.body.parts);
     // Everybody leaves tracks. Hers are smaller than most, and nobody's are the size of Bram's.
     const { tracks } = this.set;
-    she.body.onPlant = (x, y, z, yaw, side) => tracks.step(x, y, z, yaw, side, 0.94, 1);
+    she.body.onPlant = (x, y, z, yaw, side) => {
+      tracks.step(x, y, z, yaw, side, 0.94, 1);
+      this.told[0]?.legend.plant(x, y, z);
+    };
     for (const f of this.folk) f.body.onPlant = (x, y, z, yaw, side) => tracks.step(x, y, z, yaw, side, f.id === BRAM ? 1.3 : 1 + 0.12 * hash(f.id + 3), f.id === BRAM ? 1 : 0.85);
     // The crowd, and anything only the player can see, stay out of the pictures people have of her.
     for (const f of this.folk) for (const m of f.body.parts) if (m !== f.body.shade) m.layers.set(GOLD_LAYER);
@@ -216,6 +220,17 @@ export class Show {
       locals.add(key, puppet);
       await breath();
     }
+    // What she will be given to eat, and everything they will ever say she is, a piece at a time.
+    const kitchen = paint({ key: 'puppet' });
+    for (const a of this.heroes) {
+      a.lend(geometryOf(made.things.bowl.skin), geometryOf(made.things.spoon.skin), kitchen);
+      this.scene.add(...a.meal);
+    }
+    for (const t of this.told)
+      for (const c of CUTS) {
+        t.legend.ready(c);
+        await breath();
+      }
     const { tracks } = this.set;
     locals.onPlant = (x, y, z, yaw, side, child) => tracks.step(x, y, z, yaw, side, child ? 0.68 : 1.04, 0.85);
     for (const g of [valley.group, locals.group]) {
@@ -230,7 +245,7 @@ export class Show {
     const one = new THREE.Scene();
     const seen = new Set<THREE.BufferGeometry>();
     const all: THREE.BufferGeometry[] = [];
-    for (const g of [valley.group, locals.group])
+    for (const g of [valley.group, locals.group, ...this.told.map((t) => t.legend.group)])
       g.traverse((o) => {
         const geo = (o as THREE.Mesh).geometry;
         if (!geo || seen.has(geo) || (geo as THREE.InstancedBufferGeometry).isInstancedBufferGeometry) return;
@@ -253,6 +268,20 @@ export class Show {
       geo.setDrawRange(start, count);
       await breath();
     }
+    for (const t of this.told)
+      for (const { e } of t.legend.made.values()) {
+        const m = new THREE.Mesh(e.thread.geometry, e.thread.material);
+        m.frustumCulled = false;
+        const all = e.thread.geometry.instanceCount;
+        e.thread.geometry.instanceCount = 1;
+        one.add(m);
+        r.setRenderTarget(stamp);
+        r.render(one, cam);
+        r.setRenderTarget(null);
+        one.remove(m);
+        e.thread.geometry.instanceCount = all;
+        await breath();
+      }
     stamp.dispose();
     plain.dispose();
     valley.again();
@@ -273,7 +302,7 @@ export class Show {
     this.folk.forEach((f) => f.body.reset());
     this.gold.clear();
     this.fx.clear();
-    for (const t of this.told) t.yarns.clear();
+    for (const t of this.told) t.begin();
     this.set.again();
     this.set.hour(world.country?.day ?? 0);
     this.valley?.again();
@@ -553,6 +582,10 @@ export class Show {
         told.back = Math.hypot(this.cam.position.x - at.x, this.cam.position.z - at.z);
         told.update(world, h, slow, dt);
         a.body.mesh.visible = a.body.shade.visible = told.hidden < 0.5;
+        // There is less of her to see if nobody has ever seen her, and nothing at all to stand in the light.
+        const { thin } = told.legend;
+        if (thin > 0) (a.body.mesh.material as THREE.Material).userData.worn.value = Math.max(a.thin, thin);
+        if (thin > 0.3) a.body.shade.visible = false;
         const l = this.set.herLight;
         l.position.copy(told.light.pos);
         l.color.copy(told.light.color);

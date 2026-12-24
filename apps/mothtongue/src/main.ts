@@ -5,6 +5,7 @@ if (scene === 'title') void import('./scenes/title.ts').then((m) => m.titleScene
 if (scene === 'puppets') void import('./scenes/puppets.ts').then((m) => m.puppets(q));
 if (scene === 'field') void import('./scenes/field.ts').then((m) => m.field(q));
 if (scene === 'bonfire') void import('./scenes/bonfire.ts').then((m) => m.bonfireScene(q));
+if (scene === 'wear') void import('./scenes/wear.ts').then((m) => m.wear(q));
 if (scene === 'night') void import('./scenes/night.ts').then((m) => m.nightScene(q));
 if (scene === 'samples') void import('./scenes/samples.ts').then((m) => m.samples());
 if (scene === 'titleart') void import('./scenes/titleart.ts').then((m) => m.titleArt(q));

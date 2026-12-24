@@ -7,7 +7,7 @@ import { BONE } from '../sculpt/rig.ts';
 import type { Soul, SoulKey } from '../sim/souls.ts';
 import type { World } from '../sim/types.ts';
 import { clamp, lerp, smooth } from '../sim/vec.ts';
-import { Face, HEAD, TURN, hump, ramp, styleOf } from './act.ts';
+import { Face, HEAD, TURN, hemOf, hump, ramp, styleOf } from './act.ts';
 import { Body, type Pose, type Style } from './body.ts';
 import { noise3 } from './noise.ts';
 
@@ -281,18 +281,6 @@ const MANNER: Record<SoulKey, Manner> = {
 };
 
 const NONE: Pick<Manner, 'own'> = { own: null };
-
-/** How far off the ground whatever they are wearing stops. */
-function hemOf(made: Puppet): number {
-  const { position, skinIndex: bone, skinWeight: weight } = made.skin;
-  let low = made.frame.hip;
-  for (let i = 0; i < position.length / 3; i++) {
-    let coat = 0;
-    for (let k = 0; k < 4; k++) if ((bone[i * 4 + k] as number) >= BONE.coatFL && (bone[i * 4 + k] as number) <= BONE.coatBR) coat += weight[i * 4 + k] as number;
-    if (coat > 0.6) low = Math.min(low, position[i * 3 + 1] as number);
-  }
-  return Math.max(0.02, low);
-}
 
 export class SoulActor {
   readonly body: Body;

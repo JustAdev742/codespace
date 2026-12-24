@@ -1,5 +1,6 @@
 // What they say she is, sewn on to her. Six pieces of embroidery, each moved in its own way, each only
-// as complete as the crowd's belief in it.
+// as complete as the crowd's belief in it; or, once it has got to a town ahead of her, as big as the story.
+// Those that only a town could think of are in `legend.ts`, and she can be wearing any of them at once.
 
 import * as THREE from 'three';
 import type { Puppet } from '../sculpt/jobs.ts';
@@ -7,11 +8,16 @@ import { BONE, BONES } from '../sculpt/rig.ts';
 import type { P3 } from '../sculpt/shape.ts';
 import { blocked } from '../sim/glimpse.ts';
 import { mightOf } from '../sim/powers.ts';
+import { gapsOf, has } from '../sim/legend.ts';
+import { scaleOf } from '../sim/sayings.ts';
+import type { ThingId } from '../sim/tale.ts';
 import type { Blow, CryId, Hero, SimEvent, World } from '../sim/types.ts';
+import { OUT } from '../sim/valley.ts';
 import { looms, out as clearOut, sideOf } from '../game/loom.ts';
 import { clamp, forward, lerp, smooth, wrap, yawTo } from '../sim/vec.ts';
 import type { Body } from './body.ts';
 import { ARM, ARMS, FLOCK, LICKS, PERCHES, STRIP, WING, antlers, arms, crowCloak, crowRuff, flames, giant, strip, wings } from './forms.ts';
+import { Legend, SEWS, dye, mightOfSize } from './legend.ts';
 import { hash, noise3 } from './noise.ts';
 import { night } from './paint.ts';
 import { Rig } from './rig.ts';
@@ -89,8 +95,11 @@ export class Told {
   readonly group = new THREE.Group();
   readonly body: Body;
   readonly forms: Readonly<Record<CryId, Embroidery[]>>;
-  /** What she is being taken for, even as it comes undone. */
-  private worn: CryId | null = null;
+  /** Everything else that a town can make of her. */
+  readonly legend: Legend;
+  /** How strong each of them is, whoever is saying it; and how long it has been out. */
+  private readonly might: Record<CryId, number> = { fire: 0, wings: 0, horns: 0, giant: 0, arms: 0, crows: 0 };
+  private readonly age: Record<CryId, number> = { fire: 0, wings: 0, horns: 0, giant: 0, arms: 0, crows: 0 };
   private readonly blaze: Rig;
   private readonly wing: Rig;
   private readonly arm: Rig;
@@ -170,6 +179,8 @@ export class Told {
     (this.forms.giant[0] as Embroidery).sheen.value = 0.42;
     // And moonlight on red silk is pink.
     (this.forms.fire[0] as Embroidery).sheen.value = 0.25;
+    this.legend = new Legend(made, body, layer, this.yarns);
+    this.group.add(this.legend.group);
     // Only the player is there to see it go.
     this.yarns.mesh.layers.set(1);
     this.group.add(this.yarns.mesh);
@@ -188,20 +199,41 @@ export class Told {
     return out.copy(this.body.boneMatrix(bone)).multiply(new M().makeTranslation(-j.x, -j.y, -j.z));
   }
 
+  /** Another night, and nobody has heard of her. */
+  begin(): void {
+    for (const e of Object.values(this.forms).flat()) e.clear();
+    this.legend.begin();
+    this.yarns.clear();
+    this.faithful.clear();
+    this.giantHere = false;
+    this.slam = null;
+  }
+
+  /** Whether there is any of it to be seen. */
+  private out(id: CryId): boolean {
+    return (this.forms[id][0] as Embroidery).group.visible;
+  }
+
+  /** They come down out of the dark, from wherever the real ones went. */
+  private gather(h: Hero): void {
+    for (const [i, b] of this.flock.entries()) {
+      const a = hash(i) * 6.28;
+      b.p.set(h.pos.x + Math.sin(a) * (3 + 4 * hash(i + 5)), h.pos.y + 2.5 + 3 * hash(i + 9), h.pos.z + Math.cos(a) * (3 + 4 * hash(i + 5)));
+      b.air = 1;
+      b.go = null;
+    }
+  }
+
   event(world: World, h: Hero, e: SimEvent): void {
     if (!('hero' in e) || e.hero !== h.id) return;
-    if (e.type === 'cry') {
-      this.worn = e.cry;
+    if (e.type === 'shade') {
+      this.legend.shade(e.thing);
+      if (e.thing === 'crows') this.gather(h);
+    } else if (e.type === 'cry') {
+      this.age[e.cry] = 0;
       this.faithful.clear();
       if (e.cry === 'giant') this.giantHere = false;
-      if (e.cry === 'crows')
-        for (const [i, b] of this.flock.entries()) {
-          // They come down out of the dark, from wherever the real ones went.
-          const a = hash(i) * 6.28;
-          b.p.set(h.pos.x + Math.sin(a) * (3 + 4 * hash(i + 5)), h.pos.y + 2.5 + 3 * hash(i + 9), h.pos.z + Math.cos(a) * (3 + 4 * hash(i + 5)));
-          b.air = 1;
-          b.go = null;
-        }
+      if (e.cry === 'crows') this.gather(h);
     } else if (e.type === 'power') {
       if (e.act === 'flurry') this.punch = 0;
       if (e.act === 'gust') this.gust = 0;
@@ -241,39 +273,58 @@ export class Told {
     if (c) to = Math.max(to, 0.86 * (1 - smooth((world.t - c.since - 0.4) / 1.2)));
     const lash = 1 + 0.1 * Math.min(6, Math.hypot(h.vel.x, h.vel.z));
     this.heed(world, h);
-    for (const [id, list] of Object.entries(this.forms) as [CryId, Embroidery[]][])
+    const cried = mightOf(h);
+    for (const [id, list] of Object.entries(this.forms) as [CryId, Embroidery[]][]) {
+      const was = this.out(id);
+      const mine = c?.id === id ? to : 0;
+      // What a town says doesn't come and go with who is looking. It has been to bed with it.
+      const s = has(h, id as ThingId);
+      const known = s ? (s.size === 1 ? 0.78 : 1) : 0;
+      if (known > 0) this.might[id] = mightOfSize(s?.size ?? 2);
+      if (mine > 0) this.might[id] = Math.max(cried, known > 0 ? this.might[id] : 0);
+      const dusk = this.legend.dusk(id as ThingId);
       for (const e of list) {
-        e.update(dt, c?.id === id ? to : 0, 2.3, 0.45, lash);
+        dye(e, mine > 0 ? null : s);
+        // Only the one of them that has a shadow has it come first.
+        e.ahead = dusk;
+        e.update(dt, Math.max(mine, known), mine > 0 ? 2.3 : 1 / SEWS, h.damp > 0 ? 3 : 0.45, lash);
       }
-    const cover = this.worn ? (this.forms[this.worn][0] as Embroidery).cover : 0;
-    const alive = this.worn !== null && (this.forms[this.worn][0] as Embroidery).group.visible;
-    if (!alive) this.worn = null;
+      this.age[id] = this.out(id) && was ? this.age[id] + real : 0;
+    }
+    this.legend.update(world, h, dt, gapsOf(world, h));
 
     this.hidden = 0;
-    const k = mightOf(h);
     const flick = 1 + 0.1 * Math.sin(this.clock * 17) + 0.07 * Math.sin(this.clock * 29 + 1);
-    const chest = this.body.joint(BONE.chest, this.light.pos);
+    const cover = (this.forms.fire[0] as Embroidery).cover;
     this.light.power = 0;
-    if (this.worn === 'fire') {
+    if (this.out('fire') || this.legend.heat <= 0) this.body.joint(BONE.chest, this.light.pos).y += cover > 0 ? 0.5 : 0;
+    else this.legend.hands(this.light.pos);
+    if (cover > 0) {
       (this.forms.fire[0] as Embroidery).glow.value = 0.95 * flick;
       this.light.color.set('#ff8a3a');
       this.light.power = cover * flick;
-      chest.y += 0.5;
+    } else if (this.legend.heat > 0) {
+      this.light.color.set('#ff7a30');
+      this.light.power = this.legend.heat * 0.42;
     }
-    her.uHer.value.set(chest.x, chest.y, chest.z, this.worn === 'fire' ? cover * 0.55 * flick : 0);
+    const { pos } = this.light;
+    her.uHer.value.set(pos.x, pos.y, pos.z, this.light.power * 0.55);
     her.uHerColor.value.copy(this.light.color);
 
-    if (this.worn === 'fire') this.burn(h, dt, k, this.from, world.ground(h.pos.x, h.pos.z));
-    if (this.worn === 'horns') this.horns(k);
-    if (this.worn === 'wings') this.spread(world, h, real, k);
-    if (this.worn === 'arms') this.many(h, dt, k);
-    if (this.worn === 'crows') this.birds(h, dt);
-    if (this.worn === 'giant') this.loom(world, h, dt, k);
+    const { might } = this;
+    if (this.out('fire')) this.burn(h, dt, might.fire, this.from, world.ground(h.pos.x, h.pos.z));
+    if (this.out('horns')) this.horns(might.horns);
+    if (this.out('wings')) this.spread(h, real, might.wings);
+    if (this.out('arms')) this.many(h, dt, might.arms);
+    if (this.out('crows')) this.birds(h, dt);
+    if (this.out('giant')) this.loom(world, h, dt, might.giant);
+    else this.giantHere = false;
     this.yarns.update(dt, world.ground, this.puller);
   }
 
   /** How far off whoever is looking at her is, as it seems to them. */
   seen(from: number): void {
+    this.legend.seen(from);
     for (const [cry, l] of Object.entries(this.forms)) for (const e of l) e.seen(from, cry === 'giant' ? 11.5 : 7.5);
   }
 
@@ -385,7 +436,7 @@ export class Told {
     this.horn.at(BONE.head).multiply(new M().makeTranslation(0, up * (1 - s), 0)).scale(new V(s, s, s));
   }
 
-  private spread(world: World, h: Hero, dt: number, k: number): void {
+  private spread(h: Hero, dt: number, k: number): void {
     const t = this.clock;
     const speed = Math.hypot(h.vel.x, h.vel.z);
     const run = clamp(speed / 5.5, 0, 1);
@@ -393,7 +444,7 @@ export class Told {
     // Held high, over the heads of everybody in front of her: she has to be able to see past them, and so does whoever is playing.
     let w: readonly number[] = [0.7 + 0.05 * Math.sin(t * 2.4) + 0.07 * run * Math.sin(this.body.phase * Math.PI * 4), 0.3 + run * 0.3, 0.14, 0.12, -0.3 - 0.06 * Math.sin(t * 2.4 - 0.6), 0.16];
     let hz = 3.2;
-    const since = h.cry ? world.t - h.cry.since : 9;
+    const since = this.age.wings;
     if (h.state === 'air') {
       const glide = h.held.jump && h.vel.y < 1.5 && h.combo !== 9;
       if (h.combo === 9) {
@@ -616,12 +667,12 @@ export class Told {
 
   /** The giant, while there is one: where it stands, or has stepped to, and how high it goes. */
   get towering(): { x: number; y: number; z: number; high: number } | null {
-    return this.worn === 'giant' && this.giantHere ? { x: this.giantNow.x, y: this.giantNow.y, z: this.giantNow.z, high: this.giantSize * 1.76 } : null;
+    return this.out('giant') && this.giantHere ? { x: this.giantNow.x, y: this.giantNow.y, z: this.giantNow.z, high: this.giantSize * 1.76 } : null;
   }
 
   /** Where the Tongue is about to come down, or just has. */
   get landing(): { x: number; y: number; z: number } | null {
-    return this.worn === 'giant' && this.slam ? { x: this.slam.x, y: this.giantAt.y, z: this.slam.z } : null;
+    return this.out('giant') && this.slam ? { x: this.slam.x, y: this.giantAt.y, z: this.slam.z } : null;
   }
 
   /** Where it is being watched from, as near as makes no difference. */
@@ -696,9 +747,10 @@ export class Told {
 
   private loom(world: World, h: Hero, dt: number, k: number): void {
     const lamp = world.props.find((p) => p.id === h.cry?.prop) ?? world.props.find((p) => p.cry === 'giant');
-    const size = 3.8 + 2 * k;
-    // It stands where her shadow would fall, unless that is right in front of the camera.
-    const lit = lamp && lamp.shape !== 'sky' ? lamp : null;
+    const said = h.cry?.id === 'giant' ? null : has(h, 'giant');
+    const size = said ? 2.4 * scaleOf(said.size) : 3.8 + 2 * k;
+    // It stands where her shadow would fall, unless that is right in front of the camera. In a town first thing in the morning that is the sun's doing.
+    const lit = said ? { x: h.pos.x + OUT.x * 60, z: h.pos.z + OUT.z * 60 } : lamp && lamp.shape !== 'sky' ? lamp : null;
     this.giantSide = sideOf(h.pos, lit, this.view, this.giantSide);
     // Nobody sees it cross the field between one picture and the next.
     const cut = this.staged !== this.giantPosed;
@@ -783,6 +835,6 @@ export class Told {
 
   /** How many stitches are out there at this moment. */
   get stitches(): number {
-    return Object.values(this.forms).flat().reduce((n, e) => n + (e.group.visible ? e.count : 0), 0);
+    return [...Object.values(this.forms).flat(), ...[...this.legend.made.values()].map((m) => m.e)].reduce((n, e) => n + (e.thread.visible && e.group.visible ? e.count : 0), 0);
   }
 }

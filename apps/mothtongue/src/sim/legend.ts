@@ -4,7 +4,7 @@
 import { CRIES } from './cries.ts';
 import { scaleOf } from './sayings.ts';
 import { PARTS, begin, partOf, type Detail, type Saying, type Size, type Tale, type ThingId, type Truth } from './tale.ts';
-import type { CryId, Deed, Hero, Person, World } from './types.ts';
+import type { CryId, Deed, Hero, PartId, Person, World } from './types.ts';
 
 /** Everything that has been said of one hero, from the first bonfire on. The last hour of the game is made out of this. */
 export interface Life {
@@ -24,6 +24,11 @@ export const much = (h: Hero, thing: ThingId): number => {
   const s = has(h, thing);
   return s ? scaleOf(s.size) : 0;
 };
+
+/** What has slipped everybody's mind about her. There is no knowing that there was anything until there is something. */
+export function gapsOf(world: World, h: Hero): readonly PartId[] {
+  return h.said.length > 0 ? (world.country?.life.find((l) => l.hero === h.id)?.known.at(-1)?.gaps ?? []) : [];
+}
 
 /** How fast she goes, how quickly she gets there, and how quickly she can stop. */
 export function gait(h: Hero): { run: number; go: number; stop: number } {

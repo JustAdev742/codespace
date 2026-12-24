@@ -8,15 +8,15 @@ import { hash, noise3 } from './noise.ts';
 import { mixTint, tint } from './palette.ts';
 import { Pattern, type Hold, type Rgb } from './stitch.ts';
 
-const add = (a: P3, b: P3, k = 1): P3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
-const sub = (a: P3, b: P3): P3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const mul = (a: P3, k: number): P3 => [a[0] * k, a[1] * k, a[2] * k];
+export const add = (a: P3, b: P3, k = 1): P3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+export const sub = (a: P3, b: P3): P3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export const mul = (a: P3, k: number): P3 => [a[0] * k, a[1] * k, a[2] * k];
 const dot = (a: P3, b: P3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: P3, b: P3): P3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const norm = (a: P3): P3 => mul(a, 1 / (Math.hypot(a[0], a[1], a[2]) || 1));
-const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+export const cross = (a: P3, b: P3): P3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const norm = (a: P3): P3 => mul(a, 1 / (Math.hypot(a[0], a[1], a[2]) || 1));
+export const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 const lerp3 = (a: Rgb, b: Rgb, t: number): Rgb => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
-const sat = (v: number): number => Math.max(0, Math.min(1, v));
+export const sat = (v: number): number => Math.max(0, Math.min(1, v));
 
 /** The colours each of them was sewn in. */
 export const THREAD: Record<CryId, readonly Rgb[]> = {
@@ -29,7 +29,7 @@ export const THREAD: Record<CryId, readonly Rgb[]> = {
 };
 
 /** How threadbare a lie gets before it begins to lose its shape. */
-const FRAY = 0.42;
+export const FRAY = 0.42;
 
 interface Spine {
   p: P3;
@@ -58,7 +58,12 @@ interface Leaf {
   edgeWidth?: number;
   thick?: number;
   steps?: number;
+  /** How far the gold sticks out past the edge of it, for something said with a good will. */
+  gilt?: number;
 }
+
+/** The gold that goes round things people are grateful for. */
+export const GILT: Rgb = tint('goldPale', 1.5);
 
 /** A feather, a flame, a thorn: something long with a middle and two edges. */
 export function leaf(o: Pattern, l: Leaf): void {
@@ -144,6 +149,25 @@ export function leaf(o: Pattern, l: Leaf): void {
       if (slant > 0 && v < 0.93) put(first + 2 * faces, 0, v, 1, 0, (l.length / n) * 1.25, ew * 0.9, l.edge, glow(0, v) + 0.06, 0.007);
     }
   }
+  if (l.gilt) {
+    // Blanket stitch: a cord along the edge, and a little bar out from it, over and over, longer and shorter.
+    o.gilt = true;
+    const n = Math.max(4, Math.round(l.length / (l.gilt * 0.62)));
+    for (const m of [-1, 1])
+      for (let i = 0; i < n; i++) {
+        const v = (i + 0.5) / n;
+        const w = l.wide(v);
+        if (w < l.gilt * 0.24) continue;
+        const q = at(m * w, v);
+        const out = l.gilt * (i % 3 === 0 ? 1.25 : 0.72);
+        const d = norm(add(mul(q.side, m), q.t, 0.35));
+        for (const n2 of faces === 2 ? [q.n, mul(q.n, -1)] : [q.n]) {
+          o.stitch(add(add(q.p, d, out * 0.42), n2, 0.006), mul(d, out), n2, l.gilt * 0.34, GILT, 0.55, l.ord(v), l.hold(v), fl(v));
+          o.stitch(add(q.p, n2, 0.009), mul(q.t, (l.length / n) * 1.3), n2, l.gilt * 0.4, GILT, 0.5, l.ord(v), l.hold(v), fl(v));
+        }
+      }
+    o.gilt = false;
+  }
   // Dark cloth underneath, or you can see straight through.
   const rows = l.steps ?? Math.max(5, Math.round(l.length / 0.14));
   const cols = [-1, -0.5, 0, 0.5, 1];
@@ -185,8 +209,11 @@ interface Tube {
   up?: P3;
   sides?: number;
   steps?: number;
-  cap?: boolean;
   thick?: number;
+  /** How flat it is: one for round. */
+  squash?: number;
+  /** Bands of gold round it, this far apart, for something said with a good will. */
+  gilt?: number;
 }
 
 export function tube(o: Pattern, t: Tube): void {
@@ -196,8 +223,10 @@ export function tube(o: Pattern, t: Tube): void {
     const dir = norm(sub(t.path(Math.min(1, v + e)), t.path(Math.max(0, v - e))));
     const side = norm(cross(dir, up));
     const top = cross(side, dir);
-    const n = add(mul(side, Math.cos(a)), top, Math.sin(a));
-    return { p: add(t.path(v), n, t.radius(v) + off), n, t: dir };
+    const f = t.squash ?? 1;
+    const n = norm(add(mul(side, Math.cos(a) * f), top, Math.sin(a)));
+    const r = t.radius(v) + off;
+    return { p: add(add(t.path(v), side, Math.cos(a) * r), top, Math.sin(a) * r * f), n, t: dir };
   };
   const most = Math.max(...[0, 0.25, 0.5, 0.75, 1].map(t.radius));
   const lanes = Math.max(3, Math.round((Math.PI * 2 * most) / t.gap));
@@ -217,6 +246,20 @@ export function tube(o: Pattern, t: Tube): void {
     }
   }
   o.thread = -1;
+  if (t.gilt) {
+    o.gilt = true;
+    for (let v = (0.5 * t.gilt) / t.length; v < 1; v += t.gilt / t.length) {
+      const r = t.radius(v);
+      const n = Math.max(6, Math.round((r * Math.PI * 2) / 0.022));
+      for (let i = 0; i < n; i++) {
+        const q = at((i / n) * Math.PI * 2, v, 0.008);
+        // Round it, and every third one stands up like a bead.
+        o.stitch(q.p, mul(cross(q.n, q.t), ((r * Math.PI * 2) / n) * 1.5), q.n, 0.017, GILT, 0.55, t.ord(v), t.hold(v), 0);
+        if (i % 2 === 0) o.stitch(add(q.p, q.n, 0.004), mul(q.t, 0.05), q.n, 0.013, GILT, 0.6, t.ord(v), t.hold(v), 0);
+      }
+    }
+    o.gilt = false;
+  }
   const sides = t.sides ?? 7;
   const rows = t.steps ?? Math.max(2, Math.round(t.length / 0.12));
   const ids: number[][] = [];
