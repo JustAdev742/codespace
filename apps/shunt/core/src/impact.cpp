@@ -227,8 +227,9 @@ void Vehicle::beamsLoad() {
         if (keep < 1) { const double was = beamStored(id); S.soft *= keep; s->led.material += was - beamStored(id); K = stiffnessOf(D, S); }
       }
       const BeamLimits q = beamLimits(D, S); float share;
-      { // A member in line with too many others gets a softer spring, which takes over what the stiffer one held. So does one that has folds.
-        const float most = sq(kStable / wk.sub), springy = 1 / (1 + D.springs * S.fold * D.k.a / D.Nc); share = minf(1.0f, most / (pulled(D.a) + pulled(D.b))); const float hard = S.fold > 0 && S.hard > 1 ? S.hard : minf(share, springy);
+      { // A member in line with too many others gets a softer spring, which takes over what the stiffer one held. So does one that has folds,
+        // until they are shut: a block does not spring.
+        const float most = sq(kStable / wk.sub), springy = 1 / (1 + D.springs * S.fold * D.k.a / D.Nc); share = minf(1.0f, most / (pulled(D.a) + pulled(D.b))); const float hard = S.fold > 0 && S.hard > 1 ? S.hard : S.fold > 0 && q.room <= 0 ? minf(S.hard, share) : minf(share, springy);
         const float bends = maxf(K.ya + K.yb + 2 * K.yc, K.za + K.zb + 2 * K.zc) * (ba.im + bb.im) / (len2(c) + sq(stubOf(S))) + maxf(K.ya, K.za) * ba.ij + maxf(K.yb, K.zb) * bb.ij;
         if (S.fold > 0 && share < 1 && bends > 0.1f * most) { const double was = beamStored(id); S.soft *= maxf(share, 0.1f * most / bends); s->led.material += was - beamStored(id); K = stiffnessOf(D, S); }
         if (hard != S.hard) { const float x = len(c) - S.L0, to = x * std::sqrt(S.hard / hard); S.L0 += x - to; S.fold = maxf(S.fold - (x - to), 0.0f); S.hard = hard; K = stiffnessOf(D, S); }
