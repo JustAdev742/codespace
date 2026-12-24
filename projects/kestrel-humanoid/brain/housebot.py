@@ -641,6 +641,11 @@ class HouseBot:
                 break
             self.stand_still(0.5)
         self.log(f"  [{h.t:6.1f} s] (stairs: {'up' if up else 'down'})")
+        return self.flight(start, end, heading, speed_up if up else speed_down)
+
+    def flight(self, start, end, heading, v):
+        """From one end of a flight to the other, lined up already."""
+        h = self.h
         ux, uy = math.cos(heading), math.sin(heading)
         length = math.dist(start, end)
         t0 = h.t
@@ -651,7 +656,6 @@ class HouseBot:
                 break
             side = -(x - start[0]) * uy + (y - start[1]) * ux          # left of the centre line: positive
             e = wrap(heading - yaw)
-            v = speed_up if up else speed_down
             if self.step((v, max(-0.2, min(0.2, -1.0 * side)), max(-0.6, min(0.6, 2.0 * e)))):
                 return False
         self.stand_still(0.4)

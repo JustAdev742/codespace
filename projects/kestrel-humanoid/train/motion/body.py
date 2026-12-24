@@ -21,6 +21,7 @@ import numpy as np
 
 from . import bricks as B
 from . import sonic as S
+from .climb import Climber
 from .pose import HAND, Poser, rot_err
 from .terrain import Terrain
 
@@ -74,6 +75,7 @@ class Body:
         self.bricks = bricks or B.Bricks()
         self.sonic = sonic or S.Sonic()
         self.stream = B.Stream(self.bricks, self.poser.stand)
+        self.climber = Climber(self)
         self.reset()
 
     # ------------------------------------------------------------------------------------------- state
@@ -255,6 +257,29 @@ class Body:
         self.queue = [(side, np.asarray(to, float), float(yaw)) for side, to, yaw in steps]
         self.pace = (shift, swing, clear, settle, kw)
         self.mode, self.wait, self.after = "steps", 0.0, None
+
+    def climb(self, steps):
+        """Careful steps onto treads of any height a leg can reach: [(side, sole xyz in the world, yaw)] (climb.py)."""
+        self.held = {s: a["to"].copy() for s, a in self.arms.items() if a["on"] and "to" in a}
+        self.take_arms()
+        self.climber.start(steps, self.stream.now[22:])
+        self.mode = "climb"
+
+    def _climb(self):
+        """One control step of it; at the end SONIC takes over again, standing."""
+        out = self.climber.act()
+        self._work_arms(out, self.climber.ref[7:], np.zeros(29), self.climber.q[7:])
+        if self.climber.done or self.climber.failed:
+            self.climber.gains(False)
+            self.sonic.reset()
+            self.trim[:] = 0.0
+            p = self.pose()
+            self.stream.start(p)
+            self.play([(0.6, self.poser.solve(p, feet=self.planted()))])
+            self.mode, self.wait = "pose", 0.6
+            for s, a in self.held.items():          # what an arm was told to hold it goes on holding
+                self.arms[s] = dict(goal=p[7:][self.arm(s)].copy(), to=a, w=1.0, on=True)
+        return out - self.zero
 
     def _next_step(self):
         shift, swing, clear, settle, kw = self.pace
@@ -532,6 +557,9 @@ class Body:
         if self.limp:
             return self.d.qpos[self.qa].copy()
         self.wait -= DT
+        if self.mode == "climb":
+            self.k += 1
+            return self._climb()
         if self.mode == "mark":
             self.since += DT
             self._to_mark()
@@ -639,7 +667,7 @@ class Body:
     # ------------------------------------------------------------------------------------------- how it went
     @property
     def busy(self):
-        return self.mode in ("walk", "mark", "steps") or self.stream.left > 0
+        return self.mode in ("walk", "mark", "steps", "climb") or self.stream.left > 0
 
     def hand(self, side="right", offset=HAND):
         """Where a hand's point really is (world) and the hand's rotation."""

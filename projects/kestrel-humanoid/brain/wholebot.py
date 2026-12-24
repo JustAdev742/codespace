@@ -45,6 +45,7 @@ class WholeBot(HB.HouseBot):
     STEP_SPEED = 0.32
     LOOK = 0.9
     SQUARE = True
+    STEP = 0.045                    # m: from this change of level on it steps carefully instead of walking over
 
     def __init__(self, house, **kw):
         self._arms = None
@@ -58,11 +59,78 @@ class WholeBot(HB.HouseBot):
         self.b.guard = self._guard
 
     # ================================================================== stairs
-    def stairs(self, fl, up, **kw):
-        """A whole flight is beyond this body for now: on the bench it takes 2 to 6 steps up and falls, and one flight down
-        in four ends in a fall. Doorsteps are walked over (train/motion/terrain.py). It says so rather than try."""
-        self.say("cant", why="I can't take a whole flight of stairs safely yet")
-        return False
+    def flight(self, start, end, heading, v):
+        """A flight of stairs, one careful step after another (train/motion/climb.py), both feet on every tread."""
+        x, y, _ = self.h.robot_pose()
+        ux, uy = math.cos(heading), math.sin(heading)
+        side = -(x - start[0]) * uy + (y - start[1]) * ux               # keep to the middle
+        at = (x + side * uy, y - side * ux)
+        if not self.careful(at, heading, math.dist(start, end) + 0.6):
+            return False
+        return math.dist(self.h.robot_pose()[:2], end) < 0.8
+
+    def over_edge(self, cmd, course, v):
+        """A door strip is walked over; anything higher is taken with careful steps, feet side by side on every level."""
+        h = self.h
+        hit = self.edge_across(course)
+        if hit is None:
+            return super().over_edge(cmd, course, v)
+        x, y, yaw = h.robot_pose()
+        to, ex, ey = hit
+        past = (x - ex) * math.cos(to) + (y - ey) * math.sin(to)
+        a, b = h.level(np.array([ex - 0.08 * math.cos(to), ex + 0.08 * math.cos(to)]),
+                       np.array([ey - 0.08 * math.sin(to), ey + 0.08 * math.sin(to)]))
+        if abs(a - b) < self.STEP or past > 0.05:
+            return super().over_edge(cmd, course, v)
+        e = self.one_way(HB.wrap(to - yaw))
+        if past < -0.5:                                 # come up to it, already turning square
+            return min(v, 0.3), 0.0, max(-0.6, min(0.6, 2.0 * e))
+        if abs(e) > 0.25:
+            return 0.0, 0.0, max(-0.7, min(0.7, 2.0 * e))
+        self.stand_still(0.5)
+        self.careful(h.robot_pose()[:2], to, 0.9)
+        return 0.0, 0.0, 0.0
+
+    def careful(self, at, heading, length):
+        """Step from level to level along a line, up or down, for as far as they follow each other closely. Between two
+        steps it can stand and wait, so it does while somebody is close."""
+        h, b = self.h, self.b
+        u, n = np.array([math.cos(heading), math.sin(heading)]), np.array([-math.sin(heading), math.cos(heading)])
+        at = np.asarray(at, float)
+        s = np.arange(0.0, length, 0.01)
+        z = h.level(at[0] + s * u[0], at[1] + s * u[1])
+        cuts = [s[k + 1] for k in np.flatnonzero(np.abs(np.diff(z)) > 0.02)]
+        if not cuts:
+            return False
+        for k in range(1, len(cuts)):                   # a longer landing: walk across it
+            if cuts[k] - cuts[k - 1] > 0.6:
+                cuts = cuts[:k]
+                break
+        spot = lambda d, side: at + d * u + side * 0.10 * n                                         # noqa: E731
+        feet = dict(zip(("left", "right"), b.planted(True)))
+        far = max(np.linalg.norm(spot(cuts[0] - 0.15, k) - feet[f][0][:2]) for f, k in (("left", 1), ("right", -1)))
+        turn = max(abs(HB.wrap(heading - feet[f][1])) for f in feet)
+        steps, z0 = [], lambda p: float(h.level(p[:1], p[1:])[0])                                   # noqa: E731
+        for w in np.linspace(0, 1, 1 + int(np.ceil(max(far / 0.28, turn / 0.35))) if far > 0.04 or turn > 0.06 else 1)[1:]:
+            for f, k in (("left", 1), ("right", -1)):   # first square to the edge, toes just short of it
+                p = feet[f][0][:2] * (1 - w) + spot(cuts[0] - 0.15, k) * w
+                steps.append((f, np.array([*p, z0(p)]), feet[f][1] + w * HB.wrap(heading - feet[f][1])))
+        for i, c in enumerate(cuts):
+            run = (cuts[i + 1] if i + 1 < len(cuts) else 9.0) - c
+            for f, k in (("left", 1), ("right", -1)):
+                p = spot(c + min(0.145, run / 2), k)
+                steps.append((f, np.array([*p, z0(p)]), heading))
+        b.climb(steps)
+        told = 0.0
+        while b.mode == "climb":
+            near = self.people_near()
+            b.climber.pause = bool(near and near[0] < 1.0 and abs(near[1]) < 1.2)
+            told += E.DT if b.climber.pause else 0.0
+            if b.climber.pause and abs(told - 3.0) < E.DT / 2:
+                self.say("person_wait")
+            self.step()
+        self.run(0.7)
+        return not b.climber.failed
 
     # ================================================================== the body
     @property

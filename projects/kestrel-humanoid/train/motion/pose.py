@@ -106,7 +106,8 @@ class Poser:
     # ------------------------------------------------------------------------------------------- the solver
     def solve(self, start, feet=None, left=None, right=None, left_rot=None, right_rot=None, height=None, lean=None,
               face=None, hip=None, com=True, offset=HAND, like=None, iters=40, freeze=(), hand_w=30.0, rot_w=4.0, post_w=0.35, tall_w=0.8, up_w=1.0):
-        """start: pose to begin from. feet: [(sole xyz, yaw)] (default: where start has them). left/right: world points
+        """start: pose to begin from. feet: [(sole xyz, yaw)] (default: where start has them; a third
+        number tips the toes down, rad). left/right: world points
         for the hand points; *_rot: rotation matrices for the hands. height: pelvis height above the soles; lean: torso
         pitch (rad, forward); face: torso heading. com: True for the weight over the middle of the feet, a floor point to
         put it there, False to let it be. hip: a point for the pelvis (sitting: on the seat). freeze: joint indices to leave as they are."""
@@ -135,7 +136,8 @@ class Poser:
                 pt = x + R @ SOLE
                 mj.mj_jac(m, d, jp, jr, pt, self.body[name])
                 add(jp.copy(), np.clip(feet[k][0] - pt, -0.1, 0.1), 40.0)
-                add(jr.copy(), np.clip(rot_err(Rz(feet[k][1]), R), -0.3, 0.3), 15.0)
+                flat = Rz(feet[k][1]) if len(feet[k]) < 3 else Rz(feet[k][1]) @ Ry(feet[k][2])
+                add(jr.copy(), np.clip(rot_err(flat, R), -0.3, 0.3), 15.0)
             for side, tgt, rot in (("left", left, left_rot), ("right", right, right_rot)):
                 x, R = self.frame(side)
                 if tgt is not None:
