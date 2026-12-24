@@ -472,10 +472,15 @@ function opens(h: Hero, by: 'strike' | 'ring' | 'dodge' | 'there'): ThingId | nu
   return null;
 }
 
+/** What it goes up on her shoulders for, if she is down there; and how long she has hold of it. */
+const LIFTS = new Set<ThingId>(['goat', 'bull', 'arms', 'grip', 'hot', 'fire', 'church', 'hooves', 'giant', 'unseen']);
+export const LIFTING = 2.35;
+const UNDER_IT = inTown(PORT.u + 0.38, PORT.v0 - 0.36);
+
 function openPort(world: World, h: Hero, how: ThingId): void {
   const t = town(world);
   if (t.port.how) return;
-  t.port = { up: 0, how, t: 0, by: h.id };
+  t.port = { up: 0, how, t: 0, by: h.id, lift: LIFTS.has(how) && flat(h.pos, UNDER_IT) < 3 && Math.abs(h.pos.y - DOCK.floor) < 0.5 };
   emit(world, { type: 'port', how });
   // Somebody has to pull. It was never going to be the king.
   if (how === 'king' || how === 'grip')
@@ -510,6 +515,23 @@ function port(world: World, h: Hero, dt: number): void {
   const before = p.t;
   p.t += dt;
   const at = (s: number): boolean => before < s && p.t >= s;
+  if (p.lift) {
+    const who = world.heroes.find((q) => q.id === p.by) ?? h;
+    if (who.state !== 'held') {
+      who.state = 'held';
+      who.st = 0;
+    }
+    const k = 1 - Math.exp(-dt * 12);
+    who.vel.x = who.vel.z = 0;
+    who.pos.x += (UNDER_IT.x - who.pos.x) * k;
+    who.pos.z += (UNDER_IT.z - who.pos.z) * k;
+    who.yaw += wrap(townYaw(-0.5) - who.yaw) * k;
+    if (p.t >= LIFTING) {
+      p.lift = false;
+      who.state = 'move';
+      who.st = 0;
+    }
+  }
   if (RISES[p.how as ThingId] === undefined) p.up = smooth((p.t - 0.35) / 1.5);
   const river = has(h, 'river');
   const boat = t.boat;
@@ -623,7 +645,7 @@ export function burstInTown(world: World, h: Hero): void {
 const WEDGE = new Set<ThingId>(['goat', 'bull', 'king', 'arms', 'wings', 'giant', 'church']);
 const threshold = inTown(DOOR.u - 0.12, DOOR.v);
 /** How far short of it each of them stops her. */
-const STICKS: Partial<Record<ThingId, number>> = { goat: 0.72, bull: 0.74, king: 0.66, arms: 0.45, wings: 0.42, church: 0.32, giant: 0.5 };
+const STICKS: Partial<Record<ThingId, number>> = { goat: 0.72, bull: 0.38, king: 0.66, arms: 0.45, wings: 0.42, church: 0.32, giant: 0.5 };
 /** How many good heaves it takes to get out of a doorway, and how long before the doorway gives up by itself. */
 const HEAVES = 4;
 const GIVES = 4.6;

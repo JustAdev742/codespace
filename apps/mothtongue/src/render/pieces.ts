@@ -195,7 +195,7 @@ export function goat(): Piece {
       len: 0.032,
       color: (_, v) => (v > 0.88 ? dark : ring(v) < 0.42 ? dark : ring(v) > 0.86 ? crest : horn),
       glow: 0.2,
-      cloth: tint('bark', 0.42),
+      cloth: mixTint('timberPale', 'bark', 0.6, 0.62),
       ord: (v) => mix(0.02, 0.96, v),
       hold: (v) => between(v, root, root + 1, 0.42, 0.62),
       sides: 9,
@@ -234,6 +234,9 @@ export function goat(): Piece {
   ]);
 }
 
+/** The underneath of the end of her nose. */
+const NOSE: P3 = [0, 1.487, 0.187];
+
 /** Nobody carried a bull. */
 export function bull(): Piece {
   const o = fresh();
@@ -256,7 +259,7 @@ export function bull(): Piece {
       // White, and then yellow, and then as black as a boot; with a red cord wound round where it comes out.
       color: (a, v) => (v < 0.1 ? wool : v < 0.2 ? (Math.sin(v * 230) > 0 ? red : mid) : v > 0.76 ? tip : v > 0.6 && Math.sin(a * 3 + v * 30) > 0.1 ? mid : horn),
       glow: 0.2,
-      cloth: tint('bark', 0.45),
+      cloth: mixTint('oatDark', 'bark', 0.4, 0.62),
       ord: (v) => mix(0.02, 0.96, v),
       hold: (v) => between(v, root, root + 1, 0.4, 0.6),
       sides: 8,
@@ -277,9 +280,10 @@ export function bull(): Piece {
     curl(o, p, d, 0.031 + 0.013 * hash(i), hash(i + 4) > 0.72 ? mixTint('ginger', 'moorit', 0.5, 1.2) : wool, 0.06 + 0.25 * k, { a: 0 }, i & 1 ? 1 : -1);
   }
   ears(o, [[0.14, 1.63, 0.0], [0.25, 1.63, -0.005], [0.37, 1.59, -0.01], [0.47, 1.52, -0.005]], 0.077, wool, tint('skinTan', 1.0), (m) => ({ a: m > 0 ? 5 : 6 }), [0.2, 0.1, 1]);
-  // Somebody has put a ring in it.
-  const gold = tint('gold', 1.4);
-  tube(o, { path: (v) => [0.038 * Math.sin(v * Math.PI * 2), 1.452 + 0.038 * Math.cos(v * Math.PI * 2), 0.196], length: 0.24, radius: () => 0.0042, gap: 0.0052, len: 0.022, spiral: 2, up: [0, 0, 1], color: () => gold, glow: 0.45, cloth: tint('goldDeep', 0.6), ord: () => 0.5, hold: () => ({ a: 0 }), sides: 5, steps: 18, thick: 1.25 });
+  // Somebody has put a ring in it: through her own nose, so it stays the size of a ring whatever they say about the rest.
+  const gold = tint('gold', 0.95);
+  const [nx, ny, nz] = NOSE;
+  tube(o, { path: (v) => [nx + 0.0215 * Math.sin(v * Math.PI * 2), ny - 0.0145 + 0.0215 * Math.cos(v * Math.PI * 2), nz + 0.004 - 0.006 * Math.cos(v * Math.PI * 2)], length: 0.135, radius: () => 0.0034, gap: 0.0048, len: 0.018, spiral: 2, up: [0, 0, 1], color: () => gold, glow: 0.2, cloth: tint('goldDeep', 0.5), ord: () => 0.9, hold: () => ({ a: 7 }), sides: 5, steps: 16, thick: 1.25 });
   return piece(o, [
     [HEAD, BONE.head],
     [[0.05, 1.74, 0.03], mine(0), [0.4, 1.8, 0.03], 0.07],
@@ -288,6 +292,7 @@ export function bull(): Piece {
     [[-0.4, 1.8, 0.03], mine(3), [-0.6, 2.12, 0.17], 0.14],
     [[0.14, 1.63, 0], mine(0), [0.47, 1.52, 0], 0.5],
     [[-0.14, 1.63, 0], mine(0), [-0.47, 1.52, 0], 0.5],
+    [NOSE, BONE.head, null, 0, NOSE, true],
   ]);
 }
 

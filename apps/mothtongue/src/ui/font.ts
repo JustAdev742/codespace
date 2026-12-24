@@ -144,22 +144,29 @@ export interface Placed {
   ch: string;
   x: number;
   hot: boolean;
+  /** Only leant on. */
+  fat: boolean;
 }
 
-/** Sets a line of writing. *Stars* go round the words that somebody leans on. */
+/** Sets a line of writing. *Stars* go round the words that are sewn in the other colour, and ~waves~ round the ones that are only said louder. */
 export function setLine(text: string): { glyphs: Placed[]; width: number } {
   const glyphs: Placed[] = [];
   let x = 0;
   let hot = false;
+  let fat = false;
   let before = '';
   for (const ch of text) {
     if (ch === '*') {
       hot = !hot;
       continue;
     }
+    if (ch === '~') {
+      fat = !fat;
+      continue;
+    }
     const low = /[a-z]/.test(ch) && !/[bdfhklt]/.test(ch);
     x += KERN[before + ch] ?? (low ? KERN[before + '*'] : undefined) ?? 0;
-    glyphs.push({ ch, x, hot });
+    glyphs.push({ ch, x, hot, fat });
     x += glyph(ch).width + (ch === ' ' ? 0 : SPACE);
     before = ch;
   }
@@ -176,14 +183,14 @@ export function wrapLines(text: string, max: number): string[] {
   const aim = Math.min(max, (total / n) * 1.08);
   const out: string[] = [];
   let line = '';
-  let hot = false;
+  // Whatever was still open at the end of one line is open at the start of the next.
+  const open = (s: string): string => ['*', '~'].filter((m) => (s.split(m).length - 1) % 2 === 1).join('');
   for (const w of words) {
     const next = line ? `${line} ${w}` : w;
     if (line && wide(next) > (out.length < n - 1 ? aim : max)) {
-      const odd = (line.match(/\*/g)?.length ?? 0) % 2 === 1;
-      out.push(odd ? `${line}*` : line);
-      hot = odd;
-      line = hot ? `*${w}` : w;
+      const still = open(line);
+      out.push(line + still);
+      line = still + w;
     } else line = next;
   }
   out.push(line);

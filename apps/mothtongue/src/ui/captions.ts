@@ -13,9 +13,12 @@ export type How = 'shout' | 'talk' | 'mutter' | 'hero' | 'sing';
 /** What it is written on: tape; tape twice the size, for whoever saw it; and a board, for the truth. */
 export type On = 'tape' | 'banner' | 'board';
 
+/** What she is, or has, or did, if you ask them. Nothing else that anybody leans on is worth the red thread. */
+const TOLD = /fire|flame|burn|alight|glow|smok|wing|bird|crow|feather|fl[ey]w|\bfly|flap|horn|goat|bull|\bkings?\b|crown|\barms?\b|sleeves|hands?\b|gloves|giant|shadow|enormous|\bsize\b|\bbig\b|large|taller|church|roof|mill|river|water|puddle|boots?\b|legs?\b|hooves|clop|foot|feet|head|moon|iron|ghost|walking|nothing there|^the [A-Z]/i;
+
 /** Where somebody's words have been put. */
 interface Place {
-  kind: 'near' | 'edge' | 'top';
+  kind: 'near' | 'edge' | 'top' | 'low';
   /** From the top of their head, if they are near it; otherwise where it is in the picture. */
   x: number;
   y: number;
@@ -101,6 +104,8 @@ interface Rect {
 const MOST = 2;
 /** From the edge of the picture. */
 const PAD = 14;
+/** How much of somebody's face, when it has been sewn on, sticks out past the end of the words. */
+const LAP = 0.82;
 /** From the bottom of the words to the top of the head. */
 const OVER = 16;
 const SVG = 'http://www.w3.org/2000/svg';
@@ -145,17 +150,23 @@ export class Captions {
   }
 
   private get base(): number {
-    return Math.max(13, Math.min(27, page.h * 0.0176)) * this.scale;
+    return Math.max(14, Math.min(32, page.h * 0.0222)) * this.scale;
+  }
+
+  /** In somebody's hand, there is one place for words, between their thumbs. */
+  private get small(): boolean {
+    return page.h < 560;
   }
 
   /** `song` is where in the tune it comes, if there is one. */
   say(who: number, text: string, how: How, on: On = 'tape', song: SungLine | null = null): void {
     this.live.textContent = `${this.name(who)}${song ? ', singing' : ''}: ${text.replaceAll('*', '')}`;
     if (!this.on) return;
+    if (on === 'tape' && how !== 'hero' && !song) text = text.replace(/\*([^*]+)\*/g, (all, w: string) => (TOLD.test(w) ? all : `~${w}~`));
     for (const c of this.list.filter((c) => c.who === who)) this.drop(c);
     const loud = on !== 'tape' || how === 'hero';
     const size = this.base * (on === 'banner' ? 1.9 : on === 'board' ? 1.16 : how === 'hero' ? 2 : how === 'shout' ? 1.2 : how === 'mutter' ? 0.92 : 1);
-    const max = (Math.min(page.w * (loud ? 0.5 : 0.3), size * (on === 'board' ? 26 : 20)) * 14) / size;
+    const max = (Math.min(page.w * (loud || this.small ? 0.5 : 0.3), size * (on === 'board' ? 26 : 20)) * 14) / size;
     const seed = ++this.n * 7 + who;
     const px = Math.min(2, devicePixelRatio);
     const sung = song ? stave(staveOf(song), size, Math.min(page.w * 0.46, size * 40), px, seed) : null;
@@ -188,10 +199,11 @@ export class Captions {
       this.threads.append(p);
       return p;
     });
-    const plain = text.replaceAll('*', '').length;
+    const plain = text.replace(/[*~]/g, '').length;
     // The old words go before the new ones come. Nobody can talk a roomful of people out of a song, though.
     const up = this.list.filter((c) => c.life - c.t > 0.12 && (loud || !c.hop));
-    const most = loud ? 0 : Math.max(0, MOST - 1 - Number(up.some((c) => c.on !== 'tape' && c.t < 1.2)) - Number(!song && this.list.some((c) => c.hop)));
+    // Where it has all been set up to be looked at, or there is hardly room to look at it, one is plenty.
+    const most = loud || this.calm || this.small ? 0 : Math.max(0, MOST - 1 - Number(up.some((c) => c.on !== 'tape' && c.t < 1.2)) - Number(!song && this.list.some((c) => c.hop)));
     const spare = up.filter((c) => c.on === 'tape' || loud || c.t > 1.2).sort((a, b) => b.t / b.life - a.t / a.life);
     const go = spare.slice(0, Math.max(0, spare.length - most));
     for (const c of go) c.life = Math.max(c.t, 0) + 0.12;
@@ -202,7 +214,7 @@ export class Captions {
   private sew(c: Caption): void {
     const pic = c.face || c.who < 0 ? null : this.portrait(c.who);
     if (!pic) return;
-    c.face = badge(pic, Math.max(54, this.base * (c.on === 'tape' ? 3.8 : 4.9)), Math.min(2, devicePixelRatio), c.seed, c.on === 'board');
+    c.face = badge(pic, Math.max(56, this.base * (c.on === 'tape' ? 5 : 5.4)), Math.min(2, devicePixelRatio), c.seed, c.on === 'board');
     c.face.style.cssText += ';position:absolute;top:50%;opacity:0';
     c.el.append(c.face);
   }
@@ -241,13 +253,15 @@ export class Captions {
       c.placed = false;
       c.place = null;
       c.out = 0;
+      // It was about the last picture, and there has been time to read it.
+      if (!c.hop && c.t > c.life * 0.45) c.life = Math.min(c.life, c.t + 0.06);
     }
   }
 
   /** The words themselves, and all of it with the face, if they were here. */
   private lie(c: Caption, p: Place, s: Spot | null, size: number): { x: number; y: number; all: Rect } {
     const [w, h] = [c.w * size, c.h * size];
-    const wide = p.face && c.face ? parseFloat(c.face.style.width) * 0.62 * size : 0;
+    const wide = p.face && c.face ? parseFloat(c.face.style.width) * LAP * size : 0;
     const tall = p.face && c.face ? parseFloat(c.face.style.height) * 0.47 * size : 0;
     const [l, r] = [p.face < 0 ? wide : 0, p.face > 0 ? wide : 0];
     const at = p.kind === 'near' && s ? { x: s.x + p.x, y: s.y + p.y } : p;
@@ -258,7 +272,7 @@ export class Captions {
   }
 
   /** How bad a place it is. Over anything that can't be covered, it is no place at all. */
-  private cost(c: Caption, p: Place, s: Spot | null, size: number, full: readonly Rect[], her: readonly Rect[], poles: readonly Rect[]): number {
+  private cost(c: Caption, p: Place, s: Spot | null, size: number, full: readonly Rect[], her: readonly Rect[], poles: readonly Rect[], faces: readonly Rect[]): number {
     const [W, H] = [page.w, page.h];
     const { x, y, all } = this.lie(c, p, s, size);
     if (full.some((f) => all.l < f.r + 5 && all.r > f.l - 5 && all.t < f.b + 5 && all.b > f.t - 5)) return Infinity;
@@ -272,12 +286,17 @@ export class Captions {
       if (this.whom === null && !this.calm) n += (c.on === 'tape' ? 0.5 : 0.35) * under(all, { l: W * 0.34, r: W * 0.66, t: H * 0.3, b: H * 0.9 });
     }
     n += 0.2 * Math.min(2, poles.filter((f) => under(f, all) > 0).length);
+    // Nor to look at the words instead of at whoever is hearing them.
+    for (const f of faces) {
+      const u = under(f, all);
+      if (u > 0) n += 0.25 + 0.6 * u;
+    }
     if (p.kind === 'near' && s) {
       const m = s.mouth ?? { x: s.x, y: s.y };
       const face: Rect = { l: s.x - s.r * 1.25, r: s.x + s.r * 1.25, t: s.y, b: s.y + s.r * 2.7 };
       if (under(face, all) > 0) n += 1;
       const from = { x: within(m.x, all.l, all.r), y: within(m.y, all.t, all.b) };
-      n += (0.75 * Math.hypot(m.x - from.x, m.y - from.y)) / H;
+      n += (0.95 * Math.hypot(m.x - from.x, m.y - from.y)) / H;
       // It has been pushed away from them by the edge of the picture.
       n += (1.5 * Math.hypot(x - s.x - p.x, y - s.y - p.y)) / H;
       if (c.who >= 0)
@@ -290,7 +309,8 @@ export class Captions {
       if (all.b > s.y + s.r * 2) n += this.calm ? 0.3 : 0.1;
       // Not behind their back, or the yarn has to go across their face to get to their mouth.
       if (s.mouth && Math.abs(m.x - s.x) > s.r * 0.3 && (x - s.x) * Math.sign(m.x - s.x) < -c.w * size * 0.2) n += 0.3;
-    } else {
+    } else if (p.kind === 'low') n += 0.12;
+    else {
       n += p.kind === 'top' ? 0.16 : 0.24;
       // Standing there in plain view, in a picture that was set up for him to be in.
       if (this.calm && s && !s.behind) n += 0.6;
@@ -300,7 +320,7 @@ export class Captions {
   }
 
   /** `others` are words that are up already, and that would have to get out of the way. */
-  private choose(c: Caption, s: Spot | null, size: number, full: readonly Rect[], her: readonly Rect[], poles: readonly Rect[], others: readonly Rect[]): Place {
+  private choose(c: Caption, s: Spot | null, size: number, full: readonly Rect[], her: readonly Rect[], poles: readonly Rect[], faces: readonly Rect[], others: readonly Rect[]): Place {
     const [W, H] = [page.w, page.h];
     const [w, h] = [c.w * size, c.h * size];
     const tries: Place[] = [];
@@ -312,6 +332,7 @@ export class Captions {
       const m = s.mouth ? s.mouth.y - s.y : s.r;
       for (const side of [-1, 1]) for (const k of [0, 0.5]) tries.push({ kind: 'near', x: side * (w / 2 + s.r * 1.7 + 14), y: m + h * (0.5 - k), face });
     }
+    if (c.who >= 0 && this.small) for (const x of [0.5, 0.42, 0.58]) tries.push({ kind: 'low', x: W * x, y: H, face: -1 });
     if (c.who >= 0) {
       for (const side of [-1, 1] as const) for (let y = H * 0.12; y < H * 0.9; y += 30) tries.push({ kind: 'edge', x: side < 0 ? 0 : W, y, face: side });
       if (c.on !== 'tape') for (const x of [0.5, 0.36, 0.64]) tries.push({ kind: 'top', x: W * x, y: h + H * 0.045, face: -1 });
@@ -319,7 +340,7 @@ export class Captions {
     let best = tries[0] ?? { kind: 'top', x: W / 2, y: H * 0.3, face: 0 as const };
     let least = Infinity;
     for (const p of tries) {
-      let n = this.cost(c, p, s, size, full, her, poles);
+      let n = this.cost(c, p, s, size, full, her, poles, faces);
       if (n < least && others.length) {
         const { all } = this.lie(c, p, s, size);
         if (others.some((o) => under(all, o) > 0)) n += 0.6;
@@ -329,12 +350,13 @@ export class Captions {
     return best;
   }
 
-  /** `at` says where on the screen somebody's head is, `clear` and `keep` what has to stay in plain sight, `poles` what had better, and `sewn` where there is something in the way already. */
-  update(dt: number, at: (who: number) => Spot | null, clear: Round | null = null, keep: readonly Box[] = [], poles: readonly Box[] = [], sewn: readonly Box[] = []): void {
+  /** `at` says where on the screen somebody's head is, `clear` and `keep` what has to stay in plain sight, `poles` and `heads` what had better, and `sewn` where there is something in the way already. */
+  update(dt: number, at: (who: number) => Spot | null, clear: Round | null = null, keep: readonly Box[] = [], poles: readonly Box[] = [], sewn: readonly Box[] = [], heads: readonly Box[] = []): void {
     const full: Rect[] = clear ? [{ l: clear.x - clear.r, r: clear.x + clear.r, t: clear.y - clear.r, b: clear.y + clear.low }] : [];
     full.push(...sewn.map(rect));
     const her = keep.map(rect);
     const sharp = poles.map(rect);
+    const faces = heads.map(rect);
     for (const c of [...this.list]) {
       c.t += dt;
       if (c.t > c.life) this.drop(c);
@@ -354,19 +376,19 @@ export class Captions {
       const others = order.slice(i + 1).flatMap((o) => (o.box ? [o.box] : []));
       if (c.place) {
         const lost = c.place.kind === 'near' && (!s || s.behind);
-        const now = this.cost(c, c.place, s, size, full, her, sharp);
+        const now = this.cost(c, c.place, s, size, full, her, sharp, faces);
         // Somebody else's words have just been put down on top of them, or it has been a bad place for a while, or whoever it is has turned up.
         const bad = c.place.kind === 'edge' && s && !s.behind ? 0.42 : 0.62;
         if (lost || now === Infinity || (c.t - c.since > 0.3 && now > bad)) {
-          const to = this.choose(c, s, size, full, her, sharp, others);
-          if (lost || this.cost(c, to, s, size, full, her, sharp) < now - 0.2) {
+          const to = this.choose(c, s, size, full, her, sharp, faces, others);
+          if (lost || this.cost(c, to, s, size, full, her, sharp, faces) < now - 0.2) {
             c.place = to;
             c.sent = true;
           }
           c.since = c.t;
         }
       } else {
-        c.place = this.choose(c, s, size, full, her, sharp, others);
+        c.place = this.choose(c, s, size, full, her, sharp, faces, others);
         c.since = c.t;
       }
       const p = this.lie(c, c.place, s, size);
@@ -420,7 +442,7 @@ export class Captions {
     if (c.face) {
       const wide = parseFloat(c.face.style.width);
       c.face.style.opacity = c.out.toFixed(2);
-      c.face.style.transform = `translate(${c.end < 0 ? -wide * 0.62 : c.w - wide * 0.38}px, -50%) scale(${(0.5 + 0.5 * c.out).toFixed(2)})`;
+      c.face.style.transform = `translate(${c.end < 0 ? -wide * LAP : c.w - wide * (1 - LAP)}px, -50%) scale(${(0.5 + 0.5 * c.out).toFixed(2)})`;
     }
     const d = s ? this.tail(c, s, size) : '';
     c.line.forEach((l, i) => {

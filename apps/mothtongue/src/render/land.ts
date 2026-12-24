@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { FIELD, PLACE, ROAD } from '../sim/bonfire.ts';
 import { WATER, landY, offRiver, riverAt, riverHalf } from '../sim/lie.ts';
-import { BRIDGE, GATE, beside, inTown } from '../sim/valley.ts';
+import { ALONG, BRIDGE, DOCK, GATE, OUT, SQUARE, beside, inTown, quayAt } from '../sim/valley.ts';
 import { clamp, lerp, offWay, smooth } from '../sim/vec.ts';
 import { EDGE, cakeY, drawnY, laneY, roadside } from './bank.ts';
 import { countryAt, shoreAt } from './lane.ts';
@@ -183,6 +183,81 @@ export function makeLand(): THREE.Mesh[] {
   });
 }
 
+/** What stands in the river by the town the other way up: the quay, the bite out of it, and the backs of the houses. And where the water laps at them. */
+const QUAY_IN = ((): string => {
+  const o = inTown(0, 0);
+  const n = (x: number): string => x.toFixed(4);
+  const d = DOCK;
+  const [q0, q1] = [quayAt(-7), quayAt(GATE.v)];
+  return /* glsl */ `
+vec2 townOf(vec3 p) {
+  vec2 q = p.xz - vec2(${n(o.x)}, ${n(o.z)});
+  return vec2(dot(q, vec2(${n(ALONG.x)}, ${n(ALONG.z)})), dot(q, vec2(${n(OUT.x)}, ${n(OUT.z)})));
+}
+float quayLine(float v) { return mix(${n(q0)}, ${n(q1)}, clamp((v + 7.0) / ${n(GATE.v + 7)}, 0.0, 1.0)); }
+bool inBite(vec2 q) { return q.x > ${n(d.u0 - 0.6)} && q.x < ${n(d.u1)} && q.y > ${n(d.v0)} && q.y < ${n(d.v1)}; }
+// What is there, along this way from here, instead of the sky; and how surely.
+vec4 quayIn(vec2 q, vec3 r) {
+  vec2 go = vec2(dot(r.xz, vec2(${n(ALONG.x)}, ${n(ALONG.z)})), dot(r.xz, vec2(${n(OUT.x)}, ${n(OUT.z)})));
+  float far;
+  vec2 at;
+  // Only one side of the bite is ever in the sun.
+  float lit = 1.0;
+  if (inBite(q)) {
+    float across = go.y > 0.0 ? (${n(d.v1)} - q.y) / max(go.y, 1e-3) : (q.y - ${n(d.v0)}) / max(-go.y, 1e-3);
+    float along = go.x > 0.0 ? (${n(d.u1)} - q.x) / max(go.x, 1e-3) : 1e3;
+    float mouth = go.x < 0.0 ? (q.x - ${n(d.u0 - 0.6)}) / max(-go.x, 1e-3) : 1e3;
+    far = min(across, along);
+    if (mouth < far) return vec4(0.0);
+    at = across < along ? vec2(q.x + go.x * far, 1.0) : vec2(q.y + go.y * far, 2.0);
+    lit = across < along && go.y < 0.0 ? 0.85 : 0.26;
+  } else {
+    if (go.x < 0.02) return vec4(0.0);
+    far = (quayLine(q.y) - q.x) / go.x;
+    float v = q.y + go.y * far;
+    if (far < 0.0 || v < -15.0 || v > 14.0) return vec4(0.0);
+    at = vec2(v, 3.0);
+    // The town leaves off where its wall does, and it is only a bank after that.
+    if (v > ${n(GATE.v)}) {
+      float hill = 2.2 + 0.5 * sin(v * 1.7) - 0.12 * (v - ${n(GATE.v)});
+      return vec4(vec3(0.062, 0.058, 0.026) * (0.6 + 0.4 * sin(v * 5.0 + r.y * far * 3.0)), smoothstep(hill + 0.3, hill - 0.3, r.y * far) * smoothstep(14.0, 9.0, v));
+    }
+  }
+  float y = r.y * far;
+  float high = ${n(SQUARE - WATER)};
+  float tone = texture(uStuff, vec3(at.x * 0.24 + at.y * 0.31, y * 0.42, 7.0)).z;
+  float course = texture(uStuff, vec3(at.x * 0.09, floor(y * 3.1) * 0.37 + at.y, 7.0)).z;
+  vec3 stone = vec3(0.2, 0.16, 0.115) * (0.35 + 0.55 * tone + 0.6 * course) * (0.45 + 0.55 * smoothstep(0.0, 1.4, y)) * lit;
+  // Over the edge of the quay there are houses, and then there is the sky again.
+  float roofs = high + 3.1 + 1.6 * abs(fract(at.x * 0.13 + 0.2) - 0.5) + 1.3 * step(0.5, fract(at.x * 0.065 + 0.4));
+  vec3 house = mix(vec3(0.17, 0.125, 0.09), vec3(0.2, 0.18, 0.17), step(0.5, fract(at.x * 0.13))) * (0.6 + 0.5 * tone);
+  vec3 c = mix(stone, house, smoothstep(high - 0.05, high + 0.05, y));
+  return vec4(c, at.y > 2.5 ? smoothstep(roofs + 0.2, roofs - 0.2, y) : smoothstep(high + 0.05, high - 0.05, y));
+}
+// How near the stones this is, for where it laps.
+float lapping(vec2 q) {
+  if (inBite(q)) return min(min(q.y - ${n(d.v0)}, ${n(d.v1)} - q.y), ${n(d.u1)} - q.x);
+  if (q.y < -15.0 || q.y > ${n(GATE.v)}) return 9.0;
+  float arm = q.x > ${n(d.u0 - 0.6)} ? min(abs(q.y - ${n(d.v0 - 0.5)}), abs(q.y - ${n(d.v1 + 0.5)})) : 9.0;
+  return min(arm, abs(quayLine(q.y) - q.x));
+}`;
+})();
+
+/** Little waves, all going more or less the same way and never quite agreeing about it: which way the water leans, here. */
+const WAVELETS = /* glsl */ `
+vec2 wavelets(vec2 p, float t, float away) {
+  p += 0.32 * vec2(sin(p.y * 0.83 + t * 0.31), sin(p.x * 0.71 - t * 0.27)) + 1.15 * vec2(sin(p.y * 0.23 - t * 0.09), sin(p.x * 0.19 + p.y * 0.11 + t * 0.07));
+  // They come in handfuls.
+  float some = 0.5 + 0.5 * sin(dot(p, vec2(-0.39, 0.92)) * 0.61 + 1.7 * sin(dot(p, vec2(0.92, 0.39)) * 0.29 + t * 0.21));
+  float others = 0.5 + 0.5 * sin(dot(p, vec2(0.8, 0.6)) * 0.83 - 1.4 * sin(p.x * 0.41 - t * 0.17));
+  vec2 g = vec2(0.92, 0.39) * cos(dot(p, vec2(0.92, 0.39)) * 2.7 + t * 1.1) * 0.06 * some * smoothstep(60.0, 16.0, away);
+  g += vec2(0.77, 0.64) * cos(dot(p, vec2(0.77, 0.64)) * 3.5 + t * 1.27) * 0.045 * (1.0 - some) * smoothstep(52.0, 15.0, away);
+  g += vec2(0.6, -0.8) * cos(dot(p, vec2(0.6, -0.8)) * 4.9 - t * 1.6) * 0.05 * others * smoothstep(42.0, 12.0, away);
+  g += vec2(-0.31, 0.95) * cos(dot(p, vec2(-0.31, 0.95)) * 8.3 + t * 2.3 + sin(p.x * 1.9)) * 0.044 * smoothstep(24.0, 7.0, away);
+  g += vec2(0.99, -0.12) * cos(dot(p, vec2(0.99, -0.12)) * 14.7 - t * 3.1 + sin(p.y * 2.7)) * 0.03 * smoothstep(13.0, 4.0, away);
+  return g;
+}`;
+
 /** The river, which is mostly the moon. It comes right in under the quay, and into the bite that was taken out of it for the boats. */
 export function makeRiver(): THREE.Mesh {
   const n = 90;
@@ -226,6 +301,8 @@ varying vec2 vUv;
 ${AIR}
 ${SKY_IN}
 ${RINGS}
+${QUAY_IN}
+${WAVELETS}
 void main() {
   vec3 v = normalize(vP - cameraPosition);
   float away = distance(vP, cameraPosition);
@@ -244,10 +321,24 @@ void main() {
   vec3 c = mix(uAirDark * 1.2, uAirMoon * 0.5, 0.25 + 0.75 * pow(m, 5.0)) * (0.7 + 0.5 * a);
   float day = smoothstep(0.0, 0.45, uDay);
   if (day > 0.0) {
-    vec3 up = normalize(vec3(r.x, abs(r.y) + 0.02, r.z));
-    float glance = 0.12 + 0.88 * pow(1.0 - saturate(dot(n, -v)), 2.6);
-    vec3 deep = mix(uAirDark, vec3(0.05, 0.075, 0.07), 0.5) * (0.35 + 0.5 * uDay);
-    c = mix(c, mix(deep, skyIn(up), glance) * (0.8 + 0.4 * a), day);
+    // By day it is a brown river with a sky lying on it, ruffled in some places and flat in others.
+    vec2 lean = wavelets(vP.xz, uTime, away) * mix(0.35, 1.25, smoothstep(0.34, 0.62, a)) + ringsAt(vP.xz) * 0.3 + (vec2(a, b) - 0.5) * 0.05;
+    vec3 wave = normalize(vec3(lean.x, 1.0, lean.y));
+    vec3 up = reflect(v, wave);
+    up = normalize(vec3(up.x, abs(up.y) + 0.012, up.z));
+    float glance = 0.06 + 0.94 * pow(1.0 - saturate(dot(wave, -v)), 3.6);
+    vec3 deep = mix(uAirDark * 0.6, vec3(0.03, 0.032, 0.019), 0.68) * (0.4 + 0.55 * uDay);
+    vec3 sky = skyIn(up);
+    vec2 here = townOf(vP);
+    vec4 stood = here.x > -26.0 && here.x < 0.0 && here.y > -18.0 && here.y < 16.0 ? quayIn(here, up) : vec4(0.0);
+    sky = mix(sky, stood.rgb * (0.5 + 0.7 * uDay), stood.a);
+    vec3 wet = mix(deep, sky, glance);
+    // Where it laps there is a dark line, and a light one that can't keep still.
+    float near = lapping(here);
+    float lap = near + 0.03 * sin(uTime * 1.7 + (here.x + here.y) * 3.1) + 0.022 * sin(uTime * 2.9 - (here.x - here.y) * 7.3);
+    wet *= 1.0 - 0.45 * smoothstep(0.34, 0.0, near);
+    wet = mix(wet, (uMid + uLow) * 0.42 + 0.05, smoothstep(0.024, 0.0, abs(lap - 0.1)) * 0.75 * smoothstep(16.0, 5.0, away));
+    c = mix(c, wet, day);
   }
   c += uGlint * vec3(0.667, 0.657, 0.661) * (smoothstep(0.985, 0.999, m) * 0.85 + pow(m, 60.0) * 0.16) * smoothstep(0.34, 0.66, a * 0.5 + b * 0.5);
   // Whoever has a light on the bank has it in the water as well, in pieces.

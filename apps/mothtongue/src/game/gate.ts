@@ -5,8 +5,8 @@
 
 import { room } from './take.ts';
 import type { Take } from './take.ts';
-import { extent, girth, scaleOf } from '../sim/sayings.ts';
-import type { Saying, ThingId } from '../sim/tale.ts';
+import { extent, scaleOf } from '../sim/sayings.ts';
+import type { Detail, Saying, ThingId } from '../sim/tale.ts';
 import { blocked } from '../sim/glimpse.ts';
 import { TURNING } from '../sim/town.ts';
 import type { Hero, World } from '../sim/types.ts';
@@ -48,41 +48,71 @@ const behind = (s: Saying, n: number): Angle => {
   return { from: [0.92 * side, 6.32, 1.52], to: [-0.3 * side, -7.1, up], fov, by: [-0.02 * side, -0.05, 0], lamp: [2.4 * side, 6.4, 2.6] };
 };
 
-/** The second time everybody knows where to look. Only the wall, then, and whatever is on it. */
-const wall = (s: Saying): Angle => {
-  const up = s.thing === 'giant' || s.thing === 'strides' ? 2.0 : 1.25;
-  return { from: [-0.72, 0.9, 1.5], to: [0.12, -7.1, up], fov: s.thing === 'giant' || s.thing === 'wings' || s.thing === 'church' || s.thing === 'strides' ? 42 : 34, by: [0.02, -0.12, 0] };
+/** What she can have on that nobody could see past from down there. */
+const BULKY: ReadonlySet<ThingId> = new Set<ThingId>(['fire', 'wings', 'church', 'arms', 'crows']);
+
+/** The second time everybody knows where to look. Close behind the other side of her hood, then, if there is still any way to see past it; and if not, only the wall. */
+const wall = (s: Saying, n: number, had: readonly Detail[]): Angle => {
+  const tall = s.thing === 'giant' || s.thing === 'strides';
+  if (had.some((d) => BULKY.has(d.thing)) || tall) return { from: [-0.72, 0.9, 1.5], to: [0.12, -7.1, tall ? 2.0 : 1.25], fov: tall || s.thing === 'wings' || s.thing === 'church' ? 42 : 34, by: [0.02, -0.12, 0] };
+  const side = n % 2 ? -1 : 1;
+  return { from: [0.6 * side, 5.1, 1.36], to: [-0.12 * side, -7.1, 1.34], fov: 33, by: [-0.03 * side, -0.06, 0], lamp: [2.2 * side, 5.6, 2.4] };
 };
 
-/** From in front, near enough to see what she thinks of it. */
-const before = (s: Saying, n: number): Angle => {
+/** How far out to the side all of that goes, and how high up. */
+const reach = (said: readonly Detail[]): [wide: number, top: number] =>
+  said.reduce<[number, number]>(
+    ([w, t], s) => {
+      // Whoever that is behind her isn't on her.
+      const [a, b] = s.thing === 'giant' ? [0, 0] : (extent(s) ?? [0, 0]);
+      return [Math.max(w, a), Math.max(t, b)];
+    },
+    [0.5, 1.86],
+  );
+
+/** Everything from `low` to the top of whatever she has on, from there, or from as much further back along the same line as it takes. */
+const framed = (from: P, at: { u: number; v: number }, low: number, said: readonly Detail[], most: number, least = 27): Pick<Angle, 'from' | 'to' | 'fov'> => {
+  const [wide, top] = reach(said);
+  const [, , up] = from;
+  let [u, v] = from;
+  for (let i = 0; ; i++) {
+    const d = Math.hypot(u - at.u, v - at.v);
+    const [a, b] = [Math.atan2(top + 0.14 - up, d), Math.atan2(low - up, d)];
+    const half = Math.max((a - b) / 2, Math.atan((wide + 0.2) / d / WIDE));
+    const fov = (half * 360 * 1.03) / Math.PI;
+    if (fov <= most || i > 20) return { from: [u, v, up], to: [at.u, at.v, up + Math.tan((a + b) / 2) * d], fov: clamp(fov, least, most) };
+    u += ((u - at.u) / d) * 0.3;
+    v += ((v - at.v) / d) * 0.3;
+  }
+};
+const MARK = { u: 0, v: 3.2 };
+
+/** From in front, near enough to see what she thinks of it, and far enough off for all of it to be in. */
+const before = (s: Saying, n: number, on: readonly Detail[]): Angle => {
   const side = n % 2 ? 1 : -1;
   switch (s.part) {
     case 'head':
-      return n % 2 ? { from: [4.5, 1.4, 1.92], to: [-0.5, 3.35, 1.42], fov: 43, by: [-0.12, 0, 0] } : { from: [-0.4, -1.3, 1.25], to: [0, 3.2, 1.66], fov: 38, by: [0.03, 0.16, 0.02] };
+      return n % 2 ? { ...framed([3.6, 0.6, 1.6], MARK, 0.35, on, 42), by: [-0.12, 0, 0] } : { ...framed([-0.4, -0.7, 1.25], MARK, 0.45, on, 42), by: [0.03, 0.12, 0.02] };
     case 'hands':
-      return { from: [0.75 * side, -0.55, 1.34], to: [0, 3.2, 1.22], fov: 36, by: [-0.05 * side, 0.12, 0] };
+      return { ...framed([0.75 * side, -0.55, 1.2], MARK, 0.3, on, 42), by: [-0.05 * side, 0.12, 0] };
     case 'back':
-      return { from: [-1.55, -0.95, 1.2], to: [0.06, 3.3, 1.58], fov: 42, by: [0.12, 0.05, 0.02] };
+      return { ...framed([-1.35, -0.6, 1.2], MARK, 0.2, on, 42), by: [0.1, 0.05, 0.02] };
     case 'feet':
-      return { from: [-0.95, 0.15, 0.5], to: [0.02, 3.25, 0.66], fov: 40, by: [0.05, 0.08, 0.02] };
+      return { ...framed([-1.1, -0.9, 0.42], MARK, -0.12, on, 42), by: [0.05, 0.08, 0.02] };
     default:
       return s.thing === 'giant' ? { ...behind(s, n), by: [0, 0.2, 0.06] } : { from: [0.5, -1.1, 1.3], to: [0, 3.2, 1.5], fov: 38, by: [-0.03, 0.14, 0] };
   }
 };
-
-/** All of them, and her in the middle of them, being given a name. */
-const NAMING: Angle = { from: [-0.35, -5.6, 2.85], to: [0.05, 3.2, 1.15], fov: 34, by: [0.03, 0.26, -0.07] };
-
-/** What she can have on that nobody could see past from down there. */
-const BULKY: ReadonlySet<ThingId> = new Set<ThingId>(['fire', 'wings', 'church', 'arms', 'crows']);
 /** There is something in the way of that. From down by her feet, then, with all of them looking up at it. */
 const NAMING_BOTH: Angle = { from: [-1.02, 5.05, 0.42], to: [0.15, -2, 3.35], fov: 67, by: [0.02, 0.1, 0.02], lamp: [2.2, 6.2, 2.6] };
 
+/** From out on the river, over everybody's breakfast: the gate, whoever has got under it, and the whole quay leaning on the rail to see. */
+const UP_IT_GOES: Angle = { from: [-13.4, -2.45, -1.45], to: [-8.9, -0.62, -1.36], fov: 43, by: [0.14, 0.02, 0.02] };
+
 /** From across the porridge. */
-const FROM_INSIDE: Angle = { from: [9.62, 1.3, 1.34], to: [6.3, 0.62, 1.12], fov: 39, by: [-0.1, 0, 0] };
+const FROM_INSIDE: Angle = { from: [8.98, 1.36, 1.17], to: [6.2, 0.6, 0.8], fov: 45, by: [-0.06, 0, 0] };
 /** And from out in the square, where it is worse. */
-const FROM_OUTSIDE: Angle = { from: [2.7, -2.1, 1.25], to: [6.0, 0.62, 1.55], fov: 43, by: [0.1, 0.06, 0] };
+const FROM_OUTSIDE: Angle = { from: [2.8, -1.35, 0.95], to: [6.0, 0.55, 1.12], fov: 44, by: [0.1, 0.06, 0] };
 /** Somebody has just gone in at the front of that house. */
 const ROUND_THE_BACK: Angle = { from: [2.6, 6.0, 3.4], to: [7.9, 1.7, 0.7], fov: 50 };
 
@@ -106,6 +136,11 @@ export class Arrival {
 
   get take(): Take | null {
     return this.now?.take ?? null;
+  }
+
+  /** Which picture it is. */
+  get key(): string | null {
+    return this.now?.key ?? null;
   }
 
   update(world: World, h: Hero, dt: number, aspect: number): void {
@@ -157,21 +192,43 @@ export class Arrival {
         const into = b.t - first - n * TURNING.each;
         if (!b.gate) return [`near${n}`, () => this.near(world, h, n)];
         // The first time, both of them at once. After that the wall first, and then what it was talking about.
-        if (n > 0) return into < TURNING.lag - 0.08 ? [`wall${n}`, () => wall(s)] : [`before${n}`, () => before(s, n)];
+        const on = b.said.slice(0, n + 1);
+        // There is nothing about anybody's feet on that wall.
+        const wide = s.part !== 'feet' || s.thing === 'strides';
+        if (n > 0) return wide && into < TURNING.lag - 0.08 ? [`wall${n}`, () => wall(s, n, b.said.slice(0, n))] : [`before${n}`, () => before(s, n, on)];
         // From behind, a church is only a wall.
-        return into < TURNING.lag + (s.thing === 'church' ? 0.1 : 0.72) ? ['behind', () => behind(s, n)] : ['before', () => before(s, n)];
+        return into < TURNING.lag + (s.thing === 'church' ? 0.1 : 0.72) ? ['behind', () => behind(s, n)] : ['before', () => before(s, n, on)];
       }
       const both = b.said.some((s) => s.thing === 'giant');
-      if (b.t < last + TURNING.asked - 0.75) return ['named', () => (!b.gate || (both && b.said.some((s) => BULKY.has(s.thing))) ? this.near(world, h, b.said.length) : both ? NAMING_BOTH : NAMING)];
+      if (b.t < last + TURNING.asked - 0.75) return ['named', () => (!b.gate || (both && b.said.some((s) => BULKY.has(s.thing))) ? this.near(world, h, b.said.length) : both ? NAMING_BOTH : this.naming(world, h))];
       return ['child', () => this.child(world, h)];
     }
     if (world.phase !== 'town' && world.phase !== 'over') return null;
     if (h.state === 'sit' && h.st > 0.55) return ['porridge', () => BREAKFAST];
+    if (town.port.lift && town.port.by === h.id) return ['lift', () => UP_IT_GOES];
     const d = town.door;
     if (d.hero !== h.id || d.how === null) return null;
     if (d.at === 'jammed') return d.t < 1.7 || (d.t < 3.1 && d.heaves < 2) ? ['stuck', () => FROM_INSIDE] : ['still stuck', () => FROM_OUTSIDE];
     if (d.at === 'done' && h.state === 'held') return d.how === 'strides' ? ['round', () => ROUND_THE_BACK] : ['slide', () => FROM_INSIDE];
     return null;
+  }
+
+  /**
+   * Being given a name. From as high as her heart and not far off, with the light behind her and whatever she has on
+   * against the brightest part of it, and everybody who is saying it down either side.
+   */
+  private naming(world: World, h: Hero): Angle {
+    let best: Angle | null = null;
+    let most = -Infinity;
+    for (const u of [-0.3, 0.3, -0.75, 0.75, 0])
+      for (const v of [-1.5, -2.3, -3.1]) {
+        const angle = framed([u, v, 1.22], MARK, -0.06, h.said, 40);
+        const score = -0.2 * Math.abs(u) + 0.12 * v - this.crowded(world, h, angle.from, angle.to, '');
+        if (score <= most) continue;
+        most = score;
+        best = { ...angle, by: [-u * 0.06, 0.13, 0.01] };
+      }
+    return best as Angle;
   }
 
   /** One of them has something to ask. Side on, from down where she is, and with the light behind them if there is any. */
@@ -185,8 +242,8 @@ export class Arrival {
     let best: Angle | null = null;
     let most = -Infinity;
     // However far up she goes, there is a small person at the bottom of it.
-    const top = 1.86 + girth(h.said).high;
-    const far = clamp(((top - 0.1) / 2 / Math.tan((40 * Math.PI) / 360)) * 1.02, 2.75, 4.4);
+    const [wide, top] = reach(h.said);
+    const far = clamp((Math.max(top / 2, (wide + 0.3) / WIDE) / Math.tan((40 * Math.PI) / 360)) * 1.04, 2.75, 6.4);
     for (const s of [1, -1])
       for (const turn of [-0.22, -0.45, 0]) {
         const [du, dv] = [side[0] * s * Math.cos(turn) + ((c.u - a.u) / l) * Math.sin(turn), side[1] * s * Math.cos(turn) + ((c.v - a.v) / l) * Math.sin(turn)];
@@ -215,10 +272,7 @@ export class Arrival {
       const [from, to]: [P, P] = [[a.u - 1.02, a.v + 1.85, 0.42], [a.u + 0.15, a.v - 5.2, 3.35]];
       if (this.crowded(world, h, from, [a.u, a.v, 1.2], '') < 1.2) return { ...NAMING_BOTH, from, to, lamp: [a.u + 2.2, a.v + 3, 2.6] };
     }
-    const [wide, top] = on.reduce<[number, number]>(([w, t], s) => {
-      const [a, b] = extent(s) ?? [0, 0];
-      return [Math.max(w, a), Math.max(t, b)];
-    }, [0.5, 1.8]);
+    const [wide, top] = reach(on);
     const fits = (tall: number): number => Math.max((tall + 0.25) / 2, (wide + 0.35) / WIDE) / Math.tan((40 * Math.PI) / 360);
     let off = naming ? clamp(fits(top) * 1.14, 4.6, 8.4) : clamp(fits(top) * 0.8, 3.4, 5.2);
     // And whoever that is behind her, who is a good deal taller and a little further off, and has to have somewhere to stand.

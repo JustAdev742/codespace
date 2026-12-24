@@ -139,6 +139,7 @@ export function leaf(o: Pattern, l: Leaf): void {
     const n = Math.max(5, Math.round((l.length * 1.05) / (l.len * 0.8)));
     const ew = l.edgeWidth ?? l.gap * 1.5;
     const first = o.fresh(3);
+    o.tacking = true;
     for (let i = 0; i < n; i++) {
       const v = (i + 0.5) / n;
       const w = l.wide(v);
@@ -146,6 +147,7 @@ export function leaf(o: Pattern, l: Leaf): void {
       for (const m of [-1, 1]) put(first + (m > 0 ? 1 : 0), m * w, v, 1, m * dw, (l.length / n) * 1.7 * Math.min(3, Math.hypot(1, dw)), ew, l.edge, glow(m, v) + 0.06, 0.004);
       if (slant > 0 && v < 0.93) put(first + 2, 0, v, 1, 0, (l.length / n) * 1.25, ew * 0.9, l.edge, glow(0, v) + 0.06, 0.007);
     }
+    o.tacking = false;
   }
   if (l.gilt) {
     // Blanket stitch: a cord along the edge, and a little bar out from it, over and over, longer and shorter.
@@ -241,6 +243,21 @@ export function tube(o: Pattern, t: Tube): void {
       const c = t.color(a, v);
       o.stitch(q.p, mul(norm(lean), t.len * j), q.n, t.gap * (t.thick ?? 1.5), [c[0] * j, c[1] * j, c[2] * j], t.glow ?? 0.12, t.ord(v), t.hold(v), 0);
     }
+  }
+  if (o.fray > 0) {
+    // Where the sides of it are to go, in gold. The rest is sewn over the top of them.
+    const n = Math.max(3, Math.round(t.length / 0.06));
+    const sides = o.fresh(2);
+    o.tacking = o.guide = true;
+    for (const m of [0, 1]) {
+      o.thread = sides + m;
+      for (let i = 0; i < n; i++) {
+        const v = (i + 0.5) / n;
+        const q = at(m * Math.PI, v, -0.004);
+        o.stitch(q.p, mul(q.t, (t.length / n) * 1.45), q.n, Math.min(0.013, t.gap), GILT, 0.5, t.ord(v), t.hold(v), 0);
+      }
+    }
+    o.tacking = o.guide = false;
   }
   o.thread = -1;
   if (t.gilt) {
@@ -743,10 +760,11 @@ export function arms(): Pattern {
   const skin = tint('skinPale', 1.15);
   const knuckle = tint('skinTan', 1.35);
   const under = tint('skinDeep', 0.35);
+  const outline = mixTint('bark', 'madder', 0.5, 0.75);
   // A red one and a blue one, a red one and a blue one, so that they can be counted. Her own oatmeal, in a field of straw, was corn.
   const STUFF = [
-    { top: mixTint('madder', 'madderBright', 0.6, 1.0), fold: tint('madderDeep', 1.15), cloth: tint('madderDeep', 0.3), cuff: tint('indigo', 1.5) },
-    { top: mixTint('indigo', 'indigoPale', 0.3, 1.5), fold: tint('indigo', 0.95), cloth: tint('indigoDeep', 0.3), cuff: tint('madderBright', 0.95) },
+    { top: mixTint('madder', 'madderBright', 0.6, 1.0), fold: tint('madderDeep', 1.4), cloth: tint('madderDeep', 0.62), cuff: tint('indigo', 1.5) },
+    { top: mixTint('indigo', 'indigoPale', 0.3, 1.4), fold: tint('indigo', 0.95), cloth: tint('indigo', 0.42), cuff: tint('madderBright', 0.95) },
   ] as const;
   for (let i = 0; i < ARMS; i++) {
     const { top, fold, cloth, cuff: turned } = STUFF[(Math.floor(i / 2) & 1) as 0 | 1];
@@ -786,37 +804,43 @@ export function arms(): Pattern {
       hold: () => ({ a: b }),
       steps: 13,
     });
-    // As big as a washerwoman's, with every finger held well away from the next, so that nobody could take it for anything but a hand.
+    // As big as a washerwoman's, with every finger held well away from the next and an outline round it, so that nobody
+    // could take it for anything but a hand. Flat, like a glove on a line: there is nothing in it.
     const y = ARM.fore;
     const side = i % 2 === 0 ? -1 : 1;
-    const finger = (from: P3, lean: number, l: number, r: number): void => {
-      const [s, c] = [Math.sin(lean), Math.cos(lean)];
-      const path = through([from, [from[0] + s * l * 0.5, from[1] + c * l * 0.5, 0.004], [from[0] + s * l * 0.96, from[1] + c * l * 0.98, 0.03]]);
-      tube(o, { path, length: lengthOf(path), radius: (v) => r * (v > 0.84 ? 0.72 : 1 - 0.08 * v), gap: 0.0115, len: 0.045, color: (_, v) => (v < 0.12 ? knuckle : skin), glow: 0.26, cloth: under, ord: (v) => at(0.84 + v * 0.16), hold: () => ({ a: b }), sides: 6, steps: 4 });
-    };
-    for (const m of [-1, 1])
-      tube(o, {
-        path: (v) => [m * (0.02 + 0.014 * v), y - 0.01 + v * 0.13, 0.004],
-        length: 0.13,
-        radius: (v) => 0.033 + 0.012 * Math.sin(Math.min(1, v * 1.1) * Math.PI * 0.8),
-        gap: 0.0135,
+    const flat = (pts: readonly P3[], wide: (v: number) => number, from: number, to: number, cup: number, steps: number): void =>
+      leaf(o, {
+        ...spineOf(pts, [0, 0, 1]),
+        wide,
+        cup,
+        gap: 0.0145,
         len: 0.058,
-        color: () => skin,
-        glow: 0.26,
+        color: (_, v) => (steps === 3 && v < 0.16 ? knuckle : skin),
+        glow: () => 0.24,
         cloth: under,
-        ord: () => at(0.78),
+        ord: (v) => at(mix(from, to, v)),
         hold: () => ({ a: b }),
-        steps: 4,
+        edge: outline,
+        edgeWidth: 0.0125,
+        steps,
       });
-    for (let f = 0; f < 4; f++) finger([(f - 1.5) * 0.042, y + 0.115 - 0.006 * (f - 1.5) ** 2, 0.004], (f - 1.5) * 0.34, [0.165, 0.2, 0.19, 0.15][f] as number, 0.0205);
-    finger([side * 0.05, y + 0.025, 0.01], side * 1.12, 0.165, 0.0235);
+    flat([[0, y - 0.03, 0.002], [0, y + 0.05, 0.006], [0, y + 0.14, 0.004]], (v) => 0.05 + 0.03 * Math.sin(Math.min(1, v * 1.15) * Math.PI * 0.62), 0.74, 0.84, 0.25, 4);
+    for (let f = 0; f < 4; f++) {
+      const k = f - 1.5;
+      const lean = k * 0.32;
+      const l = [0.175, 0.215, 0.205, 0.16][f] as number;
+      const [s, c] = [Math.sin(lean), Math.cos(lean)];
+      const from: P3 = [k * 0.041, y + 0.118 - 0.007 * k * k, 0.004];
+      flat([from, [from[0] + s * l * 0.5, from[1] + c * l * 0.5, 0.008], [from[0] + s * l, from[1] + c * l, 0.03]], (v) => 0.0225 * Math.sqrt(Math.max(0.05, 1 - Math.max(0, (v - 0.8) / 0.2) ** 2)), 0.84, 1, 0.3, 3);
+    }
+    flat([[side * 0.045, y + 0.0, 0.006], [side * 0.115, y + 0.045, 0.012], [side * 0.18, y + 0.115, 0.03]], (v) => 0.026 * Math.sqrt(Math.max(0.05, 1 - Math.max(0, (v - 0.78) / 0.22) ** 2)), 0.84, 1, 0.3, 3);
   }
   return o;
 }
 
 // ------------------------------------------------------------------ crows
 
-export const FLOCK = 20;
+export const FLOCK = 16;
 
 /** The ones that hold on: which bone, where, which way they face, what is up, and how far open their wings are. */
 export interface Perch {
@@ -825,155 +849,168 @@ export interface Perch {
   nose: P3;
   up: P3;
   open: number;
-  /** The wing it keeps to itself, if it has company on that side. */
-  keep?: 1 | -1;
 }
 
 /**
- * On her hood, her shoulders, her sleeves and the corners of her coat, so that her outline is all beaks and
- * wings, and never across the middle of her back, where the Tongue hangs and the coat is laced, nor over the back
- * of her hood, which is what whoever is playing has to look at. The one on top sits sideways, to see both ways.
+ * One on each shoulder with its wings shut, telling her something and keeping an eye on everybody else; and one that has
+ * only just come down on her sleeve and isn't sure about it. Any more than that and there is nobody under them. Their
+ * tails go out and behind, and not across her. The rest are in the air.
  */
 export const PERCHES: readonly Perch[] = [
-  { bone: BONE.head, at: [0.03, 1.8, 0.0], nose: [0.92, 0.3, 0.3], up: [-0.25, 1, 0], open: 0.12 },
-  ...[1, -1].flatMap((m): Perch[] => {
-    const L = m > 0;
-    return [
-      { bone: BONE.chest, at: [m * 0.3, 1.46, 0.02], nose: [m * 0.42, 0.5, 0.9], up: [m * 0.1, 1, -0.5], open: 1, keep: L ? -1 : 1 },
-      { bone: L ? BONE.foreL : BONE.foreR, at: [m * 0.47, 1.02, -0.02], nose: [m * 1, 0.2, 0.25], up: [m * 0.1, 1, -0.45], open: 0.85 },
-      { bone: L ? BONE.coatBL : BONE.coatBR, at: [m * 0.37, 0.52, -0.2], nose: [m * 0.9, 0.15, -0.5], up: [m * 0.3, 0.7, -0.7], open: 0.7 },
-    ];
-  }),
+  { bone: BONE.chest, at: [0.305, 1.42, -0.01], nose: [-0.4, 0.46, 0.68], up: [-0.1, 1, -0.45], open: 0 },
+  { bone: BONE.chest, at: [-0.27, 1.43, -0.01], nose: [-0.16, 0.6, 0.85], up: [0.1, 1, -0.5], open: 0 },
+  { bone: BONE.foreL, at: [0.44, 0.985, 0.01], nose: [0.8, 0.3, 0.35], up: [-0.2, 1, -0.2], open: 1 },
 ];
 
-/** Three bones a crow: body, left wing, right wing. Nose along +z. */
+/** Where its wings are set on. */
+export const SHOULDER: P3 = [0.062, 0.045, 0.075];
+
+/**
+ * Three bones a crow: body, left wing, right wing. Nose along +z, and each wing out along its own side from nothing.
+ * As anybody would draw one who had been frightened by it: a beak, an eye with a white all round it, three rows of
+ * feathers and five fingers at the end of every wing, and a pale line round the lot so that it is a bird at night.
+ */
 export function crowCloak(): Pattern {
   const o = new Pattern();
   o.fray = FRAY;
-  const black = tint('crow', 0.8);
-  const blue = tint('indigo', 0.62);
-  const sheen = mixTint('indigo', 'indigoPale', 0.45, 0.95);
-  // A crow at night is an edge with nothing in it. The ones that sit on her need less of one, or she is all edges.
-  const sky = mixTint('indigoPale', 'linen', 0.3, 0.98);
-  const near = mixTint('indigo', 'indigoPale', 0.5, 0.62);
-  const gold = tint('gold', 1.35);
-  const cloth = tint('crow', 0.32);
+  const back = mixTint('indigoDeep', 'indigo', 0.62, 1.05);
+  const belly = mixTint('crow', 'indigoDeep', 0.5, 0.9);
+  const blue = tint('indigo', 1.25);
+  const sheen = mixTint('indigo', 'indigoPale', 0.45, 1.15);
+  const line = mixTint('indigoPale', 'linen', 0.35, 0.92);
+  const gold = tint('gold', 1.45);
+  const white = tint('oatPale', 1.2);
+  const cloth = tint('indigoDeep', 0.3);
   for (let i = 0; i < FLOCK; i++) {
     const b = i * 3;
-    const line = i < PERCHES.length ? near : sky;
-    const o0 = 0.05 + 0.86 * ((i * 0.618) % 1);
-    const ord = (v: number): number => o0 + 0.06 * v;
-    // Beak, head, neck, back and tail.
-    const spine = spineOf([[0, 0.005, 0.3], [0, 0.045, 0.13], [0, 0.03, -0.1], [0, -0.01, -0.38]], [0, 1, 0]);
-    leaf(o, {
-      ...spine,
-      wide: (v) =>
-        v < 0.17 ? 0.004 + v * 0.17 : v < 0.34 ? 0.034 + 0.036 * Math.sin(((v - 0.17) / 0.17) * Math.PI * 0.74) : v < 0.72 ? 0.056 + 0.046 * Math.sin(((v - 0.34) / 0.38) * Math.PI * 0.86) : 0.056 + (v - 0.72) * 0.3,
-      cup: -0.55,
-      gap: 0.0155,
-      len: 0.062,
-      color: (u, v) => (v < 0.16 ? gold : v > 0.8 ? blue : Math.abs(u) < 0.3 && v > 0.3 ? sheen : black),
-      // The outline catches what light there is, or they would be holes in the night.
-      glow: (u, v) => (Math.abs(u) > 0.97 ? 0.42 : v < 0.16 ? 0.4 : 0.12),
+    const o0 = 0.05 + 0.8 * ((i * 0.618) % 1);
+    const ord = (v: number): number => o0 + 0.12 * v;
+    const mine: Hold = { a: b };
+    // Head, neck, breast and rump, all in one.
+    const body = through([[0, 0.062, 0.262], [0, 0.074, 0.2], [0, 0.04, 0.1], [0, 0.004, -0.03], [0, 0.002, -0.2]]);
+    tube(o, {
+      path: body,
+      length: lengthOf(body),
+      radius: (v) => (v < 0.3 ? 0.02 + 0.043 * Math.sin((v / 0.3) * Math.PI * 0.72) : 0.05 + 0.04 * Math.sin(((v - 0.3) / 0.7) ** 0.85 * Math.PI)),
+      gap: 0.021,
+      len: 0.082,
+      up: [0, 1, 0],
+      color: (a, v) => (Math.sin(a) < -0.25 ? belly : v > 0.34 && Math.sin(v * 46) > 0.35 ? sheen : back),
+      glow: 0.14,
       cloth,
       ord,
-      hold: () => ({ a: b }),
-      steps: 9,
-      edge: line,
-      edgeWidth: 0.0115,
+      hold: () => mine,
+      sides: 7,
+      steps: 7,
     });
-    for (const m of [1, -1]) o.stitch([m * 0.03, 0.06, 0.155], [m * 0.013, 0, 0.013], [m * 0.4, 1, 0], 0.019, gold, 0.9, ord(0), { a: b });
+    const beak = through([[0, 0.062, 0.245], [0, 0.058, 0.31], [0, 0.036, 0.375]]);
+    tube(o, { path: beak, length: 0.135, radius: (v) => mix(0.0245, 0.003, v), gap: 0.0125, len: 0.095, thick: 1.1, up: [0, 1, 0], color: (a) => (Math.sin(a) < -0.2 ? tint('gold', 0.85) : gold), glow: 0.3, cloth: tint('goldDeep', 0.4), ord: () => ord(0), hold: () => mine, sides: 5, steps: 3 });
     for (const m of [1, -1]) {
-      const w = m > 0 ? b + 1 : b + 2;
-      const wing = spineOf([[m * 0.03, 0.02, 0.02], [m * 0.2, 0.05, 0.07], [m * 0.45, 0.02, -0.02]], [0, 1, 0]);
+      // It has seen you.
+      for (const q of [-0.011, 0.011]) o.stitch([m * 0.066, 0.086 + q, 0.211], [m * 0.002, 0, 0.046 - 0.004], [m, 0.2, 0.1], 0.027, white, 0.5, ord(0.1), mine);
+      o.stitch([m * 0.0785, 0.087, 0.215], [0, 0, 0.0185], [m, 0.2, 0.1], 0.0205, belly, 0.05, ord(0.12), mine);
+    }
+    leaf(o, {
+      ...spineOf([[0, 0.012, -0.15], [0, 0.0, -0.28], [0, -0.03, -0.43]], [0, 1, 0]),
+      wide: (v) => 0.03 + 0.075 * v ** 0.8,
+      gap: 0.021,
+      len: 0.085,
+      slant: 0.32,
+      color: (u, v) => (v > 0.72 ? blue : Math.abs(u) > 0.5 ? sheen : back),
+      glow: () => 0.14,
+      cloth,
+      ord: (v) => ord(0.8 + 0.2 * v),
+      hold: () => mine,
+      edge: line,
+      edgeWidth: 0.0125,
+      steps: 3,
+    });
+    for (const m of [1, -1]) {
+      const wing: Hold = { a: m > 0 ? b + 1 : b + 2 };
+      // The fingers of it go on first, and the rest over the top of them.
+      for (let k = 0; k < 5; k++) {
+        const a = mix(-0.92, 0.12, k / 4);
+        const from: P3 = [m * mix(0.2, 0.33, k / 4), 0.008, mix(-0.09, 0.05, k / 4)];
+        const l = [0.25, 0.29, 0.31, 0.3, 0.25][k] as number;
+        const d: P3 = [m * Math.cos(a), 0, Math.sin(a)];
+        leaf(o, {
+          ...spineOf([from, add(add(from, d, l * 0.5), [0, 0.012, 0]), add(from, d, l)], [0, 1, 0]),
+          wide: (v) => 0.034 * Math.min(1, 0.7 + v) * Math.sqrt(Math.max(0, 1 - v ** 3)) + 0.004,
+          gap: 0.0185,
+          len: 0.105,
+          color: (u, v) => (v > 0.7 ? back : u * m > 0.1 ? blue : back),
+          glow: () => 0.14,
+          cloth,
+          ord: (v) => ord(0.5 + 0.5 * v),
+          hold: () => wing,
+          edge: line,
+          edgeWidth: 0.0105,
+          steps: 2,
+        });
+      }
       leaf(o, {
-        ...wing,
-        wide: (v) => 0.158 * Math.min(1, 0.62 + v * 1.4) * Math.sqrt(Math.max(0, 1 - v * 0.86)) + 0.004,
-        cup: -0.12,
-        gap: 0.0185,
-        len: 0.075,
-        slant: 1.0,
-        // Three rows of feathers, each a little bluer where it catches the light.
-        color: (u, v) => (u * m > 0.6 ? sheen : u * m > 0.22 ? blue : v > 0.8 ? blue : black),
-        glow: (u) => (Math.abs(u) > 0.97 ? 0.42 : 0.12),
+        ...spineOf([[0, 0.02, -0.02], [m * 0.17, 0.045, 0.005], [m * 0.37, 0.026, 0.005]], [0, 1, 0]),
+        wide: (v) => 0.128 * Math.min(1, 0.72 + v * 1.1) * Math.sqrt(Math.max(0, 1 - (v * 0.93) ** 3)) + 0.004,
+        cup: -0.14,
+        gap: 0.021,
+        len: 0.08,
+        slant: 0.95,
+        // Three rows of feathers, each with the light along the edge of it.
+        color: (u, v) => {
+          const row = (u * m + 1) * 1.5;
+          const f = row - Math.floor(row);
+          return f > 0.76 ? sheen : row > 2 ? back : (Math.floor(v * 9) & 1) === 0 ? blue : back;
+        },
+        glow: () => 0.14,
         cloth,
-        ord,
-        hold: () => ({ a: w }),
+        ord: (v) => ord(0.3 + 0.4 * v),
+        hold: () => wing,
         edge: line,
         edgeWidth: 0.0125,
         steps: 4,
       });
-      // The long feathers at the end of it, held a little apart.
-      for (let k = 0; k < 4; k++) {
-        const from: P3 = [m * (0.32 + 0.04 * k), 0.018, -0.12 + 0.05 * k];
-        const to: P3 = [m * (0.46 + 0.075 * k), 0.012, -0.3 + 0.095 * k];
-        const mid: P3 = [(from[0] + to[0]) / 2, 0.026, (from[2] + to[2]) / 2];
-        leaf(o, {
-          ...spineOf([from, mid, to], [0, 1, 0]),
-          wide: (v) => 0.036 * Math.min(1, 0.6 + v * 2) * Math.sqrt(Math.max(0, 1 - v)) + 0.003,
-          cup: 0,
-          gap: 0.0135,
-          len: 0.115,
-          color: (u) => (Math.abs(u) < 0.3 ? sheen : u * m > 0 ? blue : black),
-          glow: () => 0.14,
-          cloth,
-          ord,
-          hold: () => ({ a: w }),
-          steps: 2,
-        });
-      }
     }
   }
   return o;
 }
-const v3Edge = (a: Rgb, b: Rgb): Rgb => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
-
-/** Feathers sewn to her own coat, so that there is something left when the birds have gone up. */
+/** Feathers sewn to her own coat, so that there is something left when the birds have gone up: a mantle of them, over the shoulders. */
 export function crowRuff(): Pattern {
   const o = new Pattern();
   o.fray = FRAY;
-  const black = tint('crow', 0.9);
-  const blue = tint('indigo', 0.42);
-  const sheen = tint('indigo', 0.62);
-  const cloth = tint('crow', 0.32);
-  const quill = (base: P3, dir: P3, l: number, w: number, face: P3, hold: Hold, from: number): void => {
-    const d = norm(dir);
-    leaf(o, {
-      ...spineOf([base, add(base, d, l * 0.5), add(add(base, d, l), [0, -0.03, 0])], face),
-      wide: (v) => w * Math.min(1, 0.5 + v * 2) * Math.min(1, Math.sqrt(Math.max(0, 1 - v)) * 1.8) + 0.003,
-      cup: -0.2,
-      gap: 0.0165,
-      len: 0.075,
-      slant: 0.55,
-      color: (u, v) => (v > 0.78 ? blue : Math.abs(u) > 0.78 ? sheen : black),
-      glow: () => 0.08,
-      cloth,
-      ord: (v) => from + 0.24 * v,
-      hold: () => hold,
-      flutter: (v) => 0.035 * v * v,
-      edge: v3Edge(blue, sheen),
-      edgeWidth: 0.01,
-    });
-  };
-  // A mantle over the shoulders.
-  for (let row = 0; row < 2; row++)
-    for (let i = 0; i < 15; i++) {
-      const a = Math.PI + ((i - 7 + (row % 2) * 0.5) / 7) * 2.3;
+  const back = mixTint('indigoDeep', 'indigo', 0.62, 1.05);
+  const blue = tint('indigo', 1.25);
+  const line = mixTint('indigoPale', 'linen', 0.35, 0.8);
+  const cloth = tint('indigoDeep', 0.3);
+  for (let row = 0; row < 2; row++) {
+    const many = 13 - row;
+    for (let i = 0; i < many; i++) {
+      const a = Math.PI + ((i + 0.5) / many - 0.5) * 4.7;
       const x = Math.sin(a);
       const z = Math.cos(a);
-      const y = 1.335 - row * 0.085;
-      const r = 0.22 + row * 0.055;
-      quill([x * r, y, z * r * 0.78 - 0.01], [x * 0.75, -1, z * 0.6], 0.28 + 0.06 * hash(i + row * 9), 0.05, [x, 0.5, z], { a: BONE.chest }, 0.06 + row * 0.2 + 0.18 * hash(i * 3 + row));
+      // The lower row goes under the upper one, and hangs further.
+      const r = row === 0 ? 0.245 : 0.2;
+      const y = row === 0 ? 1.27 : 1.35;
+      const base: P3 = [x * r, y, z * r * 0.78 - 0.01];
+      const d = norm([x * 0.72, -1, z * 0.6]);
+      const l = (row === 0 ? 0.33 : 0.24) + 0.03 * hash(i + row * 9);
+      leaf(o, {
+        ...spineOf([base, add(add(base, d, l * 0.5), [x * 0.02, 0, z * 0.02]), add(base, d, l)], [x, 0.5, z]),
+        wide: (v) => 0.066 * Math.min(1, 0.55 + v * 1.6) * Math.sqrt(Math.max(0, 1 - v ** 3)) + 0.003,
+        cup: -0.2,
+        gap: 0.0175,
+        len: 0.075,
+        slant: 0.55,
+        color: (u, v) => (v > 0.74 ? back : Math.sin(v * 21) > 0.4 && Math.abs(u) > 0.2 ? blue : back),
+        glow: () => 0.12,
+        cloth,
+        ord: (v) => 0.05 + (1 - row) * 0.25 + 0.2 * hash(i * 3 + row) + 0.24 * v,
+        hold: () => ({ a: BONE.chest }),
+        flutter: (v) => 0.03 * v * v,
+        edge: line,
+        edgeWidth: 0.0105,
+      });
     }
-  // Long tails down either side of the coat, open at the back where it is laced.
-  for (const m of [1, -1])
-    for (let i = 0; i < 6; i++) {
-      const a = Math.PI + m * (0.5 + i * 0.3);
-      const x = Math.sin(a);
-      const z = Math.cos(a);
-      const b = z < 0 ? (x > 0 ? BONE.coatBL : BONE.coatBR) : x > 0 ? BONE.coatFL : BONE.coatFR;
-      quill([x * 0.31, 0.8 - 0.03 * (i % 2), z * 0.28 - 0.02], [x * 0.5, -1, z * 0.5], 0.5 + 0.12 * hash(i + 60), 0.06, [x, 0.4, z], { a: b }, 0.5 + 0.2 * hash(i + 70));
-    }
+  }
   return o;
 }
 

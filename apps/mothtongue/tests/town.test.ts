@@ -152,7 +152,8 @@ test('nobody drowns, and nobody has to be fetched', () => {
   const w = arriveWith(evening(1004), taleOf([{ thing: 'goat' }]));
   comeIn(w);
   walk(w, LANDING, 20);
-  const events = play(w, 3, (h) => ({ view: yawTo(h.pos, GATE), my: 1 }));
+  // It is dry all the way to the water gate, so anybody who gets wet has gone over the kerb to do it.
+  const events = play(w, 3, (h) => ({ view: yawTo(h.pos, GATE), my: 1, jump: true }));
   expect(events.some((e) => e.type === 'mishap' && e.what === 'splash')).toBe(true);
   play(w, 1.5);
   const { u, v } = toTown(heroOf(w).pos.x, heroOf(w).pos.z);

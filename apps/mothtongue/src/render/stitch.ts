@@ -1,8 +1,9 @@
 // Embroidery. What is told is made of thread: each stitch is a real, separate thing, laid in offset
 // rows over dark cloth and bowed up in the middle so that it catches the light. Every one of them
-// remembers its place in the order of sewing, and which thread it is part of. So a lie goes on in rows, from
-// the root to the tip, and it comes undone the way sewing does: somebody pulls an end, and stitch after stitch
-// runs out of the cloth. What happens to the thread after that is in `yarn.ts`.
+// remembers its place in the order of sewing, and which thread it is part of. So a lie goes on the way anybody
+// would sew it, the outline tacked in first and then filled, from the root to the tip; and it comes undone the way
+// sewing does: somebody pulls an end, and stitch after stitch runs out of the cloth, a thread here and a thread
+// there, until there is only the outline left. What happens to the thread after that is in `yarn.ts`.
 
 import * as THREE from 'three';
 import type { P3 } from '../sculpt/shape.ts';
@@ -15,6 +16,9 @@ const STILL = { value: new THREE.Vector4() };
 const ACROSS = { value: new THREE.Vector2(1, 0) };
 
 export type Rgb = readonly [number, number, number];
+
+/** How long it is all there, once it has been sewn on, before anybody starts to pick at it. */
+const WHOLE = 0.3;
 
 /** How far back the thread remembers, in steps. */
 const PAST = 16;
@@ -60,6 +64,27 @@ function stitchGeometry(): THREE.InstancedBufferGeometry {
   return g;
 }
 
+/**
+ * Whatever is said of her, she is in the middle of it. Between her and whoever is playing there is a gap in it the
+ * size of her, from the top of her hood to her knees: how much of a gap, at `p`.
+ */
+const HERSELF = /* glsl */ `
+float herself(vec3 p) {
+  if (uSeen.w < 0.5) return 0.0;
+  vec3 d = uSeen.xyz - cameraPosition;
+  float len = length(d);
+  d /= len;
+  vec3 q = p - cameraPosition;
+  float t = dot(q, d);
+  if (t < 0.0 || t > len - 0.32) return 0.0;
+  // Where it is against her, as it looks from here.
+  vec3 off = (q - d * t) * (len / max(t, 0.3));
+  float up = off.y + 0.04;
+  float side = sqrt(max(0.0, dot(off, off) - off.y * off.y));
+  float edge = length(vec2(side / 0.44, up / (up > 0.0 ? 0.74 : 0.86)));
+  return (1.0 - smoothstep(0.72, 1.0, edge)) * smoothstep(len - 0.32, len - 0.5, t);
+}`;
+
 /** Shared light for thread: what the fire, the moon and the lantern do to floss. */
 export const SATIN = /* glsl */ `
 uniform vec4 uHer;
@@ -104,6 +129,8 @@ attribute vec4 iDir;
 attribute vec4 iNor;
 attribute vec4 iCol;
 attribute vec4 iBone;
+attribute float iOn;
+uniform float uOn;
 uniform float uCover[${PAST}];
 uniform float uTick;
 uniform float uFree;
@@ -127,6 +154,7 @@ ${AIR}
 ${SATIN}
 ${TUNNEL}
 ${PLASTER}
+${HERSELF}
 float rand(float s) { return fract(sin(s * 91.17) * 43758.5453); }
 
 // When was this one last sewn, or last picked out?
@@ -147,16 +175,18 @@ void main() {
   float t = position.x;
   float s = position.y;
   // What is left over from the seed is which thread it is: 1 for one that could be somebody else's, 2 for gold that only goes on with a good word,
-  // and 4 for one with something else sewn on the other side of it.
+  // 4 for one with something else sewn on the other side of it, and 8 for one that is only there to show where the rest are to go.
   float kind = floor(iNor.w);
   float seed = iNor.w - kind;
+  bool guide = kind > 7.5;
+  if (guide) kind -= 8.0;
   bool lined = kind > 3.5;
   if (lined) kind -= 4.0;
-  float ord = iDir.w;
+  float ord = uOn > 0.5 ? iOn : iDir.w;
   bool here = uCover[0] > ord;
   float since = sinceOf(ord, here);
   bool over = since >= (uFree > 0.5 ? ${(LIFE - 0.02).toFixed(2)} : 0.15);
-  if ((!here && over) || (kind > 1.5 && uMood < 0.5)) {
+  if ((!here && over) || (kind > 1.5 && uMood < 0.5) || (guide && uOn < 0.5 && uCover[0] > 0.45)) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
@@ -180,7 +210,7 @@ void main() {
   }
 #ifndef SOLID
   // Nor right up against the lens, where one thread is as big as a rope.
-  if (here && (inTheWay(p0) > 0.0 || (uSeen.w > 0.5 && (uAway > rand(seed + 11.0) || length(cameraPosition - p0) < 1.15 + 0.5 * rand(seed + 5.0))))) {
+  if (here && (inTheWay(p0) > 0.0 || (uSeen.w > 0.5 && (uAway > rand(seed + 11.0) || herself(p0) > 0.08 + 0.84 * rand(seed + 17.0) || length(cameraPosition - p0) < 1.15 + 0.5 * rand(seed + 5.0))))) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
@@ -208,8 +238,8 @@ void main() {
     float pull = clamp(since / 0.17, 0.0, 1.0);
     pull = 1.0 - (1.0 - pull) * (1.0 - pull);
     p = p0 + along * t * pull + n * arch * high * (1.0 + 2.2 * (1.0 - pull));
-    // Said with a bad grace, it isn't pulled tight: every one of them hangs in a loop.
-    p += (n * 0.12 - vec3(0.0, 0.34 + 0.4 * rand(seed + 7.0), 0.0)) * arch * len * sour * (1.0 - 0.6 * uAsh);
+    // Said with a bad grace, it isn't all pulled tight: one in a dozen of them hangs down in a loop.
+    p += (n * 0.06 - vec3(0.0, 0.06 + 1.9 * step(0.915, rand(seed + 7.0)), 0.0)) * arch * len * sour * (1.0 - 0.6 * uAsh);
     hot = 1.0 - pull;
   } else if (uFree < 0.5) {
     // Coming out: back through the way it came.
@@ -246,7 +276,7 @@ void main() {
   float lum = dot(dye, vec3(0.3, 0.55, 0.15));
   if (uLent.w > 0.5 && mod(kind, 2.0) > 0.5) dye = uLent.rgb * (0.45 + 0.9 * min(1.0, lum * 1.6));
   float edge = uAsh * smoothstep(0.3, 0.4, iCol.a);
-  vec3 sulk = mix(vec3(lum), dye, 0.5) * vec3(0.3, 0.26, 0.34) * (1.0 + 0.9 * uAsh) + vec3(0.004, 0.002, 0.008);
+  vec3 sulk = mix(vec3(lum), dye, 0.72) * vec3(0.44, 0.33, 0.42) * (1.0 + 0.6 * uAsh) + vec3(0.004, 0.002, 0.007);
   sulk = mix(sulk, iCol.a > 0.7 ? vec3(0.62, 0.035, 0.02) : vec3(0.36, 0.32, 0.33), edge);
   dye = mix(dye, sulk, sour);
   vCol = satin(p, nn, tan, v, dye * held, uSheen * (1.0 - 0.6 * sour)) + dye * (iCol.a * uGlow * (1.0 - 0.7 * sour * (1.0 - edge)) + hot * 0.9);
@@ -298,6 +328,9 @@ export class Pattern {
   readonly nor: number[] = [];
   readonly col: number[] = [];
   readonly bone: number[] = [];
+  /** When each goes in, if it is being sewn on whole: the outline first, and then in rows from the root to the tip. */
+  readonly on: number[] = [];
+  private readonly tacked: boolean[] = [];
   /** Which thread each stitch belongs to. Stitches of one thread are laid down in order. */
   readonly lane: number[] = [];
   /** The thread being sewn with. Below nought, every stitch is its own. */
@@ -306,6 +339,10 @@ export class Pattern {
   gilt = false;
   /** Sewing one side of something that has another side to it, and not the same. */
   lined = false;
+  /** Tacking in the outline, which is the first of it to go on and the last of it to come out. */
+  tacking = false;
+  /** And those that will be covered up by the rest of it. */
+  guide = false;
   threads = 0;
   count = 0;
   // cloth
@@ -322,9 +359,12 @@ export class Pattern {
     this.dir.push(d[0], d[1], d[2], Math.min(0.999, Math.max(0, ord)));
     const s = Math.sin(this.count * 12.9898 + p[0] * 78.233) * 43758.5453;
     const mine = Math.sin((this.thread < 0 ? this.count : this.thread) * 7.77 + 2.1) * 9143.31;
-    this.nor.push(n[0], n[1], n[2], Math.min(0.9999, s - Math.floor(s)) + (mine - Math.floor(mine) < 0.42 ? 1 : 0) + (this.gilt ? 2 : 0) + (this.lined ? 4 : 0));
+    this.nor.push(n[0], n[1], n[2], Math.min(0.9999, s - Math.floor(s)) + (mine - Math.floor(mine) < 0.42 ? 1 : 0) + (this.gilt ? 2 : 0) + (this.lined ? 4 : 0) + (this.guide ? 8 : 0));
     this.col.push(c[0], c[1], c[2], glow);
     this.bone.push(hold.a, hold.b ?? hold.a, hold.w ?? 0, flutter);
+    const o = Math.min(1, Math.max(0, ord));
+    this.on.push(this.tacking ? 0.42 * o : Math.min(0.985, 0.1 + 0.88 * o + 0.03 * (mine - Math.floor(mine))));
+    this.tacked.push(this.tacking);
     this.lane.push(this.thread);
     this.count++;
   }
@@ -349,10 +389,10 @@ export class Pattern {
     this.chained = [];
     const share = 1 - this.fray;
     // The cloth lasts as long as there is one thread left in it.
-    for (let i = 0; i < this.co.length; i += 2) this.co[i] = (this.co[i] as number) * share;
+    for (let i = 0; i < this.co.length; i += 3) this.co[i] = (this.co[i] as number) * share;
     for (let i = 0; i < this.count; i++) {
       const l = this.lane[i] as number;
-      if (l < 0) this.dir[i * 4 + 3] = (this.dir[i * 4 + 3] as number) * share;
+      if (l < 0) this.dir[i * 4 + 3] = (this.dir[i * 4 + 3] as number) * share * (this.tacked[i] ? 0.5 : 1);
       else {
         const r = rows.get(l);
         if (r) r.push(i);
@@ -367,11 +407,12 @@ export class Pattern {
     for (const [l, r] of rows) {
       // Whichever way it was laid out, it is sewn from the root to the tip.
       if (ord(r[0] as number) > ord(r[r.length - 1] as number)) r.reverse();
-      const late = this.fray * rand(l, 2);
+      const outline = this.tacked[r[0] as number] === true;
+      const late = outline ? 0 : this.fray * rand(l, 2);
       let least = 0;
       for (const i of r) {
         // Never sewn before the one it comes from.
-        least = Math.min(0.998, Math.max(least + 0.0004, ord(i) * share + late));
+        least = Math.min(0.998, Math.max(least + 0.0004, ord(i) * share * (outline ? 0.5 : 1) + late));
         this.dir[i * 4 + 3] = least;
       }
       this.chained.push(r);
@@ -385,7 +426,7 @@ export class Pattern {
     this.cc.push(c[0], c[1], c[2]);
     this.cs.push(hold.a, hold.b ?? hold.a, 0, 0);
     this.cw.push(1 - (hold.w ?? 0), hold.w ?? 0, 0, 0);
-    this.co.push(ord, flutter);
+    this.co.push(ord, flutter, Math.min(0.985, 0.13 + 0.87 * ord));
     return this.cp.length / 3 - 1;
   }
 
@@ -395,7 +436,8 @@ export class Pattern {
 }
 
 const HIDE = /* glsl */ `
-attribute vec2 aSew;
+attribute vec3 aSew;
+uniform float uOn;
 uniform float uCoverNow;
 varying float vSew;
 ${FLUTTER.replace('uniform float uTime;', '').replace('uniform vec3 uWind;', '')}
@@ -461,6 +503,12 @@ export class Embroidery {
   readonly shade: THREE.SkinnedMesh;
   private readonly past = new Float32Array(PAST);
   private readonly now = { value: 0 };
+  /** One while it is being sewn on, whole; and nought once it has been, when it is only ever as good as the thread left in it. */
+  private readonly on = { value: 1 };
+  /** How long it has been all there. */
+  private whole = 0;
+  /** It makes no difference to some things which way they are sewn. */
+  private readonly plain: boolean;
   /** How much of its shadow there is: as much as there is of it, unless the shadow has got there first. */
   private readonly dusk = { value: 0 };
   ahead = 0;
@@ -503,6 +551,8 @@ export class Embroidery {
     if (!skeleton.boneTexture) skeleton.computeBoneTexture();
     this.count = p.count;
     this.share = p instanceof Embroidery ? p.share : 1 - p.fray;
+    this.plain = p instanceof Embroidery ? p.plain : p.fray === 0;
+    if (this.plain) this.on.value = 0;
     this.skeleton = skeleton;
     const g = p instanceof Embroidery ? lentStitches(p.thread.geometry) : stitchGeometry();
     if (p instanceof Embroidery) this.rows = [];
@@ -521,6 +571,7 @@ export class Embroidery {
       put('iNor', p.nor, 4);
       put('iCol', p.col, 4);
       put('iBone', p.bone, 4);
+      put('iOn', p.on, 1);
     }
     g.instanceCount = p.count;
     this.thread = new THREE.Mesh(
@@ -550,6 +601,7 @@ export class Embroidery {
           uAway: this.away,
           uRise: this.rise,
           uCover: { value: this.past },
+          uOn: this.on,
           uTick: this.since,
           uFree: this.free,
           uBones: { value: skeleton.boneTexture },
@@ -569,7 +621,7 @@ export class Embroidery {
       c.setAttribute('color', new THREE.Float32BufferAttribute(p.cc, 3));
       c.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(p.cs, 4));
       c.setAttribute('skinWeight', new THREE.Float32BufferAttribute(p.cw, 4));
-      c.setAttribute('aSew', new THREE.Float32BufferAttribute(p.co, 2));
+      c.setAttribute('aSew', new THREE.Float32BufferAttribute(p.co, 3));
       const n = p.cp.length / 3;
       const surf = new Float32Array(n * 4);
       const bake = new Float32Array(n * 2);
@@ -581,7 +633,7 @@ export class Embroidery {
       c.setAttribute('aBake', new THREE.BufferAttribute(bake, 2));
       c.setIndex(p.ci);
     }
-    const own = { uCoverNow: this.now, uLash: this.lash };
+    const own = { uCoverNow: this.now, uLash: this.lash, uOn: this.on };
     this.cloth = new THREE.SkinnedMesh(
       c,
       paint({
@@ -592,9 +644,9 @@ export class Embroidery {
         bump: 0.7,
         uniforms: { ...own, uAway: this.away, uPlaster: night.uPlaster, uHole: night.uHole },
         declare: HIDE,
-        sway: 'transformed += flutter(position, aSew.y); vSew = aSew.x;',
-        declareFragment: `uniform float uCoverNow; uniform float uAway; varying float vSew;${PLASTER}`,
-        tint: `if (plastered(vSpot.xyz) || vSew > uCoverNow + (grain.height - 0.5) * 0.09${o.solid ? '' : ' || (uSeen.w > 0.5 && (grain.height < uAway * 1.2 - 0.1 || length(vSpot.xyz - cameraPosition) < 1.3 + (grain.height - 0.5) * 0.5))'}) discard;`,
+        sway: 'transformed += flutter(position, aSew.y); vSew = uOn > 0.5 ? aSew.z : aSew.x;',
+        declareFragment: `uniform float uCoverNow; uniform float uAway; varying float vSew;${PLASTER}${o.solid ? '' : HERSELF}`,
+        tint: `if (plastered(vSpot.xyz) || vSew > uCoverNow + (grain.height - 0.5) * 0.09${o.solid ? '' : ' || (uSeen.w > 0.5 && (grain.height < uAway * 1.2 - 0.1 || herself(vSpot.xyz) > 0.3 + 0.5 * grain.height || length(vSpot.xyz - cameraPosition) < 1.3 + (grain.height - 0.5) * 0.5))'}) discard;`,
       }),
     );
     this.cloth.bind(skeleton, new THREE.Matrix4());
@@ -610,8 +662,8 @@ export class Embroidery {
       m.onBeforeCompile = (s) => {
         Object.assign(s.uniforms, own, { uTime: night.uTime, uWind: night.uWind, uCoverNow: this.dusk }, o.shade?.uniforms ?? { uAct: STILL, uSide: ACROSS });
         s.vertexShader = s.vertexShader
-          .replace('#include <common>', `#include <common>\nattribute vec2 aSew;\nvarying float vSew;\n${FLUTTER}\n${ACT}`)
-          .replace('#include <skinning_vertex>', '#include <skinning_vertex>\ntransformed = act(transformed + flutter(position, aSew.y));\nvSew = aSew.x;');
+          .replace('#include <common>', `#include <common>\nattribute vec3 aSew;\nuniform float uOn;\nvarying float vSew;\n${FLUTTER}\n${ACT}`)
+          .replace('#include <skinning_vertex>', '#include <skinning_vertex>\ntransformed = act(transformed + flutter(position, aSew.y));\nvSew = uOn > 0.5 ? aSew.z : aSew.x;');
         // It stops where the sewing has got to, wherever in the cloth that is.
         s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float uCoverNow;\nvarying float vSew;\nvoid main() {\nif (vSew > uCoverNow) discard;');
       };
@@ -627,7 +679,16 @@ export class Embroidery {
   update(dt: number, to: number, up = 2.4, down = 0.55, lash = 1): void {
     this.lash.value = lash;
     this.to = to;
-    this.cover = to > this.cover ? Math.min(to, this.cover + up * dt) : Math.max(to, this.cover - down * dt);
+    let left = dt;
+    if (this.on.value > 0.5 && to > 0) {
+      // Whatever it is worth, it goes on whole, and is whole for a moment. Then the first of the thread begins to come out of it.
+      const need = (1 - this.cover) / up;
+      this.cover = dt < need ? this.cover + up * dt : 1;
+      this.whole = this.cover < 1 ? 0 : this.whole + Math.max(0, dt - need);
+      left = this.whole - WHOLE;
+      if (left > 0) this.on.value = 0;
+    }
+    if (left > 0 && (this.on.value < 0.5 || to <= 0)) this.cover = to > this.cover ? Math.min(to, this.cover + up * left) : Math.max(to, this.cover - down * left);
     this.tick += dt;
     while (this.tick >= STEP) {
       this.tick -= STEP;
@@ -637,12 +698,19 @@ export class Embroidery {
     this.since.value = this.tick;
     // Dark cloth comes away last, so that even threadbare it keeps its shape. But it doesn't go on first: the thread runs
     // ahead by itself and the cloth is only ever just behind it, or for half the time she would be wearing a paper cut-out.
-    const all = this.cover + 0.05 * Math.min(1, this.cover * 7);
-    this.now.value = Math.min(all, this.now.value + (this.share * up + 0.06) * dt);
+    if (this.on.value > 0.5) this.now.value = this.cover;
+    else {
+      const all = this.cover + 0.05 * Math.min(1, this.cover * 7);
+      this.now.value = Math.min(all, this.now.value + (this.share * up + 0.06) * dt);
+    }
     this.dusk.value = Math.max(this.now.value * (1 - this.aside), this.ahead);
     const any = this.cover > 0.0005 || this.past.some((v) => v > 0.0005);
     this.thread.visible = this.cloth.visible = any;
     this.group.visible = any || this.ahead > 0;
+    if (!any && !this.plain) {
+      this.on.value = 1;
+      this.whole = 0;
+    }
   }
 
   /** From far enough off it takes fewer stitches to cover it, so long as they are fatter ones; and so it does if there is a great deal else to look at. */
@@ -665,6 +733,8 @@ export class Embroidery {
   clear(): void {
     this.cover = this.ahead = this.aside = this.to = 0;
     this.past.fill(0);
+    this.on.value = this.plain ? 0 : 1;
+    this.whole = 0;
     this.now.value = this.dusk.value = 0;
     this.group.visible = false;
   }

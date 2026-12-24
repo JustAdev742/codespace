@@ -4,7 +4,7 @@
 import { bonfire } from './bonfire.ts';
 import type { Life } from './legend.ts';
 import { floorAt, pushOut } from './solids.ts';
-import { CROWD_POST, DAY_POST, DUCHESS, NIGHT_POST, SOUL_KEYS, STOPS, VIGILS, makeSoul, type LampKind, type Post, type Soul, type SoulAct, type SoulKey } from './souls.ts';
+import { CROWD_POST, DAY_POST, DUCHESS, NIGHT_POST, SOUL_KEYS, STOPS, VIGILS, makeSoul, type AnyKey, type LampKind, type Post, type Soul, type SoulAct, type SoulKey } from './souls.ts';
 import type { Tale } from './tale.ts';
 import { BOAT, MILES, PORT, beside, holdIn, solidsOfRoad, solidsOfTown, treadY } from './valley.ts';
 import type { Solid, World } from './types.ts';
@@ -66,7 +66,8 @@ export interface Town {
   /** She is turning into it: how long for, what is still to come, and whether she walked in through the gate to do it. */
   becoming: { t: number; hero: number; said: Tale['details']; shade: number; done: number; gate: boolean; named: boolean; asked: boolean } | null;
   /** How far up the water-gate is, from jammed to right out of the way; what did it, and when. */
-  port: { up: number; how: string | null; t: number; by: number };
+  /** `lift` while she has hold of it. */
+  port: { up: number; how: string | null; t: number; by: number; lift: boolean };
   boat: { u: number; v: number; aground: boolean; sunk: boolean; t: number };
   /** The door of the cottage, and how somebody is getting on with it. */
   door: { how: string | null; t: number; heaves: number; hero: number; at: 'shut' | 'open' | 'jammed' | 'off' | 'stuck' | 'done'; said: number; /** She was on her way out. */ out: boolean };
@@ -85,7 +86,7 @@ export interface Town {
   /** When she can next find that she is holding something that isn't hers. */
   taken: number;
   /** Whoever has got here. */
-  here: SoulKey[];
+  here: AnyKey[];
 }
 
 export interface Country {
@@ -114,7 +115,7 @@ const freshTown = (): Town => ({
   heard: null,
   gates: { open: 0, t: 0, asked: 0 },
   becoming: null,
-  port: { up: 0, how: null, t: 0, by: 0 },
+  port: { up: 0, how: null, t: 0, by: 0, lift: false },
   boat: { u: -12.6, v: 0.9, aground: false, sunk: false, t: 0 },
   door: { how: null, t: 0, heaves: 0, hero: 0, at: 'open', said: 0, out: false },
   porridge: { mode: 'no', t: 0 },

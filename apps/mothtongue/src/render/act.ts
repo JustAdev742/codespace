@@ -959,13 +959,43 @@ export class HeroActor {
     q.handR(...R);
   }
 
+  /** Chin up, and whatever she has on held level, so that they can all have a good look at it. */
+  private proud(h: Hero, k: number, t: number): void {
+    const q = this.body.pose;
+    const on = (x: ThingId): number => much(h, x);
+    const breath = 0.012 * Math.sin(t * 1.9);
+    q.hips(0.02 * k, 0, 0, -0.04 * k);
+    q.spine(-0.1 * k + breath);
+    q.head(-0.12 * k, 0, 0);
+    // Both ropes, or she would be on her back.
+    if (on('church')) return;
+    if (on('wings')) {
+      q.handL(0.5, 0.86, -0.06, 0.8);
+      q.handR(-0.5, 0.86, -0.06, 0.8);
+    } else if (on('crows')) {
+      // Somewhere for that one to sit.
+      q.handL(0.54, 1.06 + breath, 0.2, 0.9);
+      q.handR(-0.33, 0.72, 0.03, 1.4);
+    } else if (on('hot') || on('grip') || on('arms')) {
+      q.handL(0.46, 0.92 + breath, 0.26, 0.6);
+      q.handR(-0.46, 0.92 - breath, 0.26, 0.6);
+    } else if (on('fire')) {
+      q.handL(0.5, 0.74 + breath, 0.1, 0.5);
+      q.handR(-0.5, 0.74 - breath, 0.1, 0.5);
+    } else {
+      // Fists on her hips.
+      q.handL(0.33, 0.73, 0.04, 1.45);
+      q.handR(-0.33, 0.73, 0.04, 1.45);
+    }
+  }
+
+  /** Her hands are alight. */
+  private hot = false;
+
   /**
    * Being turned into it, with everybody looking. Her shadow goes first, and she sees it go; and then whatever
    * it is, and she has to find out about it like anybody else. `v` is how long since it came true, which may not be yet.
    */
-  /** Her hands are alight. */
-  private hot = false;
-
   private find(part: PartId, thing: ThingId | undefined, v: number, t: number): void {
     const q = this.body.pose;
     const on = ramp(v, 0.12, 0.42) * (1 - ramp(v, 1.55, 1.95));
@@ -1146,11 +1176,35 @@ export class HeroActor {
         const c = world.country?.town;
         const being = c?.becoming;
         stand();
-        if (being && world.phase !== 'town') {
+        if (c?.port.lift && c.port.by === h.id) {
+          // It has been down since Tuesday. Somebody only had to get under it.
+          const { up, t: pt } = c.port;
+          const on = ramp(pt, 0.04, 0.3);
+          const top = ramp(up, 0.72, 1);
+          const shake = 0.014 * Math.sin(t * 34) * on * (1 - top) * Math.min(1, 0.4 + up * 2);
+          q.snap = 2;
+          q.hips(0.02, lerp(-0.26, 0, up) * on, 0.02, lerp(0.32, -0.04, up) * on);
+          q.spine(lerp(0.55, -0.14, up) * on + shake, 0, 0.05);
+          q.head(lerp(-0.5, -0.38, up) * on + shake, 0.12, 0.05);
+          const high = Math.min(1.6, 0.68 + up * 1.32);
+          q.handL(0.13, high + shake, 0.52, 0.5);
+          q.handR(-0.33, high - shake, 0.5, 0.5);
+          q.feet(0.19, 0, -0.12, -0.19, 0, 0.16);
+          gape = 0.2 * on * (1 - top) + 0.12 * top;
+          wide = top > 0.5 ? 0.9 : 0.1;
+          brow = top > 0.5 ? 0.8 : -1;
+        } else if (being && world.phase !== 'town') {
           // In at the gate. They have all stopped talking.
           const first = being.gate ? TURNING.first : TURNING.sudden;
           const last = first + (being.said.length - 1) * TURNING.each + TURNING.lag;
-          if (speed < 0.4 && being.t < last + 2.1) {
+          if (speed < 0.4 && being.t > last + 1.72 && being.t < last + TURNING.asked - 0.5) {
+            // That is what they are calling her. She has never been called anything before, and stands up straight for it.
+            this.proud(h, ramp(being.t, last + 1.72, last + 2.05), t);
+            const f = forward(yaw);
+            b.gaze.set(at.x + f.x * 7, at.y + 1.5, at.z + f.z * 7);
+            wide = 0.45;
+            brow = 0.25;
+          } else if (speed < 0.4 && being.t < last + 1.72) {
             const u = being.t - first;
             const i = clamp(Math.floor(u / TURNING.each), 0, being.said.length - 1);
             const part = being.said[i]?.part ?? 'head';
@@ -1220,9 +1274,21 @@ export class HeroActor {
         q.hips(0.03 * Math.sin(t * 2.2) * drop, -0.1 - 0.05 * go, lerp(0.04, -0.2, go), lerp(0.1, -0.22, go), 0.1 * Math.sin(t * 2.7) * drop);
         q.spine(lerp(0.34, back ? 0.2 : 0.5, go) + tremble, 0.12 * Math.sin(t * 2.7) * drop, 0.05 * Math.sin(t * 3.1));
         q.head(lerp(0.1, back ? -0.2 : 0.3, go) + tremble, back ? 0.8 * Math.sin(t * 1.3) * drop : 0, 0.12 * Math.sin(t * 2.4) * drop);
-        q.handL(0.43, 0.93, 0.3, 0.7);
-        q.handR(-0.43, 0.98, 0.3, 0.7);
+        // One hand on the frame, and the other as far towards that bowl as it will go.
+        const long = 0.62 + 0.09 * go + 0.03 * Math.sin(t * 5.3) * drop;
+        q.handL(0.43, 0.96, 0.3, 0.7);
+        q.handR(-0.24, 0.93 + 0.02 * Math.sin(t * 3.7) * drop, long, 0.3);
         q.feet(0.17, 0, lerp(0.02, 0.2, go), -0.16, 0.02 * go, lerp(-0.2, 0.12, go));
+        if (much(h, 'bull')) {
+          // Anybody with any sense would turn her head on one side, and she has. Now it is stuck by both corners.
+          const wag = 0.07 * Math.sin(t * 2.6) * drop - 0.16 * go;
+          q.hips(0.17 + 0.04 * Math.sin(t * 2.2) * drop, -0.2 + 0.05 * go, lerp(-0.1, -0.2, go), 0.42 + 0.1 * go, 0, 0.02);
+          q.spine(0.46 + tremble, 0, 0.12 + wag * 0.4);
+          q.head(-0.6 + tremble, 0.1 * Math.sin(t * 1.4) * drop, 0.76 + wag);
+          q.handL(0.46, 0.98, 0.42, 0.8);
+          q.handR(-0.2, 0.66 + 0.03 * go, long + 0.1, 0.4);
+          q.feet(0.2, 0, lerp(-0.34, -0.2, go), -0.18, 0.05 * go, lerp(-0.5, -0.3, go));
+        }
         wide = go > 0.4 ? 0 : 0.5;
         gape = 0.24 * go;
         brow = go > 0.4 ? -1 : 0.6;

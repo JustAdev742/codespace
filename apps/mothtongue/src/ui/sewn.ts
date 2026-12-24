@@ -38,7 +38,7 @@ export function sew(c: CanvasRenderingContext2D, text: string, x: number, y: num
   const nx = (Math.cos(NIB) * long) / 2;
   const ny = (-Math.sin(NIB) * long) / 2;
   // Laid side by side across the line of the letter; no two quite the same colour.
-  const threads: { x: number; y: number; hot: boolean; tone: number }[] = [];
+  const threads: { x: number; y: number; hot: boolean; wide: number; tone: number }[] = [];
   set.glyphs.forEach((g, i) => {
     // Nobody's hand is perfectly steady.
     const up = (seeded(seed + i * 3) - 0.5) * 0.4;
@@ -51,7 +51,7 @@ export function sew(c: CanvasRenderingContext2D, text: string, x: number, y: num
         const l = Math.hypot(bx - ax, by - ay);
         if (l < 1e-6) continue;
         let d = left;
-        for (; d <= l; d += gap) threads.push({ x: ax + ((bx - ax) * d) / l, y: ay + ((by - ay) * d) / l, hot: g.hot, tone: seeded(seed + i * 5 + j * 3 + threads.length * 1.7) });
+        for (; d <= l; d += gap) threads.push({ x: ax + ((bx - ax) * d) / l, y: ay + ((by - ay) * d) / l, hot: g.hot, wide: g.fat ? 1.42 : 1, tone: seeded(seed + i * 5 + j * 3 + threads.length * 1.7) });
         left = d - l;
       }
     });
@@ -62,22 +62,25 @@ export function sew(c: CanvasRenderingContext2D, text: string, x: number, y: num
     c.beginPath();
     for (const q of threads) {
       if (!which(q)) continue;
-      c.moveTo(q.x - nx * share + dx, q.y - ny * share + dy);
-      c.lineTo(q.x + nx * share + dx, q.y + ny * share + dy);
+      const w = share * q.wide;
+      c.moveTo(q.x - nx * w + dx, q.y - ny * w + dy);
+      c.lineTo(q.x + nx * w + dx, q.y + ny * w + dy);
     }
     c.stroke();
   };
   c.save();
   c.lineCap = 'round';
-  // It stands up off the cloth, so it has a shadow; and it is thread, so it has a light side.
-  lay(size * 0.022, size * 0.05, fine * 1.1, 'rgba(30,18,8,0.36)', () => true);
+  // It stands up off the cloth, so it has a shadow; and it is thread, so it has a light side. In anything as
+  // small as what people say, though, that is only dirt: from there what can be seen is the letters.
+  const near = Math.min(1, Math.max(0, (size - 20) / 14));
+  lay(size * 0.022, size * 0.05, fine * 1.1, `rgba(30,18,8,${(0.12 + 0.24 * near).toFixed(2)})`, () => true);
   for (const hot of [false, true]) {
     if (!threads.some((q) => q.hot === hot)) continue;
     lay(0, 0, fine, hot ? t.hot : t.color, (q) => q.hot === hot);
-    c.globalAlpha = 0.5;
+    c.globalAlpha = 0.16 + 0.34 * near;
     lay(0, 0, fine * 0.55, hot ? t.hotShine : t.shine, (q) => q.hot === hot && q.tone > 0.55, 0.62);
-    c.globalAlpha = 0.24;
-    lay(0, 0, fine * 0.6, '#0a0610', (q) => q.hot === hot && q.tone < 0.22, 0.9);
+    c.globalAlpha = 0.24 * near;
+    if (near > 0) lay(0, 0, fine * 0.6, '#0a0610', (q) => q.hot === hot && q.tone < 0.22, 0.9);
     c.globalAlpha = 1;
   }
   c.restore();
@@ -778,15 +781,15 @@ export function badge(face: HTMLCanvasElement, size: number, scale: number, seed
   c.restore();
   c.save();
   c.clip(round(r * 0.88));
-  const pat = c.createPattern(weave([58, 70, 118], 2.4 * scale, 9), 'repeat') as CanvasPattern;
+  const pat = c.createPattern(weave([84, 98, 146], 2.4 * scale, 9), 'repeat') as CanvasPattern;
   pat.setTransform(new DOMMatrix().scale(1 / scale));
   c.fillStyle = pat;
   c.fillRect(-r, -r, size, size);
   c.imageSmoothingQuality = 'high';
   c.drawImage(face, -r, -r, size, size);
-  const dim = c.createRadialGradient(0, -r * 0.1, r * 0.45, 0, 0, r * 0.95);
+  const dim = c.createRadialGradient(0, -r * 0.1, r * 0.6, 0, 0, r * 0.95);
   dim.addColorStop(0, 'rgba(10,8,24,0)');
-  dim.addColorStop(1, 'rgba(10,8,24,0.5)');
+  dim.addColorStop(1, 'rgba(10,8,24,0.32)');
   c.fillStyle = dim;
   c.fillRect(-r, -r, size, size);
   c.restore();

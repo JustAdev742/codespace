@@ -23,6 +23,7 @@ import { BONE } from '../sculpt/rig.ts';
 import type { ThingName } from '../sculpt/things.ts';
 import { BRAM } from '../sim/folk.ts';
 import { girth } from '../sim/sayings.ts';
+import { blocked } from '../sim/glimpse.ts';
 import { THE_INN } from '../sim/town.ts';
 import type { CryId, SimEvent, World } from '../sim/types.ts';
 import { ROOM as INDOORS, SINGING, SQUARE, toTown } from '../sim/valley.ts';
@@ -554,9 +555,40 @@ export class Show {
 
   private readonly portraits: HTMLCanvasElement[] = [];
 
-  /** What somebody looks like, from close to, on a good day. */
+  /** What somebody looks like, from close to, on a good day. If they have started talking before anybody had a look at them, they sit for it now. */
   portrait(who: number): HTMLCanvasElement | null {
+    if (!this.portraits[who]) {
+      const body = who < 0 ? null : this.bodyOf(who);
+      if (body && body.joint(BONE.head, this.spot2).lengthSq() > 1e-9) this.sit(who, body);
+    }
     return this.portraits[who] ?? null;
+  }
+
+  /** There is something between whoever is looking and whoever that is. */
+  hid(world: World, who: number): boolean {
+    const body = who < 0 || who === THE_INN ? null : this.bodyOf(who);
+    if (!body) return false;
+    const p = body.joint(BONE.head, this.spot2);
+    const eye = this.cam.position;
+    return blocked(world.solids, eye.x, eye.y, eye.z, p.x, p.y + 0.16, p.z, null);
+  }
+
+  /** Where everybody's face is in the picture: its middle, its bottom, and how wide it is, and nobody further off than would matter. */
+  faces(): { x: number; y: number; r: number }[] {
+    const out: { x: number; y: number; r: number }[] = [];
+    const add = (body: Body): void => {
+      const p = body.joint(BONE.head, this.spot2);
+      if (p.lengthSq() < 1e-9) return;
+      const v = p.applyMatrix4(this.cam.matrixWorldInverse);
+      const far = -v.z;
+      if (far < 0.6 || far > 15) return;
+      const r = 0.17 / (far * 2 * Math.tan((this.cam.fov * Math.PI) / 360));
+      v.applyMatrix4(this.cam.projectionMatrix);
+      if (Math.abs(v.x) < 1 && Math.abs(v.y) < 1) out.push({ x: v.x * 0.5 + 0.5, y: 0.5 - v.y * 0.5, r });
+    };
+    for (const f of this.folk) if (f.body.shade.visible) add(f.body);
+    for (const a of this.locals?.actors.values() ?? []) if (a.here) add(a.body);
+    return out;
   }
 
   /** Each of them sits for it once, while nobody is watching. */
@@ -571,7 +603,7 @@ export class Show {
     const at = body.joint(BONE.head, new THREE.Vector3()).addScaledVector(up, 0.2);
     // From whichever side his rake isn't.
     if (body.joint(BONE.weapon, new THREE.Vector3()).sub(at).dot(side) > 0) side.negate();
-    const cam = new THREE.PerspectiveCamera(14.5, 1, 0.1, 20);
+    const cam = new THREE.PerspectiveCamera(12.2, 1, 0.1, 20);
     cam.position.copy(at).addScaledVector(front, 2.05).addScaledVector(side, 0.75);
     cam.position.addScaledVector(up, 0.08);
     cam.up.copy(up);
@@ -582,7 +614,7 @@ export class Show {
     const was = lamps.map((l) => ({ p: l.position.clone(), c: l.color.clone(), i: l.intensity }));
     lamps[0].position.copy(cam.position).addScaledVector(side, 0.7).y += 0.7;
     lamps[0].color.copy(KEY);
-    lamps[0].intensity = 7;
+    lamps[0].intensity = 9;
     lamps[1].position.copy(at).addScaledVector(front, 0.5).addScaledVector(side, -1.4).y += 0.3;
     lamps[1].intensity = 2.4;
     const n = 192;

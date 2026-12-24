@@ -166,6 +166,10 @@ interface Stretch {
   r: number;
 }
 
+const V1 = new THREE.Vector3();
+const V2 = new THREE.Vector3();
+const AHEAD = new THREE.Vector3(0, 0, 1);
+
 export class ValleySet {
   readonly group = new THREE.Group();
   /** Everything in the town, in the town's own frame. */
@@ -173,6 +177,7 @@ export class ValleySet {
   readonly bridge: THREE.Object3D;
   readonly leaves: THREE.Object3D[];
   readonly port: THREE.Object3D;
+  private readonly log: THREE.Object3D;
   readonly boat: THREE.Object3D;
   readonly sign: THREE.Object3D;
   readonly cotDoor: THREE.Object3D;
@@ -245,7 +250,7 @@ export class ValleySet {
     const [w, lb, sp] = [at(WELL), at(LINE.b), at(SIGNPOST)];
     t.add(
       lot([
-        ...(['bench', 'portframe', 'portlog'] as const).map((n) => bit(n, 0, 0, 0)),
+        ...(['bench', 'portframe'] as const).map((n) => bit(n, 0, 0, 0)),
         bit('well', w.u, 0, w.v, -0.5),
         bit('linepost', lb.u, 0, lb.v, 0.7),
         bit('signpost', sp.u, treadY(SIGNPOST.x, SIGNPOST.z) - SQUARE, sp.v, 0.5),
@@ -265,6 +270,7 @@ export class ValleySet {
     this.cotRoom = stand('cotroom');
     this.cotDoor = stand('cotdoor', ROOM.u0 - 0.2, 0, DOOR.v - DOOR.wide / 2, -Math.PI / 2);
     this.port = stand('port', 0, WATER + PORT.stuck - SQUARE, 0);
+    this.log = stand('portlog');
     this.boat = stand('breadboat', -12.6, WATER - SQUARE, 0.9);
     this.landing = stand('landing');
 
@@ -454,6 +460,24 @@ export class ValleySet {
     return this.lent;
   }
 
+  /** The log: jammed through the bars of it; then carried up with it, for as long as it can hold on; then everybody's to walk round. */
+  private drift(up: number, since: number, t: number): void {
+    const wet = WATER - SQUARE;
+    const slips = 0.4;
+    const [a, b] = [V1.set(-8.3, wet - 0.06, 1.98), V2.set(-9.62, wet + 1.96 + Math.min(up, slips) * PORT.rise, -0.46)];
+    const s = since - 1.0;
+    if (up >= slips && s > 0) {
+      // Down it comes, and lies about in the dock along the wall of it.
+      const fall = Math.min(1, s / 0.5);
+      const off = smooth((s - 0.3) / 5);
+      const bob = (k: number): number => 0.03 * Math.sin(t * 1.2 + k) + 0.22 * Math.exp(-Math.max(0, s - 0.5) * 1.6) * Math.sin(Math.max(0, s - 0.5) * 6 + k);
+      a.set(lerp(-8.3, -5.7, off), wet + 0.02 + bob(1) * fall, lerp(1.98, 2.1, off));
+      b.set(lerp(lerp(-9.62, -9.3, fall), -9.1, off), lerp(b.y, wet + 0.04 + bob(0), fall * fall), lerp(lerp(-0.46, -0.6, fall), 2.06, off));
+    }
+    this.log.position.copy(a).add(b).multiplyScalar(0.5);
+    this.log.quaternion.setFromUnitVectors(AHEAD, b.sub(a).normalize());
+  }
+
   /** Doors, boats, washing, and whatever has been done to them. */
   private moving(world: World, dt: number, t: number): void {
     const c = world.country;
@@ -466,6 +490,7 @@ export class ValleySet {
     const hung = this.sign;
     hung.rotation.x = 0.05 * Math.sin(t * 1.3) + 0.03 * Math.sin(t * 2.9);
     this.port.position.y = WATER + PORT.stuck - SQUARE + w.port.up * PORT.rise;
+    this.drift(w.port.up, w.port.t, t);
     const b = w.boat;
     const deep = b.sunk ? 0.34 : 0;
     this.boat.position.set(b.u, WATER - SQUARE - deep + (b.aground ? -0.02 : 0.025 * Math.sin(t * 1.1)), b.v);

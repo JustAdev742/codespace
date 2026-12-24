@@ -510,7 +510,7 @@ export const quay: Thin = (into, plain) => {
     const y = low + ((k + 1) / n) * -low;
     const u = u0 + ((k + 0.5) / n) * (u1 - u0);
     // Packed underneath with whatever was left over, so that there is no looking through it.
-    crate(into, u - (u1 - u0) / n / 2 - 0.02, u1, bed, y - 0.13, d.v0, inner, rock('stoneDark', 0.55), 0.55);
+    crate(into, u - (u1 - u0) / n / 2 - 0.02, u1, bed, y - 0.13, d.v0, inner, rock('stoneDark', 0.95), 0.8);
     // Each of them has a dip in the middle from four hundred years of herring.
     for (let i = 0; i < 2; i++) cobble(into, [u + 0.02, y - 0.14, d.v0 + 0.34 + i * 0.66], [(u1 - u0) / n / 2 + 0.09, 0.15, 0.36], tinted(rock('stone', 0.85), span(k * 3 + i, 0.75, 1.15) * (y < WET + 0.7 ? 0.62 : 1)), { sides: ['top', 'left', 'front', 'back', 'right'], seed: k + i * 7, turn: [0, span(k + i, -0.03, 0.03), span(k * 2 + i, -0.02, 0.02)], fine: true });
   }
@@ -541,11 +541,13 @@ export const landing: Thin = (into, plain) => {
   if (plain) return;
   const d = DOCK;
   const low = d.floor - SQUARE;
-  crate(into, d.slip - 0.1, STEPS.u0 + 0.1, WET - 0.65, low - 0.14, d.v0, d.v0 + d.landing, rock('stoneDark', 0.5), 0.55);
-  for (let i = 0; i < 10; i++) {
-    const u = -8.95 + (i % 5) * 0.56 + 0.2;
-    const y = u > d.slip ? low : low + ((WATER + 0 - d.floor) * (d.slip - u)) / 0.75;
-    cobble(into, [u, Math.max(low - 1.1, y) - 0.11, d.v0 + 0.34 + Math.floor(i / 5) * 0.66], [0.31, 0.13, 0.36], tinted(rock('stone', 0.6), span(i + 40, 0.75, 1.15)), { sides: ['top', 'front', 'left', 'right'], seed: i + 40, turn: [0, 0, u > d.slip ? 0 : 0.55] });
+  crate(into, d.slip - 0.02, STEPS.u0 + 0.1, WET - 0.65, low - 0.14, d.v0, d.v0 + d.landing, rock('stoneDark', 0.9), 0.8);
+  for (let i = 0; i < 4; i++)
+    cobble(into, [d.slip - 0.08 - 0.12 * (i >> 1), low - 0.3 - 0.27 * (i >> 1), d.v0 + 0.34 + (i % 2) * 0.66], [0.16, 0.16, 0.37], tinted(rock('stone', 0.55), span(i + 60, 0.75, 1.1)), { sides: ['front', 'left', 'right', 'back', 'top'], seed: i + 60, turn: [0, span(i, -0.05, 0.05), 0.1] });
+  for (let i = 0; i < 16; i++) {
+    const u = -10.42 + (i % 8) * 0.56 + 0.2;
+    const y = u > d.slip ? low : low + ((d.bed - d.floor) * (d.slip - u)) / 1.5;
+    cobble(into, [u, Math.max(low - 1.3, y) - 0.11, d.v0 + 0.34 + Math.floor(i / 8) * 0.66], [0.31, 0.13, 0.36], tinted(rock('stone', 0.6), span(i + 40, 0.75, 1.15)), { sides: ['top', 'front', 'left', 'right', 'back'], seed: i + 40, turn: [0, 0, u > d.slip ? 0 : 0.75] });
   }
 };
 
@@ -588,11 +590,30 @@ export const portFrame: Thin = (into, plain) => {
   pole(into, (t) => [c[0] + Math.cos(t * Math.PI * 2) * 0.4, c[1] + Math.sin(t * Math.PI * 2) * 0.4, c[2]], () => 0.026, OAK, 0, { sides: 6, steps: 22 });
 };
 
-/** The log that is in it, which came down on Tuesday and has not been anybody's job since. */
+/** The log that is in it, which came down on Tuesday and has not been anybody's job since. It lies along z, thick end first. */
+export const LOG = 3.5;
 export const portLog: Thin = (into, plain) => {
-  pole(into, through([[PORT.u - 1.5, WET + 0.12, 0.2], [PORT.u - 0.2, WET + 0.5, 0.75], [PORT.u + 0.9, WET + 0.95, 1.25]]), (u) => 0.21 - 0.07 * u + 0.02 * Math.sin(u * 20), timber('bark', 0.7), 0, { sides: plain ? 6 : 11, steps: 10, plain, seed: 5 });
+  const at = (z: number, x = 0, y = 0): P3 => [x + 0.09 * Math.sin(z * 1.1 + 0.5), y + 0.05 * Math.sin(z * 1.9), z];
+  const bark = timber('bark', 0.85);
+  const long = LOG / 2;
+  pole(into, through([at(-long), at(-long * 0.55), at(-0.2), at(long * 0.45), at(long)]), (u) => 0.19 - 0.1 * u + 0.018 * Math.sin(u * 23) + (u < 0.06 ? 0.05 * (1 - u / 0.06) : 0), bark, 0, { sides: plain ? 6 : 14, steps: 22, plain, seed: 5 });
   if (plain) return;
-  for (const [a, b] of [[[PORT.u - 0.7, WET + 0.4, 0.6], [PORT.u - 0.85, WET + 1.05, 0.95]], [[PORT.u + 0.4, WET + 0.75, 1.0], [PORT.u + 0.35, WET + 1.25, 0.55]]] as [P3, P3][]) pole(into, through([a, b]), (u) => 0.07 - 0.045 * u, timber('bark', 0.7), 0, { sides: 6, steps: 4 });
+  // Where it broke, which is what it has got hold of the gate with.
+  const raw = timber('raffia', 0.7);
+  for (let i = 0; i < 7; i++) {
+    const a = i * 0.9;
+    const r = 0.055 + 0.02 * (i % 3);
+    pole(into, through([at(long - 0.05, Math.cos(a) * r, Math.sin(a) * r), at(long + 0.1 + 0.07 * (i % 4), Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8)]), (u) => 0.03 * (1 - u) + 0.003, raw, 0, { sides: 5, steps: 2, seed: i });
+  }
+  // The roots of it, or what is left of them.
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.05 + 0.3;
+    const l = 0.3 + 0.13 * ((i * 7) % 3);
+    pole(into, through([at(-long + 0.12, Math.cos(a) * 0.12, Math.sin(a) * 0.12), at(-long - 0.12, Math.cos(a) * (0.16 + l * 0.5), Math.sin(a) * (0.16 + l * 0.5)), at(-long - 0.1 - l * 0.5, Math.cos(a + 0.3) * (0.16 + l), Math.sin(a + 0.3) * (0.16 + l))]), (u) => 0.065 * (1 - u) + 0.012, bark, 0, { sides: 7, steps: 6, seed: i + 9 });
+  }
+  // And one branch that still has a leaf on it, out of spite.
+  pole(into, through([at(0.35, 0.05, 0.1), at(0.6, 0.22, 0.42), at(0.72, 0.2, 0.72)]), (u) => 0.05 - 0.038 * u, bark, 0, { sides: 7, steps: 7, seed: 31 });
+  pole(into, through([at(0.6, 0.22, 0.42), at(0.86, 0.36, 0.56)]), (u) => 0.026 - 0.018 * u, bark, 0, { sides: 5, steps: 4, seed: 32 });
 };
 
 /** Everybody's breakfast. The boat lies along x, with its middle at nought and the water at nought. */

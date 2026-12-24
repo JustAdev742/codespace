@@ -145,7 +145,7 @@ export class Game {
   private last: number | null = null;
   private crier = -1;
   /** Which of the last pictures was up a moment ago. */
-  private scene: Take | null = null;
+  private scene: Take | string | null = null;
   private made = 0;
   private learned = 0;
   private readonly sharps = fingers() ? PALM : DESK;
@@ -639,7 +639,7 @@ export class Game {
     const hoop = show.hoopOn();
     const cut = this.night?.cut;
     this.words.only(cut?.on ? cut.take.witness : null);
-    const seen = this.night?.last.take ?? null;
+    const seen = this.night?.last.take ?? this.night?.arrival.key ?? null;
     if (seen !== this.scene) this.words.cut();
     this.scene = seen;
     this.words.calm = seen !== null;
@@ -647,13 +647,24 @@ export class Game {
       dt,
       (id) => {
         const p = show.headOf(id);
-        return p && { x: p.x * page.w, y: p.y * page.h, r: p.r * page.h, mouth: p.mouth && { x: p.mouth.x * page.w, y: p.mouth.y * page.h }, far: p.far, behind: p.behind };
+        return p && { x: p.x * page.w, y: p.y * page.h, r: p.r * page.h, mouth: p.mouth && { x: p.mouth.x * page.w, y: p.mouth.y * page.h }, far: p.far, behind: p.behind || this.hid(show, id) };
       },
       hoop && { x: hoop.x * page.h, y: hoop.y * page.h, r: hoop.r * page.h, low: hoop.low * page.h },
       this.night ? show.herOn(this.night.world).map((b) => ({ x: b.x * page.w, y: b.y * page.h, w: b.w * page.h, h: b.h * page.h })) : [],
       this.night ? show.polesOn(this.night.world).map(([x, y]) => ({ x: x * page.w, y: y * page.h + 15, w: 30, h: 30 })) : [],
       this.patches.boxes(),
+      show.faces().map((f) => ({ x: f.x * page.w, y: (f.y + f.r) * page.h, w: f.r * 2.2 * page.h, h: f.r * 2.6 * page.h })),
     );
+  }
+
+  /** Who was behind something the last time anybody looked, and when that was: people go by. */
+  private readonly behind = new Map<number, { at: number; hid: boolean; scene: Take | string | null }>();
+
+  private hid(show: Show, id: number): boolean {
+    if (!this.night) return false;
+    let was = this.behind.get(id);
+    if (!was || was.scene !== this.scene || Math.abs(this.t - was.at) > 0.4) this.behind.set(id, (was = { at: this.t, hid: show.hid(this.night.world, id), scene: this.scene }));
+    return was.hid;
   }
 
   // ------------------------------------------------------------------ every picture

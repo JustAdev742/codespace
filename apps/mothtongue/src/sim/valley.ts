@@ -85,7 +85,7 @@ export const townYaw = (a: number): number => Math.atan2(OUT.x, OUT.z) + a;
 /** The edge of the quay: how far towards the river the square goes at any `v`. */
 export const quayAt = (v: number): number => lerp(-5.6, -10.4, clamp((GATE.v - v) / 13.5, 0, 1));
 /** Where the boats come in: a square bite out of the quay, with a way down to the water and a gate to the river. */
-export const DOCK = { u0: -9.6, u1: -3.9, v0: -2.2, v1: 2.4, floor: -7.45, landing: 1.35, bed: -8.9, slip: -7.4 } as const;
+export const DOCK = { u0: -9.6, u1: -3.9, v0: -2.2, v1: 2.4, floor: -7.45, landing: 1.35, bed: -8.9, slip: -9.3 } as const;
 /** The far side of the square, where the inn is. */
 const BACK = -7.2;
 const SIDE = 9.6;

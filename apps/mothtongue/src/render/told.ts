@@ -17,7 +17,7 @@ import { OUT } from '../sim/valley.ts';
 import { looms, out as clearOut, sideOf } from '../game/loom.ts';
 import { clamp, forward, lerp, smooth, wrap, yawTo } from '../sim/vec.ts';
 import type { Body } from './body.ts';
-import { ARM, ARMS, FLOCK, LICKS, PERCHES, STRIP, WING, antlers, arms, crowCloak, crowRuff, flames, giant, strip, wings } from './forms.ts';
+import { ARM, ARMS, FLOCK, LICKS, PERCHES, SHOULDER, STRIP, WING, antlers, arms, crowCloak, crowRuff, flames, giant, strip, wings } from './forms.ts';
 import { Legend, SEWS, dye, mightOfSize, swellOf } from './legend.ts';
 import { Shadow } from './shadow.ts';
 import { hash, noise3 } from './noise.ts';
@@ -554,7 +554,9 @@ export class Told {
     const back = this.on(BONE.chest, new M());
     const turn = new Q().setFromRotationMatrix(back);
     const t = this.clock;
-    const base = (1.08 + 0.3 * k) * this.swell.arms;
+    // While it is only her shadow that has them, it keeps them all inside the light.
+    const omen = this.legend.dusk('arms') > 0 && (this.forms.arms[0] as Embroidery).cover <= 0;
+    const base = (1.08 + 0.3 * k) * (omen ? 0.72 : this.swell.arms);
     const x = new V();
     const z = new V();
     for (let i = 0; i < ARMS; i++) {
@@ -605,7 +607,6 @@ export class Told {
     const to = new V(eye.x - h.pos.x, 0, eye.z - h.pos.z).normalize();
     const side = new V().crossVectors(UP, to);
     const m = new M();
-    const e = new THREE.Euler(0, 0, 0, 'YZX');
     const step = Math.floor(this.clock * 6);
     for (let i = 0; i < FLOCK; i++) {
       const f = FAN[i];
@@ -618,8 +619,21 @@ export class Told {
       const u = new V().crossVectors(z, x);
       const body = this.bird.at(i * 3).compose(p, new Q().setFromRotationMatrix(m.makeBasis(x, u, z)), new V(s, s, s));
       const lift = [0.8, 0.55, 0.3, 0.55][(step + i) % 4] as number;
-      for (const k of [1, -1]) this.bird.at(i * 3 + (k > 0 ? 1 : 2)).copy(body).multiply(m.makeRotationFromEuler(e.set(0, k * -0.12, k * lift)));
+      for (const k of [1, -1]) this.wingOf(i, body, k, lift, 0);
     }
+  }
+
+  /** One wing of a crow: how high it is held, and how far shut. Shut, it is laid back along the side of it, with the long feathers under its tail. */
+  private wingOf(i: number, body: THREE.Matrix4, side: number, lift: number, shut: number): void {
+    const [x, y, z] = SHOULDER;
+    const s = lerp(1, 0.8, shut);
+    const turn = new M().makeRotationFromEuler(new THREE.Euler(0, side * lerp(-0.12, 1.36, shut), side * lerp(lift, -1.22, shut), 'ZYX'));
+    this.bird
+      .at(i * 3 + (side > 0 ? 1 : 2))
+      .copy(body)
+      .multiply(new M().makeTranslation(side * x, y, z))
+      .multiply(turn)
+      .scale(new V(s, 1, lerp(1, 0.86, shut)));
   }
 
   private birds(h: Hero, dt: number): void {
@@ -634,30 +648,32 @@ export class Told {
     const f = forward(h.aim);
     // Some people have a few crows. Some people have all of them.
     const grown = this.swell.crows;
-    const many = h.cry?.id === 'crows' ? FLOCK : Math.round(clamp(8 + (grown - 0.66) * 17, 8, FLOCK));
-    // Nor do they sit on anybody who has got horns already.
+    const many = h.cry?.id === 'crows' ? FLOCK : Math.round(clamp(6 + (grown - 0.66) * 14, 6, FLOCK));
+    // They fly higher over anybody who has got horns already.
     const taken = h.said.some((s) => s.part === 'head');
     this.flock.forEach((b, i) => {
-      const perch = i === 0 && taken ? undefined : PERCHES[i];
+      const perch = PERCHES[i];
       let open = 0;
       if (perch) {
         const on = this.on(perch.bone, m);
         home.set(...perch.at).applyMatrix4(on);
         nose.set(...perch.nose).transformDirection(on);
         out.set(...perch.up).transformDirection(on);
-        // Beside a pair of horns they keep their elbows in.
-        open = taken && perch.bone === BONE.chest ? 0.08 : perch.open;
+        open = perch.open;
       } else {
-        // The rest climb away over her head, round and round, as if she were the bottom of a tree of them. None of
-        // them as low as her shoulders, or there would be nobody in the middle of it to look at.
-        const k = ((i || PERCHES.length + 2.5) - PERCHES.length) / Math.max(1, many - PERCHES.length);
-        const up = (k + t * 0.045) % 1;
-        const w = up * 11 + t * 1.9 + hash(i) * 0.3;
-        const r = lerp(0.95, 2.0, up) + 0.12 * Math.sin(t * 1.3 + i * 2.1);
-        home.set(h.pos.x + Math.sin(w) * r, h.pos.y + lerp(1.95, 4.5, up) + 0.12 * Math.sin(t * 2.3 + i * 1.7), h.pos.z + Math.cos(w) * r);
-        nose.set(Math.cos(w), 0.18, -Math.sin(w));
-        out.set(-Math.sin(w) * 0.5, 1, -Math.cos(w) * 0.5);
-        this.aside(home, h, taken ? 1.92 : 1.68, taken ? 1.3 : 1.02);
+        // The rest go round and round her head, a good way out, like the brim of a hat: a wide one, tipped, and another inside it
+        // going the other way. None of them as low as her shoulders, or there would be nobody in the middle of it to look at.
+        const n = i - PERCHES.length;
+        const inner = n % 3 === 2;
+        const ring = many - PERCHES.length;
+        const w = (n / Math.max(1, ring)) * Math.PI * 2 + (inner ? -1 : 1) * t * (inner ? 0.95 : 0.72) + 0.25 * Math.sin(t * 0.9 + i * 2.1);
+        const r = (inner ? 1.25 : 1.95) * lerp(0.88, 1.12, hash(i + 3)) * lerp(0.85, 1, grown);
+        home.set(h.pos.x + Math.sin(w) * r, h.pos.y + (inner ? 2.75 : 2.2) + (taken ? 0.35 : 0) + 0.32 * Math.sin(w + 0.7) + 0.13 * Math.sin(t * 2.3 + i * 1.7), h.pos.z + Math.cos(w) * r);
+        const on = inner ? -1 : 1;
+        nose.set(on * Math.cos(w), 0.1, on * -Math.sin(w));
+        // They lean into it.
+        out.set(-Math.sin(w) * 0.55, 1, -Math.cos(w) * 0.55);
+        this.aside(home, h, taken ? 1.92 : 1.68, taken ? 1.35 : 1.1);
       }
       const before = b.p.clone();
       let settle = 0;
@@ -702,20 +718,14 @@ export class Told {
       b.q.slerp(new Q().setFromRotationMatrix(m), 1 - Math.exp(-dt * 20));
       const full = i < many ? lerp(1, grown, perch ? 0.4 : 0.75) : 0;
       b.big += ((burst ? 0.74 : 1) * full - b.big) * (1 - Math.exp(-dt * 14));
-      const size = ((perch ? 1.06 : 1.0) + 0.2 * hash(i + 31)) * b.big;
+      const size = ((perch ? 0.66 : 0.86) + 0.12 * hash(i + 31)) * b.big;
       const body = this.bird.at(i * 3).compose(b.p, b.q, new V(size, size, size));
       b.flap += dt * lerp(4, perch ? 46 : 30, b.air);
       const beat = Math.sin(b.flap + i * 1.7) * (0.25 + 0.6 * b.air) * b.air + 0.12 * b.air;
-      const e = new THREE.Euler(0, 0, 0, 'YZX');
-      // Holding on is mostly a matter of holding out your wings.
+      // Holding on, when you have only just got there, is mostly a matter of holding out your wings.
       const still = 1 - b.air;
       const balance = 0.16 * Math.sin(t * 5.1 + i * 2.3) + 0.3 * noise3(t * 2.2, i, 9);
-      for (const s of [1, -1]) {
-        const out = perch?.keep === s ? 0 : open;
-        const fold = lerp(1.3, 0.3, out) * still;
-        const lift = beat + lerp(-0.2, 0.62 + balance, out) * still;
-        this.bird.at(i * 3 + (s > 0 ? 1 : 2)).copy(body).multiply(m.makeRotationFromEuler(e.set(0, s * fold, s * lift)));
-      }
+      for (const s of [1, -1]) this.wingOf(i, body, s, beat + (0.7 + balance) * open * still, smooth(clamp(still * 1.6 - 0.4, 0, 1)) * (1 - open));
     });
   }
 
