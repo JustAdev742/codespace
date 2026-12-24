@@ -2,6 +2,7 @@
 // stone, lit softly the way wool is, with the night air between it and the eye.
 
 import * as THREE from 'three';
+import { ALONG, ARCH, GATE, OUT, SQUARE, inTown, quayAt } from '../sim/valley.ts';
 import { stuff } from './stuff.ts';
 import { LAYER, WAYS } from './textures.ts';
 
@@ -295,6 +296,47 @@ vec3 fireAlong(vec3 p, vec3 d, vec4 fire, float high) {
   return mix(vec3(2.6, 1.15, 0.26), vec3(1.7, 0.36, 0.04), clamp(y * 1.1 + off * 0.5, 0.0, 1.0)) * f * fire.w;
 }`;
 
+/** Near the town there is more than sky in a puddle. The gatehouse is in it, standing on its head. */
+const GATE_IN = ((): string => {
+  const o = inTown(0, 0);
+  const n = (x: number): string => x.toFixed(4);
+  return /* glsl */ `
+vec3 gateIn(vec3 p, vec3 d, vec3 sky) {
+  vec2 q = p.xz - vec2(${n(o.x)}, ${n(o.z)});
+  float v = dot(q, vec2(${n(OUT.x)}, ${n(OUT.z)}));
+  float go = dot(d.xz, vec2(${n(OUT.x)}, ${n(OUT.z)}));
+  if (v < ${n(GATE.v + 0.8)} || v > 34.0 || go > -0.04) return sky;
+  float t = (${n(GATE.v + 0.74)} - v) / go;
+  float u = dot(q + d.xz * t, vec2(${n(ALONG.x)}, ${n(ALONG.z)}));
+  float y = p.y + d.y * t - ${n(SQUARE)};
+  float a = abs(u);
+  float soft = 0.05 + 0.012 * t;
+  float tone = texture(uStuff, vec3(vec2(u, y) * vec2(0.42, 0.62), ${LAYER.brush.toFixed(1)})).z;
+  float course = texture(uStuff, vec3(u * 0.11, floor(y * 2.6) * 0.37, ${LAYER.brush.toFixed(1)})).z;
+  vec3 stone = vec3(0.32, 0.235, 0.14) * (0.45 + 0.6 * tone + 0.55 * course);
+  // From the bottom up, which is from the top down: the wall, the legs and the arch, the room over it, and the thatch.
+  vec3 c = stone;
+  float solid = smoothstep(soft, -soft, y - ${n(ARCH.wall)}) * smoothstep(soft, -soft, ${n(quayAt(GATE.v) - 0.5)} - u) * smoothstep(soft, -soft, u - 11.4);
+  float house = smoothstep(soft, -soft, a - 2.56);
+  float r = length(vec2(u, max(0.0, y - ${n(ARCH.high - ARCH.half)})));
+  vec3 leg = mix(stone * 1.55, vec3(0.03, 0.038, 0.07), smoothstep(soft, -soft, r - ${n(ARCH.half)}));
+  leg = mix(leg, stone * 0.95, smoothstep(${n(ARCH.half + 0.36)} - soft, ${n(ARCH.half + 0.36)} + soft, r));
+  c = mix(c, leg, house * smoothstep(soft, -soft, y - 3.34));
+  vec3 lime = vec3(0.6, 0.48, 0.31) * (0.75 + 0.4 * tone);
+  lime = mix(lime, vec3(0.07, 0.045, 0.03), max(smoothstep(0.13, 0.09, abs(y - 3.42)), smoothstep(0.1, 0.07, abs(a - 2.46))));
+  lime = mix(lime, vec3(0.34, 0.03, 0.02), smoothstep(0.36, 0.32, abs(y - 4.2)) * smoothstep(0.86, 0.82, a));
+  lime = mix(lime, vec3(1.5, 0.66, 0.16), smoothstep(0.36, 0.32, abs(y - 4.2)) * smoothstep(0.46, 0.42, a));
+  c = mix(c, lime, house * smoothstep(-soft, soft, y - 3.34) * smoothstep(soft, -soft, y - 4.62));
+  float thatch = smoothstep(soft, -soft, a - 2.85 + 0.12 * (y - 4.5)) * smoothstep(-soft, soft, y - 4.55) * smoothstep(soft, -soft, y - 6.5);
+  c = mix(c, vec3(0.3, 0.17, 0.05) * (0.6 + 0.7 * tone), thatch);
+  solid = max(max(solid, thatch), house * smoothstep(soft, -soft, y - 4.62)) * smoothstep(-soft, soft, y + 0.3);
+  // By night there is only the window, and where the lamp is.
+  float lit = smoothstep(0.35, 1.0, uDay);
+  vec3 dark = c * vec3(0.045, 0.06, 0.12) + vec3(0.9, 0.36, 0.07) * house * smoothstep(0.36, 0.32, abs(y - 4.2)) * smoothstep(0.46, 0.42, a);
+  return mix(sky, mix(dark, c, lit), solid);
+}`;
+})();
+
 /** And what any of the above needs to be told. */
 export const SKIES = { uSmallFire: night.uSmallFire, uDay: night.uDay, uLow: night.uLow, uMid: night.uMid, uHigh: night.uHigh, uGlint: night.uGlint, uTall: night.uTall };
 
@@ -457,7 +499,7 @@ uniform float uFigure;
 uniform float uDrain;
 ${TRIPLANAR}
 ${AIR}
-${o.ground ? `${TRODDEN[o.ground]}uniform vec3 uMud;${SKY_IN}${RINGS}` : TUNNEL}
+${o.ground ? `${TRODDEN[o.ground]}uniform vec3 uMud;${SKY_IN}${o.ground === 'lane' ? GATE_IN : ''}${RINGS}` : TUNNEL}
 ${o.declareFragment ?? ''}`,
       )
       .replace('#include <lights_physical_pars_fragment>', lit)
@@ -571,6 +613,7 @@ if (pool > 0.0) {
   float glance = 0.05 + 0.95 * pow(1.0 - saturate(dot(n, -look)), 3.2);
   float moonward = saturate(dot(d, uMoonDir) * 0.5 + 0.5);
   vec3 up = skyIn(d);
+${o.ground === 'lane' ? '  up = gateIn(vSpot.xyz, d, up);' : ''}
   up += fireAlong(vSpot.xyz, d, uFire, uTall.x) + fireAlong(vSpot.xyz, d, uSmallFire, uTall.y);
   // Strokes of paint lying across the way it is looked at, wider the nearer they are, and shivering a little.
   vec2 off = vSpot.xz - cameraPosition.xz;

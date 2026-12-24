@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import type { Made } from '../sculpt/jobs.ts';
-import { JARS } from '../sculpt/clutter.ts';
+import { GATE_LAMP, JARS } from '../sculpt/clutter.ts';
 import { SIGN_AT } from '../sculpt/slub.ts';
 import type { ThingName } from '../sculpt/things.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
@@ -20,6 +20,7 @@ import { coat, shoreAt, countryAt } from './lane.ts';
 import { fbm3, noise3 } from './noise.ts';
 import { pile } from './fire.ts';
 import { makeVerge } from './land.ts';
+import { chimneySmoke, fluff } from './morning.ts';
 import { night, paint, type PaintOptions } from './paint.ts';
 import { mixTint, tint } from './palette.ts';
 import { CHAR, merge, pair, type Lent, type Put } from './set.ts';
@@ -152,6 +153,10 @@ const GLOW: Record<Lamp['kind'], { power: number; reach: number; tall: number; c
   window: { power: 12, reach: 11, tall: 0.5, color: new THREE.Color('#ffb05e') },
 };
 
+/** By the gate, on the river's side of it, and on all night. */
+const LATE = { u: -2.0, v: GATE.v + 0.74, y: 2.28 };
+const LATE_AT = { ...inTown(LATE.u, LATE.v + GATE_LAMP), y: SQUARE + LATE.y };
+
 interface Stretch {
   mesh: THREE.Object3D;
   x: number;
@@ -197,8 +202,10 @@ export class ValleySet {
   private gate = 0;
   /** What each thing that stands by itself is made of, for anybody who wants to draw it. */
   readonly pieces = new Map<ThingName, THREE.BufferGeometry>();
-  private readonly verge: THREE.Object3D[];
+  private readonly verge: THREE.InstancedMesh[];
   private readonly square: THREE.Object3D;
+  readonly smoke: THREE.Mesh;
+  readonly fluff: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
 
   constructor(made: Things) {
     const t = this.town;
@@ -236,6 +243,7 @@ export class ValleySet {
         ...MOORINGS.map(([u, v], i) => bit('mooring', u, 0, v, i * 2.1)),
         ...CREELS.map(([u, v], i) => bit('creel', u, 0, v, i * 1.7, 1 - 0.14 * i)),
         ...BARRELS.map(([u, v], i) => bit('barrel', u, 0, v, i * 1.9, 0.94)),
+        bit('gatelamp', LATE.u, LATE.y, LATE.v),
         bit('trestle', TRESTLE.u, 0, TRESTLE.v, TRESTLE.yaw),
         bit('net', -6.35, 0, DOCK.v1 + 0.2, 0),
         bit('scarecrow', at(CROWMAN).u, -0.05, at(CROWMAN).v, -2.0, 0.92),
@@ -316,15 +324,19 @@ export class ValleySet {
 
     const flame = new THREE.SphereGeometry(0.052, 10, 8);
     flame.scale(0.8, 1.5, 0.8);
-    this.glows = new THREE.InstancedMesh(flame, new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 5.2, 1.9) }), 3 + JARS.length);
+    this.glows = new THREE.InstancedMesh(flame, new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 5.2, 1.9) }), 4 + JARS.length);
     this.glows.frustumCulled = false;
     this.pane = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.46), new THREE.MeshBasicMaterial({ color: new THREE.Color(4.4, 2.1, 0.62) }));
     const f = hut.yaw - Math.PI / 2;
     this.pane.position.set(hut.x + Math.sin(f) * 0.885, treadY(hut.x, hut.z) + 1.72, hut.z + Math.cos(f) * 0.885);
     this.pane.rotation.y = f;
-    this.verge = makeVerge();
+    // Nothing grows where people have been sitting, or through the bottom of a cart.
+    const kept = [...lamp.map((p) => ({ ...p, r: 1 })), ...Object.values(NIGHT_POST).map((p) => ({ ...p, r: 1.1 })), { ...DUCHESS, r: 0.9 }, { ...cart, r: 2.2 }, { ...hut, r: 2 }, { ...boat, r: 2 }, { ...SIGNPOST, r: 0.5 }];
+    this.verge = makeVerge((x, z) => kept.every((p) => Math.hypot(p.x - x, p.z - z) > p.r));
     this.square = makeSquare();
-    this.group.add(this.glows, this.pane, ...this.verge, t, this.square);
+    this.smoke = chimneySmoke();
+    this.fluff = fluff();
+    this.group.add(this.glows, this.pane, ...this.verge, t, this.square, this.smoke, this.fluff);
   }
 
   /** The gate: nought is shut and one is as far back as it goes. */
@@ -349,8 +361,14 @@ export class ValleySet {
     this.town.visible = this.square.visible = near(this.town.position.x, this.town.position.z, 46);
     // Nobody in the middle of a field can see over the wall as far as the grass on the other side of it.
     const abroad = open || Math.hypot(eye.x, eye.z) > 13;
-    for (const v of this.verge) v.visible = abroad;
+    // Or make out a blade of it from the far side of a town.
+    for (const v of this.verge) {
+      const b = v.boundingSphere as THREE.Sphere;
+      v.visible = abroad && near(b.center.x, b.center.z, b.radius + 34);
+    }
     this.bridge.visible = near(BRIDGE.x, BRIDGE.z, 44);
+    this.smoke.visible = abroad;
+    this.fluff.visible = this.town.visible && open && c.day > 0.4;
     for (const s of this.stretches) s.mesh.visible = near(s.x, s.z, s.r + 26);
     if (!c) return null;
     const t = night.uTime.value;
@@ -375,6 +393,7 @@ export class ValleySet {
       else if (l.kind === 'window') this.pane.material.color.setRGB(4.4, 2.1, 0.62).multiplyScalar(0.012 + 0.99 * k * flick(4));
       else if (k > 0.03 && near(l.pos.x, l.pos.z, 60)) flames.push(...pile(l.pos.x, l.pos.y - 0.27, l.pos.z, 0.2, 0.86 * k, 5, 9));
     });
+    glow(LATE_AT.x, LATE_AT.y - 0.02, LATE_AT.z, 1);
     this.glows.instanceMatrix.needsUpdate = true;
     if (this.glows.instanceColor) this.glows.instanceColor.needsUpdate = true;
     this.moving(world, dt, t);
@@ -397,6 +416,8 @@ export class ValleySet {
       const k = (this.burning[i] as number) * (1 - smooth((d - 17) / 8)) * flick(i);
       if (k > 0.01) add(l.pos, g.power * k * (1 - 0.75 * smooth(c.day - 0.5)), g.reach, g.tall, g.color);
     });
+    const late = 1 - smooth((Math.hypot(LATE_AT.x - her.x, LATE_AT.z - her.z) - 13) / 7);
+    if (late > 0) add(LATE_AT, 11 * late * flick(3) * (1 - 0.7 * smooth(c.day - 0.5)), 11, 0.5, GLOW.lantern.color);
     const hearth = inTown(ROOM.u1 - 0.55, -0.95);
     const warm = 1 - smooth((Math.hypot(hearth.x - her.x, hearth.z - her.z) - 7) / 5);
     if (warm > 0) add({ x: hearth.x, y: SQUARE + 0.62, z: hearth.z }, 15 * warm * flick(7), 9, 0.7, FIRELIGHT);

@@ -171,7 +171,9 @@ export class Album {
       for (const p of this.pages) if (!best.includes(p)) Album.drop(p);
       this.pages = this.pages.filter((p) => best.includes(p));
     }
-    this.words = { night: world.seed, line: closing(world.ending ?? 'silent', last, world.seed, this.pages.length) };
+    const town = world.country?.town;
+    const known = town?.fed ? (world.country?.life[0]?.known.at(-1)?.name ?? null) : undefined;
+    this.words = { night: world.seed, line: closing(world.ending ?? 'silent', last, world.seed, this.pages.length, known) };
     for (const p of this.pages) this.cloth.on.add(p.keep.mesh);
     this.cloth.group.visible = this.pages.length > 0;
     this.t = 0;

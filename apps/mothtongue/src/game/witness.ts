@@ -31,6 +31,17 @@ export const NOTHING_SEEN: Record<Ending, string> = {
   dead: 'They couldn’t think what to say. It was a man in a coat, they said. It was a woman, said somebody.',
 };
 
+/** If she got as far as breakfast, the last word on it is the town's. `%` is what they call her there. */
+export const IN_TOWN: readonly string[] = [
+  'In Slubwater they call you %. They gave you the crust end.',
+  'Nobody in Slubwater was there. Any of them will tell you what happened.',
+  'You are % now, as far as the bridge.',
+  'It was only porridge. By Thursday it was a feast, and you ate the table.',
+  'They have a song about %. They’d like to know how it ends.',
+];
+/** She got there before anybody had told them who she was. */
+export const NOBODY_YET: readonly string[] = ['You got there first. So it was only you, and porridge.', 'Nobody in Slubwater had heard of you. They gave you the small bowl.'];
+
 const nth = <T>(list: readonly T[], n: number): T => list[((n % list.length) + list.length) % list.length] as T;
 
 /** The same night always gets the same captions, and nobody gets the same one twice in a night. */
@@ -38,9 +49,12 @@ export function trusted(who: number, night: number, before: number): string {
   return nth(TRUSTED[who] ?? ['Somebody'], night + before);
 }
 
-export function closing(ending: Ending, last: number | null, night: number, pictures: number): string {
+/** `known` is what the town made of her: a name, or null if nobody had said anything yet, or nothing at all if she never got there. */
+export function closing(ending: Ending, last: number | null, night: number, pictures: number, known?: string | null): string {
+  if (known === null) return nth(NOBODY_YET, night);
+  if (known !== undefined) return nth(IN_TOWN, night).replaceAll('%', known);
   const line = pictures === 0 ? NOTHING_SEEN[ending] : nth(CLOSING[ending], night);
   return line.replaceAll('*', last === null ? 'Somebody' : (RECRUITS[last]?.name ?? 'Somebody'));
 }
 
-export const everyCaption = (): string[] => [...Object.values(TRUSTED).flat(), ...Object.values(CLOSING).flat(), ...Object.values(NOTHING_SEEN)];
+export const everyCaption = (): string[] => [...Object.values(TRUSTED).flat(), ...Object.values(CLOSING).flat(), ...Object.values(NOTHING_SEEN), ...IN_TOWN, ...NOBODY_YET];

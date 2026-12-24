@@ -108,15 +108,16 @@ export function coat(x: number, z: number, y: number, off: number): { color: [nu
   const mid = Math.max(0, 1 - o / 0.46) * clamp(0.5 + slow * 1.7 + m * 0.7, 0, 1);
   const out = smooth((o - 1.02 - slow * 0.5 - m * 0.35) / 0.75);
   const g = clamp(out + mid, 0, 1);
-  const mud = mixTint('earthDark', 'earth', clamp(0.62 + m * 1.2 - rut * 0.55, 0, 1));
-  const dry = mixTint('earth', 'stubble', clamp(0.2 + m * 1.1, 0, 1));
+  const mud = mixTint('earthDark', 'earth', clamp(0.7 + m * 1.2 - rut * 0.55, 0, 1), 1.15);
+  // Where it is dry it is the palest thing there is after the moon, or nobody would ever get home.
+  const dry = mixTint('earth', 'oatDark', clamp(0.52 + m * 0.9, 0, 1), 1.08);
   const verge = mixTint('mossDark', 'moss', clamp(0.42 + m * 0.9 + slow * 0.8, 0, 1));
   const far = countryAt(x, z, y);
   const wild = smooth((o - 3.2 - slow * 1.6) / 4.2);
   const wet = shoreAt(x, z, y);
   const c: [number, number, number] = [0, 0, 0];
   for (let k = 0; k < 3; k++) {
-    const road = lerp(mud[k] as number, dry[k] as number, clamp(0.35 + slow * 1.4 - rut, 0, 1)) * (1.12 - rut * 0.4);
+    const road = lerp(mud[k] as number, dry[k] as number, clamp(0.68 + slow * 1.2 - rut * 0.95, 0, 1)) * (1.12 - rut * 0.4);
     const green = lerp((verge[k] as number) * 0.98, far[k] as number, wild);
     c[k] = lerp(lerp(road, green, g), (mud[k] as number) * 0.5, wet);
   }

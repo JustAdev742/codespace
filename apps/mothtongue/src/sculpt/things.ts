@@ -880,6 +880,7 @@ const ALL = {
   lamphigh: drawn(clutter.lampPost(1.15)),
   lampcart: drawn(clutter.lampPost(1.75)),
   cage: drawn(clutter.cage),
+  gatelamp: drawn(clutter.gateLamp),
   stump: drawn(clutter.stump(0.46, 0.2, false)),
   keg: drawn(clutter.keg),
   jars: drawn(clutter.jars),

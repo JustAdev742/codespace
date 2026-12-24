@@ -19,7 +19,7 @@ export interface Tongue {
   seed: number;
 }
 
-const NOISE = /* glsl */ `
+export const NOISE = /* glsl */ `
 precision highp sampler2DArray;
 uniform sampler2DArray uStuff;
 float brush(vec2 p) { return texture(uStuff, vec3(p, ${LAYER.brush.toFixed(1)})).z; }

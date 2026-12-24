@@ -3,9 +3,9 @@
 import * as THREE from 'three';
 import { FIELD, PLACE, ROAD } from '../sim/bonfire.ts';
 import { WATER, landY, offRiver, riverAt, riverHalf } from '../sim/lie.ts';
-import { BRIDGE, beside, inTown } from '../sim/valley.ts';
+import { BRIDGE, GATE, beside, inTown } from '../sim/valley.ts';
 import { clamp, lerp, offWay, smooth } from '../sim/vec.ts';
-import { EDGE, cakeY, laneY } from './bank.ts';
+import { EDGE, cakeY, drawnY, laneY, roadside } from './bank.ts';
 import { countryAt, shoreAt } from './lane.ts';
 import { fbm3, hash, noise3 } from './noise.ts';
 import { AIR, AIRS, RINGS, SKIES, SKY_IN, night, paint } from './paint.ts';
@@ -273,8 +273,13 @@ interface Blade {
   w: number;
   /** A velvet knob on the end of it, this long. */
   knob?: number;
+  /** Or something else: how much fatter than a bulrush, what colour, and how many sides are worth cutting. */
+  husk?: { fat: number; color: [number, number, number]; sides: number };
+  /** Where the foot of it is, if that isn't the ground. */
+  y?: number;
 }
-function blades(list: Blade[], c: [number, number, number], tip: [number, number, number]): THREE.BufferGeometry {
+/** `flat` is how much of the light that comes from overhead they take. What stands by the road gets most of its light from the side, first thing. */
+function blades(list: Blade[], c: [number, number, number], tip: [number, number, number], flat = 0.8): THREE.BufferGeometry {
   const pos: number[] = [];
   const nor: number[] = [];
   const col: number[] = [];
@@ -288,8 +293,8 @@ function blades(list: Blade[], c: [number, number, number], tip: [number, number
     for (const [t, w] of [[0, 1], [0.55, 0.82], [1, 0]] as const) {
       const out = b.lean * t * t;
       for (const m of w > 0 ? [-1, 1] : [0]) {
-        pos.push(b.x + cx * out - cz * b.w * w * m, b.h * t, b.z + cz * out + cx * b.w * w * m);
-        nor.push(cx * 0.35 - cz * m * 0.45, 0.8, cz * 0.35 + cx * m * 0.45);
+        pos.push(b.x + cx * out - cz * b.w * w * m, (b.y ?? 0) + b.h * t, b.z + cz * out + cx * b.w * w * m);
+        nor.push(cx * 0.35 - cz * m * 0.45, flat, cz * 0.35 + cx * m * 0.45);
         for (let k = 0; k < 3; k++) col.push(lerp(c[k] as number, tip[k] as number, t));
         surf.push(0, 2.4, 0.9, 0.5);
         bake.push(0.42 + 0.58 * t, 0);
@@ -299,21 +304,23 @@ function blades(list: Blade[], c: [number, number, number], tip: [number, number
     if (!b.knob) continue;
     // Four sides of brown velvet, and nothing inside.
     const at = pos.length / 3;
-    const brown = tint('moorit', 0.62);
+    const { fat, color: brown, sides } = b.husk ?? { fat: 1, color: tint('moorit', 0.62), sides: 5 };
     const [px, pz] = [b.x + cx * b.lean * 0.82, b.z + cz * b.lean * 0.82];
-    for (const [t, r] of [[0, 0.5], [0.12, 1], [0.88, 1], [1, 0.4]] as const)
-      for (let k = 0; k < 5; k++) {
-        const a = (k / 5) * Math.PI * 2;
-        pos.push(px + Math.cos(a) * 0.017 * r, b.h * 0.88 + b.knob * t, pz + Math.sin(a) * 0.017 * r);
+    for (const [t, r] of [[0, 0.5], [b.husk ? 0.3 : 0.12, 1], [b.husk ? 0.62 : 0.88, b.husk ? 0.82 : 1], [1, b.husk ? 0.12 : 0.4]] as const)
+      for (let k = 0; k < sides; k++) {
+        const a = (k / sides) * Math.PI * 2;
+        // Heavy at the end, so it hangs over.
+        const over = b.husk ? t * b.knob * 0.55 * Math.min(1, b.lean * 4) : 0;
+        pos.push(px + cx * over + Math.cos(a) * 0.017 * fat * r, (b.y ?? 0) + b.h * 0.88 + b.knob * t - over * 0.4, pz + cz * over + Math.sin(a) * 0.017 * fat * r);
         nor.push(Math.cos(a), t === 1 ? 1 : 0.1, Math.sin(a));
         col.push(...brown);
         surf.push(0, 3, 0.95, 0.9);
         bake.push(0.7 + 0.3 * t, 0);
       }
     for (let j = 0; j < 3; j++)
-      for (let k = 0; k < 5; k++) {
-        const [q, r] = [at + j * 5 + k, at + j * 5 + ((k + 1) % 5)];
-        idx.push(q, q + 5, r, r, q + 5, r + 5);
+      for (let k = 0; k < sides; k++) {
+        const [q, r] = [at + j * sides + k, at + j * sides + ((k + 1) % sides)];
+        idx.push(q, q + sides, r, r, q + sides, r + sides);
       }
   }
   const g = new THREE.BufferGeometry();
@@ -326,12 +333,41 @@ function blades(list: Blade[], c: [number, number, number], tip: [number, number
   return g;
 }
 
-const grass = (root = tint('mossDark', 0.65), tip = tint('sage', 0.8)): THREE.BufferGeometry =>
+const grass = (root = tint('mossDark', 0.65), tip = tint('sage', 0.8), flat = 0.8): THREE.BufferGeometry =>
   blades(
     Array.from({ length: 11 }, (_, i) => ({ x: (hash(i + 50) - 0.5) * 0.26, z: (hash(i + 59) - 0.5) * 0.26, h: 0.13 + hash(i + 54) * 0.22, lean: 0.05 + 0.15 * hash(i + 56), dir: i * 2.4, w: 0.013 + 0.007 * hash(i + 44) })),
     root,
     tip,
+    flat,
   );
+
+/** What nobody cut, gone to seed. */
+const dry = (): THREE.BufferGeometry =>
+  blades(
+    [
+      ...Array.from({ length: 8 }, (_, i) => ({ x: (hash(i + 250) - 0.5) * 0.24, z: (hash(i + 259) - 0.5) * 0.24, h: 0.42 + hash(i + 254) * 0.34, lean: 0.1 + 0.2 * hash(i + 256), dir: i * 2.4, w: 0.0072, knob: 0.08 + 0.05 * hash(i + 251), husk: { fat: 0.6, color: tint('raffia', 0.5 + 0.2 * hash(i + 252)), sides: 3 } })),
+      ...Array.from({ length: 7 }, (_, i) => ({ x: (hash(i + 270) - 0.5) * 0.26, z: (hash(i + 279) - 0.5) * 0.26, h: 0.16 + hash(i + 274) * 0.2, lean: 0.12 + 0.2 * hash(i + 276), dir: i * 2.4 + 1, w: 0.011 })),
+    ],
+    mixTint('moss', 'raffiaDark', 0.3, 0.8),
+    tint('raffia', 0.6),
+    0.25,
+  );
+
+/** Teasels: what they brush the nap up with, in a town that makes blankets. Half as big as they will be, so that they don't bend like grass. */
+const teasel = (): THREE.BufferGeometry => {
+  const heads = [[0, 0, 0.66, 1], [0.08, 0.5, 0.5, 0.8], [-0.07, 2.7, 0.44, 0.74], [0.05, 4.4, 0.36, 0.66]] as const;
+  const list: Blade[] = [];
+  heads.forEach(([out, dir, h, size], i) => {
+    const lean = Math.abs(out) * 1.3 + 0.01;
+    const turn = i === 0 ? 0.4 : dir;
+    list.push({ x: 0, z: 0, h, lean, dir: turn, w: 0.0082 }, { x: 0, z: 0, h, lean, dir: turn + 0.35, w: 0.006, knob: 0.062 * size, husk: { fat: 1.05 * size, color: tint('moorit', 0.78), sides: 6 } });
+    // The spikes round the bottom of each come up past the top of it.
+    const [tx, tz] = [Math.cos(turn) * lean * 0.82, Math.sin(turn) * lean * 0.82];
+    for (let k = 0; k < 5; k++) list.push({ x: tx, z: tz, y: h * 0.87, h: (0.05 + 0.03 * hash(i * 7 + k)) * size, lean: 0.036 * size, dir: k * 1.257 + i, w: 0.0022 });
+  });
+  for (let k = 0; k < 6; k++) list.push({ x: 0, z: 0, y: 0.02 + 0.12 * Math.floor(k / 2), h: 0.09, lean: 0.15 - 0.03 * Math.floor(k / 2), dir: k * Math.PI + Math.floor(k / 2) * 1.5, w: 0.014 });
+  return blades(list, tint('mossDark', 0.9), tint('raffiaDark', 0.8), 0.25);
+};
 
 /** Grass bends. What the reapers left is too short and too dry to. */
   const leafy = (): THREE.Material =>
@@ -485,8 +521,8 @@ export function makeTufts(clear: (x: number, z: number) => boolean): THREE.Mesh[
   return [...wedges(rows).map((w, i) => stubble(w, lots[i] as Spot[])), ...fill(grass(), banks)];
 }
 
-/** What grows along a road nobody mends: grass where the wheels don't go, and reeds wherever it is wet enough. */
-export function makeVerge(): THREE.Mesh[] {
+/** What grows along a road nobody mends: grass where the wheels don't go, and reeds wherever it is wet enough. Nothing grows where it isn't `clear`. */
+export function makeVerge(clear: (x: number, z: number) => boolean): THREE.InstancedMesh[] {
   const mat = leafy();
   type Spot = { x: number; y: number; z: number; s: number; a: number };
   const turf: Spot[] = [];
@@ -516,6 +552,33 @@ export function makeVerge(): THREE.Mesh[] {
     if (noise3(p.x * 0.4, 7, p.z * 0.4) < 0.0) continue;
     reed.push({ x: p.x, y, z: p.z, s: 0.75 + 0.5 * hash(i + 3200), a: i });
   }
+  // Up the hill by the gate, and down to the water: rougher than along the road, because nobody has the time.
+  const straw: Spot[] = [];
+  const spiky: Spot[] = [];
+  for (let i = 0; i < 900; i++) {
+    const [u, v] = [-5.2 + 19 * hash(i + 3400), GATE.v + 1.1 + 12.5 * hash(i + 3500) ** 1.25];
+    const p = inTown(u, v);
+    const w = roadside(p.x, p.z);
+    if (Math.abs(w.off) < 2.05) continue;
+    const clump = noise3(u * 0.42, 5, v * 0.42);
+    const y = drawnY(p.x, p.z);
+    if (clump < -0.05 || y < WATER + 0.12 || !clear(p.x, p.z)) continue;
+    const s = 0.7 + 0.75 * hash(i + 3600);
+    if (i % 5 < 3) turf.push({ x: p.x, y, z: p.z, s: s * 1.15, a: i });
+    else if (clump > 0.12 || i % 5 === 3) straw.push({ x: p.x, y, z: p.z, s, a: i });
+    if (i % 17 === 5 && clump > 0.05) spiky.push({ x: p.x, y, z: p.z, s: 1.5 + 0.7 * hash(i + 3700), a: i });
+  }
+  // And here and there all the way along.
+  for (let i = 0; i < 620; i++) {
+    const at = 1.6 + 57 * hash(i + 3800);
+    const off = (hash(i + 3900) < 0.5 ? -1 : 1) * (1.85 + 3.6 * hash(i + 4000));
+    if (Math.abs(at - BRIDGE.at) < 5.4 || noise3(at * 0.5, 11, off * 0.4) < 0.1) continue;
+    const p = beside(at, off);
+    const y = drawnY(p.x, p.z);
+    if (y < WATER + 0.12 || !clear(p.x, p.z)) continue;
+    straw.push({ x: p.x, y, z: p.z, s: 0.65 + 0.6 * hash(i + 4100), a: i });
+    if (i % 11 === 0) spiky.push({ x: p.x, y, z: p.z, s: 1.4 + 0.6 * hash(i + 4200), a: i });
+  }
   const reeds = blades(
     Array.from({ length: 9 }, (_, i) => ({ x: (hash(i + 150) - 0.5) * 0.5, z: (hash(i + 159) - 0.5) * 0.5, h: 0.8 + hash(i + 154) * 0.75, lean: 0.08 + 0.2 * hash(i + 156), dir: i * 2.4, w: 0.012 + 0.006 * hash(i + 144), ...(i % 4 === 1 ? { knob: 0.15 } : {}) })),
     tint('mossDark', 0.55),
@@ -538,5 +601,5 @@ export function makeVerge(): THREE.Mesh[] {
       return mesh;
     });
   };
-  return [...fill(grass(tint('mossDark', 0.6), tint('moss', 1.05)), turf), ...fill(reeds, reed)];
+  return [...fill(grass(mixTint('mossDark', 'moss', 0.5, 0.72), mixTint('moss', 'raffiaDark', 0.4, 1.05), 0.25), turf), ...fill(reeds, reed), ...fill(dry(), straw), ...fill(teasel(), spiky)];
 }

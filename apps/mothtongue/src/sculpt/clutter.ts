@@ -299,6 +299,22 @@ export const lampPost = (high: number): Thin => (into, plain) => {
   for (let i = 0; i < 5; i++) cobble(into, [-0.3 + Math.cos(i * 1.3) * 0.13, 0.0, Math.sin(i * 1.3) * 0.13], [0.09, 0.075, 0.08], tinted(rock('stone', 0.75), span(i, 0.7, 1.1)), { turn: [0, i, 0.2], seed: i });
 };
 
+/** An iron arm out of the wall, and a light on the end of it, for anybody who is late. Nought is where it goes into the stone, at the height of the flame. */
+export const GATE_LAMP = 0.46;
+export const gateLamp: Thin = (into, plain) => {
+  if (plain) return;
+  const out = GATE_LAMP;
+  pole(into, through([[0, 0.5, -0.06], [0, 0.52, out * 0.5], [0, 0.55, out], [0, 0.5, out + 0.07]]), (u) => 0.019 - 0.006 * u, IRON, 0, { sides: 6, steps: 9 });
+  pole(into, through([[0, 0.12, -0.04], [0, 0.2, 0.12], [0, 0.37, 0.2], [0, 0.52, 0.33]]), () => 0.012, IRON, 0, { sides: 5, steps: 8 });
+  crate(into, -0.05, 0.05, 0.04, 0.6, -0.05, 0.022, IRON, 0.9);
+  for (let i = 0; i < 4; i++) {
+    const y = 0.525 - i * 0.066;
+    const turn = (i % 2) * (Math.PI / 2);
+    loop(into, (a) => [Math.cos(turn) * Math.cos(a) * 0.017, y + Math.sin(a) * 0.04, out + Math.sin(turn) * Math.cos(a) * 0.017], 0.006, false, 8);
+  }
+  put(into, cage, plain, [0, 0, out], 0.4);
+};
+
 /** What is left of a tree, with rings in the top. `high` is where the lantern goes. */
 export const stump = (high: number, r: number, lit: boolean): Thin => (into, plain) => {
   const bark = timber('bark', 0.95);

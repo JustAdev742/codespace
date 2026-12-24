@@ -91,6 +91,18 @@ export function laneY(x: number, z: number, i: number, off: number, lim: number)
   return y - under;
 }
 
+/** How high what is drawn here is, whichever piece of the country it belongs to. */
+export function drawnY(x: number, z: number): number {
+  const { u, v } = toTown(x, z);
+  const w = roadside(x, z);
+  const k = Math.min(Math.floor(w.i), MILES.length - 2);
+  const lim = edgeAt(lerp(MILES[k] as number, MILES[k + 1] as number, w.i - k));
+  const lane = Math.abs(w.off) < lim ? laneY(x, z, w.i, w.off, lim) : -99;
+  const inside = Math.min(u - bankEdge(v), BANK.u1 - u, v - BANK.v0, BANK.v1 - v);
+  const bank = inside > 0 ? SQUARE + bankY(u, v) - 0.9 * smooth(1 - inside / 1.6) : -99;
+  return Math.max(lane, bank, cakeY(x, z));
+}
+
 export interface Plot {
   /** 0 lies along the hill; 1 is tall, with its gable to the river. */
   kind: number;
