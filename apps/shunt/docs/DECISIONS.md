@@ -105,6 +105,15 @@ The test that torn-off parts come to rest runs for 20 s instead of 12: one brack
 closing-speed crash upward at 23 m/s, flew for 5 s and slid for 4 more. Its speed limit went from
 0.6 to 0.05 m/s.
 
+Later the tail of a crash turned out to cost more than the crash itself: the wall lets go after 110 ms, but
+parts stayed awake until 650 ms. Three rules had kept them awake for no good reason. Whether a node had yielded
+lately was asked in joules per step, so the answer hung on the step rate; it is a power now, 0.4 % of all that the
+crash absorbed per second. Any jam faster than 0.3 m/s counted as news, however lightly the parts leaned on each
+other; it now takes 9 kN too, as it did between two cars. And parts are looked at every 20 ms at any step rate
+instead of every eighth step. What still swings after 200 ms without yielding may join at up to 0.6 m/s (it
+was 400 ms), which for a bonnet at 15 Hz is 6 mm. The barrier, pole and roof results stayed where they were, and the first second
+of the 56 km/h crash went from 263 crash steps to 207.
+
 ## 14. Cars at rest sleep
 A car in which nothing has moved faster than 3 mm/s or 0.01 rad/s for a second, with the throttle
 closed, is no longer stepped (`rest.cpp`). Loose parts that lie about or lean on something may creep at up to

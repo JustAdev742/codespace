@@ -143,7 +143,7 @@ void Vehicle::settle(float dt) {
   const Structure& F = m->frame; const int n = F.nodes.n;
   if (nAwake == 0) return;
   for (int k = 0; k < nAwake; ++k) node[awake[k]].calm += dt;
-  if (s->tick & 7) return;
+  const int every = maxi(1, (int)(0.02f / dt + 0.5f)); if (s->tick % every) return;      // 20 ms at any step rate
   uint8_t mark[BlockSys::kMaxN] = {}, part[BlockSys::kMaxN], member[BlockSys::kMaxN]; int stack[BlockSys::kMaxN];
   auto spread = [&](uint8_t* set, int sp, auto allowed) {                      // everything reachable over intact elements
     while (sp) { int i = stack[--sp]; for (int a = F.adjStart[i]; a < F.adjStart[i + 1]; ++a) { int b = F.adjBeam[a]; if (beam[b].broken) continue; int j = F.beams[b].a == i ? F.beams[b].b : F.beams[b].a; if (!set[j] && allowed(j)) { set[j] = 1; stack[sp++] = j; } } }
@@ -157,7 +157,7 @@ void Vehicle::settle(float dt) {
     for (int i = 0; i < n; ++i) if (part[i]) { BodyState b = nodeWorld(i); v3 r = b.p - com; float mi = F.nodes[i].m; L += cross(r, b.v - V) * mi + b.w * F.nodes[i].J; addInertia(I, mi, r, F.nodes[i].J); }
     const m3 iI = inverse(I); v3 w = iI * L; float e[BlockSys::kMaxN]; bool all = true;
     {
-      constexpr float kRub = 10; const float keep = fexp(-kRub * 8 * dt); v3 dP{0, 0, 0}, dL{0, 0, 0}; double lost = 0;      // [1/s]
+      constexpr float kRub = 10; const float keep = fexp(-kRub * every * dt); v3 dP{0, 0, 0}, dL{0, 0, 0}; double lost = 0;      // [1/s]
       for (int i = 0; i < n; ++i) if (part[i] && node[i].cluster < 0 && node[i].calm > 0.05f) {
         BodyState& b = node[i].b; const v3 r = b.p - com, dv = (b.v - V - cross(w, r)) * (keep - 1), dw = (b.w - w) * (keep - 1); const float mi = F.nodes[i].m, Ji = F.nodes[i].J;
         lost += mi * (double)(dot(b.v, dv) + 0.5f * len2(dv)) + Ji * (double)(dot(b.w, dw) + 0.5f * len2(dw)); b.v += dv; b.w += dw; dP += dv * mi; dL += cross(r, dv) * mi + dw * Ji;
@@ -174,7 +174,7 @@ void Vehicle::settle(float dt) {
     }
     for (int i = 0; i < n; ++i) if (part[i]) {
       BodyState b = nodeWorld(i); float mi = F.nodes[i].m; e[i] = 0.5f * mi * len2(b.v - V - cross(w, b.p - com)) + 0.5f * F.nodes[i].J * len2(b.w - w); if (node[i].cluster >= 0) continue;
-      const float lim = node[i].calm > 0.4f ? 0.6f : 0.25f;                    // [m/s]
+      const float lim = node[i].calm > 0.2f ? 0.6f : 0.3f;                    // [m/s]
       if (e[i] > 0.5f * mi * sq(lim)) node[i].still = 0; else if (node[i].still < 200) ++node[i].still;
       if (node[i].still < 3 || node[i].calm < 0.05f) all = false;
     }
@@ -376,7 +376,7 @@ void Vehicle::beamAssemble(const Vec6* y0, float hd) {
 
 void Vehicle::yielded(const BeamDef& D, float work) {
   s->led.plastic += work; s->crashEnergy += work; ++s->shape;
-  if (work > 0.05f + 1e-6 * s->crashEnergy) node[D.a].calm = node[D.b].calm = 0;
+  if (work > (20 + 4e-3 * s->crashEnergy) * wk.dt) node[D.a].calm = node[D.b].calm = 0;      // less than 0.4% of the whole in a second is only settling [W]
 }
 
 // Books the flow found at the solved configuration and wakes structure that is about to be loaded.

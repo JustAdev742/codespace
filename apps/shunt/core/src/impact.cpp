@@ -140,8 +140,8 @@ void beamsForce(BeamBatch& B, NodeRow* nr, float beta_, float h_, bool first, bo
   B.f = B.f + f; for (int i = 0; i < 6; ++i) B.s[i] = s[i];
 }
 
-SH_INLINE void put(f4& x, int lane, float v) { float t[4]; store4(t, x); t[lane] = v; x = load4(t); }
-SH_INLINE float lane(const f4& x, int i) { float t[4]; store4(t, x); return t[i]; }
+SH_INLINE void put(f4& x, int lane, float v) { std::memcpy((char*)&x + 4 * lane, &v, 4); }      // one lane in memory: writing all four back would make the processor wait
+SH_INLINE float lane(const f4& x, int i) { float v; std::memcpy(&v, (const char*)&x + 4 * i, 4); return v; }
 
 // ---- contacts ---------------------------------------------------------------------------------------------------
 
@@ -456,7 +456,7 @@ void Vehicle::impactForces(float h, HostBody* hosts) {
     c.rel = c.a.velocity(iu.d); c.x0 = maxf(l - gap, minf(dot(c.rel, c.n) * h - pressed, 0.0f));
     pushApart(c, c.rel, lightness(c.a, ib.d, c.n), h); pressed = maxf(-c.x0, 0.0f); pp.k = c.was; spread(ig.d, c.a, c.F);
     if (c.give > 0) { const float part = c.give / (ra + rb + rc); if (q.a >= 0) node[q.a].crush += part * ra; node[q.b].crush += part * rb; if (q.c >= 0) node[q.c].crush += part * rc; }
-    if (c.give > 0 || (c.fn > 0 && dot(c.rel, c.n) < -0.3f)) { if (q.a >= 0) rouse(q.a); rouse(q.b); if (q.c >= 0) rouse(q.c); }       // parts that merely lie jammed against each other may sleep
+    if (c.give > 0 || (c.fn > 9000 * strong && dot(c.rel, c.n) < -0.3f)) { if (q.a >= 0) rouse(q.a); rouse(q.b); if (q.c >= 0) rouse(q.c); }       // parts that merely lie jammed against each other may sleep
     if (q.a < 0 && c.fn > 3e4f * strong) for (int j = 0; j < m->wheels.n; ++j) if (m->wheels[j].carrier == -1 - q.a) cutTire(j);     // jammed against torn metal
   }
 }
