@@ -64,7 +64,6 @@ struct alignas(16) TireState {
   float a[3], Vr;            // last half patch lengths and transport speed
   int32_t flags;             // kPuncture | kDebeaded | kRimContact
   float rimDamage;           // accumulated rim bending energy [J]
-  float slipSpeed, slidePower;  // telemetry and effects
   float E;                   // elastic energy held by casing, carcass and tread [J]
   float firm[3];             // stiffness of the balance between tread and soft ground, where the next solution starts, see soilBalance()
   float bank;                // how far soil beside the tire is pushed aside before it gives way [m]

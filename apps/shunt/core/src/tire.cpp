@@ -43,12 +43,13 @@ static float noise2(float x, float y) {
   return lerpf(lerpf(h(i, j), h(i + 1, j), u), lerpf(h(i, j + 1), h(i + 1, j + 1), u), v);
 }
 
-// Casts four rays from o along d[] against every triangle; returns nearest t and triangle.
-static void rays4(const f4v3& o, const f4v3& d, const TriSoup& s, const int* list, int n, float tmax, float* tOut, int* triOut) {
+// Casts four rays from o along d[] against every triangle; returns nearest t and triangle. Any but the first `before` in the list have to
+// be nearer by more than rounding to be taken instead of one of those.
+static void rays4(const f4v3& o, const f4v3& d, const TriSoup& s, const int* list, int n, int before, float tmax, float* tOut, int* triOut) {
   f4 best = splat(tmax), id = splat(-1);
   const f4 eps = splat(-1e-4f), one = splat(1.0001f);
   for (int k = 0; k < n; ++k) {
-    const Tri& t = s.t[list[k]];
+    const Tri& t = s.t[list[k]]; const f4 nearest = before && k >= before ? best - splat(2e-3f) : best;
     f4v3 e1{splat(t.e1.x), splat(t.e1.y), splat(t.e1.z)}, e2{splat(t.e2.x), splat(t.e2.y), splat(t.e2.z)};
     f4v3 nn = cross(e1, e2);
     f4 det = -dot(d, nn);                       // > 0 when the ray meets the front face
@@ -57,7 +58,7 @@ static void rays4(const f4v3& o, const f4v3& d, const TriSoup& s, const int* lis
     f4 inv = splat(1.0f) / select4(front, det, splat(1.0f));
     f4v3 dao = cross(ao, d);
     f4 u = dot(e2, dao) * inv, v = -(dot(e1, dao) * inv), tt = dot(ao, nn) * inv;
-    f4 ok = and4(and4(front, ge(tt, zero4())), and4(lt(tt, best), and4(and4(ge(u, eps), ge(v, eps)), le(u + v, one))));
+    f4 ok = and4(and4(front, ge(tt, zero4())), and4(lt(tt, nearest), and4(and4(ge(u, eps), ge(v, eps)), le(u + v, one))));
     best = select4(ok, tt, best);
     id = select4(ok, splat((float)list[k]), id);
   }
@@ -104,7 +105,7 @@ void tireContact(const TireDef& d, TireState& s, const TireInput& in, const Worl
   if (s.flags & kTireGone) return;
 
   // Triangles near this wheel.
-  int list[TriSoup::kMax], nl = 0; bool soft = false;
+  int list[TriSoup::kMax], nl = 0, nSoft = 0;
   float reach = d.R0 + 0.02f;
   for (int i = 0; i < soup.n; ++i) {
     const Tri& t = soup.t[i];
@@ -114,10 +115,10 @@ void tireContact(const TireDef& d, TireState& s, const TireInput& in, const Worl
     v3 lo = vmin(t.a, vmin(t.a + t.e1, t.a + t.e2)), hi = vmax(t.a, vmax(t.a + t.e1, t.a + t.e2));
     if (lo.x > in.hub.x + reach || hi.x < in.hub.x - reach || lo.y > in.hub.y + reach || hi.y < in.hub.y - reach ||
         lo.z > in.hub.z + reach || hi.z < in.hub.z - reach) continue;
-    list[nl++] = i; soft |= gives;
+    if (gives) { list[nl++] = list[nSoft]; list[nSoft++] = i; } else list[nl++] = i;      // soft ground first: it wins where both lie in one plane
   }
   if (!nl) return;
-  bool flat = !soft;
+  const bool soft = nSoft > 0; bool flat = !soft;
   const Tri& t0 = soup.t[list[0]];
   for (int i = 1; i < nl && flat; ++i) {
     const Tri& t = soup.t[list[i]];
@@ -157,7 +158,7 @@ void tireContact(const TireDef& d, TireState& s, const TireInput& in, const Worl
     v3 oL = in.hub + a * yr[2], oR = in.hub + a * yr[0];
     f4v3 O{set4(oL.x, oL.x, oR.x, oR.x), set4(oL.y, oL.y, oR.y, oR.y), set4(oL.z, oL.z, oR.z, oR.z)};
     f4v3 D{set4(d0.x, d1.x, d0.x, d1.x), set4(d0.y, d1.y, d0.y, d1.y), set4(d0.z, d1.z, d0.z, d1.z)};
-    rays4(O, D, soup, list, nl, 2.0f, t, id);
+    rays4(O, D, soup, list, nl, 0, 2.0f, t, id);
     for (int i = 0; i < 4; ++i) if (id[i] < 0) flat = false;
   }
 
@@ -204,7 +205,7 @@ void tireContact(const TireDef& d, TireState& s, const TireInput& in, const Worl
           f4 cc = load4(cs), ss = load4(sn), RR = splat(Rr[r]);
           f4v3 D{(splat(to.x) * cc + splat(on.x) * ss) * RR, (splat(to.y) * cc + splat(on.y) * ss) * RR, (splat(to.z) * cc + splat(on.z) * ss) * RR};
           float t[4]; int id[4];
-          rays4(O, D, soup, list, nl, soft ? 1.6f : 1.0f, t, id);
+          rays4(O, D, soup, list, nl, nSoft, soft ? 1.6f : 1.0f, t, id);
           for (int k = 0; k < 4; ++k) { const int i = b * 4 + k; ids[i] = id[k]; pens[i] = (1 - t[k]) * Rr[r]; all[0][i] = cs[k]; all[1][i] = sn[k]; }
         }
         if (soft) { firm = s.firm[r]; yields = soilUnder(d, w, soup, origin + q, to, on, Rr[r], dp, pr, deltaRim, ids, all[0], all[1], arc, firm, pens); }
@@ -480,7 +481,6 @@ void tireCommit(const TireDef& d, TireState& s, const TireInput& in, const World
       }
     }
   }
-  s.slidePower = o.slideW;
   s.E = 0; if (o.soft) { s.bank = clampf(s.bank + dot(dv, o.lat) * dt, -kBank, kBank); s.E = 0.5f * o.bank[s.bank < 0] * sq(s.bank) * (1 / kBank); }
   if (o.contact) {
     float airK = 0.35f + 0.65f * minf(tirePressure(d, s, w.ambientC) / d.pNom, 1.3f);
@@ -491,7 +491,6 @@ void tireCommit(const TireDef& d, TireState& s, const TireInput& in, const World
       s.E += 0.5f * c.cp * (0.25f * c.a) / 3 * hsum(u2) + c.spring;
     }
   }
-  s.slipSpeed = std::sqrt(sq(o.slip[0]) + sq(o.slip[1]));
   const float speed = len(in.vel); tireHeat(d, s, w, speed, o.rollRes * absf(o.omega), dt, o);
   // ---- air, rim, bead -------------------------------------------------------------
   if (s.leak > 0) s.air = maxf(s.air - s.leak * dt * s.air - s.leak * dt * 0.02f, 0.0f);

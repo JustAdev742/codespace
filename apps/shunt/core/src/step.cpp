@@ -148,11 +148,17 @@ void Vehicle::gatherWorld(const World& w) {
   const Model& M = *m; const BodyState& B = s->chassis(); const bool bodies = w.bodies.n > 0;
   const v3 half = (M.boundsHi - M.boundsLo) * 0.5f, c = B.p + rotate(B.q, (M.boundsHi + M.boundsLo) * 0.5f - s->cl[0].ref), f = wk.fwd, l = wk.left, u = wk.up;
   const v3 e{absf(f.x) * half.x + absf(l.x) * half.y + absf(u.x) * half.z, absf(f.y) * half.x + absf(l.y) * half.y + absf(u.y) * half.z, absf(f.z) * half.x + absf(l.z) * half.y + absf(u.z) * half.z};
-  v3 lo = c - e, hi = c + e; const v3 far{1, 1, 1}, r{0.1f, 0.1f, 0.1f};
+  // Within a step, a blow from behind can throw a light part as fast as the fastest part of the car moves now. Surfaces within
+  // that reach are watched too.
+  float top = 0; if (wk.impact) { for (int k = 0; k < nAwake; ++k) top = maxf(top, len2(node[awake[k]].b.v)); for (const ClusterState& q : s->cl) if (q.alive) top = maxf(top, len2(q.b.v)); }
+  wk.fling = std::sqrt(top) * wk.dt;
+  // Contacts are looked for this far ahead of the car, see touchWorld().
+  const float ahead = maxf((len(B.v) + len(B.w) * len(half)) * kWakeSteps * wk.dt, wk.fling) + 0.01f;
+  v3 lo = c - e, hi = c + e; const v3 far{1, 1, 1}, r{0.1f, 0.1f, 0.1f}, more{ahead, ahead, ahead};
   for (int k = 0; k < nAwake; ++k) { const v3 p = node[awake[k]].b.p; lo = vmin(lo, vmax(p - r, c - e - far)); hi = vmax(hi, vmin(p + r, c + e + far)); }       // structure that is on its way out
   // Usually one box for the whole car will do. Where the ground is made of so many triangles that they do not fit, each wheel
   // looks for its own and the body only asks what reaches up to it; and if that is still too much, each point looks for itself.
-  const v3 g = (skinHi - skinLo) * 0.5f + r, mid = B.p + rotate(B.q, (skinHi + skinLo) * 0.5f - s->cl[0].ref);
+  lo -= more; hi += more; const v3 g = (skinHi - skinLo) * 0.5f + r + more, mid = B.p + rotate(B.q, (skinHi + skinLo) * 0.5f - s->cl[0].ref);
   const v3 b{absf(f.x) * g.x + absf(l.x) * g.y + absf(u.x) * g.z, absf(f.y) * g.x + absf(l.y) * g.y + absf(u.y) * g.z, absf(f.z) * g.x + absf(l.z) * g.y + absf(u.z) * g.z};
   if (!around.dense || bodies || !knows(around, mid, b)) {
     if (around.dense) { around.dense = false; around.h = {-1, -1, -1}; }

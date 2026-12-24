@@ -33,8 +33,9 @@ bool Sim::hitch(int front, int rear, bool bring) {
   }
   a->s->tows = rear + 1; b->s->towedBy = front + 1; b->s->release = 0; if (bring) b->s->legs = 0; a->s->quiet = b->s->quiet = 0; return true;
 }
-void Sim::unhitch(int rear, bool now) {
-  Vehicle* b = get(rear); if (!b || !b->s->towedBy) return; Vehicle* a = get(b->s->towedBy - 1);
+void Sim::unhitch(int either, bool now) {
+  Vehicle* b = get(either); if (b && !b->s->towedBy) b = get(b->s->tows - 1);
+  if (!b || !b->s->towedBy) return; Vehicle* a = get(b->s->towedBy - 1);
   if (!now && b->m->legs.n && b->s->legs < 1) { b->s->release = 1; return; }
   if (a) { a->s->tows = 0; a->s->quiet = 0; } b->s->towedBy = b->s->release = 0; b->s->seat = {0, 0, 0}; b->s->quiet = 0;
 }
@@ -55,7 +56,7 @@ void Sim::setDetail(int id, int level) { if (Vehicle* v = get(id)) { level = cla
 // Whether nothing can touch this car or change its structure within the longest stride. The distance that counts has to be smaller
 // than the one findCrowds() keeps, so that it does not matter whether the other car is in the same crowd.
 bool Sim::calm(const Vehicle& v, const int32_t* id, int n, bool bodies) const {
-  const VehicleState& S = *v.s; if (v.nAwake || v.con.n || S.wanting || len2(S.chassis().w) > 9) return false;
+  const VehicleState& S = *v.s; if (v.nAwake || S.beside || S.wanting || len2(S.chassis().w) > 9) return false;
   for (int c = 1; c < kMaxClusters; ++c) if (S.cl[c].alive) return false;
   // Bent running gear shakes, on a flat tire all the more, which long steps cannot follow.
   for (int i = 0; i < v.m->wheels.n; ++i) if (v.tire[i].flags) return false;

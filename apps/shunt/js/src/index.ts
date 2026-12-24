@@ -279,7 +279,7 @@ export class Vehicle extends VehicleState {
    * behind first; without it the two have to be within 0.35 m of each other. A trailer brakes with the vehicle that tows it.
    */
   tow(trailer: Vehicle, bring = true): boolean { const w = this.w, ok = !!w.m._sh_vehicle_hitch(w.ptr, this.id, trailer.id, bring ? 1 : 0); if (ok && bring) ++w.epoch; w.refresh(); return ok; }
-  /** Lets go of this trailer: once its legs are down, or right `now`. */
+  /** Uncouples this trailer, or the one this vehicle tows: once its legs are down, or right `now`. */
   uncouple(now = false): void { const w = this.w; w.m._sh_vehicle_unhitch(w.ptr, this.id, now ? 1 : 0); w.refresh(); }
   /** Pushes the vehicle with a force [N] at a point in the world, for the time of the next step() or stepFixed(). Forces add up. */
   addForce(force: Vec3, point: Vec3): void { const w = this.w; w.m._sh_vehicle_add_force(w.ptr, this.id, w.f3(force, 0), w.d3(point, 1)); }

@@ -52,3 +52,28 @@ TEST(sim, slipstream) {
   METRIC("ten lengths behind", 1 - drag(car.m, 10 * L, 0), 0.002, 0.08, "less drag"); METRIC("beside its lane", 1 - drag(car.m, 0.5f * L, 3.5f), -0.01, 0.01, "less drag");
   METRIC("half a length behind a truck", 1 - drag(lorry.m, 0.5f * L, 0), 0.4, 0.9, "less drag");
 }
+
+// Rollback: a snapshot from any moment, before, in and after a crash, goes on in another copy of the world exactly as the first one did.
+static void restoreAnywhere(bool fine) {
+  const Allocator al = heapAlloc(); CarRig a("sedan"), b("hatch"), c("pickup"); constexpr int kSteps = 1200, kLook = 60; const int every = fine ? 120 : 40;
+  const auto fill = [&](Sim& S) {
+    const float q[12] = {-900, -900, 0, 900, -900, 0, 900, 900, 0, -900, 900, 0}, u[12] = {20, -20, -1, 20, 20, -1, 20, 20, 6, 20, -20, 6}; const int32_t t[6] = {0, 1, 2, 0, 2, 3}, tu[6] = {0, 2, 1, 0, 3, 2};
+    if (fine) {                                                                 // so many triangles that each wheel, and in places each point, has to look for its own
+      constexpr int N = 401; static float at[N * N * 3]; static int32_t tri[(N - 1) * (N - 1) * 6]; int n = 0; for (int j = 0; j < N; ++j) for (int i = 0; i < N; ++i) { float* o = at + 3 * (j * N + i); o[0] = -65 + 0.25f * i; o[1] = -60 + 0.25f * j; o[2] = 0.015f * (float)((i * 7 + j * 13) % 5); }
+      for (int j = 0; j < N - 1; ++j) for (int i = 0; i < N - 1; ++i) { const int k = j * N + i; for (int x : {k, k + 1, k + N + 1, k, k + N + 1, k + N}) tri[n++] = x; }
+      S.world.addMesh({0, 0, 0}, at, N * N, tri, n / 3, nullptr, kAsphalt);
+    } else S.world.addMesh({0, 0, 0}, q, 4, t, 2, nullptr, kAsphalt);
+    S.world.addMesh({0, 0, 0}, u, 4, tu, 2, nullptr, kConcrete);
+    const auto put = [&](const Model& m, d3 at, float yaw, float v, int detail) { const int id = S.add(&m, at, {}); const quat q = fromAxisAngle({0, 0, 1}, yaw); S.place(id, at, q, rotate(q, {v, 0, 0})); S.setDetail(id, detail); S.get(id)->controls.throttle = 0.3f; };
+    put(a.m, {5, 0, 0}, 0, 17, 0); put(b.m, {10, 14, 0}, -kPi / 2, 11, 1); put(c.m, {-20, -30, 0}, 0, 20, 2); put(c.m, {-60, 1, 0}, 0, 25, 1);
+    Body box; box.alive = 1; box.half = {0.5f, 0.5f, 0.5f}; box.pos = {-10, -30, 0.5}; S.world.addBody(box);
+  };
+  Sim one(al, 400), two(al, 400); fill(one); fill(two); std::vector<std::vector<char>> kept; std::vector<uint64_t> want; double sum = 0;
+  for (int i = 0; i < kSteps + kLook; ++i) { if (i < kSteps && i % every == 13) { kept.emplace_back(one.snapshotSize()); one.save(kept.back().data()); } one.stepOnce(); want.push_back(one.hash()); }
+  int wrong = 0; for (size_t k = 0; k < kept.size(); ++k) {
+    CHECK(two.restore(kept[k].data(), kept[k].size())); const int from = (int)k * every + 13; for (int i = 0; i < kLook; ++i) { two.stepOnce(); if (two.hash() != want[(size_t)(from + i)]) { if (!wrong++) INFO("first difference: snapshot at step", from, ""), INFO("steps later", i, ""); break; } }
+  }
+  for (int i = 0; i < 4; ++i) sum += one.get(i)->s->crashEnergy; CHECK(wrong == 0); METRIC("energy of the crash", sum / 1000, 50, 5000, "kJ");
+}
+TEST(sim, a_snapshot_restores_at_any_moment) { restoreAnywhere(false); }
+TEST(sim, a_snapshot_restores_on_a_fine_mesh) { restoreAnywhere(true); }

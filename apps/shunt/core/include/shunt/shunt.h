@@ -115,7 +115,7 @@ typedef struct sh_body_desc {
   int shape;                /* SH_BOX... */
   float half[3];            /* box half extents; sphere radius in [0]; cylinder radius [0] and half height [2] (axis z) */
   float mass;               /* 0 means the host moves it and nothing pushes it */
-  float friction;
+  float friction;           /* of bodywork that scrapes along it; 0: by its surface, 0.45 on dry concrete. Tires go by the surface. */
   int surface;
 } sh_body_desc;
 SH_API int sh_world_add_body(sh_world* w, const sh_body_desc* desc);
@@ -186,7 +186,8 @@ SH_API void sh_vehicle_place(sh_world* w, int vehicle, const double position[3],
  * behind the front vehicle, 0 couples it where it stands, which has to be within 0.35 m. Returns 1 on success. A towed vehicle
  * brakes with the one in front and ignores its own controls. The coupling breaks when it is overloaded. */
 SH_API int sh_vehicle_hitch(sh_world* w, int front, int rear, int bring);
-SH_API void sh_vehicle_unhitch(sh_world* w, int rear, int now); /* now: 0 lowers the legs first, 1 lets go at once */
+/* Uncouples the trailer that this vehicle is or, if nothing pulls it, that it pulls. now: 0 lowers the legs first, 1 lets go at once. */
+SH_API void sh_vehicle_unhitch(sh_world* w, int vehicle, int now);
 
 /* A force from the game on the car: a push, a rocket, a magnet, a winch. Newtons at a point in the world, for the time of the
  * next sh_world_step or sh_world_step_fixed. Forces add up. */

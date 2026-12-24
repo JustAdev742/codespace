@@ -40,7 +40,7 @@ struct Sim {
   void place(int id, d3 p, quat q, v3 v);
   // Couples `rear` to `front`. bring: puts it in line behind the front vehicle first, at the same speed; otherwise the two halves have
   // to be within 0.35 m of each other. unhitch: lowers the legs and lets go when they are down, or at once.
-  bool hitch(int front, int rear, bool bring); void unhitch(int rear, bool now); void pull(const int32_t* id, int n);
+  bool hitch(int front, int rear, bool bring); void unhitch(int either, bool now); void pull(const int32_t* id, int n);
   void run(int n, bool whole = false);                      // n steps; poses are interpolated over the last one, or over all of them
   void stepOnce(bool first = true, bool last = true);       // first, last: ends of the interval that poses are interpolated over
   // Levels of detail. All cars share one simulation; one seen from farther away leaves out the vibrations of its frame and, while nothing

@@ -70,7 +70,7 @@ struct Body {
   v3 half;                  // box half extents; sphere radius in x; cylinder radius x, half height z
   float invMass = 0;        // 0: immovable by the core
   v3 invInertia;            // principal, body frame
-  float mu = 0.6f;
+  float mu = 0;             // of bodywork on it; 0: as its surface has it
   int32_t surface = kConcrete;
   // pose set by the host, advanced within a frame by its velocity
   d3 pos; quat rot; v3 vel, ang;

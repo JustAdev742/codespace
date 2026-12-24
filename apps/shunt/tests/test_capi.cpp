@@ -10,7 +10,8 @@
 
 static std::string file(const char* name) { std::ifstream f(std::string(SHUNT_ROOT) + "/vehicles/" + name + ".json"); std::stringstream s; s << f.rdbuf(); return s.str(); }
 static std::atomic<long> gAllocs{0};
-static void* countAlloc(size_t n, size_t a, void*) { ++gAllocs; void* p = nullptr; return posix_memalign(&p, a < 16 ? 16 : a, n) ? nullptr : p; }
+// Hands out memory full of rubbish, different every time: whoever reads what nobody has written gets different results in two worlds.
+static void* countAlloc(size_t n, size_t a, void*) { const long k = ++gAllocs; void* p = nullptr; if (posix_memalign(&p, a < 16 ? 16 : a, n)) return nullptr; std::memset(p, (int)(k * 37 & 255), n); return p; }
 static void countFree(void* p, void*) { std::free(p); }
 static void threads(void (*job)(void*, int), void* ctx, int n, void*) {   // worst-case scheduler: a new thread per job, started backwards
   std::vector<std::thread> t; for (int i = n - 1; i >= 0; --i) t.emplace_back(job, ctx, i); for (auto& x : t) x.join();

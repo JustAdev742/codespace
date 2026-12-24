@@ -183,7 +183,7 @@ void sh_vehicle_destroy(sh_world* w, int id) { w->sim->remove(id); }
 void sh_vehicle_place(sh_world* w, int id, const double p[3], const float q[4], const float v[3]) { if (w->sim->get(id)) w->sim->place(id, D(p), Q(q), V(v)); }
 
 int sh_vehicle_hitch(sh_world* w, int front, int rear, int bring) { return w->sim->hitch(front, rear, bring != 0); }
-void sh_vehicle_unhitch(sh_world* w, int rear, int now) { w->sim->unhitch(rear, now != 0); }
+void sh_vehicle_unhitch(sh_world* w, int vehicle, int now) { w->sim->unhitch(vehicle, now != 0); }
 void sh_vehicle_add_force(sh_world* w, int id, const float f[3], const double at[3]) {
   if (Vehicle* v = w->sim->get(id)) { const v3 F = V(f); if (!(len2(F) < 1e18f)) return; v->pushF += F; v->pushT += cross(tof(D(at) - v->s->origin) - v->s->chassis().p, F); }
 }

@@ -91,6 +91,18 @@ TEST(soil, a_car_stands_in_it_and_falls_asleep) {
   }
 }
 
+// Levels are built from slabs that lie on or in each other. Soft ground wins where it lies level with hard ground, whichever was there first.
+TEST(soil, a_slab_of_mud_may_lie_on_a_road_or_level_with_it) {
+  float went[2][3]; for (int first = 0; first < 2; ++first) for (int k = 0; k < 3; ++k) {
+    Allocator al = heapAlloc(); Sim S(al, 400); CarRig r("sedan", 400, -1); const float z = k == 0 ? 0.0f : k == 1 ? 0.002f : 0.05f;
+    const auto slab = [&](float x0, float x1, float y, float top, int surface) { const float q[12] = {x0, -y, top, x1, -y, top, x1, y, top, x0, y, top}; const int32_t t[6] = {0, 1, 2, 0, 2, 3}; S.world.addMesh({0, 0, 0}, q, 4, t, 2, nullptr, surface); };
+    if (first) slab(5, 60, 4, z, kMud); slab(-100, 100, 50, 0, kAsphalt); if (!first) slab(5, 60, 4, z, kMud);
+    const int id = S.add(&r.m, {-1, 0, 0}, {}); S.place(id, {-1, 0, 0}, {}, {10, 0, 0}); S.get(id)->controls.device = kWheel; S.run(1600); went[first][k] = (float)S.get(id)->worldPoint({0, 0, 0}).x;
+    double deep = 0; for (double x = 8; x < 20; x += 0.1) for (double y = -1.1; y < 1.1; y += 0.1) deep = std::max(deep, (double)S.world.soil.depth(x, y)); METRIC("deepest rut", deep * 1000, 20, 160, "mm");
+  }
+  METRIC("way it rolls, level / 2 mm up", went[0][0] / went[0][1], 0.97, 1.03, ""); METRIC("way it rolls, level / 5 cm up", went[0][0] / went[0][2], 0.8, 1.2, ""); METRIC("the other order", went[1][0] / went[0][0], 0.999, 1.001, "");
+}
+
 // A car that rolls into soft ground loses its energy to the soil, and the books show where it went.
 TEST(soil, the_energy_goes_into_the_ground) {
   Pit p("pickup", kSand); p.S.place(p.id, {0, 0, 0}, {}, {15, 0, 0}); p.car().controls.gear = 0; p.car().controls.clutch = 1; p.S.run(40); 
