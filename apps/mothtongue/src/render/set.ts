@@ -52,6 +52,8 @@ export interface Lent {
   flames: Tongue[];
   /** Whether anything in the field is near enough to be worth drawing. */
   field: boolean;
+  /** Whether this is somewhere else altogether, with hills and a river of its own. */
+  elsewhere?: boolean;
 }
 
 export function merge(list: readonly { b: Baked; p: Put }[]): Baked {
@@ -101,7 +103,7 @@ export function merge(list: readonly { b: Baked; p: Put }[]): Baked {
   return out;
 }
 
-const shadeMat = new THREE.MeshBasicMaterial({ color: 0 });
+export const shadeMat = new THREE.MeshBasicMaterial({ color: 0 });
 
 /** What is seen, and the plain thing that throws its shadow. */
 export function pair(skin: THREE.BufferGeometry, shade: THREE.BufferGeometry | null, mat: THREE.Material): THREE.Mesh {
@@ -205,6 +207,9 @@ export class FieldSet {
   private readonly rackAt: THREE.Vector3;
   private readonly rackYaw: number;
 
+  /** The valley: every hill of it, and what stands on them. */
+  readonly wide = new THREE.Group();
+
   constructor(made: Record<ThingName, Made>) {
     const g = this.group;
     const near = this.near;
@@ -285,12 +290,13 @@ export class FieldSet {
     for (const p of POPLARS) far.push({ made: made.tree1, ...p });
     // Nothing out there is ever in the way of anything.
     const beyond = paint({ key: 'far', solid: true });
-    g.add(...out(slices(far, 10, beyond, false)));
+    this.wide.add(...out(slices(far, 10, beyond, false)));
     this.farBridge = slices([{ made: made.bridge, ...BRIDGE }], 1, beyond, false)[0] as THREE.Object3D;
-    g.add(...out([this.farBridge]));
+    this.wide.add(...out([this.farBridge]));
 
     const clear = (x: number, z: number): boolean => !solids.some((s) => (s.r > 0 ? Math.hypot(x - s.x, z - s.z) < s.r * (s.id === 'boughs' ? 0.4 : 1) + 0.12 : Math.hypot(x - s.x, z - s.z) < Math.min(s.hx, 1.2) + 0.2));
-    g.add(...makeLand(), this.lane.group, makeRiver(), makeSky(), ...out([this.windows.mesh, ...this.windows.houses]));
+    this.wide.add(...makeLand(), this.lane.group, makeRiver(), ...out([this.windows.mesh, ...this.windows.houses]));
+    g.add(this.wide, makeSky());
     near.add(...out(makeTufts(clear)));
 
     // Hay that can burn.
@@ -462,7 +468,7 @@ export class FieldSet {
     for (const s of this.shades) {
       const mine = s.l === this.fire ? 0 : 1;
       // With the sun up nobody can see what a lamp does to a wall, so it needn't be asked more than once in a while, or when it is somebody else's lamp.
-      if (mine === 0 && day > 0.8 && now >= s.at && now - s.at < 1.5 && this.stood.distanceToSquared(this.fire.position) < 0.04) continue;
+      if (mine === 0 && Math.abs(day) > 0.8 && now >= s.at && now - s.at < 1.5 && this.stood.distanceToSquared(this.fire.position) < 0.04) continue;
       // While nothing out there is moving, and there is a cloth hung up in front of it, once in a while will do.
       if (still ? (this.turn + mine * 15) % 30 !== 0 : this.turn % 2 !== mine && Math.abs(now - s.at) < 0.08) continue;
       s.at = now;
@@ -552,6 +558,7 @@ export class FieldSet {
     const t = night.uTime.value;
     this.lane.look(eye);
     this.near.visible = lent?.field ?? true;
+    this.wide.visible = !lent?.elsewhere;
     const flick = 1 + 0.11 * Math.sin(t * 9.1) + 0.08 * Math.sin(t * 15.7 + 1) + 0.06 * Math.sin(t * 27.3 + 2);
     this.fire.intensity = FIRE * flick;
     this.fire.position.set(Math.sin(t * 7.3) * 0.09, 1.55 + Math.sin(t * 11) * 0.06, Math.cos(t * 6.1) * 0.09);

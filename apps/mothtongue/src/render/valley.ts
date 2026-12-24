@@ -73,7 +73,8 @@ export function makeBank(): THREE.Mesh {
   return ground(pos, nor, col, surf, bake, idx, paint({ ground: 'land', bump: 1.15, key: 'land', uniforms: { uMud: flat } }));
 }
 
-function ground(pos: number[], nor: number[], col: number[], surf: number[], bake: number[], idx: number[], mat: THREE.Material): THREE.Mesh {
+/** A piece of country, out of whatever has been worked out about every spot on it. */
+export function ground(pos: number[], nor: number[], col: number[], surf: number[], bake: number[], idx: number[], mat: THREE.Material): THREE.Mesh {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));

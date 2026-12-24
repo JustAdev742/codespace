@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { DEG, clamp, lerp, smooth } from '../sim/vec.ts';
+import { SUNSET } from '../sim/hill.ts';
 import { OUT } from '../sim/valley.ts';
 import { night } from './paint.ts';
 import { MOON_DIR } from './sky.ts';
@@ -63,46 +64,145 @@ const NIGHT: Hour = {
   under: [0.075, 0.066, 0.075],
 };
 
+const EARLY: Hour = {
+  ...NIGHT,
+  high: [0.0075, 0.012, 0.036],
+  mid: [0.024, 0.039, 0.094],
+  low: [0.05, 0.068, 0.125],
+  dark: [0.009, 0.013, 0.036],
+  glow: [0.1, 0.135, 0.262],
+  power: 0.85,
+  fill: 0.85,
+};
+/** The moon is out and nothing else is up. Everything is the same blue. */
+const BLUE: Hour = {
+  high: [0.014, 0.025, 0.074],
+  mid: [0.045, 0.074, 0.165],
+  low: [0.125, 0.15, 0.22],
+  cloud: [0.05, 0.068, 0.13],
+  lit: [0.13, 0.14, 0.2],
+  dark: [0.04, 0.056, 0.108],
+  glow: [0.062, 0.078, 0.128],
+  lobe: 4,
+  rim: [0.24, 0.32, 0.58],
+  edge: [0.36, 0.48, 0.85],
+  light: [0.5, 0.55, 0.8],
+  power: 0,
+  above: [0.13, 0.19, 0.42],
+  below: [0.05, 0.04, 0.036],
+  fill: 1.25,
+  glint: [0.1, 0.1, 0.12],
+  thread: [0.2, 0.24, 0.36],
+  over: [0.2, 0.24, 0.36],
+  under: [0.08, 0.075, 0.09],
+};
+
+/** Midnight is nought. What comes before it is the evening before, going backwards. */
 const HOURS: readonly (readonly [number, Hour])[] = [
+  // The last of a fine day, and a hill with the whole of it on one side.
+  [
+    -2,
+    {
+      high: [0.066, 0.112, 0.215],
+      mid: [0.3, 0.285, 0.3],
+      low: [1.02, 0.63, 0.33],
+      cloud: [0.31, 0.215, 0.215],
+      lit: [1.95, 1.0, 0.46],
+      dark: [0.165, 0.15, 0.165],
+      glow: [1.12, 0.68, 0.35],
+      lobe: 3,
+      rim: [0.36, 0.32, 0.38],
+      edge: [1.5, 0.95, 0.5],
+      light: [1, 0.63, 0.35],
+      power: 4.3,
+      above: [0.36, 0.37, 0.48],
+      below: [0.2, 0.135, 0.085],
+      fill: 2.35,
+      glint: [4.4, 2.8, 1.3],
+      thread: [1.3, 0.86, 0.46],
+      over: [0.31, 0.3, 0.36],
+      under: [0.155, 0.115, 0.085],
+    },
+  ],
+  // Right down on the water, and as red as it gets.
+  [
+    -1.5,
+    {
+      high: [0.04, 0.054, 0.128],
+      mid: [0.25, 0.165, 0.2],
+      low: [1.12, 0.46, 0.21],
+      cloud: [0.22, 0.12, 0.145],
+      lit: [2.1, 0.7, 0.27],
+      dark: [0.115, 0.1, 0.135],
+      glow: [1.25, 0.54, 0.23],
+      lobe: 2.7,
+      rim: [0.34, 0.26, 0.36],
+      edge: [1.7, 0.8, 0.36],
+      light: [1, 0.5, 0.25],
+      power: 3.5,
+      above: [0.25, 0.25, 0.41],
+      below: [0.135, 0.082, 0.056],
+      fill: 1.45,
+      glint: [5.0, 2.3, 0.85],
+      thread: [1.35, 0.7, 0.34],
+      over: [0.27, 0.25, 0.33],
+      under: [0.13, 0.094, 0.078],
+    },
+  ],
+  // Going, and gone.
+  [
+    -1.12,
+    {
+      high: [0.027, 0.039, 0.1],
+      mid: [0.15, 0.108, 0.165],
+      low: [0.86, 0.33, 0.18],
+      cloud: [0.125, 0.078, 0.115],
+      lit: [1.5, 0.44, 0.22],
+      dark: [0.075, 0.072, 0.112],
+      glow: [0.82, 0.34, 0.19],
+      lobe: 2.4,
+      rim: [0.29, 0.26, 0.4],
+      edge: [1.1, 0.55, 0.42],
+      light: [1, 0.45, 0.27],
+      power: 0.9,
+      above: [0.2, 0.21, 0.4],
+      below: [0.095, 0.064, 0.052],
+      fill: 1.45,
+      glint: [2.2, 0.95, 0.5],
+      thread: [0.8, 0.46, 0.36],
+      over: [0.24, 0.24, 0.34],
+      under: [0.105, 0.085, 0.085],
+    },
+  ],
+  [
+    -0.95,
+    {
+      high: [0.02, 0.031, 0.086],
+      mid: [0.1, 0.085, 0.15],
+      low: [0.56, 0.25, 0.175],
+      cloud: [0.085, 0.065, 0.11],
+      lit: [0.9, 0.3, 0.2],
+      dark: [0.057, 0.061, 0.104],
+      glow: [0.5, 0.235, 0.17],
+      lobe: 2.2,
+      rim: [0.27, 0.27, 0.45],
+      edge: [0.75, 0.47, 0.5],
+      light: [0.9, 0.48, 0.38],
+      power: 0.2,
+      above: [0.17, 0.2, 0.41],
+      below: [0.075, 0.055, 0.048],
+      fill: 1.4,
+      glint: [0.9, 0.45, 0.32],
+      thread: [0.5, 0.35, 0.37],
+      over: [0.22, 0.235, 0.35],
+      under: [0.095, 0.08, 0.087],
+    },
+  ],
+  [-0.48, BLUE],
+  [-0.3, EARLY],
   [0, NIGHT],
-  [
-    0.3,
-    {
-      ...NIGHT,
-      high: [0.0075, 0.012, 0.036],
-      mid: [0.024, 0.039, 0.094],
-      low: [0.05, 0.068, 0.125],
-      dark: [0.009, 0.013, 0.036],
-      glow: [0.1, 0.135, 0.262],
-      power: 0.85,
-      fill: 0.85,
-    },
-  ],
-  // The moon is out and nothing else is up. Everything is the same blue.
-  [
-    0.48,
-    {
-      high: [0.014, 0.025, 0.074],
-      mid: [0.045, 0.074, 0.165],
-      low: [0.125, 0.15, 0.22],
-      cloud: [0.05, 0.068, 0.13],
-      lit: [0.13, 0.14, 0.2],
-      dark: [0.04, 0.056, 0.108],
-      glow: [0.062, 0.078, 0.128],
-      lobe: 4,
-      rim: [0.24, 0.32, 0.58],
-      edge: [0.36, 0.48, 0.85],
-      light: [0.5, 0.55, 0.8],
-      power: 0,
-      above: [0.13, 0.19, 0.42],
-      below: [0.05, 0.04, 0.036],
-      fill: 1.25,
-      glint: [0.1, 0.1, 0.12],
-      thread: [0.2, 0.24, 0.36],
-      over: [0.2, 0.24, 0.36],
-      under: [0.08, 0.075, 0.09],
-    },
-  ],
+  [0.3, EARLY],
+  [0.48, BLUE],
   // Somebody has lit a fire a long way behind the hills.
   [
     0.75,
@@ -181,6 +281,10 @@ const HOURS: readonly (readonly [number, Hour])[] = [
 
 /** Which way the sun comes from: straight over the bridge and in at the gate. */
 export const SUN_AZ = Math.atan2(OUT.x, OUT.z);
+/** And where it had gone, the evening before: down behind the far bank of another river. */
+const SET_AZ = Math.atan2(SUNSET.x, SUNSET.z);
+/** How far up it is by then, for looking at and for shining. */
+const DOWN = [[-2, 12, 14], [-1.5, 3.7, 5.2], [-1.12, 0.2, 3.2], [-0.95, -2, 3], [-0.48, -9, 3]] as const;
 /** Between these two, there is nothing up there to move, so that is when it is moved. */
 const DARK = 0.48;
 
@@ -198,7 +302,7 @@ const out: Daylight = { dir: new THREE.Vector3(), color: new THREE.Color(), powe
 
 /** Makes it so late, or so early, and says what the lamps should be doing about it. */
 export function daybreak(day: number): Daylight {
-  const d = clamp(day, 0, (HOURS.at(-1) as (typeof HOURS)[number])[0]);
+  const d = clamp(day, (HOURS[0] as (typeof HOURS)[number])[0], (HOURS.at(-1) as (typeof HOURS)[number])[0]);
   let k = 1;
   while (k < HOURS.length - 1 && (HOURS[k] as (typeof HOURS)[number])[0] < d) k++;
   const [at0, a] = HOURS[k - 1] as (typeof HOURS)[number];
@@ -219,19 +323,29 @@ export function daybreak(day: number): Daylight {
   mix(night.uOver.value, a.over, b.over);
   mix(night.uUnder.value, a.under, b.under);
   night.uLobe.value = lerp(a.lobe, b.lobe, t);
-  night.uDay.value = d;
-  const sun = d > DARK;
+  // How light it is, whichever end of the night this is.
+  night.uDay.value = Math.abs(d);
+  const sun = Math.abs(d) > DARK;
+  const az = d < 0 ? SET_AZ : SUN_AZ;
   // It is drawn where it can be seen over the hill, and shines from lower down, so that everybody has a shadow worth having.
-  const seen = lerp(5.4, 10.6, smooth((day - 0.8) / 0.55)) * DEG;
-  night.uSunAt.value.set(Math.sin(SUN_AZ) * Math.cos(seen), Math.sin(seen), Math.cos(SUN_AZ) * Math.cos(seen));
+  let seen = lerp(5.4, 10.6, smooth((day - 0.8) / 0.55)) * DEG;
+  let shines = lerp(4.3, 11, clamp((day - 1) / 1.1, 0, 1)) * DEG;
+  if (d < 0) {
+    let i = 1;
+    while (i < DOWN.length - 1 && (DOWN[i] as (typeof DOWN)[number])[0] < d) i++;
+    const [u, v] = [DOWN[i - 1], DOWN[i]] as [(typeof DOWN)[number], (typeof DOWN)[number]];
+    const n = clamp((d - u[0]) / (v[0] - u[0]), 0, 1);
+    seen = lerp(u[1], v[1], n) * DEG;
+    shines = lerp(u[2], v[2], n) * DEG;
+  }
+  night.uSunAt.value.set(Math.sin(az) * Math.cos(seen), Math.sin(seen), Math.cos(az) * Math.cos(seen));
   night.uMoonDir.value.copy(sun ? night.uSunAt.value : MOON_DIR);
   if (sun) {
-    const el = lerp(4.3, 11, clamp((day - 1) / 1.1, 0, 1)) * DEG;
-    out.dir.set(Math.sin(SUN_AZ) * Math.cos(el), Math.sin(el), Math.cos(SUN_AZ) * Math.cos(el));
+    out.dir.set(Math.sin(az) * Math.cos(shines), Math.sin(shines), Math.cos(az) * Math.cos(shines));
   } else {
     const el = 25 * DEG;
-    const az = Math.atan2(MOON_DIR.x, MOON_DIR.z);
-    out.dir.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+    const at = Math.atan2(MOON_DIR.x, MOON_DIR.z);
+    out.dir.set(Math.sin(at) * Math.cos(el), Math.sin(el), Math.cos(at) * Math.cos(el));
   }
   mix(out.color, a.light, b.light);
   // The moon goes down before anything else comes up.

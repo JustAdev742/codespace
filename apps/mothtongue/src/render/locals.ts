@@ -6,9 +6,10 @@ import { HELD, type Held } from '../sculpt/held.ts';
 import type { Made, Puppet } from '../sculpt/jobs.ts';
 import type { ThingName } from '../sculpt/things.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
-import { SOUL_KEYS, type SoulKey } from '../sim/souls.ts';
+import { idOf, SOUL_KEYS, type AnyKey, type Soul } from '../sim/souls.ts';
 import type { World } from '../sim/types.ts';
 import { lerp, wrap } from '../sim/vec.ts';
+import { since } from './hill.ts';
 import { paint } from './paint.ts';
 import { SoulActor } from './souls.ts';
 
@@ -40,13 +41,20 @@ export class Locals {
     for (const k of HELD) this.held[k] = geometryOf(things[k as ThingName].skin);
   }
 
-  /** Whether they are all here. */
+  /** Whether everybody down the road is here. */
   get full(): boolean {
-    return this.actors.size === SOUL_KEYS.length;
+    return SOUL_KEYS.every((k) => this.actors.has(idOf(k)));
   }
 
-  add(key: SoulKey, made: Puppet): SoulActor {
-    const id = 100 + SOUL_KEYS.indexOf(key);
+  /** Whoever there is, wherever this is. */
+  private static souls(world: World): readonly Soul[] {
+    return world.first?.souls ?? world.country?.souls ?? [];
+  }
+
+  add(key: AnyKey, made: Puppet): SoulActor {
+    const id = idOf(key);
+    const before = this.actors.get(id);
+    if (before) return before;
     const a = new SoulActor(made, paint({ key: 'puppet', figure: 0.75 }), this.hard, key, this.held, this.shade);
     for (const m of a.body.parts) {
       if (m !== a.body.shade) m.layers.set(this.layer);
@@ -61,8 +69,8 @@ export class Locals {
   }
 
   /** Another of them out of the same clay, for somebody to draw. */
-  double(key: SoulKey): SoulActor {
-    const a = this.actors.get(100 + SOUL_KEYS.indexOf(key)) as SoulActor;
+  double(key: AnyKey): SoulActor {
+    const a = this.actors.get(idOf(key)) as SoulActor;
     return new SoulActor(a.body.made, a.body.mesh.material as THREE.Material, this.hard, key, this.held, this.shade, a);
   }
 
@@ -74,9 +82,7 @@ export class Locals {
 
   /** Called after every step of the simulation. */
   stepped(world: World): void {
-    const c = world.country;
-    if (!c) return;
-    for (const s of c.souls) {
+    for (const s of Locals.souls(world)) {
       let n = this.now.get(s.id);
       let w = this.was.get(s.id);
       if (!n || !w) {
@@ -96,11 +102,13 @@ export class Locals {
   /** `dt` is how long that was for them. */
   update(world: World, alpha: number, dt: number, wind: THREE.Vector3, eye: THREE.Vector3): void {
     const c = world.country;
+    const f = world.first;
+    const souls = f || c?.open ? Locals.souls(world) : [];
     for (const [id, a] of this.actors) {
-      const s = c?.souls.find((q) => q.id === id);
+      const s = souls.find((q) => q.id === id);
       const n = this.now.get(id);
       const w = this.was.get(id);
-      if (!c || !c.open || !s || !n || !w || s.act === 'gone' || Math.hypot(n.x - eye.x, n.z - eye.z) > FAR) {
+      if (!s || !n || !w || s.act === 'gone' || Math.hypot(n.x - eye.x, n.z - eye.z) > (f ? 90 : FAR) || (f && since(f, n.x, n.z) > 2.3)) {
         a.show(false, 99);
         continue;
       }

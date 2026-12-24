@@ -507,6 +507,22 @@ export const grass = (root = tint('mossDark', 0.65), tip = tint('sage', 0.8), fl
     flat,
   );
 
+/** Short, and a great many of them, where sheep have been at it: so fine that it is a nap on the ground and not a row of leeks. */
+export const lawn = (): THREE.BufferGeometry => {
+  const root = mixTint('mossDark', 'moss', 0.55, 0.8);
+  const many = (from: number, n: number, more: (i: number) => { h: number; lean: number; w: number }): Blade[] =>
+    Array.from({ length: n }, (_, i) => {
+      const [a, d] = [hash(from + i) * Math.PI * 2, Math.sqrt(hash(from + i + 40)) * 0.2];
+      return { x: Math.cos(a) * d, z: Math.sin(a) * d, dir: hash(from + i + 80) * Math.PI * 2, ...more(i + from) };
+    });
+  return blades(
+    many(900, 17, (k) => ({ h: 0.07 + 0.14 * hash(k + 200) ** 1.5, lean: 0.03 + 0.09 * hash(k + 260), w: 0.0055 + 0.003 * hash(k + 320) })),
+    root,
+    mixTint('moss', 'raffiaDark', 0.34, 0.98),
+    0.62,
+  );
+};
+
 /** What nobody cut, gone to seed. */
 export const dry = (): THREE.BufferGeometry =>
   blades(
@@ -535,11 +551,11 @@ export const teasel = (): THREE.BufferGeometry => {
   return blades(list, tint('mossDark', 0.9), tint('raffiaDark', 0.8), 0.25);
 };
 
-/** Grass bends. What the reapers left is too short and too dry to. */
-export const leafy = (): THREE.Material =>
+/** Grass bends. What the reapers left is too short and too dry to. With a `reach`, it lies down flat before it is that far off. */
+export const leafy = (reach = 0): THREE.Material =>
   paint({
     bump: 0.4,
-    key: 'tuft',
+    key: reach > 0 ? `tuft${reach}` : 'tuft',
     side: THREE.DoubleSide,
     sway: /* glsl */ `
 #ifdef USE_INSTANCING
@@ -547,7 +563,8 @@ export const leafy = (): THREE.Material =>
   vec3 root = instanceMatrix[3].xyz;
   float w = position.y * position.y * 3.2;
   float gust = sin(uTime * 2.1 + root.x * 0.6 + root.z * 0.4) * 0.05 + sin(uTime * 5.3 + root.x * 2.0) * 0.015;
-  transformed.xz += (uWind.xz * 0.35 + gust) * w;
+  transformed.xz += (uWind.xz * 0.35 + gust) * w;${reach > 0 ? `
+  transformed *= smoothstep(${reach.toFixed(1)}, ${(reach * 0.62).toFixed(1)}, distance(root.xz, cameraPosition.xz));` : ''}
 }
 #endif`,
   });
@@ -764,13 +781,13 @@ export interface Clump {
   a: number;
 }
 /** A lot of one thing, a patch of ground at a time, so that whatever is behind the camera costs nothing. */
-export function planted(geo: THREE.BufferGeometry, all: readonly Clump[], mat: THREE.Material): THREE.InstancedMesh[] {
+export function planted(geo: THREE.BufferGeometry, all: readonly Clump[], mat: THREE.Material, patch = 26): THREE.InstancedMesh[] {
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
   const by = new Map<string, Clump[]>();
   for (const p of all) {
-    const key = `${Math.floor(p.x / 26)}/${Math.floor(p.z / 26)}`;
+    const key = `${Math.floor(p.x / patch)}/${Math.floor(p.z / patch)}`;
     by.set(key, [...(by.get(key) ?? []), p]);
   }
   return [...by.values()].map((spots) => {

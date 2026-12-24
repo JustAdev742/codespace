@@ -11,7 +11,7 @@ import { sheet } from './house.ts';
 
 export type Held =
   | 'crook' | 'mothnet' | 'mothjar' | 'mug' | 'oar' | 'horn' | 'tankard' | 'spoon' | 'candle' | 'pin' | 'hammer' | 'scroll' | 'stick'
-  | 'loaf' | 'bucket' | 'bowl' | 'letter' | 'carrot' | 'cup' | 'baby';
+  | 'loaf' | 'bucket' | 'bowl' | 'letter' | 'carrot' | 'cup' | 'baby' | 'knitting' | 'rope';
 
 type Thin = (into: Skinned, plain: boolean) => void;
 const TAU = Math.PI * 2;
@@ -27,6 +27,11 @@ const turned = (into: Skinned, at: P3, high: number, r: (u: number) => number, s
 const loop = (c: P3, a: P3, b: P3, u0: number, u1: number): Line => (u) => {
   const t = (u0 + (u1 - u0) * u) * TAU;
   return [c[0] + a[0] * Math.cos(t) + b[0] * Math.sin(t), c[1] + a[1] * Math.cos(t) + b[1] * Math.sin(t), c[2] + a[2] * Math.cos(t) + b[2] * Math.sin(t)];
+};
+
+const smoothly = (u: number): number => {
+  const k = Math.min(1, Math.max(0, u));
+  return k * k * (3 - 2 * k);
 };
 
 const CREAM = leather('oatPale', 0.95);
@@ -192,6 +197,36 @@ const MAKE: Record<Held, Thin> = {
   cup: (into, plain) => {
     turned(into, [0, -0.045, 0.032], 0.1, (u) => 0.036 + 0.01 * u, leather('oatPale', 0.9), plain, { sides: 11, steps: 6, open: 0.4 });
     if (!plain) coin(into, [0, 0.052, 0.032], [0, 1, 0], 0.041, leather('goldDeep', 0.8), B, 11);
+  },
+
+  // It has been going to be a scarf for some years. Nobody has liked to say when it stopped being one.
+  knitting: (into, plain) => {
+    const bone = { ...timber('timberPale', 1.25), rough: 0.5 };
+    for (const m of [1, -1]) {
+      const [a, b]: [P3, P3] = [[m * 0.17, -0.02, -0.035], [m * -0.075, 0.075, 0.05]];
+      pole(into, (u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u], (u) => 0.0052 - 0.0022 * smoothly((u - 0.86) / 0.14), bone, B, { sides: plain ? 4 : 6, steps: plain ? 1 : 4, plain });
+      if (!plain) pole(into, (u) => [a[0] + m * 0.012 * u, a[1] - 0.004 * u, a[2] - 0.004 * u], (u) => 0.011 * Math.sin(Math.min(1, u * 0.9 + 0.1) * Math.PI) ** 0.5, bone, B, { sides: 7, steps: 4 });
+    }
+    // Ribs of it, all the way down to her boots and a good way along the ground.
+    const drop: Line = through([[0, 0.02, 0.01], [0.006, -0.2, 0.06], [-0.01, -0.46, 0.075], [0.012, -0.66, 0.1], [0.05, -0.735, 0.22], [0.12, -0.745, 0.36]]);
+    const wide = 0.115;
+    const bands: readonly Skin[] = [wool('madder', 1.05), wool('oatDark', 1.05), wool('moss', 1.1), wool('madder', 1.05), wool('slate', 1.15)];
+    const many = plain ? 3 : 11;
+    for (let i = 0; i < many; i++) {
+      const s = ((i + 0.5) / many) * 2 - 1;
+      for (let k = 0; k < bands.length; k++)
+        cord(into, (u) => {
+          const p = drop((k + u) / bands.length);
+          return [p[0] + s * wide * (1 + 0.05 * Math.sin((k + u) * 5)), p[1] + 0.004 * Math.cos(s * 9), p[2] + 0.012 * Math.sin((k + u) * 4 + s * 2)];
+        }, plain ? 0.034 : 0.0115, bands[k] as Skin, B, { turns: 0, strands: 1, steps: plain ? 2 : 6, sides: plain ? 3 : 5 });
+    }
+  },
+
+  // Handles at either end, and in between them as much of it as clears her head.
+  rope: (into, plain) => {
+    const line = through([[-0.37, 0, 0], [-0.4, 0.12, 0], [-0.33, 0.42, 0], [-0.17, 0.625, 0], [0, 0.68, 0], [0.17, 0.625, 0], [0.33, 0.42, 0], [0.4, 0.12, 0], [0.37, 0, 0]]);
+    cord(into, line, 0.0085, wool('oatDark', 1.1), B, { turns: plain ? 0 : 34, strands: plain ? 1 : 2, steps: plain ? 14 : 64, sides: plain ? 4 : 5 });
+    for (const m of [1, -1]) turned(into, [m * 0.37, -0.055, 0], 0.1, (u) => 0.013 + 0.004 * Math.sin(u * 7), { ...timber('madderBright', 0.9), layer: 'brush', scale: 2 }, plain, { sides: 8, steps: 6 });
   },
 
   // Asleep. It sleeps through all of it.

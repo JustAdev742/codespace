@@ -4,6 +4,7 @@ const scene = q.get('scene') ?? 'title';
 if (scene === 'title') void import('./scenes/title.ts').then((m) => m.titleScene(q));
 if (scene === 'puppets') void import('./scenes/puppets.ts').then((m) => m.puppets(q));
 if (scene === 'field') void import('./scenes/field.ts').then((m) => m.field(q));
+if (scene === 'hill') void import('./scenes/hill.ts').then((m) => m.hill(q));
 if (scene === 'bonfire') void import('./scenes/bonfire.ts').then((m) => m.bonfireScene(q));
 if (scene === 'wear') void import('./scenes/wear.ts').then((m) => m.wear(q));
 if (scene === 'tale') void import('./scenes/tale.ts').then((m) => m.tale(q));

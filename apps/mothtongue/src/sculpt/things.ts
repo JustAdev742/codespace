@@ -855,6 +855,21 @@ const stretched = (thin: NonNullable<Plan['thin']>, k: number): NonNullable<Plan
   }
 };
 
+/** And the same again the other way about, for a wall that people stand on both sides of. */
+const bothWays = (thin: NonNullable<Plan['thin']>, off: number): NonNullable<Plan['thin']> => (into, plain) => {
+  if (plain) return thin(into, plain);
+  for (const m of [1, -1]) {
+    const from = into.position.length;
+    thin(into, plain);
+    for (let i = from; i < into.position.length; i += 3) {
+      into.position[i] = (into.position[i] as number) * m;
+      into.position[i + 2] = ((into.position[i + 2] as number) + off) * m;
+      into.normal[i] = (into.normal[i] as number) * m;
+      into.normal[i + 2] = (into.normal[i + 2] as number) * m;
+    }
+  }
+};
+
 const ALL = {
   wain: { make: wain, cell: 0.06 },
   hay: { make: hay, thin: hayEnds, cell: 0.1 },
@@ -936,8 +951,8 @@ const ALL = {
   hens: drawn(thrums.hens),
   swithins: drawn(thrums.swithins),
   empty: drawn(thrums.empty),
-  yardwall0: drawn(stretched(wall(0), (YARD_WALL[0].half + 0.02) / WALL.wide)),
-  yardwall1: drawn(stretched(wall(1), (YARD_WALL[1].half + 0.02) / WALL.wide)),
+  yardwall0: drawn(bothWays(stretched(wall(0), (YARD_WALL[0].half + 0.02) / WALL.wide), 0.07)),
+  yardwall1: drawn(bothWays(stretched(wall(1), (YARD_WALL[1].half + 0.02) / WALL.wide), 0.07)),
   cart: drawn(thrums.cart),
   cartwheel: drawn(thrums.cartWheel),
   coop: drawn(thrums.coop),

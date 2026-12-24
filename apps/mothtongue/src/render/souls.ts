@@ -4,15 +4,16 @@ import * as THREE from 'three';
 import type { Held } from '../sculpt/held.ts';
 import type { Puppet } from '../sculpt/jobs.ts';
 import { BONE } from '../sculpt/rig.ts';
-import type { Soul, SoulKey } from '../sim/souls.ts';
+import type { AnyKey, Soul } from '../sim/souls.ts';
 import type { World } from '../sim/types.ts';
 import { clamp, lerp, smooth } from '../sim/vec.ts';
 import { Face, HEAD, TURN, hemOf, hump, ramp, styleOf } from './act.ts';
 import { Body, type Pose, type Style } from './body.ts';
+import { HOME_MANNER } from './homefolk.ts';
 import { noise3 } from './noise.ts';
 
 /** Everything a pose might want to know. */
-interface Now {
+export interface Now {
   q: Pose;
   t: number;
   /** Seconds spent at it. */
@@ -29,7 +30,7 @@ interface Now {
   loud: boolean;
 }
 
-interface Manner {
+export interface Manner {
   style: Partial<Style>;
   stoop: number;
   jig: number;
@@ -41,10 +42,11 @@ interface Manner {
   tell?: (a: Now, k: number) => void;
 }
 
-const wag = (a: Now, hz: number): number => Math.sin(a.t * hz);
+export const wag = (a: Now, hz: number): number => Math.sin(a.t * hz);
 const frac = (x: number): number => x - Math.floor(x);
 
-const MANNER: Record<SoulKey, Manner> = {
+const MANNER: Record<AnyKey, Manner> = {
+  ...HOME_MANNER,
   mump: {
     style: { walk: 0.82, run: 1.8, lift: 0.6, sway: 1.9, bounce: 0.7 },
     stoop: 0.12,
@@ -286,7 +288,7 @@ const NONE: Pick<Manner, 'own'> = { own: null };
 export class SoulActor {
   readonly body: Body;
   readonly face: Face;
-  readonly key: SoulKey;
+  readonly key: AnyKey;
   /** What they are holding, and which it is. */
   readonly thing: THREE.Mesh;
   private kind: Held | null = null;
@@ -295,12 +297,14 @@ export class SoulActor {
   private readonly seed: number;
   /** How far they have got with telling it, so that it doesn't jump. */
   private told = 0;
+  /** Where they were looking when they stopped. */
+  private stopped: readonly [number, number, number] | null = null;
   /** They have been put somewhere else since anybody looked. */
   private readonly before = new THREE.Vector3();
   /** Near enough to be there at all. */
   here = false;
 
-  constructor(made: Puppet, mat: THREE.Material, hard: THREE.Material, key: SoulKey, things: Partial<Record<Held, THREE.BufferGeometry>>, layer: number, like: SoulActor | null = null) {
+  constructor(made: Puppet, mat: THREE.Material, hard: THREE.Material, key: AnyKey, things: Partial<Record<Held, THREE.BufferGeometry>>, layer: number, like: SoulActor | null = null) {
     this.key = key;
     this.me = MANNER[key];
     this.seed = [...key].reduce((a, c) => a * 1.7 + c.charCodeAt(0), 3) % 97;
@@ -317,7 +321,11 @@ export class SoulActor {
   /** What they have got, given what they are doing. */
   private inHand(s: Soul): Held | null {
     if (s.has) return s.has;
-    if (s.act === 'haul') return null;
+    if (s.act === 'pause') return this.kind;
+    if (s.act === 'toast') return this.key === 'batch' || this.key === 'thole' ? 'tankard' : 'mug';
+    if (s.act === 'haul' || s.act === 'swim' || s.act === 'tie') return null;
+    // Nobody walks across a green with their skipping rope out, or their knitting.
+    if (s.act === 'walk' && (this.key === 'teasel' || this.key === 'orrice')) return null;
     // He can't hear any of it.
     if (this.key === 'sallow' && (s.act === 'gape' || s.act === 'listen')) return 'horn';
     return (s.act === 'kneel' || s.act === 'cheer' ? NONE : this.me).own;
@@ -383,6 +391,21 @@ export class SoulActor {
     }
     this.before.set(at.x, at.y, at.z);
     const since = Math.max(s.st, 0);
+    if (s.act === 'pause') {
+      // As if they had just remembered something. Whatever their hands were doing, that is as far as they have got with it.
+      const [pitch, turn, tip] = (this.stopped ??= q.looking());
+      const k = ramp(since, 0.15, 2.1);
+      const off = this.seed % 2 > 1 ? 1 : -1;
+      q.head(lerp(pitch, -0.09, k), lerp(turn, turn * 0.4 + 0.16 * off, k), lerp(tip, 0.07 * off, k));
+      b.gaze.set(at.x + Math.sin(yaw + 0.4 * off) * 40, at.y + 6, at.z + Math.cos(yaw + 0.4 * off) * 40);
+      this.face.still(q, dt, 0.42, 0.055, 0.75);
+      b.stride(dt, at, yaw, 0, 0);
+      b.update(dt, at, yaw, 0, 0, world.ground, wind);
+      this.thing.matrix.copy(b.boneMatrix(BONE.weapon));
+      this.thing.matrixWorldNeedsUpdate = true;
+      return;
+    }
+    this.stopped = null;
 
     const speed = Math.hypot(s.vel.x, s.vel.z);
     const run = clamp(speed / 2.4, 0, 1);
@@ -463,10 +486,21 @@ export class SoulActor {
       if (!kind) q.handR(-0.27, 0.66 - 0.04 * c, 0.05 - 0.24 * c, 0.2);
     };
 
+    // Up a ladder, and reaching for one that is a bit further.
+    const up = this.key === 'pomfrey' && s.act === 'stand' && (s.post.up ?? 0) > 1;
+
     switch (s.act) {
       case 'stand':
       case 'sit':
         hands();
+        if (up) {
+          const k = hump((t * 0.23) % 1, 0.1, 0.75);
+          q.spine(-0.05, 0.12 * k, -0.08 * k);
+          q.handL(0.22, 1.02, 0.42, 0.5);
+          q.handR(lerp(-0.25, -0.34, k), lerp(0.95, 1.52, k), lerp(0.42, 0.3, k), 0.4);
+          if (!a.loud) q.head(lerp(0.1, -0.5, k), -0.35 * k, 0);
+          break;
+        }
         // A hand to help it along.
         if (a.loud && !s.has) {
           const g = 0.5 + 0.5 * Math.sin(t * 5.2 + this.seed);
@@ -622,6 +656,78 @@ export class SoulActor {
         gape = 0.24 * pull;
         brow = -0.6;
         wide = 0.2;
+        break;
+      }
+      case 'knit': {
+        hands();
+        // She only looks up to see who it was.
+        const up = a.loud ? 1 : hump((t * 0.11 + this.seed * 0.1) % 1, 0.55, 0.85);
+        q.spine(me.stoop + 0.16, 0, 0);
+        q.head(lerp(0.5, lookPitch, up), lookYaw * up, 0.06 * n(6, 0.4));
+        wide = 0.05;
+        brow = me.brow + 0.2 * up;
+        break;
+      }
+      case 'skip': {
+        // Once round for every beat of it, and her feet are only on the ground for the other half.
+        const u = t * TURN * 1.52;
+        const over = Math.cos(u);
+        const hop = Math.max(0, Math.cos(u - 2.75)) ** 0.8;
+        const y = 0.72 + 0.07 * over;
+        q.snap = 3.4;
+        q.shaft(0, y, 0.03, 0, over, Math.sin(u), 'none');
+        q.handL(0.37 * (sh / 0.8), y, 0.03 + 0.05 * Math.sin(u), 0.9);
+        q.handR(-0.37 * (sh / 0.8), y, 0.03 + 0.05 * Math.sin(u), 0.9);
+        q.hips(0, 0.13 * hop - 0.035, 0, 0.03);
+        q.spine(0.02 + 0.03 * hop);
+        const f = rest.ankle / sh + 0.15 * hop;
+        q.feet(0.07, f, 0.02, -0.07, f, -0.01);
+        q.head(lookPitch * 0.5, lookYaw * 0.8, 0.05 * Math.sin(u * 0.25));
+        wide = 0.5;
+        gape = a.loud ? 0.1 : 0.05;
+        brow = 0.6;
+        break;
+      }
+      case 'toast': {
+        // Up, and there it stays, until somebody says what it is to.
+        const k = ramp(since, 0, 0.5);
+        const mine = 0.02 * Math.sin(t * 1.9 + this.seed);
+        q.shaft(lerp(-0.26, -0.24, k), lerp(0.74, child ? 1.42 : 1.3, k) + mine, lerp(0.3, 0.36, k), 0.03, 1, 0.05, 'right');
+        q.handL(0.27, 0.66, 0.08, 0.4);
+        q.hips(0, -0.005 + (child ? 0.03 * k : 0), 0, -0.02);
+        q.spine(-0.07 * k + me.stoop * (1 - k));
+        q.head(lookPitch - 0.05, lookYaw, 0.06 * n(6, 0.4));
+        wide = 0.35;
+        gape = 0.1;
+        brow = 0.65;
+        break;
+      }
+      case 'tie': {
+        // Under, over, and pulled tight, the way you would do up a child for school.
+        const u = since * 3.3;
+        q.hips(0, -0.05, -0.02, 0.12);
+        q.spine(0.24);
+        q.handL(0.12 + 0.05 * Math.sin(u), 0.92 + 0.07 * Math.cos(u * 0.7), 0.47 + 0.05 * Math.sin(u * 1.3), 0.6);
+        q.handR(-0.1 + 0.05 * Math.cos(u), 0.96 + 0.06 * Math.sin(u * 0.8), 0.47 - 0.05 * Math.sin(u * 1.3), 0.6);
+        q.head(0.24, 0.1 * n(4, 0.8), 0.08);
+        wide = 0.1;
+        brow = -0.15;
+        break;
+      }
+      case 'swim': {
+        // Mostly hat.
+        const u = t * 5.4 + this.seed;
+        const reach = 0.5 + 0.5 * Math.sin(u);
+        q.snap = 1.5;
+        q.hips(0, -0.06 + 0.03 * Math.sin(u + 1), 0, 0.3);
+        q.spine(0.16, 0.05 * Math.sin(u));
+        q.handL(lerp(0.52, 0.12, reach), 1.0, lerp(0.16, 0.6, reach), 0.7);
+        q.handR(lerp(-0.52, -0.12, reach), 1.0, lerp(0.16, 0.6, reach), 0.7);
+        q.head(-0.42, lookYaw * 0.4, 0.08 * Math.sin(u * 0.5));
+        q.feet(0.1, 0.16 + 0.1 * Math.sin(u * 1.4), -0.3, -0.1, 0.16 - 0.1 * Math.sin(u * 1.4), -0.3);
+        wide = 1.1;
+        gape = 0.2;
+        brow = 0.6;
         break;
       }
       case 'wave': {

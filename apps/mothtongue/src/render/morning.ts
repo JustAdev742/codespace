@@ -20,7 +20,15 @@ const POT = [
 /** The first three have been built again, for close to, by somebody with ideas of their own about chimneys. The gatehouse hasn't one. */
 const AGAIN = [{ u: 1.75, y: 9.72, v: -10.4 }, { u: 9.5, y: 6.24, v: -1.1 }, null] as const;
 
-const pots = (): { x: number; y: number; z: number; much: number; big?: number }[] =>
+/** Somewhere that something comes up out of, and how much of it. */
+export interface Pot {
+  x: number;
+  y: number;
+  z: number;
+  much: number;
+  big?: number;
+}
+const pots = (): Pot[] =>
   HOUSES.flatMap((h, i) => {
     const near = AGAIN[i];
     if (near === null) return [];
@@ -39,13 +47,16 @@ const PORRIDGE = [
   { ...inTown(7.96, 1.22), y: SQUARE + 0.82, much: 1.1, big: 0.072 },
 ];
 
+/** Breakfast, all over the town. */
+export const breakfasts = (): Pot[] => [...pots(), ...PORRIDGE];
+
 /** A teased-out rope of fleece going up from each of them. */
-export function chimneySmoke(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
+export function chimneySmoke(from: readonly Pot[] = breakfasts()): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
   const at: number[] = [];
   const go: number[] = [];
   const big: number[] = [];
   const idx: number[] = [];
-  [...pots(), ...PORRIDGE].forEach((p, i) => {
+  from.forEach((p, i) => {
     const base = at.length / 3;
     for (let r = 0; r <= ROWS; r++)
       for (const m of [-1, 1]) {

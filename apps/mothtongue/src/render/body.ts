@@ -99,6 +99,10 @@ export class Pose {
   head(pitch: number, yaw = 0, roll = 0): void {
     this.set(C.head, pitch, yaw, roll);
   }
+  /** Which way it had been told to look. */
+  looking(): readonly [number, number, number] {
+    return [this.to[C.head] as number, this.to[C.head + 1] as number, this.to[C.head + 2] as number];
+  }
   handL(x: number, y: number, z: number, flare = 0): void {
     this.set(C.handL, x * this.s, y * this.h, z * this.s);
     this.to[C.holdL] = 0;
@@ -248,6 +252,8 @@ export class Body {
   private readonly was = new V3();
   /** A shaft that has left the hand: where it is and how it falls. */
   loose: { p: THREE.Vector3; q: THREE.Quaternion; v: THREE.Vector3; w: THREE.Vector3; rest: boolean } | null = null;
+  /** Or one that somebody else has the say of: where that is, and how much of a say. */
+  away: { p: THREE.Vector3; q: THREE.Quaternion; k: number } | null = null;
   /** Where the shaft is slung when nobody is holding it. */
   sling: { bone: number; at: THREE.Vector3; q: THREE.Quaternion } | null = null;
   /** Point the eyes are on. */
@@ -711,6 +717,10 @@ export class Body {
       }
       const short = i >= BONE.coatFL && i <= BONE.coatBR ? (this.tall[i - BONE.coatFL] as number) : 1;
       b.compose(P[i] as THREE.Vector3, Q[i] as THREE.Quaternion, a1.set(1, short, 1)).premultiply(this.root);
+      if (i === BONE.weapon && this.away && this.away.k > 0) {
+        b.decompose(a2, q1, a1);
+        b.compose(a2.lerp(this.away.p, this.away.k), q1.slerp(this.away.q, this.away.k), a1.set(1, 1, 1));
+      }
     }
     (this.mesh.boundingSphere as THREE.Sphere).center.set(this.pos.x, this.pos.y + 0.9, this.pos.z);
   }
