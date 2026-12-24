@@ -9,7 +9,8 @@ import { EDGES, FIELD, MOON, PLACE, ROAD, ground, solidsOfField } from '../sim/b
 import type { SimEvent, World } from '../sim/types.ts';
 import { DEG, forward, lerp, offWay, smooth, yawTo } from '../sim/vec.ts';
 import { Flames, bonfire, coals, motes, pile, type Tongue } from './fire.ts';
-import { landY, makeLand, makeRiver, makeTufts, offRiver } from './land.ts';
+import { landY, offRiver } from '../sim/lie.ts';
+import { makeLand, makeRiver, makeTufts } from './land.ts';
 import { hash } from './noise.ts';
 import { night, paint } from './paint.ts';
 import { laid, wayOf } from './textures.ts';

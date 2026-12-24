@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { ROAD } from '../sim/bonfire.ts';
 import { clamp, lerp, offWay, smooth } from '../sim/vec.ts';
-import { WATER, landY, offRiver } from './land.ts';
+import { WATER, landY, offRiver } from '../sim/lie.ts';
 import { fbm3, hash } from './noise.ts';
 import { PANES, houseOf } from '../sculpt/house.ts';
 import { pack } from '../sculpt/jobs.ts';

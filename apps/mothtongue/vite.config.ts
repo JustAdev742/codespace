@@ -7,7 +7,7 @@ const root = import.meta.dirname;
 /** Looked up every time, so that a file added while the server is running counts as well. */
 const files = (): string[] => [
   ...readdirSync(join(root, 'src/sculpt')).map((f) => join(root, 'src/sculpt', f)),
-  ...['noise', 'palette', 'textures'].map((f) => join(root, `src/render/${f}.ts`)),
+  ...['sim/noise', 'render/palette', 'render/textures'].map((f) => join(root, `src/${f}.ts`)),
 ];
 
 /** A name for everything that decides what the sculptures look like, so a browser can keep them until it changes. */

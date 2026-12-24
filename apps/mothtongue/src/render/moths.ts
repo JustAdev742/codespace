@@ -2,7 +2,7 @@
 // somebody has just let out of his mouth.
 
 import * as THREE from 'three';
-import { riverAt, landY } from './land.ts';
+import { landY, riverAt } from '../sim/lie.ts';
 import { hash } from './noise.ts';
 import { AIR, night } from './paint.ts';
 import { tint } from './palette.ts';

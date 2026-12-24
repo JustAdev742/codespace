@@ -11,7 +11,7 @@ import { clamp, lerp, offWay, smooth } from '../sim/vec.ts';
 import type { FolkActor, HeroActor } from './act.ts';
 import type { Floss } from './floss.ts';
 import { FRONT, THREAD, flameFront, ripple } from './forms.ts';
-import { landY } from './land.ts';
+import { landY } from '../sim/lie.ts';
 import { Moths } from './moths.ts';
 import { hash } from './noise.ts';
 import { AIR, night } from './paint.ts';
