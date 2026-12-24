@@ -9,7 +9,7 @@ import { emit, say, setState } from './harm.ts';
 import { MISTAKEN, taleOfTheField } from './legend.ts';
 import { account, take } from './lines.ts';
 import { HOME, milesOf, tellerOf, type Stop } from './souls.ts';
-import { fresh, tell, type Tale } from './tale.ts';
+import { fresh, tell, type Habit, type Tale } from './tale.ts';
 import type { Hero, Person, World } from './types.ts';
 import { milesAt, treadY } from './valley.ts';
 import { approach, flat, lerp, offWay, smooth, turn, wrap, yawTo, type Vec3 } from './vec.ts';
@@ -243,7 +243,7 @@ function stepSpeech(world: World, dt: number): void {
     c.tale = s.after;
     const t = s.after.tellings.at(-1) as (typeof s.after.tellings)[number];
     c.told.push(s.stop);
-    emit(world, { type: 'retold', stop: s.stop, habit: t.habit, did: t.did });
+    emit(world, { type: 'retold', stop: s.stop, habit: t.habit as Habit, did: t.did as Habit });
   }
   if (before < TELL.lift && s.t >= TELL.lift) letFly(world, mouthOf(world, s.stop), s.stop);
   if (s.t >= s.long) c.speech = null;

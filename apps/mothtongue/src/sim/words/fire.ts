@@ -1,0 +1,216 @@
+// What is said round the one fire. She is sitting there while they say it, and she can't put them right:
+// all she can do is laugh, or pull a face, or fill somebody's cup, or look at her boots. They take every one
+// of those for an answer. *Stars* mark the word a person leans on.
+
+import type { Doing, Telling, ThingId } from '../tale.ts';
+
+/** Whoever was in the field. He is only going to say what he saw. */
+export const I_WAS_THERE: readonly string[] = ['I’m only going to say what I *saw*.', 'I was *there*. That’s all I’ve got. I was there.', 'I’ll tell it once, and then I’d like to sit *down*.'];
+export const SAW: Partial<Record<ThingId, readonly string[]>> = {
+  fire: ['She was on fire. All up the back. I was as near as I am to that *jug*.', 'Fire. And she just *stood* there in it. Like it was weather.'],
+  wings: ['Wings. I heard them open. It’s like somebody shaking a *sheet*.', 'She’d wings on. I was brought up with geese, and it was *not that*.'],
+  bull: ['Horns. Out to here. I had one either side of my *head*.', 'She’d horns, and she put them down, and I said my *prayers*.'],
+  giant: ['She was as big as the house. I know, because I looked at the *house*.', 'It wasn’t her, so much. It was what was up the wall *behind* her.'],
+  arms: ['Ten arms. I counted them on the way *past*.', 'You’d think you wouldn’t count, with that coming at you. But you *do*.'],
+  crows: ['She went up in crows. I’ve still got one in my *sleeve*.', 'I hit her, and she was birds. I said sorry. To the *birds*.'],
+  unseen: ['I never saw a thing. I was on my back, and it was *over*.', 'There was nobody there. And nobody there *hit* me.'],
+};
+
+/** How each of them asks for it. */
+export const ASKS: Record<string, readonly string[]> = {
+  marrow: ['Right. Pass it *here*.', 'That’s not how you tell it. You want to stand *back* from it.', 'I’ll have that. I’ve a *boat* to match it.'],
+  comfit: ['Oh, the poor *love*. Let me do it.', 'Now, I’ll tell it *kindly*.', 'You’re making it so *cold*, the lot of you. Listen.'],
+  mump: ['I’ll have a go. What was it about?', 'It had a beginning. I *know* it had one of those.', 'I’d a hold of it a minute ago.'],
+  crake: ['I’m saying nothing. I’ll say *this*.', 'You’ve all missed what it *means*.', 'I wouldn’t have brought it up. But since it’s *up*.'],
+  pell: ['It’s my go. I was on the *wall*.', 'None of you were *there*. I’ll say it.', 'I’ve been *waiting*. I’ve got the best bit.'],
+};
+/** Once she has sat across enough fires from her. */
+export const PELL_ASKS: readonly string[] = ['I’ll say it how it was.', 'Shall I do it? I’ll do it *right*.', 'It was like this. I was there.'];
+
+/** They have got to the good part, and they look at her. */
+export const WAS_IT: readonly string[] = ['…Was it like that?', 'She’s not *saying*. Look at her.', 'Well? You’d *know*.', 'Go on. Nod, or something.', 'She’s only *looking* at us.', 'You’re putting me off, you know.'];
+
+/** What they make of it, whatever she does. */
+export const TAKEN: Record<'grow' | 'forget' | 'sweeten' | 'sour', readonly string[]> = {
+  grow: ['She’s *laughing!* So it was bigger, then.', 'Look at her. It was *worse* than that, wasn’t it.', 'That’s a *yes*. That’s what that is.', 'Oh, it’s *funny*, is it? Then there’s *more*.', 'She’s got her hand over her mouth. Go *on*.'],
+  forget: ['Oh. We’re not to say *that* bit.', 'She’s pulled a face. Leave it *out*.', 'All right, all right. That *didn’t* happen.', 'Sore, is it? Then we’ll go *round* it.', 'Did you see that? Not another *word*.'],
+  sweeten: ['For *me?* Well. That’s manners.', 'She’s filled my cup. You don’t get that off a *bad* one.', 'Right up to the *top*. Somebody remember that.', 'Oh, you shouldn’t have. …She’s a *dear*, that one.', 'Didn’t spill a *drop*. That tells you something.'],
+  sour: ['She won’t *look* at us.', 'See that? That’s a *conscience*, that is.', 'What’s so good about your *boots?* …Oh. *Oh*.', 'She’s gone quiet. I’d go quiet, if I’d done *that*.', 'Eyes on the *floor*. There you are, then.'],
+};
+
+/** She laughed. It was bigger than that. */
+const LAUGHED: Record<ThingId, string> = {
+  goat: 'You could have hung a *ham* off each of them.',
+  bull: 'They went out by the gate a good while before *she* did.',
+  king: 'It took two men to look at it. One each *end*.',
+  arms: 'It was never ten. Ten’s only where they stopped *counting*.',
+  grip: 'She’d hold of a tree, and it was the *tree* that gave in.',
+  hot: 'She washed her hands in the stream, and we’d *soup*.',
+  fire: 'We’ve had word from Tenter. Would we please put her *out*.',
+  wings: 'The moon had to go *round*.',
+  church: 'It had the *parson* in it. He’s still in it.',
+  river: 'It went back so far, they’ve found my father’s *hat*.',
+  strides: 'She set off Monday, and got there the Sunday *before*.',
+  hooves: 'Every plate in the house jumped. Not *this* house. Any house.',
+  giant: 'You see that hill? That’s where she sat *down*.',
+  crows: 'It was every crow there is. There’s been none *since*.',
+  unseen: 'There was that much nobody there, you had to *push past* it.',
+};
+/** She winced. Least said. */
+const WINCED: Record<ThingId, string> = {
+  goat: 'There was no goat. Nobody say *goat*.',
+  bull: 'Never mind what was on her head. It was a *hat*.',
+  king: 'We’ll say nothing about a crown. People get *ideas*.',
+  arms: 'Two. She’d *two*. Drink up.',
+  grip: 'And then she let go. That’s all. She let *go*.',
+  hot: 'They were only hands. Look at them. They’re *cold*.',
+  fire: 'There was a fire *near* her. There’s one near *me*.',
+  wings: 'She walked. Let’s all say she *walked*.',
+  church: 'It was a heavy *coat*, that’s all that was.',
+  river: 'It had been a dry week. Leave the river *out* of it.',
+  strides: 'She got there when she got there.',
+  hooves: 'Somebody had a horse. It isn’t about the *horse*.',
+  giant: 'She’s about so high. Look at her. She’s *sitting* there.',
+  crows: 'There were birds. There’s always birds. Go *on*.',
+  unseen: 'She was there the whole time. He’d his eyes *shut*.',
+};
+/** She poured. She meant it kindly. */
+const POURED: Record<ThingId, string> = {
+  goat: 'It had a bad foot, that goat. She’d have carried it to *Tenter*.',
+  bull: 'She’d toss you, yes. But she’d toss you somewhere *soft*.',
+  king: 'She’d give you that crown, if you’d a cold *head*.',
+  arms: 'Ten arms, and a *pie* in every hand.',
+  grip: 'You’d be glad of a hand like that, down a *well*.',
+  hot: 'She holds the eggs till they *hatch*.',
+  fire: 'She’d heard somebody was *cold*.',
+  wings: 'She folds them up indoors. She’s very *considerate*.',
+  church: 'It was sinking, that church. Somebody had to get *under* it.',
+  river: 'It lets her by because she always says *thank you*.',
+  strides: 'Nobody’s ever had to *wait* for her.',
+  hooves: 'So you’ll hear her coming. She’d not want to make you *jump*.',
+  giant: 'It’s only so as you can *find* her.',
+  crows: 'They were cold. She undid her *coat*.',
+  unseen: 'You know when your step’s been swept? *That’s who*.',
+};
+/** She looked at her boots. She knows what she did. */
+const LOOKED_DOWN: Record<ThingId, string> = {
+  goat: 'There’s a family in Low Carding with no *goat*.',
+  bull: 'My cousin had a bull. *Had*.',
+  king: 'And where’s the king? Has anybody *seen* the king?',
+  arms: 'That’s a lot of hands to have in other people’s *pockets*.',
+  grip: 'He’d a ring on, when she took hold of him. He’s not *now*.',
+  hot: 'Three hayricks, last summer. I’m only saying *hands*.',
+  fire: 'And who *lit* it? She was the only one there.',
+  wings: 'What comes down off a hill at night with wings on? And what is it looking *for?*',
+  church: 'There were people *in* it, you know. It was a Sunday.',
+  river: 'That’s not manners, in a river. That’s *fright*. I’ve seen dogs do it.',
+  strides: 'You only go like that when you’ve left something *behind* you.',
+  hooves: 'You ask the smith. He shut his eyes, and did it for *nothing*.',
+  giant: 'It fell on my neighbour’s beans. They never came *up*.',
+  crows: 'They know where she’s going to be. They get there *first*.',
+  unseen: 'So who was it had my *candles?*',
+};
+const NOTHING_LEFT: Record<'grow' | 'forget' | 'sweeten' | 'sour', string> = {
+  grow: 'It can’t have been any bigger. So it was something *else*.',
+  forget: 'We can’t leave that out. That’s the whole *story*. Look, she’s gone red. It must have been *huge*.',
+  sweeten: 'She’s good right the way through. There’s only *more* of it.',
+  sour: 'It couldn’t be any worse. It could be *longer*.',
+};
+
+/** Pell. She was there, and it wasn't that, it was better. */
+const PELL_SAYS: Record<ThingId, string> = {
+  goat: 'It was a *goat*. It’d a beard. I could smell it from the *wall*.',
+  bull: 'It was *horns*. I saw them. They were going like *this*.',
+  king: 'It was a *crown*. It’d jewels on. One of them was *looking* at me.',
+  arms: 'It was *arms*. I counted up to ten, and then I’d run out of *me*.',
+  grip: 'It was how she never let *go*. There’s a man still on the end of her *now*.',
+  hot: 'It was her *hands*. They were going *tsss*.',
+  fire: 'It was *fire*. My eyebrows went. These are *new* ones.',
+  wings: 'It was *wings*. One went over my head. I’ve got a feather. …I *had* a feather.',
+  church: 'It was a *church*. It’d got windows. There was a man in it, *waving*.',
+  river: 'It was the *river*. It went round her. I fell in where it *wasn’t*.',
+  strides: 'It was how she *went*. She was there, and then she was *there*, and I hadn’t blinked.',
+  hooves: 'It was *hooves*. I know about hooves. I’ve *been* a horse.',
+  giant: 'She was *enormous*. I was sitting on her. I thought it was the *wall*.',
+  crows: 'She was *birds*. She was all birds. One of them said *evening*.',
+  unseen: 'She wasn’t *there*. I was looking right at her, and she *wasn’t there*.',
+};
+/** And Pell, a good many fires later. */
+const PELL_SETS_RIGHT: Partial<Record<ThingId, string>> = {
+  fire: 'It wasn’t that. The fire was *behind* her. She was only stood there.',
+  wings: 'It was the moon. It was just where her *shoulders* were.',
+  bull: 'It was horns, they said. It was a *tree*. It did look like horns.',
+  giant: 'It was her shadow. It was big because the lantern was *little*.',
+  arms: 'It was the scythes. They were all *behind* her. She’d just the two.',
+  crows: 'It was crows. They were only *going*. Crows do.',
+  goat: 'There was a goat. She was *holding* it.',
+  river: 'It was a river. It came up to *here*.',
+  unseen: 'She was on the ground. And then she got *up*.',
+};
+const PELL_NOT_HERS = 'That was never *her*. That was somebody else’s.';
+const PELL_SMALLER: readonly string[] = ['It wasn’t as big as that. It was about like *this*.', 'It was big. It wasn’t *that* big.', 'You’re all doing it too *loud*. It was quieter.'];
+const PELL_PLAIN: Record<'sour' | 'sweet', string> = { sour: 'She didn’t do it to be *bad*. There were *twelve* of them.', sweet: 'She didn’t do it to be *good*. She just did it.' };
+const PELL_ALL = 'That’s all it was. Then we had our *tea*.';
+
+/** Somebody who was out there with her, and would sooner that she had it. */
+const GIVES_AWAY: Record<ThingId, string> = {
+  goat: 'The goat? That was *hers*. I was only stood near it.',
+  bull: 'I never had horns. Look at her. *She* had the horns.',
+  king: 'That crown. I was only holding it *for* her.',
+  arms: 'Ten arms, was it? *Hers*. I’d both of mine full.',
+  grip: 'That wasn’t me had hold of him. That was *her*.',
+  hot: 'My hands are freezing. It was hers that were *hot*.',
+  fire: 'That fire they’re all on about. That was *her*.',
+  wings: 'The wings? Hers. I was *under* them.',
+  church: 'I wouldn’t know what to do with a church. It was *hers*.',
+  river: 'It wasn’t me it got out of the way for.',
+  strides: 'I can’t run like that. I was *behind* her.',
+  hooves: 'You heard hooves? Those were hers. I’ve *flat feet*.',
+  giant: 'That big shadow. Hers. I was stood in the *shade* of it.',
+  crows: 'The crows came out of *her*. I’ve one in my hat yet.',
+  unseen: 'You didn’t see *her* either, did you? No. That was her as well.',
+};
+
+/** Once a night. */
+export const NOT_HOW: readonly string[] = ['That’s *not* how it went.', 'I swear that’s *not* how it went.'];
+export const THEN_HOW: readonly string[] = ['Well, how *did* it go, then?', 'Oh? Go on, then. *You* tell it.', 'Hush, let her speak. …Well?'];
+export const ALL_MOTHS: readonly string[] = ['…Bless her. It’s all *moths*.', 'Don’t, love. You’ll *choke*.', 'She’s got one on her *lip*.'];
+export const UNSAID: readonly string[] = ['Take it out, then. It never happened.', 'I’ll unpick it. *There*.', 'I liked that bit. …All *right*.'];
+
+/** That's that, then. */
+export const SETTLED: readonly string[] = ['There. That’s *her*, then.', 'Well. That’s what I’ll be telling *mine*.', 'And that’s how it *was*. Who’s for bed?', 'I’d not have believed it, if I hadn’t just *said* it.'];
+
+type Push = 'grow' | 'forget' | 'sweeten' | 'sour';
+const TOLD: Record<Push, Record<ThingId, string>> = { grow: LAUGHED, forget: WINCED, sweeten: POURED, sour: LOOKED_DOWN };
+
+/**
+ * What was said that changed it, read off the record: so it is the same words at the Fire, and a town and
+ * a day later when somebody pulls the thread.
+ */
+export function fireLine(t: Telling): string {
+  const was = t.before[t.was];
+  const now = t.after[t.now];
+  if (t.habit === 'true') {
+    if (!was) return PELL_ALL;
+    if (was.lent) return PELL_NOT_HERS;
+    if (!now) return PELL_ALL;
+    if (now.thing !== was.thing) return PELL_SETS_RIGHT[now.thing] ?? PELL_ALL;
+    if (now.size !== was.size) return PELL_SMALLER[was.size % PELL_SMALLER.length] as string;
+    if (now.mood !== was.mood) return PELL_PLAIN[was.mood as 'sour' | 'sweet'];
+    return PELL_ALL;
+  }
+  if (t.habit === 'join') return t.did === 'join' && now ? GIVES_AWAY[now.thing] : NOTHING_LEFT.grow;
+  if (t.habit === 'swap') return now ? PELL_SAYS[now.thing] : NOTHING_LEFT.grow;
+  if (t.did !== t.habit) return NOTHING_LEFT[t.habit];
+  return TOLD[t.habit][((t.habit === 'forget' ? was : now) ?? was ?? (t.before[0] as Telling['before'][number])).thing];
+}
+/** Whether what they did is one of the four that she can make anybody do. */
+export const pushed = (d: Doing): d is Push => d === 'grow' || d === 'forget' || d === 'sweeten' || d === 'sour';
+
+export function everyFireLine(): string[] {
+  const out: string[] = [];
+  for (const pool of [I_WAS_THERE, PELL_ASKS, WAS_IT, PELL_SMALLER, NOT_HOW, THEN_HOW, ALL_MOTHS, UNSAID, SETTLED, ...(Object.values(SAW) as (readonly string[])[]), ...Object.values(ASKS), ...Object.values(TAKEN)]) out.push(...pool);
+  for (const t of [LAUGHED, WINCED, POURED, LOOKED_DOWN, NOTHING_LEFT, PELL_SAYS, PELL_SETS_RIGHT, PELL_PLAIN, GIVES_AWAY] as readonly Partial<Record<string, string>>[]) out.push(...(Object.values(t) as string[]));
+  out.push(PELL_NOT_HERS, PELL_ALL);
+  return out;
+}

@@ -8,7 +8,7 @@ import type { Take } from './take.ts';
 import { extent, scaleOf } from '../sim/sayings.ts';
 import type { Detail, Saying, ThingId } from '../sim/tale.ts';
 import { blocked } from '../sim/glimpse.ts';
-import { TURNING } from '../sim/town.ts';
+import { TURNING, WEDGE } from '../sim/town.ts';
 import type { Hero, World } from '../sim/types.ts';
 import { GATE, SQUARE, inTown, toTown } from '../sim/valley.ts';
 import { clamp, flat, lerp, smooth, yawTo, type Vec3 } from '../sim/vec.ts';
@@ -71,13 +71,13 @@ const reach = (said: readonly Detail[]): [wide: number, top: number] =>
   );
 
 /** Everything from `low` to the top of whatever she has on, from there, or from as much further back along the same line as it takes. */
-const framed = (from: P, at: { u: number; v: number }, low: number, said: readonly Detail[], most: number, least = 27): Pick<Angle, 'from' | 'to' | 'fov'> => {
+const framed = (from: P, at: { u: number; v: number }, low: number, said: readonly Detail[], most: number, over = 0.14, least = 27): Pick<Angle, 'from' | 'to' | 'fov'> => {
   const [wide, top] = reach(said);
   const [, , up] = from;
   let [u, v] = from;
   for (let i = 0; ; i++) {
     const d = Math.hypot(u - at.u, v - at.v);
-    const [a, b] = [Math.atan2(top + 0.14 - up, d), Math.atan2(low - up, d)];
+    const [a, b] = [Math.atan2(top + over - up, d), Math.atan2(low - up, d)];
     const half = Math.max((a - b) / 2, Math.atan((wide + 0.2) / d / WIDE));
     const fov = (half * 360 * 1.03) / Math.PI;
     if (fov <= most || i > 20) return { from: [u, v, up], to: [at.u, at.v, up + Math.tan((a + b) / 2) * d], fov: clamp(fov, least, most) };
@@ -92,7 +92,7 @@ const before = (s: Saying, n: number, on: readonly Detail[]): Angle => {
   const side = n % 2 ? 1 : -1;
   switch (s.part) {
     case 'head':
-      return n % 2 ? { ...framed([3.6, 0.6, 1.6], MARK, 0.35, on, 42), by: [-0.12, 0, 0] } : { ...framed([-0.4, -0.7, 1.25], MARK, 0.45, on, 42), by: [0.03, 0.12, 0.02] };
+      return n % 2 ? { ...framed([3.6, 0.6, 1.6], MARK, 0.35, on, 42, 0.34), by: [-0.12, 0, 0] } : { ...framed([-0.4, -0.7, 1.25], MARK, 0.45, on, 44, 0.42), by: [0.03, 0.08, 0.02] };
     case 'hands':
       return { ...framed([0.75 * side, -0.55, 1.2], MARK, 0.3, on, 42), by: [-0.05 * side, 0.12, 0] };
     case 'back':
@@ -111,8 +111,8 @@ const UP_IT_GOES: Angle = { from: [-13.7, -1.0, -1.75], to: [-8.9, -1.02, -1.08]
 
 /** From across the porridge. */
 const FROM_INSIDE: Angle = { from: [8.98, 1.36, 1.17], to: [6.2, 0.6, 0.8], fov: 45, by: [-0.06, 0, 0] };
-/** And from out in the square, where it is worse. */
-const FROM_OUTSIDE: Angle = { from: [2.8, -1.35, 0.95], to: [6.0, 0.55, 1.12], fov: 44, by: [0.1, 0.06, 0] };
+/** And from out in the square, for the cork coming out of the bottle. */
+const FROM_OUTSIDE: Angle = { from: [1.35, -2.05, 1.05], to: [5.15, 0.5, 1.12], fov: 46, by: [0.04, 0.05, 0] };
 /** Somebody has just gone in at the front of that house. */
 const ROUND_THE_BACK: Angle = { from: [2.6, 6.0, 3.4], to: [7.9, 1.7, 0.7], fov: 50 };
 
@@ -196,8 +196,8 @@ export class Arrival {
         // There is nothing about anybody's feet on that wall.
         const wide = s.part !== 'feet' || s.thing === 'strides';
         if (n > 0) return wide && into < TURNING.lag - 0.08 ? [`wall${n}`, () => wall(s, n, b.said.slice(0, n))] : [`before${n}`, () => before(s, n, on)];
-        // From behind, a church is only a wall.
-        return into < TURNING.lag + (s.thing === 'church' ? 0.1 : 0.72) ? ['behind', () => behind(s, n)] : ['before', () => before(s, n, on)];
+        // Her shadow, over her shoulder; and then, on the beat, her own face, while it goes on.
+        return into < TURNING.lag - 0.06 ? ['behind', () => behind(s, n)] : ['before', () => before(s, n, on)];
       }
       const both = b.said.some((s) => s.thing === 'giant');
       // There is something to be sewn over the top of this one, and it had better not be sewn over her.
@@ -210,7 +210,9 @@ export class Arrival {
     if (town.port.lift && town.port.by === h.id) return ['lift', () => UP_IT_GOES];
     const d = town.door;
     if (d.hero !== h.id || d.how === null) return null;
-    if (d.at === 'jammed') return d.t < 1.7 || (d.t < 3.1 && d.heaves < 2) ? ['stuck', () => FROM_INSIDE] : ['still stuck', () => FROM_OUTSIDE];
+    // All of it from where the porridge is, until she comes out.
+    if (d.at === 'jammed') return ['stuck', () => (d.out ? FROM_OUTSIDE : FROM_INSIDE)];
+    if (d.at === 'done' && WEDGE.has(d.how as ThingId) && d.t < 2.5 && flat(h.pos, world3([5.4, 0.4, 0])) < 2.6) return ['out', () => FROM_OUTSIDE];
     if (d.at === 'done' && h.state === 'held') return d.how === 'strides' ? ['round', () => ROUND_THE_BACK] : ['slide', () => FROM_INSIDE];
     return null;
   }

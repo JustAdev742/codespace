@@ -70,6 +70,7 @@ export class Likeness {
     this.told = new Told(made, this.actor.body, SHADE_LAYER, told);
     this.told.staged = true;
     this.she = plain(this.actor.body, 1);
+    (this.she.material as THREE.ShaderMaterial).uniforms.uDyed!.value = 1;
     this.scene.add(this.she);
     this.cam.layers.set(0);
   }

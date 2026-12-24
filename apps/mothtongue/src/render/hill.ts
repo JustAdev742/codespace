@@ -11,7 +11,7 @@ import type { P3, Skin } from '../sculpt/kit.ts';
 import { BRONZE, NAME_BOARD, WRITTEN } from '../sculpt/thrums.ts';
 import type { ThingName } from '../sculpt/things.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
-import type { First, Part } from '../sim/first.ts';
+import { climbing, type First, type Part } from '../sim/first.ts';
 import {
   AWAY_WEST, BANKS, BARREL, BASKET, BEACH, BELL, BENCH, BOLLARD, CART, COOP, FERRY, FERRY_YAW, GATE, HOUSES, JETTY, JETTY_WEST, LADDER, LANE, ORCHARD, STREAM, STREET, SUNSET, TABLE, TOP, WALL_YAW, WEDGE, WHEEL,
   YARD_WALL, downhill, hillY, offStream, streamAt, type HouseId,
@@ -22,7 +22,7 @@ import { approach, clamp, forward, lerp, offWay, rightOf, smooth, type Vec3 } fr
 import { setLine } from '../ui/font.ts';
 import { pile } from './fire.ts';
 import { countryAt } from './lane.ts';
-import { dry, lawn, leafy, makeRiver, planted, reeds, teasel, type Clump } from './land.ts';
+import { STANDING, dry, lawn, leafy, makeRiver, planted, reeds, teasel, type Clump } from './land.ts';
 import { chimneySmoke, type Pot } from './morning.ts';
 import { fbm3, hash } from './noise.ts';
 import { night, paint } from './paint.ts';
@@ -470,7 +470,11 @@ export class HillSet {
       return m;
     };
 
-    g.add(...makeHill(), makeRiver({ at: (t) => ({ x: streamAt(lerp(250, -250, t)), z: lerp(250, -250, t) }), half: () => BANKS + 3.3, level: STREAM, town: false }));
+    g.add(...makeHill(), makeRiver({ at: (t) => ({ x: streamAt(lerp(250, -250, t)), z: lerp(250, -250, t) }), half: () => BANKS + 3.3, level: STREAM, town: false, under: 5.4 }));
+    for (const [i, j] of [JETTY, JETTY_WEST].entries()) {
+      STANDING[i + 1]?.at.set(j.x, j.z, Math.cos(j.yaw), Math.sin(j.yaw));
+      STANDING[i + 1]?.size.set(j.hx, j.hz, j.deck, 1.1);
+    }
 
     for (const id of OF) stays(lone(id, HOUSES[id].x, hillY(HOUSES[id].x, HOUSES[id].z), HOUSES[id].z, HOUSES[id].yaw, wall));
 
@@ -662,10 +666,13 @@ export class HillSet {
     this.bell.rotation.set(0.012 * Math.sin(t * 1.1), BELL.yaw, 0.02 * Math.sin(t * 0.83 + 1));
 
     const b = f.ferry;
-    this.ferry.position.set(b.x, STREAM + 0.02 * Math.sin(t * 1.3) - 0.35 * smooth((b.tilt - 0.3) / 0.7), b.z);
+    const over = clamp(1 - b.tilt * 1.4, 0, 1);
+    STANDING[0]?.at.set(b.x, b.z, Math.cos(FERRY_YAW), Math.sin(FERRY_YAW));
+    STANDING[0]?.size.set(FERRY.hx, FERRY.hz, lerp(0.42, 0.8, over), lerp(0, 1.9, over));
+    this.ferry.position.set(b.x, STREAM + 0.02 * Math.sin(t * 1.3) - 0.02 * smooth((b.tilt - 0.3) / 0.7), b.z);
     // That was the end of the rope, as well. Nobody will miss it until tomorrow.
     this.rope.position.y = STREAM - (f.part === 'overboard' ? 2.2 * smooth((f.t - 3) / 1.6) : f.part === 'ashore' || f.part === 'away' ? 2.2 : 0);
-    this.ferry.rotation.set(0.014 * Math.sin(t * 1.1 + 1), FERRY_YAW, 1.5 * b.tilt + 0.012 * Math.sin(t * 1.7), 'YXZ');
+    this.ferry.rotation.set(0.014 * Math.sin(t * 1.1 + 1), FERRY_YAW, 2.86 * b.tilt + 0.02 * Math.sin(t * 1.7), 'YXZ');
 
     for (const l of f.loads) {
       const held = world.heroes.find((h) => h.arms === l.id);
@@ -717,10 +724,11 @@ export class HillSet {
   private parson(f: First, mode: string, at: Vec3, yaw: number, held: boolean, t: number): void {
     const m = this.goat;
     m.visible = !held;
-    const wild = f.part === 'crossing' ? smooth((f.t - 7.6) / 1.4) : 0;
+    const up = climbing(f);
+    const wild = f.part === 'crossing' ? smooth((f.t - 7.6) / 1.4) * (1 - 0.7 * up) : 0;
     const swims = mode === 'swims' || (f.part === 'overboard' && mode !== 'walks');
     // Everything but the top third of him is somebody else's problem.
-    m.position.set(at.x, swims ? STREAM - 0.66 + 0.05 * Math.sin(t * 3.1) : at.y + wild * 0.05 * Math.abs(Math.sin(t * 9)), at.z);
-    m.rotation.set(swims ? -0.16 + 0.05 * Math.sin(t * 3.1 + 1) : wild * 0.09 * Math.sin(t * 9), yaw, swims ? 0.06 * Math.sin(t * 2.3) : 0, 'YXZ');
+    m.position.set(at.x, swims ? STREAM - 0.66 + 0.05 * Math.sin(t * 3.1) : at.y + 0.2 * up + wild * 0.05 * Math.abs(Math.sin(t * 9)), at.z);
+    m.rotation.set(swims ? -0.16 + 0.05 * Math.sin(t * 3.1 + 1) : wild * 0.09 * Math.sin(t * 9) - 0.58 * up, yaw, swims ? 0.06 * Math.sin(t * 2.3) : 0, 'YXZ');
   }
 }

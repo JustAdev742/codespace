@@ -570,7 +570,7 @@ export class Hoop {
   }
 
   /** Takes the picture, with her dressed as what they would take her for. */
-  private draw(r: THREE.WebGLRenderer, world: World, h: Hero, told: Told, who: Person, cry: CryId | null, prop: string | null, line: boolean, to: Sheet, m: THREE.ShaderMaterial): void {
+  private draw(r: THREE.WebGLRenderer, world: World, h: Hero, told: Told, who: Person, cry: CryId | null, prop: string | null, line: boolean, to: Sheet, m: THREE.ShaderMaterial, goat = false): void {
     const { cam } = this;
     const e = eyeOf(who);
     const up = told.sit(world, h, cry, new V(e.x, e.y, e.z));
@@ -590,12 +590,12 @@ export class Hoop {
     putFace(m, 0, told.body, cam, over * broad, over);
     (m.uniforms.uCloth!.value as THREE.Vector3).set(...(GROUND[cry ?? 'none'] ?? NIGHT));
     m.uniforms.uFoot!.value = new V(h.pos.x, world.ground(h.pos.x, h.pos.z), h.pos.z).project(cam).y + 0.03;
-    this.board.draw(r, cam, world, cry, prop, to, line ? new V(h.pos.x, world.ground(h.pos.x, h.pos.z), h.pos.z) : null);
+    this.board.draw(r, cam, world, cry, prop, to, line ? new V(h.pos.x, world.ground(h.pos.x, h.pos.z), h.pos.z) : null, goat ? told.legend.as('goat') : null);
     up();
   }
 
   /** The moment it came true, seen by the one who said so, to be sewn on the Long Cloth when the night is over. */
-  keep(r: THREE.WebGLRenderer, world: World, h: Hero, told: Told, cry: CryId, who: Person): Keepsake {
+  keep(r: THREE.WebGLRenderer, world: World, h: Hero, told: Told, cry: CryId, who: Person, goat = false): Keepsake {
     const n = 512;
     const to = sheet(n);
     const m = satin(to);
@@ -603,7 +603,7 @@ export class Hoop {
     m.uniforms.uOver!.value = OVER;
     m.uniforms.uBroad!.value = broad;
     const was = { ...this.wide };
-    this.draw(r, world, h, told, who, cry, h.cry?.prop ?? null, true, to, m);
+    this.draw(r, world, h, told, who, cry, h.cry?.prop ?? null, true, to, m, goat);
     Object.assign(this.wide, was);
     this.fresh = true;
     m.uniforms.uRows!.value = 118;

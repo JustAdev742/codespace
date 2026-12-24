@@ -872,7 +872,10 @@ export const ferry: Thin = (into, plain) => {
   const { hx, hz, deck } = FERRY;
   const side = 0.24;
   // How far up the bottom of it comes, at either end.
-  const under = (t: number): number => -0.34 + 0.5 * Math.max(0, Math.abs(t) - 0.72) ** 1.4 * 4;
+  const under = (t: number): number => -0.34 + 0.5 * Math.max(0, Math.abs(t) - 0.6) ** 1.5 * 3.3;
+  // It is narrower there too, and its sides come up: something has to get to the bank first.
+  const wide = (t: number): number => 1 - 0.17 * Math.abs(t) ** 5;
+  const rail = (t: number): number => deck + side + 0.2 * Math.abs(t) ** 3;
   if (plain) {
     crate(into, -hx, hx, -0.3, deck, -hz, hz);
     return;
@@ -882,26 +885,34 @@ export const ferry: Thin = (into, plain) => {
     const [a, b] = [-1 + (2 * i) / n, -1 + (2 * (i + 1)) / n];
     const [za, zb] = [a * hz * 1.05, b * hz * 1.05];
     for (const m of [-1, 1]) {
-      const x = m * (hx + 0.04);
-      const four: [P3, P3, P3, P3] = [[x * 0.95, under(a), za], [x * 0.95, under(b), zb], [x, deck + side, zb], [x, deck + side, za]];
-      quad(into, m > 0 ? [four[1], four[0], four[3], four[2]] : four, [m, 0.05, 0], { ...TAR, way: [0, 0, 1] }, { tone: span(i + m * 40, 0.8, 1.2), shade: 0.85 });
-      const inner: [P3, P3, P3, P3] = [[x - m * 0.07, deck, zb], [x - m * 0.07, deck, za], [x - m * 0.07, deck + side, za], [x - m * 0.07, deck + side, zb]];
+      const [xa, xb] = [m * (hx * wide(a) + 0.04), m * (hx * wide(b) + 0.04)];
+      // Two strakes to a side, and the top one laps over the other.
+      for (const [low, high, out, tone] of [[0, 0.56, 0, 0.8], [0.5, 1, 0.02, 1.15]] as const) {
+        const at = (x: number, t: number, k: number): P3 => [x * (0.93 + 0.07 * k) + m * out, under(t) + (rail(t) - under(t)) * k, 0];
+        const four = ([[xa, a, low, za], [xb, b, low, zb], [xb, b, high, zb], [xa, a, high, za]] as const).map(([x, t, k, z]): P3 => [at(x, t, k)[0], at(x, t, k)[1], z]) as [P3, P3, P3, P3];
+        quad(into, m > 0 ? [four[1], four[0], four[3], four[2]] : four, [m, 0.05, 0], { ...TAR, way: [0, 0, 1] }, { tone: tone * span(i + m * 40 + out * 900, 0.86, 1.14), shade: 0.85 });
+      }
+      const inner: [P3, P3, P3, P3] = [[xb - m * 0.07, deck, zb], [xa - m * 0.07, deck, za], [xa - m * 0.07, rail(a), za], [xb - m * 0.07, rail(b), zb]];
       quad(into, m > 0 ? [inner[1], inner[0], inner[3], inner[2]] : inner, [-m, 0, 0], { ...tinted(GREY, 0.8), way: [0, 0, 1] }, { shade: 0.6 });
+      board(into, [xa - m * 0.02, rail(a) + 0.015, za], [xb - m * 0.02, rail(b) + 0.015, zb], [1, 0, 0], 0.13, 0.05, tinted(OAK, span(Math.floor(i / 4) + m, 0.9, 1.1)), { seed: Math.floor(i / 4) + m, steps: 1 });
+      // A rib every so often, for the inside to be held out by.
+      if (i % 3 === 1) board(into, [xa - m * 0.1, deck - 0.02, (za + zb) / 2], [xa - m * 0.085, rail(a) - 0.01, (za + zb) / 2], [0, 0, 1], 0.07, 0.06, DARK, { seed: i + m, steps: 1 });
     }
-    quad(into, [[-hx, under(a), za], [hx, under(a), za], [hx, under(b), zb], [-hx, under(b), zb]], [0, -1, 0], TAR, { tone: span(i + 90, 0.8, 1.2), shade: 0.7 });
-    board(into, [-hx + 0.02, deck - 0.02 + span(i, -0.006, 0.006), (za + zb) / 2], [hx - 0.02, deck - 0.02, (za + zb) / 2], [0, 0, 1], (hz * 2.1) / n - 0.012, 0.045, tinted(GREY, span(i + 2500, 0.75, 1.2)), { seed: i + 2500, steps: 4 });
+    quad(into, [[-hx * wide(a), under(a), za], [hx * wide(a), under(a), za], [hx * wide(b), under(b), zb], [-hx * wide(b), under(b), zb]], [0, -1, 0], TAR, { tone: span(i + 90, 0.8, 1.2), shade: 0.7 });
+    board(into, [-hx * wide(a) + 0.02, deck - 0.02 + span(i, -0.006, 0.006), (za + zb) / 2], [hx * wide(a) - 0.02, deck - 0.02, (za + zb) / 2], [0, 0, 1], (hz * 2.1) / n - 0.012, 0.045, tinted(GREY, span(i + 2500, 0.75, 1.2)), { seed: i + 2500, steps: 4 });
   }
   for (const m of [-1, 1]) {
-    board(into, [m * (hx + 0.02), deck + side + 0.02, -hz * 1.06], [m * (hx + 0.02), deck + side + 0.02, hz * 1.06], [1, 0, 0], 0.13, 0.05, OAK, { seed: m + 5, steps: 7 });
-    board(into, [-hx - 0.04, deck - 0.09, m * hz * 1.06], [hx + 0.04, deck - 0.09, m * hz * 1.06], [0, 1, 0], 0.16, 0.08, OAK, { seed: m + 9, steps: 4 });
+    const w = hx * wide(1) + 0.03;
+    board(into, [-w, rail(1) - 0.06, m * hz * 1.06], [w, rail(1) - 0.06, m * hz * 1.06], [0, 1, 0], 0.2, 0.08, OAK, { seed: m + 9, steps: 4 });
     for (let i = 0; i < 9; i++) {
-      const [a, b] = [-hx + (i / 9) * hx * 2, -hx + ((i + 1) / 9) * hx * 2 - 0.012];
-      const [low, high, z] = [-0.2, deck - 0.1, m * hz * 1.055];
+      const [a, b] = [-w + (i / 9) * w * 2, -w + ((i + 1) / 9) * w * 2 - 0.012];
+      const [low, high, z] = [under(1), rail(1) - 0.12, m * hz * 1.055];
       const end: [P3, P3, P3, P3] = [[a, low, z * 0.93], [b, low, z * 0.93], [b, high, z], [a, high, z]];
       quad(into, m > 0 ? end : [end[1], end[0], end[3], end[2]], [0, -0.25, m * 0.97], { ...TAR, way: [0, 1, 0] }, { tone: span(i + m * 60, 0.8, 1.25), shade: 0.8 });
     }
     // What the rope goes through, on the one side, so that the river can't have it.
-    const z = m * (hz - 0.35);
+    const z = m * (hz - 0.6);
+    board(into, [-hx + 0.08, deck + 0.02, z], [-hx - 0.03, deck + 0.02, z], [0, 0, 1], 0.2, 0.09, OAK, { seed: 3, steps: 1 });
     pole(into, through([[-hx - 0.02, deck, z], [-hx - 0.02, deck + 1.06, z]]), () => 0.062, tinted(OAK, 1.1), 0, { sides: 8, steps: 4, seed: m });
     loop(into, (a) => [-hx - 0.02, deck + 1.02 + Math.cos(a) * 0.075, z + Math.sin(a) * 0.075], 0.022, false, 14);
   }

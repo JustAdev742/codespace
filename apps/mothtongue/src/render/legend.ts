@@ -8,6 +8,7 @@ import { BONE } from '../sculpt/rig.ts';
 import type { P3 } from '../sculpt/shape.ts';
 import { scaleOf } from '../sim/sayings.ts';
 import type { Saying, Size, ThingId } from '../sim/tale.ts';
+import { TURNING } from '../sim/town.ts';
 import type { Hero, PartId, World } from '../sim/types.ts';
 import { OUT } from '../sim/valley.ts';
 import { clamp, lerp, smooth } from '../sim/vec.ts';
@@ -15,7 +16,7 @@ import type { Body } from './body.ts';
 import { hash, noise3 } from './noise.ts';
 import { night } from './paint.ts';
 import { tint } from './palette.ts';
-import { FISH, RINGS, SEAM, SEAMS, WAVES, bull, church, ends, goat, grip, hooves, hot, king, river, seam, strides, unseen, type Piece } from './pieces.ts';
+import { CLIMBS, FISH, RINGS, SEAM, SEAMS, WAVES, bull, church, climb, ends, goat, grip, hooves, hot, king, river, seam, strides, unseen, type Piece } from './pieces.ts';
 import { Rig } from './rig.ts';
 import type { Shadow } from './shadow.ts';
 import { Embroidery } from './stitch.ts';
@@ -29,9 +30,9 @@ const UP = new V(0, 1, 0);
 /** Those that only a town can put on her. */
 export type Own = Exclude<ThingId, 'fire' | 'wings' | 'arms' | 'giant' | 'crows'>;
 export const OWN: readonly Own[] = ['goat', 'bull', 'king', 'grip', 'hot', 'church', 'river', 'strides', 'hooves', 'unseen'];
-/** Everything that has to be sewn for her: those, the road behind the boots, and what is left when somebody forgets. */
-export type Cut = Own | 'seam' | `no ${PartId}`;
-export const CUTS: readonly Cut[] = [...OWN, 'seam', 'no head', 'no hands', 'no back', 'no feet', 'no shadow'];
+/** Everything that has to be sewn for her: those, the road behind the boots, the way it all gets on to her, and what is left when somebody forgets. */
+export type Cut = Own | 'seam' | 'climb' | `no ${PartId}`;
+export const CUTS: readonly Cut[] = [...OWN, 'seam', 'climb', 'no head', 'no hands', 'no back', 'no feet', 'no shadow'];
 const isOwn = (t: ThingId): t is Own => (OWN as readonly ThingId[]).includes(t);
 
 /** The other storyteller's thread. Nobody in this valley dyes green but the inn. */
@@ -39,6 +40,8 @@ export const BORROWED = tint('moss', 2.4);
 
 /** How long it takes to go on, from the root of it to the tip: it is done when the bar is. */
 export const SEWS = 1.3;
+/** What there was on her head for as long as it took somebody to blink. */
+const ONCE = { thing: 'goat', part: 'head', size: 2, mood: 'plain', lent: null, touched: false, town: '', tale: '' } as unknown as Saying;
 
 /** A thing on her, as a town would have it. */
 export interface Worn {
@@ -93,6 +96,8 @@ export class Legend {
   private readonly wet = new V();
   /** How far back it has drawn. */
   private apart = 0;
+  /** How much of the floor there is for it to be on. */
+  private roomy = 1;
   /** How much of her there isn't. */
   thin = 0;
   /** How hot her hands are, and where, for lighting things with. */
@@ -124,23 +129,34 @@ export class Legend {
     if (had) return had;
     const { her, rest } = this;
     const lent = this.like?.ready(what);
-    const cut: Record<Own | 'seam', () => Piece> = {
+    const cut: Record<Own | 'seam' | 'climb', () => Piece> = {
       goat, bull, king, church, river, seam,
+      climb: () => climb(her.skin, rest),
       grip: () => grip(rest),
       hot: () => hot(her.skin, rest),
       strides: () => strides(rest),
       hooves: () => hooves(rest),
       unseen: () => unseen(her.shade, rest),
     };
-    const p = lent?.piece ?? (what in cut ? cut[what as Own | 'seam']() : ends(what.slice(3) as PartId, rest));
+    const p = lent?.piece ?? (what in cut ? cut[what as Own | 'seam' | 'climb']() : ends(what.slice(3) as PartId, rest));
     const rig = new Rig(p.joints);
-    const e = new Embroidery(lent?.e ?? p.pattern, rig.skeleton, this.layer, { shadow: what !== 'unseen' && what !== 'river' && what !== 'seam', loose: isOwn(what as ThingId) ? 14 : 0, shade: this.shadow });
+    const e = new Embroidery(lent?.e ?? p.pattern, rig.skeleton, this.layer, { shadow: what !== 'unseen' && what !== 'river' && what !== 'seam' && what !== 'climb', loose: isOwn(what as ThingId) ? 14 : 0, shade: this.shadow });
     if (what === 'hot') e.sheen.value = 0.3;
     this.yarns.watch(e, 1);
     this.group.add(e.group);
     const m: Made = { e, rig, piece: p, at: p.tip.map((t) => (t ? new V() : null)), v: p.tip.map(() => new V()), big: 1, fresh: true };
     this.made.set(what, m);
     return m;
+  }
+
+  /** One of them as it would be if she had it on, for somebody who thought she had. */
+  as(what: Own): Embroidery {
+    const m = this.ready(what);
+    [m.big, m.fresh] = [1, true];
+    this.hang(m, 0, 0, 1);
+    m.e.skeleton.update();
+    m.fresh = false;
+    return m.e;
   }
 
   /** Somebody's shadow has grown something, and nobody has noticed yet but the smallest of them. */
@@ -186,18 +202,32 @@ export class Legend {
   }
 
   /** What is said of her here, and whether it is out just now. `only`: the one thing her shadow is to be about, if there is one. */
-  update(world: World, h: Hero, dt: number, gaps: readonly PartId[], only: ThingId | null): void {
+  update(world: World, h: Hero, dt: number, gaps: readonly PartId[], only: ThingId | null, glimpsed = false): void {
     this.clock += dt;
     for (const [t, k] of this.dark) this.dark.set(t, Math.min(1, k + dt / 0.8));
     const lash = 1 + 0.1 * Math.min(6, Math.hypot(h.vel.x, h.vel.z));
     for (const s of h.said) if (isOwn(s.thing)) this.ready(s.thing);
+    if (glimpsed) this.ready('goat');
     if (h.said.some((s) => s.thing === 'strides')) this.ready('seam');
     for (const p of gaps) this.ready(`no ${p}`);
+    // Up her arms first, in front of everybody, from the moment her shadow has something to say.
+    const b = world.phase === 'gate' ? (world.country?.town.becoming ?? null) : null;
+    const start = b ? (b.gate ? TURNING.first : TURNING.sudden) : 0;
+    const up = b !== null && b.said.length > 0 && b.t > start - 0.12 && b.t < start + (b.said.length - 1) * TURNING.each + TURNING.lag + 1.0;
+    if (up) this.ready('climb');
+    const top = b?.said[clamp(Math.floor((b.t - start + 0.5) / TURNING.each), 0, b.said.length - 1)]?.part === 'head';
     this.swish = Math.max(0, this.swish - dt);
     let thin = 0;
     this.heat = 0;
     for (const [id, m] of this.made) {
-      const s = h.said.find((d) => d.thing === id) ?? null;
+      const once = id === 'goat' && !h.said.some((d) => d.thing === id) && (glimpsed || (world.first !== null && m.e.cover > 0));
+      const s = h.said.find((d) => d.thing === id) ?? (once && glimpsed ? ONCE : null);
+      if (id === 'climb') {
+        m.e.aside = 0;
+        m.e.update(dt, up ? (top ? 1 : CLIMBS) : 0, 0.95, 0.42, lash);
+        if (m.e.group.visible) this.hang(m, dt, 0, 1);
+        continue;
+      }
       if (id === 'seam') {
         this.trail(m, dt, h.said.find((d) => d.thing === 'strides') ?? null);
         continue;
@@ -207,7 +237,7 @@ export class Legend {
       if (s) dye(m.e, s);
       m.e.ahead = gone ? 0 : this.dusk(id as ThingId);
       m.e.aside = clamp(m.e.aside + (only && only !== id ? dt : -dt) / 0.2, 0, 1);
-      m.e.update(dt, to, 1 / SEWS, 0.45, lash);
+      m.e.update(dt, to, once ? 2.6 : 1 / SEWS, once ? 1.5 : 0.45, lash);
       if (s && m.e.cover >= to) this.dark.delete(id as ThingId);
       if (!m.e.group.visible) {
         m.fresh = true;
@@ -396,10 +426,22 @@ export class Legend {
     };
     const { x, z } = this.wet;
     const y = lerp(floor(x, z), at.y, h.grounded ? 0 : 0.5);
-    const s = m.big;
-    const e = 0.7 * s;
+    const e = 0.7 * m.big;
     const n = new V(floor(x - e, z) - floor(x + e, z), 2 * e, floor(x, z - e) - floor(x, z + e)).normalize();
     const lie = new Q().setFromUnitVectors(UP, n);
+    // Where there is only a step to lie on, it draws itself in, and doesn't hang out over the edge like a plate.
+    let room = 1;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      for (let r = 0.3; r < 1.05 * m.big; r += 0.15) {
+        const [dx, dz] = [Math.sin(a) * r, Math.cos(a) * r];
+        if (Math.abs(world.ground(x + dx, z + dz) - (y - (n.x * dx + n.z * dz) / n.y)) < 0.2) continue;
+        room = Math.min(room, Math.max(0.4, r / (1.05 * m.big)));
+        break;
+      }
+    }
+    this.roomy += (room - this.roomy) * (m.fresh ? 1 : 1 - Math.exp(-dt * 6));
+    const s = m.big * this.roomy;
     const flat = new Q();
     const p = new V();
     const scale = new V();

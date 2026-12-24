@@ -981,6 +981,8 @@ const ALL = {
   clayleft: { make: bench_.leftovers, cell: 0.0095, room: { min: [-0.86, 0.41, -0.4], max: [0.86, 0.56, 0.34] } },
   clayrack: drawn(bench_.clayrack),
   claylamp: drawn(bench_.claylamp),
+  claypit: drawn(bench_.claypit),
+  clayladle: drawn(bench_.clayladle),
 } as const satisfies Record<string, Plan>;
 
 export type ThingName = keyof typeof ALL;

@@ -177,33 +177,38 @@ function ears(o: Pattern, pts: readonly P3[], wide: number, out: Rgb, lining: Rg
 /** It was on her shoulders. It was only for a minute. */
 export function goat(): Piece {
   const o = fresh();
-  const horn = mixTint('timberPale', 'bark', 0.42, 0.95);
-  const crest = mixTint('timberPale', 'raffiaDark', 0.35, 0.95);
-  const dark = mixTint('bark', 'timberPale', 0.22, 0.95);
+  // Nobody who tells it has ever looked at one. They are the colours of the best thread there was in the box.
+  const horn = mixTint('gold', 'goldDeep', 0.62, 1.0);
+  const crest = mixTint('gold', 'goldDeep', 0.15, 1.0);
+  const valley = tint('goldDeep', 0.55);
+  const dark = tint('indigoDeep', 1.35);
+  const red = tint('madderBright', 0.85);
   for (const m of both) {
-    // Up, and apart, and back, like the blade of a scythe: thick as her wrist where they start and nothing at all at the end.
-    const path = through(([[0.046, 1.63, -0.014], [0.088, 1.86, 0.03], [0.148, 2.04, -0.01], [0.21, 2.17, -0.125], [0.265, 2.235, -0.29], [0.305, 2.235, -0.46]] as const).map(([x, y, z]): P3 => [m * x, y, z]));
+    // Up, and apart, and over, and back, like the blade of a scythe: thick as her wrist where they start and nothing at all at the end.
+    const path = through(([[0.05, 1.63, -0.014], [0.084, 1.8, 0.04], [0.15, 1.965, 0.035], [0.254, 2.1, -0.03], [0.386, 2.178, -0.15], [0.51, 2.176, -0.295], [0.606, 2.098, -0.42]] as const).map(([x, y, z]): P3 => [m * x, y, z]));
     const length = lengthOf(path);
     const root = m > 0 ? 1 : 3;
     // Ridged most of the way up, a ring for every year.
-    const ring = (v: number): number => Math.abs(Math.sin(v ** 0.78 * 27));
+    const ring = (v: number): number => Math.abs(Math.sin(v ** 0.82 * 34));
     tube(o, {
       path,
       length,
-      radius: (v) => mix(0.074, 0.0065, v ** 0.8) * (1 + (0.24 * ring(v) - 0.14) * sat(4 - v * 4.4)),
-      gap: 0.0112,
-      len: 0.032,
-      color: (_, v) => (v > 0.88 ? dark : ring(v) < 0.42 ? dark : ring(v) > 0.86 ? crest : horn),
+      radius: (v) => mix(0.071, 0.0035, v ** 0.86) * (1 + (0.3 * ring(v) - 0.17) * sat(4 - v * 4.4)),
+      gap: 0.0108,
+      len: 0.034,
+      wound: true,
+      color: (_, v) => (v > 0.84 ? dark : ring(v) < 0.34 ? (Math.floor((v ** 0.82 * 34) / Math.PI + 0.5) % 3 === 1 ? red : valley) : ring(v) > 0.84 ? crest : horn),
       glow: 0.2,
-      cloth: mixTint('timberPale', 'bark', 0.6, 0.62),
+      cloth: tint('goldDeep', 0.6),
       ord: (v) => mix(0.02, 0.96, v),
       hold: (v) => between(v, root, root + 1, 0.42, 0.62),
       sides: 9,
-      steps: 36,
+      steps: 46,
       gilt: 0.11,
     });
   }
-  ears(o, [[0.13, 1.6, 0.03], [0.22, 1.6, 0.045], [0.33, 1.53, 0.05], [0.42, 1.41, 0.05]], 0.068, mixTint('bark', 'timberPale', 0.6, 1.35), tint('skinPale', 1.05), (m) => ({ a: m > 0 ? 5 : 6 }), [0.25, 0.35, 1]);
+  // They hang, a goat's, and there is not much to them.
+  ears(o, [[0.128, 1.6, 0.035], [0.205, 1.592, 0.055], [0.292, 1.508, 0.065], [0.345, 1.372, 0.062]], 0.044, mixTint('bark', 'timberPale', 0.6, 1.35), tint('skinPale', 1.05), (m) => ({ a: m > 0 ? 5 : 6 }), [0.25, 0.35, 1]);
   // And a beard, because there is no point in doing it by halves.
   for (let i = 0; i < 11; i++) {
     const x = (i - 5) * 0.0105;
@@ -224,12 +229,12 @@ export function goat(): Piece {
   return piece(o, [
     // Out of the top of her head, whatever size: not off it.
     [HEAD, BONE.head, null, 0, [0, 1.68, 0]],
-    [[0.06, 1.7, 0.02], mine(0), [0.18, 2.11, -0.05], 0.1],
-    [[0.18, 2.11, -0.05], mine(1), [0.305, 2.235, -0.46], 0.16],
-    [[-0.06, 1.7, 0.02], mine(0), [-0.18, 2.11, -0.05], 0.1],
-    [[-0.18, 2.11, -0.05], mine(3), [-0.305, 2.235, -0.46], 0.16],
-    [[0.13, 1.6, 0.03], mine(0), [0.42, 1.41, 0.05], 0.75],
-    [[-0.13, 1.6, 0.03], mine(0), [-0.42, 1.41, 0.05], 0.75],
+    [[0.06, 1.7, 0.02], mine(0), [0.22, 2.06, -0.005], 0.08],
+    [[0.22, 2.06, -0.005], mine(1), [0.606, 2.098, -0.42], 0.13],
+    [[-0.06, 1.7, 0.02], mine(0), [-0.22, 2.06, -0.005], 0.08],
+    [[-0.22, 2.06, -0.005], mine(3), [-0.606, 2.098, -0.42], 0.13],
+    [[0.13, 1.6, 0.03], mine(0), [0.345, 1.372, 0.062], 0.75],
+    [[-0.13, 1.6, 0.03], mine(0), [-0.345, 1.372, 0.062], 0.75],
     [[0, 1.432, 0.152], BONE.jaw, [0, 1.23, 0.18], 0.8],
   ]);
 }
@@ -241,8 +246,9 @@ const NOSE: P3 = [0, 1.487, 0.187];
 export function bull(): Piece {
   const o = fresh();
   const horn = tint('oatPale', 1.05);
-  const mid = mixTint('oatPale', 'gold', 0.45, 0.95);
-  const tip = tint('indigoDeep', 1.1);
+  const mid = tint('gold', 1.05);
+  const blue = tint('indigo', 1.15);
+  const tip = tint('indigoDeep', 1.3);
   const red = tint('madderBright', 0.95);
   const wool = mixTint('moorit', 'bark', 0.35, 1.05);
   for (const m of both) {
@@ -252,12 +258,24 @@ export function bull(): Piece {
     tube(o, {
       path,
       length,
-      radius: (v) => mix(0.088, 0.013, v ** 1.15) * (1 + 0.05 * Math.sin(v * 60) * (1 - v)),
+      radius: (v) => mix(0.088, 0.006, v ** 1.2) * (1 + 0.05 * Math.sin(v * 60) * (1 - v)),
       gap: 0.0122,
-      len: 0.058,
-      spiral: 1.6,
-      // White, and then yellow, and then as black as a boot; with a red cord wound round where it comes out.
-      color: (a, v) => (v < 0.1 ? wool : v < 0.2 ? (Math.sin(v * 230) > 0 ? red : mid) : v > 0.76 ? tip : v > 0.6 && Math.sin(a * 3 + v * 30) > 0.1 ? mid : horn),
+      len: 0.036,
+      wound: true,
+      // White, and as dark as a boot at the end of it; and bound round where it comes out, and twice more on the way up, like anything that is brought out for best.
+      color: (_, v) => {
+        if (v < 0.1) return wool;
+        if (v < 0.2) return Math.sin(v * 230) > 0 ? red : mid;
+        if (v > 0.77) return tip;
+        if (v > 0.735) return mid;
+        for (const at of [0.35, 0.555]) {
+          const d = Math.abs(v - at);
+          if (d < 0.0125) return mid;
+          if (d < 0.034) return red;
+          if (d < 0.052) return blue;
+        }
+        return horn;
+      },
       glow: 0.2,
       cloth: mixTint('oatDark', 'bark', 0.4, 0.62),
       ord: (v) => mix(0.02, 0.96, v),
@@ -493,6 +511,119 @@ export function grip(joints: readonly P3[]): Piece {
     list.push([at, m > 0 ? BONE.handL : BONE.handR], [elbow, m > 0 ? BONE.foreL : BONE.foreR]);
   }
   return piece(o, list);
+}
+
+/** How much of it goes up her arms. The rest goes over the shoulder, and on up the side of the hood. */
+export const CLIMBS = 0.62;
+
+/**
+ * How it gets on to her. In at the cuffs, round and round the sleeves, three threads to an arm, over the shoulders,
+ * and up to wherever it is wanted. It lies on whatever she has on, so it is laid by feeling for that from outside.
+ */
+export function climb(like: Baked, joints: readonly P3[]): Piece {
+  const o = fresh();
+  o.fray = 0.15;
+  const holds = holdsOf(like);
+  const I = like.index;
+  const plies = [mixTint('gold', 'goldDeep', 0.35, 1.05), tint('madderBright', 0.95), tint('indigoPale', 0.95)];
+  const sides = new Map<number, number[]>([[1, []], [-1, []]]);
+  for (let t = 0; t < I.length; t += 3) {
+    const [a, b, c] = [I[t] as number, I[t + 1] as number, I[t + 2] as number];
+    const x = (like.position[a * 3] as number) + (like.position[b * 3] as number) + (like.position[c * 3] as number);
+    const y = like.position[a * 3 + 1] as number;
+    if (y < 0.75 || [a, b, c].some((i) => (holds[i] as Hold).a === BONE.weapon)) continue;
+    if (x > -0.1) (sides.get(1) as number[]).push(t);
+    if (x < 0.1) (sides.get(-1) as number[]).push(t);
+  }
+  /** The first of her there is, coming in from there. */
+  const feel = (m: number, from: P3, d: P3, far: number): { p: P3; n: P3; hold: Hold } | null => {
+    let best = far;
+    let hit: { p: P3; n: P3; hold: Hold } | null = null;
+    for (const t of sides.get(m) as number[]) {
+      const ids = [I[t] as number, I[t + 1] as number, I[t + 2] as number] as const;
+      const a = corner(like.position, ids[0]);
+      const e1 = sub(corner(like.position, ids[1]), a);
+      const e2 = sub(corner(like.position, ids[2]), a);
+      const p = cross(d, e2);
+      const det = e1[0] * p[0] + e1[1] * p[1] + e1[2] * p[2];
+      if (Math.abs(det) < 1e-9) continue;
+      const s = sub(from, a);
+      const u = (s[0] * p[0] + s[1] * p[1] + s[2] * p[2]) / det;
+      if (u < 0 || u > 1) continue;
+      const q = cross(s, e1);
+      const v = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) / det;
+      if (v < 0 || u + v > 1) continue;
+      const l = (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) / det;
+      if (l < 0 || l >= best) continue;
+      const n = norm(add(add(mul(corner(like.normal, ids[0]), 1 - u - v), corner(like.normal, ids[1]), u), corner(like.normal, ids[2]), v));
+      if (n[0] * d[0] + n[1] * d[1] + n[2] * d[2] > 0) continue;
+      best = l;
+      hit = { p: add(from, d, l), n, hold: holds[ids[u + v < 0.5 ? 0 : u > v ? 1 : 2]] as Hold };
+    }
+    return hit;
+  };
+  for (const m of both) {
+    const [arm, fore, hand] = (m > 0 ? [BONE.armL, BONE.foreL, BONE.handL] : [BONE.armR, BONE.foreR, BONE.handR]).map((i) => joints[i] as P3) as [P3, P3, P3];
+    const bone = through([hand, mul(add(hand, fore), 0.5), fore, mul(add(fore, arm), 0.5), arm]);
+    plies.forEach((c, k) => {
+      const lay: { p: P3; n: P3; hold: Hold; ord: number }[] = [];
+      const put = (h: { p: P3; n: P3; hold: Hold } | null, ord: number): void => {
+        if (h) lay.push({ ...h, ord });
+      };
+      const N = 40;
+      for (let i = 0; i <= N; i++) {
+        const v = i / N;
+        const at = bone(0.1 + 0.86 * v);
+        const along = norm(sub(bone(0.12 + 0.86 * v), bone(0.08 + 0.86 * v)));
+        // Up and out is where the shoulder is, so that is where all three of them have to be by the end of it.
+        const out = norm(cross(along, [0, 0, m]));
+        const front = norm(cross(out, along));
+        const a = ((1 - v) * 2.1 + (k / 3) * (1 - v) + (k - 1) * 0.07 * v) * Math.PI * 2 * m;
+        const d = add(mul(out, Math.cos(a)), front, Math.sin(a));
+        const s = Math.sign(out[0] * m + out[1]) || 1;
+        put(feel(m, add(at, d, 0.17 * s), mul(d, -s), 0.17), 0.02 + CLIMBS * 0.96 * v);
+      }
+      for (let i = 1; i <= 14; i++) {
+        const v = i / 14;
+        const t = 0.2 + 1.08 * v;
+        const d: P3 = [m * Math.cos(t), Math.sin(t), 0];
+        const mid: P3 = [m * mix(0.12, 0.004, Math.min(1, v * 1.5)), mix(1.27, 1.56, Math.min(1, v * 1.3)), mix(0.02 + (k - 1) * 0.06, 0.03 + (k - 1) * 0.028, v)];
+        put(feel(m, add(mid, d, 0.42), mul(d, -1), 0.42), CLIMBS + (0.97 - CLIMBS) * v);
+      }
+      // Two threads to a ply, one half a stitch behind the other.
+      for (const w of [-1, 1]) {
+        o.thread = o.fresh();
+        for (let i = 0; i + 1 < lay.length; i++) {
+          const [p, q] = [lay[i], lay[i + 1]] as [(typeof lay)[number], (typeof lay)[number]];
+          const step = sub(q.p, p.p);
+          const l = Math.hypot(...step);
+          // Round the inside of the arm there is nothing to feel for.
+          if (l > 0.12 || l < 0.004) continue;
+          const n = norm(add(p.n, q.n));
+          const side = norm(cross(n, step));
+          const j = 0.9 + 0.2 * hash(i * 3 + k * 50 + w);
+          const parts = Math.max(1, Math.round(l / 0.036));
+          for (let e = 0; e < parts; e++)
+            o.stitch(add(add(add(p.p, step, (e + 0.5 + 0.2 * w) / parts), side, 0.0062 * w), n, 0.0085), mul(step, 1.12 / parts), n, 0.0145, [c[0] * j, c[1] * j, c[2] * j], k === 0 ? 0.5 : 0.2, p.ord, p.hold);
+        }
+        o.thread = -1;
+      }
+      let had: [number, number] | null = null;
+      lay.forEach((q, i) => {
+        const next = lay[i + 1] ?? (lay[i - 1] as typeof q);
+        const step = sub(next.p, q.p);
+        const far = Math.hypot(...step) > 0.12;
+        const side = norm(cross(q.n, step));
+        const now: [number, number] = [-1, 1].map((w) => o.cloth(add(add(q.p, side, 0.0125 * w * (i + 1 < lay.length ? 1 : -1)), q.n, 0.003), q.n, mul(c, 0.3) as Rgb, q.ord, q.hold)) as [number, number];
+        if (had) {
+          o.tri(had[0], now[0], had[1]);
+          o.tri(had[1], now[0], now[1]);
+        }
+        had = far ? null : now;
+      });
+    });
+  }
+  return piece(o, joints.map((j, i): Joint => [j, i, null, 0, j]));
 }
 
 /** How many little flames there are on each arm. */

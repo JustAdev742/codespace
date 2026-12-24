@@ -14,7 +14,7 @@ export const wool = (c: Tint, lighter = 1): Skin => make(c, lighter, 'weave', 4.
 export const felted = (c: Tint, lighter = 1): Skin => make(c, lighter, 'felt', 3.4, 0.96, 0.9);
 export const knitted = (c: Tint, lighter = 1): Skin => make(c, lighter, 'knit', 4.2, 0.95, 0.8);
 export const flesh = (c: Tint, lighter = 1): Skin => make(c, lighter, 'clay', 1.9, 0.58, 0.16);
-export const leather = (c: Tint, lighter = 1): Skin => make(c, lighter, 'clay', 2.6, 0.5, 0.05);
+export const leather = (c: Tint, lighter = 1): Skin => make(c, lighter, 'brush', 2.3, 0.5, 0.03);
 export const timber = (c: Tint, lighter = 1): Skin => make(c, lighter, 'wood', 1.6, 0.8, 0.08);
 export const metal = (c: Tint, lighter = 1): Skin => make(c, lighter, 'stone', 2.4, 0.36, 0);
 export const straws = (c: Tint, lighter = 1): Skin => make(c, lighter, 'straw', 2.6, 0.9, 0.3);

@@ -173,6 +173,8 @@ export class WetBell {
   readonly group = new THREE.Group();
   /** How far in the name is. */
   readonly dent = { value: 0 };
+  /** How far up the inside of it the bronze has got, how hot that still is, how dry the clay, and what time it is. */
+  readonly hot = { value: new THREE.Vector4(0, 0, 0, 0) };
   /** Where her hands are on it, and how hard: there is a furrow under each of them. */
   private readonly furrow = { value: new THREE.Vector2(0.4, 0) };
   private readonly strips = new Uint8Array(STRIPS * 4);
@@ -197,6 +199,7 @@ export class WetBell {
         uName: { value: this.name },
         uDent: this.dent,
         uFurrow: this.furrow,
+        uHot: this.hot,
         // How far round it goes either way, the middle of it, half of how high, and how far that is out from the middle.
         uBand: { value: new THREE.Vector4(STAMP.wide / 2 / front.r, BAND.y, BAND.half, front.r) },
       },
@@ -226,6 +229,7 @@ uniform sampler2D uName;
 uniform vec4 uBand;
 uniform float uDent;
 uniform vec2 uFurrow;
+uniform vec4 uHot;
 float deepAt(vec2 at) { return texture2D(uName, at).r; }
 `,
       tint: /* glsl */ `
@@ -263,6 +267,24 @@ float deepAt(vec2 at) { return texture2D(uName, at).r; }
   normal = normalize(normal - faceDirection * (vAx * g.x + vAy * g.y + az * g.z));
   diffuseColor.rgb *= 1.0 - 0.3 * damp;
   roughnessFactor = mix(roughnessFactor, 0.2, damp * 0.9 * (1.0 - 0.6 * ink));
+  if (uHot.z > 0.0) {
+    // It has stood by the furnace for two days, and it is as dry as it is going to get: it has opened, here and there.
+    float turn_ = atan(vRest.x, vRest.z);
+    float way = vRest.y * 34.0 + 2.3 * sin(turn_ * 3.0 + vRest.y * 9.0) + 1.1 * sin(turn_ * 8.0 + 2.0) + 0.5 * sin(turn_ * 21.0);
+    float up = turn_ * 7.0 + 1.9 * sin(vRest.y * 31.0) + 0.7 * sin(vRest.y * 83.0 + 1.0);
+    float some = smoothstep(0.1, 0.75, sin(turn_ * 2.0 + vRest.y * 13.0) * sin(turn_ * 5.0 - vRest.y * 17.0 + 1.0) + 0.25);
+    float crack = max(smoothstep(0.05, 0.012, abs(sin(way))), smoothstep(0.075, 0.02, abs(sin(up)))) * some * (1.0 - smoothstep(0.0, 0.3, ink));
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.55, 1.36, 1.18) + vec3(0.012, 0.009, 0.007), uHot.z);
+    diffuseColor.rgb *= 1.0 - 0.7 * crack * uHot.z;
+    roughnessFactor = mix(roughnessFactor, 0.94, uHot.z);
+    // And then you can see where it has got to. It is thinnest where somebody leant on it.
+    float level = vRest.y - uHot.x - 0.005 * sin(turn_ * 9.0 + uHot.w * 5.0) - 0.003 * sin(turn_ * 23.0 - uHot.w * 7.0);
+    float behind = 1.0 - smoothstep(-0.055, 0.004, level);
+    float coming = exp(-level * level / 0.00055) * smoothstep(0.985, 0.95, uHot.x);
+    float beat = 1.0 + 0.07 * sin(uHot.w * 2.1 + vRest.y * 14.0) + 0.05 * sin(uHot.w * 5.3 + turn_ * 4.0);
+    vec3 ember = mix(vec3(0.95, 0.075, 0.005), vec3(2.0, 0.44, 0.06), uHot.y * uHot.y);
+    totalEmissiveRadiance += ember * uHot.y * beat * (behind * (0.045 + 2.1 * ink + 1.15 * crack) + coming * (0.3 + 1.2 * ink));
+  }
 }
 `,
     });
@@ -331,7 +353,7 @@ function block(into: Skinned, w: number, h: number, d: number, skin: Skin, seed:
 }
 
 /** One of the forty. They were cut to go round a bell, so they do. It lies along x, and looks at +z. */
-export function stamp(name: string, n: number): THREE.BufferGeometry {
+export function stamp(name: string, n: number): { cut: THREE.BufferGeometry; from: THREE.Vector3 } {
   const s = empty();
   const { wide, high, deep } = STAMP;
   const [w, h, d] = [wide / 2, high / 2, deep / 2];
@@ -357,5 +379,12 @@ export function stamp(name: string, n: number): THREE.BufferGeometry {
     s.normal[i] = nx * cs + nz * sn;
     s.normal[i + 2] = nz * cs - nx * sn;
   }
-  return toGeometry(s, false);
+  // Each out of a different part of the plank, and none of them across the end of it.
+  const from = new THREE.Vector3(0.104 + 0.1 * hash(n * 5.3 + 2), 0.04 + 0.23 * hash(n * 2.9 + 7), 0.05);
+  for (let i = 0; i < s.position.length; i += 3) {
+    s.position[i] = (s.position[i] as number) + from.x;
+    s.position[i + 1] = (s.position[i + 1] as number) + from.y;
+    s.position[i + 2] = (s.position[i + 2] as number) + from.z;
+  }
+  return { cut: toGeometry(s, false), from };
 }

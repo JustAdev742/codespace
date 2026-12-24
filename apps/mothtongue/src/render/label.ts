@@ -9,7 +9,7 @@ import { GOLD_LAYER } from './set.ts';
 
 const HIGH = 0.3;
 interface At {
-  key: string;
+  does: string;
   x: number;
   y: number;
   z: number;
@@ -51,15 +51,15 @@ export class Label {
   /** `her` is whoever might be standing in front of it. */
   update(at: At | null, real: number, cam: THREE.PerspectiveCamera, her: { x: number; y: number; z: number } | null = null): void {
     this.t += real;
-    const same = at !== null && at.key === this.key && this.at.distanceTo(this.spare.set(at.x, at.y, at.z)) < 2.5;
+    const same = at !== null && at.does === this.key && this.at.distanceTo(this.spare.set(at.x, at.y, at.z)) < 2.5;
     // It has to come off one thing before it can go on another.
     const on = at !== null && (same || this.out < 0.02);
     this.out = clamp(this.out + (on ? real / 0.32 : -real / 0.13), 0, 1);
     if (at && on) {
-      const cloth = this.cloths.get(at.key);
+      const cloth = this.cloths.get(at.does);
       if (!cloth) return;
-      if (at.key !== this.key) {
-        this.key = at.key;
+      if (at.does !== this.key) {
+        this.key = at.does;
         this.mesh.material.map = cloth.map;
         this.mesh.material.needsUpdate = true;
       }

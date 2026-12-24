@@ -43,6 +43,9 @@ export function hemOf(made: Puppet): number {
 const SPOON = 0.72;
 
 /** Blinks, stares and talks. */
+/** Nobody's eyes are ever quite as open as they might be, and when they are there is white all the way round. */
+const lidFor = (wide: number): number => lerp(0.1, -0.4, Math.min(wide, 1.7));
+
 export class Face {
   private blink: number;
   private shut = 0;
@@ -50,9 +53,12 @@ export class Face {
   private loud = 0;
   private beat = 0;
   private readonly seed: number;
+  /** As far as their mouth opens before it is behind their collar. */
+  private readonly most: number;
 
-  constructor(seed: number) {
+  constructor(seed: number, most = 1) {
     this.seed = seed;
+    this.most = most;
     this.blink = 1 + hash(seed) * 3;
   }
 
@@ -75,7 +81,7 @@ export class Face {
   still(p: Pose, dt: number, wide: number, gape: number, brow: number): void {
     this.shut -= dt;
     this.talk = 0;
-    p.face(gape, this.shut > 0 ? 1.15 : lerp(0.14, -0.2, wide), brow);
+    p.face(gape, this.shut > 0 ? 1.15 : lidFor(wide), brow);
   }
 
   /** `wide` 0 relaxed, 1 open, 2 as wide as they go; `gape` is how far the jaw hangs when nobody is speaking. */
@@ -94,7 +100,7 @@ export class Face {
       const syll = 0.5 + 0.5 * Math.sin(this.beat * TURN * 0.62 + Math.sin(this.beat * 2.7) * 1.6);
       jaw = Math.max(gape * 0.5, (0.12 + 0.5 * this.loud) * syll * Math.min(1, this.talk * 6) + 0.06 * this.loud);
     }
-    p.face(jaw, this.shut > 0 ? 1.15 : lerp(0.14, -0.2, wide), brow + (this.talk > 0 ? 0.35 * Math.sin(this.beat * 1.9) : 0));
+    p.face(Math.min(jaw, this.most), this.shut > 0 ? 1.15 : lidFor(wide), brow + (this.talk > 0 ? 0.35 * Math.sin(this.beat * 1.9) : 0));
   }
 }
 let performanceBeat = 0;
@@ -849,6 +855,8 @@ export class HeroActor {
   /** 0 when she is altogether crows. */
   solid = 1;
   landed = false;
+  /** How wet she is, and how far up. It goes in at once, and comes out by about the time anybody has stopped mentioning it. */
+  wet = new THREE.Vector2(0, 2);
   /** The Tongue's tip, for the brushstroke it leaves. */
   readonly tip = new THREE.Vector3();
   readonly neck = new THREE.Vector3();
@@ -1155,8 +1163,9 @@ export class HeroActor {
       q.hips(0.02 * c * run, -0.035 * k, -0.02, 0.05 * k);
       q.spine(0.17 * k + 0.02 * Math.sin(t * 2.3), 0.05 * c * run, 0.04 * Math.sin(t * 1.3));
       q.head(-0.16 * k + 0.1, this.look * 0.6, 0.05 * Math.sin(t * 0.9));
-      q.handL(lerp(0.4, 0.21, k), lerp(0.9, 0.97, k), lerp(0.3, 0.24, k), 0.95);
-      q.handR(lerp(-0.4, -0.21, k), lerp(0.9, 0.99, k), lerp(0.3, 0.24, k), 0.95);
+      // Two legs to a hand, just above the hooves.
+      q.handL(lerp(0.4, 0.19, k), lerp(0.9, 0.875, k), 0.3, 0.95);
+      q.handR(lerp(-0.4, -0.2, k), lerp(0.9, 0.87, k), 0.3, 0.95);
       q.shrug(0.4 * k);
       out.brow = 0.35;
       out.gape = 0.05;
@@ -1245,7 +1254,7 @@ export class HeroActor {
         const o = forward(yaw);
         const up = ramp(s, 1.0, 2.2);
         b.gaze.set(at.x + o.x * (1.4 + 2 * up), at.y + 1.45 + 1.7 * up, at.z + o.z * (1.4 + 2 * up));
-        out.gape = 0.38 * open;
+        out.gape = 0.5 * open;
         out.wide = 0.3 + 0.9 * open + 0.4 * after;
         out.brow = 0.9;
         return out;
@@ -1298,11 +1307,12 @@ export class HeroActor {
           // For as long as it lasts there is a weight on her head that isn't his.
           under(1);
           const on = ramp(f.t, HEARTBEAT.on, HEARTBEAT.on + 0.3) * (1 - ramp(f.t, HEARTBEAT.off - 0.1, HEARTBEAT.off + 0.2));
+          this.duck = on;
           q.head(0.02 + 0.1 * on, this.look * (1 - on), 0.16 * on * Math.sin(f.t * 5));
           b.gaze.set(at.x + Math.sin(yaw) * (9 - 8 * on), at.y + 1.5 + 2.4 * on, at.z + Math.cos(yaw) * (9 - 8 * on));
-          out.wide = 0.4 + 1.0 * on;
-          out.brow = 0.9;
-          out.gape = 0.1 + 0.12 * on;
+          out.wide = 0.5 + 1.1 * on;
+          out.brow = 0.6 + 0.6 * on;
+          out.gape = 0.1 + 0.2 * on;
           return out;
         }
         return null;
@@ -1369,6 +1379,13 @@ export class HeroActor {
     } else this.gone.set(h.vel.x, 0, h.vel.z);
     this.was.set(at.x, at.y, at.z);
     const speed = Math.hypot(this.gone.x, this.gone.z);
+    const under = world.first?.part === 'overboard' ? 2 : h.deep;
+    if (under > 0.25) {
+      this.wet.y = this.wet.x > 0.05 ? Math.max(this.wet.y, under) : under;
+      this.wet.x = Math.min(1, this.wet.x + dt / 0.35);
+    } else this.wet.x = Math.max(0, this.wet.x - dt / 95);
+    if (world.country?.dusk && world.t < 1 && world.phase === 'road') this.wet.set(Math.max(this.wet.x, 0.9), 2);
+    if (world.first?.part === 'yard' || world.phase === 'cornered') this.wet.x = 0;
     this.idle = speed < 0.3 && h.state === 'move' ? this.idle + dt : 0;
     const phase = b.phase * TURN;
     const run = clamp(speed / RUN, 0, 1);
@@ -1469,9 +1486,10 @@ export class HeroActor {
           q.hips(0.02, lerp(-0.26, 0, up) * on, 0.02, lerp(0.32, -0.04, up) * on);
           q.spine(lerp(0.55, -0.14, up) * on + shake, 0, 0.05);
           q.head(lerp(-0.5, -0.38, up) * on + shake, 0.12, 0.05);
-          const high = Math.min(1.6, 0.68 + up * 1.32);
-          q.handL(0.13, high + shake, 0.52, 0.5);
-          q.handR(-0.33, high - shake, 0.5, 0.5);
+          // The bottom rail of it, wherever that has got to; and from about there on it is mostly on her head.
+          const high = Math.min(1.56, 0.69 + up * 0.92);
+          q.handL(0.27, high + shake, lerp(0.46, 0.1, up), 0.5);
+          q.handR(-0.31, high - shake, lerp(0.44, 0.08, up), 0.5);
           q.feet(0.19, 0, -0.12, -0.19, 0, 0.16);
           gape = 0.2 * on * (1 - top) + 0.12 * top;
           wide = top > 0.5 ? 0.9 : 0.1;
@@ -2057,6 +2075,7 @@ export class HeroActor {
 
   /** Him, for as long as she is carrying him. */
   private parson: THREE.Mesh | null = null;
+  private duck = 0;
 
   /** Something to be carried across her shoulders, one day. */
   yoke(goat: THREE.Mesh): void {
@@ -2073,7 +2092,9 @@ export class HeroActor {
     if (!g.visible) return;
     const { rest } = this.body;
     const c = rest.joint[BONE.chest] as readonly number[];
-    g.matrix.copy(this.body.boneMatrix(BONE.chest)).multiply(this.across.makeTranslation(-(c[0] as number), 1.375 - (c[1] as number) - 0.5 * (1 - on), -(c[2] as number) + 0.3 * (1 - on)));
+    // While there is anything else on top of her head he keeps his own well down.
+    const k = this.duck;
+    g.matrix.copy(this.body.boneMatrix(BONE.chest)).multiply(this.across.makeTranslation(-(c[0] as number), 1.375 - (c[1] as number) - 0.5 * (1 - on) - 0.1 * k, -(c[2] as number) - 0.1 * k + 0.3 * (1 - on)));
     g.matrixWorldNeedsUpdate = true;
   }
   private readonly across = new THREE.Matrix4();

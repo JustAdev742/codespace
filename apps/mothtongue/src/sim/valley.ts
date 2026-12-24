@@ -218,7 +218,7 @@ export const CROWMAN = inTown(7.7, 4.6);
 export const STRAW_CART = inTown(4.4, 5.0);
 export const SIGNPOST = beside(75.6, -1.55);
 /** Where the river comes in, and what is meant to go up and down in it. */
-export const PORT = { u: DOCK.u0 + 0.35, v0: DOCK.v0 + 0.1, v1: DOCK.v1, stuck: 1.3, rise: 1.75 } as const;
+export const PORT = { u: DOCK.u0 + 0.35, v0: DOCK.v0 + 0.1, v1: DOCK.v1, stuck: 1.3, rise: 1.22 } as const;
 /** And who is on the wrong side of it, with everybody's breakfast. */
 export const BOAT = inTown(-12.6, 0.9);
 

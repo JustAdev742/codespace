@@ -93,7 +93,7 @@ export class Album {
     const told = show.told[0];
     if (!s || !h || !told) return;
     const p = { id: s.id, name: s.name, pos: s.pos, yaw: s.yaw } as unknown as Person;
-    const keep = show.hoop.keep(show.r, world, h, told, cry, p);
+    const keep = show.hoop.keep(show.r, world, h, told, cry, p, true);
     this.pages.push({ cry, who, deed: world.record.at(-1), keep, paint: show.truly(show.hoop.cam, who, fingers() ? 512 : 768) });
   }
 

@@ -213,11 +213,13 @@ interface Tube {
   squash?: number;
   /** Bands of gold round it, this far apart, for something said with a good will. */
   gilt?: number;
+  /** Wound round it, like a cord round the handle of something, and not laid along it. */
+  wound?: boolean;
 }
 
 export function tube(o: Pattern, t: Tube): void {
   const up = t.up ?? [0, 0, 1];
-  const at = (a: number, v: number, off = 0): { p: P3; n: P3; t: P3 } => {
+  const at = (a: number, v: number, off = 0): { p: P3; n: P3; t: P3; r: number } => {
     const e = 0.02;
     const dir = norm(sub(t.path(Math.min(1, v + e)), t.path(Math.max(0, v - e))));
     const side = norm(cross(dir, up));
@@ -225,13 +227,32 @@ export function tube(o: Pattern, t: Tube): void {
     const f = t.squash ?? 1;
     const n = norm(add(mul(side, Math.cos(a) * f), top, Math.sin(a)));
     const r = t.radius(v) + off;
-    return { p: add(add(t.path(v), side, Math.cos(a) * r), top, Math.sin(a) * r * f), n, t: dir };
+    return { p: add(add(t.path(v), side, Math.cos(a) * r), top, Math.sin(a) * r * f), n, t: dir, r: f === 1 ? r : 0 };
   };
+  if (t.wound) {
+    // Three threads, one after another, all the way up.
+    const turns = Math.ceil(t.length / t.gap);
+    const first = o.fresh(3);
+    for (let j = 0; j < turns; j++) {
+      const v = (j + 0.5) / turns;
+      o.thread = first + (j % 3);
+      const n = Math.max(3, Math.round((Math.PI * 2 * t.radius(v)) / (t.len * 0.84)));
+      for (let i = 0; i < n; i++) {
+        const a = ((i + (j % 2) * 0.5) / n) * Math.PI * 2;
+        const q = at(a, v + i / n / turns, 0.002);
+        const j2 = 0.9 + 0.22 * hash(o.count * 3 + 2);
+        const c = t.color(a, v);
+        // It climbs as it goes, or it would only ever go round.
+        const lean = add(cross(q.n, q.t), q.t, t.gap / Math.max(0.01, Math.PI * 2 * q.r));
+        o.stitch(q.p, mul(norm(lean), Math.min(t.len, q.r * 2.1 + 0.004) * j2), q.n, t.gap * (t.thick ?? 1.5), [c[0] * j2, c[1] * j2, c[2] * j2], t.glow ?? 0.12, t.ord(v), t.hold(v), 0, q.r);
+      }
+    }
+  }
   const most = Math.max(...[0, 0.25, 0.5, 0.75, 1].map(t.radius));
   const lanes = Math.max(3, Math.round((Math.PI * 2 * most) / t.gap));
   const step = (t.len * 0.84) / t.length;
   const first = o.fresh(lanes);
-  for (let i = 0; i < lanes; i++) {
+  for (let i = 0; i < (t.wound ? 0 : lanes); i++) {
     o.thread = first + i;
     for (let v = ((i & 1 ? 0.5 : 0) + 0.3) * step; v < 1; v += step) {
       const share = t.radius(v) / most;
@@ -241,7 +262,7 @@ export function tube(o: Pattern, t: Tube): void {
       const lean = add(q.t, cross(q.n, q.t), (t.spiral ?? 0) * t.radius(v) * -1);
       const j = 0.9 + 0.22 * hash(o.count * 3 + 2);
       const c = t.color(a, v);
-      o.stitch(q.p, mul(norm(lean), t.len * j), q.n, t.gap * (t.thick ?? 1.5), [c[0] * j, c[1] * j, c[2] * j], t.glow ?? 0.12, t.ord(v), t.hold(v), 0);
+      o.stitch(q.p, mul(norm(lean), t.len * j), q.n, t.gap * (t.thick ?? 1.5), [c[0] * j, c[1] * j, c[2] * j], t.glow ?? 0.12, t.ord(v), t.hold(v), 0, q.r);
     }
   }
   if (o.fray > 0) {
@@ -254,7 +275,7 @@ export function tube(o: Pattern, t: Tube): void {
       for (let i = 0; i < n; i++) {
         const v = (i + 0.5) / n;
         const q = at(m * Math.PI, v, -0.004);
-        o.stitch(q.p, mul(q.t, (t.length / n) * 1.45), q.n, Math.min(0.013, t.gap), GILT, 0.5, t.ord(v), t.hold(v), 0);
+        o.stitch(q.p, mul(q.t, (t.length / n) * 1.45), q.n, Math.min(0.013, t.gap), GILT, 0.5, t.ord(v), t.hold(v), 0, q.r);
       }
     }
     o.tacking = o.guide = false;
@@ -268,8 +289,8 @@ export function tube(o: Pattern, t: Tube): void {
       for (let i = 0; i < n; i++) {
         const q = at((i / n) * Math.PI * 2, v, 0.008);
         // Round it, and every third one stands up like a bead.
-        o.stitch(q.p, mul(cross(q.n, q.t), ((r * Math.PI * 2) / n) * 1.5), q.n, 0.017, GILT, 0.55, t.ord(v), t.hold(v), 0);
-        if (i % 2 === 0) o.stitch(add(q.p, q.n, 0.004), mul(q.t, 0.05), q.n, 0.013, GILT, 0.6, t.ord(v), t.hold(v), 0);
+        o.stitch(q.p, mul(cross(q.n, q.t), ((r * Math.PI * 2) / n) * 1.5), q.n, 0.017, GILT, 0.55, t.ord(v), t.hold(v), 0, q.r);
+        if (i % 2 === 0) o.stitch(add(q.p, q.n, 0.004), mul(q.t, 0.05), q.n, 0.013, GILT, 0.6, t.ord(v), t.hold(v), 0, q.r);
       }
     }
     o.gilt = false;
@@ -281,7 +302,7 @@ export function tube(o: Pattern, t: Tube): void {
     const v = j / rows;
     ids.push(Array.from({ length: sides }, (_, i) => {
       const q = at((i / sides) * Math.PI * 2, v, -0.001);
-      return o.cloth(q.p, q.n, t.cloth, t.ord(v) + 0.02, t.hold(v));
+      return o.cloth(q.p, q.n, t.cloth, t.ord(v) + 0.02, t.hold(v), 0, q.r);
     }));
   }
   for (let j = 0; j < rows; j++)

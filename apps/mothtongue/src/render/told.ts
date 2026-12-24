@@ -302,7 +302,8 @@ export class Told {
     const only = b?.hero === h.id ? onTheWall(b) : null;
     for (const [id, list] of Object.entries(this.forms) as [CryId, Embroidery[]][]) {
       const was = this.out(id);
-      const mine = c?.id === id ? to : 0;
+      // It was a goat's that she saw, and a goat's is what there is. The other sort only grow in fields.
+      const mine = c?.id === id && c.prop !== 'goat' ? to : 0;
       // What a town says doesn't come and go with who is looking. It has been to bed with it.
       const s = has(h, id as ThingId);
       const known = s ? (s.size === 1 ? 0.78 : 1) : 0;
@@ -322,7 +323,7 @@ export class Told {
       if (known > 0 && (list[0] as Embroidery).cover >= known) this.legend.caught(id as ThingId);
       this.age[id] = this.out(id) && was ? this.age[id] + real : 0;
     }
-    this.legend.update(world, h, dt, gapsOf(world, h), only);
+    this.legend.update(world, h, dt, gapsOf(world, h), only, c?.prop === 'goat');
     this.shadow.update(h, this.body.pos, dt, only);
 
     this.hidden = 0;

@@ -58,7 +58,7 @@ export function girth(said: readonly Saying[]): { wide: number; high: number } {
 
 /** How far to each side of her a thing goes in a picture, and how high up, at the size anybody first says it. It isn't what gets stuck in a door. */
 const SPREAD: Partial<Record<ThingId, readonly [number, number]>> = {
-  bull: [0.66, 2.1], goat: [0.3, 2.2], king: [0.3, 2.2], wings: [1.35, 2.35], arms: [1.15, 2.3], fire: [0.62, 2.5], church: [0.5, 3.05], crows: [0.95, 2.35], grip: [0.72, 1.78], hot: [0.62, 1.78], river: [0.95, 1.78], strides: [0.5, 1.78], hooves: [0.5, 1.78],
+  bull: [0.66, 2.1], goat: [0.62, 2.18], king: [0.3, 2.2], wings: [1.35, 2.35], arms: [1.15, 2.3], fire: [0.62, 2.5], church: [0.5, 3.05], crows: [0.95, 2.35], grip: [0.72, 1.78], hot: [0.62, 1.78], river: [0.95, 1.78], strides: [0.5, 1.78], hooves: [0.5, 1.78],
 };
 
 /** The same, for this much of it: across to one side, and up from the ground. Nothing, if it isn't on her at all. */
@@ -77,7 +77,7 @@ export const strongest = <T extends Detail>(said: readonly T[]): T[] => [...said
 
 /** By itself. */
 const ALONE: Record<ThingId, string> = {
-  goat: 'Goat-Horn', bull: 'the Ox', king: 'the Stubble King',
+  goat: 'Goat-Horn', bull: 'the Bull', king: 'the Stubble King',
   arms: 'Ten-Hands', grip: 'Never-Let-Go', hot: 'the Hob',
   fire: 'the Burning Woman', wings: 'the Moon’s Goose', church: 'the Walking Church',
   river: 'the Lady of the Ford', strides: 'Seven-Field Sal', hooves: 'Clatter',
@@ -85,7 +85,7 @@ const ALONE: Record<ThingId, string> = {
 };
 /** With something said in front of it, or after it. */
 const NOUN: Record<ThingId, string> = {
-  goat: 'Goat-Horn', bull: 'Ox', king: 'King', arms: 'Ten-Hands', grip: 'Fist', hot: 'Hob', fire: 'Bonfire', wings: 'Goose', church: 'Steeple',
+  goat: 'Goat-Horn', bull: 'Bull', king: 'King', arms: 'Ten-Hands', grip: 'Fist', hot: 'Hob', fire: 'Bonfire', wings: 'Goose', church: 'Steeple',
   river: 'Lady of the Ford', strides: 'Seven-Field Sal', hooves: 'Clatter', giant: 'Long One', crows: 'Mother Crow', unseen: 'Nobody',
 };
 const BEFORE: Partial<Record<ThingId, string>> = {
@@ -109,7 +109,7 @@ export function nameFor(said: readonly Saying[]): string | null {
   }
   const mood = BY_MOOD[a.mood];
   if (!mood) return ALONE[a.thing];
-  return `${mood} ${NOUN[a.thing]}`.replace(/^(Bad|Good) (King|Steeple|Ox|Bonfire|Goose|Lady|Long One|Hob|Fist)/, 'the $1 $2');
+  return `${mood} ${NOUN[a.thing]}`.replace(/^(Bad|Good) (King|Steeple|Bull|Bonfire|Goose|Lady|Long One|Hob|Fist)/, 'the $1 $2');
 }
 
 /** At the beginning of a sentence it has a capital. */

@@ -361,6 +361,24 @@ export function tape(lines: string[], o: TapeStyle, scale: number, seed: number)
   return el;
 }
 
+/** What is written on whatever there is to press, with a line of stitches round it: `wide` across, and as high as a line of it needs. */
+export function cap(c: CanvasRenderingContext2D, key: string, x: number, y: number, wide: number, size: number): void {
+  const high = size * 1.5;
+  const r = size * 0.28;
+  c.save();
+  c.lineCap = 'round';
+  for (const [d, w, style] of [[1.1, size * 0.13, 'rgba(20,10,6,.38)'], [0, size * 0.115, '#7d2119'], [-0.4, size * 0.04, '#d4614c']] as const) {
+    c.strokeStyle = style;
+    c.lineWidth = w;
+    c.setLineDash([size * 0.25, size * 0.17]);
+    c.beginPath();
+    c.roundRect(x + d * 0.5, y - high / 2 + d, wide, high, r);
+    c.stroke();
+  }
+  c.restore();
+  sew(c, key, x + (wide - wideOf(key, size)) / 2, y + size * 0.5, size, { ...INK, weight: 2.1 }, 3);
+}
+
 /** How a tune feels, which is also what it is sewn with. */
 export type Feel = 'plain' | 'sour' | 'sweet';
 const FEELS: Record<Feel, { cloth: [number, number, number]; thread: Thread; line: string; shine: string }> = {

@@ -4,11 +4,13 @@ import { expect, test } from 'vitest';
 import { everyCaption } from '../src/game/witness.ts';
 import { everyLine as everySpoken } from '../src/sim/lines.ts';
 import { HUM, POURED, afterIt, beforeIt } from '../src/sim/words/home.ts';
+import { everyCall, everyCampLine } from '../src/sim/words/camp.ts';
+import { everyFireLine } from '../src/sim/words/fire.ts';
 import { everyRoadLine } from '../src/sim/words/road.ts';
 import { everyTownLine } from '../src/sim/words/town.ts';
 import { everyFilmLine } from '../src/sim/words/unravel.ts';
 
-const everyLine = (): string[] => [...beforeIt(), ...afterIt(), ...POURED.first, ...POURED.waiting, POURED.cold, ...HUM, ...everySpoken(), ...everyRoadLine(), ...everyTownLine(), ...everyFilmLine(), ...everyCaption()];
+const everyLine = (): string[] => [...beforeIt(), ...afterIt(), ...POURED.first, ...POURED.waiting, POURED.cold, ...HUM, ...everySpoken(), ...everyRoadLine(), ...everyFireLine(), ...everyCampLine(), ...everyCall(), ...everyTownLine(), ...everyFilmLine(), ...everyCaption()];
 
 const read = (f: string): string => {
   const at = new URL(`../${f}`, import.meta.url);

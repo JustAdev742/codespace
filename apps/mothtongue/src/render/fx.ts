@@ -139,18 +139,18 @@ void main() {
   }
 }
 
-/** Five crossed stitches down the back of the coat. They are all that is holding it together. */
+/** A bootlace, crossed five times down the back of the coat. It is all that is holding it together. Nobody told it to anybody: it is brown. */
 function seam(points: readonly P3[]): Pattern {
   const o = new Pattern();
-  const red = tint('madderBright', 1.15);
-  const dark = tint('madder', 1.05);
+  const red = tint('bark', 0.62);
+  const dark = tint('bark', 0.4);
   points.forEach((p, i) => {
     // The bottom one goes first.
     const from = (points.length - 1 - i) / points.length;
     const b = p[1] > 0.9 ? { a: BONE.spine } : { a: BONE.coatBL, b: BONE.coatBR, w: 0.5 };
     const n: P3 = [0, 0.1, -1];
     for (let k = 0; k < 2; k++)
-      for (const s of [1, -1]) o.stitch([p[0], p[1] + k * 0.014, p[2] - 0.001 - 0.005 * (s > 0 ? 1 : 0)], [0.105 * s, 0.062, 0], n, 0.0165, k ? dark : red, 0.3, from + 0.02 + 0.13 * hash(i * 4 + k * 2 + s), b);
+      for (const s of [1, -1]) o.stitch([p[0], p[1] + k * 0.014, p[2] - 0.001 - 0.005 * (s > 0 ? 1 : 0)], [0.105 * s, 0.062, 0], n, 0.0165, k ? dark : red, 0.02, from + 0.02 + 0.13 * hash(i * 4 + k * 2 + s), b);
   });
   return o;
 }

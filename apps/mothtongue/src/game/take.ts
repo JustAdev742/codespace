@@ -29,6 +29,9 @@ export interface Take {
   tall: number;
   /** Where the lamp for her stands, if it isn't beside the camera. */
   lamp?: Vec3;
+  /** How much of the usual mist there is, and of the usual light. */
+  haze?: number;
+  light?: number;
   /** Where each of them comes in the picture: −1 to 1 across and up. */
   who: readonly [number, number];
   she: readonly [number, number];

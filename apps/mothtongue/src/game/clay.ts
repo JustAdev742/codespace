@@ -11,7 +11,7 @@ import { Hands, between, grip, type Grip } from '../render/hands.ts';
 import { night, paint } from '../render/paint.ts';
 import type { Print } from '../render/post.ts';
 import { GOLD_LAYER, SHADE_LAYER } from '../render/set.ts';
-import { LANTERN, RACK, STAMP, STOOL } from '../sculpt/bench.ts';
+import { LANTERN, PIT, RACK, SHANK, STAMP, STOOL, WHEEL } from '../sculpt/bench.ts';
 import type { Job, Made, Puppet } from '../sculpt/jobs.ts';
 import { BONE } from '../sculpt/rig.ts';
 import { BENCH, type ThingName } from '../sculpt/things.ts';
@@ -59,6 +59,19 @@ const at = view([0, 1.27, 0.82], [0.0, 0.87, -0.12], 53);
 const her = view([0.0, 1.21, 0.76], [0.08, 1.07, -0.8], 44);
 const lean = view([0.02, 1.09, 0.62], [0, 0.735, 0.17], 45);
 const near = view([0.045, 0.95, 0.6], [0, 0.738, 0.2], 27);
+/** Some way back, where she said to stand; and then nearer than that. */
+const back = view([0.5, 0.86, 1.28], [-0.05, 0.98, -0.12], 44);
+const glow = view([0.2, 0.92, 1.16], [0.02, 0.985, 0], 42);
+
+/** When it starts to go in, when it stops, and where she stands to do it. */
+const POURS = 2.2;
+const STOPS = 8.4;
+const STANDS = { x: 0.08, z: -1.0 } as const;
+/** How far over the ladle goes. */
+const TIPPED = 0.66;
+/** How hot anything is that lights itself. */
+const MOLTEN: readonly [number, number, number] = [5.2, 1.75, 0.3];
+const SPARKS = 22;
 
 export class ClayRoom {
   readonly scene = new THREE.Scene();
@@ -66,14 +79,27 @@ export class ClayRoom {
   readonly clay = lump();
   /** How well the lamp has taken, from 0 to 1. */
   lit = 0;
+  /** Nobody has lit anything yet, and nobody is doing anything until they do. */
+  waiting = false;
+  /** How long it is since she told you to stand back, if she has. */
+  pouring: number | null = null;
   readonly stats = { calls: 0, triangles: 0 };
   private readonly bell = new WetBell(SHADE_LAYER);
   private readonly hands: Hands;
   private readonly wheel = new THREE.Group();
+  private readonly table = new THREE.Group();
+  private readonly spare = new THREE.Group();
+  private readonly pit = new THREE.Group();
+  /** The ladle, which rolls over; what is in it, which doesn't; and what comes out. */
+  private readonly ladle = new THREE.Group();
+  private readonly bowl = new THREE.Group();
+  private readonly melt: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private readonly stream: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private readonly sparks = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(7, 2.6, 0.5) }), SPARKS);
   private readonly marl: SoulActor;
   private readonly soul = makeSoul('marl', { x: STOOL.x, z: STOOL.z, yaw: 0, seat: STOOL.seat }, 'sit');
   private readonly rack = new THREE.Group();
-  private readonly stamps: THREE.Mesh[] = [];
+  private readonly stamps: THREE.Object3D[] = [];
   /** What is between the lamp and the wall whenever one of them comes out of it. */
   private readonly gap = new THREE.Mesh(new THREE.BoxGeometry(STAMP.wide, STAMP.high, STAMP.deep), new THREE.MeshBasicMaterial());
   private readonly out = new Float32Array(ROWS * COLUMNS);
@@ -118,10 +144,17 @@ export class ClayRoom {
       into.add(cast);
     };
     put('clayroom', scene);
-    put('clayleft', scene);
-    put('claywheel', this.wheel);
+    put('clayleft', this.spare);
+    put('claywheel', this.table);
     put('clayrack', this.rack);
-    this.wheel.add(this.bell.group);
+    put('claypit', this.pit);
+    put('clayladle', this.bowl);
+    this.wheel.add(this.table, this.bell.group);
+    this.melt = new THREE.Mesh(pool(), new THREE.MeshBasicMaterial({ vertexColors: true }));
+    this.stream = new THREE.Mesh(rope(), new THREE.MeshBasicMaterial({ color: new THREE.Color(...MOLTEN) }));
+    this.stream.frustumCulled = this.sparks.frustumCulled = false;
+    this.ladle.add(this.bowl, this.melt);
+    this.pit.visible = this.ladle.visible = this.stream.visible = this.sparks.visible = false;
     this.rack.position.copy(WALL);
     this.rack.rotation.y = RACK.yaw;
     const lantern = new THREE.Group();
@@ -129,8 +162,12 @@ export class ClayRoom {
     lantern.position.set(LANTERN.x, LANTERN.y, LANTERN.z);
     this.hands = new Hands(made.hands, paint({ solid: true, kept: true, figure: 0.6 }), SHADE_LAYER);
     RACKED.forEach((name, i) => {
-      const m = new THREE.Mesh(stamp(name, i), plain);
-      m.receiveShadow = true;
+      const { cut, from } = stamp(name, i);
+      const wood = new THREE.Mesh(cut, plain);
+      wood.position.copy(from).negate();
+      wood.receiveShadow = true;
+      const m = new THREE.Group();
+      m.add(wood);
       this.stamps.push(m);
       this.rack.add(m);
     });
@@ -139,7 +176,7 @@ export class ClayRoom {
     this.rack.add(this.gap);
     this.marl = new SoulActor(made.marl, paint({ key: 'puppet', figure: 0.75 }), plain, 'marl', {}, SHADE_LAYER);
     this.marl.habit = ({ q, low, t, loud }) => this.busy(q, low, t, loud);
-    scene.add(this.wheel, this.rack, lantern, this.hands.group, ...this.marl.body.parts, this.flame.mesh, this.flame.solid);
+    scene.add(this.wheel, this.spare, this.pit, this.ladle, this.stream, this.sparks, this.rack, lantern, this.hands.group, ...this.marl.body.parts, this.flame.mesh, this.flame.solid);
     this.lights();
     this.cam.layers.enable(GOLD_LAYER);
     this.nowhere = { t: 0, ground: () => 0, country: null, first: null, heroes: [], people: [] } as unknown as World;
@@ -178,6 +215,7 @@ export class ClayRoom {
 
   /** What Marl is at, across the wheel: a bit of clay for the crown of it, and the wall when she wants you to look at it. */
   private busy(q: Pose, low: number, t: number, loud: boolean): void {
+    if (this.pouring !== null) return this.pours(q, t, loud);
     const c = this.clay;
     const asking = c.stage === 'ask' && c.t > WHEN.asked - 0.25;
     const k = asking ? smooth((c.t - WHEN.asked + 0.25) / 0.45) : 0;
@@ -188,6 +226,138 @@ export class ClayRoom {
     if (!loud) q.head(0.24 + nod - 0.3 * k, -0.05 + 0.75 * k, 0.05 + 0.03 * Math.sin(t * 0.75));
     q.handL(lerp(0.09 + 0.022 * roll, 0.86, k), lerp(0.79 + low * 0.7, 1.05 + low * 0.55, k), lerp(0.4, 0.34, k), lerp(0.7, 0.1, k));
     q.handR(-0.07 + 0.022 * roll, 0.765 + low * 0.7 - 0.012 * roll, 0.41, 0.7);
+  }
+
+  // ------------------------------------------------------------------ and some days after that
+
+  /** She is in the ground up to her shoulders, and dry; and there is somebody standing over her with a ladle. */
+  pour(): void {
+    this.pouring = this.lit = this.brought = 0;
+    this.table.visible = this.spare.visible = this.hands.group.visible = false;
+    this.pit.visible = this.ladle.visible = true;
+    this.turning = this.spin = 0;
+    this.wheel.rotation.y = 0;
+    this.wheel.position.set(0, 0, 0);
+    if (this.clay.taken !== null) (this.stamps[this.clay.taken] as THREE.Object3D).visible = false;
+    this.gap.visible = false;
+    this.soul.act = 'stand';
+    this.soul.st = 0;
+    this.marl.body.reset();
+    this.casting(0);
+    this.aim(0, true);
+  }
+
+  /** It is all in, and there is nothing for anybody to do but look at it. */
+  get full(): boolean {
+    return (this.pouring ?? 0) > STOPS + 1.6;
+  }
+
+  /** How much of it is running, from the lip to the cup. */
+  private get flow(): number {
+    const p = this.pouring ?? 0;
+    return smooth((p - POURS) / 0.3) * (1 - smooth((p - STOPS) / 0.4));
+  }
+
+  private readonly lip = new V3();
+  /** The ladle, wherever she has got it to; and everything that is coming out of it. */
+  private casting(dt: number): void {
+    const p = (this.pouring = (this.pouring ?? 0) + dt);
+    const { t } = this;
+    const tip = smooth((p - 1.25) / 1.15) * (1 - smooth((p - STOPS + 0.35) / 0.8));
+    const rest = smooth((p - STOPS - 0.9) / 1.7);
+    // The shank of it runs back to her, whichever way that is.
+    const yaw = Math.atan2(STANDS.x + 0.05, -(STANDS.z + 0.32));
+    const { ladle, bowl, lip } = this;
+    ladle.rotation.set(0, -yaw, 0);
+    const over = new V3(0.112 * Math.cos(TIPPED), -0.112 * Math.sin(TIPPED), 0).applyEuler(ladle.rotation);
+    ladle.position.set(0.004 - over.x, PIT.cup + 0.225 - over.y, 0 - over.z);
+    ladle.position.y += 0.004 * Math.sin(t * 1.3) + 0.05 * (1 - smooth(p / 1.4));
+    ladle.position.x += 0.002 * Math.sin(t * 1.9);
+    // And then it is only heavy.
+    ladle.position.add(this.p.set(-0.34 * rest, -0.46 * rest, -0.16 * rest));
+    const roll = TIPPED * tip * (0.93 + 0.07 * Math.sin(t * 0.8)) + 0.03 * Math.sin(t * 1.1);
+    bowl.rotation.set(0.22 * rest, 0, -roll);
+    ladle.updateMatrixWorld(true);
+    const { flow } = this;
+    const left = 1 - clamp((p - POURS) / (STOPS - POURS), 0, 1);
+    this.melt.position.set(0.026 * tip, lerp(-0.045, -0.004, left) - 0.012 * tip, 0);
+    this.melt.scale.setScalar(lerp(0.55, 1, left));
+    this.melt.rotation.y = 0.25 * Math.sin(t * 0.7);
+    this.melt.material.color.setScalar(0.45 + 0.55 * Math.exp(-Math.max(0, p - STOPS) / 2.5));
+    lip.set(0.107, 0.001, 0).applyMatrix4(bowl.matrixWorld);
+    this.stream.visible = flow > 0.01;
+    if (this.stream.visible) this.run(flow);
+    this.spit(dt, flow);
+    const full = clamp((p - POURS - 0.35) / (STOPS - POURS - 0.2), 0, 1);
+    const cool = Math.max(0, p - STOPS);
+    this.bell.hot.value.set(lerp(WHEEL.y + 0.03, PIT.cup - 0.012, full), full <= 0 ? 0 : 0.42 + 0.58 * Math.exp(-cool / 9), 1, t);
+  }
+
+  /** From the lip, over, and down: a rope of it, that is never the same thickness for long. */
+  private run(flow: number): void {
+    const at = this.stream.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const { t, lip } = this;
+    const p = this.pouring ?? 0;
+    const end = lerp(lip.y, PIT.cup - 0.012, Math.min(1, (p - POURS + 0.02) / 0.16));
+    for (let i = 0; i <= DOWN; i++) {
+      const u = i / DOWN;
+      const y = lerp(lip.y + 0.003, end, u);
+      const over = 1 - (1 - Math.min(1, u * 2.1)) ** 2;
+      const [x, z] = [lerp(lip.x - 0.016, 0, over) + 0.0012 * Math.sin(u * 13 - t * 21) * u, lerp(lip.z, 0, over) + 0.001 * Math.cos(u * 11 - t * 17) * u];
+      const r = (0.0092 - 0.0036 * u + 0.0011 * Math.sin(u * 19 - t * 27) * u) * Math.sqrt(flow) * (1 + 0.5 * Math.max(0, 0.12 - u) / 0.12);
+      for (let k = 0; k < ROUND; k++) {
+        const a = (k / ROUND) * Math.PI * 2;
+        at.setXYZ(i * ROUND + k, x + Math.cos(a) * r, y, z + Math.sin(a) * r);
+      }
+    }
+    at.needsUpdate = true;
+  }
+
+  private readonly fly = Array.from({ length: SPARKS }, () => ({ at: new V3(0, -9, 0), v: new V3(), t: 9, long: 1 }));
+  private readonly m = new THREE.Matrix4();
+  /** It spits, where it goes in. */
+  private spit(dt: number, flow: number): void {
+    let any = false;
+    this.fly.forEach((s, i) => {
+      s.t += dt;
+      if (s.t > s.long && flow > 0.4 && Math.random() < dt * 5.5) {
+        const a = Math.random() * Math.PI * 2;
+        const out = 0.1 + 0.42 * Math.random();
+        s.at.set(0.02 * Math.cos(a), PIT.cup + 0.006, 0.02 * Math.sin(a));
+        s.v.set(out * Math.cos(a), 0.55 + 0.9 * Math.random(), out * Math.sin(a));
+        s.t = 0;
+        s.long = 0.35 + 0.4 * Math.random();
+      }
+      const on = s.t < s.long;
+      any ||= on;
+      if (on) {
+        s.v.y -= 5.2 * dt;
+        s.at.addScaledVector(s.v, dt);
+        if (s.at.y < PIT.y + 0.01 && Math.hypot(s.at.x, s.at.z) < 0.5) s.v.set(s.v.x * 0.5, Math.abs(s.v.y) * 0.3, s.v.z * 0.5);
+      }
+      const k = on ? 0.0026 * (1 - (s.t / s.long) ** 2) : 0;
+      this.sparks.setMatrixAt(i, this.m.makeScale(k, k * 1.7, k).setPosition(s.at));
+    });
+    this.sparks.visible = any;
+    this.sparks.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Both hands to it, and her eyes on the hole. */
+  private pours(q: Pose, t: number, loud: boolean): void {
+    const p = this.pouring ?? 0;
+    const f = this.marl.body.made.frame.shoulder;
+    const arm = (this.marl.body.made.rest.upper + this.marl.body.made.rest.fore) / 0.56;
+    const rest = smooth((p - STOPS - 0.9) / 1.7);
+    const at = (far: number): THREE.Vector3 => {
+      const v = new V3(0, 0, -far).applyMatrix4(this.bowl.matrixWorld);
+      return v.set((v.x - STANDS.x) / arm, v.y / f, (v.z - STANDS.z) / arm);
+    };
+    const [a, b] = [at(SHANK.near), at(SHANK.far)];
+    q.hips(0.01, -0.02 - 0.02 * rest, -0.03, 0.06);
+    q.spine(0.2 + 0.12 * rest + 0.012 * Math.sin(t * 1.2), 0.18 - 0.1 * rest, 0.02);
+    if (!loud) q.head(0.2, 0.3, 0.05);
+    q.handL(a.x, a.y, a.z, 0.5);
+    q.handR(b.x, b.y, b.z, 0.5);
   }
 
   // ------------------------------------------------------------------ where everything ought to be
@@ -238,18 +408,18 @@ export class ClayRoom {
       return out;
     };
     // Carrying it: fingers behind, thumb in front.
-    by(0.104, -0.034, -0.012, g.at).add(this.p.set(pos.x * m, pos.y, pos.z));
-    by(-0.62, 0.5, -0.6, g.along).normalize();
-    by(-0.66, 0.1, 0.72, g.palm).normalize();
-    g.elbow.set(0.36, 0.62, 0.72);
+    by(0.147, -0.03, -0.006, g.at).add(this.p.set(pos.x * m, pos.y, pos.z));
+    by(-0.5, 0.62, -0.6, g.along).normalize();
+    by(-0.8, -0.05, 0.6, g.palm).normalize();
+    g.elbow.set(0.4, 0.6, 0.74);
     g.curve = 6;
-    g.bend = 0.3;
-    g.thumb = [0.25, 0.75, 0.5];
+    g.bend = 0.34;
+    g.thumb = [0.05, 0.5, 0.35];
     if (push <= 0) return g;
     // Leaning on it: thumbs along it from either end until they meet, and the rest of both hands up the clay.
     const l = this.clay.lean;
-    const b = this.wrap(ringSpot - 0.012, 0.5 - 0.015 * l, 1.2, 0.012 - 0.008 * l, [-0.66, 0.16 + 0.1 * l, 0.1 + 0.22 * l]);
-    b.elbow.set(0.29, 0.56, 0.8);
+    const b = this.wrap(ringSpot + 0.022 - 0.014 * l, 0.7 - 0.02 * l, 1.24, 0.006 - 0.004 * l, [-0.52, -0.52, 0.7]);
+    b.elbow.set(0.36, 0.52, 0.8);
     b.fan = 0.02;
     return between(g, b, push, g);
   }
@@ -287,7 +457,7 @@ export class ClayRoom {
   private carry(): void {
     const c = this.clay;
     if (c.taken === null) return;
-    const mesh = this.stamps[c.taken] as THREE.Mesh;
+    const mesh = this.stamps[c.taken] as THREE.Object3D;
     if (mesh.parent !== this.scene) this.scene.add(mesh);
     const [x, y] = this.slot(c.taken);
     // Out of its place, and along with whoever is looking at it.
@@ -343,7 +513,11 @@ export class ClayRoom {
     const wander = (k: number): number => Math.sin(this.t * (0.31 + k * 0.13) + k * 2.1);
     let to: View;
     let hz = 0.62;
-    if (c.stage === 'choose' || (c.stage === 'fetch' && c.t < WHEN.took + 0.25) || (c.stage === 'ask' && c.t > WHEN.asked + 0.75)) {
+    if (this.pouring !== null) {
+      // Nobody has ever stood where they were told to for long.
+      to = this.pouring < 3.1 ? back : glow;
+      hz = 0.085;
+    } else if (c.stage === 'choose' || (c.stage === 'fetch' && c.t < WHEN.took + 0.25) || (c.stage === 'ask' && c.t > WHEN.asked + 0.75)) {
       const fov = 36;
       const { high, wide } = this.shown();
       const d = high / 2 / Math.tan((fov * Math.PI) / 360);
@@ -447,8 +621,9 @@ export class ClayRoom {
     this.due = Math.min(this.due + dt, 0.2);
     while (this.due >= STEP) {
       this.due -= STEP;
-      stepClay(c, touch, STEP);
+      if (!this.waiting && this.pouring === null) stepClay(c, touch, STEP);
     }
+    if (this.pouring !== null) this.casting(dt);
     if (c.pick !== null && !touch.on && (touch.up || touch.across)) {
       const [x, y] = this.slot(c.pick);
       this.pan.set((x / WIDE) * 2.3, (y / HIGH) * 2.2);
@@ -456,7 +631,7 @@ export class ClayRoom {
     for (const e of c.events) if (e.type === 'take') this.bell.write(RACKED[e.n] as string);
 
     // It goes round while there are hands on it, and stops with its front to the front.
-    const going = c.stage === 'work' ? 2.85 : 0;
+    const going = c.stage === 'work' && !this.waiting ? 2.85 : 0;
     this.turning += (going - this.turning) * (1 - Math.exp(-dt * 1.4));
     this.spin += this.turning * dt;
     if (!going) {
@@ -490,7 +665,7 @@ export class ClayRoom {
       m.rotation.set(-0.08 * o, 0.02 * Math.sin(i * 7.7) * (1 - o), 0.012 * Math.sin(i * 2.3) * (1 - o));
       m.scale.setScalar(1 + 0.12 * o);
     });
-    const p = c.stage === 'choose' && c.pick !== null ? (this.stamps[c.pick] as THREE.Mesh) : null;
+    const p = c.stage === 'choose' && c.pick !== null ? (this.stamps[c.pick] as THREE.Object3D) : null;
     this.gap.visible = p !== null || c.taken !== null;
     if (p) {
       if (this.gap.parent !== this.rack) this.rack.add(this.gap);
@@ -512,17 +687,19 @@ export class ClayRoom {
     const { eye } = this;
     // At the clay, except when there is something to say, and except when it is the wall she is talking about.
     const loud = this.marl.face.talking;
-    s.eyes = c.stage === 'ask' && c.t > WHEN.asked - 0.1 && c.t < WHEN.asked + 1.3 ? { x: WALL.x, y: WALL.y, z: WALL.z } : loud || c.stage === 'ask' || c.stage === 'fetch' ? { x: eye.x, y: eye.y, z: eye.z } : { x: 0.02, y: 0.86, z: 0 };
+    if (this.pouring !== null) s.eyes = loud && this.pouring < POURS ? { x: eye.x, y: eye.y, z: eye.z } : { x: 0, y: PIT.cup - 0.1, z: 0 };
+    else s.eyes = c.stage === 'ask' && c.t > WHEN.asked - 0.1 && c.t < WHEN.asked + 1.3 ? { x: WALL.x, y: WALL.y, z: WALL.z } : loud || c.stage === 'ask' || c.stage === 'fetch' ? { x: eye.x, y: eye.y, z: eye.z } : { x: 0.02, y: 0.86, z: 0 };
     s.st += dt;
     (this.nowhere as { t: number }).t = this.t;
-    this.marl.update(this.nowhere, s, { x: STOOL.x, y: 0, z: STOOL.z }, 0, dt, WIND);
+    if (this.pouring !== null) this.marl.update(this.nowhere, s, { x: STANDS.x, y: 0, z: STANDS.z }, 0, dt, WIND);
+    else this.marl.update(this.nowhere, s, { x: STOOL.x, y: 0, z: STOOL.z }, 0, dt, WIND);
     this.marl.show(true, 2);
     for (const p of this.marl.body.parts) p.visible = p !== this.marl.body.far;
   }
 
   /** Wicks take a moment, and are never quite still after that. */
   private burn(dt: number): void {
-    this.lit = Math.min(1, this.lit + dt / 1.7);
+    if (!this.waiting && this.pouring === null) this.lit = Math.min(1, this.lit + dt / 1.7);
     const { t } = this;
     const k = smooth(this.lit) * (1 - 0.35 * Math.exp(-(((this.lit - 0.42) / 0.1) ** 2)));
     const flick = 1 + 0.035 * Math.sin(t * 11.3) + 0.03 * Math.sin(t * 17.9 + 1) + 0.02 * Math.sin(t * 5.1);
@@ -536,7 +713,18 @@ export class ClayRoom {
     this.lamp.intensity = lerp(21, 17, b) * k * flick;
     this.fill.intensity = 1.9 * k + 2.4 * k * smooth((this.eye.x - 0.1) / 0.3) * (1 - b);
     this.fire.intensity = 8.5 * (1 + 0.1 * Math.sin(t * 3.7) + 0.07 * Math.sin(t * 8.3 + 2) + 0.05 * Math.sin(t * 19));
+    if (this.pouring !== null) {
+      // There is only the one light in the place now. She is holding it, and then you are looking at it.
+      const { flow } = this;
+      const heat = this.bell.hot.value.y;
+      const down = smooth((this.pouring - STOPS - 0.3) / 1.6);
+      this.fire.position.set(lerp(0.05, 0.02, down), lerp(PIT.cup + 0.3 - 0.13 * flow, 0.82, down), lerp(0.1, 0.5, down));
+      this.fire.intensity = (lerp(6.5 + 7 * flow, 4.6 * heat, down)) * (1 + 0.09 * Math.sin(t * 17) + 0.07 * Math.sin(t * 29 + 1));
+      this.fill.position.set(-0.86, 0.85, -1.0);
+      this.fill.intensity = 8 * (1 + 0.1 * Math.sin(t * 3.7) + 0.06 * Math.sin(t * 8.3 + 2));
+    }
     this.flame.level.value = k;
+    this.flame.mesh.visible = k > 0.01;
     this.flame.set([{ x: LANTERN.x, y: LANTERN.y - 0.118, z: LANTERN.z, w: 0.026, h: 0.088, heat: 1, seed: 0.37 }], this.eye);
     this.lamp.shadow.needsUpdate = true;
     this.fire.shadow.needsUpdate = true;
@@ -565,12 +753,18 @@ export class ClayRoom {
     return { x: p.x * 0.5 + 0.5, y: 0.5 - p.y * 0.5 };
   }
 
+  /** Where the lantern is on the page, or as near to it as there is room for. */
+  get lantern(): { x: number; y: number } {
+    const p = this.p.set(LANTERN.x, LANTERN.y - 0.2, LANTERN.z).project(this.cam);
+    return { x: clamp(p.x * 0.5 + 0.5, 0.2, 0.8), y: clamp(0.5 - p.y * 0.5, 0.2, 0.8) };
+  }
+
   /** Where somebody's mouth is, for whatever they have to say. */
   headOf(who: number): { x: number; y: number; r: number; mouth: { x: number; y: number } | null; far: number; behind: boolean } | null {
     if (who !== idOf('marl')) return null;
     const { cam } = this;
     const p = this.marl.body.joint(BONE.head, new V3());
-    const m = this.marl.body.joint(BONE.jaw, new V3()).add(this.p.set(0, 0, 0.13));
+    const m = this.marl.body.joint(BONE.jaw, new V3()).add(this.p.set(0, -0.036, 0.13));
     const v = p.clone().applyMatrix4(cam.matrixWorldInverse);
     const far = -v.z;
     const r = 0.17 / (Math.max(0.3, far) * 2 * Math.tan((cam.fov * Math.PI) / 360));
@@ -636,6 +830,36 @@ export class ClayRoom {
 }
 
 const WIND = new V3();
+/** How finely that is drawn. */
+const DOWN = 22;
+const ROUND = 9;
+function rope(): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((DOWN + 1) * ROUND * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  const index: number[] = [];
+  for (let i = 0; i < DOWN; i++)
+    for (let k = 0; k < ROUND; k++) {
+      const [a, b] = [i * ROUND + k, i * ROUND + ((k + 1) % ROUND)];
+      index.push(a, b, a + ROUND, b, b + ROUND, a + ROUND);
+    }
+  g.setIndex(index);
+  return g;
+}
+/** The top of what is in the ladle: as bright as anything in the middle, and with a skin on it already round the edge. */
+function pool(): THREE.BufferGeometry {
+  const rings = new THREE.RingGeometry(0.0005, 0.076, 48, 9);
+  rings.rotateX(-Math.PI / 2);
+  const at = rings.getAttribute('position');
+  const color = new Float32Array(at.count * 3);
+  for (let i = 0; i < at.count; i++) {
+    const [x, z] = [at.getX(i), at.getZ(i)];
+    const r = Math.hypot(x, z) / 0.076;
+    const skin = clamp(0.5 + 0.55 * Math.sin(x * 90 + 3 * Math.sin(z * 70)) * Math.sin(z * 80 + 2) + 0.5 * (0.55 - r), 0.06, 1);
+    color.set([MOLTEN[0] * skin, MOLTEN[1] * skin * skin, MOLTEN[2] * skin ** 3], i * 3);
+  }
+  rings.setAttribute('color', new THREE.BufferAttribute(color, 3));
+  return rings;
+}
 /** Where up the clay the name goes. */
 const ringSpot = (() => {
   let best = 0;

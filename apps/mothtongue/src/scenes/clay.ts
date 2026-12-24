@@ -8,7 +8,7 @@ import { Apprentice, type Way } from '../player/apprentice.ts';
 import { night } from '../render/paint.ts';
 import { Print } from '../render/post.ts';
 import { mixed } from '../render/stuff.ts';
-import type { Stage } from '../sim/clay.ts';
+import { NOTHING, type Stage } from '../sim/clay.ts';
 
 export async function clayScene(q: URLSearchParams): Promise<void> {
   const r = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
@@ -36,6 +36,16 @@ export async function clayScene(q: URLSearchParams): Promise<void> {
     if (q.has('hand') && room.clay.stage === 'work' && stage === 'work') d.at = Number(q.get('hand'));
     room.update(1 / 60, d);
     room.clay.events.length = 0;
+  }
+  // Before anybody lit anything; or a good while after they were told to stand back.
+  if (q.has('dark')) {
+    room.waiting = true;
+    room.lit = 0;
+    for (let i = 0; i < 60 * Number(q.get('dark')); i++) room.update(1 / 60, NOTHING);
+  }
+  if (q.has('pour')) {
+    room.pour();
+    for (let i = 0; i < 60 * Number(q.get('pour')); i++) room.update(1 / 60, NOTHING);
   }
   if (q.has('lit')) room.lit = Number(q.get('lit'));
   room.draw(r, print);

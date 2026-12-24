@@ -31,7 +31,7 @@ import { idOf } from '../sim/souls.ts';
 import { THE_INN } from '../sim/town.ts';
 import type { CryId, SimEvent, World } from '../sim/types.ts';
 import { ROOM as INDOORS, SINGING, SQUARE, toTown } from '../sim/valley.ts';
-import { clamp, lerp, smooth, wrap, yawTo } from '../sim/vec.ts';
+import { clamp, lerp, smooth, wrap, yawTo, type Vec3 } from '../sim/vec.ts';
 import { Body } from '../render/body.ts';
 import type { Country } from './cast.ts';
 import type { Take } from './take.ts';
@@ -168,8 +168,22 @@ export class Show {
       if ((o as THREE.Light).isLight) o.layers.enable(SITTING);
     });
     // Whatever else is forgotten, she isn't. Not by whoever is looking at her.
-    const clay = paint({ key: 'puppet', figure: 1, kept: true });
+    const wet = { value: new THREE.Vector2(0, 2) };
+    const clay = paint({
+      key: 'her', figure: 1, kept: true, uniforms: { uWet: wet }, declareFragment: 'uniform vec2 uWet;',
+      // Wool holds a great deal of river, and goes dark with it.
+      tint: `{
+  float soaked = uWet.x * (1.0 - smoothstep(uWet.y - 0.1, uWet.y + 0.1, vRest.y + 0.14 * (grain.height - 0.5)));
+  float cloth = 1.0 - step(abs(vSurf.x - 1.9), 0.25);
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.4, 0.37, 0.4), soaked * cloth);
+  roughnessFactor = mix(roughnessFactor, 0.3 + 0.3 * grain.hollow, soaked * 0.85);
+  totalEmissiveRadiance *= mix(1.0, 0.4, soaked * cloth);
+  float edge = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
+  totalEmissiveRadiance += uRim * soaked * (0.16 * pow(edge, 5.0) + 0.05 * smoothstep(0.55, 0.85, grain.height) * edge);
+}`,
+    });
     const she = new HeroActor(cast.hero, clay, SHADE_LAYER);
+    she.wet = wet.value;
     this.heroes.push(she);
     this.told.push(new Told(cast.hero, she.body, SHADE_LAYER));
     this.scene.add(...this.told.map((t) => t.group));
@@ -304,6 +318,12 @@ export class Show {
     this.scene.add(home.group, goat);
     await this.hand([home.group, locals.group, goat], breath);
     this.home = home;
+  }
+
+  /** Which way the sun is, from anywhere. */
+  get sun(): Vec3 {
+    const { x, y, z } = night.uSunAt.value;
+    return { x, y, z };
   }
 
   /** All of it is handed to the graphics card here, or it would be on the way in at the gate. */
@@ -592,7 +612,8 @@ export class Show {
       const from = this.spot.subVectors(this.cam.position, p).normalize();
       // In profile will do.
       if (front.dot(from) > -0.3) {
-        const m = body.joint(BONE.jaw, new THREE.Vector3()).addScaledVector(front, 0.15).project(this.cam);
+        // Where it opens, which is lower down than where it is hung.
+        const m = body.joint(BONE.jaw, new THREE.Vector3()).addScaledVector(front, 0.15).addScaledVector(this.spot4.set(e[4], e[5], e[6]).normalize(), -0.034).project(this.cam);
         if (m.z < 1) mouth = { x: m.x * 0.5 + 0.5, y: 0.5 - m.y * 0.5 };
       }
       p.y += 0.36;
@@ -798,6 +819,7 @@ export class Show {
 
   private readonly spot2 = new THREE.Vector3();
   private readonly spot3 = new THREE.Vector3();
+  private readonly spot4 = new THREE.Vector3();
 
   /** Moves the whole picture over to the right, by a share of its width. */
   slide(by: number): void {
@@ -1084,6 +1106,8 @@ export class Show {
     if (take === this.staged) return;
     this.set.without(world, take?.gone ?? []);
     this.staged = take;
+    night.uMist.value = take?.haze ?? 1;
+    this.print.uniforms.uExposure.value = take?.light ?? 1;
     this.gold.staged = take !== null;
     this.settled = false;
   }

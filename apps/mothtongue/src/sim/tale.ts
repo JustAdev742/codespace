@@ -19,6 +19,8 @@ export type Size = 1 | 2 | 3 | 4;
 export type Mood = 'sour' | 'plain' | 'sweet';
 export type Habit = 'grow' | 'swap' | 'join' | 'sour' | 'sweeten' | 'forget';
 export const HABITS: readonly Habit[] = ['grow', 'swap', 'join', 'sour', 'sweeten', 'forget'];
+/** And the one that nobody has who has only heard about it: to say it a bit more like it was. */
+export type Doing = Habit | 'true';
 
 /** No story is told more often than this between two towns. */
 export const TELLINGS = 3;
@@ -74,16 +76,19 @@ export interface Loan {
 
 export interface Teller {
   id: string;
-  habit: Habit;
+  habit: Doing;
+  /** Sitting down, with her across the fire from them, and not by the side of a road. */
+  fire?: true;
   /** Only those who join have one: the story they always tell, best bit first. */
   story?: readonly Loan[];
 }
 
 export interface Telling {
   teller: string;
-  habit: Habit;
+  habit: Doing;
+  fire?: true;
   /** What it came to, when there was nothing there for the habit to do. */
-  did: Habit;
+  did: Doing;
   before: readonly Detail[];
   after: readonly Detail[];
   /** Which detail it was: where it was in the story before, and where after. Below nought, it wasn't there. */
@@ -147,6 +152,10 @@ export const begin = (o: { id: string; who: number; deed: string; place: string;
   return { ...o, first: details, details, gaps: [], tellings: [] };
 };
 
+/** How it looked to whoever was there, before anybody told it. Null, and it was never said of her at all. */
+export const asSeen = (t: Tale, d: Detail): Detail | null =>
+  d.lent ? null : (t.first.find((f) => f.truth.prop === d.truth.prop && f.truth.deed === d.truth.deed && f.part === d.part) ?? null);
+
 /** Whether anybody still wants to hear it, or they all have. */
 export const fresh = (t: Tale): boolean => t.tellings.length < TELLINGS;
 
@@ -156,7 +165,7 @@ export function tell(t: Tale, by: Teller): Tale {
   const ds = t.details.map((d) => ({ ...d }));
   const has = (): ThingId[] => ds.map((d) => d.thing);
   let gaps = [...t.gaps];
-  let did: Habit = by.habit;
+  let did: Doing = by.habit;
   let was = -1;
   let now = -1;
 
@@ -227,9 +236,41 @@ export function tell(t: Tale, by: Teller): Tale {
       }
       break;
     }
+    case 'true': {
+      // One step back towards how it was: whatever is somebody else's, then whatever it has been turned into,
+      // then however big it has got, and then why. After that it can only be less of a story than it was.
+      const seen = (d: Detail): Detail | null => asSeen(t, d);
+      const wrong = [
+        (d: Detail): boolean => d.lent !== null,
+        (d: Detail): boolean => seen(d) !== null && (seen(d) as Detail).thing !== d.thing && !has().includes((seen(d) as Detail).thing),
+        (d: Detail): boolean => seen(d) !== null && (seen(d) as Detail).size < d.size,
+        (d: Detail): boolean => d.mood !== 'plain',
+        (d: Detail): boolean => d.size > 1,
+      ];
+      const step = wrong.findIndex((w) => ds.some(w));
+      const i = step < 0 ? (ds.length > 1 ? smallest(ds) : 0) : biggest(ds, wrong[step] as (d: Detail) => boolean);
+      const d = ds[i] as Detail;
+      was = now = i;
+      if (step === 0 || (step < 0 && ds.length > 1)) {
+        // It comes off clean. There was never anything there.
+        ds.splice(i, 1);
+        now = -1;
+      } else if (step === 1) Object.assign(d, { thing: (seen(d) as Detail).thing, touched: true });
+      else if (step === 2 || step === 4) Object.assign(d, { size: (d.size - 1) as Size, touched: true });
+      else if (step === 3) Object.assign(d, { mood: 'plain', touched: true });
+      break;
+    }
   }
-  const telling: Telling = { teller: by.id, habit: by.habit, did, before: t.details, after: ds, was, now, gaps };
+  const telling: Telling = { teller: by.id, habit: by.habit, ...(by.fire ? { fire: true as const } : {}), did, before: t.details, after: ds, was, now, gaps };
   return { ...t, details: ds, gaps, tellings: [...t.tellings, telling] };
+}
+
+/** The last thing anybody said about her, taken back. It is as if they had never opened their mouth. */
+export function unsay(t: Tale): Tale {
+  const last = t.tellings.at(-1);
+  if (!last) return t;
+  const tellings = t.tellings.slice(0, -1);
+  return { ...t, details: last.before, gaps: tellings.at(-1)?.gaps ?? [], tellings };
 }
 
 /** Everybody on the road, one after another, for as long as anybody will listen. */

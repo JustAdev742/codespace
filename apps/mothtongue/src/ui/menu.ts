@@ -2,10 +2,11 @@
 
 import type { Nav } from '../input/input.ts';
 import { onTurn, page, place, spot } from './page.ts';
-import { INK, RED, sew, tape, wideOf } from './sewn.ts';
+import { INK, RED, cap, sew, tape, wideOf } from './sewn.ts';
 
 export type Item =
-  | { kind: 'go'; label: string; act: () => void }
+  /** Now and then it says what to press, for anybody who hasn't pressed anything yet. */
+  | { kind: 'go'; label: string; act: () => void; key?: () => string | null }
   | { kind: 'dial'; label: string; value: number; set: (v: number) => void }
   | { kind: 'flip'; label: string; on: boolean; yes: string; no: string; set: (v: boolean) => void };
 
@@ -18,6 +19,8 @@ export interface Page {
   again?: () => HTMLElement;
   back?: () => void;
   at?: 'low' | 'lower' | 'middle' | 'foot' | 'side';
+  /** Or hung from somewhere: how far across the page, and how far down. */
+  hung?: () => { x: number; y: number };
   /** Side by side rather than one under another. */
   across?: boolean;
   first?: number;
@@ -120,7 +123,7 @@ export class Menu {
     }
     window.addEventListener('keydown', (e) => {
       if (!this.page || e.metaKey || e.ctrlKey || e.altKey) return;
-      const n = ({ ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Enter: 'ok', NumpadEnter: 'ok', Space: 'ok', Escape: 'back', Backspace: 'back' } as Record<string, Nav | undefined>)[e.code];
+      const n = ({ ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Enter: 'ok', NumpadEnter: 'ok', Space: 'ok', Escape: 'back', Backspace: 'back' } as Record<string, Nav | undefined>)[e.code] ?? (e.code === 'KeyE' && this.page.items.some((it) => it.kind === 'go' && it.key) ? 'ok' : undefined);
       if (!n || (n === 'ok' && e.repeat)) return;
       e.preventDefault();
       this.nav(n);
@@ -153,6 +156,10 @@ export class Menu {
     this.rows = p.items.map((it, i) => this.row(it, i));
     list.append(...this.rows);
     sheet.append(list);
+    if (p.hung) {
+      const { x, y } = p.hung();
+      list.style.cssText = `position:absolute;left:${(x * page.w).toFixed(1)}px;top:${(y * page.h).toFixed(1)}px;transform:translateX(-50%)`;
+    }
     this.el.append(sheet);
     this.sheet = sheet;
     requestAnimationFrame(() => sheet.classList.add('on'));
@@ -173,6 +180,11 @@ export class Menu {
 
   private draw(it: Item, hot: boolean): HTMLCanvasElement {
     const size = capSize();
+    const key = it.kind === 'go' ? (it.key?.() ?? null) : null;
+    if (it.kind === 'go' && key) {
+      const box = Math.max(size * 1.5, wideOf(key, size) + size * 0.8);
+      return tape([it.label], { size, thread: hot ? { ...RED, weight: 2.15 } : INK, padX: size * 1.25, left: box + size * 0.7, mark: (c, h) => cap(c, key, 0, h / 2, box, size) }, px(), it.label.length * 7 + 3);
+    }
     if (it.kind === 'go') return tape([it.label], { size, thread: hot ? { ...RED, weight: 2.15 } : INK, padX: size * 1.25 }, px(), it.label.length * 7 + 3);
     const end = it.kind === 'dial' ? size * 9.4 : Math.max(wideOf(it.yes, size), wideOf(it.no, size));
     const gap = size * 1.5;

@@ -5,7 +5,7 @@
 import { HEARTBEAT, onDeck, soulAt } from '../sim/first.ts';
 import { BARREL, GATE, STREAM, hillY } from '../sim/hill.ts';
 import type { Hero, World } from '../sim/types.ts';
-import { clamp, flat, forward, rightOf, v3, yawTo, type Vec3 } from '../sim/vec.ts';
+import { clamp, forward, rightOf, v3, yawTo, type Vec3 } from '../sim/vec.ts';
 import type { Take } from './take.ts';
 
 interface Angle {
@@ -19,6 +19,9 @@ interface Angle {
   lamp?: Vec3 | 'none';
   /** What is sharp, if it isn't her. */
   on?: Vec3;
+  /** How much of the usual mist there is, and of the usual light. */
+  haze?: number;
+  light?: number;
   /** Whoever is standing with their back to us, and is meant to be. */
   witness?: number;
   /** When it is over it is over, and nobody walks from there to here. */
@@ -54,6 +57,8 @@ const CROSSING = (world: World): Angle => ({ from: at(-60.6, 0.75, 17.6), to: ()
 const OVER_IT_GOES: Angle = { from: at(-85.4, 1.25, 2.2), to: at(-75.6, 0.75, 8.6), fov: 38, by: v3(0.12, 0, 0.04), slow: 3, lamp: 'none', on: v3(-76, 1, 8.5), cuts: true };
 
 export class Evening {
+  /** Where the sun is, from anywhere. */
+  sun: Vec3 = v3(-0.87, 0.06, -0.489);
   private now: { key: string; angle: Angle; t: number; take: Take } | null = null;
   /** Seconds since whoever is playing did anything, and whether they have taken it back. */
   private still = 9;
@@ -120,7 +125,7 @@ export class Evening {
     const on = angle.on ?? v3(h.pos.x, h.pos.y + 1.2, h.pos.z);
     const focus = Math.hypot(on.x - pos.x, on.y - pos.y, on.z - pos.z);
     const fov = this.aspect < WIDE ? (360 / Math.PI) * Math.atan(Math.tan((angle.fov * Math.PI) / 360) * Math.min(1.9, WIDE / this.aspect)) : angle.fov;
-    return { witness: angle.witness ?? -1, out: NOBODY, gone: [], yaw: yawTo(pos, look), pos, look, fov, focus, soft: focus * 0.32, score: 0, tall: 0.5, lamp: angle.lamp === 'none' ? NOWHERE : angle.lamp, who: [0, 0], she: [0, 0], why: [0, 0] };
+    return { witness: angle.witness ?? -1, out: NOBODY, gone: [], yaw: yawTo(pos, look), pos, look, fov, focus, soft: focus * 0.32, score: 0, tall: 0.5, lamp: angle.lamp === 'none' ? NOWHERE : angle.lamp, haze: angle.haze, light: angle.light, who: [0, 0], she: [0, 0], why: [0, 0] };
   }
 
   /** Which of them it is time for, and whether it is the sort nobody can walk out of. */
@@ -149,9 +154,10 @@ export class Evening {
       case 'overboard':
         return t < 2.75 ? ['tips', () => ({ ...OVER_IT_GOES, then: yawTo(h.pos, v3(-78.9, 0, 2.6)) }), true] : null;
       case 'ashore':
-        if (t < 1.12) return ['sight', () => this.shoulder(world, h, 0), true];
-        if (t < HEARTBEAT.no - 0.25) return ['heartbeat', () => this.weight(world, h), true];
-        return t < HEARTBEAT.no + 2.1 ? ['no', () => this.shoulder(world, h, 1), false] : null;
+        if (t < HEARTBEAT.shout - 0.22) return ['sight', () => this.eclipse(h, 0), true];
+        if (t < HEARTBEAT.weight) return ['scream', () => this.scream(world, h), true];
+        if (t < HEARTBEAT.again) return ['heartbeat', () => this.weight(world, h), true];
+        return t < HEARTBEAT.no + 2.6 ? ['no', () => this.eclipse(h, 1), false] : null;
       default:
         return null;
     }
@@ -184,31 +190,55 @@ export class Evening {
     return { from: plus(h.pos, f, 1.7, r, 0.76 * s, 1.52), to: plus(h.pos, f, 0.1, r, 0, 1.49), fov: 24, by: v3(f.x * 0.06, 0.01, f.z * 0.06), slow: 3, lamp: plus(h.pos, f, 2.5, r, 1.9 * s, 2.5), cuts: true, then: yawTo(h.pos, onDeck(world.first!.ferry, 0, 0)) };
   }
 
-  /** Over the shoulder of whoever is looking, straight into the sun. */
-  private shoulder(world: World, h: Hero, n: number): Angle {
+  /** What there was to see, from the other bank: straight into the sun, and somebody standing in the middle of it. */
+  private eclipse(h: Hero, n: number): Angle {
+    const { sun } = this;
+    const flatly = Math.hypot(sun.x, sun.z) || 1;
+    const far = 19;
+    // So low, and so far off, that the whole of it is behind the top of her and whatever that is on it.
+    const mid = v3(h.pos.x, h.pos.y + 1.78, h.pos.z);
+    const from = v3(mid.x - (sun.x / flatly) * far, Math.max(STREAM + 0.3, mid.y - (sun.y / flatly) * far), mid.z - (sun.z / flatly) * far);
+    const by = n ? 0.5 : 0;
+    const r = rightOf(yawTo(from, mid));
+    return {
+      from,
+      to: v3(mid.x + r.x * by, mid.y - (n ? 0.26 : 0.32), mid.z + r.z * by),
+      fov: n ? 9.6 : 11.2,
+      by: v3((sun.x / flatly) * 0.5, 0, (sun.z / flatly) * 0.5),
+      slow: 3,
+      lamp: 'none',
+      then: yawTo(from, mid),
+      haze: 0.3,
+      light: 0.7,
+    };
+  }
+
+  /** And whoever it was that saw it, with all of it in her face. */
+  private scream(world: World, h: Hero): Angle {
     const w = soulAt(world.first!, 'wherry');
     const yaw = yawTo(w.pos, h.pos);
     const [f, r] = [forward(yaw), rightOf(yaw)];
-    const back = 5.2;
-    const d = flat(w.pos, h.pos) + back;
-    // All of her, and as much again over her head, and what is behind it.
-    const fov = clamp((360 / Math.PI) * Math.atan((n ? 2.2 : 2.45) / d), 10, 34);
-    const from = plus(w.pos, f, -back, r, -0.6, 1.52);
-    const by = -0.12 * d * Math.tan((fov * Math.PI) / 360) * WIDE;
-    return { from, to: v3(h.pos.x + r.x * by, h.pos.y + 1.95, h.pos.z + r.z * by), fov, by: v3(f.x * 0.12, 0, f.z * 0.12), slow: 3, lamp: 'none', witness: w.id, then: yaw };
+    return {
+      from: plus(w.pos, f, 1.75, r, 0.5, 1.42),
+      to: plus(w.pos, f, 0.1, r, -0.03, 1.52),
+      fov: 22,
+      by: v3(-f.x * 0.16, 0, -f.z * 0.16),
+      slow: 2.2,
+      lamp: plus(w.pos, f, 3.2, r, 1.6, 1.9),
+      on: plus(w.pos, f, 0.12, r, 0, 1.5),
+      witness: w.id,
+    };
   }
 
   /** And from the bank, with the sun in her face: her, and him, and whatever that is on top of her, and a small person a long way off at the other end of it. */
   private weight(world: World, h: Hero): Angle {
     const w = soulAt(world.first!, 'wherry');
-    const [f, r] = [forward(h.yaw), rightOf(h.yaw)];
-    const low = (a: number, b: number, up: number): Vec3 => {
-      const p = plus(h.pos, f, a, r, b, 0);
-      return at(p.x, Math.max(up, h.pos.y + 0.7 - Math.max(STREAM, hillY(p.x, p.z))), p.z);
-    };
-    // Whichever side of her leaves the other bank in plain sight.
-    const s = (w.pos.x - h.pos.x) * r.x + (w.pos.z - h.pos.z) * r.z > 0 ? -1 : 1;
-    return { from: low(4.6, 0.8 * s, 0.42), to: plus(h.pos, f, 0, r, -0.3 * s, 2.0), fov: 43, by: v3(-f.x * 0.09, 0, -f.z * 0.09), slow: 4, lamp: 'none', witness: w.id };
+    const yaw = yawTo(w.pos, h.pos);
+    const [f, r] = [forward(yaw), rightOf(yaw)];
+    // To the one side, so that there is room for the other bank, and what is left of the ferry.
+    const p = plus(h.pos, f, 3.5, r, -1.7, 0);
+    const from = at(p.x, Math.max(0.5, h.pos.y + 0.85 - Math.max(STREAM, hillY(p.x, p.z))), p.z);
+    return { from, to: plus(h.pos, f, -0.4, r, 0.95, 1.72), fov: 40, by: v3(-f.x * 0.1, 0.02, -f.z * 0.1), slow: 4, lamp: 'none', witness: w.id };
   }
 
   /** Whether that one has been up yet. */

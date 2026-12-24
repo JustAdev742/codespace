@@ -311,7 +311,7 @@ export class SoulActor {
     this.me = MANNER[key];
     this.seed = [...key].reduce((a, c) => a * 1.7 + c.charCodeAt(0), 3) % 97;
     this.body = new Body(made, mat, styleOf(this.me.style), layer, like?.body);
-    this.face = new Face(this.seed);
+    this.face = new Face(this.seed, 0.44);
     this.body.hem = hemOf(made);
     this.things = things;
     this.thing = new THREE.Mesh(undefined, hard);
@@ -400,7 +400,7 @@ export class SoulActor {
       const off = this.seed % 2 > 1 ? 1 : -1;
       q.head(lerp(pitch, -0.09, k), lerp(turn, turn * 0.4 + 0.16 * off, k), lerp(tip, 0.07 * off, k));
       b.gaze.set(at.x + Math.sin(yaw + 0.4 * off) * 40, at.y + 6, at.z + Math.cos(yaw + 0.4 * off) * 40);
-      this.face.still(q, dt, 0.42, 0.055, 0.75);
+      this.face.still(q, dt, 0.78, 0.075, 0.95);
       b.stride(dt, at, yaw, 0, 0);
       b.update(dt, at, yaw, 0, 0, world.ground, wind);
       this.thing.matrix.copy(b.boneMatrix(BONE.weapon));
@@ -572,6 +572,18 @@ export class SoulActor {
         hands();
         q.spine(-0.06, -0.2);
         q.handL(0.1 + lookYaw * 0.45, 1.05 + drop - lookPitch * 0.3 + 0.012 * wag(a, 9), 0.66, 0.2);
+        if (world.first) {
+          // The first time she ever saw one.
+          const k = 1 - ramp(since, 1.5, 2.6);
+          q.hips(0, 0, -0.05 * k, -0.1 * k);
+          q.spine(-0.16 * k, -0.16);
+          q.head(lookPitch - 0.2 * k, lookYaw, 0.03);
+          q.handR(lerp(0.09, -0.3, k), lerp(0.8, 0.98, k) + 0.02 * wag(a, 11) * k, lerp(0.31, 0.24, k), 0.5);
+          wide = 0.6 + 1.1 * k;
+          gape = 0.1 + 0.32 * k;
+          brow = 0.5 + 0.9 * k;
+          break;
+        }
         // Having a word with whoever is next to them about it.
         const aside = Math.sin(t * 0.9 + this.seed) > 0.5;
         q.head(lookPitch, aside ? lookYaw + 0.9 : lookYaw, 0.05);
@@ -583,9 +595,11 @@ export class SoulActor {
       case 'kneel': {
         const k = ramp(since, 0, 0.4);
         const bow = 0.5 + 0.5 * Math.sin(t * 0.8 + this.seed);
-        const leg = rest.shin / sh;
-        q.hips(0, -(hip / sh - leg * 0.98 - 0.06) * k, 0, 0.06);
-        q.feet(0.11, 0.05, -0.42, -0.11, 0.05, -0.42);
+        // Down as far as the knees, and what is under the knees goes out behind.
+        const knees = rest.shin / sh;
+        const behind = (-(rest.shin - rest.ankle) * 0.97 * 0.56) / (rest.upper + rest.fore);
+        q.hips(0, -(knees - 0.045) * k, 0, 0.06);
+        q.feet(0.11, 0.055, behind * k, -0.11, 0.055, behind * k);
         q.spine(0.2 + 0.24 * bow * k);
         q.head(lerp(lookPitch, 0.5, bow), lookYaw * (1 - bow), 0);
         if (s.has) this.carry({ ...a, low: -0.24 }, s.has, 1);

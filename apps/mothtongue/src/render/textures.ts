@@ -79,7 +79,7 @@ function clay(h: Float32Array): void {
   for (let y = 0; y < N; y++)
     for (let x = 0; x < N; x++) h[y * N + x] = 0.5 + tileFbm((x / N) * 4, (y / N) * 4, 4, 5, 11) * 0.3;
   // Thumbs. Each presses a shallow dish and leaves its ridges in it.
-  for (let i = 0; i < 17; i++) {
+  for (let i = 0; i < 12; i++) {
     const r = (k: number): number => hash(i * 13 + k + 900);
     const cx = r(1) * N;
     const cy = r(2) * N;
@@ -103,7 +103,7 @@ function clay(h: Float32Array): void {
         // Pressed harder on one side than the other, and rubbed away where it wasn't pressed at all.
         const firm = Math.min(1, Math.max(0, 0.55 + 1.5 * tile2((px / N) * 5, (py / N) * 5, 5, 67)));
         const k = py * N + px;
-        h[k] = (h[k] as number) - 0.16 * fade + 0.03 * Math.sin(loop * ridges * 1.6) * fade * firm;
+        h[k] = (h[k] as number) - 0.13 * fade + 0.0125 * Math.sin(loop * ridges * 1.6) * fade * firm;
       }
   }
 }

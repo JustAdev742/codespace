@@ -123,6 +123,15 @@ vec3 satin(vec3 p, vec3 n, vec3 t, vec3 v, vec3 base, float sheen) {
 
 const LIFE = PAST * STEP;
 
+/**
+ * Whatever has got as far as this is drawn out to nothing there, so that a horn that is only half on has an end to it all
+ * the same, and grows, instead of being sawn off and added to. By the time it is all there it is as thick as it was made.
+ */
+const SLIM = /* glsl */ `
+float slim(float front, float ord) {
+  return pow(clamp((front - ord) / max(0.002, min(0.36, (1.0 - front) * 1.4)), 0.0, 1.0), 0.72);
+}`;
+
 const THREAD_VERT = /* glsl */ `
 attribute vec4 iPos;
 attribute vec4 iDir;
@@ -156,6 +165,7 @@ ${TUNNEL}
 ${PLASTER}
 ${HERSELF}
 float rand(float s) { return fract(sin(s * 91.17) * 43758.5453); }
+${SLIM}
 
 // When was this one last sewn, or last picked out?
 float sinceOf(float ord, bool here) {
@@ -193,6 +203,9 @@ void main() {
   float sour = clamp(-uMood, 0.0, 1.0);
 
   vec3 rest = iPos.xyz;
+  // How far it stands off the middle of what it is sewn round, if it goes round anything.
+  float round_ = length(iNor.xyz) - 1.0;
+  if (uOn > 0.5 && round_ > 0.001) rest -= normalize(iNor.xyz) * round_ * (1.0 - slim(uCover[0], guide ? 0.1 + 2.1 * ord : ord));
   mat4 m = boneAt(iBone.x);
   if (iBone.z > 0.001) m = m * (1.0 - iBone.z) + boneAt(iBone.y) * iBone.z;
   vec3 p0 = (m * vec4(rest - iDir.xyz * 0.5, 1.0)).xyz + flutter(rest - iDir.xyz * 0.5, iBone.w);
@@ -354,12 +367,14 @@ export class Pattern {
   readonly cw: number[] = [];
   readonly co: number[] = [];
 
-  stitch(p: P3, d: P3, n: P3, width: number, c: Rgb, glow: number, ord: number, hold: Hold, flutter = 0): void {
+  /** `round`: how far it is from the middle of what it goes round, if it is that sort of thing. */
+  stitch(p: P3, d: P3, n: P3, width: number, c: Rgb, glow: number, ord: number, hold: Hold, flutter = 0, round = 0): void {
     this.pos.push(p[0], p[1], p[2], width);
     this.dir.push(d[0], d[1], d[2], Math.min(0.999, Math.max(0, ord)));
     const s = Math.sin(this.count * 12.9898 + p[0] * 78.233) * 43758.5453;
     const mine = Math.sin((this.thread < 0 ? this.count : this.thread) * 7.77 + 2.1) * 9143.31;
-    this.nor.push(n[0], n[1], n[2], Math.min(0.9999, s - Math.floor(s)) + (mine - Math.floor(mine) < 0.42 ? 1 : 0) + (this.gilt ? 2 : 0) + (this.lined ? 4 : 0) + (this.guide ? 8 : 0));
+    const far = (1 + round) / (Math.hypot(n[0], n[1], n[2]) || 1);
+    this.nor.push(n[0] * far, n[1] * far, n[2] * far, Math.min(0.9999, s - Math.floor(s)) + (mine - Math.floor(mine) < 0.42 ? 1 : 0) + (this.gilt ? 2 : 0) + (this.lined ? 4 : 0) + (this.guide ? 8 : 0));
     this.col.push(c[0], c[1], c[2], glow);
     this.bone.push(hold.a, hold.b ?? hold.a, hold.w ?? 0, flutter);
     const o = Math.min(1, Math.max(0, ord));
@@ -389,7 +404,7 @@ export class Pattern {
     this.chained = [];
     const share = 1 - this.fray;
     // The cloth lasts as long as there is one thread left in it.
-    for (let i = 0; i < this.co.length; i += 3) this.co[i] = (this.co[i] as number) * share;
+    for (let i = 0; i < this.co.length; i += 4) this.co[i] = (this.co[i] as number) * share;
     for (let i = 0; i < this.count; i++) {
       const l = this.lane[i] as number;
       if (l < 0) this.dir[i * 4 + 3] = (this.dir[i * 4 + 3] as number) * share * (this.tacked[i] ? 0.5 : 1);
@@ -420,13 +435,13 @@ export class Pattern {
     return this.chained;
   }
 
-  cloth(p: P3, n: P3, c: Rgb, ord: number, hold: Hold, flutter = 0): number {
+  cloth(p: P3, n: P3, c: Rgb, ord: number, hold: Hold, flutter = 0, round = 0): number {
     this.cp.push(p[0], p[1], p[2]);
     this.cn.push(n[0], n[1], n[2]);
     this.cc.push(c[0], c[1], c[2]);
     this.cs.push(hold.a, hold.b ?? hold.a, 0, 0);
     this.cw.push(1 - (hold.w ?? 0), hold.w ?? 0, 0, 0);
-    this.co.push(ord, flutter, Math.min(0.985, 0.13 + 0.87 * ord));
+    this.co.push(ord, flutter, Math.min(0.985, 0.13 + 0.87 * ord), round);
     return this.cp.length / 3 - 1;
   }
 
@@ -436,10 +451,11 @@ export class Pattern {
 }
 
 const HIDE = /* glsl */ `
-attribute vec3 aSew;
+attribute vec4 aSew;
 uniform float uOn;
 uniform float uCoverNow;
 varying float vSew;
+${SLIM}
 ${FLUTTER.replace('uniform float uTime;', '').replace('uniform vec3 uWind;', '')}
 `;
 
@@ -621,7 +637,7 @@ export class Embroidery {
       c.setAttribute('color', new THREE.Float32BufferAttribute(p.cc, 3));
       c.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(p.cs, 4));
       c.setAttribute('skinWeight', new THREE.Float32BufferAttribute(p.cw, 4));
-      c.setAttribute('aSew', new THREE.Float32BufferAttribute(p.co, 3));
+      c.setAttribute('aSew', new THREE.Float32BufferAttribute(p.co, 4));
       const n = p.cp.length / 3;
       const surf = new Float32Array(n * 4);
       const bake = new Float32Array(n * 2);
@@ -644,7 +660,7 @@ export class Embroidery {
         bump: 0.7,
         uniforms: { ...own, uAway: this.away, uPlaster: night.uPlaster, uHole: night.uHole },
         declare: HIDE,
-        sway: 'transformed += flutter(position, aSew.y); vSew = uOn > 0.5 ? aSew.z : aSew.x;',
+        sway: 'transformed += flutter(position, aSew.y); vSew = uOn > 0.5 ? aSew.z : aSew.x; if (uOn > 0.5) transformed -= objectNormal * aSew.w * (1.0 - slim(uCoverNow, vSew));',
         declareFragment: `uniform float uCoverNow; uniform float uAway; varying float vSew;${PLASTER}${o.solid ? '' : HERSELF}`,
         tint: `if (plastered(vSpot.xyz) || vSew > uCoverNow + (grain.height - 0.5) * 0.09${o.solid ? '' : ' || (uSeen.w > 0.5 && (grain.height < uAway * 1.2 - 0.1 || herself(vSpot.xyz) > 0.3 + 0.5 * grain.height || length(vSpot.xyz - cameraPosition) < 1.3 + (grain.height - 0.5) * 0.5))'}) discard;`,
       }),
@@ -662,8 +678,14 @@ export class Embroidery {
       m.onBeforeCompile = (s) => {
         Object.assign(s.uniforms, own, { uTime: night.uTime, uWind: night.uWind, uCoverNow: this.dusk }, o.shade?.uniforms ?? { uAct: STILL, uSide: ACROSS });
         s.vertexShader = s.vertexShader
-          .replace('#include <common>', `#include <common>\nattribute vec3 aSew;\nuniform float uOn;\nvarying float vSew;\n${FLUTTER}\n${ACT}`)
-          .replace('#include <skinning_vertex>', '#include <skinning_vertex>\ntransformed = act(transformed + flutter(position, aSew.y));\nvSew = uOn > 0.5 ? aSew.z : aSew.x;');
+          .replace('#include <common>', `#include <common>\nattribute vec4 aSew;\nuniform float uOn;\nuniform float uCoverNow;\nvarying float vSew;\n${SLIM}\n${FLUTTER}\n${ACT}`)
+          .replace(
+            '#include <skinning_vertex>',
+            `#include <skinning_vertex>
+vSew = uOn > 0.5 ? aSew.z : aSew.x;
+if (uOn > 0.5) transformed -= ((boneMatX * skinWeight.x + boneMatY * skinWeight.y) * vec4(normal, 0.0)).xyz * aSew.w * (1.0 - slim(uCoverNow, vSew));
+transformed = act(transformed + flutter(position, aSew.y));`,
+          );
         // It stops where the sewing has got to, wherever in the cloth that is.
         s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float uCoverNow;\nvarying float vSew;\nvoid main() {\nif (vSew > uCoverNow) discard;');
       };

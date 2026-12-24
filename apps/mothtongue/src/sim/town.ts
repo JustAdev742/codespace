@@ -546,7 +546,9 @@ function opens(h: Hero, by: 'strike' | 'ring' | 'dodge' | 'there'): ThingId | nu
 /** What it goes up on her shoulders for, if she is down there; and how long she has hold of it. */
 const LIFTS = new Set<ThingId>(['goat', 'bull', 'arms', 'grip', 'hot', 'fire', 'church', 'hooves', 'giant', 'unseen']);
 export const LIFTING = 2.35;
-const UNDER_IT = inTown(PORT.u + 0.38, DOCK.v0 + DOCK.landing / 2);
+/** Between two of the bars. She gets in under it as it comes up, until it is standing on her; and then out from under it again. */
+const under = (p: { up: number; t: number }): { x: number; z: number } => inTown(PORT.u + lerp(0.46, 0.06, smooth(p.up) * (1 - smooth((p.t - LIFTING + 0.42) / 0.38))), DOCK.v0 + 0.945);
+const UNDER_IT = under({ up: 0, t: 0 });
 
 function openPort(world: World, h: Hero, how: ThingId): void {
   const t = town(world);
@@ -594,8 +596,9 @@ function port(world: World, h: Hero, dt: number): void {
     }
     const k = 1 - Math.exp(-dt * 12);
     who.vel.x = who.vel.z = 0;
-    who.pos.x += (UNDER_IT.x - who.pos.x) * k;
-    who.pos.z += (UNDER_IT.z - who.pos.z) * k;
+    const to = under(p);
+    who.pos.x += (to.x - who.pos.x) * k;
+    who.pos.z += (to.z - who.pos.z) * k;
     who.yaw += wrap(townYaw(-1.45) - who.yaw) * k;
     if (p.t >= LIFTING) {
       p.lift = false;
@@ -713,7 +716,7 @@ export function burstInTown(world: World, h: Hero): void {
 // ---------------------------------------------------------------- a door that was the right size yesterday
 
 /** Those who are simply too much for it. */
-const WEDGE = new Set<ThingId>(['goat', 'bull', 'king', 'arms', 'wings', 'giant', 'church']);
+export const WEDGE: ReadonlySet<ThingId> = new Set<ThingId>(['goat', 'bull', 'king', 'arms', 'wings', 'giant', 'church']);
 const threshold = inTown(DOOR.u - 0.12, DOOR.v);
 /** How far short of it each of them stops her. */
 const STICKS: Partial<Record<ThingId, number>> = { goat: 0.72, bull: 0.38, king: 0.66, arms: 0.45, wings: 0.42, church: 0.32, giant: 0.5 };
@@ -1146,7 +1149,8 @@ export function moveSolids(world: World): void {
   const boat = world.solids.find((s) => s.id === 'breadboat') as Solid | undefined;
   if (boat) Object.assign(boat, inTown(c.town.boat.u, c.town.boat.v));
   const port = world.solids.find((s) => s.id === 'port') as Solid | undefined;
-  if (port) port.y0 = WATER + PORT.stuck + c.town.port.up * PORT.rise;
+  // Whoever is holding it up can't also be in the way of it.
+  if (port) port.y0 = WATER + PORT.stuck + c.town.port.up * PORT.rise + (c.town.port.lift ? 9 : 0);
   const shut = world.solids.find((s) => s.id === 'cotdoor') as Solid | undefined;
   if (shut) shut.y1 = c.town.door.at === 'shut' || c.town.door.at === 'stuck' ? SQUARE + 2.2 : -90;
   const gates = world.solids.find((s) => s.id === 'gates') as Solid | undefined;

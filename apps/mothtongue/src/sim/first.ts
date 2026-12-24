@@ -46,6 +46,8 @@ export interface Ferry {
 /** A label with a key on it, hung on whatever the key is for. */
 export interface Tag extends Vec3 {
   key: 'ring' | 'strike' | 'jump';
+  /** What comes of it. */
+  does: 'lift' | 'drop' | 'throw' | 'say' | 'jump' | 'strike';
 }
 
 interface Waiting {
@@ -231,6 +233,12 @@ function crewUp(f: First): void {
     const across = lerp(PARSONS[0], Math.sin(f.t * 2.7) * 0.85, wild);
     Object.assign(goat.pos, onDeck(f.ferry, across, PARSONS[1] + 0.3 * wild * Math.sin(f.t * 1.9)));
     goat.yaw = FERRY_YAW + 0.5 + wild * (Math.cos(f.t * 2.7) > 0 ? -2.1 : 0.9);
+    // And then up on the side, with his front feet, which is as near to it as he can get.
+    const up = climbing(f);
+    if (up > 0) {
+      Object.assign(goat.pos, onDeck(f.ferry, lerp(across, FERRY.hx - 0.62, up), 0.35 + 0.1 * Math.sin(f.t * 2)));
+      goat.yaw = FERRY_YAW + Math.PI / 2 + 0.16 * Math.sin(f.t * 3.3);
+    }
   }
 }
 
@@ -308,7 +316,7 @@ function go(world: World, f: First, part: Part): void {
   emit(world, { type: 'part', part });
 }
 
-const tagAt = (key: Tag['key'], x: number, y: number, z: number): Tag => ({ key, x, y, z });
+const tagAt = (does: Tag['does'], x: number, y: number, z: number): Tag => ({ key: does === 'jump' ? 'jump' : does === 'throw' || does === 'strike' ? 'strike' : 'ring', does, x, y, z });
 const heading = (s: Soul, to: { x: number; z: number }): void => {
   s.eyes = { x: to.x, y: hillY(to.x, to.z) + 1.4, z: to.z };
 };
@@ -330,8 +338,8 @@ function yard(world: World, f: First, h: Hero): void {
   if (over && h.pos.x > 18 && once(f, 'up')) add(f, 'thole', [THOLE.up], 'talk', 'knees');
 
   if (!f.said.includes('lifted')) {
-    if (f.t > 3.4 && flat(h.pos, tongue.pos) < 5) f.tag = tagAt('ring', tongue.pos.x, tongue.pos.y + 0.55, tongue.pos.z);
-  } else if (h.arms === 'tongue' && h.pos.x < 22 && h.pos.x > wall.x) f.tag = tagAt('strike', wall.x, hillY(wall.x, wall.z) + WALL_HIGH + 0.75, clamp(h.pos.z, wall.z - 1.6, wall.z + 0.4));
+    if (f.t > 3.4 && flat(h.pos, tongue.pos) < 5) f.tag = tagAt('lift', tongue.pos.x, tongue.pos.y + 0.55, tongue.pos.z);
+  } else if (h.arms === 'tongue' && h.pos.x < 22 && h.pos.x > wall.x) f.tag = tagAt('throw', wall.x, hillY(wall.x, wall.z) + WALL_HIGH + 0.75, clamp(h.pos.z, wall.z - 1.6, wall.z + 0.4));
   else if (over && h.pos.x > wall.x && h.pos.x < 21.4) f.tag = tagAt('jump', wall.x, hillY(wall.x, wall.z) + WALL_HIGH + 0.75, clamp(h.pos.z, wall.z - 1.6, wall.z + 0.4));
 
   if (h.pos.x < 17.8 && h.grounded && h.state === 'move') {
@@ -423,11 +431,11 @@ function errands(world: World, f: First, h: Hero, dt: number): void {
 
   // Whichever thing it is that she could do something about.
   const l = within(world, h, REACH + 0.5);
-  if (l && !h.arms && (l.id !== 'tongue' || f.wedge < 2 || flat(tongue.pos, BELL) > 1.3) && !(l.id === 'basket' && f.apples)) f.tag = tagAt('ring', l.pos.x, l.pos.y + (l.id === 'tongue' ? 0.55 : 0.75), l.pos.z);
-  else if (h.arms === 'hen' && flat(h.pos, COOP) < 6) f.tag = tagAt('strike', COOP.x, hillY(COOP.x, COOP.z) + COOP.high + 0.95, COOP.z);
-  else if (h.arms === 'basket' && flat(h.pos, TABLE) < 2.5) f.tag = tagAt('ring', TABLE.x, hillY(TABLE.x, TABLE.z) + TABLE.high + 0.7, TABLE.z);
+  if (l && !h.arms && (l.id !== 'tongue' || f.wedge < 2 || flat(tongue.pos, BELL) > 1.3) && !(l.id === 'basket' && f.apples)) f.tag = tagAt('lift', l.pos.x, l.pos.y + (l.id === 'tongue' ? 0.55 : 0.75), l.pos.z);
+  else if (h.arms === 'hen' && flat(h.pos, COOP) < 6) f.tag = tagAt('throw', COOP.x, hillY(COOP.x, COOP.z) + COOP.high + 0.95, COOP.z);
+  else if (h.arms === 'basket' && flat(h.pos, TABLE) < 2.5) f.tag = tagAt('drop', TABLE.x, hillY(TABLE.x, TABLE.z) + TABLE.high + 0.7, TABLE.z);
   else if (has && f.wedge < 2 && f.said.includes('wedge') && flat(h.pos, WEDGE) < 5) f.tag = tagAt('strike', WEDGE.x, hillY(WEDGE.x, WEDGE.z) + 0.7, WEDGE.z);
-  else if (has && f.wedge === 2 && flat(h.pos, BELL) < 2.6) f.tag = tagAt('ring', BELL.x, hillY(BELL.x, BELL.z) + 0.65, BELL.z);
+  else if (has && f.wedge === 2 && flat(h.pos, BELL) < 2.6) f.tag = tagAt('lift', BELL.x, hillY(BELL.x, BELL.z) + 0.65, BELL.z);
 }
 
 /** What she let go of has come down somewhere. */
@@ -543,7 +551,7 @@ function lost(world: World, f: First, h: Hero, dt: number): void {
   q.front = lerp(12, 39, smooth((f.t - 14) / 24));
   const at = (s: number): boolean => f.t >= s && f.t - dt < s;
   if (at(4.4)) for (const k of EVERYBODY) if (soulAt(f, k).act === 'toast' && k !== 'batch') Object.assign(soulAt(f, k), { act: 'stand', st: 0 });
-  if (at(9.2)) Object.assign(soulAt(f, 'batch'), { act: 'stand', st: 0 });
+  if (at(5.2)) Object.assign(soulAt(f, 'batch'), { act: 'stand', st: 0 });
   // Somebody goes to look.
   if (at(12.9)) send(soulAt(f, 'fitch'), GATE.x + 2.5, GATE.z - 0.7, 'stand', facing({ x: GATE.x + 2.5, z: GATE.z - 0.7 }, GATE), 4.4);
   if (at(20.6)) send(soulAt(f, 'pomfrey'), -0.4, -6.9, 'stand', facing({ x: -0.4, z: -6.9 }, { x: -0.6, z: -14 }), 1.6);
@@ -653,8 +661,9 @@ function leave(world: World, f: First, h: Hero, dt: number): void {
   h.unused = m.act === 'pause' ? approach(h.unused, 0, dt / 5) : 1;
   const from = flat(h.pos, GATE);
   // It comes down the hill after her, and never quite as fast as she can run.
-  const reach = flat(h.pos, f.quiet) - (m.act === 'pause' ? 7.5 : 14);
-  f.quiet.front = approach(f.quiet.front, Math.max(f.quiet.front, reach), (m.act === 'pause' ? 6.2 : 2.4) * dt);
+  // Until she looks round there are still some houses, or she would have nothing to see go.
+  const reach = flat(h.pos, f.quiet) - (m.act === 'pause' ? 7.5 : 27);
+  if (h.state !== 'look') f.quiet.front = approach(f.quiet.front, Math.max(f.quiet.front, reach), (m.act === 'pause' ? 6.2 : 2.4) * dt);
   if (m.act !== 'pause') {
     heading(m, h.pos);
     // Not between one line and the next, where anybody might stop. In the middle of one.
@@ -665,7 +674,7 @@ function leave(world: World, f: First, h: Hero, dt: number): void {
   // She would have to be made of something else not to look round.
   if (h.state === 'look') {
     if (h.st > 0.45) h.yaw = turn(h.yaw, yawTo(h.pos, GATE), 3.4 * dt);
-    f.quiet.front = approach(f.quiet.front, flat(h.pos, f.quiet) - 2.6, 5.2 * dt);
+    f.quiet.front = approach(f.quiet.front, flat(h.pos, f.quiet) - 2.6, 9.4 * smooth((h.st - 0.7) / 1.2) * dt);
     if (h.st > LOOKS) {
       h.state = 'move';
       h.st = 0;
@@ -675,7 +684,7 @@ function leave(world: World, f: First, h: Hero, dt: number): void {
   if (flat(h.pos, JETTY) < 9.5) go(world, f, 'landing');
 }
 /** How long she looks at it. */
-export const LOOKS = 5.4;
+export const LOOKS = 6.6;
 function hush(world: World, f: First, h: Hero): void {
   stopped(world, f, 'marl');
   f.humming = false;
@@ -699,7 +708,7 @@ function asked(world: World, f: First, h: Hero): void {
   const w = soulAt(f, 'wherry');
   if (!w.to) heading(w, h.pos);
   if (f.uttered === null) {
-    if (h.state === 'move' && h.grounded) f.tag = tagAt('ring', h.pos.x, h.pos.y + 2.25, h.pos.z);
+    if (h.state === 'move' && h.grounded) f.tag = tagAt('say', h.pos.x, h.pos.y + 2.25, h.pos.z);
     if (quietFor(f) > 8 && !spent(f, 'ask', ASK_AGAIN)) add(f, 'wherry', [another(f, 'ask', ASK_AGAIN)]);
     if (h.state === 'move' && h.grounded && f.meant.ring > 0) {
       f.meant.ring = 0;
@@ -738,6 +747,8 @@ function asked(world: World, f: First, h: Hero): void {
 
 /** How long before it has had enough. */
 const TIPS = 15.4;
+/** How far up on the side of the boat the goat is. */
+export const climbing = (f: First): number => (f.part === 'crossing' ? smooth((f.t - 9.7) / 0.45) : 0);
 
 function crossing(world: World, f: First, h: Hero, dt: number): void {
   script(world, f, CROSSING, dt);
@@ -779,8 +790,8 @@ function crossing(world: World, f: First, h: Hero, dt: number): void {
 
 /** Round and round, a bit further down, where the bank sticks out. */
 const EDDY = { x: -78.9, z: 2.6 } as const;
-/** How far out of it she has to be before she looks like anything. */
-const OUT_OF_IT = 0.75;
+/** How far out of it she has to be before she looks like anything: all the way, with her boots full. */
+const OUT_OF_IT = 0.06;
 
 function overboard(world: World, f: First, h: Hero, dt: number): void {
   const goat = f.loads[3] as Load;
@@ -807,7 +818,7 @@ function overboard(world: World, f: First, h: Hero, dt: number): void {
     goat.pos.y = STREAM - 0.1 + 0.05 * Math.sin(f.clock * 3.1);
     goat.yaw = turn(goat.yaw, yawTo(goat.pos, h.pos), 2 * dt);
     if (f.t > 13 && quietFor(f) > 6 && !spent(f, 'waits', PARSON_WAITS)) add(f, (['marrow', 'wherry', 'sculley'] as const)[f.said.filter((s) => s === 'waits').length % 3] as AnyKey, [another(f, 'waits', PARSON_WAITS)], 'shout');
-    if (h.state === 'move' && flat(goat.pos, h.pos) < 3.4) f.tag = tagAt('ring', goat.pos.x, STREAM + 1.15, goat.pos.z);
+    if (h.state === 'move' && flat(goat.pos, h.pos) < 3.4) f.tag = tagAt('lift', goat.pos.x, STREAM + 1.15, goat.pos.z);
   }
   p.on = h.arms === 'goat';
   p.x = h.pos.x;
@@ -827,8 +838,8 @@ function overboard(world: World, f: First, h: Hero, dt: number): void {
   go(world, f, 'ashore');
 }
 
-/** From when she sees it to when she says so; when it is there; and when it isn't. */
-export const HEARTBEAT = { shout: 0.42, on: 0.7, off: 1.95, no: 3.7, talk: 5.6 } as const;
+/** From when she sees it to when she says so; when it is there; when it isn't; and when she looks again. */
+export const HEARTBEAT = { shout: 1.25, weight: 2.3, on: 2.36, off: 3.85, again: 4.45, no: 5.0, talk: 7.1 } as const;
 
 function ashore(world: World, f: First, h: Hero, dt: number): void {
   const w = soulAt(f, 'wherry');

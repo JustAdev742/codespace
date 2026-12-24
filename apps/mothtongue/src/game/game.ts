@@ -14,7 +14,7 @@ import { Title } from '../render/title.ts';
 import { PYM, isTruth } from '../sim/lines.ts';
 import type { SimEvent, World } from '../sim/types.ts';
 import { AWAY, START, ground } from '../sim/bonfire.ts';
-import { homeIndex, type ClayEvent } from '../sim/clay.ts';
+import { NOTHING, homeIndex, type ClayEvent } from '../sim/clay.ts';
 import { duskRoad, evening } from '../sim/country.ts';
 import { idOf } from '../sim/souls.ts';
 import { songOf } from '../sim/town.ts';
@@ -149,6 +149,8 @@ export class Game {
   /** How long it takes to shut, and to open again; and whether it is being kept shut until something is ready. */
   private lids: readonly [number, number] = [0.34, 0.8];
   private asleep = false;
+  /** At the bench it is somebody else who shuts it: how many seconds that takes, or how many it takes to open. */
+  private shutting = 0;
   /** Whether it was being held shut, a moment ago, until there was somewhere to go. */
   private waited = false;
   /** When the rest of the country is finished. */
@@ -363,18 +365,28 @@ export class Game {
     if (!light.uStuff.value) await this.mix();
     const room = new ClayRoom(await makeClay(() => undefined));
     room.resize(page.w / page.h);
+    room.waiting = true;
     await room.warm(this.r, this.print);
     this.room = room;
+    this.shut = 0;
     this.r.domElement.style.opacity = '1';
+    this.hearth.out(2.2);
     // While somebody is busy with that, everything else there is gets made, by as many hands as can be spared.
     const spare = clamp((navigator.hardwareConcurrency || 4) - 1, 1, 4);
     if (!this.village) void this.people(spare).then(async (cast) => (this.village ??= await makeHome(cast, spare)));
-    this.menu.open({ name: 'In the dark', at: 'foot', items: [{ kind: 'go', label: 'Light the lamp', act: () => this.lamp() }] });
+    this.menu.open(this.inTheDark());
+  }
+
+  /** Tied to the lamp itself, so that anybody can see which lamp it is. */
+  private inTheDark(): Page {
+    const key = (): string | null => (this.input.device === 'touch' || fingers() ? null : this.input.keyFor(this.input.device === 'pad' ? 'jump' : 'ring'));
+    return { name: 'In the dark', hung: () => this.room?.lantern ?? { x: 0.5, y: 0.8 }, items: [{ kind: 'go', label: 'Light the lamp', key, act: () => this.lamp() }] };
   }
 
   private lamp(): void {
     this.menu.close();
-    this.hearth.out(1.5);
+    this.hearth.out(0.5);
+    if (this.room) this.room.waiting = false;
     this.fade = this.linen = this.dim = this.shut = 0;
     this.input.live = this.input.free = true;
     if (this.input.device === 'touch') this.fill();
@@ -392,12 +404,15 @@ export class Game {
     keepLife(this.life);
     this.input.live = this.input.free = false;
     this.menu.close();
-    this.hearth.light(true);
-    this.sound.pour();
+    // She has to dry first. Nobody wants to watch that.
+    this.shutting = 0.55;
+    await this.wait(1.1);
+    this.room?.pour();
+    this.shutting = -1.3;
     this.to('dark');
     let ready = false;
     const talk = (async () => {
-      await this.wait(1.7);
+      await this.wait(0.6);
       for (const text of POURED.first) {
         this.mutter(text);
         await this.wait(3.6);
@@ -411,21 +426,30 @@ export class Game {
       this.mutter(POURED.cold);
       await this.wait(3.1);
     })();
-    await this.wait(1);
-    this.room?.dispose();
-    this.room = null;
+    await this.wait(1.5);
+    this.sound.pour();
+    // Whatever holds everybody up for a moment had better not do it while that is running.
+    await this.wait(8.4);
     if (!this.show) await this.prepare();
     await this.raise();
     const { cast, show } = this;
     ready = true;
     await talk;
-    await this.skipTo(ahead('yard', NAMES[home] as string, this.life.seed));
-    this.hearth.out(1.6);
+    const world = ahead('yard', NAMES[home] as string, this.life.seed);
+    this.shutting = 0.7;
+    await this.wait(0.8);
+    this.room?.dispose();
+    this.room = null;
+    this.shutting = 0;
+    await this.skipTo(world);
+    this.shut = 1;
+    this.lids = [0.34, 1.6];
     if (cast && show && !show.valley) this.abroad = this.beyond(cast, show);
   }
 
   /** Marl, from somewhere in the dark. */
   private mutter(text: string): void {
+    this.room?.say(text);
     this.words.say(MARL, text, 'talk', 'tape', null, []);
     this.sound.mutter(MARL, text);
   }
@@ -462,7 +486,8 @@ export class Game {
       room.update(dt, room.touch(this.input));
       this.input.spent();
       for (const e of room.clay.events.splice(0)) this.heed(room, e);
-    }
+    } else if (room && stage === 'dark') room.update(dt, NOTHING);
+    if (this.shutting) this.shut = clamp(this.shut + dt / this.shutting, 0, 1);
     this.linen += ((stage === 'stopped' ? 1 : 0) - this.linen) * (1 - Math.exp(-dt * 9));
     this.words.hidden = stage === 'stopped';
     this.words.calm = true;
@@ -470,8 +495,7 @@ export class Game {
     this.words.update(
       dt,
       (id) => {
-        const p = stage === 'dark' ? null : (room?.headOf(id) ?? null);
-        if (stage === 'dark') return { x: page.w * 0.5, y: page.h * 0.42, r: page.h * 0.05, mouth: null, far: 2, behind: false };
+        const p = room?.headOf(id) ?? null;
         return p && { x: p.x * page.w, y: p.y * page.h, r: p.r * page.h, mouth: p.mouth && { x: p.mouth.x * page.w, y: p.mouth.y * page.h }, far: p.far, behind: p.behind };
       },
       null,
@@ -482,9 +506,10 @@ export class Game {
     );
     this.tie(room);
     this.sound.bench(room && stage !== 'dark' ? room.noise : null, dt);
-    if (!draw || !room || this.hearth.shut) return;
+    if (!draw || !room) return;
     const u = print.uniforms;
-    u.uFade.value = u.uDim.value = u.uShut.value = 0;
+    u.uFade.value = u.uDim.value = 0;
+    u.uShut.value = smooth(this.shut);
     u.uLinen.value = 0.8 * this.linen;
     u.uDrain.value = 0.7 * this.linen;
     room.draw(this.r, print);
@@ -878,10 +903,12 @@ export class Game {
     this.show?.hoop.label(this.learned >= 2 || key === null ? null : ringTag(key));
     const pull = this.input.glimpseKey;
     this.show?.thread.label(pull === null ? null : pullTag(pull));
-    for (const act of ['ring', 'strike', 'jump'] as const) {
+    // What to press, and what comes of it. On glass there is a picture on the thing itself, and that is the one to look for.
+    for (const [does, act] of [['lift', 'ring'], ['drop', 'ring'], ['say', 'ring'], ['throw', 'strike'], ['strike', 'strike'], ['jump', 'jump']] as const) {
       const k = this.input.keyFor(act);
-      this.show?.tags.sew(act, k === null ? patch(act, 40, 2) : tape([k], { size: 46, padX: 26, padY: 24, fray: 9 }, 2, 5 + act.length));
+      this.show?.tags.sew(does, k === null ? patch(act, 40, 2) : tape([k], { size: 46, padX: 26, padY: 26, fray: 9, left: 96, mark: (c, h) => c.drawImage(patch(does, 38, 2), 2, h / 2 - 46, 92, 92) }, 2, 5 + act.length));
     }
+    if (this.menu.name === 'In the dark') this.menu.open(this.inTheDark());
   }
 
   private hear(world: World, e: SimEvent): void {
@@ -955,7 +982,7 @@ export class Game {
     const hoop = show.hoopOn();
     const cut = this.night?.cut;
     this.words.only(cut?.on ? cut.take.witness : null);
-    const seen = this.night?.last.take ?? this.night?.arrival.key ?? null;
+    const seen = this.night?.last.take ?? this.night?.arrival.key ?? this.night?.evening.key ?? null;
     if (seen !== this.scene) this.words.cut();
     this.scene = seen;
     this.words.calm = seen !== null;

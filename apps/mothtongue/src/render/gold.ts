@@ -7,7 +7,8 @@ import { preview } from '../sim/belief.ts';
 import { PLACE, ROAD } from '../sim/bonfire.ts';
 import { knotFor } from '../sim/knots.ts';
 import { shadowOnWall } from '../sim/glimpse.ts';
-import type { CryId, Hero, Knot, Person, SimEvent, World } from '../sim/types.ts';
+import { TURNING } from '../sim/town.ts';
+import type { CryId, Hero, Knot, PartId, Person, SimEvent, World } from '../sim/types.ts';
 import type { P3 } from '../sculpt/shape.ts';
 import { clamp, forward, smooth, wrap, yawTo } from '../sim/vec.ts';
 import { idOf } from '../sim/souls.ts';
@@ -59,6 +60,8 @@ interface Sign {
 }
 
 const PER_HERO = 5;
+/** How many people's eyes it is on the end of, at a gate. */
+const WATCHERS = 10;
 const LIES: readonly CryId[] = ['fire', 'wings', 'horns', 'giant', 'arms', 'crows'];
 /** How far off the ground the bow is: over the stubble, and just about over people's heads by the top of the picture. */
 const HUNG = 1.22;
@@ -359,6 +362,74 @@ export class Gold {
       },
     });
     this.tie.set(hero, s);
+  }
+
+  /** Everybody in the square who is watching it happen to her. It is only what they can see. */
+  private readonly watching = new Map<number, Strand>();
+
+  private watched(world: World): void {
+    const b = world.country?.town.becoming ?? null;
+    const h = world.heroes[0];
+    const since = b ? b.t - (b.gate ? TURNING.first : TURNING.sudden) : -1;
+    if (world.phase !== 'gate' || !b || !h || since < 0.1 || b.asked) {
+      for (const [who, s] of this.watching) this.reel(s, who, false);
+      this.watching.clear();
+      return;
+    }
+    if (this.watching.size) return;
+    const near = (world.country?.souls ?? [])
+      .filter((s) => s.act !== 'gone' && this.other(s.id) !== null && Math.hypot(s.pos.x - h.pos.x, s.pos.z - h.pos.z) < 15)
+      .sort((p, q) => Math.hypot(p.pos.x - h.pos.x, p.pos.z - h.pos.z) - Math.hypot(q.pos.x - h.pos.x, q.pos.z - h.pos.z))
+      .slice(0, WATCHERS);
+    near.forEach((s, k) => {
+      let t = -0.09 * k;
+      const to = new V();
+      const was = new V();
+      let first = true;
+      this.watching.set(
+        s.id,
+        this.floss.add({
+          width: 0.012,
+          color: GOLD,
+          glow: 0.4,
+          loose: 0.02,
+          head: 0,
+          needle: true,
+          live: (q, dt) => {
+            t += dt;
+            this.eyes(s.id, q.a);
+            const now = world.country?.town.becoming;
+            const n = now ? clamp(Math.floor((now.t - (now.gate ? TURNING.first : TURNING.sudden) + 0.4) / TURNING.each), 0, now.said.length - 1) : 0;
+            // Whatever it is that they are all looking at, from whichever side of her they are on.
+            const left = (s.pos.x - h.pos.x) * Math.cos(h.yaw) - (s.pos.z - h.pos.z) * Math.sin(h.yaw) > 0 ? 1 : -1;
+            this.sewing(h.id, now?.said[n]?.part ?? 'back', left, to);
+            if (first) was.copy(to);
+            first = false;
+            was.lerp(to, 1 - Math.exp(-dt * 9));
+            q.b.copy(was);
+            const d = q.a.distanceTo(q.b);
+            const hum = Math.exp(-Math.max(0, t - 0.24) * 3.4);
+            q.c.lerpVectors(q.a, q.b, 0.5);
+            q.c.y += -0.028 * d + 0.012 * d * hum * Math.sin(t * 61);
+            q.head = smooth(clamp(t / 0.24, 0, 1));
+            q.pulse = (this.t * 0.85 + k * 0.29) % 1.5;
+            q.glow = 0.22 + 0.6 * hum;
+            return true;
+          },
+        }),
+      );
+    });
+  }
+
+  /** Where on her it is going on. */
+  private sewing(hero: number, part: PartId, left: number, out: THREE.Vector3): THREE.Vector3 {
+    const a = this.heroes[hero]?.body;
+    if (!a) return out;
+    if (part === 'head') return a.point(BONE.head, left * 0.062, 1.735, 0.0, out);
+    if (part === 'hands') return a.joint(left > 0 ? BONE.handL : BONE.handR, out);
+    if (part === 'feet') return a.joint(left > 0 ? BONE.footL : BONE.footR, out);
+    if (part === 'back') return a.point(BONE.chest, left * 0.17, 1.37, -0.05, out);
+    return this.heart(hero, out);
   }
 
   /** The one between her and the last of them, which goes wherever he goes with it. */
@@ -688,6 +759,7 @@ export class Gold {
     }
     this.knots(world, real, cam);
     this.lookers(world, real);
+    this.watched(world);
     this.rose(world);
     this.floss.eye.copy(cam);
     this.floss.near.value.set(this.staged ? 0.5 : 1.7, this.staged ? 1.3 : 4.4);
@@ -698,6 +770,7 @@ export class Gold {
     this.floss.clear();
     this.from.clear();
     this.tie.clear();
+    this.watching.clear();
     this.sewn.clear();
     this.look = null;
     this.bond = this.seen = null;

@@ -267,6 +267,7 @@ export class Night {
       if (this.cut && (!this.cut.update(dt, this.hands && (about || i.strike)) || world.phase === 'word')) this.cut = null;
       this.last.update(world, h, dt, this.hands && about, show.cam.aspect, eye.pos);
       this.arrival.update(world, h, dt, show.cam.aspect);
+      this.evening.sun = show.sun;
       this.evening.update(world, h, dt, this.hands && about, show.cam.aspect);
       if (this.evening.then !== null) eye.face(this.evening.then);
       if (this.evening.cuts) this.given = null;

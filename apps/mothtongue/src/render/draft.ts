@@ -81,6 +81,7 @@ const FLAT_FRAG = /* glsl */ `
 #include <color_pars_fragment>
 uniform float uSilk;
 uniform float uId;
+uniform float uDyed;
 ${HUSH}
 varying vec3 vN;
 varying float vShade;
@@ -117,6 +118,8 @@ void main() {
 #endif
   // Her face is ruled off from her hood, or between them they are somebody with a beard.
   bool face = k == 8.0;
+  // Told, and not only seen, she is dressed in what there is to tell anybody in: madder, and gold round the middle, and an indigo hood.
+  if (uDyed > 0.5) k = k == 1.0 ? 3.0 : k == 3.0 ? 4.0 : k == 2.0 ? 7.0 : k;
   k = hushed(k);
   gl_FragColor = vec4((k * 16.0 + 8.0) / 255.0, (face ? 9.0 : uId) / 16.0, 0.0, 1.0);
 }`;
@@ -362,7 +365,7 @@ export const flat = (id: number, silk: number, o: { color?: boolean; shaded?: bo
     vertexColors: o.color === true,
     side: THREE.DoubleSide,
     defines: o.shaded ? { SHADED: 1 } : o.stuff ? { STUFF: 1 } : {},
-    uniforms: { uSilk: { value: silk }, uId: { value: id }, uHush: { value: 0 } },
+    uniforms: { uSilk: { value: silk }, uId: { value: id }, uDyed: { value: 0 }, uHush: { value: 0 } },
   });
 
 /** Two triangles for each stitch, and the same stitches. */
@@ -526,6 +529,8 @@ type Real = 'bonfire' | 'brazier' | 'moon' | 'thorn' | 'lantern' | 'scythes' | '
 export class Board {
   private readonly scene = new THREE.Scene();
   private readonly told = new Map<CryId, THREE.Mesh[]>();
+  /** Anything else that somebody took it for. */
+  private readonly odd = new Map<Embroidery, THREE.Mesh>();
   private readonly real = {} as Record<Real, THREE.Object3D>;
   private readonly wain: THREE.Object3D;
   private readonly faces: THREE.Object3D[] = [];
@@ -533,11 +538,14 @@ export class Board {
   private readonly press: Press;
   private readonly pixel = { value: 0.002 };
   private turn = 0;
+  /** What somebody sees is the coat she has on. What they keep is what they'll say it was. */
+  private readonly she: THREE.SkinnedMesh;
 
   constructor(made: Record<ThingName, Made>, body: Body, said: Readonly<Record<CryId, readonly Embroidery[]>>, n = 512) {
     const { scene } = this;
     scene.matrixWorldAutoUpdate = true;
-    scene.add(plain(body, 1));
+    this.she = plain(body, 1);
+    scene.add(this.she);
     for (const [cry, list] of Object.entries(said) as [CryId, readonly Embroidery[]][])
       this.told.set(
         cry,
@@ -604,10 +612,16 @@ export class Board {
   }
 
   /** Draws it on to `to`, as seen by `cam`: her dressed as `cry`, and what it was that made them think so. */
-  draw(r: THREE.WebGLRenderer, cam: THREE.PerspectiveCamera, world: World, cry: CryId | null, prop: string | null, to: Sheet, line: THREE.Vector3 | null = null): void {
+  draw(r: THREE.WebGLRenderer, cam: THREE.PerspectiveCamera, world: World, cry: CryId | null, prop: string | null, to: Sheet, line: THREE.Vector3 | null = null, instead: Embroidery | null = null): void {
+    if (instead && !this.odd.has(instead)) {
+      const m = silk(instead, 2, this.pixel);
+      this.odd.set(instead, m);
+      this.scene.add(m);
+    }
+    for (const [e, m] of this.odd) m.visible = e === instead;
     for (const [id, list] of this.told)
       for (const m of list) {
-        m.visible = id === cry;
+        m.visible = id === cry && !instead;
         if (m.visible) (m.userData.skeleton as THREE.Skeleton).update();
       }
     const on = (id: string): boolean => world.props.find((p) => p.id === id)?.on ?? true;
@@ -616,6 +630,7 @@ export class Board {
       // If it is nothing in particular, then everything there is to choose from.
       o.visible = cry === null ? !crows && on(id) : crows ? cry === 'crows' : id === (prop ?? '') && on(id);
     }
+    (this.she.material as THREE.ShaderMaterial).uniforms.uDyed!.value = line ? 1 : 0;
     this.wain.visible = cry === 'wings' || cry === null;
     // Where everybody stands on one line, a lamp that was nearer than she was stands on it too.
     const lamp = this.real.lantern.position;

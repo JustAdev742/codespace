@@ -92,8 +92,8 @@ export class Villager {
       case 'toast':
       case 'lost': {
         this.doing = 'listening to the speech';
-        const { there, ...hands } = this.walk(w, h, { x: -4.4, z: 0.4 }, 0.6);
-        return there ? { view: this.ahead(h, { x: -3.1, z: -5 }) } : hands;
+        const { there, ...hands } = this.walk(w, h, { x: -3.3, z: 1.5 }, 0.6);
+        return there ? { view: this.ahead(h, { x: -4.4, z: -5 }) } : hands;
       }
       case 'marl': {
         this.doing = 'being tied up';

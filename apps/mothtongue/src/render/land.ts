@@ -254,15 +254,20 @@ export interface Course {
   half: (x: number, z: number) => number;
   level: number;
   town: boolean;
+  /** How far under each bank the water goes on. */
+  under?: number;
 }
+/** What is standing or floating in it that has a reflection: the middle of it, which way round it is, and how far it reaches each way, and up. */
+export const STANDING: { at: THREE.Vector4; size: THREE.Vector4 }[] = Array.from({ length: 3 }, () => ({ at: new THREE.Vector4(0, 0, 1, 0), size: new THREE.Vector4(0, 0, 0, 0) }));
 const PAST_THE_TOWN: Course = { at: riverAt, half: (x) => riverHalf(x) + 1.6, level: WATER, town: true };
 
 /** The river, which is mostly the moon. It comes right in under the quay, and into the bite that was taken out of it for the boats. */
-export function makeRiver({ at: goes, half, level, town }: Course = PAST_THE_TOWN): THREE.Mesh {
+export function makeRiver({ at: goes, half, level, town, under = 0 }: Course = PAST_THE_TOWN): THREE.Mesh {
   const n = 90;
   const pos: number[] = [];
   const uv: number[] = [];
   const idx: number[] = [];
+  const side: number[] = [];
   for (let i = 0; i <= n; i++) {
     const t = i / n;
     const p = goes(t);
@@ -273,6 +278,7 @@ export function makeRiver({ at: goes, half, level, town }: Course = PAST_THE_TOW
     const w = half(p.x, p.z);
     pos.push(p.x + (dz / l) * w, level, p.z - (dx / l) * w, p.x - (dz / l) * w, level, p.z + (dx / l) * w);
     uv.push(t * 40, 0, t * 40, 1);
+    side.push(-dz / l, dx / l, w, -dz / l, dx / l, w);
     if (i < n) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
   }
   if (town) {
@@ -281,12 +287,14 @@ export function makeRiver({ at: goes, half, level, town }: Course = PAST_THE_TOW
       const p = inTown(u, v);
       pos.push(p.x, WATER, p.z);
       uv.push(0, 0.5);
+      side.push(0, 1, 9);
     }
     idx.push(last, last + 1, last + 2, last, last + 2, last + 3);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('aSide', new THREE.Float32BufferAttribute(side, 3));
   g.setIndex(idx);
   // The side of the hole there is in it round anybody it is good to: so far round, and so far out.
   const [ROUND, OUT_] = [60, 13];
@@ -304,7 +312,7 @@ export function makeRiver({ at: goes, half, level, town }: Course = PAST_THE_TOW
   const water = (which: number): THREE.ShaderMaterial => new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
     defines: { ...(town ? { TOWN: 1 } : {}), ...(which < 0 ? {} : { HOLE: which }) },
-    uniforms: { uStuff: night.uStuff, uTime: night.uTime, uPlash: night.uPlash, uParted: night.uParted, ...AIRS, ...SKIES },
+    uniforms: { uStuff: night.uStuff, uTime: night.uTime, uPlash: night.uPlash, uParted: night.uParted, ...AIRS, ...SKIES, ...(town ? {} : { uAfloat: { value: STANDING.map((s) => s.at) }, uSize: { value: STANDING.map((s) => s.size) } }) },
     vertexShader: /* glsl */ `
 varying vec3 vP;
 varying vec2 vUv;
@@ -331,7 +339,9 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
 }
 #else
-void main() { vUv = uv; vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }
+attribute vec3 aSide;
+varying vec3 vSide;
+void main() { vUv = uv; vP = position; vSide = aSide; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }
 #endif`,
     fragmentShader: /* glsl */ `
 precision highp sampler2DArray;
@@ -350,6 +360,53 @@ ${WAVELETS}
 ${DRAWN_BACK}
 #ifdef HOLE
 varying vec4 vFall;
+#else
+varying vec3 vSide;
+#ifndef TOWN
+uniform vec4 uAfloat[3];
+uniform vec4 uSize[3];
+/** Whatever is standing in it, on its head: how much of what comes back is that. */
+float afloat(vec3 d, float wobble) {
+  float flatly = max(length(d.xz), 0.05);
+  float most = 0.0;
+  for (int i = 0; i < 3; i++) {
+    vec4 s = uSize[i];
+    if (s.z <= 0.0) continue;
+    vec2 p = vP.xz - uAfloat[i].xy;
+    vec2 c = uAfloat[i].zw;
+    vec2 q = vec2(p.x * c.x - p.y * c.y, p.x * c.y + p.y * c.x);
+    vec2 g = vec2(d.x * c.x - d.z * c.y, d.x * c.y + d.z * c.x) / flatly;
+    q.x += wobble;
+    vec2 inv = 1.0 / (abs(g) + 1e-4) * vec2(g.x < 0.0 ? -1.0 : 1.0, g.y < 0.0 ? -1.0 : 1.0);
+    vec2 a = (-s.xy - q) * inv;
+    vec2 b = (s.xy - q) * inv;
+    float into = max(min(a.x, b.x), min(a.y, b.y));
+    float out2 = min(max(a.x, b.x), max(a.y, b.y));
+    if (out2 < max(into, 0.0)) continue;
+    float high = d.y / flatly * max(into, 0.0);
+    float solid = 1.0 - smoothstep(s.z * 0.8, s.z * 1.15, high);
+    // And anybody who is standing up in it, one at a time.
+    float who = smoothstep(0.35, 0.75, sin((q.x + g.x * into) * 5.1) * sin((q.y + g.y * into) * 4.3 + 0.7) + 0.4);
+    solid = max(solid, who * (1.0 - smoothstep(s.w * 0.85, s.w * 1.1, high)));
+    most = max(most, solid);
+  }
+  return most;
+}
+#endif
+/** What is standing on the other side of it is standing in it as well, on its head: earth, and then reeds, and then sky. */
+vec3 bankIn(vec3 d, vec3 sky, vec3 mud) {
+  float flatly = max(length(d.xz), 0.05);
+  vec2 go = d.xz / flatly;
+  float over = dot(go, vSide.xy);
+  float far = max(0.0, (over > 0.0 ? 1.0 - vUv.y : vUv.y) * 2.0 * vSide.z - ${under.toFixed(2)}) / max(abs(over), 0.07);
+  float high = d.y / flatly * far;
+  vec2 hit = vP.xz + go * far;
+  float rag = texture(uStuff, vec3(hit * 0.043, 7.0)).z;
+  float reeds = texture(uStuff, vec3(hit * vec2(0.31, 0.27), 7.0)).z;
+  float top = 0.35 + 1.3 * rag + 1.7 * smoothstep(0.5, 0.8, reeds) * smoothstep(0.42, 0.6, rag);
+  float on = (1.0 - smoothstep(top * 0.7, top * 1.1, high)) * (1.0 - smoothstep(30.0, 90.0, far));
+  return mix(sky, mix(mud, min(sky, vec3(0.6)), 0.04 + 0.34 * smoothstep(8.0, 60.0, far)), on);
+}
 #endif
 void main() {
 #ifdef HOLE
@@ -377,12 +434,27 @@ void main() {
   if (day > 0.0) {
     // By day it is a brown river with a sky lying on it, ruffled in some places and flat in others.
     vec2 lean = wavelets(vP.xz, uTime, away) * mix(0.35, 1.25, smoothstep(0.34, 0.62, a)) + ringsAt(vP.xz) * 0.3 + (vec2(a, b) - 0.5) * 0.05;
+#ifndef TOWN
+    // Out here there is nothing to keep the wind off it.
+    vec2 r3 = texture(uStuff, vec3(vP.xz * vec2(1.1, 0.72) + uTime * vec2(0.05, -0.036), 7.0)).xy - 0.5;
+    lean = lean * 1.45 + (r2.yx * 0.16 + r3 * 0.13) * smoothstep(30.0, 5.0, away);
+#endif
     vec3 wave = normalize(vec3(lean.x + down.x, 1.0, lean.y + down.y));
     vec3 up = reflect(v, wave);
     up = normalize(vec3(up.x, abs(up.y) + 0.012, up.z));
     float glance = 0.06 + 0.94 * pow(1.0 - saturate(dot(wave, -v)), 3.6);
     vec3 deep = mix(uAirDark * 0.6, vec3(0.03, 0.032, 0.019), 0.68) * (0.4 + 0.55 * uDay);
     vec3 sky = skyIn(up);
+#if !defined(TOWN) && !defined(HOLE)
+    glance = 0.045 + 0.955 * pow(1.0 - saturate(dot(wave, -v)), 4.6);
+    deep = vec3(0.016, 0.021, 0.017) * (0.5 + 0.5 * uDay);
+    vec3 mud = vec3(0.05, 0.038, 0.024) * (0.35 + 0.65 * uDay);
+    sky = bankIn(up, sky, mud);
+    sky = mix(sky, mud * 0.7 + min(sky, vec3(0.6)) * 0.05, 0.97 * afloat(up, (a - 0.5) * 0.7 + lean.x * 2.0));
+    // Every wave that is leaning the right way has got the sun on it.
+    float path = pow(max(0.0, dot(up, uMoonDir)), 260.0) + 0.16 * pow(max(0.0, dot(up, uMoonDir)), 40.0);
+    sky += uGlint * vec3(1.0, 0.74, 0.44) * path * 1.6;
+#endif
 #ifdef TOWN
     vec2 here = townOf(vP);
     vec4 stood = here.x > -26.0 && here.x < 0.0 && here.y > -18.0 && here.y < 16.0 ? quayIn(here, up) : vec4(0.0);

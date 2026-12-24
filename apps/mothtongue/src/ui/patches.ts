@@ -176,7 +176,64 @@ const PICTURES: Record<Patch, (c: CanvasRenderingContext2D, u: number) => void> 
   },
 };
 
-const CLOTH: Record<Patch, readonly [[number, number, number], string, string]> = {
+/** What there is to do with a pair of arms, and with a mouth. */
+export type Doing = 'lift' | 'drop' | 'throw' | 'say';
+const sack = (c: CanvasRenderingContext2D, u: number, x: number, y: number, k: number): void => {
+  const s = (p: Pt[]): Pt[] => p.map(([a, b]): Pt => [(x + a * k) * u, (y + b * k) * u]);
+  satin(c, s([[-0.3, 0.32], [-0.38, 0.06], [-0.24, -0.18], [-0.08, -0.25], [0.1, -0.25], [0.27, -0.16], [0.38, 0.08], [0.29, 0.33]]), 0.25, u * 0.052, { ...BOOT, color: '#a9793f', shine: '#ecc78e' }, 3);
+  satin(c, s([[-0.08, -0.25], [-0.19, -0.42], [0, -0.35], [0.17, -0.44], [0.1, -0.25]]), 1.1, u * 0.05, { ...BOOT, color: '#a9793f', shine: '#ecc78e' }, 5);
+  stem(c, s([[-0.12, -0.24], [0.13, -0.24]]), u * 0.075, MADDER, 4);
+};
+const DOINGS: Record<Doing, (c: CanvasRenderingContext2D, u: number) => void> = {
+  // Two arms under it, and up.
+  lift: (c, u) => {
+    const s = (p: Pt[]): Pt[] => p.map(([x, y]): Pt => [x * u, y * u]);
+    sack(c, u, 0, -0.12, 1.05);
+    for (const m of [-1, 1]) {
+      satin(c, s(swell([[m * 0.86, 0.72], [m * 0.6, 0.6], [m * 0.36, 0.42], [m * 0.08, 0.36]], (t) => 0.13 - 0.04 * t)), 0.2 * m, u * 0.052, PALE, 6 + m);
+      stem(c, s([[m * 0.62, 0.22], [m * 0.62, -0.36]]), u * 0.075, GILT, 9 + m, 0.5);
+      stem(c, s([[m * 0.62, -0.5], [m * 0.47, -0.32]]), u * 0.075, GILT, 12 + m);
+      stem(c, s([[m * 0.62, -0.5], [m * 0.77, -0.32]]), u * 0.075, GILT, 14 + m);
+    }
+  },
+  // On to something, and let go.
+  drop: (c, u) => {
+    const s = (p: Pt[]): Pt[] => p.map(([x, y]): Pt => [x * u, y * u]);
+    stem(c, s([[-0.72, 0.6], [0.72, 0.6]]), u * 0.08, GILT, 2, 0.35);
+    sack(c, u, 0, 0.16, 1.05);
+    for (const m of [-1, 1]) {
+      stem(c, s([[m * 0.6, -0.62], [m * 0.6, -0.02]]), u * 0.075, GILT, 9 + m, 0.5);
+      stem(c, s([[m * 0.6, 0.14], [m * 0.45, -0.04]]), u * 0.075, GILT, 12 + m);
+      stem(c, s([[m * 0.6, 0.14], [m * 0.75, -0.04]]), u * 0.075, GILT, 14 + m);
+    }
+  },
+  // Up, over, and somebody else's.
+  throw: (c, u) => {
+    const s = (p: Pt[]): Pt[] => p.map(([x, y]): Pt => [x * u, y * u]);
+    satin(c, s(swell([[-0.82, 0.74], [-0.72, 0.4], [-0.5, 0.12]], (t) => 0.13 - 0.03 * t)), 0.4, u * 0.052, PALE, 6);
+    satin(c, s(swell([[-0.5, 0.78], [-0.34, 0.46], [-0.24, 0.2]], (t) => 0.12 - 0.03 * t)), 0.4, u * 0.052, PALE, 8);
+    stem(c, s(arc(0.18, 0.5, 0.86, -2.62, -1.35, 16)), u * 0.075, GILT, 9, 0.8);
+    c.save();
+    c.translate(0.5 * u, -0.3 * u);
+    c.rotate(0.5);
+    sack(c, u, 0, 0, 0.8);
+    c.restore();
+  },
+  // Out with it.
+  say: (c, u) => {
+    const s = (p: Pt[]): Pt[] => p.map(([x, y]): Pt => [x * u, y * u]);
+    satin(c, s([[-0.62, 0.02], [-0.3, -0.2], [0, -0.14], [0.3, -0.2], [0.62, 0.02], [0.3, 0.38], [0, 0.46], [-0.3, 0.38]]), 0, u * 0.05, NIGHT, 5);
+    satin(c, s([[-0.72, 0.02], [-0.34, -0.36], [-0.1, -0.4], [0, -0.32], [0.1, -0.4], [0.34, -0.36], [0.72, 0.02], [0.3, -0.12], [0, -0.06], [-0.3, -0.12]]), 1.5, u * 0.052, MADDER, 3);
+    satin(c, s([[-0.72, 0.02], [-0.32, 0.26], [0, 0.32], [0.32, 0.26], [0.72, 0.02], [0.4, 0.52], [0, 0.64], [-0.4, 0.52]]), 1.5, u * 0.052, MADDER, 7);
+    for (const [x, a] of [[-0.5, -2.1], [0, -1.57], [0.5, -1.04]] as const) stem(c, s([[x + Math.cos(a) * 0.12, -0.52 + Math.sin(a) * 0.1], [x + Math.cos(a) * 0.36, -0.52 + Math.sin(a) * 0.36]]), u * 0.075, GILT, 11 + x);
+  },
+};
+
+const CLOTH: Record<Patch | Doing, readonly [[number, number, number], string, string]> = {
+  lift: [[62, 72, 52], '#b7a47a', '#fff0c8'],
+  drop: [[62, 72, 52], '#b7a47a', '#fff0c8'],
+  throw: [[44, 54, 98], '#b7a47a', '#fff0c8'],
+  say: [[196, 180, 142], '#7d2119', '#d4614c'],
   ring: [[118, 34, 26], '#c98a2c', '#ffdf8e'],
   strike: [[44, 54, 98], '#b7a47a', '#fff0c8'],
   jump: [[44, 54, 98], '#b7a47a', '#fff0c8'],
@@ -199,10 +256,10 @@ function canvas(size: number, scale: number): [HTMLCanvasElement, CanvasRenderin
 }
 
 /** One round of cloth, `r` across the middle to the edge, with its picture on it. */
-export function patch(kind: Patch, r: number, scale: number): HTMLCanvasElement {
+export function patch(kind: Patch | Doing, r: number, scale: number): HTMLCanvasElement {
   const [el, c] = canvas((r + OUT) * 2, scale);
   const [cloth, thread, shine] = CLOTH[kind];
-  const seed = PATCHES.indexOf(kind) * 13 + 2;
+  const seed = (PATCHES as readonly string[]).indexOf(kind) * 13 + 2 + kind.length;
   const round = (k: number): Path2D => {
     const p = new Path2D();
     for (let i = 0; i <= 48; i++) {
@@ -257,7 +314,7 @@ export function patch(kind: Patch, r: number, scale: number): HTMLCanvasElement 
   }
   c.restore();
   c.save();
-  PICTURES[kind](c, r * 0.8);
+  (kind in DOINGS ? DOINGS[kind as Doing] : PICTURES[kind as Patch])(c, r * 0.8);
   c.restore();
   return el;
 }

@@ -381,8 +381,8 @@ const LOOKS: Record<HomeKey, Look> = {
           // Enough rope for most things, over the one shoulder and under the other.
           lump(pit(ring([0.0, f.shoulder - 0.21, 0.015], 0.232, 0.205, 0.024, [0.1, 0, 0.72]), 0.006, 30, 2), BONE.chest, straws('oatDark', 0.8), 0.008),
           lump(pit(ring([0.008, f.shoulder - 0.235, 0.015], 0.24, 0.212, 0.024, [0.05, 0, 0.76]), 0.006, 30, 4), BONE.chest, straws('oatDark', 0.68), 0.008),
-          wrap(f, knitted('rust', 1.05), { r: 0.14, thick: 0.038, up: 0.068 }),
-          lump(pit(limb([-0.05, f.shoulder + 0.06, 0.15], [-0.1, f.shoulder - 0.17, 0.215], 0.038, 0.036), 0.005, 24, 1), BONE.chest, knitted('rust', 1.05), 0.01),
+          wrap(f, knitted('rust', 1.05), { r: 0.142, thick: 0.028, up: 0.034 }),
+          lump(pit(limb([-0.05, f.shoulder + 0.03, 0.15], [-0.1, f.shoulder - 0.17, 0.215], 0.038, 0.036), 0.005, 24, 1), BONE.chest, knitted('rust', 1.05), 0.01),
           neck(f, flesh('skinTan', 1.04), 1.05),
           // As thick as the ferry rope, and nearly as old.
           ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {

@@ -85,7 +85,7 @@ export class Word {
     const e = cam.position;
     const far = e.distanceTo(this.at);
     // It has to have fitted. After that it is as big as it likes.
-    const size = lerp(0.075, lerp(0.17, 0.34, smooth((age - OUT[2]) / 2.4)), smooth((age - OUT[0]) / 0.7)) * clamp(far / 8, 1, 2) * this.there;
+    const size = lerp(0.045, lerp(0.095, 0.34, smooth((age - OUT[2]) / 2.4)), smooth((age - OUT[0]) / 0.7)) * clamp(far / 8, 1, 2) * this.there;
     const flying = smooth((age - OUT[1]) / 0.3);
     const beat = lerp(1.32 - 0.2 * Math.sin(this.t * 9) ** 2, 0.62 + 0.62 * Math.sin(this.t * 25), flying);
     const turn = Math.atan2(e.x - this.at.x, e.z - this.at.z);
@@ -113,7 +113,7 @@ export class Word {
       // It climbs out over her lip, and stops there to see where it is.
       this.out.copy(ahead);
       to.copy(mouth).addScaledVector(ahead, lerp(-0.015, 0.05, smooth((age - OUT[0]) / (OUT[1] - OUT[0]))) + 0.13 * smooth((age - OUT[1]) / 0.28));
-      to.y -= 0.035 * smooth((age - OUT[0]) / 0.4);
+      to.y -= lerp(0.034, 0.058, smooth((age - OUT[0]) / 0.4)) * (1 - 0.4 * smooth((age - OUT[1]) / 0.28));
       return;
     }
     const s = this.t * 0.9;
@@ -127,7 +127,7 @@ export class Word {
     if (!crossing && round < 1.5) {
       // Straight out, under everybody's nose, and only then up.
       to.copy(mouth).addScaledVector(this.out, 0.18 + 1.6 * round);
-      to.y += -0.035 + 0.85 * Math.max(0, round - 0.3);
+      to.y += -0.034 + 0.85 * Math.max(0, round - 0.3);
       return;
     }
     // Over the ferry, waiting to be off, like anybody else.

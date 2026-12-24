@@ -160,6 +160,50 @@ export const clayrack: Thin = (into, plain) => {
   quad(into, [[-wide / 2, -high / 2, -0.036], [wide / 2, -high / 2, -0.036], [wide / 2, high / 2, -0.036], [-wide / 2, high / 2, -0.036]], [0, 0, 1], { ...timber('bark', 0.42), way: [1, 0, 0] }, { shade: 0.45 });
 };
 
+/** How far in the earth she stands when she is poured, how high up the hole in the top of her is, and how wide the tub. */
+export const PIT = { y: 0.515, cup: 1.006, r: 0.5 } as const;
+
+/** Half a barrel, and a day's digging. */
+export const claypit: Thin = (into, plain) => {
+  const { y, r } = PIT;
+  if (plain) return crate(into, -r * 0.8, r * 0.8, 0, y, -r * 0.8, r * 0.8);
+  const n = 17;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * TAU + 0.12;
+    const [s, c] = [Math.sin(a), Math.cos(a)];
+    const top = y + span(i + 7, -0.012, 0.03);
+    board(into, [s * r * 0.96, 0, c * r * 0.96], [s * (r + 0.012), top, c * (r + 0.012)], [c, 0, -s], (TAU * (r + 0.014)) / n - 0.006, 0.034, { ...tinted(OAK, span(i, 0.62, 1.05)), scale: 3.2 }, { seed: i + 60, steps: 4 });
+  }
+  const iron: Skin = { ...metal('iron', 1.05), scale: 3 };
+  for (const [h, k] of [[0.1, 1.0], [0.4, 1.024]] as const) pole(into, (u) => [Math.sin(u * TAU) * (r * k + 0.014), h + 0.004 * Math.sin(u * 9), Math.cos(u * TAU) * (r * k + 0.014)], () => 0.0125, iron, 0, { sides: 6, steps: 40 });
+  // Trodden in, and still higher in some places than in others.
+  const dug: Skin = { color: mixTint('earth', 'rust', 0.18, 0.66), layer: 'earth', scale: 1.5, rough: 0.95, fuzz: 0.1 };
+  thrown(into, [[r * 0.95, y - 0.05], [r * 0.93, y - 0.026], [r * 0.82, y - 0.004], [0.36, y + 0.012], [0.3, y - 0.006], [0.22, y - 0.04]], dug, { sides: 40, fine: 3, seed: 14, wonky: 0.05 });
+  for (let i = 0; i < 26; i++) {
+    const a = hash(i + 90) * TAU;
+    const d = span(i + 130, 0.345, 0.45);
+    const w = span(i + 170, 0.009, 0.026);
+    cobble(into, [Math.sin(a) * d, y + 0.002, Math.cos(a) * d], [w * 1.2, w * 0.75, w], tinted(dug, span(i + 11, 0.7, 1.3)), { turn: [span(i, -1, 1), a, 0], seed: i + 40, fine: true });
+  }
+  // What it goes in at.
+  thrown(into, [[0.012, PIT.cup - 0.045], [0.03, PIT.cup - 0.032], [0.042, PIT.cup - 0.004], [0.049, PIT.cup + 0.008], [0.045, PIT.cup + 0.013], [0.036, PIT.cup + 0.004], [0.016, PIT.cup - 0.014], [0, PIT.cup - 0.016]], { ...wetClay, rough: 0.8, scale: 3 }, { sides: 20, fine: 2, seed: 5, wonky: 0.05 });
+};
+
+/** How long the ladle is, from the middle of it to where she has got hold of it: with the near hand, and with the other. */
+export const SHANK = { near: 0.6, far: 0.86 } as const;
+/** With a lip on it, on the one side, so that there is never any argument about where it is going to go. */
+export const clayladle: Thin = (into, plain) => {
+  const iron: Skin = { ...metal('iron', 1.1), scale: 3.4 };
+  const lip = ([x, y, z]: P3): P3 => [x + (x > 0 && y > -0.02 ? 0.02 * Math.max(0, x / 0.085) ** 3 * (1 - Math.min(1, Math.abs(z) / 0.05)) : 0), y - (x > 0.05 ? 0.004 : 0), z];
+  thrown(into, [[0, -0.078], [0.046, -0.075], [0.07, -0.05], [0.084, -0.012], [0.09, 0.008], [0.085, 0.012], [0.077, 0.006], [0.07, -0.02], [0.05, -0.05], [0, -0.058]], iron, { sides: 26, fine: plain ? 1 : 3, seed: 21, wonky: 0.02, plain, turn: lip });
+  pole(into, through([[0, -0.03, -0.075], [0, -0.012, -0.2], [0, 0, -0.45], [0, 0, -1.02]]), (u) => 0.0125 - 0.002 * u, iron, 0, { sides: 8, steps: 12, plain });
+  if (plain) return;
+  pole(into, (u) => [Math.sin(u * TAU) * 0.0895, -0.006, Math.cos(u * TAU) * 0.0895], () => 0.0052, iron, 0, { sides: 5, steps: 30 });
+  // Rag, for the hands: it has been on fire more than once.
+  for (const at of [SHANK.near, SHANK.far]) cord(into, (u) => [0, 0, -(at - 0.085) - u * 0.17], 0.0205, wool('oatDark', 0.5), 0, { turns: 5, steps: 14, sides: 8 });
+  board(into, [-0.09, 0, -1.02], [0.09, 0, -1.02], [0, 0, 1], 0.03, 0.026, { ...OAK, scale: 3.4 }, { seed: 3, steps: 3 });
+};
+
 /** The lantern over it all. The flame of it is somebody else's business. */
 export const claylamp: Thin = (into, plain) => {
   const iron = metal('iron', 1.15);
