@@ -69,6 +69,7 @@ class Body:
         self.act_id = None                          # the 29 position actuators, to stiffen the arms (else they stay soft)
         self.guard = None                           # the safety supervisor: a walking speed in, the allowed one out
         self.poser = Poser()
+        self.known = {}                             # can_reach's answers
         self.terrain = Terrain(self.poser, heights or (lambda xs, ys: np.array([floor_z(x, y) for x, y in zip(xs, ys)])))
         self.bricks = bricks or B.Bricks()
         self.sonic = sonic or S.Sonic()
@@ -152,14 +153,36 @@ class Body:
         miss because the body cannot get there."""
         kw["feet"] = kw.get("feet") or self.planted()
         self.take_arms()
+        if self.mode != "reach":
+            self.stream.anchor(self.pose())
         self.hands = {s: np.asarray(p, float) for s, p in (("left", left), ("right", right)) if p is not None}
         self.fix = {s: np.zeros(3) for s in self.hands}
+        kw.setdefault("like", self.near(self.stream.last, self.hands))
         self.kw = kw
         self.sway, self.brace_now = np.zeros(2), self.brace
         q, miss = self._reach_pose()
         self.go_to_pose(q, secs, via=via)
         self.mode, self.wait = "reach", secs + 0.2
         return q, miss
+
+    def near(self, pose, sides=("left", "right")):
+        """The posture a reach leans towards: relaxed standing, the reaching arms half way to how they are now. With plain
+        standing the solver liked quite another way to hold the arm (1 cm further turned the shoulder 2 rad and swung the
+        hand 0.3 m out and back)."""
+        like = self.poser.stand[7:].copy()
+        for side in sides:
+            like[self.arm(side)] = 0.5 * (like[self.arm(side)] + pose[7:][self.arm(side)])
+        return like
+
+    def can_reach(self, ahead, right, up, offset=HAND):
+        """Can the right hand get to a point from a stand (metres from the middle of the body, height above the floor)?"""
+        k = (round(ahead, 2), round(right, 2), round(up, 2))
+        if k not in self.known:
+            P = self.poser
+            feet = [(np.array([*f[0][:2], 0.0]), f[1]) for f in P.feet(P.stand)]
+            to = np.array([k[0], -k[1], k[2]])
+            self.known[k] = P.miss(P.solve(P.stand, feet=feet, right=to, offset=offset), "right", to, offset) < 0.015
+        return self.known[k]
 
     def _reach_pose(self, **more):
         g = np.array([0, 0, self.ground()])

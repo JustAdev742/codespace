@@ -1529,7 +1529,8 @@ class HouseBot:
                         cands += [(fx + u * (fsx / 2 - inset), fy + v * (fsy / 2 - inset)),
                                   (fx + v * (fsx / 2 - inset), fy + u * (fsy / 2 - inset))]
                 others = [h.obj_pos(o)[:2] for o in HS.OBJECTS if o != obj]
-                cands = [c for c in cands if all(math.dist(c, q) > 0.25 for q in others)]     # a clear spot on the top
+                cands = [c for c in cands if all(math.dist(c, q) > 0.25 for q in others)     # a clear spot on the top
+                         and self.bare(c, rad0, top, obj)]
                 scored = []
                 for c in cands:
                     st = self.stand_point(c, fwd, right, low=low)
@@ -1629,6 +1630,28 @@ class HouseBot:
         self.say("placed", obj=name, place=label) if ok else self.say("cant", why=f"the {name} fell over")
         self.memory[obj] = dict(xyz=p, t=h.t, room=h.room_of(p[0], p[1]))
         return ok
+
+    def height_at(self, x, y, z0, ignore=()):
+        """The height of the first solid thing below a point (world), looking through the bodies in `ignore`."""
+        m, d = self.h.e.m, self.h.e.d[0]
+        gid, q = np.zeros(1, np.int32), np.array([x, y, z0])
+        for _ in range(8):
+            dist = mujoco.mj_ray(m, d, q, np.array([0.0, 0.0, -1.0]), None, 1, -1, gid)
+            if dist < 0:
+                break
+            q[2] -= dist
+            g = int(gid[0])
+            if m.geom_bodyid[g] not in ignore and (m.geom_contype[g] or m.geom_conaffinity[g]):
+                return float(q[2])
+            q[2] -= 1e-4
+        return -math.inf
+
+    def bare(self, c, rad, top, obj=None):
+        """Is a round patch of a surface empty and level: nothing lying on it (books, a tray) for a thing to tip on?"""
+        h = self.h
+        ignore = set(h.robot_bodies) | ({h.obj_body[obj]} if obj is not None else set())
+        pts = [(0.0, 0.0)] + [(rad * math.cos(a), rad * math.sin(a)) for a in np.arange(8) * math.pi / 4]
+        return all(abs(self.height_at(c[0] + u, c[1] + v, top + 0.3, ignore) - top) < 0.012 for u, v in pts)
 
     def _nearest_inside(self, f, inset):
         x, y, _ = self.h.robot_pose()
