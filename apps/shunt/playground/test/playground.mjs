@@ -31,10 +31,11 @@ await test('every place', 'car=sedan', async page => {
     assert.ok(r.moved > 4 && Number.isFinite(r.up) && Math.abs(r.up) < 30, `${place}: ${JSON.stringify(r)}`);
   }
 });
-await test('every vehicle', 'place=strip', async page => {
+await test('every vehicle, with sound', 'place=strip', async page => {
+  await page.mouse.click(480, 300); await page.waitForTimeout(500);             // sound may start with the first click
   for (const car of all.cars) {
-    const r = await page.evaluate(car => { const g = globalThis.game; g.setCar(car); g.go('strip'); g.sim(4, { throttle: 0.7 }); g.run(0.1, { throttle: 0.7 }); return { kmh: g.player.vehicle.speed * 3.6, broken: g.player.vehicle.damage().energy }; }, car);
-    assert.ok(r.kmh > 15 && r.broken < 1, `${car}: ${JSON.stringify(r)}`);
+    const r = await page.evaluate(car => { const g = globalThis.game; g.setCar(car); g.go('strip'); g.sim(4, { throttle: 0.7 }); g.run(0.1, { throttle: 0.7 }); return { kmh: g.player.vehicle.speed * 3.6, broken: g.player.vehicle.damage().energy, heard: g.sound.heard }; }, car);
+    assert.ok(r.kmh > 15 && r.broken < 1 && r.heard === 1, `${car}: ${JSON.stringify(r)}`);
   }
 });
 const cases = [['a crash into the wall', 'car=coupe&place=wall', 5, null, r => r.live.energy > 5e4], ['a crash with another car', 'car=hatch&place=duel', 4, null, r => r.live.energy > 1e4], ['ruts in the mud', 'car=pickup&place=mud', 6, { throttle: 0.8, steer: 0.1 }, r => r.middle < r.live.x - 1],

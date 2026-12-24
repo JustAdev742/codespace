@@ -23,6 +23,8 @@ class Voice {
 
 export class Sound {
   private ctx: AudioContext | null = null; private master!: GainNode; private voices = new Map<Vehicle, Voice>(); private ready = false; muted = false; volume = 0.7;
+  /** How many vehicles can be heard. */
+  get heard(): number { return this.ready && this.ctx?.state === 'running' ? this.voices.size : 0; }
   /** Browsers only allow sound after a click or key press. */
   async start(): Promise<void> {
     if (this.ctx) { void this.ctx.resume(); return; }
