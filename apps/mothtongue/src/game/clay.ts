@@ -417,7 +417,8 @@ export class ClayRoom {
         const r = ringAt(v);
         return this.p.set(r.r * 0.8, r.y, r.r * 0.55).project(this.cam).y;
       };
-      const [lo, hi] = [y(0.075), y(0.815)];
+      // However much of it there is room for.
+      const [lo, hi] = [Math.max(-0.74, y(0.075)), Math.min(0.7, y(0.815))];
       out.at = clamp((ny - lo) / (hi - lo), 0, 1);
     }
     if (c.stage === 'choose') {

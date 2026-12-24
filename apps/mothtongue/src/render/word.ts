@@ -7,6 +7,7 @@ import { FERRY, STREAM } from '../sim/hill.ts';
 import type { World } from '../sim/types.ts';
 import { clamp, lerp, smooth } from '../sim/vec.ts';
 import { noise3 } from './noise.ts';
+import { night } from './paint.ts';
 import { Rig } from './rig.ts';
 import { GOLD_LAYER } from './set.ts';
 import { Embroidery, Pattern } from './stitch.ts';
@@ -98,7 +99,11 @@ export class Word {
     for (const [i, s] of [[1, 1], [2, -1]] as const) this.body.at(i).copy(base).multiply(new THREE.Matrix4().makeRotationY(-s * beat));
     this.moth.glow.value = 0.9 + 0.35 * flying;
     this.moth.update(dt, on ? 1 : 0, 14, 5);
-    this.trail.update(dt, this.at, flying * smooth(this.there), size * 0.8);
+    // Nothing trails across anybody's face, hers or whoever's this is. It only starts to once it is well past them both.
+    const clear = smooth((far - 2.3) / 1.2) * smooth((age - OUT[2]) / 1.1);
+    this.trail.update(dt, this.at, flying * smooth(this.there) * clear, size * 0.8);
+    // It lights up the inside of her hood a little on the way out, though.
+    if (clear < 1) night.uMoth.value.set(this.at.x, this.at.y, this.at.z, flying * smooth(this.there) * lerp(0.12, 0.9, clear));
   }
 
   /** Where it is trying to be. */

@@ -43,7 +43,7 @@ import type { Take } from './take.ts';
 const WHERRY = idOf('wherry');
 const MARL = idOf('marl');
 /** The first time anybody calls her anything: how long after that it begins to be sewn, how long that takes, and when it comes undone again. */
-const CROWN = { from: 0.95, sewn: 1.5, off: 4.5, gone: 9 } as const;
+const CROWN = { from: 1.25, sewn: 1.7, off: 5.6, gone: 10 } as const;
 /** How long it takes the camera to come round behind her when the night begins. */
 const ROUND = 3;
 
@@ -460,6 +460,7 @@ export class Game {
     const { room, stage, print } = this;
     if (room && stage === 'clay') {
       room.update(dt, room.touch(this.input));
+      this.input.spent();
       for (const e of room.clay.events.splice(0)) this.heed(room, e);
     }
     this.linen += ((stage === 'stopped' ? 1 : 0) - this.linen) * (1 - Math.exp(-dt * 9));
@@ -967,7 +968,8 @@ export class Game {
       hoop && { x: hoop.x * page.h, y: hoop.y * page.h, r: hoop.r * page.h, low: hoop.low * page.h },
       this.night ? show.herOn(this.night.world).map((b) => ({ x: b.x * page.w, y: b.y * page.h, w: b.w * page.h, h: b.h * page.h })) : [],
       this.night ? show.polesOn(this.night.world).map(([x, y]) => ({ x: x * page.w, y: y * page.h + 15, w: 30, h: 30 })) : [],
-      this.patches.boxes(),
+      // Whatever is sewn over the top of everything is there to be read.
+      this.crown > 0 && this.crown < CROWN.off + 0.6 ? [...this.patches.boxes(), { x: page.w * 0.5, y: page.h * 0.3, w: page.w * 0.68, h: page.h * 0.3 }] : this.patches.boxes(),
       show.faces().map((f) => ({ x: f.x * page.w, y: (f.y + f.r) * page.h, w: f.r * 2.2 * page.h, h: f.r * 2.6 * page.h })),
     );
   }

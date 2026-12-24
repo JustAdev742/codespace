@@ -30,7 +30,7 @@ export const BAR = 1.5;
  */
 export const TURNING = { first: 2 * BAR, sudden: BAR, each: 2 * BAR, lag: 1, named: 1.9, asked: 4.4, free: 5.6, loose: 8.2 } as const;
 /** The first time anybody ever calls her anything it is worth sewing, and everybody has to wait for that. */
-const SEWN = 3.4;
+const SEWN = 4.2;
 /** Where she stops, when she sees them all. */
 export const MARK = inTown(0, 3.2);
 
@@ -191,7 +191,7 @@ function begin(world: World, h: Hero, gate: boolean): void {
   const said = arrive(tale, 'Slubwater');
   // The biggest of them first: that is the one they are all waiting for.
   const order = strongest(said);
-  c.town.becoming = { t: 0, hero: h.id, said: order, shade: 0, done: 0, gate, named: false, asked: false, room: 0, wait: gate && c.dusk ? SEWN : 0 };
+  c.town.becoming = { t: 0, hero: h.id, said: order, shade: 0, done: 0, gate, named: false, asked: false, room: 0, wait: c.dusk ? SEWN : 0 };
   h.said = [];
   h.state = 'held';
   h.st = 0;
@@ -217,12 +217,13 @@ function turning(world: World, h: Hero, i: Intent, dt: number): void {
   const c = country(world);
   const b = c.town.becoming as NonNullable<Town['becoming']>;
   // Anybody who has been somebody before may get on with it.
-  const hurry = b.done > 0 && (i.strike || i.jump || i.ring) ? 2.6 : 1;
+  const first = b.gate ? TURNING.first : TURNING.sudden;
+  const last = first + (b.said.length - 1) * TURNING.each + TURNING.lag;
+  const sewing = b.wait > 0 && b.t > last + TURNING.named - 0.1 && b.t < last + TURNING.asked + b.wait;
+  const hurry = b.done > 0 && !sewing && (i.strike || i.jump || i.ring) ? 2.6 : 1;
   const before = b.t;
   b.t += dt * hurry;
   const at = (t: number): boolean => before < t && b.t >= t;
-  const first = b.gate ? TURNING.first : TURNING.sudden;
-  const last = first + (b.said.length - 1) * TURNING.each + TURNING.lag;
 
   if (b.gate) {
     // She comes in out of the light, slower and slower, and stops.

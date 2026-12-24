@@ -91,7 +91,7 @@ export const homeIndex = (c: Clay): number => NAMES.indexOf(homeOf(c) ?? '');
 
 /** How far either side of a hand it is still being smoothed, and how long a hand has to stay somewhere. */
 const REACH = 0.075;
-const LINGER = 0.95;
+const LINGER = 2.04;
 /** How long somebody has to lean on it. */
 const LEANING = 0.95;
 /** When, in each part of it, things happen. */
@@ -139,8 +139,10 @@ export function stepClay(c: Clay, d: Touch, dt: number): void {
       c.hand = clamp(c.hand + d.up * dt * 0.62, 0, 1);
       let sum = 0;
       let least = 1;
+      // Anybody who has been at it for long enough has got clay on more of it than they think.
+      const reach = REACH * (1 + 0.16 * Math.max(0, c.t - 24));
       for (let i = 0; i < STRIPS; i++) {
-        const w = Math.exp(-(((i / (STRIPS - 1) - c.hand) / REACH) ** 2));
+        const w = Math.exp(-(((i / (STRIPS - 1) - c.hand) / reach) ** 2));
         // Nobody has to go looking for the one bit that they missed.
         c.smooth[i] = Math.min(1, (c.smooth[i] as number) + dt * (w / LINGER + (c.done > 0.9 ? 0.5 : 0)));
         c.wet[i] = Math.min(1, (c.wet[i] as number) + dt * 2.6 * w);
@@ -148,11 +150,13 @@ export function stepClay(c: Clay, d: Touch, dt: number): void {
         least = Math.min(least, c.smooth[i] as number);
       }
       c.done = sum / STRIPS;
-      next(c, 0, c.t > 2.2, CLAY.first);
-      next(c, 1, c.quiet > 5 && c.done > 0.3, CLAY.more[0]);
-      next(c, 2, c.quiet > 5 && c.done > 0.62, CLAY.more[1]);
-      if (c.hum === null && c.quiet > 3.4 && c.said > 0) c.hum = 0;
-      if (c.done > 0.985 && least > 0.9 && c.t > 6) go(c, 'ask');
+      // She was at it before anybody lit anything. A line of it, and then a word, and then the next line.
+      if (c.hum === null && c.quiet > (c.said > 0 ? 3 : 0.7)) c.hum = 0;
+      const breath = c.hum === null || c.hum % LINE > LINE - 0.2;
+      next(c, 0, c.t > 3.6 && breath, CLAY.first);
+      next(c, 1, c.quiet > 5 && c.done > 0.34 && breath, CLAY.more[0]);
+      next(c, 2, c.quiet > 5 && c.done > 0.68 && breath, CLAY.more[1]);
+      if (c.done > 0.985 && least > 0.9 && c.t > 6 && (c.quiet > 2 || c.hum === null)) go(c, 'ask');
       break;
     }
     case 'ask':

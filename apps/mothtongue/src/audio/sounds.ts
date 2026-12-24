@@ -701,6 +701,8 @@ export const LONG = [50, 53, 57, 60, 62, 64, 67, 69, 72, 74, 76, 79, 81] as cons
 const hz = (m: number): number => 440 * 2 ** ((m - 69) / 12);
 
 export const RECIPES = {
+  // A game starts at the bench, so what is wanted there is made before anything else is.
+  ...homely,
   clank: one(clank, 5),
   swing: { of: 3, make: (r, n) => ([whoosh(210, 640, 0.27), whoosh(240, 760, 0.25), whoosh(170, 560, 0.36)][n] as Make)(r, n) } as Recipe,
   hit: one(knock(false), 4),
@@ -766,7 +768,6 @@ export const RECIPES = {
   ugh: { of: 3, make: (_r, n) => yell(HER, 'oof', n) } as Recipe,
   huff: { of: 3, make: (_r, n) => yell(HER, 'hup', n + 4) } as Recipe,
   ...outdoors(LONG),
-  ...homely,
 } satisfies Record<string, Recipe>;
 
 export type Name = keyof typeof RECIPES;

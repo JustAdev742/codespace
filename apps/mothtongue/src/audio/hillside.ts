@@ -1,11 +1,11 @@
 // The hill, to listen to. There is a lot going on up there and none of it is loud. After a while there is nothing
 // going on up there at all, and that isn't loud either.
 
-import { GATE, HOUSES, PECKING, STREAM, hillY, streamAt } from '../sim/hill.ts';
+import { BELL, GATE, HOUSES, PECKING, hillY, streamAt } from '../sim/hill.ts';
 import { HEARTBEAT, isCloth, soulAt, type First } from '../sim/first.ts';
 import { idOf } from '../sim/souls.ts';
 import type { Hero, SimEvent, World } from '../sim/types.ts';
-import { clamp, flat, smooth } from '../sim/vec.ts';
+import { flat, smooth } from '../sim/vec.ts';
 import { HUM, RHYMES } from '../sim/words/home.ts';
 import { homeLine, type SungLine } from './chorus.ts';
 import type { Ears } from './ears.ts';
@@ -14,7 +14,6 @@ import { EIGHTH } from './tune.ts';
 
 type At = { x: number; z: number };
 const MARL = idOf('marl');
-const TEASEL = idOf('teasel');
 /** Everybody who is anywhere near the barrel. */
 const GREEN = { x: -2, z: -2 } as const;
 
@@ -143,7 +142,6 @@ export class Hillside {
     if (!f) return;
     const { ears } = this;
     const { band, now } = ears;
-    const h = world.heroes['hero' in e && typeof e.hero === 'number' ? e.hero : 0] ?? (world.heroes[0] as Hero);
     const near = (name: Parameters<Ears['there']>[0], p: At, gain: number, o: Parameters<Ears['there']>[3] = {}): void => void ears.there(name, p, gain, { carry: 9, echo: 0.12, ...o });
     switch (e.type) {
       case 'say':
@@ -193,8 +191,8 @@ export class Hillside {
         else if (e.what === 'hen') near('cluck', e, 0.6, { n: 3, wait: 0.12 });
         break;
       case 'wedge':
-        near('wedge', e.n === 1 ? GREEN_BELL : GREEN_BELL, 0.9, { rate: 1 + 0.12 * e.n });
-        near('creak', GREEN_BELL, 0.5, { wait: 0.18, rate: 0.7 });
+        near('wedge', BELL, 0.9, { rate: 1 + 0.12 * e.n });
+        near('creak', BELL, 0.5, { wait: 0.18, rate: 0.7 });
         break;
       case 'hen': {
         const hen = f.loads.find((l) => l.id === 'hen')?.pos ?? PECKING;
@@ -242,7 +240,6 @@ export class Hillside {
         break;
       default:
     }
-    void h;
   }
   private bits(list: readonly (readonly [Parameters<Ears['start']>[0], number, number, number?])[]): void {
     for (const [name, gain, rate, wait] of list) this.ears.start(name, { gain, rate, wait, echo: 0.12 });
@@ -302,7 +299,6 @@ export class Hillside {
         ears.there('skip', girl.pos, 0.42, { carry: 6, echo: 0 });
       }
     }
-    void TEASEL;
 
     const wet = h.pos.x < -56 && h.pos.x > -90;
     this.water -= dt;
@@ -321,9 +317,5 @@ export class Hillside {
       ears.there('creak', GATE, 0.9, { rate: 0.6, carry: 12 });
       ears.there('board', GATE, 0.6, { rate: 0.8, wait: 0.55, carry: 12 });
     }
-    void STREAM;
-    void clamp;
   }
 }
-/** Where there is one that wants knocking in. */
-const GREEN_BELL = { x: -8, z: -0.3 } as const;

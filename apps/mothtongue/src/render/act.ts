@@ -1236,10 +1236,10 @@ export class HeroActor {
         const after = ramp(s, 1.5, 1.85);
         q.hips(0, -0.01, 0.02 * open, 0);
         q.spine(0.04 - 0.09 * hump(s, 0.0, 0.6) + 0.08 * open);
-        q.head(-0.1 * open + 0.03, 0.1 * after, 0.08 * after);
+        // Her mouth shuts behind it. It is a bit late for that.
+        q.head(-0.1 * open + 0.03 - 0.16 * after, 0.12 * after, 0.09 * after);
         q.handL(0.3, 0.62, 0.1, 0.3);
-        // She gets a hand to it. It is a bit late for that.
-        q.handR(lerp(-0.3, -0.035, after), lerp(0.62, 1.1, after), lerp(0.08, 0.24, after), 0.7);
+        q.handR(-0.3, 0.62, 0.08, 0.3);
         const o = forward(yaw);
         const up = ramp(s, 1.0, 2.2);
         b.gaze.set(at.x + o.x * (1.4 + 2 * up), at.y + 1.45 + 1.7 * up, at.z + o.z * (1.4 + 2 * up));

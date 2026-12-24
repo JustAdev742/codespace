@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { Band, PLAYS, type Play } from '../src/audio/band.ts';
-import { chorus, tuneOf } from '../src/audio/chorus.ts';
+import { chorus, homeLine, stepsOf, tuneOf } from '../src/audio/chorus.ts';
 import { RATE, loudest } from '../src/audio/dsp.ts';
 import { LEAD, SPAN, scan } from '../src/audio/song.ts';
 import { NAMES, RECIPES, bake, type Name } from '../src/audio/sounds.ts';
@@ -11,6 +11,8 @@ import { BELIEF_JUMP, CRIES } from '../src/sim/cries.ts';
 import { openAt } from '../src/sim/later.ts';
 import { HABITS } from '../src/sim/tale.ts';
 import { BAR as TOWN_BAR, TURNING, songOf } from '../src/sim/town.ts';
+import { HUM, RHYMES, afterIt, beforeIt } from '../src/sim/words/home.ts';
+import { NAMES as HOMES } from '../src/sim/words/names.ts';
 import { SONG, SONG_FIRST, SONG_LAST } from '../src/sim/words/town.ts';
 
 describe('the ballad', () => {
@@ -194,5 +196,61 @@ describe('the song', () => {
   test('and until they have heard of her there isn’t one', () => {
     const w = openAt(new URLSearchParams('at=road&cries=fire:7'))!;
     expect(songOf(w)).toEqual([]);
+  });
+});
+
+describe('up on the hill', () => {
+  test('there is something to say for every line of it', () => {
+    for (const l of [...beforeIt(), ...afterIt()].map((x) => x.replaceAll('{home}', 'Harrowmere')))
+      for (const w of wordsOf(l)) expect(w.phones, l).toMatch(/^[a-zA-Z@]+$/);
+  });
+  test('the rhyme goes to the tune, whichever of the forty it is about', () => {
+    for (const home of HOMES)
+      for (const pair of RHYMES)
+        for (const l of pair.map((x) => x.replaceAll('{home}', home))) {
+          expect(homeLine(home, l, false), l).not.toBeNull();
+          const s = scan(l);
+          expect(s.length, l).toBeGreaterThan(5);
+          s.forEach((x, i) => {
+            expect(x.slot, l).toBeGreaterThanOrEqual(-LEAD);
+            expect(x.slot, l).toBeLessThan(SPAN - LEAD);
+            if (i > 0) expect(x.slot, l).toBeGreaterThan((s[i - 1] as { slot: number }).slot);
+          });
+        }
+  });
+  test('Marl has a note for every hm, and is under all of them', () => {
+    for (const text of HUM) {
+      const l = homeLine('Harrowmere', text, false)!;
+      const steps = stepsOf(l);
+      expect(steps.length, text).toBe(text.trim().split(/\s+/).length);
+      const x = chorus(l);
+      const t = tuneOf(l);
+      const flat: number[] = [];
+      for (const [i, n] of steps.entries()) {
+        const next = steps[i + 1]?.slot ?? SPAN;
+        // Only somewhere she stays long enough to be measured.
+        if (next - n.slot < 2) continue;
+        const want = midi(sounding(t.notes, t.from + n.slot), 'plain') - 12;
+        const at = Math.round(((n.slot + LEAD) * EIGHTH + 0.16) * RATE);
+        const lag = RATE / (440 * 2 ** ((want - 69) / 12));
+        const alike = (by: number): number => {
+          let [a, b, c] = [0, 0, 0];
+          for (let k = 0; k < 4200; k++) {
+            const [p, q] = [x[at + k] as number, x[at + k + by] as number];
+            a += p * q;
+            b += p * p;
+            c += q * q;
+          }
+          return a / Math.sqrt(b * c + 1e-9);
+        };
+        let best = Math.round(lag);
+        for (let by = Math.floor(lag * 0.93); by <= Math.ceil(lag * 1.07); by++) if (alike(by) > alike(best)) best = by;
+        flat.push(1200 * Math.log2(lag / best));
+      }
+      expect(flat.length, text).toBeGreaterThan(0);
+      const mean = flat.reduce((a, b) => a + b, 0) / flat.length;
+      expect(mean, `${text}: ${flat.map((v) => v.toFixed(0)).join()}`).toBeLessThan(-18);
+      expect(mean, `${text}: ${flat.map((v) => v.toFixed(0)).join()}`).toBeGreaterThan(-55);
+    }
   });
 });

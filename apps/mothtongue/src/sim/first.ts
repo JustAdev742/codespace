@@ -851,6 +851,8 @@ function ashore(world: World, f: First, h: Hero, dt: number): void {
   }
   if (at(HEARTBEAT.no)) {
     out(world, f, 'wherry', NO_IT_HASNT, 'shout');
+  }
+  if (at(HEARTBEAT.no + 2.2)) {
     w.act = 'stand';
     w.st = 0;
   }

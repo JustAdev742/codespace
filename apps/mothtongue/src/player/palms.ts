@@ -2,12 +2,13 @@
 // one looks about or presses a patch, but not both at once, and it takes a moment to get from one to the other.
 
 import { SLIDE, type Patch, type Sewn } from '../input/glass.ts';
-import { percept } from '../sim/percept.ts';
-import type { Hero, World } from '../sim/types.ts';
+import type { World } from '../sim/types.ts';
 import { clamp, wrap } from '../sim/vec.ts';
 import { JUMP, across } from './fingers.ts';
-import { SKILLS, Tester } from './tester.ts';
-import { Wayfarer, type Manner } from './wayfarer.ts';
+import { Head } from './head.ts';
+import type { SKILLS } from './tester.ts';
+import type { Errands } from './villager.ts';
+import type { Manner } from './wayfarer.ts';
 
 /** Whatever it is that feels where thumbs are. */
 export interface Skin {
@@ -38,10 +39,7 @@ interface Thumb {
   y: number;
 }
 
-export class Palms {
-  readonly mind: Tester;
-  /** Who takes over when the fighting is done. */
-  readonly feet: Wayfarer;
+export class Palms extends Head {
   private readonly skin: Skin;
   private readonly sewn: () => Sewn;
   private yaw: number;
@@ -53,11 +51,10 @@ export class Palms {
   private was = { ring: false, strike: false, jump: false, dodge: false, glimpse: false };
   private t = 0;
 
-  constructor(skin: Skin, sewn: () => Sewn, seed: number, skill: keyof typeof SKILLS, view: number, mercy = true, manner: Manner = 'listen') {
-    this.feet = new Wayfarer(manner);
+  constructor(skin: Skin, sewn: () => Sewn, seed: number, skill: keyof typeof SKILLS, view: number, mercy = true, manner: Manner | Errands = 'listen') {
+    super(seed, skill, view, mercy, manner);
     this.skin = skin;
     this.sewn = sewn;
-    this.mind = new Tester(seed, SKILLS[skill], view, mercy);
     this.yaw = view;
   }
 
@@ -73,8 +70,7 @@ export class Palms {
     if (Math.abs(wrap(yaw - this.yaw)) > JUMP) this.mind.shown(yaw);
     this.yaw = yaw;
     this.t += dt;
-    const out = world.country?.open ?? false;
-    const i = out ? this.feet.play(world) : this.mind.play(percept(world, world.heroes[0] as Hero), dt);
+    const i = this.think(world, dt);
     const [mx, my] = across(i.mx, i.my, wrap(heading - i.view));
     this.walk(mx, my, dt);
     // Each press is asked for once, and isn't worth making if the thumb can't get there in time.
@@ -83,7 +79,7 @@ export class Palms {
       this.was[k] = i[k];
     }
     this.wants = this.wants.filter((w) => w.until > this.t);
-    this.press(this.mind.watching && !out ? 0 : wrap(yaw - i.view), dt);
+    this.press(this.watching(world) ? 0 : wrap(yaw - i.view), dt);
   }
 
   private walk(mx: number, my: number, dt: number): void {
@@ -137,7 +133,7 @@ export class Palms {
       return;
     }
     if (!this.right) {
-      if (Math.abs(turn) < 0.05 || this.wait > 0) return;
+      if (Math.abs(turn) < 0.02 || this.wait > 0) return;
       // Well over to one side, so that there is room to slide it.
       this.right = { x: w * (turn > 0 ? 0.48 : 0.7), y: h * 0.3, on: 'look', t: 0 };
       this.skin.down(RIGHT, this.right.x, this.right.y);

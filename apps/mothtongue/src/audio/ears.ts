@@ -750,6 +750,8 @@ export class Ears {
         // Anywhere past that, it is somebody else's tune by now.
         else if (world.first ? !this.hillside.tune(world) : world.phase !== 'cornered' && !world.waiting) band.hush(now);
       }
+      // There is one up on the hill from the start, whoever it was that started it.
+      if (stage === 'play' && band.scene === 'off' && world.first && this.hillside.tune(world)) band.title(now + 0.8);
       // He has gone, and taken the tune with him. She has whatever she can remember of it.
       if (stage === 'play' && band.scene === 'off' && world.phase === 'road' && world.country && world.phaseT > 3) band.road(now + 1.2);
       if (band.scene === 'road' && world.phase !== 'road') band.hush(now);

@@ -200,6 +200,8 @@ export class Arrival {
         return into < TURNING.lag + (s.thing === 'church' ? 0.1 : 0.72) ? ['behind', () => behind(s, n)] : ['before', () => before(s, n, on)];
       }
       const both = b.said.some((s) => s.thing === 'giant');
+      // There is something to be sewn over the top of this one, and it had better not be sewn over her.
+      if (b.wait > 0 && b.t > last + TURNING.named + 1.05 && b.t < last + TURNING.asked + b.wait - 0.75) return ['crowned', () => this.crowned(world, h)];
       if (b.t < last + TURNING.asked + b.wait - 0.75) return ['named', () => (!b.gate || (both && b.said.some((s) => BULKY.has(s.thing))) ? this.near(world, h, b.said.length) : both ? NAMING_BOTH : this.naming(world, h))];
       return ['child', () => this.child(world, h)];
     }
@@ -211,6 +213,27 @@ export class Arrival {
     if (d.at === 'jammed') return d.t < 1.7 || (d.t < 3.1 && d.heaves < 2) ? ['stuck', () => FROM_INSIDE] : ['still stuck', () => FROM_OUTSIDE];
     if (d.at === 'done' && h.state === 'held') return d.how === 'strides' ? ['round', () => ROUND_THE_BACK] : ['slide', () => FROM_INSIDE];
     return null;
+  }
+
+  /** From right across the square: her, in the light, with her feet on the ground, and room over her head for a good deal of thread. */
+  private crowned(world: World, h: Hero): Angle {
+    const [wide, top] = reach(h.said);
+    const at = world.country?.town.becoming?.gate ? MARK : toTown(h.pos.x, h.pos.z);
+    const up = 1.5;
+    let best: Angle | null = null;
+    let most = -Infinity;
+    for (const turn of [0, 0.06, -0.06, 0.13, -0.13, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6, 2.4, -2.4])
+      for (const d of [9.6, 8.7, 7.7, 6.4, 5.2]) {
+        const [low, high] = [Math.atan2(-0.02 - up, d), Math.atan2(top + 0.06 - up, d)];
+        const half = Math.max((high - low) / 1.12, Math.atan((wide + 0.4) / d / WIDE));
+        const from: P = [at.u + Math.sin(turn) * d, at.v - Math.cos(turn) * d, up];
+        const to: P = [at.u, at.v, up + Math.tan(low + 0.87 * half) * d];
+        const score = -0.9 * Math.abs(turn) - 0.12 * Math.abs(d - 8.8) - this.crowded(world, h, from, to, '');
+        if (score <= most) continue;
+        most = score;
+        best = { from, to, fov: clamp((half * 360) / Math.PI, 25, 50), by: [-Math.sin(turn) * 0.1, Math.cos(turn) * 0.1, 0.01] };
+      }
+    return best as Angle;
   }
 
   /**
