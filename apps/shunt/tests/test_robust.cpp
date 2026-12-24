@@ -137,7 +137,7 @@ struct Run {
         for (int i = 0; i < S.slots.n; ++i) { const Ledger& L = S.get(i)->s->led; const double x[] = {L.plastic, L.fracture, L.contactDamping, L.contactFriction, L.contactSpring, L.damper, L.bushing, L.tireSlip, L.brake, L.material}; for (int q = 0; q < 10; ++q) sum[q] += x[q]; }
         if (k == 0) std::copy(sum, sum + 10, first);                              // cars are put down on tires that are pressed in already
         for (int q = 0; q < 10; ++q) if ((sum[q] -= first[q]) >= -0.02 * std::fmax(through, 2e4)) owes[q] = 0; else if (++owes[q] > 1) { char b[128]; std::snprintf(b, sizeof b, "%s gave %.0f J (%.1f%%) that they never got, after %.3f s", of[q], -sum[q], -100 * sum[q] / std::fmax(through, 2e4), k / 400.0); o.fault = b; break; } }
-      if (o.share > 0.02 || o.share < -0.05) { char b[96]; std::snprintf(b, sizeof b, "energy off by %+.1f%% (%.0f J) after %.3f s", 100 * o.share, off, k / 400.0); o.fault = b; }
+      if (absf((float)o.share) > 0.02f) { char b[96]; std::snprintf(b, sizeof b, "energy off by %+.1f%% (%.0f J) after %.3f s", 100 * o.share, off, k / 400.0); o.fault = b; }
     }
     for (int i = 0; i < S.slots.n; ++i) o.crushed += S.get(i)->s->crashEnergy; return o;
   }
@@ -150,7 +150,7 @@ void robust(uint64_t from, int count, const char* car = nullptr) {
     if (!o.fault.empty()) { ++faults; if (faults <= 40) std::printf("    seed %llu, %s,%s: %s\n", (unsigned long long)seed, kScene[o.scene], run.file.c_str(), o.fault.c_str()); }
   }
   std::sort(shares.begin(), shares.end()); INFO("runs", count, ""); INFO("runs with bent or broken parts", crashed, ""); INFO("simulated", simulated, "car seconds"); if (!shares.empty()) { INFO("energy unaccounted for, median", 100 * shares[shares.size() / 2], "%"); INFO("99th percentile", 100 * shares[shares.size() * 99 / 100], "%"); }
-  METRIC("faults", faults, 0, 0, ""); METRIC("largest energy gain", 100 * hi, 0, 2, "%"); METRIC("largest energy loss", 100 * lo, -5, 0, "%"); INFO("wall time", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(), "s");
+  METRIC("faults", faults, 0, 0, ""); METRIC("largest energy gain", 100 * hi, 0, 2, "%"); METRIC("largest energy loss", 100 * lo, -2, 0, "%"); INFO("wall time", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(), "s");
 }
 }  // namespace
 

@@ -208,10 +208,17 @@ void Vehicle::holdTurn(Row& r, const Joint& j, v3 t) const {
 // The modes are linear: a section that turns grows with it, by L t^2 / 2, which would stretch the stiff members across it. So
 // each node goes along the arc that its own turn describes, to second order (modal warping, Choi and Ko 2005). What is left of the
 // stretch, which matters in a frame that has twisted a long way, goes in a few sweeps over the members: each gets the length that
-// the modes give it, in the shape that they were found for (position-based dynamics, Mueller et al. 2007).
+// the modes give it, in the shape that they were found for (position-based dynamics, Mueller et al. 2007). A short, stiff member
+// would still take the last tenth of a millimetre for a heavy load, so its shape without stress is set to where it carries what
+// it carried before plus what the modes put into it, and no more.
 double Vehicle::flexFold() {
-  const Structure& F = m->frame; const ClusterState& C = s->cl[0]; double E = kinetic() + flexEnergy() + suspensionEnergy(); for (int i = 0; i < F.beams.n; ++i) E += beamStored(i);
-  for (int i = 0; i < F.beams.n; ++i) if (const BeamDef& D = F.beams[i]; !beam[i].broken && node[D.a].cluster == 0 && node[D.b].cluster == 0) {
+  const Structure& F = m->frame; const ClusterState& C = s->cl[0]; const auto inside = [&](int i) { return !beam[i].broken && node[F.beams[i].a].cluster == 0 && node[F.beams[i].b].cluster == 0; };
+  const auto deform = [&](int i, float d[6], v3& e) {
+    const BeamState& S = beam[i]; const BodyState &A = node[F.beams[i].a].b, &B = node[F.beams[i].b].b; const quat qa = A.q * S.qa, qb = B.q * S.qb; float L; BeamB J;
+    beamDeform(B.p - A.p, {rotate(qa, {0, 1, 0}), rotate(qa, {0, 0, 1})}, {rotate(qb, {0, 1, 0}), rotate(qb, {0, 0, 1})}, S.L0, d, J, e, L, 1, stubOf(S));
+  }; double E = kinetic() + flexEnergy() + suspensionEnergy(); for (int i = 0; i < F.beams.n; ++i) E += beamStored(i);
+  for (int i = 0; i < F.beams.n; ++i) if (const BeamDef& D = F.beams[i]; inside(i)) {
+    float* want = &beamWant[6 * i]; v3 e; deform(i, want, e); for (int r = 0; r < 6; ++r) want[r] += FlexNode::sum(m->flex.strain[i].d[r], s->fq);
     const v3 c = F.nodes[D.b].x - F.nodes[D.a].x; beamLength[i] = len(node[D.b].b.p - node[D.a].b.p) + dot(c, m->flex.node[D.b].move(s->fq) - m->flex.node[D.a].move(s->fq)) / len(c);
   }
   for (int i = 0; i < F.nodes.n; ++i) {
@@ -219,8 +226,12 @@ double Vehicle::flexFold() {
     const FlexNode& f = m->flex.node[i]; const v3 w = rotate(C.b.q, f.turn(s->fv)); N.tmp.p = rotate(C.b.q, f.move(s->fv)); N.tmp.q = {w.x, w.y, w.z, 0}; const v3 u = f.move(s->fq); N.b.p += u + cross(f.turn(s->fq), u) * 0.5f; N.b.q = integrate(N.b.q, f.turn(s->fq));
   }
   for (int sweep = 0; sweep < 12; ++sweep) for (int j = 0; j < F.beams.n; ++j) {
-    const int i = sweep & 1 ? F.beams.n - 1 - j : j; const BeamDef& D = F.beams[i]; if (beam[i].broken || node[D.a].cluster != 0 || node[D.b].cluster != 0) continue;
+    const int i = sweep & 1 ? F.beams.n - 1 - j : j; const BeamDef& D = F.beams[i]; if (!inside(i)) continue;
     v3 &a = node[D.a].b.p, &b = node[D.b].b.p; const v3 c = b - a; const float l = len(c), wa = 1 / F.nodes[D.a].m, wb = 1 / F.nodes[D.b].m; const v3 by = c * ((beamLength[i] / l - 1) / (wa + wb)); a -= by * wa; b += by * wb;
+  }
+  for (int i = 0; i < F.beams.n; ++i) if (inside(i)) {
+    BeamState& S = beam[i]; const float fold = S.fold, turnA = S.turnA, turnB = S.turnB; float d[6], dp[6]; v3 e; deform(i, d, e); for (int r = 0; r < 6; ++r) dp[r] = d[r] - beamWant[6 * i + r];
+    beamFlow(S, d, dp, e, node[F.beams[i].a].b.q, node[F.beams[i].b].b.q); S.fold = fold; S.turnA = turnA; S.turnB = turnB;
   }
   s->flexing = 0; skinDirty = topoDirty = true; return E;
 }

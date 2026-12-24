@@ -81,6 +81,26 @@ TEST(flex, waking_keeps_momentum_and_energy) {
   METRIC("energy in the vibrations", held, 1, 1e9, "J"); METRIC("energy that the rigid rest cannot hold, booked", booked, 0, 1e9, "J"); METRIC("energy not accounted for", worstE, 0, 0.3, "J");
 }
 
+// The nodes follow the arcs of a frame that twists. In a wreck, whose bent members the modes know nothing of, its short and stiff members took that for a load
+// of tens of kilojoules. When the frame wakes up, its members have to hold what they held before and the energy of the modes. What may be missing is the work of the stress locked into bent members, about a tenth, which the modes do not know.
+TEST(flex, waking_a_twisted_wreck_strains_nothing) {
+  for (const char* c : {"sedan", "hatch", "coupe", "pickup"}) {
+    double worst = 0, held = 0; int runs = 0;
+    for (const float kmh : {40.0f, 56.0f}) {
+      CarRig r(c); float nose = 0; for (const SkinPoint& p : r.m.frame.skin) nose = maxf(nose, p.x.x); const float X = nose + 0.4f;
+      const float q[12] = {X, -20, -1, X, 20, -1, X, 20, 6, X, -20, 6}; const int32_t t6[6] = {0, 2, 1, 0, 3, 2}; r.w.addMesh({0, 0, 0}, q, 4, t6, 2, nullptr, kConcrete);
+      r.reset(kmh / 3.6f); r.run(4); Vehicle& v = r.car; CHECK(v.s->flexing); const std::vector<char> wreck(v.blob, v.blob + v.blobSize);
+      for (uint32_t signs = 0; signs < 8; ++signs) for (int part = 0; part < 4; ++part) {
+        std::memcpy(v.blob, wreck.data(), wreck.size()); v.topoDirty = v.skinDirty = true; for (int k = 0; k < kModes; ++k) { v.s->fv[k] = 0; v.s->fq[k] = (signs >> k % 3 & 1 ? -1.0f : 1.0f) * std::sqrt(2 * 9 * r.m.flex.calm / (kModes * r.m.flex.k[k])); }
+        const auto stored = [&] { double e = v.flexEnergy(); for (int i = 0; i < r.m.frame.beams.n; ++i) e += v.beamStored(i); return e; };
+        int from = part * r.m.frame.nodes.n / 4; while (from < r.m.frame.nodes.n - 1 && v.node[from].cluster != 0) ++from;
+        held = v.flexEnergy(); const double was = stored(); v.rouse(from); v.wakeWanted(); if (v.node[from].cluster == 0) continue; ++runs; worst = std::max(worst, std::fabs(stored() - was));
+      }
+    }
+    CHECK(runs > 20); char s[96]; std::snprintf(s, sizeof s, "flex/%s: energy in the twisted frame", c); INFO(s, held, "J"); std::snprintf(s, sizeof s, "flex/%s: strain that waking adds", c); METRIC(s, 100 * worst / held, 0, 15, "%");
+  }
+}
+
 // A standing frame sags under what it carries. When its structure has been awake and goes back to sleep, the sag must be there
 // once: not as stress locked into the members and then again as the modes bend under the same loads.
 TEST(flex, sag_is_kept_once) {

@@ -247,7 +247,7 @@ struct Vehicle {
   struct Stress { float s[6], rate[6]; };
   Array<NodeMid> mid; Array<int16_t> touched; int nTouched = 0; Array<BeamEval> evals; Array<Stress> assumed;
   Array<Block6> A0; Array<Vec6> b0, y0, dy; int newton = 0;   // Newton iterations in the last step
-  Array<float> sk[3], sp[4], skBest, skGap, skGap2, beamLength; Array<int16_t> skTri, skTri2; Array<uint32_t> skWay; v3 liveLo, liveHi;   // bounds of awake structure
+  Array<float> sk[3], sp[4], skBest, skGap, skGap2, beamLength, beamWant; Array<int16_t> skTri, skTri2; Array<uint32_t> skWay; v3 liveLo, liveHi;   // bounds of awake structure
   v3 skinLo, skinHi; bool skinPlaced = false;              // bounds of the skin in model axes; whether sp[] holds the points of this step
   Array<SuspRow> ap; Array<Contact> con; Array<CarContact> bumps;   // bumps: contacts with cars that come later in the group
   struct Pose { v3 p; quat q; m3 R; v3 v, w; };            // a body in the middle of the step
@@ -295,7 +295,7 @@ struct Vehicle {
   Array<SoilMark> soil; int nSoil = 0;                     // what its wheels did to soft ground in this step, for the world to carry out
   BodyPush push[kMaxPush]; int nPush = 0;                  // reactions on moving bodies, merged by the world after the step
 
-  Vehicle(const Allocator& a) : al(a), nodeBlk(&al), awake(&al), bare(&al), live(&al), byRank(&al), skinLive(&al), mid(&al), touched(&al), evals(&al), assumed(&al), A0(&al), b0(&al), y0(&al), dy(&al), skBest(&al), skGap(&al), skGap2(&al), beamLength(&al), skTri(&al), skTri2(&al), skWay(&al), ap(&al), con(&al), bumps(&al), ib(&al), ext(&al), iu(&al), iu0(&al), ig(&al), im(&al), pull(&al), rows(&al), batch(&al), rowIx(&al), pairNear(&al), pairOpen(&al), pairDepth(&al), own(&al), caps(&al), capUsed(&al), near_(&al), pressOld(&al), tw(&al), ridges(&al), bars(&al), barAt(&al), stray(&al), strayPt(&al), farPt(&al), farOut(&al), farAt(&al), skinOff(&al), lump(&al), soil(&al) { for (auto& a : sk) a.al = &al; for (auto& a : sp) a.al = &al; }
+  Vehicle(const Allocator& a) : al(a), nodeBlk(&al), awake(&al), bare(&al), live(&al), byRank(&al), skinLive(&al), mid(&al), touched(&al), evals(&al), assumed(&al), A0(&al), b0(&al), y0(&al), dy(&al), skBest(&al), skGap(&al), skGap2(&al), beamLength(&al), beamWant(&al), skTri(&al), skTri2(&al), skWay(&al), ap(&al), con(&al), bumps(&al), ib(&al), ext(&al), iu(&al), iu0(&al), ig(&al), im(&al), pull(&al), rows(&al), batch(&al), rowIx(&al), pairNear(&al), pairOpen(&al), pairDepth(&al), own(&al), caps(&al), capUsed(&al), near_(&al), pressOld(&al), tw(&al), ridges(&al), bars(&al), barAt(&al), stray(&al), strayPt(&al), farPt(&al), farOut(&al), farAt(&al), skinOff(&al), lump(&al), soil(&al) { for (auto& a : sk) a.al = &al; for (auto& a : sp) a.al = &al; }
   ~Vehicle();
   void init(const Model* model);
   void place(d3 pos, quat rot, v3 vel);                    // pos: model origin (ground point under the front axle)

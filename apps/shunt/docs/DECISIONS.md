@@ -545,3 +545,9 @@ hold; at 1200, 2400, 3200 and 6400 Hz one of them lets go, and the traction cont
 The scenario stays as it is. It is the better one for the baseline, whose wheels of nodes and beams follow a gentle slalom badly at 2000 Hz, and both solvers stay within 3 % of their finer runs except for
 that swing (22 % at full throttle). "200 Hz is as exact as the baseline" is a close call: by the largest of the four errors the engine is far ahead either way, but the benchmark asks for each of the
 four on its own. That holds in the scenario as it is (0.3 to 0.7 % against 0.7 to 0.9 %) and fails at 65 % throttle on the braking distance alone (0.8 % against 0.5 %).
+
+## 64. A frame that wakes up takes its strain from the modes
+One of 10,000 random runs lost 3.4 % of its energy in a single step: a short hatchback of 2.8 t with 1969 Nm, bent by a crash. While a frame rests it flexes in a few modes; when it wakes up, the nodes go to where the modes say, along
+arcs and with a few sweeps that keep the lengths of the members (section 28, `flexFold()`). Those lengths were right, but a member of 21 cm took the last half millimetre across for a shear of 120 kN and held 37 kJ, which the next
+step could not make sense of. Each member now has its shape without stress set to where it carries what it carried before plus what the modes put into it (`beamFlow()`, the routine that also makes it yield). The
+error of that run fell from 32.8 kJ to 83 J, and random runs are now held to 2 % both ways, as the brief asks, instead of +2 % and -5 %.

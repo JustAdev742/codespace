@@ -1124,8 +1124,6 @@ real ARM hardware were not tested.
 
 ## Documented exceptions
 
-- Random runs may be off by +2 % and -5 % of the energy turned over (the brief says 2 % for "every crash"). The largest errors come from rare events such as
-  a car that rolls over its own torn-off axle. In the last long run they stayed within the figures given in PROGRESS.md.
 - The pickup gives way at a pole by a tenth to a fifth less than in the published tests, see Poles.
 - Roofs are as strong as the strongest in the published tests or stronger, see Roofs.
 - Skidpad of the hatch and the pickup and braking of the pickup lie within the band of the test but a few percent beyond the car they are compared with.
