@@ -239,10 +239,17 @@ export function solidsOfTown(): Solid[] {
     block('cotB', ROOM.u0 - 0.35, ROOM.u0, DOOR.v + DOOR.wide / 2, ROOM.v1 + 0.4, -1, 2.35),
     block('cotN', ROOM.u0 - 0.35, ROOM.u1 + 0.3, ROOM.v0 - 0.4, ROOM.v0 - 0.02, -1, 2.35),
     block('cotS', ROOM.u0 - 0.35, ROOM.u1 + 0.3, ROOM.v1 + 0.02, ROOM.v1 + 0.4, -1, 2.35),
+    // Her furniture: the chimney, the dresser, and a table with one place laid.
+    block('hearthside', ROOM.u0 + 1.26, ROOM.u0 + 3.14, ROOM.v0, ROOM.v0 + 0.4, -1, 2.35),
+    block('dresser', ROOM.u1 - 2.7, ROOM.u1 - 1, ROOM.v1 - 0.44, ROOM.v1, -1, 1.85, { blocks: false }),
+    block('table', 7.62, 8.74, 0.86, 1.54, -1, 0.72, { blocks: false }),
     // The rail along the quay, on both sides of the dock.
     block('dockN', d.u0 - 0.6, STEPS.u1, d.v0 - 0.16, d.v0 + 0.02, -3, 0.95, { blocks: false }),
     block('dockS', d.u0 - 0.6, d.u1 + 0.1, d.v1, d.v1 + 0.2, -3, 0.95, { blocks: false }),
     block('dockE', d.u1 - 0.06, d.u1 + 0.14, d.v0 + d.landing, d.v1 + 0.1, -3, 0.95, { blocks: false }),
+    // The two arms of it, for anybody who comes at them from the river.
+    block('armN', d.u0 - 0.6, quayAt(d.v0) + 0.2, d.v0 - 0.52, d.v0 - 0.16, -4, -0.4, { blocks: false }),
+    block('armS', d.u0 - 0.6, quayAt(d.v1) + 0.2, d.v1 + 0.2, d.v1 + 0.52, -4, -0.4, { blocks: false }),
     // Down on the landing, the edge of it, and the side of the steps.
     block('landing', d.slip, STEPS.u0, d.v0 + d.landing - 0.04, d.v0 + d.landing + 0.12, -6, d.floor - SQUARE + 0.35, { blocks: false }),
     block('stair', STEPS.u0, STEPS.u1, d.v0 + d.landing - 0.04, d.v0 + d.landing + 0.12, -6, 0.2, { blocks: false }),

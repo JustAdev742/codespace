@@ -87,6 +87,58 @@ export function pole(into: Skinned, line: Line, radius: (u: number) => number, s
 
 const dot = (a: P3, b: P3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
+export interface Thrown {
+  sides?: number;
+  /** How many rings there are between two points of the outline. */
+  fine?: number;
+  seed?: number;
+  bone?: number;
+  plain?: boolean;
+  /** How far from round it has ended up. */
+  wonky?: number;
+  /** Puts it somewhere else than upright at the origin. */
+  turn?: (p: P3) => P3;
+  /** Paler or darker at each point up the outline. */
+  tone?: (u: number, a: number) => number;
+}
+
+/**
+ * Anything made on a wheel: round one way, and whatever shape it likes the other. The outline, as how far out
+ * and how high up, starts underneath it and goes up the outside, over the lip, and down the inside if it has one.
+ */
+export function thrown(into: Skinned, outline: readonly (readonly [number, number])[], skin: Skin, o: Thrown = {}): void {
+  const { sides = 18, fine = 3, seed = 0, bone = 0, plain = false, wonky = 0.03, turn = (p) => p, tone = () => 1 } = o;
+  const line = through(outline.map(([r, y]) => [r, y, 0] as P3));
+  const rings = (outline.length - 1) * fine;
+  const base = into.position.length / 3;
+  const o0 = turn([0, 0, 0]);
+  // The lowest it gets on the inside is where the least light does.
+  for (let i = 0; i <= rings; i++) {
+    const u = i / rings;
+    const p = line(u);
+    const t = minus(line(Math.min(1, u + 0.004)), line(Math.max(0, u - 0.004)));
+    const l = Math.hypot(t[0], t[1]) || 1;
+    const [out, up] = [t[1] / l, -t[0] / l];
+    const inside = out < -0.1 ? Math.min(1, -out * 1.2) : 0;
+    for (let k = 0; k <= sides; k++) {
+      const a = (k / sides) * TURN;
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      const r = Math.max(0, p[0]) * (1 + wonky * noise3(c * 0.9 + seed, p[1] * 5, s * 0.9 + seed * 3));
+      const n = minus(turn([c * out, up, s * out]), o0);
+      const rub = 0.92 + 0.2 * noise3(p[1] * 26 + seed, a * 0.35, seed) + 0.1 * noise3(c * 3, p[1] * 7 + seed, s * 3);
+      put(into, turn([c * r, p[1], s * r]), n, skin, rub * tone(u, a), 0.95 - 0.5 * inside, bone, plain);
+      if (!plain && skin.glow) into.bake[into.bake.length - 1] = skin.glow * rub;
+    }
+  }
+  const m = sides + 1;
+  for (let i = 0; i < rings; i++)
+    for (let k = 0; k < sides; k++) {
+      const a = base + i * m + k;
+      into.index.push(a, a + m, a + 1, a + 1, a + m, a + m + 1);
+    }
+}
+const TURN = Math.PI * 2;
+
 /**
  * A blade: a stiff rib along the back of it, a thin web, and an edge somebody has been at with a stone.
  * `line` is the rib and `flat` is square on to it; the edge is to the left of anybody walking along the rib with `flat` for up.

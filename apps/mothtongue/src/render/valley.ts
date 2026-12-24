@@ -156,6 +156,8 @@ const GLOW: Record<Lamp['kind'], { power: number; reach: number; tall: number; c
 /** By the gate, on the river's side of it, and on all night. */
 const LATE = { u: -2.0, v: GATE.v + 0.74, y: 2.28 };
 const LATE_AT = { ...inTown(LATE.u, LATE.v + GATE_LAMP), y: SQUARE + LATE.y };
+/** Mother Bannock's fire. */
+const HEARTH = inTown(ROOM.u0 + 2.2, ROOM.v0 + 0.25);
 
 interface Stretch {
   mesh: THREE.Object3D;
@@ -398,6 +400,7 @@ export class ValleySet {
       else if (k > 0.03 && near(l.pos.x, l.pos.z, 60)) flames.push(...pile(l.pos.x, l.pos.y - 0.27, l.pos.z, 0.2, 0.86 * k, 5, 9));
     });
     glow(LATE_AT.x, LATE_AT.y - 0.02, LATE_AT.z, 1);
+    if (near(HEARTH.x, HEARTH.z, 12)) flames.push(...pile(HEARTH.x, SQUARE + 0.3, HEARTH.z, 0.17, 0.5, 5, 3));
     this.glows.instanceMatrix.needsUpdate = true;
     if (this.glows.instanceColor) this.glows.instanceColor.needsUpdate = true;
     this.moving(world, dt, t);
@@ -422,7 +425,7 @@ export class ValleySet {
     });
     const late = 1 - smooth((Math.hypot(LATE_AT.x - her.x, LATE_AT.z - her.z) - 13) / 7);
     if (late > 0) add(LATE_AT, 11 * late * flick(3) * (1 - 0.7 * smooth(c.day - 0.5)), 11, 0.5, GLOW.lantern.color);
-    const hearth = inTown(ROOM.u1 - 0.55, -0.95);
+    const hearth = inTown(ROOM.u0 + 2.2, ROOM.v0 + 0.62);
     const warm = 1 - smooth((Math.hypot(hearth.x - her.x, hearth.z - her.z) - 7) / 5);
     if (warm > 0) add({ x: hearth.x, y: SQUARE + 0.62, z: hearth.z }, 15 * warm * flick(7), 9, 0.7, FIRELIGHT);
     // Somebody's hay.

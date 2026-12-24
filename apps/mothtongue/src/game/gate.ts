@@ -80,7 +80,7 @@ const BULKY: ReadonlySet<ThingId> = new Set<ThingId>(['fire', 'wings', 'church',
 const NAMING_BOTH: Angle = { from: [-1.02, 5.05, 0.42], to: [0.15, -2, 3.35], fov: 67, by: [0.02, 0.1, 0.02], lamp: [2.2, 6.2, 2.6] };
 
 /** From across the porridge. */
-const FROM_INSIDE: Angle = { from: [8.7, 1.2, 1.4], to: [6.1, 0.36, 1.3], fov: 43, by: [-0.05, 0, 0] };
+const FROM_INSIDE: Angle = { from: [9.62, 1.3, 1.34], to: [6.3, 0.62, 1.12], fov: 39, by: [-0.1, 0, 0] };
 /** And from out in the square, where it is worse. */
 const FROM_OUTSIDE: Angle = { from: [2.7, -2.1, 1.25], to: [6.0, 0.62, 1.55], fov: 43, by: [0.1, 0.06, 0] };
 /** Somebody has just gone in at the front of that house. */

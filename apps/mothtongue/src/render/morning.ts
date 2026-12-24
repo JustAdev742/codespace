@@ -1,7 +1,7 @@
 // Breakfast time in a town that works wool: something going up every chimney, and something hanging in the air.
 
 import * as THREE from 'three';
-import { ARCH, GATE, SQUARE, inTown } from '../sim/valley.ts';
+import { ARCH, GATE, ROOM, SQUARE, inTown } from '../sim/valley.ts';
 import { NOISE } from './fire.ts';
 import { hash } from './noise.ts';
 import { AIR, AIRS, night } from './paint.ts';
@@ -20,7 +20,7 @@ const POT = [
 /** The first three have been built again, for close to, by somebody with ideas of their own about chimneys. The gatehouse hasn't one. */
 const AGAIN = [{ u: 1.75, y: 9.72, v: -10.4 }, { u: 9.5, y: 6.24, v: -1.1 }, null] as const;
 
-const pots = (): { x: number; y: number; z: number; much: number }[] =>
+const pots = (): { x: number; y: number; z: number; much: number; big?: number }[] =>
   HOUSES.flatMap((h, i) => {
     const near = AGAIN[i];
     if (near === null) return [];
@@ -33,17 +33,25 @@ const pots = (): { x: number; y: number; z: number; much: number }[] =>
     return [{ x: h.x + (x * c + z * s) * h.size, y: h.y + y * h.size, z: h.z + (z * c - x * s) * h.size, much }];
   });
 
+/** And off the breakfast: the pot over the fire, and the one bowl on the table. */
+const PORRIDGE = [
+  { ...inTown(ROOM.u0 + 2.2, ROOM.v0 + 0.24), y: SQUARE + 0.84, much: 0.7, big: 0.085 },
+  { ...inTown(7.96, 1.22), y: SQUARE + 0.82, much: 1.1, big: 0.072 },
+];
+
 /** A teased-out rope of fleece going up from each of them. */
 export function chimneySmoke(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
   const at: number[] = [];
   const go: number[] = [];
+  const big: number[] = [];
   const idx: number[] = [];
-  pots().forEach((p, i) => {
+  [...pots(), ...PORRIDGE].forEach((p, i) => {
     const base = at.length / 3;
     for (let r = 0; r <= ROWS; r++)
       for (const m of [-1, 1]) {
         at.push(p.x, p.y, p.z);
         go.push(r / ROWS, m, hash(i + 91), p.much);
+        big.push(p.big ?? 1);
       }
     for (let r = 0; r < ROWS; r++) {
       const a = base + r * 2;
@@ -53,6 +61,7 @@ export function chimneySmoke(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMat
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
   g.setAttribute('aGo', new THREE.Float32BufferAttribute(go, 4));
+  g.setAttribute('aBig', new THREE.Float32BufferAttribute(big, 1));
   g.setIndex(idx);
   const m = new THREE.Mesh(
     g,
@@ -66,6 +75,7 @@ export function chimneySmoke(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMat
       uniforms: { ...AIRS, uStuff: night.uStuff, uTime: night.uTime, uWind: night.uWind, uDay: night.uDay, uLow: night.uLow, uMid: night.uMid, uDrain: night.uDrain },
       vertexShader: /* glsl */ `
 attribute vec4 aGo;
+attribute float aBig;
 uniform float uTime;
 uniform vec3 uWind;
 varying vec4 vGo;
@@ -75,11 +85,12 @@ vec3 way(float t) {
   float beat = floor(uTime * 12.0) / 12.0;
   float up = t * ${TALL.toFixed(1)} * (0.72 + 0.5 * aGo.z);
   float own = aGo.z * 40.0;
-  vec3 p = vec3(-0.5, 0.0, -0.32) * t * t * 3.4 + uWind * t * t * 1.6;
+  // There is no wind indoors.
+  vec3 p = (vec3(-0.5, 0.0, -0.32) * t * t * 3.4 + uWind * t * t * 1.6) * step(0.5, aBig);
   p.y = up;
   p.x += (sin(up * 1.25 - beat * 0.8 + own) + 0.5 * sin(up * 2.9 - beat * 1.3 + own * 2.0)) * 0.3 * t;
   p.z += (cos(up * 1.05 - beat * 0.7 + own) + 0.5 * cos(up * 2.6 - beat * 1.1 + own)) * 0.3 * t;
-  return position + p;
+  return position + p * aBig;
 }
 void main() {
   vGo = aGo;
@@ -88,7 +99,7 @@ void main() {
   vec4 b = viewMatrix * vec4(way(aGo.x + 0.04), 1.0);
   vec2 along = b.xy / -b.z - a.xy / -a.z;
   along /= max(length(along), 1e-5);
-  a.xy += vec2(-along.y, along.x) * aGo.y * mix(0.15, 0.98, pow(aGo.x, 0.75));
+  a.xy += vec2(-along.y, along.x) * aGo.y * mix(0.15, 0.98, pow(aGo.x, 0.75)) * aBig;
   gl_Position = projectionMatrix * a;
 }`,
       fragmentShader: /* glsl */ `

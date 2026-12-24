@@ -10,7 +10,8 @@ import { sheep } from './beasts.ts';
 import { HELD, held, type Held } from './held.ts';
 import * as clutter from './clutter.ts';
 import { edge, gable, gableWood } from './ruin.ts';
-import { bench, breadBoat, cottage, cottageBack, cottageDoor, cottageRoom, gateLeaf, inn, innSign, landing, portFrame, portLog, portcullis, quay, townWall, yard, yardDoor } from './slub.ts';
+import { cottageRoom } from './indoors.ts';
+import { bench, breadBoat, cottage, cottageBack, cottageDoor, gateLeaf, inn, innSign, landing, portFrame, portLog, portcullis, quay, townWall, yard, yardDoor } from './slub.ts';
 import { RAFFIA, bale, baleEnds, hay, hayEnds, stook, stookEnds, straw } from './straw.ts';
 import { blade, board, cobble, core, feather, pole, through, type Side } from './sweep.ts';
 

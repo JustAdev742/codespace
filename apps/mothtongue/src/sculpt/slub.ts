@@ -432,84 +432,15 @@ export const cottageBack: Thin = (into, plain) => {
   panel(into, g, { s0: 0, s1: ROOM.v1 - ROOM.v0, y0: 0, y1: 2.35, seed: 161, damp: 0.3 });
 };
 
-/** Indoors: a floor, three walls and a fire, and as much as would go in on top of that. */
-export const cottageRoom: Thin = (into, plain) => {
-  const { u0, u1, v0, v1 } = ROOM;
-  if (plain) return;
-  const high = 2.34;
-  const smoke = lime(0.92);
-  // Flags, laid by somebody's grandfather and lifted by somebody's mother.
-  let n = 1700;
-  for (let v = v0; v < v1 - 0.05; ) {
-    const deep = Math.min(span(n++, 0.42, 0.66), v1 - v);
-    for (let u = u0 - 0.36 * (v > DOOR.v - 0.7 && v < DOOR.v + 0.4 ? 1 : 0); u < u1 - 0.05; ) {
-      const w = Math.min(span(n++, 0.45, 0.85), u1 - u);
-      cobble(into, [u + w / 2, -0.035, v + deep / 2], [w / 2 + 0.02, 0.05, deep / 2 + 0.02], tinted(rock('stone', 0.78), span(n++, 0.75, 1.15), 0.05), { sides: ['top'], seed: n, turn: [span(n++, -0.01, 0.01), 0, span(n++, -0.01, 0.01)], fine: true });
-      u += w;
-    }
-    v += deep;
-  }
-  quad(into, [[u0, -0.03, v1], [u1, -0.03, v1], [u1, -0.03, v0], [u0, -0.03, v0]], UP, rock('earthDark', 0.6), { shade: 0.5 });
-  // The front wall, from behind, with the door in the middle of it.
-  const f = faceOf(u0, v1, u0, v0);
-  const [a, b] = [v1 - (DOOR.v + DOOR.wide / 2), v1 - (DOOR.v - DOOR.wide / 2)];
-  panel(into, f, { s0: 0, s1: a, y0: 0, y1: high, seed: 171, damp: 0.25, skin: smoke });
-  panel(into, f, { s0: b, s1: v1 - v0, y0: 0, y1: high, seed: 172, damp: 0.25, skin: smoke });
-  panel(into, f, { s0: a, s1: b, y0: DOOR.high, y1: high, seed: 173, damp: 0, skin: smoke });
-  for (const s of [a - 0.06, b + 0.06]) beam(into, f, [s, 0], [s, DOOR.high + 0.02], 0.13, { proud: 0.05, skin: OAK, seed: s });
-  beam(into, f, [a - 0.2, DOOR.high + 0.09], [b + 0.2, DOOR.high + 0.08], 0.17, { proud: 0.06, skin: OAK, seed: 8 });
-  // To the left of whoever has just come in, the fire; to the right, everything else.
-  const l = faceOf(u0, v0, u1, v0);
-  const r = faceOf(u1, v1, u0, v1);
-  const soot = (s: number, y: number): number => 1 - 0.62 * Math.max(0, 1 - Math.hypot((s - 2.2) / 0.75, (y - 1.75) / 0.9));
-  panel(into, l, { s0: 0, s1: u1 - u0, y0: 0, y1: high, seed: 174, damp: 0.25, skin: smoke, tone: soot });
-  panel(into, r, { s0: 0, s1: u1 - u0, y0: 0, y1: high, seed: 175, damp: 0.25, skin: smoke });
-  // The hearth.
-  for (const m of [-1, 1]) for (let i = 0; i < 4; i++) cobble(into, l.at(2.2 + m * 0.66, 0.16 + i * 0.31, 0.17), [0.17, 0.165, 0.2], tinted(rock('stone', 0.78), span(i + m * 5, 0.75, 1.15)), { sides: ['front', 'left', 'right', 'top'], seed: i + m * 9, turn: [0, 0, span(i + m, -0.05, 0.05)] });
-  board(into, l.at(1.28, 1.36, 0.2), l.at(3.12, 1.37, 0.2), UP, 0.2, 0.42, DARK, { seed: 41, steps: 6 });
-  quad(into, [l.at(1.68, 0, 0.035), l.at(2.72, 0, 0.035), l.at(2.72, 1.28, 0.035), l.at(1.68, 1.28, 0.035)], l.n, rock('black', 1.3), { shade: 0.5 });
-  for (let i = 0; i < 5; i++) pole(into, through([l.at(1.95 + i * 0.12, 0.06 + (i % 2) * 0.07, 0.12 + (i % 3) * 0.08), l.at(2.3 + i * 0.07, 0.1 + (i % 2) * 0.07, 0.34 - (i % 3) * 0.07)]), () => 0.045, timber('bark', 0.4), 0, { sides: 6, steps: 3, seed: i });
-  quad(into, [l.at(1.9, 0.03, 0.12), l.at(2.5, 0.03, 0.12), l.at(2.5, 0.05, 0.42), l.at(1.9, 0.05, 0.42)].reverse() as unknown as [P3, P3, P3, P3], UP, { ...rock('madderBright', 1.2), layer: 'brush' }, { glow: 2.2 });
-  // A pot big enough for a family that has all moved out.
-  const pot = l.at(2.2, 0.62, 0.32);
-  pole(into, through([[pot[0], 0.42, pot[2]], [pot[0], 0.62, pot[2]], [pot[0], 0.86, pot[2]]]), (u) => 0.13 + 0.15 * Math.sin(Math.PI * Math.min(1, u * 1.1 + 0.12)), metal('iron', 0.7), 0, { sides: 14, steps: 8 });
-  pole(into, through([[pot[0] - 0.24, 0.84, pot[2]], [pot[0], 1.16, pot[2]], [pot[0] + 0.24, 0.84, pot[2]]]), () => 0.012, IRON, 0, { sides: 5, steps: 10 });
-  // The beams, which are where everybody bangs their head who has got that far.
-  for (let i = 0; i < 4; i++) board(into, [u0, 2.22, v0 + 0.45 + i * 0.9], [u1, 2.24, v0 + 0.45 + i * 0.9], UP, 0.17, 0.15, DARK, { seed: 50 + i, steps: 6 });
-  quad(into, [[u0, high, v0], [u1, high, v0], [u1, high, v1], [u0, high, v1]], [0, -1, 0], tinted(OAK, 0.6), { shade: 0.5 });
-  // The dresser, with every plate she owns.
-  for (const y of [0.62, 1.12, 1.55]) board(into, r.at(1.0, y, 0.16), r.at(2.7, y, 0.16), [0, 0, 1], 0.32, 0.045, OAK, { seed: y * 9, steps: 4 });
-  for (const s of [1.0, 2.7]) board(into, r.at(s, 0, 0.16), r.at(s, 1.75, 0.16), [0, 0, 1], 0.32, 0.05, OAK, { seed: s * 9, steps: 4 });
-  for (let i = 0; i < 6; i++) {
-    const c = r.at(1.2 + i * 0.26, 1.12 + 0.15, 0.09);
-    const skin = { ...rock(i % 3 ? 'oatPale' : 'indigoPale', 0.8), layer: 'clay' as const, rough: 0.35 };
-    pole(into, through([c, [c[0], c[1] + 0.02, c[2] - 0.022]]), () => 0.115, skin, 0, { sides: 12, steps: 1, seed: i });
-  }
-  for (let i = 0; i < 5; i++) {
-    const c = r.at(1.25 + i * 0.3, 1.58, 0.16);
-    pole(into, through([c, [c[0], c[1] + 0.12, c[2]]]), () => 0.045, { ...rock(i % 2 ? 'madder' : 'oatmeal', 0.75), layer: 'clay', rough: 0.4 }, 0, { sides: 9, steps: 2, seed: i });
-  }
-  // A table, one stool, and a bowl put out in case.
-  const t: P3 = [8.75, 0.7, 1.05];
-  for (let i = 0; i < 3; i++) board(into, [t[0] - 0.55, t[1], t[2] - 0.24 + i * 0.24], [t[0] + 0.55, t[1], t[2] - 0.24 + i * 0.24], [0, 0, 1], 0.232, 0.045, GREY, { seed: 60 + i, steps: 4 });
-  for (const [x, z] of [[-0.46, -0.26], [0.46, -0.26], [-0.46, 0.26], [0.46, 0.26]] as const) board(into, [t[0] + x, 0, t[2] + z], [t[0] + x * 0.94, 0.68, t[2] + z * 0.94], [1, 0, 0], 0.07, 0.07, GREY, { seed: x + z, steps: 3 });
-  const bowl = { ...rock('oatmeal', 0.85), layer: 'clay' as const, rough: 0.4 };
-  pole(into, through([[t[0] - 0.12, 0.73, t[2] - 0.05], [t[0] - 0.12, 0.8, t[2] - 0.05]]), (u) => 0.05 + 0.055 * u, bowl, 0, { sides: 12, steps: 3 });
-  // Onions, on a string, and a shawl on a nail.
-  for (let i = 0; i < 7; i++) {
-    const c = f.at(b + 0.55 + (i % 2) * 0.07, 1.95 - i * 0.11, 0.1);
-    pole(into, through([[c[0], c[1] - 0.05, c[2]], [c[0], c[1] + 0.05, c[2]]]), (u) => 0.02 + 0.04 * Math.sin(Math.PI * u), { ...rock('ginger', 0.8), layer: 'clay', rough: 0.4 }, 0, { sides: 8, steps: 5, seed: i });
-  }
-};
-
 /** The door itself, hung at nought and opening inwards: it reaches out along x. */
 export const cottageDoor: Thin = (into, plain) => {
   const w = DOOR.wide - 0.03;
   if (plain) return crate(into, 0, w, 0.04, DOOR.high - 0.03, -0.03, 0.03);
   const f = faceOf(0, 0, w, 0);
-  planks(into, f, 0, w, 0.05, () => DOOR.high - 0.03, 4, MADDER, { seed: 8, thick: 0.045 });
+  const red = { ...MADDER, scale: MADDER.scale * 1.7 };
+  planks(into, f, 0, w, 0.05, () => DOOR.high - 0.03, 4, red, { seed: 8, thick: 0.045 });
   const b = faceOf(w, 0, 0, 0);
-  for (const y of [0.35, 1.3]) beam(into, b, [0.04, y], [w - 0.04, y], 0.14, { proud: 0.07, thick: 0.05, skin: tinted(MADDER, 0.7), seed: y });
+  for (const y of [0.35, 1.3]) beam(into, b, [0.04, y], [w - 0.04, y], 0.14, { proud: 0.07, thick: 0.05, skin: tinted(red, 0.7), seed: y });
   pole(into, through([f.at(w - 0.1, 0.96, 0.04), f.at(w - 0.1, 0.94, 0.09), f.at(w - 0.17, 0.93, 0.095)]), () => 0.012, metal('ironWorn', 1.2), 0, { sides: 5, steps: 5 });
 };
 
