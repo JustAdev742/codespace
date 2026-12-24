@@ -80,7 +80,7 @@ Taken on this build with `npm run test:browser`. The build machine has no graphi
 | Playable within 5 seconds of loading | 2.9 to 3.0 s on WebGPU and 3.4 to 3.6 s on WebGL 2, served from the same machine and drawn in software. Download is about 2 MB compressed, so a slow connection adds its own time. |
 | Title to gliding within 15 seconds | 1.7 s after the click |
 | The next match within 10 seconds | In the air 0.5 to 1.5 s after the click |
-| A whole match lasts 10 to 12 minutes | 9.3 to 11.7 minutes with 99 bots. 15 of 17 matches fell inside the range, two ended early at 9.3 and 9.8. |
+| A whole match lasts 10 to 12 minutes | 9.3 to 11.7 minutes with 99 bots. 11 of 13 matches fell inside the range, two ended early at 9.3 and 9.8. They were played while the last bot fixes went in; the three on the final version took 10.6, 11.2 and 11.5. |
 | How a match goes | Of 100, about 85 stand after one minute, 55 after two, 38 after three, 18 after five. 2 to 8 are lost to the ink, 0 to 5 to a fall. |
 | Bots getting nowhere | 7 to 13 of about 20,000 bot-seconds in the last three matches |
 | Press to action | The same frame: a new press runs a simulation tick at once |
@@ -267,7 +267,7 @@ tap off a ledge did not open it.
 - Gamepad support is tested with a simulated pad, not a physical one.
 - Nobody has listened to the sound yet. Checks confirm that all 75 sounds are generated without errors, not that they
   sound good.
-- Two of 17 matches ended a little before the 10 minutes asked for. Pacing is looked at again in stage 7.
+- Two of 13 matches ended a little before the 10 minutes asked for. Pacing is looked at again in stage 7.
 - The matches measured are bots among themselves. How hard they are for a person has not been judged by one yet.
 - The brief's 5-second defeat replay belongs to stage 6. The defeat card is there now, the replay is not.
 
