@@ -1,3 +1,32 @@
+# MotionBricks and SONIC: how the G1 moves in the house
+
+The G1 in the house (`brain/live.py --robot g1`) moves with two of NVIDIA's published networks, both on an ordinary CPU:
+
+| Part | What it does | File |
+|---|---|---|
+| [MotionBricks](https://github.com/NVlabs/motionbricks) | plans the next second or so of whole-body movement: walking to a command, to a mark, through a pose, reaching | `bricks.py` |
+| [SONIC](https://huggingface.co/nvidia/GEAR-SONIC) | the tracker: 50 times a second, joint targets that keep the real, falling-over robot on that plan | `sonic.py` |
+| Terrain | MotionBricks plans for a flat floor; this bends its plan onto door strips, doorsteps and rugs | `terrain.py` |
+| Body | one interface over all of it: `walk`, `stand_at` a mark, `reach` and `track` a hand, `sit_on`, `footsteps`, `follow` any 29-joint movement, leaning against a load | `body.py` |
+| Download | the models, once, checked by SHA-256, with the weights moved beside the model so it takes half the memory | `fetch_bricks.py` |
+
+A plan takes 75 to 130 ms on one or two CPU threads, a tracker step 4 ms; the whole house with both networks takes 2.1 GB of
+memory. No GPU is used.
+
+```bash
+pip install onnxruntime onnx
+python -m motion.fetch_bricks       # from train/, about 790 MB; live.py --robot g1 does it by itself the first time
+```
+
+`KESTREL_G1=policy` goes back to the older small walking policy (`runs/g1b`), which is also what runs without the models.
+
+**Licences.** MotionBricks' code is Apache-2.0; both sets of weights are under the NVIDIA Open Model Agreement. They are
+downloaded from NVIDIA and never committed here. The motion samples bundled with MotionBricks are for evaluation only and
+are not used. Fighting styles are left out on purpose.
+
+**Limits, measured.** It takes door strips, 7 cm doorsteps and the lounge's 14 cm step (up 23 of 26, down 11 of 12
+without a fall), but not a whole flight of stairs: in tests it never reached the top, so it says so instead of trying.
+
 # Moving without training (works now, on an ordinary PC)
 
 The G1 does what it is told - walk anywhere, turn, wave, bow, point, reach, crouch, walk tired or proud, wave while
@@ -157,7 +186,7 @@ scale; the first real run will be the test of how well the methods work together
 
    It uses every visible GPU (one specialist each) and every CPU core but two for the simulation. Running the same
    command again resumes where it stopped. Progress: `runs/motion/spec*/log.csv` and `train.log`, `runs/motion/distill.log`.
-   Results: `runs/motion/final/policy.pt` (the controller) and `runs/motion/eval.json` (success on held-out clips).
+   Results: `runs/motion/final/policy.npz` (the controller) and `runs/motion/eval.json` (success on held-out clips).
 
 To check a long run before paying for it: `--smoke` runs every stage for a few iterations on whatever data is given.
 Preparing the library alone (`python -m motion.library --data ... --smplh ... --out runs/motion/library.npz`) is CPU work

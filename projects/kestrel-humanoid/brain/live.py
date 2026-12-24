@@ -105,7 +105,33 @@ class Live:
             self.push("log", "simulation crashed:\n" + traceback.format_exc())
             raise
 
+    def _motion_models(self):
+        """The G1 moves with NVIDIA's MotionBricks and SONIC: get their models (about 790 MB, once) before the robot model
+        is imported. Without them, or with KESTREL_G1=policy, it walks with this project's own small policy."""
+        if os.environ.get("KESTREL_VARIANT") != "g1" or os.environ.get("KESTREL_G1") == "policy":
+            return
+        try:
+            import onnxruntime  # noqa: F401
+        except ImportError:
+            print("The G1 needs onnxruntime to move with MotionBricks: pip install onnxruntime onnx\n"
+                  "Until then it walks with the older policy, less smoothly.", flush=True)
+            return
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "train"))
+        from motion import fetch_bricks
+        if fetch_bricks.have():
+            return
+        print("Getting NVIDIA's MotionBricks and SONIC models for the G1, once (about 790 MB; NVIDIA Open Model Agreement).\n"
+              "To do without them, stop this and set KESTREL_G1=policy.", flush=True)
+
+        def say(line):
+            print(line, flush=True)
+            self.status = dict(boot="Getting the G1's movement models, once (about 790 MB). " + line.strip())
+        say("connecting")
+        if not fetch_bricks.fetch(say=say):
+            print("They could not be downloaded; the G1 walks with the older policy for now.", flush=True)
+
     def _sim(self):
+        self._motion_models()
         import house as HS
         import housebot as HB
         from house_lang import Lexicon

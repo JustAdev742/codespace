@@ -499,6 +499,9 @@ python real_assets.py       # once: the real furniture, surfaces and lighting (o
 python live.py
 ```
 
+`python live.py --robot g1` puts Unitree's G1 in the house. The first time, it downloads NVIDIA's MotionBricks and
+SONIC models (about 790 MB), which it moves with; see [`train/motion/README.md`](../train/motion/README.md).
+
 Then open http://localhost:8765. `python live.py --host 0.0.0.0 --phone` makes it reachable from a phone on the same
 Wi-Fi, at your computer's address.
 

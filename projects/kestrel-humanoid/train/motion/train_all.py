@@ -131,7 +131,7 @@ def main():
            "--out", out / "eval.json"]
     if run(cmd).wait() != 0:
         sys.exit("evaluation failed")
-    print(f"finished in {(time.time() - t0) / 3600:.2f} h: controller {final}/policy.pt, results {out}/eval.json",
+    print(f"finished in {(time.time() - t0) / 3600:.2f} h: controller {final}/policy.npz, results {out}/eval.json",
           flush=True)
 
 

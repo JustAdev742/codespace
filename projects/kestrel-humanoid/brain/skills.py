@@ -558,8 +558,9 @@ class World(A.Arena):
             names = ()
         if os.environ.get("KESTREL_STANDUP"):                  # pick a run, e.g. KESTREL_STANDUP=standup6
             names = (os.environ["KESTREL_STANDUP"],)
+        import policy                                          # train/policy.py (the simulator put train/ on the path)
         for name in names:     # the newest stand-up policy trained within the motor limits
-            run = HERE.parent / "train" / "runs" / name / "policy.pt"
+            run = policy.find(HERE.parent / "train" / "runs" / name)
             if run.exists():
                 return self.stand_up_learned(run)
         return self.stand_up_planned()
@@ -592,8 +593,7 @@ class World(A.Arena):
                 grav = quat_rotate_inv(quat, np.array([[0, 0, -1.0]]))[0]
                 ang = quat_rotate_inv(quat, d.qvel[3:6][None])[0]
                 obs = np.concatenate([grav, ang * 0.25, d.qpos[qadr] - ref, d.qvel[vadr] * 0.05, last, [k / 350.0]])
-                with torch.no_grad():
-                    a = np.clip(pol(obs[None])[0], -8.0, 8.0)
+                a = np.clip(pol(obs[None])[0], -8.0, 8.0)
                 last = a
                 tgt = ref + 0.25 * a
                 if self.step(legs=tgt[:12], arms=tgt[12:]):

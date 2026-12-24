@@ -5,5 +5,7 @@ mujoco==4.0.0
 numpy>=2.0
 scipy>=1.13
 pillow>=10
+onnxruntime>=1.20  # the G1's movement: MotionBricks and SONIC (their models download at its first start, about 790 MB)
+onnx>=1.17       # halves the memory MotionBricks takes
 torch            # CPU build is enough: pip install torch --index-url https://download.pytorch.org/whl/cpu
 anthropic>=2.8     # Claude as the robot's mind (live.py --claude --agent); unused without a key

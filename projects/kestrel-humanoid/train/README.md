@@ -232,7 +232,7 @@ Options:
 | `terrain.py` | 6 × 6 tiles of 6 m: flat, random rough, pyramid slope (down), inverted slope (up), pyramid stairs (**down**), inverted stairs (**up**). Rows grow from 5 to 18 cm steps (tread 30 cm), 4° to 15° slopes, and ±1 to ±5 cm roughness. Stairs are boxes, slopes are convex meshes, the ground is a plane; only the rough tiles are heightfields (see Performance). |
 | `env.py` | `Envs`: M environments sharing one model. 50 Hz policy, 200 Hz physics. See the task description below. |
 | `ppo.py` | Actor-critic (256-128-128 ELU, Isaac Lab's G1 size), running observation normalisation, GAE (γ 0.99, λ 0.95), clipped surrogate and value loss, entropy 0.005, 5 epochs × 4 minibatches, learning rate adapted on the analytic KL (target 0.01). |
-| `train.py` | Process pool, 24-step rollouts, time-out bootstrapping, checkpoints, CSV log, resume, TorchScript export (`policy.pt`). |
+| `train.py` | Process pool, 24-step rollouts, time-out bootstrapping, checkpoints, CSV log, resume, policy export (`policy.npz`, plain NumPy; older runs have a TorchScript `policy.pt`, which `policy.py` also reads). |
 | `play.py` | Evaluation per terrain and difficulty, plus an offscreen GIF through OSMesa (no display, no GPU). |
 | `plot.py` | Training curves. |
 | `isaaclab/` | The same task as an Isaac Lab 3.0 task, for a CUDA GPU. |

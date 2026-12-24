@@ -5,7 +5,7 @@
     python train.py --name mk2 --init rough --hours 1  # fine-tune a new run from another run's weights
 
 Layout of a run: runs/<name>/log.csv, runs/<name>/ckpt_last.pt, runs/<name>/ckpt_<iter>.pt,
-runs/<name>/policy.pt (TorchScript actor + observation normaliser, for play.py or deployment).
+runs/<name>/policy.npz (the actor's weights and observation normaliser, for play.py or deployment; see policy.py).
 
 Process model: W worker processes each step M environments (env.Envs) that share one MuJoCo model and
 one terrain; the main process batches the policy over all W*M environments, then runs GAE + PPO. This is
@@ -313,7 +313,7 @@ def main():
     save(it, rows_now)
     logf.close()
     pool.close()
-    print(f"saved {run / 'ckpt_last.pt'} and {run / 'policy.pt'} at iteration {it}, {steps / 1e6:.1f} M steps")
+    print(f"saved {run / 'ckpt_last.pt'} and {run / 'policy.npz'} at iteration {it}, {steps / 1e6:.1f} M steps")
 
 
 if __name__ == "__main__":
