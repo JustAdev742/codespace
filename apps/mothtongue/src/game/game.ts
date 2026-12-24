@@ -1,6 +1,7 @@
 // The whole evening: the title being sewn while the clay dries, the field, stopping, and what was said.
 
 import * as THREE from 'three';
+import { lineIn } from '../audio/chorus.ts';
 import { Sound } from '../audio/sound.ts';
 import { arrange } from '../input/glass.ts';
 import { Input, type Nav } from '../input/input.ts';
@@ -13,6 +14,7 @@ import { PYM, isTruth } from '../sim/lines.ts';
 import type { SimEvent, World } from '../sim/types.ts';
 import { AWAY, START, ground } from '../sim/bonfire.ts';
 import { evening } from '../sim/country.ts';
+import { songOf } from '../sim/town.ts';
 import { clamp, forward, lerp, rightOf, smooth, wrap, yawTo } from '../sim/vec.ts';
 import { Captions } from '../ui/captions.ts';
 import { glassCard, handsCard } from '../ui/hands.ts';
@@ -595,7 +597,7 @@ export class Game {
         if (this.show) this.album.add(this.show, world, e.cry, e.shouter);
         break;
       case 'say':
-        this.words.say(e.who, e.text, e.how, e.who === PYM && isTruth(e.text) ? 'board' : e.how === 'shout' && e.who === this.crier ? 'banner' : 'tape');
+        this.words.say(e.who, e.text, e.how, e.who === PYM && isTruth(e.text) ? 'board' : e.how === 'shout' && e.who === this.crier ? 'banner' : 'tape', e.how === 'sing' ? lineIn(songOf(world), e.text)?.line : null);
         this.crier = -1;
         break;
       case 'last':
@@ -610,9 +612,14 @@ export class Game {
       case 'hit':
         if (world.ending === 'silent') this.words.hush();
         break;
+      case 'become':
+        // What they said about the last one was about the last one.
+        this.words.hush();
+        break;
       case 'pull':
+        if (e.on) this.words.hush();
         // Once is enough to know what it does.
-        if (!e.on && this.show) this.show.pulled = true;
+        else if (this.show) this.show.pulled = true;
         break;
       case 'end':
         this.input.live = false;

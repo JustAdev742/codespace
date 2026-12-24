@@ -9,7 +9,7 @@ import type { ThingName } from '../sculpt/things.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
 import { WATER } from '../sim/lie.ts';
 import { lampAt, type Lamp } from '../sim/country.ts';
-import { NIGHT_POST, STOPS, type SoulKey } from '../sim/souls.ts';
+import { DUCHESS, NIGHT_POST, STOPS, type SoulKey } from '../sim/souls.ts';
 import type { World } from '../sim/types.ts';
 import type { Vec3 } from '../sim/vec.ts';
 import { ARCH, BARRELS, BRIDGE, CREELS, CROWMAN, DOCK, DOOR, GATE, LINE, MOORINGS, PORT, ROOM, SIGNPOST, SQUARE, STRAW_CART, TRESTLE, WELL, beside, inTown, quayAt, toTown, townYaw, treadY } from '../sim/valley.ts';
@@ -291,7 +291,7 @@ export class ValleySet {
         const p = road(from + i * 1.3, off + Math.sin(i * 2.3) * 0.12);
         return { ...by('stake', p, i * 2, 0.9 + 0.2 * Math.abs(Math.sin(i * 1.7))), tilt: 0.09 * Math.sin(i * 3.1) };
       });
-    stretch([by('lamplow', lamp[0]!), seat('mump', 'stump'), by('pedlar', cart, cart.yaw + Math.PI + 0.25), by('lampcart', lamp[1]!, cart.yaw + 0.6), seat('comfit', 'keg', 1.04), ...stakes(3, 8, 4.6)]);
+    stretch([by('lamplow', lamp[0]!), seat('mump', 'stump'), { ...by('sheep', DUCHESS, DUCHESS.yaw), y: treadY(DUCHESS.x, DUCHESS.z) - 0.085 }, by('pedlar', cart, cart.yaw + Math.PI + 0.25), by('lampcart', lamp[1]!, cart.yaw + 0.6), seat('comfit', 'keg', 1.04), ...stakes(3, 8, 4.6)]);
     stretch([by('jars', lamp[2]!, 0.8), seat('odo', 'stump', 0.55), by('hearthring', lamp[3]!), seat('marrow', 'keg'), seat('sculley', 'stump', 0.92), by('keelup', boat, boat.yaw), by('creel', road(35.1, -4.9), 0.5, 0.9), ...stakes(21, 33, 4.9)]);
     stretch([by('tollhut', hut, hut.yaw - Math.PI / 2), by('lamphigh', lamp[5]!, 2.2), seat('tunnock', 'stump', 1.08), by('mooring', road(41.2, 7.2), 1), ...stakes(50.6, 55.6, -3.4)]);
     // Everything on the ground has its own foot in it. The bridge has its foot in the water.

@@ -7,6 +7,7 @@ import type { Hero, World } from '../sim/types.ts';
 import { clamp, wrap } from '../sim/vec.ts';
 import { JUMP, across } from './fingers.ts';
 import { SKILLS, Tester } from './tester.ts';
+import { Wayfarer, type Manner } from './wayfarer.ts';
 
 /** Whatever it is that feels where thumbs are. */
 export interface Skin {
@@ -39,6 +40,8 @@ interface Thumb {
 
 export class Palms {
   readonly mind: Tester;
+  /** Who takes over when the fighting is done. */
+  readonly feet: Wayfarer;
   private readonly skin: Skin;
   private readonly sewn: () => Sewn;
   private yaw: number;
@@ -47,10 +50,11 @@ export class Palms {
   /** Until the right one is over whatever it wants next. */
   private wait = 0;
   private wants: { on: Patch; until: number }[] = [];
-  private was = { ring: false, strike: false, jump: false, dodge: false };
+  private was = { ring: false, strike: false, jump: false, dodge: false, glimpse: false };
   private t = 0;
 
-  constructor(skin: Skin, sewn: () => Sewn, seed: number, skill: keyof typeof SKILLS, view: number, mercy = true) {
+  constructor(skin: Skin, sewn: () => Sewn, seed: number, skill: keyof typeof SKILLS, view: number, mercy = true, manner: Manner = 'listen') {
+    this.feet = new Wayfarer(manner);
     this.skin = skin;
     this.sewn = sewn;
     this.mind = new Tester(seed, SKILLS[skill], view, mercy);
@@ -69,16 +73,17 @@ export class Palms {
     if (Math.abs(wrap(yaw - this.yaw)) > JUMP) this.mind.shown(yaw);
     this.yaw = yaw;
     this.t += dt;
-    const i = this.mind.play(percept(world, world.heroes[0] as Hero), dt);
+    const out = world.country?.open ?? false;
+    const i = out ? this.feet.play(world) : this.mind.play(percept(world, world.heroes[0] as Hero), dt);
     const [mx, my] = across(i.mx, i.my, wrap(heading - i.view));
     this.walk(mx, my, dt);
     // Each press is asked for once, and isn't worth making if the thumb can't get there in time.
-    for (const k of ['dodge', 'ring', 'jump', 'strike'] as const) {
+    for (const k of ['dodge', 'ring', 'jump', 'strike', 'glimpse'] as const) {
       if (i[k] && !this.was[k] && !this.wants.some((w) => w.on === k)) this.wants.push({ on: k, until: this.t + 0.4 });
       this.was[k] = i[k];
     }
     this.wants = this.wants.filter((w) => w.until > this.t);
-    this.press(this.mind.watching ? 0 : wrap(yaw - i.view), dt);
+    this.press(this.mind.watching && !out ? 0 : wrap(yaw - i.view), dt);
   }
 
   private walk(mx: number, my: number, dt: number): void {

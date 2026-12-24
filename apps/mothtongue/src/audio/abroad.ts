@@ -1,12 +1,12 @@
 // What there is to hear once she is out of the field: a night with a river in it, six people who can't keep
 // anything to themselves, a morning, and a town that is singing about somebody.
 
-import { lampAt, soul, type Country } from '../sim/country.ts';
+import { lampAt, type Country } from '../sim/country.ts';
 import { has } from '../sim/legend.ts';
 import { offRiver, riverHalf } from '../sim/lie.ts';
 import { ROAD } from '../sim/place.ts';
 import { strongest } from '../sim/sayings.ts';
-import { FIRST_SOUL, HOME, SOUL_KEYS, STOPS, type SoulKey } from '../sim/souls.ts';
+import { DUCHESS, FIRST_SOUL, HOME, SOUL_KEYS, STOPS, type SoulKey } from '../sim/souls.ts';
 import type { Detail, Tale, ThingId } from '../sim/tale.ts';
 import { TURNING, songOf } from '../sim/town.ts';
 import type { Hero, SimEvent, World } from '../sim/types.ts';
@@ -14,8 +14,9 @@ import { FILM, type Pull } from '../sim/unravel.ts';
 import { BRIDGE, DOCK, GATE, PORT, ROOM, SINGING, inDock, inTown, quayAt, toTown, wet } from '../sim/valley.ts';
 import { clamp, flat, offWay, smooth } from '../sim/vec.ts';
 import type { Band } from './band.ts';
-import type { SungLine } from './chorus.ts';
+import { lineIn, type SungLine } from './chorus.ts';
 import type { Ears } from './ears.ts';
+import { LEAD } from './song.ts';
 import type { Name } from './sounds.ts';
 import { EIGHTH, type Verse } from './tune.ts';
 
@@ -408,19 +409,13 @@ export class Abroad {
   /** One line of it, out loud, with everybody on the same word. */
   sung(world: World, text: string): void {
     const { ears, inn } = this;
-    const all = songOf(world);
-    const v = all.findIndex((x) => x.lines.includes(text));
-    const one = all[v];
-    if (!one) return;
-    const i = one.lines.indexOf(text) as 0 | 1;
-    const beat = ears.now + 2 * EIGHTH;
+    const at = lineIn(songOf(world), text);
+    if (!at) return;
+    const beat = ears.now + LEAD * EIGHTH;
+    const bar = at.verse * 4 + at.line.half * 2;
     // If they are in the middle of it already, they are in the right place.
-    if (inn.scene !== 'inn' || Math.abs(inn.whereIs(beat) - (v * 4 + i * 2)) > 0.02) inn.inn(beat, this.verses(world), v * 4 + i * 2);
-    ears.chorus(this.lineOf(all, v, i), 1.15);
-  }
-  private lineOf(all: ReturnType<typeof songOf>, v: number, i: 0 | 1): SungLine {
-    const one = all[v] as (typeof all)[number];
-    return { text: one.lines[i], thing: one.thing, half: i, last: v === all.length - 1, mood: one.mood };
+    if (inn.scene !== 'inn' || Math.abs(inn.whereIs(beat) - bar) > 0.02) inn.inn(beat, this.verses(world), bar);
+    ears.chorus(at.line, 1.15);
   }
   private verses(world: World): Verse[] {
     return songOf(world).flatMap((v) => (v.thing === null ? [] : [{ thing: v.thing, mood: v.mood, size: v.size }]));
@@ -478,8 +473,7 @@ export class Abroad {
     this.bleat -= dt;
     if (this.bleat < 0) {
       this.bleat = 7 + 6 * Math.abs(Math.sin(now * 1.7));
-      const m = soul(world, 'mump');
-      if (flat(m.pos, h.pos) < 24 && !c.town.here.includes('mump')) ears.there('sheep', { x: m.pos.x + 1.1, z: m.pos.z + 0.6 }, 0.5, { carry: 7, echo: 0.2 });
+      if (flat(DUCHESS, h.pos) < 24) ears.there('sheep', DUCHESS, 0.5, { carry: 7, echo: 0.2 });
     }
 
     // Whatever they were singing in there, they have heard who is in the square. The bar begins now, so that
@@ -515,7 +509,7 @@ export class Abroad {
       const key = `${song.verse}`;
       if (key !== this.asked && all[song.verse]) {
         this.asked = key;
-        for (const v of [song.verse, song.verse + 1]) if (all[v]) for (const i of [0, 1] as const) void ears.kit.sing(this.lineOf(all, v, i));
+        for (const v of all.slice(song.verse, song.verse + 2)) for (const l of v.lines) void ears.kit.sing((lineIn(all, l) as { line: SungLine }).line);
       }
     }
 

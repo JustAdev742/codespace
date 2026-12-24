@@ -4,7 +4,7 @@
 import { bonfire } from './bonfire.ts';
 import type { Life } from './legend.ts';
 import { floorAt, pushOut } from './solids.ts';
-import { CROWD_POST, DAY_POST, NIGHT_POST, SOUL_KEYS, STOPS, VIGILS, makeSoul, type LampKind, type Post, type Soul, type SoulAct, type SoulKey } from './souls.ts';
+import { CROWD_POST, DAY_POST, DUCHESS, NIGHT_POST, SOUL_KEYS, STOPS, VIGILS, makeSoul, type LampKind, type Post, type Soul, type SoulAct, type SoulKey } from './souls.ts';
 import type { Tale } from './tale.ts';
 import { BOAT, MILES, PORT, beside, holdIn, solidsOfRoad, solidsOfTown, treadY } from './valley.ts';
 import type { Solid, World } from './types.ts';
@@ -166,6 +166,7 @@ function solidsOfStops(): Solid[] {
   const off = (at: number, o: number): { x: number; z: number; yaw: number } => beside(at, o);
   const box = (id: string, p: { x: number; z: number; yaw: number }, hx: number, hz: number, high: number, blocks = false): void =>
     void out.push({ id, x: p.x, z: p.z, yaw: p.yaw, hx, hz, r: 0, y0: treadY(p.x, p.z) - 2, y1: treadY(p.x, p.z) + high, stand: false, blocks, breaks: false, low: false });
+  out.push({ id: 'duchess', x: DUCHESS.x, z: DUCHESS.z, yaw: 0, hx: 0, hz: 0, r: 0.46, y0: treadY(DUCHESS.x, DUCHESS.z) - 1, y1: treadY(DUCHESS.x, DUCHESS.z) + 0.6, stand: false, blocks: false, breaks: false, low: false });
   // The pedlar's cart, the boat the boatmen have turned over to lean on, and the hut on the bridge.
   box('pedlarcart', off(18.7, 4.3), 0.62, 0.95, 1.5, true);
   box('upturned', off(35.7, -5.6), 0.62, 1.7, 0.8);

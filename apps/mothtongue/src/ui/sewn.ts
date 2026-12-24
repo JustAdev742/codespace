@@ -267,26 +267,19 @@ export interface TapeStyle {
   align?: 'left' | 'middle';
 }
 
-/** Writing on a strip of cloth, torn off the roll at both ends. */
-export function tape(lines: string[], o: TapeStyle, scale: number, seed: number): HTMLCanvasElement {
-  const size = o.size;
-  const padX = o.padX ?? size * 0.95;
-  const padY = o.padY ?? size * 0.62;
-  const left = o.left ?? 0;
-  const fray = o.fray ?? size * 0.42;
-  const widest = Math.max(o.min ?? 0, ...lines.map((l) => wideOf(l, size)));
-  const row = size * 1.62;
-  const w = Math.ceil(widest + padX * 2 + left);
-  const h = Math.ceil(size + row * (lines.length - 1) + padY * 2 + size * 0.12);
-  const out = 4;
+/** So much is left round a strip of cloth for its shadow. */
+const OUT = 4;
+
+/** A strip of cloth, torn off the roll at both ends, with nothing on it yet, and as much room under it as anything that hangs off it is going to want. */
+function strip(w: number, h: number, fray: number, cloth: [number, number, number], scale: number, seed: number, below = 0): { el: HTMLCanvasElement; c: CanvasRenderingContext2D } {
   const el = document.createElement('canvas');
-  el.width = Math.ceil((w + (fray + out) * 2) * scale);
-  el.height = Math.ceil((h + out * 2 + 4) * scale);
+  el.width = Math.ceil((w + (fray + OUT) * 2) * scale);
+  el.height = Math.ceil((h + OUT * 2 + 4 + below) * scale);
   el.style.width = `${el.width / scale}px`;
   el.style.height = `${el.height / scale}px`;
   const c = el.getContext('2d') as CanvasRenderingContext2D;
   c.scale(scale, scale);
-  c.translate(fray + out, out);
+  c.translate(fray + OUT, OUT);
 
   // The edge wanders a little, as it does when cloth is torn along the thread.
   const edge = new Path2D();
@@ -304,7 +297,6 @@ export function tape(lines: string[], o: TapeStyle, scale: number, seed: number)
   c.restore();
 
   // Loose ends.
-  const cloth = o.cloth ?? LINEN;
   const shade = (k: number): string => `rgb(${cloth.map((v) => Math.round(v * k)).join(',')})`;
   c.lineCap = 'round';
   for (const s of [0, 1])
@@ -339,7 +331,20 @@ export function tape(lines: string[], o: TapeStyle, scale: number, seed: number)
   c.fillStyle = e;
   c.fillRect(0, 0, w, h);
   c.restore();
+  return { el, c };
+}
 
+/** Writing on a strip of cloth. */
+export function tape(lines: string[], o: TapeStyle, scale: number, seed: number): HTMLCanvasElement {
+  const size = o.size;
+  const padX = o.padX ?? size * 0.95;
+  const padY = o.padY ?? size * 0.62;
+  const left = o.left ?? 0;
+  const widest = Math.max(o.min ?? 0, ...lines.map((l) => wideOf(l, size)));
+  const row = size * 1.62;
+  const w = Math.ceil(widest + padX * 2 + left);
+  const h = Math.ceil(size + row * (lines.length - 1) + padY * 2 + size * 0.12);
+  const { el, c } = strip(w, h, o.fray ?? size * 0.42, o.cloth ?? LINEN, scale, seed);
   if (o.mark) {
     c.save();
     c.translate(padX * 0.8, 0);
@@ -350,6 +355,257 @@ export function tape(lines: string[], o: TapeStyle, scale: number, seed: number)
     const free = widest - wideOf(l, size);
     sew(c, l, padX + left + (o.align === 'left' ? 0 : free / 2), padY + size + i * row, size, o.thread ?? INK, seed + i * 31);
   });
+  return el;
+}
+
+/** How a tune feels, which is also what it is sewn with. */
+export type Feel = 'plain' | 'sour' | 'sweet';
+const FEELS: Record<Feel, { cloth: [number, number, number]; thread: Thread; line: string; shine: string }> = {
+  plain: { cloth: LINEN, thread: INK, line: '#9b2c20', shine: '#d4614c' },
+  sour: { cloth: INDIGO, thread: PALE, line: '#7d8dc0', shine: '#b6c2e6' },
+  sweet: { cloth: LINEN, thread: INK, line: '#b07a26', shine: '#efc468' },
+};
+
+/** Threads laid side by side across a shape, all lying the same way. */
+function laidIn(c: CanvasRenderingContext2D, shape: Path2D, reach: number, gap: number, colour: string, shine: string, seed: number): void {
+  c.save();
+  c.clip(shape);
+  c.lineCap = 'butt';
+  for (const [style, width, k] of [[colour, gap * 1.5, 0], [shine, gap * 0.6, 0.6]] as const) {
+    c.strokeStyle = style;
+    c.lineWidth = width;
+    c.beginPath();
+    for (let d = -reach; d <= reach; d += gap) {
+      if (k && seeded(seed + d * 3.3) < k) continue;
+      c.moveTo(-reach, d + reach * 0.5);
+      c.lineTo(reach, d - reach * 0.5);
+    }
+    c.stroke();
+  }
+  c.restore();
+}
+
+/** Two notes on one beam, which is as much as anybody needs to be told. They hang by their feet if it is a sour one, and if it is a sweet one they have hearts. */
+function notes(c: CanvasRenderingContext2D, size: number, feel: Feel, seed: number): void {
+  const { line, shine } = FEELS[feel];
+  const up = feel === 'sour' ? -1 : 1;
+  const heads = [[-0.36, 0.42], [0.34, 0.28]] as const;
+  const top = (x: number): number => -0.52 - (x + 0.36) * 0.2;
+  const draw = (dx: number, dy: number, colour: string, gleam: string): void => {
+    c.save();
+    c.translate(dx, dy);
+    c.scale(1, up);
+    c.strokeStyle = colour;
+    c.lineCap = 'round';
+    c.lineWidth = size * 0.1;
+    c.beginPath();
+    for (const [x, y] of heads) {
+      c.moveTo((x + 0.15) * size, y * size);
+      c.lineTo((x + 0.15) * size, top(x) * size);
+    }
+    c.stroke();
+    const beam = new Path2D();
+    const [a, b] = [heads[0][0] + 0.1, heads[1][0] + 0.2];
+    beam.moveTo(a * size, top(a - 0.15) * size);
+    beam.lineTo(b * size, top(b - 0.15) * size);
+    beam.lineTo(b * size, (top(b - 0.15) + 0.24) * size);
+    beam.lineTo(a * size, (top(a - 0.15) + 0.24) * size);
+    beam.closePath();
+    laidIn(c, beam, size, Math.max(0.8, size * 0.05), colour, gleam, seed);
+    for (const [x, y] of heads) {
+      c.save();
+      c.translate(x * size, y * size);
+      const p = new Path2D();
+      const r = size * 0.2;
+      if (feel === 'sweet') {
+        const k = r * 1.25;
+        p.moveTo(0, k * 1.05);
+        p.bezierCurveTo(-k * 1.5, k * 0.1, -k * 0.95, -k * 1.05, 0, -k * 0.35);
+        p.bezierCurveTo(k * 0.95, -k * 1.05, k * 1.5, k * 0.1, 0, k * 1.05);
+      } else if (feel === 'sour') {
+        // A drop, running off the end of it.
+        p.moveTo(-r * 0.3, -r * 2.1);
+        p.bezierCurveTo(r * 0.3, -r * 0.9, r * 1.1, -r * 0.4, r * 0.9, r * 0.35);
+        p.bezierCurveTo(r * 0.6, r * 1.1, -r * 1.1, r * 1.05, -r * 1.05, r * 0.1);
+        p.bezierCurveTo(-r * 1.0, -r * 0.6, -r * 0.5, -r * 1.1, -r * 0.3, -r * 2.1);
+      } else p.ellipse(0, 0, r * 1.18, r * 0.88, -0.35, 0, Math.PI * 2);
+      p.closePath();
+      laidIn(c, p, r * 2.4, Math.max(0.8, size * 0.05), colour, gleam, seed + x * 9);
+      c.restore();
+    }
+    c.restore();
+  };
+  draw(size * 0.03, size * 0.06, 'rgba(20,12,8,0.4)', 'rgba(20,12,8,0)');
+  draw(0, 0, line, shine);
+}
+
+/** One line out of a song. */
+export interface Stave {
+  text: string;
+  /** Every syllable of it: the word it is in, and how high it is sung, −1 to 1. */
+  notes: readonly { word: number; high: number }[];
+  feel: Feel;
+}
+
+/**
+ * Words that go up and down with the tune, on the thread they are going up and down on. What sort of a tune it is can
+ * be told by the colour of the cloth, or without any: a sour one has its notes hung up by the feet and its ends coming
+ * down, and a sweet one has hearts on, and somebody has been round the edge of it.
+ * It also says where the top of every syllable is, so that something can hop along them.
+ */
+export function stave(s: Stave, size: number, max: number, scale: number, seed: number): { el: HTMLCanvasElement; spots: { x: number; y: number }[]; start: { x: number; y: number } } {
+  const { cloth, thread, line, shine } = FEELS[s.feel];
+  const [padX, padY] = [size * 0.8, size * (s.feel === 'sweet' ? 0.74 : 0.5)];
+  const left = size * 2;
+  const amp = size * 0.46;
+  const gap = wideOf('n n', size) - 2 * wideOf('n', size);
+  // Whatever is leant on has to be leant on in every word of it, now that they are going to be sewn one at a time.
+  let hot = false;
+  let word = 0;
+  const words = s.text.split(' ').map((raw) => {
+    const was = hot;
+    if ((raw.match(/\*/g)?.length ?? 0) % 2) hot = !hot;
+    const text = `${was ? '*' : ''}${raw}${hot ? '*' : ''}`;
+    const many = raw.toLowerCase().replaceAll('*', '').match(/[a-z’']+/g)?.length ?? 0;
+    const mine = s.notes.flatMap((n, i) => (n.word >= word && n.word < word + many ? [i] : []));
+    word += many;
+    const high = mine.reduce((n, i) => n + (s.notes[i] as { high: number }).high, 0) / Math.max(1, mine.length);
+    return { text, mine, high, wide: wideOf(text, size), x: 0, y: 0, row: 0 };
+  });
+  const whole = words.reduce((n, w) => n + w.wide + gap, -gap);
+  const rows = whole > max ? 2 : 1;
+  const widths = [0, 0];
+  let x = 0;
+  let row = 0;
+  for (const w of words) {
+    if (row === 0 && rows === 2 && x + w.wide * 0.5 > whole / 2) {
+      row = 1;
+      x = 0;
+    }
+    w.row = row;
+    w.x = x;
+    x += w.wide + gap;
+    widths[row] = x - gap;
+  }
+  const widest = Math.max(widths[0] as number, widths[1] as number);
+  const pitch = size * 1.5 + amp * 2;
+  const w = Math.ceil(widest + padX * 2 + left);
+  const h = Math.ceil(size * 1.42 + amp * 2 + pitch * (rows - 1) + padY * 2);
+  const fray = size * 0.42;
+  const hang = s.feel === 'sour' ? size * 1.5 : 0;
+  const { el, c } = strip(w, h, fray, cloth, scale, seed, hang);
+  c.lineCap = 'round';
+  const spots = s.notes.map(() => ({ x: 0, y: 0 }));
+  const under: { x: number; y: number; row: number }[] = [];
+  for (const q of words) {
+    q.x += padX + left + (widest - (widths[q.row] as number)) / 2;
+    q.y = padY + amp + size + q.row * pitch - q.high * amp;
+    q.mine.forEach((i, k) => {
+      const at = q.x + (q.wide * (k + 0.5)) / q.mine.length;
+      const n = s.notes[i] as { high: number };
+      spots[i] = { x: at + fray + OUT, y: q.y - size * 1.12 + OUT };
+      under.push({ x: at, y: padY + amp + size * 1.52 + q.row * pitch - n.high * amp, row: q.row });
+    });
+  }
+  // The tune, in running stitch.
+  for (let r = 0; r < rows; r++) {
+    const on = under.filter((p) => p.row === r);
+    if (on.length < 2) continue;
+    const [first, last] = [on[0] as (typeof on)[number], on.at(-1) as (typeof on)[number]];
+    const pts = [{ x: r ? padX * 0.6 : padX + left * 0.86, y: padY + amp + size * 1.52 + r * pitch }, ...on, { x: Math.max(last.x + size, w - padX * 0.4), y: s.feel === 'sour' ? last.y + size * 0.36 : last.y }];
+    if (first.x < (pts[0] as { x: number }).x + size * 0.4) pts.shift();
+    const path = new Path2D();
+    path.moveTo((pts[0] as { x: number }).x, (pts[0] as { y: number }).y);
+    for (let i = 1; i < pts.length; i++) {
+      const at = (k: number): { x: number; y: number } => pts[Math.max(0, Math.min(pts.length - 1, k))] as { x: number; y: number };
+      const [a, b, d, e] = [at(i - 2), at(i - 1), at(i), at(i + 1)];
+      const t = (d.x - b.x) / 3;
+      path.bezierCurveTo(b.x + t, b.y + ((d.y - a.y) / Math.max(1, d.x - a.x)) * t, d.x - t, d.y - ((e.y - b.y) / Math.max(1, e.x - b.x)) * t, d.x, d.y);
+    }
+    const stitch = [size * 0.42, size * 0.3];
+    c.save();
+    c.setLineDash(stitch);
+    for (const [dx, dy, style, wide] of [[size * 0.02, size * 0.05, 'rgba(20,12,8,0.42)', 0.17], [0, 0, line, 0.15], [0, -size * 0.02, shine, 0.05]] as const) {
+      c.save();
+      c.translate(dx, dy);
+      c.strokeStyle = style;
+      c.lineWidth = Math.max(1, size * wide);
+      c.stroke(path);
+      c.restore();
+    }
+    c.restore();
+  }
+  c.save();
+  c.translate(padX + size * 0.62, padY + amp + size * 0.72);
+  notes(c, size * 1.5, s.feel, seed);
+  c.restore();
+  for (const [i, q] of words.entries()) sew(c, q.text, q.x, q.y, size, thread, seed + i * 31);
+  if (s.feel === 'sweet') {
+    // Over the edge and back, all the way along.
+    for (const [style, wide, off] of [['rgba(40,22,8,0.4)', 2.2, 0.6], [line, 1.6, 0], [shine, 0.6, -0.3]] as const) {
+      c.strokeStyle = style;
+      c.lineWidth = (wide * size) / 15;
+      c.beginPath();
+      for (const [y, way] of [[1, 1], [h - 1, -1]] as const) {
+        c.moveTo(2, y + off);
+        c.lineTo(w - 2, y + off);
+        for (let k = size * 0.4; k < w - 3; k += size * 0.62) {
+          c.moveTo(k + off, y + off);
+          c.lineTo(k + off + (seeded(seed + k) - 0.5), y + off + way * size * 0.34);
+        }
+      }
+      c.stroke();
+    }
+  }
+  if (s.feel === 'sour') {
+    // It is coming down along the bottom.
+    for (let i = 0; i < w / (size * 0.9); i++) {
+      const at = size * 0.5 + (i + 0.7 * seeded(seed + i * 3)) * size * 0.9;
+      const long = size * (0.35 + 1.1 * seeded(seed + i * 7) ** 1.7);
+      const way = (seeded(seed + i * 5) - 0.5) * size * 0.9;
+      if (at > w - 4) break;
+      for (const [style, wide, dx] of [['rgba(4,4,14,0.55)', 2, 1], [seeded(seed + i) > 0.4 ? line : '#d9c99f', 1.15, 0]] as const) {
+        c.strokeStyle = style;
+        c.lineWidth = (wide * size) / 15;
+        c.beginPath();
+        c.moveTo(at + dx, h - 3);
+        c.bezierCurveTo(at + dx, h + long * 0.4, at + way + dx, h + long * 0.6, at + way * 0.7 + dx, h + long);
+        c.stroke();
+      }
+    }
+  }
+  return { el, spots, start: { x: fray + OUT + padX + size * 0.7, y: OUT + padY } };
+}
+
+/** A knot of gold thread, to hop along the words of a song with. */
+export function bead(size: number, scale: number): HTMLCanvasElement {
+  const el = document.createElement('canvas');
+  const wide = size + 6;
+  el.width = el.height = Math.ceil(wide * scale);
+  el.style.width = el.style.height = `${wide}px`;
+  const c = el.getContext('2d') as CanvasRenderingContext2D;
+  c.scale(scale, scale);
+  c.translate(wide / 2, wide / 2);
+  const r = size / 2;
+  c.save();
+  c.shadowColor = 'rgba(4,4,14,0.7)';
+  c.shadowBlur = 3 * scale;
+  c.shadowOffsetY = 1.6 * scale;
+  c.fillStyle = '#7a4c12';
+  c.beginPath();
+  c.arc(0, 0, r, 0, Math.PI * 2);
+  c.fill();
+  c.restore();
+  c.lineCap = 'round';
+  // Wound three times round the needle.
+  for (const [k, turn] of [[0.8, 0.4], [0.52, 1.5], [0.22, 2.7]] as const)
+    for (const [style, width, long] of [['#8a5a18', 0.36, 6.2], ['#d99a34', 0.27, 5.6], ['#ffe39a', 0.1, 2.2]] as const) {
+      c.strokeStyle = style;
+      c.lineWidth = r * width;
+      c.beginPath();
+      c.ellipse(0, 0, r * k, r * k * 0.86, turn, 2.6, 2.6 + long);
+      c.stroke();
+    }
   return el;
 }
 

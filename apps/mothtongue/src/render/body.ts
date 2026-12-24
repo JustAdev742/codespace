@@ -237,6 +237,8 @@ export class Body {
   lap = 0;
   /** What they are sitting on the back of it on, and how high up that is. */
   seat = 0;
+  /** Whether it is a bench, which there is a lot of behind them, or only a stump, which there isn't. */
+  bench = true;
   private lapped = 0;
   /** How much of its own length each corner has room to hang to. */
   private readonly tall: [number, number, number, number] = [1, 1, 1, 1];
@@ -806,15 +808,18 @@ export class Body {
         const shin = i === 0 ? BONE.shinL : BONE.shinR;
         const [now, then] = [P[shin] as THREE.Vector3, J[shin] as THREE.Vector3];
         const top = now.y + 0.085;
+        // A jersey only gets as far as the lap, and lies in it.
+        const over = smooth(((was.y - hem) / Math.max(0.05, was.y - then.y) - 0.6) / 0.35);
         const s = clamp((top - 0.035) / Math.max(0.05, then.y - hem), 0.12, 1);
         a2.set(was.x + now.x - then.x, top + s * (was.y - then.y), was.z + now.z - then.z);
-        at.lerp(a2, lap);
-        (Q[b] as THREE.Quaternion).slerp(q2.setFromEuler(euler.set(0, 0, 0, 'XYZ')), lap * 0.94);
-        short = lerp(short, s, lap);
+        at.lerp(a2, lap * over);
+        (Q[b] as THREE.Quaternion).slerp(q2.setFromEuler(euler.set(-0.42 * (1 - over), 0, 0, 'XYZ')), lap * 0.94);
+        short = lerp(short, lerp(1, s, over), lap);
       } else if (!front && lap > 0.002 && this.seat > 0) {
         // Out over the back of whatever it is, and down behind.
-        (Q[b] as THREE.Quaternion).slerp(q2.setFromEuler(euler.set(1.02, 0, i === 2 ? 0.16 : -0.16, 'XYZ')), lap * 0.94);
-        short = lerp(short, 0.62, lap);
+        const [out, wide] = this.bench ? [1.02, 0.16] : [0.1, -0.06];
+        (Q[b] as THREE.Quaternion).slerp(q2.setFromEuler(euler.set(out, 0, i === 2 ? wide : -wide, 'XYZ')), lap * 0.94);
+        if (this.bench) short = lerp(short, 0.62, lap);
       }
       this.tall[i] = short;
     }

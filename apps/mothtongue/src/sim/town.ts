@@ -224,14 +224,17 @@ function attend(world: World, h: Hero): void {
   const shy = s.mood === 'sour' && !small;
   const act = shy ? 'shy' : small && rule.act === 'aside' ? 'point' : rule.act;
   const near = shy ? Math.max(3.4, rule.near) : small ? Math.min(1.6, rule.near) : rule.near;
-  const a = yawTo(h.pos, who.pos);
+  // Nobody says anything to the back of somebody's head. They come round to where they will be looked at.
+  const from = wrap(yawTo(h.pos, who.pos) - h.view);
+  const side = Math.sign(from) || 1;
+  const a = h.view + side * clamp(Math.abs(from), 0.5, 1.75);
   // Kneeling is done in front of somebody. So is stopping them.
   const face = rule.act === 'kneel' ? h.yaw + (t.round % 2 ? 0.5 : -0.5) : a;
   const spot = { x: h.pos.x + Math.sin(face) * near, z: h.pos.z + Math.cos(face) * near };
   who.busy = 6.5;
   who.has = rule.bring;
   who.eyes = h.pos;
-  if (rule.many === 0 || flat(who.pos, h.pos) < near + 0.6) {
+  if (rule.many === 0 || (flat(who.pos, h.pos) < near + 0.6 && Math.abs(from) < 1.9)) {
     who.act = act;
     who.st = 0;
   } else send(who, spot.x, spot.z, act, yawTo(spot, h.pos), shy ? 1.2 : 2.3);

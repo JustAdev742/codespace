@@ -2,9 +2,12 @@
 // their mouth. Anybody who can't be seen has their face sewn on instead. The truth is not sewn on anything:
 // it is painted, on a board, with a black edge, and nobody has ever kept one.
 
+import { stepsOf, type SungLine } from '../audio/chorus.ts';
+import { LEAD } from '../audio/song.ts';
+import { BAR, EIGHTH } from '../audio/tune.ts';
 import { wrapLines } from './font.ts';
 import { page } from './page.ts';
-import { INK, RED, badge, notice, tape } from './sewn.ts';
+import { INK, RED, badge, bead, notice, stave, tape, type Stave } from './sewn.ts';
 
 export type How = 'shout' | 'talk' | 'mutter' | 'hero' | 'sing';
 /** What it is written on: tape; tape twice the size, for whoever saw it; and a board, for the truth. */
@@ -53,6 +56,8 @@ interface Caption {
   end: -1 | 1;
   placed: boolean;
   lean: number;
+  /** If they are singing it: a knot of gold, and where it is to be, and when. */
+  hop: { el: HTMLCanvasElement; to: { x: number; y: number; t: number }[] } | null;
 }
 
 export interface Spot {
@@ -105,6 +110,16 @@ const rect = (b: Box): Rect => ({ l: b.x - b.w / 2, r: b.x + b.w / 2, t: b.y - b
 const under = (a: Rect, b: Rect): number => (Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t))) / Math.max(1, (a.r - a.l) * (a.b - a.t));
 const within = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(Math.max(lo, hi), v));
 
+/** What a line of a song looks like: how high each syllable goes, as a share of how high any of them do. */
+export function staveOf(l: SungLine): Stave {
+  const steps = stepsOf(l);
+  const all = steps.map((s) => s.step);
+  const [low, high] = [Math.min(...all), Math.max(...all)];
+  // A line that hardly moves shouldn't look as though it does.
+  const reach = Math.max(5, high - low) / 2;
+  return { text: l.text, notes: steps.map((s) => ({ word: s.word, high: (s.step - (low + high) / 2) / reach })), feel: l.mood };
+}
+
 export class Captions {
   readonly el = document.createElement('div');
   /** The same words for anybody who has the screen read to them. */
@@ -133,8 +148,9 @@ export class Captions {
     return Math.max(13, Math.min(27, page.h * 0.0176)) * this.scale;
   }
 
-  say(who: number, text: string, how: How, on: On = 'tape'): void {
-    this.live.textContent = `${this.name(who)}: ${text.replaceAll('*', '')}`;
+  /** `song` is where in the tune it comes, if there is one. */
+  say(who: number, text: string, how: How, on: On = 'tape', song: SungLine | null = null): void {
+    this.live.textContent = `${this.name(who)}${song ? ', singing' : ''}: ${text.replaceAll('*', '')}`;
     if (!this.on) return;
     for (const c of this.list.filter((c) => c.who === who)) this.drop(c);
     const loud = on !== 'tape' || how === 'hero';
@@ -142,13 +158,21 @@ export class Captions {
     const max = (Math.min(page.w * (loud ? 0.5 : 0.3), size * (on === 'board' ? 26 : 20)) * 14) / size;
     const seed = ++this.n * 7 + who;
     const px = Math.min(2, devicePixelRatio);
-    const strip = on === 'board' ? notice(wrapLines(text.toUpperCase(), max), size, px, seed) : tape(wrapLines(text, max), { size, thread: how === 'hero' ? RED : INK }, px, seed);
+    const sung = song ? stave(staveOf(song), size, Math.min(page.w * 0.46, size * 40), px, seed) : null;
+    const strip = sung ? sung.el : on === 'board' ? notice(wrapLines(text.toUpperCase(), max), size, px, seed) : tape(wrapLines(text, max), { size, thread: how === 'hero' ? RED : INK }, px, seed);
     const el = document.createElement('div');
     const w = parseFloat(strip.style.width);
     const h = parseFloat(strip.style.height);
     el.style.cssText = `position:absolute;left:0;top:0;width:${w}px;height:${h}px;opacity:0;will-change:transform,opacity;transform-origin:50% 100%`;
     strip.style.position = 'absolute';
     el.append(strip);
+    let hop: Caption['hop'] = null;
+    if (sung && song) {
+      const knot = bead(size * 0.66, px);
+      knot.style.cssText += ';position:absolute;left:0;top:0;will-change:transform';
+      el.append(knot);
+      hop = { el: knot, to: [{ ...sung.start, t: 0 }, ...stepsOf(song).map((s, i) => ({ ...(sung.spots[i] as { x: number; y: number }), t: (s.slot + LEAD) * EIGHTH }))] };
+    }
     this.el.append(el);
     const thick = Math.max(3, this.base * (loud ? 0.31 : 0.22));
     const yarn: [string, number, string][] = on === 'board' ? [['#0b0910', 2.4, ''], ['#15131a', 0, '']] : [['#120f1c', thick + 2.4, ''], [how === 'hero' ? '#b23a29' : '#eadfc0', thick, ''], [how === 'hero' ? '#6e1c17' : '#a28f68', thick * 0.8, `${(thick * 0.24).toFixed(1)} ${(thick * 0.72).toFixed(1)}`]];
@@ -165,13 +189,13 @@ export class Captions {
       return p;
     });
     const plain = text.replaceAll('*', '').length;
-    // The old words go before the new ones come.
-    const up = this.list.filter((c) => c.life - c.t > 0.12);
-    const most = loud ? 0 : MOST - 1 - Number(up.some((c) => c.on !== 'tape' && c.t < 1.2));
+    // The old words go before the new ones come. Nobody can talk a roomful of people out of a song, though.
+    const up = this.list.filter((c) => c.life - c.t > 0.12 && (loud || !c.hop));
+    const most = loud ? 0 : Math.max(0, MOST - 1 - Number(up.some((c) => c.on !== 'tape' && c.t < 1.2)) - Number(!song && this.list.some((c) => c.hop)));
     const spare = up.filter((c) => c.on === 'tape' || loud || c.t > 1.2).sort((a, b) => b.t / b.life - a.t / a.life);
     const go = spare.slice(0, Math.max(0, spare.length - most));
     for (const c of go) c.life = Math.max(c.t, 0) + 0.12;
-    this.list.push({ who, how, on, el, face: null, seed, line, w, h, t: go.length ? -0.1 : 0, life: (loud ? 1.9 : 1.25) + plain * 0.052, x: 0, y: 0, ax: 0, ay: 0, dx: 0, dy: 0, place: null, sent: false, box: null, since: -9, out: 0, end: -1, placed: false, lean: on === 'board' ? 0 : ((seed * 37) % 100) / 100 - 0.5 });
+    this.list.push({ who, how, on, el, face: null, seed, line, w, h, t: go.length && !song ? -0.1 : 0, life: song ? 2 * BAR * EIGHTH + 0.12 : (loud ? 1.9 : 1.25) + plain * 0.052, x: 0, y: 0, ax: 0, ay: 0, dx: 0, dy: 0, place: null, sent: false, box: null, since: -9, out: 0, end: -1, placed: false, lean: on === 'board' ? 0 : (((seed * 37) % 100) / 100 - 0.5) * (song ? 0.5 : 1), hop });
   }
 
   /** Somebody who has only just turned up may have started talking before anybody had a look at them. */
@@ -392,6 +416,7 @@ export class Captions {
     const top = c.y - c.h + (1 - go) * -8;
     c.el.style.opacity = seen.toFixed(3);
     c.el.style.transform = `translate(${(c.x - c.w / 2).toFixed(1)}px, ${top.toFixed(1)}px) rotate(${a.toFixed(2)}deg) scale(${(pop * size).toFixed(3)})`;
+    if (c.hop) this.bounce(c.hop, c.t);
     if (c.face) {
       const wide = parseFloat(c.face.style.width);
       c.face.style.opacity = c.out.toFixed(2);
@@ -402,6 +427,23 @@ export class Captions {
       l.setAttribute('d', d || 'M0 0');
       l.setAttribute('opacity', d ? (seen * (i ? 1 : 0.7)).toFixed(2) : '0');
     });
+  }
+
+  /** The knot comes down on every syllable exactly when they do. */
+  private bounce(hop: NonNullable<Caption['hop']>, t: number): void {
+    const n = Math.max(0, hop.to.findLastIndex((p) => p.t <= t));
+    const a = hop.to[n] as { x: number; y: number; t: number };
+    const b = hop.to[n + 1];
+    const r = parseFloat(hop.el.style.width) / 2;
+    let [x, y] = [a.x, a.y];
+    if (b) {
+      const k = within((t - a.t) / Math.max(0.05, b.t - a.t), 0, 1);
+      x += (b.x - a.x) * k;
+      y += (b.y - a.y) * k - 4 * k * (1 - k) * r * (1.5 + 3 * Math.min(1, b.t - a.t));
+    }
+    // It is only thread. It gives a little when it lands.
+    const give = 0.3 * Math.exp(-(t - a.t) * 16);
+    hop.el.style.transform = `translate(${(x - r).toFixed(1)}px, ${(y - r).toFixed(1)}px) scale(${(1 + give * 0.6).toFixed(3)}, ${(1 - give).toFixed(3)})`;
   }
 
   /** From the words to the mouth, round the front of the face and not across it. */

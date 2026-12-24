@@ -145,6 +145,9 @@ export const NIGHT_POST: Partial<Record<SoulKey, Post>> = {
   tunnock: onRoad(56.4, 2.5, 0.8, 0.5),
 };
 
+/** Mump's sheep, on the other side of the lantern from him. She goes everywhere with him, and he has been looking for her since Tuesday. */
+export const DUCHESS: Post = onRoad(10.7, -3.55, 1.15);
+
 /** Where they stand to see her come in: on either side, out of the light. */
 export const CROWD_POST: Record<SoulKey, Post> = {
   reeve: post(-2.5, 4.0, 0.5),

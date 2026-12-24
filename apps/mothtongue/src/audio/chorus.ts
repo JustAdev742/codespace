@@ -1,6 +1,7 @@
 // What they are singing in the inn. They have got hold of the tune already, and between them most of the words.
 
 import type { ThingId } from '../sim/tale.ts';
+import type { VerseOf } from '../sim/town.ts';
 import { LEAD, SPAN, scan } from './song.ts';
 import { BAR, EIGHTH, REFRAIN, midi, phraseOf, sounding, type Mood, type Phrase } from './tune.ts';
 import { SOULS, sing, type Singer } from './voice.ts';
@@ -14,6 +15,14 @@ export interface SungLine {
   /** The first time round, or the last. */
   last: boolean;
   mood: Mood;
+}
+
+/** Whereabouts in the song that is: which verse, and which half of it. */
+export function lineIn(song: readonly VerseOf[], text: string): { verse: number; line: SungLine } | null {
+  const verse = song.findIndex((v) => v.lines.includes(text));
+  const v = song[verse];
+  if (!v) return null;
+  return { verse, line: { text, thing: v.thing, half: v.lines[0] === text ? 0 : 1, last: verse === song.length - 1, mood: v.mood } };
 }
 
 /** The notes of one line: twelve eighths of them, and whatever was going on just before. */
@@ -39,6 +48,13 @@ const SINGERS: readonly (Singer & { low: number; high: number })[] = [
   { voice: who(10), up: 0, off: 6, late: 0.02, gain: 0.7, low: 57, high: 74 },
   { voice: who(7), up: 0, off: -24, late: 0.045, gain: 0.7, low: 48, high: 65 },
 ];
+
+/** How high up the scale the tune is at each syllable, for anybody who would like to see it. */
+export function stepsOf(l: SungLine): { word: number; slot: number; step: number }[] {
+  const t = tuneOf(l);
+  const long = t.notes.reduce((n, [, k]) => n + k, 0);
+  return scan(l.text).map((s) => ({ word: s.word, slot: s.slot, step: sounding(t.notes, (t.from + Math.floor(s.slot) + long) % long) }));
+}
 
 /** Everybody in the inn, on one line of it. */
 export function chorus(l: SungLine): Float32Array {

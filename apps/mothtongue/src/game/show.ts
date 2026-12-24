@@ -25,7 +25,7 @@ import { BRAM } from '../sim/folk.ts';
 import { girth } from '../sim/sayings.ts';
 import { THE_INN } from '../sim/town.ts';
 import type { CryId, SimEvent, World } from '../sim/types.ts';
-import { SINGING, SQUARE } from '../sim/valley.ts';
+import { ROOM as INDOORS, SINGING, SQUARE, toTown } from '../sim/valley.ts';
 import { clamp, lerp, smooth, wrap, yawTo } from '../sim/vec.ts';
 import type { Body } from '../render/body.ts';
 import type { Country } from './cast.ts';
@@ -89,6 +89,12 @@ const ROOM: Record<Exclude<CryId, 'giant'> | 'none', readonly [number, number]> 
   horns: [1.6, 2.6],
   arms: [2.6, 2.75],
   crows: [2.9, 3.3],
+};
+
+/** In the cottage, with the door shut or without. */
+const indoors = (x: number, z: number): boolean => {
+  const { u, v } = toTown(x, z);
+  return u > INDOORS.u0 && u < INDOORS.u1 && v > INDOORS.v0 && v < INDOORS.v1;
 };
 
 const KEY = new THREE.Color('#ffb98a');
@@ -490,6 +496,9 @@ export class Show {
       if (!body) return null;
       body.joint(BONE.head, p);
       if (p.lengthSq() < 1e-9) return null;
+      // There is a wall between somebody who is indoors and anybody who isn't, and she is in the only door.
+      const eye = this.cam.position;
+      if (who >= 0 && indoors(eye.x, eye.z) !== indoors(p.x, p.z)) return { x: p.x < eye.x ? 0 : 1, y: 0.5, r: 1, mouth: null, far: 1, behind: true };
       const e = body.boneMatrix(BONE.head).elements;
       const front = this.spot3.set(e[8], e[9], e[10]).normalize();
       const from = this.spot.subVectors(this.cam.position, p).normalize();
@@ -762,6 +771,7 @@ export class Show {
       f.update(world, p, at, t.pyaw + wrap(t.yaw - t.pyaw) * alpha, slow, this.wind);
       this.wear(f.body, f.id, this.cam.position, dt);
     }
+    this.friendly = world.country?.open ?? false;
     if (this.locals) {
       this.locals.update(world, alpha, slow, this.wind, this.cam.position);
       for (const [id, a] of this.locals.actors) if (a.here) this.wear(a.body, id, this.cam.position, dt);
@@ -879,13 +889,15 @@ export class Show {
       return;
     }
     // All there or all gone, and quickly: a man half worn away is not a thing anybody should have to look at.
-    // Never the ones close enough to her to do any harm.
+    // Never the ones close enough to her to do any harm. Nobody on the road or in the town is going to.
     const gone = w.value > 0.5;
-    const between = t > 0 && t < len - (gone ? 1.9 : 2.3) && off < (gone ? 0.9 : 0.62);
+    const between = this.friendly ? t > 0 && t < len - (gone ? 0.35 : 0.55) && off < (gone ? 0.72 : 0.5) : t > 0 && t < len - (gone ? 1.9 : 2.3) && off < (gone ? 0.9 : 0.62);
     const want = near < (gone ? 1.8 : 1.5) || between ? 1 : 0;
     w.value = this.settled ? clamp(w.value + Math.sign(want - w.value) * dt * 4.5, 0, 1) : want;
   }
 
+  /** Out of the field, and among people who only want to talk. */
+  private friendly = false;
   private staged: Take | null = null;
   private lamp = 0;
   /** How much of that lamp she is getting. */

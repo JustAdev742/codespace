@@ -443,6 +443,8 @@ export class SoulActor {
     };
     stand();
     b.lap = sat ? 1 : 0;
+    b.seat = sat ? Math.max(seat, 0.02) : 0;
+    b.bench = this.key === 'lovage';
 
     const kind = this.inHand(s);
     /** Whatever is in their hands, held as they hold it. */

@@ -12,6 +12,8 @@ export interface Syllable {
   weight: number;
   /** Which eighth it falls on, counting from the first beat. The two before that are for running up to it. */
   slot: number;
+  /** Which word it is part of. */
+  word: number;
 }
 
 /** So many eighths of a line come before its first beat. */
@@ -52,7 +54,7 @@ export function scan(text: string): Syllable[] {
     bits.forEach((b, n) => {
       // Whatever it is, if it is the end of the line then it is the word they have all been waiting for.
       const heavy = bits.length === 1 ? !LIGHT.has(word) || i === all.length - 1 : n === lean;
-      out.push({ ...b, weight: (heavy ? 1 : 0) + (w.hard && n === lean ? 0.8 : 0), slot: 0 });
+      out.push({ ...b, weight: (heavy ? 1 : 0) + (w.hard && n === lean ? 0.8 : 0), slot: 0, word: i });
     });
   });
   fit(out);
