@@ -46,7 +46,7 @@ export class Session {
   removeCar(e: Entry): void { this.entries.splice(this.entries.indexOf(e), 1); e.view.remove(); e.vehicle.remove(); this.forget(); }
   /** Gives an entry another vehicle, e.g. the same car with a changed file. */
   swap(e: Entry, v: Vehicle): void { const paint = e.view.livery; e.view.remove(); e.vehicle.remove(); e.vehicle = v; e.view = new CarView(v, paint).addTo(this.scene); this.watch(e); this.forget(); }
-  private watch(e: Entry): void { e.view.onBreak = (at, panel, size) => this.onBreak?.(e, at, panel, size); }
+  private watch(e: Entry): void { e.view.groundAt = (x, y, z) => this.world.raycast({ x, y, z }, { x, y: y - 30, z })?.point.y ?? y - 30; e.view.onBreak = (at, panel, size) => this.onBreak?.(e, at, panel, size); }
   /** Puts a car on the ground at a spawn point, undamaged and rolling at the spawn speed. */
   place(e: Entry, s: Spawn): void {
     const from = 60, hit = this.world.raycast({ x: s.x, y: from, z: s.z }, { x: s.x, y: -40, z: s.z }), y = hit ? hit.point.y : 0;
@@ -67,7 +67,7 @@ export class Session {
     this.solver = this.versusCost = 0; const t0 = performance.now(); this.acc = Math.min(this.acc + dt, 0.12); let n = 0;
     while (this.acc >= TICK) { this.acc -= TICK; if (this.replaying) this.replayTick(); else this.liveTick(); ++n; this.onTick?.(); }
     this.cost = performance.now() - t0; this.simulated = n * TICK;
-    const a = this.acc / TICK; for (const e of this.entries) e.view.update(a); this.props.render(a); this.versus?.draw(a);
+    const a = this.acc / TICK; for (const e of this.entries) e.view.update(a, dt); this.props.render(a); this.versus?.draw(a);
   }
   private step(): void {
     const t0 = performance.now(); this.world.stepFixed(STEPS_PER_TICK); const t1 = performance.now(); this.solver += t1 - t0; if (!this.versus) return;

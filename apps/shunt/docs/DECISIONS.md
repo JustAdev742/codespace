@@ -479,3 +479,37 @@ The 600 runs that go with every change had no fault left; 10,000 had seven. Each
   column, which is a spring, and 47 kN from the tie rods pushed it 5 cm away from where the driver held it. The rods' lever arms were taken with the rack where the
   driver wanted it, so a rod that swung round did work that its spring did not lose: up to 100 J in a step. They are taken now with the rack where it is. The
   drawing of a loaded rack also had it move the wrong way.
+
+## 60. Tracked vehicles
+
+- **A belt is not simulated shoe by shoe.** All wheels of a side turn as one, with the inertia of the belt, and drive and brakes act on that one speed. Each wheel presses its part of
+  the belt on the ground through the tire model of the wheeled vehicles: a shoe that drags sideways or lengthwise is a brush, which is the shear theory of
+  Wong and Chiang (Proc. IMechE Part D 215, 2001, 343-355). That gives turning resistance, slip and pivot turns without a formula of their own. A few hundred rigid links with joints would cost more than the
+  rest of the vehicle, for detail that nobody sees at a distance of two metres.
+- **The belt between the wheels carries too.** It lies on the ground as a larger arc around each road wheel, so a carrier does not drop into a trench that is shorter than itself, and it runs up from the last
+  road wheel to the sprocket as a ramp, so it climbs a wall of 0.61 m. What presses on the belt between two wheels loads both of them by the rule of levers. Putting the whole load on the nearer wheel looked
+  harmless and was the main cause of energy faults in violent random runs: 13 % of them had one, now none in 1000.
+- **Steering is hydrostatic.** A unit between engine and sprockets adds speed to one side and takes it from the other, so the inner track gives its power back to the outer one. On the spot the tracks run against each
+  other. The unit still couples both sides when a track is off.
+- **Shoes are for the eye.** `sh_vehicle_get_shoes()` lays them along the loop from the positions of the hubs and the turn of the sprocket. The engine lets go of a track that comes off; the playground lets it
+  fall as a chain of its own, which touches nothing.
+- The carrier has the published measures and performance of the most common vehicle of its kind; `docs/VALIDATION.md` lists what is compared.
+
+## 61. Pressed metal does not hand the blow back
+
+A contact has to pass its force through a node of a few kilograms, and the explicit steps of the crash solver only allow such a node a spring of limited stiffness. In a car the metal behind it folds long before that
+matters. The tracked carrier has a hull of thick plate: at 40 km/h its two front corners stored 480 kJ in these springs, sank in by 13 cm and threw it back with 74 % of its speed. The truck came back
+with 65 % at 25 km/h.
+
+Steel or aluminium pressed that hard yields under the surface. Contacts now follow the hysteretic spring of [Walton and Braun](https://doi.org/10.1122/1.549893): the load falls ten times as fast on the way out as it
+rose on the way in, and the difference is booked as plastic work. The rule stops at three times the weight of the car on a node, and three quarters of the weight on a point of a panel, so that nothing at rest creeps into the ground. Means over seven speeds
+around each value, before and after:
+
+| | 25 km/h | 40 km/h | 56 km/h |
+|---|---|---|---|
+| tracked carrier | 0.57 → 0.29 | 0.74 → 0.39 | 0.39 → 0.28 |
+| truck | 0.65 → 0.30 | 0.41 → 0.24 | 0.25 → 0.16 |
+| kart | 0.41 → 0.19 | 0.19 → 0.08 | 0.17 → 0.05 |
+| sedan | 0.31 → 0.31 | 0.22 → 0.21 | 0.10 → 0.12 |
+
+Crush and peak deceleration of the four cars moved by less than their scatter, and the energy books of the slow crashes close two to five times better, because less energy passes through the springs.

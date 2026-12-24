@@ -30,6 +30,8 @@ enum ContactKind : int8_t { kSkinWorld, kNodeWorld, kBarWorld, kWheelWorld, kLeg
 
 // Stiffness of a lump of steel pressed flat, of a node or member before that, and the force that crushes its section, for a car of 1300 kg [N/m, N/m, N].
 constexpr float kSolid = 6e7f, kNodeSpring = 2.5e6f, kNodeCrush = 1.6e5f;
+// What is pressed on harder than kFirm [N], about three times the weight of the car, yields there for good: on the way out its load falls kSpring times as fast as it came.
+constexpr float kFirm = 0.25f * kNodeCrush, kSpring = 10;
 constexpr float kThinCrush = 8e4f;              // and the force that folds a bulkhead or a radiator (estimate) [N]
 constexpr float kWakeSpeed = 1.2f;              // structure behind a surface that will be hit within kWakeSteps at more than this speed wakes up [m/s]
 
@@ -41,6 +43,7 @@ struct Contact {
   float k = 0, damp = 0;        // [N/m], [N s/m]
   float Fy = 1e30f, room = 0;   // force at which the surface gives way [N], and how far it can [m]
   float hard = 0, from = 1e30f; // metal pressed flat: extra stiffness [N/m] beyond this depth [m]
+  float firm = 1e30f;           // what is pressed on harder than this gives for good, and springs back over a short way only [N]
   float mu = 0;
   int8_t kind = kSkinWorld; bool asleep = false; int16_t id = 0, tri = -1;   // skin point, node, member, wheel or pair; triangle it touches (of the world or of the other car's skin)
 
@@ -48,6 +51,7 @@ struct Contact {
   v3 F;                         // force on side a [N]
   float fn = 0, el = 0;         // normal force and its elastic part
   float give = 0;               // permanent indentation this step [m]
+  float set = 0;                // energy that the pressed metal keeps instead of springing back [J]
   float kn = 0, vis = 0;        // -dF/dv along the normal and across it [N s/m]
   v3 slip;                      // unit direction of sliding, zero when the surfaces stick
   float held = 0;               // normal force that sets the friction limit; follows fn from one iteration to the next

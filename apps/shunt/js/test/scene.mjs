@@ -13,3 +13,10 @@ export async function ruts(world, vehicle) {
   for (let k = 0; k < 60; ++k) { await world.stepFixed(8); updates += map.update(); } for (let k = 0; k < 6; ++k) { await world.hash(); updates += map.update(); }
   let deepest = 0, highest = 0, sum = 0; for (const d of map.depth) { deepest = Math.max(deepest, d); highest = Math.min(highest, d); sum += d; } return { car, map, id, updates, surface: car.wheels[3].surface, deepest, highest, sum, hash: await world.hash() };
 }
+/** A tracked vehicle drives off and throws its left track. Tells how many shoes there are to draw and where they lie. */
+export async function tracks(world, vehicle) {
+  world.addGround('concrete'); const car = await world.addVehicle(vehicle), belts = car.belts(), draw = async () => { let n = []; for (let k = 0; k < 6; ++k) { await world.hash(); n = belts.map(b => b.update()); } return n; };
+  car.controls.throttle = 1; for (let k = 0; k < 100; ++k) await world.stepFixed(8); const both = await draw(), m = belts[1].matrices, y = [], z = []; for (let i = 0; i < m.length; i += 16) { y.push(m[i + 13]); z.push(m[i + 14]); }
+  const flat = y.filter(h => h < Math.min(...y) + 0.1).length; car.cutTire(4); for (let k = 0; k < 10; ++k) await world.stepFixed(8);
+  return { car, belts, both, one: await draw(), shoe: car.shoeMesh()?.indices.length ?? 0, low: Math.min(...y), high: Math.max(...y), side: z.reduce((a, b) => a + b, 0) / z.length, flat, moved: car.position.x, hash: await world.hash() };
+}

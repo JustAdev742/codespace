@@ -179,13 +179,19 @@ Light lightness(HostBody& q, v3 r, v3 n) {
 // Force of a contact pressed in by -x0 whose sides part at v. light: inverse mass of the pair. Damper and friction can at
 // most bring the two sides to rest within a few substeps.
 void pushApart(Contact& c, v3 v, Light light, float h) {
-  c.el = c.fn = c.give = 0; c.F = {0, 0, 0}; float e = -c.x0; if (e <= 0) return;
+  c.el = c.fn = c.give = c.set = 0; c.F = {0, 0, 0}; float e = -c.x0; if (e <= 0) return;
   const float most = 0.4f / (h * h * light.n), k = minf(c.k, most), hard = minf(c.hard, most - k), stop = 0.4f / (h * light.n), grab = 0.4f / (h * light.any), vn = dot(v, c.n);
   // A spring of another stiffness holds the same energy at another depth. Energies belong to the moment of the velocities, half a
   // substep ago: seen from here, every change of stiffness while a blow comes in would leave a little more in the spring than went into it.
   if (const float half = 0.5f * h * vn, then = e + half; c.was > 0 && then > 0 && (k != c.was || hard != c.wasHard)) { e = Contact::depthOf(Contact::energyAt(then, c.was, c.wasHard, c.from), k, hard, c.from) - half; c.x0 = -e; }
   c.was = k; c.wasHard = hard; if (e <= 0) return;
   if (k * e > c.Fy && c.room > 0) { c.give = minf(e - c.Fy / k, c.room); c.room -= c.give; c.x0 += c.give; e -= c.give; }
+  // Metal that has been pressed together yields under its surface and does not hand the blow back: on the way out the load falls
+  // kSpring times as fast as it came (Walton & Braun 1986, https://doi.org/10.1122/1.549893), down to what a part bears without yielding.
+  if (const float end = k * e + hard * maxf(e - c.from, 0.0f); vn > 0 && end > c.firm) {
+    float back = minf((kSpring - 1) * vn * h, e); if (k * (e - back) + hard * maxf(e - back - c.from, 0.0f) < c.firm) back = maxf(e - (hard > 0 && c.firm > k * c.from ? (c.firm + hard * c.from) / (k + hard) : c.firm / k), 0.0f);
+    c.set = Contact::energyAt(e, k, hard, c.from) - Contact::energyAt(e - back, k, hard, c.from); e -= back; c.x0 += back;
+  }
   float damp = c.damp; c.el = k * e; if (e > c.from) { c.el += hard * (e - c.from); damp += 0.8f * std::sqrt(hard / light.n); }      // such a blow is mostly inelastic
   // The force acts over half the travel before and half the travel after this moment. Where a side only touches down or lets go on
   // the way, the spring works over the part in touch alone, or it would give more than it held.
@@ -196,7 +202,7 @@ void pushApart(Contact& c, v3 v, Light light, float h) {
 }
 void book(Ledger& led, const Contact& c, v3 v, float h) {      // v: mean relative velocity over the kick
   const float vn = dot(v, c.n), e = c.Fy * c.give;
-  led.contactDamping -= (double)(c.fn - c.el) * vn * h; led.contactSpring -= (double)c.el * vn * h + e; led.contactFriction -= (double)dot(c.F - c.n * c.fn, v) * h; led.plastic += e;
+  led.contactDamping -= (double)(c.fn - c.el) * vn * h; led.contactSpring -= (double)c.el * vn * h + e + c.set; led.contactFriction -= (double)dot(c.F - c.n * c.fn, v) * h; led.plastic += e + c.set;
 }
 void spread(Vec6* g, const ContactSide& s, v3 f) {
   for (int i = 0; i < s.n; ++i) { float* o = g[s.blk[i]].v; const v3 q = f * s.w[i], t = cross(s.r[i], q); o[0] += q.x; o[1] += q.y; o[2] += q.z; o[3] += t.x; o[4] += t.y; o[5] += t.z; }
@@ -464,7 +470,7 @@ void Vehicle::impactForces(float h, HostBody* hosts) {
       // l = d . along, and along turns with the body: dl/dt = (vb - va - w x d) . along. So the two are pushed at their centres, and the body takes the moment.
       c.a.more(bb, place(q.b) - ib[bb].p, 1 - t); if (bc >= 0) c.a.more(bc, place(q.c) - ib[bc].p, t); c.a.more(ba, xa - ib[ba].p, -1); c.a.more(clBlk[0], d, -1); c.a.more(clBlk[0], {0, 0, 0}, 1);
     }
-    const auto left = [&](int n) { return n < 0 || (q.sheet > 0 && F.nodes[n].kind == kNodeEngine) ? 0.0f : q.sheet > 0 ? maxf(0.4f * F.nodes[n].r + q.sheet - node[n].crush, 0.0f) : crushRoom(n); }; const float ra = left(q.a), rb = left(q.b) * (1 - t), rc = left(q.c) * t; c.k = kOwnSpring * strong; c.Fy = (q.sheet > 0 ? kThinCrush : kNodeCrush) * strong; c.room = ra + rb + rc; c.damp = c.k * 0.0006f;
+    const auto left = [&](int n) { return n < 0 || (q.sheet > 0 && F.nodes[n].kind == kNodeEngine) ? 0.0f : q.sheet > 0 ? maxf(0.4f * F.nodes[n].r + q.sheet - node[n].crush, 0.0f) : crushRoom(n); }; const float ra = left(q.a), rb = left(q.b) * (1 - t), rc = left(q.c) * t; c.k = kOwnSpring * strong; c.Fy = (q.sheet > 0 ? kThinCrush : kNodeCrush) * strong; c.firm = kFirm * strong; c.room = ra + rb + rc; c.damp = c.k * 0.0006f;
     // As between two cars, the spring only holds what was pressed into it. Parts that have ended up inside each other while
     // nothing kept them apart (between two blows, or inside one cluster that has just come to pieces) push nobody.
     if (pressed > 0) c.was = pp.k > 0 ? pp.k : c.k;
@@ -601,7 +607,7 @@ void carsForce(const Meeting& g, float h, float moved) {
     // The spring only holds what was pressed into it: overlap that appears because members turn or wake up inside each other pushes nobody.
     c.x0 = maxf(gap, minf(dot(c.rel, c.n) * h - f.pressed, 0.0f)); if (f.pressed > 0) c.was = f.k > 0 ? f.k : kFrameSpring * strong;
     const float r0 = p.n0 < 0 ? 0 : a.crushRoom(p.n0) * (1 - s), r1 = p.n0 < 0 ? 0 : a.crushRoom(p.n1) * s, r2 = q.n0 < 0 ? 0 : b.crushRoom(q.n0) * (1 - t), r3 = q.n0 < 0 ? 0 : b.crushRoom(q.n1) * t;
-    c.k = kFrameSpring * strong; c.Fy = 1.6e5f * strong; c.room = r0 + r1 + r2 + r3; c.damp = c.k * 0.0006f; c.mu = 0.4f; const float room = c.room;
+    c.k = kFrameSpring * strong; c.Fy = kNodeCrush * strong; c.firm = kFirm * strong; c.room = r0 + r1 + r2 + r3; c.damp = c.k * 0.0006f; c.mu = 0.4f; const float room = c.room;
     pushApart(c, c.rel, lightness(c.a, a.ib.d, c.n) + lightness(k.other, b.ib.d, c.n), h); f.pressed = -c.x0; f.k = c.was; f.push += c.fn * h; f.at = c.at;
     if (c.give > 0) { const float q0 = c.give / room; if (p.n0 >= 0) { a.node[p.n0].crush += q0 * r0; a.node[p.n1].crush += q0 * r1; } if (q.n0 >= 0) { b.node[q.n0].crush += q0 * r2; b.node[q.n1].crush += q0 * r3; } }
     f.blow |= c.give > 0 || (c.fn > 9000 * strong && dot(c.rel, c.n) < -0.3f);       // wrecks that merely lie jammed against each other may sleep

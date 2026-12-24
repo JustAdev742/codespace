@@ -47,6 +47,11 @@ TEST(fleet, road_truck) { fleetTest(kFleet[3]); }
 TEST(fleet, road_bus) { fleetTest(kFleet[4]); }
 
 // Nothing published to compare with, except that a machine must fold and not bounce, and keep its energy books.
+// Metal that folds or is pressed flat gives little back. Heavy and stiff vehicles used to leave the wall with up to three quarters of their speed, because the blow
+// was stored in the springs of the contacts. Cars leave a rigid barrier with 0.1 to 0.2 of the speed at 56 km/h and with about 0.3 at 25 km/h.
+TEST(fleet, no_vehicle_is_a_rubber_ball) {
+  for (const char* car : {"truck", "bus", "crawler", "buggy", "kart", "sedan"}) for (const float kmh : {25.0f, 40.0f}) { float rest = 0; for (const float v : {-1.0f, 0.0f, 1.0f}) { CarRig r(car); rest += Barrier(r, kmh + v, 0.3f).rebound / 3; } char s[64]; std::snprintf(s, sizeof s, "%s at %.0f km/h: restitution", car, kmh); METRIC(s, rest, 0, 0.45, ""); }
+}
 TEST(fleet, barrier_truck) { barrierTest("truck", 0.4f, 1.1f, 60); }
 TEST(fleet, barrier_bus) { barrierTest("bus", 0.6f, 1.8f, 60); }
 TEST(fleet, barrier_buggy) { barrierTest("buggy", 0.3f, 0.8f, 80); }

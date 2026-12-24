@@ -1,5 +1,6 @@
 // Draws one vehicle: the generated body merged into one draw call per material, wheels, lights.
 import * as THREE from 'three';
+import { LooseBelt, type GroundAt } from './loosebelt';
 import type { BeltPoses, DeformingMesh, MeshData, MeshPart, PanelName, Vehicle } from 'shunt-physics';
 import { SuspensionView } from './structure';
 import { canvas, normalMap, tileNoise } from './textures';
@@ -61,8 +62,12 @@ function geometry(m: MeshData, order: string[], keep: (p: MeshPart) => boolean =
 }
 const lampPanels: PanelName[] = ['headlight-l', 'headlight-r', 'taillight-l', 'taillight-r'];
 
+
+
 export class CarView {
-  readonly root = new THREE.Group(); readonly wheels: THREE.Group[] = []; private mounts: { wheel: number; mesh: THREE.Mesh }[] = []; private belts: { belt: BeltPoses; mesh: THREE.InstancedMesh }[] = [];
+  readonly root = new THREE.Group(); readonly wheels: THREE.Group[] = []; private mounts: { wheel: number; mesh: THREE.Mesh }[] = []; private belts: { belt: BeltPoses; mesh: THREE.InstancedMesh; loose: LooseBelt | null }[] = [];
+  /** How high the ground is, for tracks that come off. */
+  groundAt: GroundAt = () => 0;
   private suspension: SuspensionView; private lamp: THREE.MeshPhysicalMaterial; private tail: THREE.MeshPhysicalMaterial; private blob: THREE.Mesh; readonly body: THREE.Mesh; readonly glass: THREE.Mesh;
   private shape: DeformingMesh; private runs: Run[]; private paneRuns: Run[]; private materials: THREE.Material[]; private intact: THREE.Material[]; private firstLamp: number; private seen = 0; private broken = new Set<PanelName>();
   /** Called for every window and lamp that breaks, with a point on it and its panel. */
@@ -94,7 +99,7 @@ export class CarView {
     // Belts of a tracked vehicle: one shoe, drawn many times.
     const shoe = vehicle.shoeMesh(); if (shoe) {
       const g = geometry(shoe, ['frame', 'trim'], () => true);
-      for (const belt of vehicle.belts()) { const o = new THREE.InstancedMesh(g, [s.shoe, s.rubber], 0); o.instanceMatrix = new THREE.InstancedBufferAttribute(belt.matrices, 16).setUsage(THREE.DynamicDrawUsage); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; this.root.add(o); this.belts.push({ belt, mesh: o }); }
+      for (const belt of vehicle.belts()) { const o = new THREE.InstancedMesh(g, [s.shoe, s.rubber], 0); o.instanceMatrix = new THREE.InstancedBufferAttribute(belt.matrices, 16).setUsage(THREE.DynamicDrawUsage); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; this.root.add(o); this.belts.push({ belt, mesh: o, loose: null }); }
     }
     this.suspension = new SuspensionView(this.root, vehicle);
     // Soft contact darkening under the car.
@@ -102,7 +107,7 @@ export class CarView {
     this.blob = new THREE.Mesh(new THREE.PlaneGeometry(i.length * 1.18, i.width * 1.32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); this.blob.position.set((i.boundsMin.x + i.boundsMax.x) / 2, 0.02, 0); this.root.add(this.blob);
   }
   addTo(scene: THREE.Object3D): this { scene.add(this.root, ...this.wheels, ...this.mounts.map(m => m.mesh)); return this; }
-  remove(): void { for (const o of [this.root, ...this.wheels, ...this.mounts.map(m => m.mesh)]) o.removeFromParent(); this.body.geometry.dispose(); this.glass.geometry.dispose(); this.shape.dispose(); this.suspension.remove(); }
+  remove(): void { for (const o of [this.root, ...this.wheels, ...this.mounts.map(m => m.mesh)]) o.removeFromParent(); this.body.geometry.dispose(); this.glass.geometry.dispose(); this.shape.dispose(); this.suspension.remove(); for (const b of this.belts) b.loose?.remove(); }
   // Poses are drawn between the last two physics ticks.
   private prev: Float64Array | null = null; private cur: Float64Array | null = null;
   private sample(into: Float64Array | null): Float64Array {
@@ -116,14 +121,19 @@ export class CarView {
   ghost(on: boolean): void { this.body.material = on ? shared!.shell : this.materials; this.body.castShadow = !on; this.glass.visible = !on; }
   /** Forget the past, after the car was put somewhere else. */
   snap(): void { this.prev = this.sample(this.prev); }
-  update(alpha = 1): void {
+  /** dt: simulated time since the last call [s]. */
+  update(alpha = 1, dt = 0): void {
     const v = this.vehicle, b = (this.cur = this.sample(this.cur)), a = this.prev ?? b;
     [this.root, ...this.wheels].forEach((o, i) => {
       const k = 7 * i, u = CarView.qa.set(a[k + 3], a[k + 4], a[k + 5], a[k + 6]), w = CarView.qb.set(b[k + 3], b[k + 4], b[k + 5], b[k + 6]);
       o.position.set(a[k] + (b[k] - a[k]) * alpha, a[k + 1] + (b[k + 1] - a[k + 1]) * alpha, a[k + 2] + (b[k + 2] - a[k + 2]) * alpha); o.quaternion.slerpQuaternions(u, w, alpha);
     });
     for (const m of this.mounts) { const w = this.wheels[m.wheel], q = v.wheels[m.wheel].mount; m.mesh.position.copy(w.position); m.mesh.quaternion.set(q.x, q.y, q.z, q.w); }
-    for (const { belt, mesh } of this.belts) { mesh.count = belt.update(alpha); mesh.instanceMatrix.needsUpdate = true; }
+    for (const b of this.belts) {
+      const { mesh } = b, on = b.belt.update(alpha); if (on && b.loose) { b.loose.remove(); b.loose = null; }
+      if (!on && mesh.count && dt > 0) { this.speed.set(v.velocity.x, v.velocity.y, v.velocity.z); b.loose = new LooseBelt(mesh, this.speed, this.groundAt); this.root.parent?.add(b.loose.mesh); }
+      mesh.count = on; mesh.instanceMatrix.needsUpdate = true; if (dt > 0) b.loose?.update(dt, this.groundAt);
+    }
     this.bend(alpha); this.suspension.update();
     this.tail.emissiveIntensity = v.brake > 0.03 ? 5 : 0.6;
     const grounded = v.wheels.reduce((n, w) => n + (w.onGround ? 1 : 0), 0) / v.wheels.length; (this.blob.material as THREE.MeshBasicMaterial).opacity = grounded;
@@ -142,5 +152,5 @@ export class CarView {
     const p = this.vehicle.bodyMesh().parts.find(q => q.panel === panel && (q.material === 'glass' || q.material === 'headlight' || q.material === 'taillight')); if (!p) return null;
     const box = new THREE.Box3(), t = new THREE.Vector3(); for (let i = p.firstVertex; i < p.firstVertex + p.vertexCount; ++i) box.expandByPoint(t.fromArray(this.shape.positions, 3 * i)); return { at: box.getCenter(new THREE.Vector3()), size: box.getSize(t).length() };
   }
-  private static qa = new THREE.Quaternion(); private static qb = new THREE.Quaternion();
+  private speed = new THREE.Vector3(); private static qa = new THREE.Quaternion(); private static qb = new THREE.Quaternion();
 }

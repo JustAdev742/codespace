@@ -15,11 +15,11 @@ void profile(World& w, const std::vector<std::array<float, 2>>& p, int surface) 
   std::vector<float> v; std::vector<int32_t> t; for (auto& q : p) for (float y : {-6.0f, 6.0f}) { v.push_back(q[0]); v.push_back(y); v.push_back(q[1]); }
   for (int i = 0; i + 1 < (int)p.size(); ++i) { const int a = 2 * i; for (int k : {a, a + 2, a + 3, a, a + 3, a + 1}) t.push_back(k); } w.addMesh({0, 0, 0}, v.data(), (int)v.size() / 3, t.data(), (int)t.size() / 3, nullptr, surface);
 }
-struct Terrain : CarRig { Terrain(const std::vector<std::array<float, 2>>& p, int surface = kConcrete) : CarRig(kFile, 400, -1) { profile(w, p, surface); car.init(&m); car.assists.autoReverse = 0; } };
+struct Terrain : CarRig { Terrain(const std::vector<std::array<float, 2>>& p, int surface = kConcrete) : CarRig(kFile, 400, -1) { profile(w, p, surface); car.assists.autoReverse = 0; } };
 // A slope that rises by `up` along x and by `side` along y, and the carrier standing on it.
 struct Slope : CarRig {
   Slope(float up, float side, int surface = kConcrete) : CarRig(kFile, 400, -1) {
-    const float L = 100; float v[12] = {-L, -L, 0, L, -L, 0, L, L, 0, -L, L, 0}; for (int i = 0; i < 4; ++i) v[3 * i + 2] = v[3 * i] * up + v[3 * i + 1] * side; const int32_t t[6] = {0, 1, 2, 0, 2, 3}; w.addMesh({0, 0, 0}, v, 4, t, 2, nullptr, surface); car.init(&m);
+    const float L = 100; float v[12] = {-L, -L, 0, L, -L, 0, L, L, 0, -L, L, 0}; for (int i = 0; i < 4; ++i) v[3 * i + 2] = v[3 * i] * up + v[3 * i + 1] * side; const int32_t t[6] = {0, 1, 2, 0, 2, 3}; w.addMesh({0, 0, 0}, v, 4, t, 2, nullptr, surface);
     car.place({0, 0, 0}, fromAxisAngle({0, 1, 0}, -std::atan(up)) * fromAxisAngle({1, 0, 0}, std::atan(side)), {0, 0, 0}); car.controls = Controls{}; car.assists.autoReverse = 0; car.controls.ignition = 1; car.controls.brake = 1;
   }
 };

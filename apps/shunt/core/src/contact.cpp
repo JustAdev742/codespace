@@ -264,7 +264,7 @@ bool Vehicle::skinHit(const World& w, int i, v3 p, int tri, float gap, bool seco
   const SkinPoint& q = m->frame.skin[i]; const Tri& T = triAt(tri); const float kc = 7e5f * wk.strong; Contact* o = newContact(kSkinWorld, i, T.n, p); if (!o) return false;
   o->v0 = holdSkin(i, p, o->a, o->asleep) - surfaceVelocity(w, *s, T, p); o->tri = (int16_t)tri; onBody(*o, w, T);
   const float vn = dot(o->v0, T.n); rest(*o, second ? gap : gap - vn * wk.h, &pressed[i]); o->second = second;
-  o->k = kc; o->Fy = q.Fy * paneLeft(i); o->room = q.depth - len(dent[i]);     // the panel gives way until it rests on the frame behind it
+  o->k = kc; o->Fy = q.Fy * paneLeft(i); o->firm = 0.25f * kFirm * wk.strong; o->room = q.depth - len(dent[i]);     // the panel gives way until it rests on the frame behind it
   o->damp = kc * (o->asleep ? (vn < 0 ? 0.004f : 0.014f) : 0.0003f); o->mu = rubbing(w, T); return true;
 }
 // What a node has pressed into the two surfaces it may touch belongs to these surfaces, whichever of them is found first.
@@ -279,7 +279,7 @@ void Vehicle::sortMemory(NodeState& N, const Tri* hit, const Tri* next) const {
 bool Vehicle::nodeHit(const World& w, int n, v3 p, float radius, int tri, float gap, bool second) {
   const Tri& T = triAt(tri); NodeState& N = node[n]; const v3 at = p - T.n * radius; Contact* o = newContact(kNodeWorld, n, T.n, at); if (!o) return false;
   const Body3 b = bodyOf(n); const v3 r = at - b.p; o->a.add(b.blk, r, 1); o->v0 = b.v + cross(b.w, r) - surfaceVelocity(w, *s, T, at); o->tri = (int16_t)tri; onBody(*o, w, T); rest(*o, second && gap > 0 ? gap : gap - dot(o->v0, T.n) * wk.h, second ? &N.pressed2 : &N.pressed);
-  o->k = kNodeSpring * wk.strong; o->Fy = nodeYield(n) * wk.strong; o->room = crushRoom(n); o->hard = kSolid * wk.strong; o->from = o->Fy / o->k; o->asleep = N.cluster == 0; o->damp = o->k * (o->asleep ? 0.002f : 0.0006f); o->mu = rubbing(w, T);
+  o->k = kNodeSpring * wk.strong; o->Fy = nodeYield(n) * wk.strong; o->firm = kFirm * wk.strong; o->room = crushRoom(n); o->hard = kSolid * wk.strong; o->from = o->Fy / o->k; o->asleep = N.cluster == 0; o->damp = o->k * (o->asleep ? 0.002f : 0.0006f); o->mu = rubbing(w, T);
   if (const float mass = lump[b.blk].mass; mass > 0) o->damp = maxf(o->damp, 0.6f * std::sqrt(o->k * mass));      // bounces back at about a third of its speed
   return true;
 }

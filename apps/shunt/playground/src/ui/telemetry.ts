@@ -15,9 +15,12 @@ const series: Series[] = [
   { title: 'Tread temperature', unit: '°C', digits: 0, min: 0, max: 120, lines: 4, read: (v, i) => mean(v, i, w => w.treadTemp) },
 ];
 
+/** The wheels that stand on the ground: all but the sprockets and idlers of a tracked vehicle, which hold up the ends of its belts. */
+export const standing = (v: Vehicle): number[] => { const foot = v.info.wheel.map(w => w.position.y - w.radius), low = Math.min(...foot); return [...foot.keys()].filter(i => foot[i] < low + 0.1); };
+
 /** The wheels behind each of the four lines. Two wheels: front and rear. More than four: the first axle, and the mean of all others on each side. */
 function lines(v: Vehicle): { name: string; of: number[] }[] {
-  const at = (i: number) => v.info.wheel[i].position, all = [...v.wheels.keys()]; if (all.length === 2) return all.sort((a, b) => at(b).x - at(a).x).map((i, k) => ({ name: k ? 'Rear' : 'Front', of: [i] }));
+  const at = (i: number) => v.info.wheel[i].position, all = standing(v); if (all.length === 2) return all.sort((a, b) => at(b).x - at(a).x).map((i, k) => ({ name: k ? 'Rear' : 'Front', of: [i] }));
   const x = Math.max(...all.map(i => at(i).x)), first = (i: number) => x - at(i).x < 0.4, more = all.length > 4, side = (ahead: boolean, left: boolean) => all.filter(i => first(i) === ahead && at(i).z < 0 === left);
   return [{ name: 'FL', of: side(true, true) }, { name: 'FR', of: side(true, false) }, { name: more ? 'RL mean' : 'RL', of: side(false, true) }, { name: more ? 'RR mean' : 'RR', of: side(false, false) }];
 }

@@ -87,7 +87,7 @@ void Vehicle::touchBars(const World& w) {
     const Body3 P = bodyOf(a), Q = bodyOf(b); Contact* o = newContact(kBarWorld, q.beam, q.n, q.at); if (!o) return;
     // The member carries its load to both ends at the same offset, see impactForces().
     q.contact = (int16_t)(con.n - 1); if (P.blk == Q.blk) o->a.add(P.blk, q.at - P.p, 1); else { const v3 off = q.at - lerp(barAt[a], barAt[b], q.u); o->a.more(P.blk, barAt[a] + off - P.p, 1 - q.u); o->a.more(Q.blk, barAt[b] + off - Q.p, q.u); } o->v0 = q.v; o->tri = q.tri; onBody(*o, w, T); o->pressed = &q.depth; o->x0 = maxf(q.before, -q.depth);
-    o->k = kNodeSpring * strong; o->Fy = kNodeCrush * strong; o->room = crushRoom(a) * (1 - q.u) + crushRoom(b) * q.u; o->hard = kSolid * strong; o->from = o->Fy / o->k; o->asleep = node[a].cluster == 0 && node[b].cluster == 0; o->damp = o->k * (o->asleep ? 0.002f : 0.0006f); o->mu = rubbing(w, T);
+    o->k = kNodeSpring * strong; o->Fy = kNodeCrush * strong; o->firm = kFirm * strong; o->room = crushRoom(a) * (1 - q.u) + crushRoom(b) * q.u; o->hard = kSolid * strong; o->from = o->Fy / o->k; o->asleep = node[a].cluster == 0 && node[b].cluster == 0; o->damp = o->k * (o->asleep ? 0.002f : 0.0006f); o->mu = rubbing(w, T);
   }
 }
 

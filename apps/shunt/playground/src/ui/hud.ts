@@ -1,6 +1,7 @@
 // The driving instruments. Text nodes change only when their text does.
 import type { Vehicle } from 'shunt-physics';
 import { h, sharp } from './dom';
+import { standing } from './telemetry';
 
 const text = (e: HTMLElement, s: string) => { if (e.textContent !== s) e.textContent = s; };
 /** Cold blue through green to hot red, for tire tread temperature. */
@@ -26,13 +27,13 @@ export class Hud {
   }
   /** One row for each axle, seen from above, with twin wheels next to each other. */
   private drawTires(v: Vehicle): void {
-    const { c } = this.tire, ref = (v.info.mass * 9.81) / v.wheels.length, font = (w: number, px: number) => { c.font = `${w} ${px}px "Barlow Condensed", sans-serif`; }; c.clearRect(0, 0, 168, 196); c.textAlign = 'center'; c.textBaseline = 'middle';
-    const at = (i: number) => v.info.wheel[i].position, axles: number[][] = []; [...v.wheels.keys()].sort((a, b) => at(b).x - at(a).x).forEach(i => { const last = axles[axles.length - 1]; if (last && at(last[0]).x - at(i).x < 0.4) last.push(i); else axles.push([i]); });
+    const { c } = this.tire, ref = (v.info.mass * 9.81) / standing(v).length, font = (w: number, px: number) => { c.font = `${w} ${px}px "Barlow Condensed", sans-serif`; }; c.clearRect(0, 0, 168, 196); c.textAlign = 'center'; c.textBaseline = 'middle';
+    const at = (i: number) => v.info.wheel[i].position, axles: number[][] = [], on = standing(v), steers = on.length === v.wheels.length; on.sort((a, b) => at(b).x - at(a).x).forEach(i => { const last = axles[axles.length - 1]; if (last && at(last[0]).x - at(i).x < 0.4) last.push(i); else axles.push([i]); });
     const hh = Math.min(74, 176 / axles.length - 14); axles.forEach((ids, row) => {
       ids.sort((a, b) => at(a).z - at(b).z); const twin = ids.length > 2, wd = twin ? 17 : 25, y = 48 + row * (hh + 22);
       ids.forEach((i, k) => {
         const w = v.wheels[i], x = ids.length === 1 ? 62 : twin ? [18, 42, 126, 150][k] : k ? 134 : 34, load = Math.min(1.9, w.load / ref), slide = Math.min(1, w.slideSpeed / 3.5), f = (hh * load) / 1.9;
-        c.save(); c.translate(x, y); c.rotate(row === 0 ? -v.steer * 0.42 : 0); c.fillStyle = 'rgba(12,14,17,.55)'; c.beginPath(); c.roundRect(-wd / 2 - 3, -hh / 2 - 3, wd + 6, hh + 6, 8); c.fill();
+        c.save(); c.translate(x, y); c.rotate(row === 0 && steers ? -v.steer * 0.42 : 0); c.fillStyle = 'rgba(12,14,17,.55)'; c.beginPath(); c.roundRect(-wd / 2 - 3, -hh / 2 - 3, wd + 6, hh + 6, 8); c.fill();
         c.fillStyle = w.onGround ? heat(w.treadTemp) : 'rgba(243,239,230,.2)'; c.beginPath(); c.roundRect(-wd / 2, -hh / 2, wd, hh, 6); c.globalAlpha = 0.28; c.fill(); c.globalAlpha = 1; c.save(); c.clip(); c.fillRect(-wd / 2, hh / 2 - f, wd, f); c.restore(); if (slide > 0.05) { c.strokeStyle = `rgba(255,255,255,${slide})`; c.lineWidth = 2.5; c.stroke(); } c.restore();
       });
       // Load and tread temperature of each side.
