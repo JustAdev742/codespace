@@ -1,10 +1,13 @@
 import { SKILLS } from '../config/balance.ts';
 import type { Difficulty } from '../config/balance.ts';
 import type { Input } from '../input/input.ts';
-import { ACTIONS, DEFAULT_BINDINGS, DEFAULT_SETTINGS, inputName, rebind, saveSettings } from '../game/settings.ts';
+import { ACTIONS, DEFAULT_BINDINGS, DEFAULT_SETTINGS, inputName, rebind, saveRecords, saveSettings } from '../game/settings.ts';
 import type { Action, Records, Settings } from '../game/settings.ts';
 import { touchPossible } from '../input/touch.ts';
 import { ACCENTS } from '../render/palette.ts';
+import { KINDS } from '../looks/looks.ts';
+import type { Look, LookKind } from '../looks/looks.ts';
+import { LooksPage, stamp, standing } from './looksPage.ts';
 import { h } from './dom.ts';
 import { clock } from './hud.ts';
 import { ordinal } from './result.ts';
@@ -14,17 +17,26 @@ export interface MenuHooks {
   match(): void;
   yard(): void;
   resume(): void;
+  /** Ends the replay, and shows it once more. */
+  skip(): void;
+  again(): void;
   quit(): void;
   resetLessons(): void;
   changed(key: keyof Settings): void;
+  /** Shows a look on the figure beside the album, or puts away the figure. */
+  fit(look: Look | null, kind: LookKind): void;
+  /** Turns that figure, in pixels of a drag. */
+  spin(by: number): void;
   /** The map as it is now, or null where there is none. */
   map(): HTMLElement | null;
   sound(kind: 'move' | 'press' | 'page'): void;
 }
 
-type Page = 'title' | 'pause' | 'settings' | 'result';
+type Page = 'title' | 'pause' | 'settings' | 'looks' | 'replay' | 'result';
 type Tab = 'Controls' | 'Touch' | 'Aiming' | 'Sound' | 'Picture' | 'Comfort';
 const TABS: readonly Tab[] = ['Controls', ...(touchPossible() ? ['Touch' as const] : []), 'Aiming', 'Sound', 'Picture', 'Comfort'];
+
+const i2 = (r: Result): string => { const i = r.stamps[0]!, t = i.goal!.text; return `“${t}”`; };
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select';
 
@@ -33,7 +45,9 @@ export class Menus {
   readonly root = h('div', { class: 'menus' });
   page: Page | null = null;
   result: Result | null = null;
-  private from: Exclude<Page, 'settings'> = 'title';
+  replay: HTMLElement | null = null;
+  private from: Exclude<Page, 'settings' | 'looks'> = 'title';
+  private kind: LookKind = 'paper';
   private tab: Tab = 'Controls';
   private readonly s: Settings;
   private readonly records: Records;
@@ -44,15 +58,19 @@ export class Menus {
     this.s = settings; this.records = records; this.input = input; this.hooks = hooks;
     this.root.addEventListener('keydown', (ev) => { this.root.classList.add('by-keys'); this.key(ev); });
     this.root.addEventListener('pointermove', () => this.root.classList.remove('by-keys'));
+    // Beside the album a drag turns the figure round.
+    this.root.addEventListener('pointerdown', (ev) => { if (this.page === 'looks' && ev.target === this.root) this.root.setPointerCapture(ev.pointerId); });
+    this.root.addEventListener('pointermove', (ev) => { if (this.page === 'looks' && this.root.hasPointerCapture(ev.pointerId)) hooks.spin(ev.movementX); });
     this.root.addEventListener('pointerover', (ev) => { if ((ev.target as Element).closest?.('button')) hooks.sound('move'); });
     this.root.addEventListener('click', (ev) => { if ((ev.target as Element).closest?.('button')) hooks.sound('press'); });
   }
 
   open(page: Page): void {
-    if (page !== 'settings') this.from = page;
+    if (page !== 'settings' && page !== 'looks') this.from = page;
+    if (this.page === 'looks' && page !== 'looks') this.hooks.fit(null, this.kind);
     this.page = page;
     this.root.dataset.page = page;
-    this.root.replaceChildren(page === 'title' ? this.title() : page === 'pause' ? this.pause() : page === 'result' ? this.outcome(this.result!) : this.settings());
+    this.root.replaceChildren(page === 'title' ? this.title() : page === 'pause' ? this.pause() : page === 'result' ? this.outcome(this.result!) : page === 'replay' ? this.replay! : page === 'looks' ? this.looks() : this.settings());
     this.root.hidden = false;
     (this.root.querySelector('[data-first]') as HTMLElement | null)?.focus({ preventScroll: true });
   }
@@ -66,11 +84,24 @@ export class Menus {
 
   /** One step back: settings to where they were opened from, pause to the game. */
   back(): void {
-    if (this.page === 'settings') { this.hooks.sound('page'); this.open(this.from); } else if (this.page === 'pause') this.hooks.resume();
+    if (this.page === 'settings' || this.page === 'looks') { this.hooks.sound('page'); this.open(this.from); } else if (this.page === 'pause') this.hooks.resume(); else if (this.page === 'replay') this.hooks.skip();
   }
 
   private button(label: string, act: () => void, extra: Record<string, unknown> = {}): HTMLButtonElement {
     return h('button', { type: 'button', class: 'card', onclick: act, ...extra }, label);
+  }
+
+  goLooks = (): void => { this.hooks.sound('page'); this.open('looks'); };
+
+  private looks(): HTMLElement {
+    const r = this.records, page = new LooksPage(this.kind, r.look, r.album, r, {
+      show: (look, kind) => this.hooks.fit(look, kind), wear: () => saveRecords(r), back: () => this.back(), page: () => this.hooks.sound('page'),
+    });
+    page.root.addEventListener('click', (ev) => {
+      const k = (ev.target as Element).closest<HTMLElement>('[data-kind]')?.dataset.kind as LookKind | undefined;
+      if (k && k !== this.kind) { this.kind = k; this.open('looks'); }
+    });
+    return page.root;
   }
 
   private goSettings = (): void => { this.hooks.sound('page'); this.open('settings'); };
@@ -91,7 +122,7 @@ export class Menus {
       h('nav', { 'aria-label': 'Main menu' },
         this.button('Launch a match', this.hooks.match, { class: 'card main', 'data-first': true }),
         this.skills(),
-        h('div', { class: 'pair' }, this.button('Practice yard', this.hooks.yard), this.button('Settings', this.goSettings))),
+        h('div', { class: 'pair' }, this.button('Practice yard', this.hooks.yard), this.button('Your look', this.goLooks), this.button('Settings', this.goSettings))),
       bests.childElementCount ? bests : null);
   }
 
@@ -128,15 +159,27 @@ export class Menus {
   /** What happened, why, and the way straight back in. */
   private outcome(r: Result): HTMLElement {
     const list = (facts: ReadonlyArray<readonly [string, string]>, cls: string): HTMLElement => h('dl', { class: cls }, ...facts.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
+    const again = r.replay ? this.button(r.won ? 'Watch the last one' : 'Watch it again', this.hooks.again, { class: 'card small again' }) : null;
     return h('main', { class: `result sheet${r.won ? ' won' : ''}` },
       h('h1', {}, r.won ? 'The last one folded' : r.place === 1 ? 'Nobody is left' : `You came ${ordinal(r.place)}`),
       h('p', { class: 'lead' }, r.won ? `You outlasted all ${r.of - 1} of them.` : r.place === 1 ? 'You and the last of the others went in the same instant.' : `Out of ${r.of}. ${r.skill} opponents.`),
-      r.won ? null : h('section', { class: 'last-words' }, h('p', { class: 'by' }, 'Unfolded by ', h('strong', {}, r.who)), list(r.facts, 'facts')),
+      r.won ? null : h('section', { class: 'last-words' }, h('p', { class: 'by' }, 'Unfolded by ', h('strong', {}, r.who)), list(r.facts, 'facts'), again),
+      r.won && again ? h('p', {}, again) : null,
       r.bests.length ? h('p', { class: 'stamp' }, r.bests.join('. ')) : null,
       list(r.stats, 'stats'),
+      this.earned(r),
       h('nav', { 'aria-label': 'After the match' },
         this.button('Play again', this.hooks.match, { class: 'card main', 'data-first': true }),
         h('div', { class: 'pair' }, this.button('Back to the title', this.hooks.quit), this.button('Settings', this.goSettings))));
+  }
+
+  /** Stamps from this match, or else the goals that are nearest. */
+  private earned(r: Result): HTMLElement | null {
+    if (r.stamps.length) return h('section', { class: 'earned' },
+      h('div', { class: 'row-of' }, ...r.stamps.slice(0, 5).map((i) => h('figure', {}, stamp(i, true), h('figcaption', {}, i.name)))),
+      h('p', {}, r.stamps.length === 1 ? `New stamp, for ${i2(r)}.` : `${r.stamps.length} new stamps. All of them can be worn now.`));
+    if (!r.next.length) return null;
+    return h('section', { class: 'nearly' }, h('h2', {}, 'Nearly earned'), h('dl', {}, ...r.next.flatMap((i) => [h('dt', {}, i.goal!.text), h('dd', {}, standing(i, this.records))])));
   }
 
   // ---------------------------------------------------------------- settings
@@ -179,6 +222,7 @@ export class Menus {
       this.choice('Accent colours', 'colours', (Object.keys(ACCENTS) as Array<keyof typeof ACCENTS>).map((k) => [k, ACCENTS[k].name] as const), 'Danger and laminate change colour. Nothing is told by colour alone.'),
       this.choice('Motion', 'motion', [['system', 'Follow the system'], ['full', 'Full'], ['reduced', 'Reduced']], 'Reduced stops camera shake, zoom kicks and card animations.'),
       this.range('Camera shake', 'shake', 0, 1, 0.1, (v) => `${Math.round(v * 100)}%`),
+      this.toggle('Show how it ended', 'replay', 'The last five seconds again after every defeat.'),
       this.toggle('Damage numbers', 'damageNumbers'),
       this.toggle('Lesson cards', 'lessons'));
 
@@ -205,7 +249,7 @@ export class Menus {
     return this.row(label, id, h('div', { class: 'range' }, el, out), hint);
   }
 
-  private toggle(label: string, key: 'autoFire' | 'invertY' | 'aimSlowdown' | 'swapSticks' | 'toggleAim' | 'toggleCrouch' | 'toggleSprint' | 'instantFold' | 'weaponBack' | 'touchWeaponBack' | 'dynamicResolution' | 'damageNumbers' | 'lessons', hint?: string): HTMLElement {
+  private toggle(label: string, key: 'autoFire' | 'invertY' | 'aimSlowdown' | 'swapSticks' | 'toggleAim' | 'toggleCrouch' | 'toggleSprint' | 'instantFold' | 'weaponBack' | 'touchWeaponBack' | 'dynamicResolution' | 'damageNumbers' | 'lessons' | 'replay', hint?: string): HTMLElement {
     const id = `set-${key}`;
     const el = h('input', { type: 'checkbox', id, class: 'switch', role: 'switch', checked: this.s[key], 'aria-describedby': hint ? `${id}-hint` : undefined });
     el.addEventListener('change', () => { this.s[key] = el.checked; this.hooks.sound('press'); this.commit(key); });
@@ -264,7 +308,7 @@ export class Menus {
       Aiming: ['sensitivity', 'aimSensitivity', 'padSensitivity', 'aimSlowdown', 'swapSticks', 'invertY', 'toggleAim', 'toggleCrouch', 'toggleSprint', 'instantFold', 'weaponBack'],
       Sound: ['master', 'effects', 'music', 'ambience', 'interfaceVolume'],
       Picture: ['quality', 'dynamicResolution', 'fov'],
-      Comfort: ['colours', 'motion', 'shake', 'damageNumbers', 'lessons'],
+      Comfort: ['colours', 'motion', 'shake', 'replay', 'damageNumbers', 'lessons'],
     };
     for (const k of keys[this.tab]) {
       // Others hold on to the bindings object, so refill it instead of replacing it.
@@ -282,6 +326,7 @@ export class Menus {
     if (ev.code === 'Escape') { ev.preventDefault(); ev.stopPropagation(); this.back(); return; }
     const at = document.activeElement as HTMLElement | null;
     const isTab = at?.getAttribute('role') === 'tab';
+    if (this.page === 'looks' && !isTab && (ev.code === 'ArrowLeft' || ev.code === 'ArrowRight')) { ev.preventDefault(); this.move(ev.code === 'ArrowRight' ? 1 : -1); return; }
     if (isTab && (ev.code === 'ArrowLeft' || ev.code === 'ArrowRight')) { ev.preventDefault(); this.turn(ev.code === 'ArrowRight' ? 1 : -1); return; }
     if ((ev.code === 'ArrowDown' || ev.code === 'ArrowUp') && !(at instanceof HTMLSelectElement) && !(at instanceof HTMLInputElement && at.type === 'range')) {
       ev.preventDefault();
@@ -290,6 +335,13 @@ export class Menus {
   }
 
   private turn(by: number): void {
+    if (this.page === 'looks') {
+      const n = KINDS.length, at = KINDS.findIndex(([k]) => k === this.kind);
+      this.kind = KINDS[(at + by + n) % n]![0];
+      this.hooks.sound('page');
+      this.open('looks');
+      return;
+    }
     this.tab = TABS[(TABS.indexOf(this.tab) + by + TABS.length) % TABS.length]!;
     this.hooks.sound('page');
     this.open('settings');
@@ -313,13 +365,13 @@ export class Menus {
     if (button === 12) this.move(-1);
     else if (button === 13) this.move(1);
     else if (button === 1) this.back();
-    else if (button === 4 || button === 5) { if (this.page === 'settings') this.turn(button === 5 ? 1 : -1); } else if (button === 0) at?.click();
+    else if (button === 4 || button === 5) { if (this.page === 'settings' || this.page === 'looks') this.turn(button === 5 ? 1 : -1); } else if (button === 0) at?.click();
     else if (button === 14 || button === 15) {
       const d = button === 15 ? 1 : -1;
       if (at instanceof HTMLInputElement && at.type === 'range') { at.value = String(Number(at.value) + d * Number(at.step) * 2); at.dispatchEvent(new Event('input')); } else if (at instanceof HTMLSelectElement) {
         at.selectedIndex = (at.selectedIndex + d + at.options.length) % at.options.length;
         at.dispatchEvent(new Event('change'));
-      } else if (at?.getAttribute('role') === 'tab') this.turn(d);
+      } else if (at?.getAttribute('role') === 'tab') this.turn(d); else if (this.page === 'looks') this.move(d);
     }
   }
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { RATE } from '../src/audio/dsp.ts';
-import { score } from '../src/audio/music.ts';
+import { BPM, STINGS, bpmAt, score } from '../src/audio/music.ts';
+import type { StingId } from '../src/audio/music.ts';
 import { SOUNDS, render } from '../src/audio/sounds.ts';
 import type { SoundId } from '../src/audio/sounds.ts';
 import { Voices } from '../src/audio/voices.ts';
@@ -66,7 +67,7 @@ describe('sound library', () => {
   });
 
   it('repeats loops without a seam', () => {
-    for (const id of ['wind', 'sea', 'rush', 'pad', 'fire'] as const) {
+    for (const id of ['wind', 'sea', 'rush', 'pad', 'fire', 'comb'] as const) {
       const d = render(id, 0);
       let biggest = 0;
       for (let i = 1; i < d.length; i++) biggest = Math.max(biggest, Math.abs(d[i]! - d[i - 1]!));
@@ -85,6 +86,30 @@ describe('music', () => {
   });
   it('plays the same score every time', () => {
     expect(score(37, 0.5)).toEqual(score(37, 0.5));
+    expect(score(37, 0.5, 0.9)).toEqual(score(37, 0.5, 0.9));
+  });
+  it('turns darker and quicker as the evening comes, and hurries only then', () => {
+    const notes = (hour: number): Set<number> => new Set(Array.from({ length: 128 }, (_, i) => score(i, 0.6, hour)).flat().filter((n) => n.voice === 'pad' || n.voice === 'key').map((n) => ((n.semitone % 12) + 12) % 12));
+    // E natural and B are the bright notes of the mode; E flat and C sharp only sound once the sun is low.
+    expect(notes(0).has(3)).toBe(false);
+    expect(notes(0).has(1)).toBe(false);
+    expect(notes(1).has(3)).toBe(true);
+    expect(notes(1).has(1)).toBe(true);
+    expect(bpmAt(0)).toBe(BPM);
+    expect(bpmAt(1)).toBeGreaterThan(BPM + 10);
+  });
+  it('plays its tune on time and lets it rest in between', () => {
+    const tune = (from: number, k: number): number => Array.from({ length: 128 }, (_, i) => score(from + i, k)).flat().filter((n) => n.voice === 'comb').length;
+    expect(tune(0, 0.3)).toBe(0);
+    expect(tune(128, 0.3)).toBeGreaterThan(12);
+    expect(tune(0, 0.9)).toBeGreaterThan(12);
+  });
+  it('ends a match with a piece that is over in time for the result', () => {
+    for (const id of Object.keys(STINGS) as StingId[]) {
+      const end = Math.max(...STINGS[id].map((n) => n.at + n.length)) * (60 / 104 / 4);
+      expect(end, id).toBeLessThan(6);
+      expect(STINGS[id].every((n) => n.gain > 0 && n.gain < 1 && n.length > 0), id).toBe(true);
+    }
   });
 });
 

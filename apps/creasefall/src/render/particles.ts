@@ -199,7 +199,7 @@ export class Puffs extends Pool {
     m.positionNode = Fn(() => {
       const c = look.x.cos(), s = look.x.sin();
       const p = (positionLocal as Node).xy;
-      const r = vec2(p.x.mul(c).sub(p.y.mul(s)), p.x.mul(s).add(p.y.mul(c))).mul(at.w);
+      const r = vec2(p.x.mul(c).sub(p.y.mul(s)), p.x.mul(s).add(p.y.mul(c))).mul(at.w).mul(smoothstep(0.7, 2.6, at.xyz.sub(cameraPosition).length()));
       const right = (cameraWorldMatrix as Node).element(0).xyz, up = (cameraWorldMatrix as Node).element(1).xyz;
       return at.xyz.add(right.mul(r.x)).add(up.mul(r.y));
     })();

@@ -8,7 +8,7 @@ import type { SimEvent } from '../sim/types.ts';
 import { FighterAnim, PART_COUNT, kickScale } from './fighterAnim.ts';
 import type { ViewPose } from './fighterAnim.ts';
 import type { LooseWeapon } from './fieldProps.ts';
-import { Slot, fighterShape, outfitOf } from './fighterModel.ts';
+import { Slot, fighterShape, inkOf, lookOf, outfitOf, patternOf } from './fighterModel.ts';
 import { STOCK_TONES } from './folds.ts';
 import { PAPER, mixRgb, shade } from './palette.ts';
 import type { Rgb } from './palette.ts';
@@ -68,7 +68,7 @@ export class Fighters {
   private readonly pose: ViewPose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, ads: 0, fade: 1 };
 
   constructor(world: PaperWorld, capacity: number) {
-    this.bodies = new RigBatch(world, fighterShape(), PART_COUNT, capacity);
+    this.bodies = new RigBatch(world, fighterShape(), PART_COUNT, capacity, { printed: true });
     this.group.add(this.bodies.mesh, this.bodies.outline(PAPER.milk));
     this.sheets = new RigBatch(world, sheetShape(), 2, capacity, { creaseWidth: 0.003, uvScale: 3 });
     this.group.add(this.sheets.mesh);
@@ -142,14 +142,15 @@ export class Fighters {
       const w = f.weapon;
       const batch = w ? this.guns[w.id] : null;
       const gi = w ? counts[w.id]++ : 0;
-      const c = outfitOf(f, sim.fighters);
+      const c = outfitOf(f, sim.fighters), look = lookOf(f, sim.fighters);
       // Soaked paper is darker; scorched paper is browner.
       const wet = clamp01(f.soaked / 1.5), hot = f.alight > 0 ? 0.3 : 0;
       const worn = (k: Rgb): Rgb => (wet > 0 || hot > 0 ? mixRgb(mixRgb(k, PAPER.ink, wet * 0.42), PAPER.umber, hot) : k);
-      this.bodies.setSlot(i, Slot.main, worn(c.main));
+      this.bodies.setSlot(i, Slot.main, worn(c.main), patternOf(look));
       this.bodies.setSlot(i, Slot.second, worn(c.second));
       this.bodies.setSlot(i, Slot.trim, worn(c.trim));
       this.bodies.setSlot(i, Slot.dark, c.dark);
+      this.bodies.setSlot(i, Slot.print, worn(inkOf(c)));
       if (w && batch) {
         const stock = STOCKS[w.rarity]!;
         batch.setSlot(gi, 1, stock.main);
@@ -162,7 +163,7 @@ export class Fighters {
         this.sheets.setSlot(papers, 1, blot ? PAPER.salmon : STOCK_TONES[f.stock]![0]);
         this.sheets.setSlot(papers, 2, blot ? PAPER.milk : STOCK_TONES[f.stock]![1]);
       }
-      anim.update(f, p, sim.wind, dt, this.bodies, i, batch, gi, paper ? this.sheets : null, paper ? papers++ : 0);
+      anim.update(f, p, sim.wind, dt, this.bodies, i, batch, gi, paper ? this.sheets : null, paper ? papers++ : 0, look, (c.gloss ?? 0) * (1 - wet));
       if (anim.fanK > 0 && fans < this.fans.capacity) { this.fans.setPart(fans, 0, anim.fan); this.fans.setMisc(fans++, p.fade, 0); }
       i++;
     }

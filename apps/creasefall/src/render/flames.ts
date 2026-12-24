@@ -1,6 +1,6 @@
 import { BufferAttribute, DoubleSide, MeshBasicNodeMaterial } from 'three/webgpu';
 import type { Vector3 } from 'three/webgpu';
-import { Fn, attribute, float, mix, positionLocal, smoothstep, uniform, uv, varying, vec3, vec4 } from 'three/tsl';
+import { Fn, attribute, cameraPosition, float, mix, positionLocal, smoothstep, uniform, uv, varying, vec3, vec4 } from 'three/tsl';
 import { BALANCE, DT, STOCKS } from '../config/balance.ts';
 import { clamp01, lerp } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
@@ -60,8 +60,9 @@ export class Flames extends Pool {
     m.positionNode = Fn(() => {
       const p = positionLocal as Node, seed = look.y.mul(6.2832), y = p.y;
       const life = smoothstep(look.z, look.z.add(0.35), now).mul(float(1).sub(smoothstep(look.w.sub(0.55), look.w, now))) as Node;
+      const near = smoothstep(1.1, 3, at.xyz.sub(cameraPosition).length()) as Node;
       const flick = now.mul(more.y.mul(5).add(9)).add(seed.mul(3)).sin().mul(0.17).add(now.mul(21).add(seed.mul(7)).sin().mul(0.08)).add(0.86) as Node;
-      const tall = at.w.mul(flick).mul(life) as Node, wide = at.w.mul(more.x).mul(life.mul(0.6).add(0.4).mul(life.greaterThan(0.01).select(1, 0))) as Node;
+      const tall = at.w.mul(flick).mul(life).mul(near) as Node, wide = at.w.mul(near).mul(more.x).mul(life.mul(0.6).add(0.4).mul(life.greaterThan(0.01).select(1, 0))) as Node;
       const c = look.x.cos(), s = look.x.sin();
       const wobble = now.mul(6.3).add(seed.mul(5)).add(y.mul(3.4)).sin().mul(y).mul(0.13).mul(at.w) as Node;
       const x = p.x.mul(wide).add(wobble) as Node, z = p.z.mul(wide) as Node;

@@ -54,6 +54,10 @@ export function makeGrain(size = 512): DataTexture {
       data[k + 3] = byte(0.5 + (at(x, y + 1) - at(x, y - 1)) * 0.9);
     }
   }
+  return tiling(data, size);
+}
+
+function tiling(data: Uint8Array<ArrayBuffer>, size: number): DataTexture {
   const t = new DataTexture(data, size, size, RGBAFormat, UnsignedByteType);
   t.wrapS = t.wrapT = RepeatWrapping;
   t.magFilter = LinearFilter;
@@ -62,4 +66,37 @@ export function makeGrain(size = 512): DataTexture {
   t.anisotropy = 8;
   t.needsUpdate = true;
   return t;
+}
+
+/** Metres of ground that one tile of folds covers. */
+export const FOLD_TILE = 24;
+
+/**
+ * Tiling folds for level ground: a sheet that was crumpled and smoothed out again, cut into uneven triangles.
+ * R, G: which way a facet leans. B: distance to its nearest fold, up to 0.3 m. A: a shade of its own.
+ */
+export function makeFolds(size = 512): DataTexture {
+  const rng = new Rng(4471), n = 9, data = new Uint8Array(size * size * 4), step = size / n, metre = FOLD_TILE / size;
+  const points = Array.from({ length: n * n }, () => ({ dx: rng.signed() * 0.34, dy: rng.signed() * 0.34, h: rng.signed() * 0.21 }));
+  const corner = (i: number, j: number): [number, number, number] => {
+    const p = points[((j + n) % n) * n + ((i + n) % n)]!;
+    return [(i + p.dx) * step, (j + p.dy) * step, p.h / metre];
+  };
+  const facet = (a: readonly number[], b: readonly number[], c: readonly number[]): void => {
+    const ux = b[0]! - a[0]!, uy = b[1]! - a[1]!, uh = b[2]! - a[2]!, vx = c[0]! - a[0]!, vy = c[1]! - a[1]!, vh = c[2]! - a[2]!, area = ux * vy - uy * vx;
+    const gx = (uh * vy - vh * uy) / area, gy = (vh * ux - uh * vx) / area, l = Math.hypot(gx, gy, 1), tone = rng.int(256);
+    const edge = (p: readonly number[], q: readonly number[]): [number, number, number] => { const x = q[0]! - p[0]!, y = q[1]! - p[1]!, d = Math.hypot(x, y) * Math.sign(area); return [-y / d, x / d, (p[0]! * y - p[1]! * x) / d]; };
+    const [ax, ay, ac] = edge(a, b), [bx, by, bc] = edge(b, c), [cx, cy, cc] = edge(c, a), r = 128 - (gx / l) * 254, g = 128 - (gy / l) * 254, scale = (metre / 0.3) * 255;
+    for (let y = Math.floor(Math.min(a[1]!, b[1]!, c[1]!)); y <= Math.max(a[1]!, b[1]!, c[1]!); y++) for (let x = Math.floor(Math.min(a[0]!, b[0]!, c[0]!)); x <= Math.max(a[0]!, b[0]!, c[0]!); x++) {
+      const u = x + 0.5, v = y + 0.5, d = Math.min(ax * u + ay * v + ac, bx * u + by * v + bc, cx * u + cy * v + cc);
+      if (d < 0) continue;
+      const k = (((y + size) % size) * size + ((x + size) % size)) * 4;
+      data[k] = r; data[k + 1] = g; data[k + 2] = Math.min(255, d * scale); data[k + 3] = tone;
+    }
+  };
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const a = corner(i, j), b = corner(i + 1, j), c = corner(i + 1, j + 1), d = corner(i, j + 1);
+    if (rng.next() < 0.5) { facet(a, b, c); facet(a, c, d); } else { facet(a, b, d); facet(b, c, d); }
+  }
+  return tiling(data, size);
 }

@@ -410,6 +410,15 @@ export const BALANCE = {
     spill: 1.7,
   },
 
+  /** The look back at how it ended. */
+  replay: {
+    /** Seconds kept on tape, seconds shown before the end, and seconds shown after it. */
+    keep: 7, back: 5, after: 0.7,
+    /** Around the last blow time runs this fast, from this long before it to this long after. */
+    slow: 0.3, slowFrom: 0.42, slowTo: 0.2,
+    /** Seconds of one's own body unfolding before it starts, and before a button press counts. */
+    wait: 1.15, deaf: 0.45,
+  },
   match: {
     bots: 99,
     /** The field that plays behind the title screen. */

@@ -1,3 +1,5 @@
+import { KINDS } from '../looks/looks.ts';
+import type { LookItem } from '../looks/looks.ts';
 import type { Camera, Vector3 } from 'three/webgpu';
 import { Vector3 as V3 } from 'three/webgpu';
 import { BALANCE, GADGETS, PLACES, RARITIES, STOCKS, WEAPONS } from '../config/balance.ts';
@@ -101,7 +103,10 @@ export class Hud {
   private readonly way: Style; private readonly wayOn: Flag; private readonly wayText: Slot;
   private readonly card: HTMLElement; private readonly cardOn: Flag;
   private readonly live: HTMLElement;
+  /** Told when a stamp is shown, for its sound. */
+  hooks: { stamped(): void } | null = null;
   private slipHold = 0;
+  private readonly stamps: LookItem[] = [];
   private slipMode = '';
   private leftWas = Infinity;
   private lastMag = -1;
@@ -264,7 +269,7 @@ export class Hud {
 
   /** Forgets the last match before the next one starts. */
   clear(): void {
-    this.slipHold = 0; this.slipMode = ''; this.slipOn.set(false);
+    this.slipHold = 0; this.slipMode = ''; this.slipOn.set(false); this.stamps.length = 0;
     this.cardOn.set(false);
     for (const a of this.arrows) { a.t = 0; a.el.set('opacity', '0'); }
     this.hideNumbers();
@@ -360,6 +365,9 @@ export class Hud {
       } break;
     }
   }
+
+  /** A look has been earned: told once there is a quiet moment. */
+  stamp(i: LookItem): void { this.stamps.push(i); }
 
   private note(title: string, big: string, small: string, hold = 2.6): void {
     this.slipMode = 'note'; this.slipHold = hold;
@@ -570,6 +578,11 @@ export class Hud {
     this.slipHold = Math.max(0, this.slipHold - o.dt);
     // The defeat card has the top of the page to itself.
     if (!o.f.alive) { this.slipHold = 0; this.slipOn.set(false); return; }
+    if (this.slipHold <= 0 && this.stamps.length && o.f.sinceHurt > 5 && o.f.sinceShot > 3 && !(o.yard?.drill.running || o.yard?.course.running || o.yard?.climb.running)) {
+      const i = this.stamps.shift()!;
+      this.note('New stamp', i.name, `${KINDS.find(([k]) => k === i.kind)![1]}, to wear from the title page`, 3);
+      this.hooks?.stamped();
+    }
     if (this.slipHold > 0) { this.slipOn.set(true); return; }
     if (o.match && o.f.away) {
       if (this.slipMode !== 'lamp') { this.slipMode = 'lamp'; replay(this.slip, 'pop'); }

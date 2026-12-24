@@ -1,6 +1,6 @@
 import { Rng } from '../core/rng.ts';
 import type { Surface } from '../sim/types.ts';
-import { Sketch, hit, swell } from './dsp.ts';
+import { RATE, Sketch, hit, swell } from './dsp.ts';
 
 export interface SoundSpec {
   seconds: number;
@@ -163,7 +163,20 @@ export const SOUNDS = {
   bell: one(1.6, 0.42, (s) => { s.ring(0, [[2093, 0.6, 0.3], [2093 * 2.41, 0.26, 0.16], [2093 * 3.9, 0.12, 0.08], [2101, 0.3, 0.26]], 0.9).noise(0, 0.01, 'high', 4000, 0.8, hit(0.0002, 0.002), 0.4); }),
   gate: one(0.6, 0.4, (s) => { s.ring(0, [[1318, 0.55, 0.1], [1976, 0.35, 0.08], [2637, 0.15, 0.05]], 0.9).noise(0, 0.22, 'band', (t) => 1200 + 5000 * t, 1, swell(0.04, 0.04, 0.14), 0.22); }),
   finish: one(1.3, 0.5, (s) => { [1046, 1318, 1568, 2093].forEach((f, i) => s.ring(i * 0.09, [[f, 0.5, 0.16 + i * 0.04], [f * 2, 0.2, 0.09]], 0.8)); s.crackle(0.3, 0.8, (t) => 900 * Math.exp(-t / 0.3), 1.1, hit(0.02, 0.25), 0.3); }),
+  /** Thumbing back through a flip-book: leaf after leaf, quicker and quicker, and a stop. */
+  rewind: one(0.72, 0.42, (s) => { let t = 0, gap = 0.075; for (let i = 0; i < 17; i++) { s.noise(t, 0.022, 'band', 2600 - i * 70, 1.7, hit(0.0006, 0.006), 0.75).crackle(t, 0.02, 1900, 1.1, hit(0.001, 0.008), 0.5); t += gap; gap = Math.max(0.016, gap * 0.84); } s.tone(t + 0.02, 190, 120, 0.03, hit(0.001, 0.04), 0.9, 0.2).noise(t + 0.02, 0.05, 'band', 900, 1.3, hit(0.0006, 0.013), 0.8); }),
   shuffle: one(0.42, 0.42, (s) => { for (let i = 0; i < 9; i++) s.noise(i * 0.036, 0.03, 'band', 2100 + s.rng.next() * 900, 1.6, hit(0.0008, 0.007), 0.6).crackle(i * 0.036, 0.03, 1600, 1, hit(0.002, 0.01), 0.5); }),
+
+  // ---- places: what a landmark sounds like when nobody is about
+  buoy: one(2.2, 0.3, (s) => { s.ring(0, [[587, 0.5, 0.5], [587 * 2.76, 0.2, 0.2], [587 * 5.4, 0.08, 0.08]], 0.8).ring(0.62, [[587, 0.24, 0.4], [587 * 2.76, 0.09, 0.16]], 0.8); }),
+  drawer: one(1.3, 0.34, (s) => { s.noise(0, 0.95, 'band', (t) => 240 + 160 * t, 1.6, swell(0.15, 0.5, 0.25), 0.7).crackle(0.05, 0.85, 90, 0.35, swell(0.1, 0.5, 0.25), 0.7).tone(0.96, 150, 82, 0.03, hit(0.0012, 0.06), 1, 0.28).ring(0.965, [[760, 0.24, 0.05], [1610, 0.12, 0.03]], 0.6); }, 2),
+  chirp: one(0.7, 0.2, (s) => { const n = 2 + s.rng.int(3), f = 2500 + s.rng.next() * 900; for (let i = 0; i < n; i++) s.tone(i * 0.13, f * (i % 2 ? 1.22 : 0.86), f * (i % 2 ? 0.94 : 1.3), 0.03, swell(0.012, 0.014, 0.05), 0.7, 0.085); }, 5),
+  petals: one(1.4, 0.26, (s) => { s.noise(0, 1.35, 'high', (t) => 3400 + 900 * Math.sin(t * 7), 0.7, swell(0.5, 0.2, 0.6), 0.5).crackle(0.1, 1.1, 260, 1.4, swell(0.4, 0.3, 0.4), 0.5); }, 2),
+  bubble: one(0.9, 0.34, (s) => { let t = 0; for (let i = 0; i < 4 + s.rng.int(3); i++) { const f = 210 + s.rng.next() * 260; s.tone(t, f, f * 2.3, 0.05, hit(0.006, 0.024), 0.7, 0.13); t += 0.06 + s.rng.next() * 0.13; } }, 4),
+  chime: one(2.4, 0.26, (s) => { s.ring(0, [[1174.7, 0.45, 0.42], [1174.7 * 2.76, 0.16, 0.15], [1177, 0.22, 0.36]], 0.8).noise(0, 0.01, 'high', 5000, 0.8, hit(0.0003, 0.002), 0.2); }),
+  ping: one(1.6, 0.26, (s) => { for (const [t, g] of [[0, 1], [0.19, 0.4], [0.37, 0.18]] as const) s.ring(t, [[1890, 0.4 * g, 0.12], [3050, 0.26 * g, 0.08], [4980, 0.1 * g, 0.04]], 0.8); s.crackle(0, 0.05, 900, 1.6, hit(0.001, 0.01), 0.4); }, 2),
+  press: one(1.5, 0.34, (s) => { for (const t of [0, 0.62]) s.noise(t, 0.34, 'low', (k) => 300 + 900 * k, 1, swell(0.24, 0.03, 0.06), 0.5).tone(t + 0.34, 92, 46, 0.04, hit(0.002, 0.09), 1.1, 0.4).noise(t + 0.34, 0.06, 'band', 540, 1.3, hit(0.001, 0.014), 0.7).noise(t + 0.4, 0.2, 'high', 4200, 0.7, swell(0.02, 0.02, 0.14), 0.12); }),
+  call: one(1.7, 0.24, (s) => { for (const [t, f] of [[0, 640], [0.5, 760], [0.92, 700]] as const) for (const [k, g] of [[1, 0.5], [2.01, 0.3], [3.02, 0.14]] as const) s.tone(t, f * 0.84 * k, f * k, 0.05, swell(0.05, 0.12, 0.22), g, 0.42); }, 2),
 
   // ---- interface
   uiMove: one(0.05, 0.16, (s) => { s.crackle(0, 0.04, 1700, 1.1, hit(0.001, 0.009), 1).noise(0, 0.02, 'band', 2600, 1.6, hit(0.0005, 0.004), 0.5); }, 3),
@@ -178,6 +191,20 @@ export const SOUNDS = {
   // One soft plucked key and a breathy pad: the music's whole orchestra, retuned as it plays.
   key: one(2.2, 0.5, (s) => { s.tone(0, 523.25, 523.25, 1, hit(0.002, 0.34), 0.7, 2.1).tone(0, 1046.5, 1046.5, 1, hit(0.001, 0.13), 0.22, 1).tone(0, 2099, 2099, 1, hit(0.001, 0.035), 0.12, 0.3).noise(0, 0.03, 'band', 1900, 1.4, hit(0.0008, 0.006), 0.25); }),
   pad: { seconds: 7, gain: 0.4, variants: 1, loop: true, draw: (s) => { for (const [k, g] of [[1, 0.5], [1.004, 0.4], [2.002, 0.16], [3.006, 0.07]] as const) s.tone(0, 261.63 * k, 261.63 * k, 1, flat, g, 7); s.noise(0, 7, 'band', 523, 9, flat, 0.4); } },
+  // Comb and paper: a hummed tune that makes a sheet buzz.
+  comb: { seconds: 2, gain: 0.4, variants: 1, loop: true, draw: (s) => {
+    const d = s.data, f = 524;
+    const bell = (x: number, at: number, w: number): number => Math.exp(-(((x - at) / w) ** 2));
+    const parts = Array.from({ length: 14 }, (_, i) => (i === 0 ? 0.42 : 0) + 0.5 * bell((i + 1) * f, 1500, 800) + 0.3 * bell((i + 1) * f, 3300, 900) + 0.04);
+    for (let i = 0; i < d.length; i++) {
+      const t = i / RATE, p = Math.PI * 2 * f * (t + (0.004 / (Math.PI * 12)) * Math.sin(Math.PI * 12 * t)), buzz = 1 + 0.12 * Math.sin(Math.PI * 12 * t + 1);
+      let v = 0;
+      for (let k = 0; k < parts.length; k++) v += Math.sin(p * (k + 1) + k * k * 0.7) * parts[k]!;
+      d[i]! += v * buzz * 0.2;
+    }
+    s.noise(0, 2, 'band', 2600, 1.4, flat, 0.09);
+  } },
+  tick: one(0.09, 0.3, (s) => { s.noise(0, 0.03, 'high', 6200, 0.9, hit(0.0004, 0.006), 0.7).crackle(0, 0.05, 2400, 1.5, hit(0.001, 0.01), 0.6); }, 3),
   brush: one(0.2, 0.3, (s) => { s.crackle(0, 0.18, 2600, 1.15, hit(0.003, 0.03), 0.9).noise(0, 0.12, 'high', 4200, 0.8, hit(0.002, 0.02), 0.4); }, 3),
   drum: one(0.4, 0.55, (s) => { s.tone(0, 128, 58, 0.04, hit(0.0015, 0.1), 1, 0.38).noise(0, 0.04, 'band', 800, 1, hit(0.0006, 0.01), 0.3); }, 2),
 } satisfies Record<string, SoundSpec>;

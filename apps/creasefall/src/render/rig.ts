@@ -2,7 +2,7 @@ import {
   BackSide, BufferAttribute, DataTexture, FloatType, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, NearestFilter, RGBAFormat,
 } from 'three/webgpu';
 import type { BufferGeometry, Matrix4 } from 'three/webgpu';
-import { Fn, attribute, cameraPosition, float, instanceIndex, int, ivec2, normalLocal, positionLocal, select, smoothstep, textureLoad, varying, vec3, vec4 } from 'three/tsl';
+import { Fn, attribute, cameraPosition, float, instanceIndex, int, ivec2, max, mix, normalLocal, positionLocal, select, smoothstep, textureLoad, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { Rgb } from './palette.ts';
 import type { PaperMesh } from './paperMesh.ts';
 import { paperMaterial } from './paper.ts';
@@ -10,6 +10,28 @@ import type { Node, PaperOptions, PaperWorld } from './paper.ts';
 
 /** Colour slots a rig vertex can point at instead of using its own tone. */
 export const SLOTS = 6;
+
+/**
+ * How much ink a printed pattern puts on a spot, 0-1. `at` is in metres on the sheet. Seen from too far
+ * to make out, every pattern turns into the even tint it would have there.
+ */
+function print(at: Node, kind: Node): Node {
+  return Fn(() => {
+    const band = (v: Node, period: number, share: number): Node => {
+      const p = v.div(period).toVar(), w = max(p.fwidth(), 1e-4).toVar(), d = p.fract().sub(0.5).abs().toVar();
+      return mix(smoothstep(w.mul(0.7), w.mul(-0.7), d.sub(share / 2)), float(share), smoothstep(0.35, 0.8, w));
+    };
+    const out = float(0).toVar(), u = at.x, v = at.y;
+    const ruled = band(v, 0.042, 0.17), across = band(u, 0.042, 0.17), slant = band(u.add(v), 0.085, 0.42), wave = band(v.add(u.mul(74).sin().mul(0.0095)), 0.05, 0.3);
+    const cell = (k: number): Node => band(k ? u : v, 0.09, 0.5);
+    const g = vec2(u, v).div(0.058).toVar(), row = g.y.floor().mod(2).mul(0.5) as Node, w = max(g.fwidth().length(), 1e-4) as Node;
+    const dot = vec2(g.x.add(row).fract().sub(0.5), g.y.fract().sub(0.5)).length() as Node;
+    const dots = mix(smoothstep(w.mul(0.5), w.mul(-0.5), dot.sub(0.25)), float(0.2), smoothstep(0.4, 0.9, w)) as Node;
+    const a = cell(0), b = cell(1), checks = a.mul(float(1).sub(b)).add(b.mul(float(1).sub(a))) as Node;
+    ([ruled, max(ruled, across), dots, slant, wave, checks] as Node[]).forEach((k, i) => out.assign(select(kind.equal(i + 1) as Node, k, out)));
+    return out;
+  })() as Node;
+}
 
 /** Normals shared by all faces that meet in a point, so that a skin pushed outwards stays closed. */
 function soften(g: BufferGeometry): BufferAttribute {
@@ -42,7 +64,7 @@ export class RigBatch {
   private readonly geometry: InstancedBufferGeometry;
   private readonly stride: number;
 
-  constructor(world: PaperWorld, shape: PaperMesh, parts: number, capacity: number, options: PaperOptions = {}) {
+  constructor(world: PaperWorld, shape: PaperMesh, parts: number, capacity: number, options: PaperOptions & { /** The first colour slot can carry a printed pattern, in the colour of the fifth. */ printed?: boolean } = {}) {
     this.parts = parts;
     this.capacity = capacity;
     const width = parts * 3 + SLOTS + 1;
@@ -75,7 +97,12 @@ export class RigBatch {
     const slot = int(tone.w.mul(8).add(0.5)) as Node;
     const own = tone.rgb.pow(vec3(2.2));
     const painted = fetch(slot.sub(1).max(0).add(parts * 3)).rgb;
-    const colour = varying(select(slot.greaterThan(0), painted.mul(own), own)) as Node;
+    const plain = varying(select(slot.greaterThan(0), painted.mul(own), own)) as Node;
+    let colour = plain;
+    if (options.printed) {
+      const first = fetch(int(parts * 3)), ink = varying(vec4(fetch(int(parts * 3 + 4)).rgb.mul(own), select(slot.equal(1) as Node, first.w, 0))) as Node;
+      colour = mix(plain, ink.rgb, print(uv() as Node, ink.w.add(0.5).floor()).mul(0.85)) as Node;
+    }
     const misc = varying(fetch(int(parts * 3 + SLOTS))) as Node;
 
     const material = paperMaterial(world, {
@@ -129,9 +156,9 @@ export class RigBatch {
   }
 
   /** Slots count from 1; 0 means the vertex keeps its own colour. */
-  setSlot(i: number, slot: number, c: Rgb): void {
+  setSlot(i: number, slot: number, c: Rgb, pattern = 0): void {
     const o = i * this.stride + this.parts * 12 + (slot - 1) * 4;
-    this.data[o] = c[0] ** 2.2; this.data[o + 1] = c[1] ** 2.2; this.data[o + 2] = c[2] ** 2.2;
+    this.data[o] = c[0] ** 2.2; this.data[o + 1] = c[1] ** 2.2; this.data[o + 2] = c[2] ** 2.2; this.data[o + 3] = pattern;
   }
 
   setMisc(i: number, fade: number, flash: number, gloss = 0, edge = 0): void {

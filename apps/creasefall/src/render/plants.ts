@@ -2,13 +2,13 @@ import {
   BufferAttribute, Group, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, Matrix4, Mesh, Sphere, Vector3,
 } from 'three/webgpu';
 import type { BufferGeometry } from 'three/webgpu';
-import { Fn, attribute, cos, mix, normalLocal, positionLocal, sin, time, varying, vec3 } from 'three/tsl';
+import { Fn, attribute, cameraPosition, cos, float, mix, normalLocal, positionLocal, sin, smoothstep, time, varying, vec3 } from 'three/tsl';
 import { TAU, clamp } from '../core/math.ts';
 import { Rng, makeNoise2 } from '../core/rng.ts';
 import type { Level } from '../sim/types.ts';
 import { PAPER, mixRgb, shade } from './palette.ts';
 import type { Rgb } from './palette.ts';
-import { PaperMesh } from './paperMesh.ts';
+import { ALL, PaperMesh } from './paperMesh.ts';
 import type { P3 } from './paperMesh.ts';
 import { paperMaterial } from './paper.ts';
 import type { Node, PaperMaterial, PaperWorld } from './paper.ts';
@@ -66,6 +66,8 @@ interface PlantOptions {
   /** How much of its height a fire leaves standing. */
   stub?: number;
   double?: boolean; crease?: number; peep?: boolean;
+  /** Metres from the eye at which it has shrunk away to nothing. */
+  near?: number;
 }
 
 /** Paper for `Patch`: turns and places each copy, leans it with the wind, and blackens it where the ground has burnt. */
@@ -75,7 +77,7 @@ function plantPaper(world: PaperWorld, scorch: Scorch, o: PlantOptions): PaperMa
   const position = Fn(() => {
     const c = cos(leaf.w), s = sin(leaf.w), n = (normalLocal as Node).toVar() as Node, p = (positionLocal as Node).toVar() as Node;
     normalLocal.assign(vec3(n.x.mul(c).add(n.z.mul(s)), n.y, n.z.mul(c).sub(n.x.mul(s))));
-    const size = root.w as Node, tall = p.y.mul(mix(1, o.stub ?? 0.86, burnt)).toVar() as Node;
+    const size = (o.near ? root.w.mul(smoothstep(o.near, o.near * 0.72, root.xyz.distance(cameraPosition))) : root.w) as Node, tall = p.y.mul(mix(1, o.stub ?? 0.86, burnt)).toVar() as Node;
     const at = vec3(p.x.mul(c).add(p.z.mul(s)), tall, p.z.mul(c).sub(p.x.mul(s))).mul(size).toVar() as Node;
     if (o.bend) {
       const k = tall.div(o.height ?? 1).clamp(0, 1.4) as Node, phase = root.x.mul(1.7).add(root.z.mul(2.9)) as Node;
@@ -270,4 +272,101 @@ export class GrassField {
     }
     return list;
   }
+}
+
+/** A windflower: five creased petals on a bent stem, with two smaller ones beside it. */
+function flower(m: PaperMesh): void {
+  const rng = new Rng(61);
+  for (const [x, z, h, r] of [[0, 0, 0.36, 0.115], [0.14, 0.07, 0.25, 0.085], [-0.09, 0.13, 0.2, 0.075]] as const) {
+    const tx = x + 0.035, w = 0.008, stem: Rgb = [0.42, 0.44, 0.36];
+    m.quad([x - w, 0, z], [x + w, 0, z], [tx + w, h, z], [tx - w, h, z], stem, { thin: 0.6 });
+    m.quad([x, 0, z - w], [x, 0, z + w], [tx, h, z + w], [tx, h, z - w], stem, { thin: 0.6 });
+    const turn = rng.next() * TAU;
+    for (let i = 0; i < 5; i++) {
+      const at = (a: number, l: number, y: number): P3 => { const b = turn + ((i + a) / 5) * TAU; return [tx + Math.sin(b) * l, h + y, z + Math.cos(b) * l]; }, k = 0.94 + rng.next() * 0.1;
+      m.tri([tx, h - 0.012, z], at(-0.42, r * 0.72, 0.03), at(0, r, 0.012), shade([1, 1, 1], k), ALL, { thin: 0.9 });
+      m.tri([tx, h - 0.012, z], at(0, r, 0.012), at(0.42, r * 0.72, 0.03), shade([0.86, 0.86, 0.86], k), ALL, { thin: 0.9 });
+    }
+    m.tri([tx - 0.022, h + 0.014, z - 0.013], [tx + 0.022, h + 0.014, z - 0.013], [tx, h + 0.014, z + 0.026], [0.95, 0.6, 0.3]);
+  }
+}
+
+/** What fell off the desk: a curled strip, a torn corner and a scrap folded once. */
+function scraps(m: PaperMesh): void {
+  const c = (k: number): Rgb => [k, k, k];
+  let last: [P3, P3] = [[0.1, 0.004, -0.02], [0.13, 0.004, 0.05]];
+  for (let i = 1; i <= 6; i++) { const a = i * 0.75, r = 0.05 - i * 0.003, next: [P3, P3] = [[0.1 - Math.sin(a) * r - i * 0.03, 0.01 + (1 - Math.cos(a)) * r, -0.02], [0.13 - Math.sin(a) * r - i * 0.03, 0.01 + (1 - Math.cos(a)) * r, 0.05]]; m.quad(last[0], next[0], next[1], last[1], c(i % 2 ? 1 : 0.88), { thin: 0.8 }); last = next; }
+  m.tri([-0.22, 0.006, 0.1], [-0.06, 0.006, 0.17], [-0.17, 0.03, 0.24], c(0.96), ALL, { thin: 0.7 });
+  m.quad([0.1, 0.006, 0.16], [0.23, 0.006, 0.13], [0.26, 0.008, 0.2], [0.12, 0.008, 0.24], c(1), { thin: 0.7 }).quad([0.12, 0.008, 0.24], [0.26, 0.008, 0.2], [0.24, 0.075, 0.24], [0.13, 0.07, 0.275], c(0.86), { thin: 0.7 });
+}
+
+const NEAR = 27, CELL = 1.9, STRAY = 520;
+const PETALS: readonly Rgb[] = [PAPER.milk, PAPER.butter, PAPER.mist, PAPER.milk, PAPER.dusk];
+
+/**
+ * The small things at one's feet. They are only there for a few steps around the eye, grow in and out where the
+ * range ends, and cost one draw each however many there are. The same place always has the same ones.
+ */
+export class Undergrowth {
+  readonly group = new Group();
+  private readonly flowers: Patch;
+  private readonly litter: Patch;
+  private readonly level: Level;
+  private readonly at: GrassAt;
+  private readonly open: (x: number, z: number) => Rgb | null;
+  private readonly drift = makeNoise2(9177);
+  private x = Infinity;
+  private z = Infinity;
+
+  /** `open` gives the paper that lies about at a place, or null where something stands. */
+  constructor(level: Level, world: PaperWorld, scorch: Scorch, at: GrassAt, open: (x: number, z: number) => Rgb | null) {
+    this.level = level; this.at = at; this.open = open;
+    this.flowers = new Patch(build(flower), plantPaper(world, scorch, { height: 0.36, bend: 0.03, stub: 0.15, double: true, crease: 0.002, near: NEAR }), STRAY, 'flowers');
+    this.litter = new Patch(build(scraps), plantPaper(world, scorch, { double: true, crease: 0.003, near: NEAR }), STRAY, 'litter');
+    this.group.add(this.flowers.mesh, this.litter.mesh);
+  }
+
+  update(x: number, z: number): void {
+    if (Math.hypot(x - this.x, z - this.z) < 2.5) return;
+    this.x = x; this.z = z;
+    const flowers: Placement[] = [], litter: Placement[] = [], far = NEAR + 2.5, { heightAt } = this.level;
+    for (let c = Math.floor((x - far) / CELL); c <= (x + far) / CELL; c++) for (let r = Math.floor((z - far) / CELL); r <= (z + far) / CELL; r++) {
+      const px = c * CELL, pz = r * CELL;
+      if (Math.hypot(px - x, pz - z) > far) continue;
+      const rng = new Rng((c + 900) * 7919 + r + 900), bed = this.drift(px / 11, pz / 11) * 0.5 + 0.5, n = bed > 0.64 ? 1 + rng.int(3) : rng.next() < 0.035 ? 1 : 0;
+      for (let i = 0; i < n; i++) {
+        const fx = px + rng.next() * CELL, fz = pz + rng.next() * CELL;
+        if (this.at(fx, fz) === 1) flowers.push({ x: fx, y: heightAt(fx, fz) - 0.02, z: fz, ry: rng.next() * TAU, s: rng.range(0.8, 1.4), tint: PETALS[Math.floor((this.drift(px / 31 + 40, pz / 31) * 0.5 + 0.5) * 4.99 + rng.next() * 0.6) % PETALS.length]! });
+      }
+      if (rng.next() < 0.13) {
+        const lx = px + rng.next() * CELL, lz = pz + rng.next() * CELL, tint = this.open(lx, lz);
+        if (tint) litter.push({ x: lx, y: heightAt(lx, lz) + 0.012, z: lz, ry: rng.next() * TAU, s: rng.range(0.8, 1.5), tint: shade(tint, rng.range(0.92, 1.06)) });
+      }
+    }
+    this.flowers.fill(flowers, 0.6); this.litter.fill(litter, 0.4);
+  }
+}
+
+/** Paper birds going round in small flocks over the landmarks. The whole flight is worked out on the graphics card. */
+export function makeBirds(world: PaperWorld, homes: ReadonlyArray<{ x: number; y: number; z: number; r: number }>): Mesh {
+  const list: Placement[] = [], rng = new Rng(303);
+  for (const h of homes) for (let i = 0; i < 7; i++) list.push({ x: h.x, y: h.y + rng.signed() * 3.5, z: h.z, ry: rng.next() * 0.9 + (i > 4 ? 2.6 : 0), s: h.r * rng.range(0.86, 1.1), tint: i % 3 ? PAPER.milk : PAPER.cream });
+  const root = attribute('root', 'vec4') as Node, leaf = attribute('leaf', 'vec4') as Node;
+  const position = Fn(() => {
+    const p = (positionLocal as Node).toVar() as Node, a = leaf.w.add(time.mul(float(7.5).div(root.w))).toVar() as Node, id = leaf.w.mul(17.3) as Node;
+    // Beats in bursts, with a stretch of gliding between them.
+    const beat = sin(time.mul(9.5).add(id)).mul(smoothstep(-0.25, 0.35, sin(time.mul(0.8).add(id)))).mul(0.62).add(0.16) as Node;
+    p.y.addAssign(p.x.abs().mul(beat));
+    const s = sin(a), c = cos(a), bank = float(0.3) as Node, x = p.x as Node, y = p.y.add(x.mul(bank)) as Node;
+    // Round the middle of its ring, nose along the tangent.
+    return vec3(root.x.add(s.mul(root.w)).add(s.mul(x)).sub(c.mul(p.z)), root.y.add(y).add(sin(time.mul(0.5).add(id)).mul(1.4)), root.z.add(c.mul(root.w)).add(c.mul(x)).add(s.mul(p.z)));
+  })();
+  const shape = build((m) => {
+    const w: Rgb = [1, 1, 1], d: Rgb = [0.84, 0.84, 0.84];
+    for (const s of [-1, 1]) m.tri([0, 0, -0.3], [s * 0.95, 0.05, 0.12], [0, 0, 0.22], w, ALL, { thin: 0.9 });
+    m.tri([0, 0, -0.62], [-0.09, 0.02, -0.15], [0.09, 0.02, -0.15], d).tri([0, 0, 0.1], [-0.2, 0.05, 0.55], [0.2, 0.05, 0.55], d, ALL, { thin: 0.8 }).tri([0, 0, -0.35], [0, -0.13, 0], [0, 0, 0.3], d);
+  });
+  const patch = new Patch(shape, paperMaterial(world, { position, color: varying((attribute('tone', 'vec4') as Node).rgb.pow(vec3(2.2)).mul(leaf.rgb)), double: true, creaseWidth: 0.02, wicks: false }), list.length, 'birds').fill(list, 1);
+  patch.mesh.frustumCulled = false;
+  return patch.mesh;
 }

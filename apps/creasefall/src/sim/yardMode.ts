@@ -253,6 +253,9 @@ export class YardMode implements Mode {
     if (sim.folds.pieces.size > y.maxPieces) for (const q of sim.folds.pieces.values()) if (q.owner >= 0) { sim.folds.remove(q, 'fell', -1); break; }
   }
 
+  /** The player has seen how it ended and folds up on the next tick. */
+  hurry(): void { this.player.downTime = Math.max(this.player.downTime, BALANCE.yard.playerRefold); }
+
   private refold(sim: Sim, f: Fighter): void {
     const h = f.home;
     f.restore();

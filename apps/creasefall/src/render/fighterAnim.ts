@@ -5,7 +5,8 @@ import { TAU, clamp, clamp01, damp, lerp, smoothstep, wrapAngle, yawOf } from '.
 import type { Vec3 } from '../core/math.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import { strideLength } from '../sim/movement.ts';
-import { BODY, PART_COUNT, Part } from './fighterModel.ts';
+import type { Look } from '../looks/looks.ts';
+import { BODY, PART_COUNT, Part, SPARE, TIPS, crestPart, planeParts } from './fighterModel.ts';
 import type { RigBatch } from './rig.ts';
 import { GUNS, GUN_PARTS, Gun } from './weaponModels.ts';
 import type { GunModel } from './weaponModels.ts';
@@ -97,6 +98,9 @@ export class FighterAnim {
   private reloadK = 0;
   /** 1 with a sheet of paper in hand instead of the weapon. */
   foldK = 0;
+  /** Seconds this one has been celebrating, or -1. */
+  cheer = -1;
+  private cheerK = 0;
   private sinceFold = 9;
   private sinceFan = 9;
   /** How far the hand fan is open, 0-1, and where it is. */
@@ -132,6 +136,8 @@ export class FighterAnim {
   private flash = 0;
   private clock = 0;
   private started = false;
+  /** Whether anybody has looked at this one yet. */
+  private met = false;
   readonly muzzle = V();
   readonly eject = V();
   readonly chest = V();
@@ -174,7 +180,7 @@ export class FighterAnim {
   onFold(): void { this.sinceFold = 0; }
   onGust(): void { this.sinceFan = 0; }
   /** Folds back up from a flat sheet at a new place. */
-  onRefold(): void { this.downK = 1; this.started = false; }
+  onRefold(): void { this.downK = 1; this.started = false; this.met = true; }
 
   /** Nobody can see this one now. Keeps the places that effects start from, and forgets the pose. */
   rest(f: Fighter, x: number, y: number, z: number): void {
@@ -188,8 +194,9 @@ export class FighterAnim {
 
   // ------------------------------------------------------------ pose
 
-  update(f: Fighter, view: ViewPose, wind: Vec3, dt: number, body: RigBatch, index: number, gun: RigBatch | null, gunIndex: number, sheet: RigBatch | null, sheetIndex: number): void {
+  update(f: Fighter, view: ViewPose, wind: Vec3, dt: number, body: RigBatch, index: number, gun: RigBatch | null, gunIndex: number, sheet: RigBatch | null, sheetIndex: number, look: Look, gloss: number): void {
     this.clock += dt;
+    for (const p of SPARE) body.hidePart(index, p);
     this.sinceFold += dt;
     this.sinceFan += dt;
     this.fanK = f.alive ? plateau(this.sinceFan, -0.01, 0.045, 0.24, 0.36) : 0;
@@ -199,6 +206,8 @@ export class FighterAnim {
     const yaw = view.yaw, pitch = view.pitch;
     if (!this.started) {
       this.started = true;
+      // Seen for the first time part-way through something: that part is over.
+      if (!this.met) { this.met = true; this.downK = f.alive ? 0 : clamp01(f.downTime / 0.85); this.glideK = f.motion === 'glide' && f.glideTime > 0.1 ? 1 : 0; }
       this.hipsYaw = yaw;
       this.prevYaw = yaw; this.prevPitch = pitch;
       this.prevVX = vx; this.prevVZ = vz;
@@ -207,9 +216,17 @@ export class FighterAnim {
     }
     this.flash = Math.max(0, this.flash - dt * 9);
 
+    // --- a win: one great leap, small ones after it, and then a wave
+    if (this.cheer >= 0) this.cheer += dt;
+    this.cheerK = lerp(this.cheerK, this.cheer >= 0 && f.alive ? 1 : 0, damp(12, dt));
+    const joy = this.cheer, leap = (at: number, length: number, high: number): number => { const u = (joy - at) / length; return u > 0 && u < 1 ? 4 * u * (1 - u) * high : 0; };
+    const hop = joy < 0 ? 0 : leap(0.3, 0.62, 0.62) + leap(1.12, 0.34, 0.16) + leap(1.56, 0.34, 0.16) + leap(2.0, 0.34, 0.16), ground = view.y;
+    if (joy >= 0) for (const t of [0.92, 1.46, 1.9, 2.34]) if (joy >= t && joy - dt < t) this.squash.v -= t < 1 ? 2.2 : 1;
+    view.y += hop;
+
     // --- what the fighter is doing
     const onGround = f.grounded;
-    this.airK = lerp(this.airK, !onGround && f.motion === 'air' && f.airTime > 0.05 ? 1 : 0, damp(onGround ? 20 : 13, dt));
+    this.airK = lerp(this.airK, (!onGround && f.motion === 'air' && f.airTime > 0.05) || hop > 0.3 ? 1 : 0, damp(onGround ? 20 : 13, dt));
     this.slideK = lerp(this.slideK, f.motion === 'slide' ? 1 : 0, damp(17, dt));
     this.sprintK = lerp(this.sprintK, f.sprinting && onGround && speed > 3 ? 1 : 0, damp(11, dt));
     this.mantleK = lerp(this.mantleK, f.motion === 'mantle' ? 1 : 0, damp(24, dt));
@@ -273,7 +290,7 @@ export class FighterAnim {
     const breathe = Math.sin(this.clock * 1.9 + index) * 0.006 * (1 - this.moveK);
     const beat = this.phase * TAU;
     const bob = Math.cos(beat * 2 + 0.7) * lerp(0.014, 0.042, run) * this.moveK * (1 - this.crouchK * 0.5);
-    let hipH = lerp(0.885, 0.85, run * this.moveK);
+    let hipH = lerp(0.885, 0.85, run * this.moveK) - (joy >= 0 ? plateau(joy, 0, 0.16, 0.2, 0.34) * 0.2 : 0);
     hipH = lerp(hipH, 0.6, this.crouchK);
     hipH = lerp(hipH, 0.3, this.slideK);
     hipH = lerp(hipH, 0.84, this.airK);
@@ -291,12 +308,13 @@ export class FighterAnim {
     let torsoPitch = pitch * lerp(0.42, 0.16, this.sprintK) - lerp(0.05, 0.3, this.sprintK) - 0.3 * this.crouchK - leanF * 1.2;
     torsoPitch = lerp(torsoPitch, 0.42 + pitch * 0.3, this.slideK) - this.airK * clamp(-this.rise * 0.012, -0.12, 0.2);
     torsoPitch -= view.ads * 0.06 + squash * -0.5;
+    torsoPitch = lerp(torsoPitch, 0.1, this.cheerK);
     s.set(0, 0.055, 0).applyMatrix4(mPelvis);
     frame(mTorso, s, torsoYaw, torsoPitch, -leanR * 0.9 - this.sprintK * clamp(yawRate * 0.02, -0.16, 0.16));
 
     // --- head
     s.set(0, BODY.neck - 0.015, 0).applyMatrix4(mTorso);
-    frame(mHead, s, yaw, pitch * 0.82 + this.sprintK * 0.05 - squash * 0.4, -view.ads * 0.13 - leanR * 0.3);
+    frame(mHead, s, yaw, pitch * 0.82 * (1 - this.cheerK) + 0.16 * this.cheerK + this.sprintK * 0.05 - squash * 0.4, -view.ads * 0.13 - leanR * 0.3);
     this.head.set(0, 0.2, 0).applyMatrix4(mHead);
     this.chest.set(0, 0.3, 0).applyMatrix4(mTorso);
 
@@ -322,6 +340,7 @@ export class FighterAnim {
     put(Part.pelvis, mPelvis);
     put(Part.torso, mTorso);
     put(Part.head, mHead);
+    put(crestPart(look.crest), mHead);
     if (f.brain.kind === 'still' || f.brain.kind === 'strafe') put(Part.badge, mTorso); else body.hidePart(index, Part.badge);
     for (const [part, side] of [[Part.packL, -1], [Part.packR, 1]] as const) {
       put(part, mLocal.multiplyMatrices(mTorso, frame(mAim, s.set(0, 0.16, 0.135), side * (0.16 + 0.08 * Math.sin(beat * 2) * this.sprintK), 0, 0)));
@@ -416,7 +435,7 @@ export class FighterAnim {
       const yawG = 0.035 * (1 - ads) + 0.95 * carry + this.reloadK * 0.24 + draw * 0.5;
       const rollG = kickRoll + tilt * -0.75 + 0.5 * carry - draw * 0.4 + Math.sin(beat) * 0.02 * this.moveK;
       mGun.multiplyMatrices(mAim, frame(mLocal, s, yawG, pitchG, rollG));
-      const shown = fold > 0.02 && this.foldK < 0.45;
+      const shown = fold > 0.02 && this.foldK < 0.45 && this.cheerK < 0.45;
       if (gun && shown) {
         // A freshly drawn weapon folds out of a flat strip.
         const open = this.equipT < 1 ? Math.max(0.05, easeOutBack(clamp01(this.equipT * 1.25), 1.2)) : 1;
@@ -475,15 +494,24 @@ export class FighterAnim {
       else if (held > 0.01) hand.lerp(t2.set(side * 0.235, -0.05, 0.012).applyMatrix4(side < 0 ? mHalfL : mHalfR), held);
       // Elbows hang down and out.
       pole.set(cr * side * 0.75, -1, -sr * side * 0.75).addScaledVector(t2.set(sr, 0, cr), 0.35);
+      if (this.cheerK > 0.001) {
+        // Both arms up at first; later the left goes to the hip and the right one waves.
+        const calm = smoothstep(2.6, 3.2, joy), beatUp = Math.sin(this.clock * 9.5 + side) * 0.07;
+        t2.set(side * 0.44 + beatUp, BODY.shoulderY + 0.5 - smoothstep(0, 0.2, joy) * (1 - smoothstep(0.2, 0.36, joy)) * 0.75, -0.06);
+        if (side < 0) t2.lerp(t3.set(-0.245, 0.03, -0.02), calm); else t2.x += calm * Math.sin(this.clock * 7) * 0.13;
+        hand.lerp(t2.applyMatrix4(mTorso), this.cheerK);
+        pole.lerp(t2.set(cr * side, -0.25, -sr * side), this.cheerK * 0.8);
+      }
       reach(shoulder, hand, BODY.upperArm, BODY.foreArm, pole, mid);
       put(side < 0 ? Part.upperArmL : Part.upperArmR, bone(mLocal, shoulder, mid, pole, BODY.upperArm));
       put(side < 0 ? Part.foreArmL : Part.foreArmR, bone(mLocal, mid, hand, pole, BODY.foreArm));
     }
 
-    this.posePlane(f, view, body, index, dt);
+    this.posePlane(f, view, body, index, dt, look);
     this.poseSheet(f, view, body, index, hipH);
     this.poseScarf(wind, dt, body, index, down);
-    body.setMisc(index, view.fade, this.flash * 0.5, 0, f.alive && view.fade === 1 ? 1 : 0);
+    body.setMisc(index, view.fade, this.flash * 0.5, gloss, f.alive && view.fade === 1 ? 1 : 0);
+    view.y = ground;
     gun?.setMisc(gunIndex, view.fade, this.flash * 0.25, w ? (w.rarity === 4 ? 0.75 : w.rarity === 3 ? 0.12 : 0) : 0);
   }
 
@@ -557,11 +585,11 @@ export class FighterAnim {
     }
   }
 
-  private posePlane(f: Fighter, view: ViewPose, body: RigBatch, index: number, dt: number): void {
+  private posePlane(f: Fighter, view: ViewPose, body: RigBatch, index: number, dt: number, look: Look): void {
+    const [wingL, wingR, keel] = planeParts(look.plane), [tipX, tipZ] = TIPS[look.plane];
     const heading = Math.hypot(f.vel.x, f.vel.z) > 1 ? yawOf(f.vel.x, f.vel.z) : view.yaw;
     if (this.glideK <= 0.001) {
       this.headingWas = heading; this.bank = 0;
-      body.hidePart(index, Part.wingL); body.hidePart(index, Part.wingR); body.hidePart(index, Part.keel);
       return;
     }
     const rate = clamp(wrapAngle(heading - this.headingWas) / Math.max(dt, 1 / 240), -4, 4);
@@ -573,12 +601,12 @@ export class FighterAnim {
     centre.set(view.x, view.y + 0.95, view.z);
     frame(mPelvis, centre, heading, nose, this.bank);
     mPelvis.multiply(mTmp.makeScale(size, size, size));
-    body.setPart(index, Part.keel, mPelvis);
+    body.setPart(index, keel, mPelvis);
     // Wings open like a book, and flex a little with the load.
     const spread = lerp(1.5, 0.2 + Math.sin(this.clock * 9) * 0.012, easeOutBack(clamp01((k - 0.25) / 0.75), 2.2));
-    for (const [part, side] of [[Part.wingL, -1], [Part.wingR, 1]] as const) {
+    for (const [part, side] of [[wingL, -1], [wingR, 1]] as const) {
       body.setPart(index, part, mLocal.multiplyMatrices(mPelvis, mTmp.makeRotationZ(side * spread)));
-      (side < 0 ? this.tipL : this.tipR).set(side * 1.12, 0, 1.12).applyMatrix4(mLocal);
+      (side < 0 ? this.tipL : this.tipR).set(side * tipX, 0, tipZ).applyMatrix4(mLocal);
     }
   }
 

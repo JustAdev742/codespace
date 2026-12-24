@@ -1,13 +1,13 @@
 import {
-  BackSide, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshBasicNodeMaterial, Sphere, SphereGeometry, Vector3,
+  BackSide, BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshBasicNodeMaterial, Sphere, SphereGeometry, Vector3,
 } from 'three/webgpu';
 import {
-  Fn, cameraPosition, float, max, mix, positionLocal, positionWorld, smoothstep, texture, time, uniform, vec2, vec3, vec4,
+  Fn, attribute, cameraPosition, float, max, mix, positionLocal, positionWorld, smoothstep, texture, time, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { Matrix4 } from 'three/webgpu';
 import { BALANCE } from '../config/balance.ts';
 import { Rng } from '../core/rng.ts';
-import { PAPER, hex, mixRgb, shade } from './palette.ts';
+import { PAPER, mixRgb, shade } from './palette.ts';
 import type { Rgb } from './palette.ts';
 import { PaperMesh, NONE } from './paperMesh.ts';
 import type { P3 } from './paperMesh.ts';
@@ -15,23 +15,16 @@ import { paperMaterial } from './paper.ts';
 import { LIGHTHOUSE } from '../sim/island/plan.ts';
 import type { Node, PaperWorld } from './paper.ts';
 
-const lin = (c: Rgb): Node => {
-  const k = new Color().setRGB(c[0], c[1], c[2], 'srgb');
-  return vec3(k.r, k.g, k.b);
-};
-
-/** Bands of torn paper, horizon first: colour and the height (sine of elevation) where each ends. */
-const BANDS: ReadonlyArray<readonly [string, number]> = [
-  ['#f7cba6', 0.035], ['#f7dab9', 0.1], ['#f3e4c9', 0.19], ['#e0e3d2', 0.31], ['#c2d6d1', 0.46], ['#a2c3c6', 0.65], ['#86aeb8', 2],
-];
+/** Sheets of torn paper, horizon first: the height (sine of elevation) where each ends. Their colours are the hour's. */
+const TOPS: readonly number[] = [0.035, 0.1, 0.19, 0.31, 0.46, 0.65, 2];
 
 /** Smooth version of the sky for reflections. */
-export const skyGradient = (h: Node): Node => {
-  let c: Node = lin(hex(BANDS[0]![0]));
+const skyGradient = (world: PaperWorld, h: Node): Node => {
+  let c: Node = world.bands[0]!;
   let from = -0.05;
-  for (let i = 1; i < BANDS.length; i++) {
-    const at = BANDS[i - 1]![1];
-    c = mix(c, lin(hex(BANDS[i]![0])), smoothstep(from, at + 0.05, h));
+  for (let i = 1; i < TOPS.length; i++) {
+    const at = TOPS[i - 1]!;
+    c = mix(c, world.bands[i]!, smoothstep(from, at + 0.05, h));
     from = at;
   }
   return c;
@@ -46,10 +39,10 @@ export function makeSky(world: PaperWorld): Mesh {
     const around = (dir.xz as Node).normalize();
     const grain = texture(world.grain, vec2(around.x.mul(2.1).add(around.y.mul(1.3)), h.mul(3.1))) as Node;
 
-    let col: Node = lin(hex(BANDS[BANDS.length - 1]![0]));
+    let col: Node = world.bands[TOPS.length - 1]!;
     // Painted from the top sheet down, so each lower band lies over the one behind it.
-    for (let i = BANDS.length - 2; i >= 0; i--) {
-      const [tint, top] = BANDS[i]!;
+    for (let i = TOPS.length - 2; i >= 0; i--) {
+      const top = TOPS[i]!;
       const k = 0.21 + i * 0.07;
       const sweep = (texture(world.grain, around.mul(k).add(i * 0.37)) as Node).g.sub(0.5).mul(0.055 + top * 0.24);
       const tear = (texture(world.grain, around.mul(1.1 + i * 0.16).add(i * 0.11)) as Node).g.sub(0.5).mul(0.02 + top * 0.02)
@@ -62,8 +55,8 @@ export function makeSky(world: PaperWorld): Mesh {
       // The torn lip shows white fibre, then the sheet itself.
       const fibre = (texture(world.grain, around.mul(0.9 + i * 0.2).add(i * 0.51)) as Node).g.sub(0.36).max(0).mul(0.022 + top * 0.012);
       const lip = smoothstep(0.0016, 0, rough.sub(fibre).sub(0.0012));
-      col = mix(col, vec3(0.93, 0.89, 0.82), lip);
-      col = mix(col, lin(hex(tint)), smoothstep(0.0014, 0, rough));
+      col = mix(col, world.lip, lip);
+      col = mix(col, world.bands[i]!, smoothstep(0.0014, 0, rough));
     }
     col = col.mul(float(1).add(grain.r.sub(0.5).mul(0.05)));
 
@@ -71,10 +64,10 @@ export function makeSky(world: PaperWorld): Mesh {
     const s = dir.dot(world.sunDir).clamp(-1, 1).acos();
     const wob = (texture(world.grain, dir.xy.mul(1.7)) as Node).r.sub(0.5).mul(0.0035);
     const disc = (r: number) => smoothstep(0.0016, 0, s.add(wob).sub(r));
-    col = col.add(vec3(1.0, 0.72, 0.42).mul(max(float(0), float(1).sub(s.div(0.75))).pow(3).mul(0.34)));
-    col = mix(col, vec3(1.0, 0.80, 0.50), disc(0.112).mul(0.55));
-    col = mix(col, vec3(1.0, 0.90, 0.68), disc(0.082).mul(0.8));
-    col = mix(col, vec3(1.35, 1.22, 0.98), disc(0.055));
+    col = col.add(world.glow.mul(max(float(0), float(1).sub(s.div(0.75))).pow(3).mul(0.34)));
+    col = mix(col, mix(world.glow, vec3(1, 0.85, 0.6), 0.35), disc(0.112).mul(0.55));
+    col = mix(col, mix(world.glow, vec3(1, 0.95, 0.8), 0.55), disc(0.082).mul(0.8));
+    col = mix(col, mix(world.glow, vec3(1.35, 1.25, 1.05), 0.72).mul(1.1), disc(0.055));
     return vec4(col, 1);
   })();
   const mesh = new Mesh(new SphereGeometry(1800, 48, 32), m);
@@ -132,9 +125,9 @@ export function makeSea(world: PaperWorld): Mesh {
     const fresnel = float(1).sub(facing).pow(4) as Node;
     const r = v.negate().reflect(n).toVar() as Node;
     // Ink keeps its own blue even where it mirrors a warm sky.
-    col = col.add(skyGradient(r.y.abs()).mul(vec3(0.1, 0.16, 0.22)).mul(fresnel));
+    col = col.add(skyGradient(world, r.y.abs()).mul(vec3(0.1, 0.16, 0.22)).mul(fresnel));
     const glint = r.dot(world.sunDir).clamp(0, 1) as Node;
-    col = col.add(vec3(1.0, 0.72, 0.45).mul(glint.pow(160).mul(1.5).add(glint.pow(22).mul(0.1))));
+    col = col.add(world.glow.mul(glint.pow(160).mul(1.5).add(glint.pow(22).mul(0.1))));
 
     // Fold lines, as wide as the paper world's own and gone before they would shimmer.
     const line = (fold: Node, w: number, from: number, to: number): Node =>
@@ -142,7 +135,7 @@ export function makeSea(world: PaperWorld): Mesh {
     col = col.add(vec3(0.05, 0.1, 0.14).mul(line(fine.fold, 0.05, 25, 90).mul(0.7).add(line(broad.fold, 0.16, 90, 420).mul(0.8))));
 
     const far = float(1).sub(dist.mul(0.0011).pow(1.5).negate().exp());
-    col = mix(col, mix(world.haze, vec3(0.13, 0.22, 0.29), 0.62), far.mul(0.8));
+    col = mix(col, mix(world.haze, world.far, 0.62), far.mul(0.8));
     return vec4(col, 1);
   })();
   m.maskNode = world.blotted((positionWorld as Node).xz).lessThan(0.5);
@@ -192,7 +185,7 @@ export class Backdrop {
         cloud(shapes, rng, w);
         shapes.pop();
       }
-      const mesh = new Mesh(shapes.build(), paperMaterial(world, { double: true, wicks: false, creaseWidth: 0.09, uvScale: 0.04 }));
+      const mesh = new Mesh(shapes.build(), paperMaterial(world, { double: true, wicks: false, creaseWidth: 0.09, uvScale: 0.04, color: (varying((attribute('tone', 'vec4') as Node).rgb.pow(vec3(2.2))) as Node).mul(world.cloud) }));
       mesh.frustumCulled = false;
       const shell = new Group();
       shell.add(mesh);
@@ -213,7 +206,7 @@ export class Backdrop {
     const islands = new Mesh(far.build(), paperMaterial(world, { creaseWidth: 0.16, uvScale: 0.05, double: true }));
     islands.frustumCulled = false;
     this.group.add(islands);
-    this.group.add(lightBeam(S.lamp));
+    this.group.add(lightBeam(world, S.lamp));
   }
 
   update(dt: number, wind: { x: number; z: number }): void {
@@ -302,7 +295,7 @@ function lighthouse(m: PaperMesh, x: number, z: number): void {
 
 const beamYaw = uniform(0) as Node;
 
-function lightBeam(lamp: { x: number; y: number; z: number; reach: number }): Mesh {
+function lightBeam(world: PaperWorld, lamp: { x: number; y: number; z: number; reach: number }): Mesh {
   const g = new PaperMesh();
   const l = lamp.reach, w = l * 0.1;
   for (const s of [1, -1]) {
@@ -312,7 +305,7 @@ function lightBeam(lamp: { x: number; y: number; z: number; reach: number }): Me
   m.colorNode = Fn(() => {
     const d = positionWorld.sub(vec3(lamp.x, lamp.y, lamp.z)).length() as Node;
     // Clear of the lamp itself, where the camera may stand.
-    return vec4(vec3(1.0, 0.87, 0.6), float(1).sub(d.div(l)).clamp(0, 1).pow(1.6).mul(0.34).mul(smoothstep(3, 30, cameraPosition.sub(vec3(lamp.x, lamp.y, lamp.z)).length())));
+    return vec4(vec3(1.0, 0.87, 0.6) as Node, float(1).sub(d.div(l)).clamp(0, 1).pow(1.6).mul(world.lamps.mul(0.3)).mul(smoothstep(3, 30, cameraPosition.sub(vec3(lamp.x, lamp.y, lamp.z)).length())));
   })();
   const mesh = new Mesh(g.build(), m);
   mesh.position.set(lamp.x, lamp.y, lamp.z);

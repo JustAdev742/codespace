@@ -7,10 +7,11 @@ import { makeRig } from '../sim/aim.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Sim } from '../sim/sim.ts';
 import type { SimEvent, Surface } from '../sim/types.ts';
+import type { TrailLook } from '../looks/looks.ts';
 import { cutOutline } from '../sim/pieceShapes.ts';
 import { fighterRig, followArc, shotDirection } from '../sim/weapons.ts';
 import type { Fighters } from './fighters.ts';
-import { outfitOf } from './fighterModel.ts';
+import { lookOf, outfitOf } from './fighterModel.ts';
 import { STOCK_SCRAPS } from './folds.ts';
 import { PAPER, hex, mixRgb, shade } from './palette.ts';
 import type { AccentSet, Rgb } from './palette.ts';
@@ -378,6 +379,15 @@ export class Vfx {
   }
 
   /** `lines` adds one-frame lines of its own before they are sent off. */
+  /** Confetti for the last one standing: a burst with the leap, one from each side, and then a slow rain of it. */
+  celebrate(at: Vec3, since: number, dt: number, floor: number, calm: boolean): void {
+    const { scraps } = this, now = (t: number): boolean => since >= t && since - dt < t;
+    if (now(0.45)) { scraps.burst({ x: at.x, y: at.y + 1.6, z: at.z }, { x: 0, y: 1, z: 0 }, calm ? 16 : 46, 6.5, 4.4, CONFETTI, { size: 0.085, life: 4.2, floor }); }
+    if (calm) return;
+    for (const [t, a] of [[0.95, 0.9], [1.3, 3.9], [1.75, 2.3], [2.2, 5.4]] as const) if (now(t)) scraps.burst({ x: at.x + Math.sin(a) * 4, y: at.y + 0.3, z: at.z + Math.cos(a) * 4 }, { x: -Math.sin(a) * 0.2, y: 1, z: -Math.cos(a) * 0.2 }, 24, 9, 2.4, CONFETTI, { size: 0.08, life: 3.8, floor });
+    if (since > 0.6 && since < 9 && Math.random() < dt * 26) scraps.add({ x: at.x + r1() * 5, y: at.y + 5.5, z: at.z + r1() * 5 }, r1() * 0.8, -0.6, r1() * 0.8, CONFETTI[(Math.random() * CONFETTI.length) | 0]!, { size: 0.08, life: 4.6, floor });
+  }
+
   update(sim: Sim, alpha: number, dt: number, fighters: Fighters, local: Fighter, eye: Vec3, lines: (s: Streaks) => void): void {
     this.clock += dt;
     this.local = local.id;
@@ -403,10 +413,7 @@ export class Vfx {
         const speed = Math.hypot(f.vel.x, f.vel.z);
         const w = this.tips.get(f.id);
         const l = { x: a.tipL.x, y: a.tipL.y, z: a.tipL.z }, r = { x: a.tipR.x, y: a.tipR.y, z: a.tipR.z };
-        if (w) {
-          const k = 0.008 + clamp01((speed - 8) / 14) * 0.016;
-          streaks.add(w[0], l, PAPER.milk, k, 0.4); streaks.add(w[1], r, PAPER.milk, k, 0.4);
-        }
+        if (w) this.wake(lookOf(f, sim.fighters).trail, w, l, r, speed, dt);
         this.tips.set(f.id, [l, r]);
       } else if (this.tips.has(f.id)) this.tips.delete(f.id);
     }
@@ -441,6 +448,18 @@ export class Vfx {
     streaks.flush();
   }
 
+  /** What the wing tips leave behind, which is one of the looks to be earned. */
+  private wake(kind: TrailLook, was: readonly Vec3[], l: Vec3, r: Vec3, speed: number, dt: number): void {
+    const { streaks, scraps, puffs } = this, k = 0.008 + clamp01((speed - 8) / 14) * 0.016, some = (rate: number): boolean => Math.random() < dt * rate;
+    for (const [i, at] of [l, r].entries()) {
+      if (kind === 'ribbon') { streaks.add(was[i]!, at, i ? PAPER.coral : PAPER.brick, k * 2.6, 0.85); continue; }
+      streaks.add(was[i]!, at, kind === 'drips' ? PAPER.slate : kind === 'sparks' ? PAPER.butter : PAPER.milk, k * (kind === 'chalk' ? 1 : 0.7), 0.4);
+      if (kind === 'confetti' && some(22)) scraps.add(at, r1() * 0.8, 0.4, r1() * 0.8, CONFETTI[(Math.random() * CONFETTI.length) | 0]!, { size: 0.075, life: 1.7 });
+      else if (kind === 'drips' && some(20)) puffs.add(at, 0, -1.4, 0, PAPER.ink, { from: 0.045, to: 0.12, life: 0.75, cut: Cut.drop, lift: -7, end: PAPER.slate });
+      else if (kind === 'sparks' && some(26)) puffs.add(at, r1() * 0.7, r1() * 0.7, r1() * 0.7, PAPER.butter, { from: 0.04, to: 0.17, life: 0.6, cut: Cut.star, glow: 1.5, end: PAPER.salmon });
+    }
+  }
+
   /** A paper ribbon from the hand to where it holds, still rippling from the throw. */
   private ribbon(fighters: Fighters, f: Fighter): void {
     const r = f.ribbon!, h = fighters.muzzle(f.id), k = clamp01(r.t / Math.max(r.reach, 0.01)), n = 12;
@@ -461,6 +480,7 @@ export class Vfx {
     while (this.steam > 1) {
       this.steam--;
       const w = warm[(Math.random() * warm.length) | 0]!, a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * w.radius * 0.8, y = w.y + Math.random() * w.height * 0.7, x = w.x + Math.sin(a) * r, z = w.z + Math.cos(a) * r;
+      if (Math.hypot(x - eye.x, z - eye.z) < 9) continue;
       this.streaks.add({ x, y, z }, { x, y: y + 7, z }, Math.random() < 0.5 ? PAPER.butter : PAPER.milk, 0.05, 0, 6, 1.6);
     }
     const { wind } = sim, speed = Math.hypot(wind.x, wind.z);

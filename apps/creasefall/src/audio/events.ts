@@ -96,7 +96,6 @@ export function soundFor(ev: SimEvent, sim: Sim, audio: AudioEngine, me: number,
     case 'decoy': by(ev.phase === 'out' ? 'refold' : 'unfold', ev.phase === 'out' ? ev.fighter : ev.decoy, { near: 5, rate: 1.3 }); break;
     case 'flood': if (ev.stage === 'rise') audio.play('horn', { important: true, gain: 1 }); else if (ev.stage === 'sink') audio.play('horn', { important: true, rate: 0.75 }); break;
     case 'out': if (ev.fighter !== me && ev.by === me && ev.left > 1) audio.play('gate', { rate: 1.2, delay: 0.12, important: true }); break;
-    case 'over': if (ev.winner === me) { audio.play('finish', { important: true, delay: 0.2 }); audio.play('finish', { important: true, rate: 1.26, delay: 0.75, gain: 0.8 }); } break;
     case 'refold': by('refold', ev.fighter, { near: 5 }); break;
     case 'splash': by('splash', ev.fighter, { near: 6 }); break;
     case 'interact': if (ev.target === 'drill') audio.play('bell'); else if (ev.target === 'climb') audio.play('bell', { rate: 1.12 }); else if (ev.target === 'clear') audio.play('tumble'); else if (ev.target === 'stock') audio.play('shuffle'); else if (ev.target === 'tide') audio.play('bell', { rate: 0.7 }); else if (ev.target !== 'match') audio.play('uiPress'); break;

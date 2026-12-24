@@ -327,6 +327,7 @@ kbd.finger { padding: 0.18em 0.3em; vertical-align: -0.28em; } kbd.finger .sign 
 .result h1 { font: 400 2.9em/1 var(--display); margin: 0 0.6em 0 0; } .result .lead { margin: 0.5em 0 1.1em; }
 .last-words { border-top: 2px solid var(--ink); border-bottom: 1px solid rgb(20 32 47 / 0.3); padding: 0.8em 0 0.9em; margin-bottom: 1em; } .last-words .by { margin: 0 0 0.5em; font-size: 1.2em; } .last-words strong { color: var(--danger); font-weight: 600; }
 .result dl { display: grid; gap: 0.28em 1.1em; margin: 0; } .result .facts { grid-template-columns: 8em 1fr; } .result .stats { grid-template-columns: auto auto auto auto; white-space: nowrap; column-gap: 1em; margin-bottom: 1.6em; } .result dt { opacity: 0.8; } .result dd { margin: 0; font-weight: 600; } .result .stats dd { text-align: right; } .result .stats dd:nth-of-type(odd) { margin-right: 1em; }
+.last-words { position: relative; } .result .card.again { font-size: 1em; margin-top: 0.8em; }
 .stamp { display: inline-block; margin: 0 0 1em; padding: 0.35em 0.8em 0.3em; font: 400 1.05em/1 var(--display); color: var(--brick); border: 2px solid var(--brick); rotate: -2deg; }
 .result .card.small, .result .pair .card { font-size: 1.1em; }
 .calm .result, .calm .map-sheet { animation: none; } .calm .line { animation-name: none, line-out; }
@@ -352,3 +353,59 @@ kbd.finger { padding: 0.18em 0.3em; vertical-align: -0.28em; } kbd.finger .sign 
 /* An open map has the page to itself. */
 #ui:has(.map-sheet:not([hidden])) :is(.lesson, .slip, .thumbs, .prompt, .cross, .finds) { visibility: hidden; }
 @media (max-height: 384px) { .by-touch .lesson .pips { display: none; } }
+
+/* The replay: a wide picture, and under it a ruler of the last five seconds. */
+.replay { position: absolute; inset: 0; overflow: hidden; }
+.replay .bars::before, .replay .bars::after { content: ''; position: absolute; left: 0; right: 0; height: 5.2vh; background: var(--ink); animation: bar-in 0.3s ease-out; }
+.replay .bars::before { top: 0; } .replay .bars::after { bottom: 0; } @keyframes bar-in { from { scale: 1 0; } }
+.replay .when { position: absolute; left: 50%; top: 5.2vh; transform: translateX(-50%); background: var(--ink); color: var(--milk); font: 400 1.25em/1 var(--display); padding: 0.55em 1em 0.6em; min-width: 9.4em; text-align: center; font-variant-numeric: tabular-nums; clip-path: polygon(0 0, 100% 0, calc(100% - 0.6em) 100%, 0.6em 100%); }
+.replay.slow .when { background: var(--danger); }
+.reel-sheet { --ear: 1.3em; position: absolute; left: 50%; bottom: 2.4vh; width: 47em; margin-left: -29em; padding: 0.8em 1.4em 0.55em 1.3em; }
+.reel-head { display: flex; justify-content: space-between; gap: 1.6em; align-items: flex-start; }
+.reel-head h1 { font: 400 1.75em/1.05 var(--display); margin: 0; } .reel-head p { margin: 0.35em 0 0; }
+.had { display: grid; grid-template-columns: 9em 2em; align-items: center; gap: 0.3em 0.5em; flex: none; } .had .bar { position: relative; height: 0.7em; background: rgb(20 32 47 / 0.14); overflow: hidden; } .had .bar i { position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--v, 1)); }
+.left-health { background: var(--ink); } .left-laminate { background: var(--laminate); } .had b { font: 400 1.15em/1 var(--display); text-align: right; } .had .lam { color: color-mix(in srgb, var(--laminate) 82%, black); }
+.reel { position: relative; height: 3.1em; margin: 0.6em 0.4em 0; border-top: 2px solid var(--ink); background: repeating-linear-gradient(90deg, rgb(20 32 47 / 0.28) 0 1px, transparent 1px 2%) 0 0 / 100% 0.45em no-repeat; }
+.reel .second { position: absolute; top: 0.75em; transform: translateX(-50%); white-space: nowrap; opacity: 0.8; } .reel .second::before { content: ''; position: absolute; left: 50%; top: -0.75em; width: 2px; height: 0.7em; background: var(--ink); }
+.reel .second:first-child { font-weight: 600; opacity: 1; }
+.reel .notch { position: absolute; bottom: 0; width: 0.34em; margin-left: -0.17em; height: calc(var(--h) * 1.5em); background: rgb(20 32 47 / 0.3); } .reel .notch.struck { background: var(--danger); } .reel .notch.other.struck { background: var(--slate); }
+.reel .needle { position: absolute; top: -0.45em; bottom: -0.15em; width: 2px; margin-left: -1px; background: var(--brick); } .reel .needle::before { content: ''; position: absolute; left: 50%; top: 0; border: 0.42em solid transparent; border-top: 0.6em solid var(--brick); translate: -50% 0; }
+.menus .replay nav { position: absolute; left: 50%; bottom: 3vh; margin-left: 19.5em; display: flex; flex-direction: column; align-items: flex-start; gap: 0.6em; } .replay nav .card { white-space: nowrap; font-size: 1.2em; } .replay nav .card.main { font-size: 1.45em; }
+.who { position: absolute; left: 0; top: 0; visibility: hidden; } .who.on { visibility: visible; }
+.who b { position: absolute; left: 0; bottom: 0.7em; transform: translateX(-50%); white-space: nowrap; font: 400 1.2em/1 var(--display); padding: 0.36em 0.6em 0.3em; background: var(--milk); } .who b::after { content: ''; position: absolute; left: 50%; top: 100%; translate: -50% 0; border: 0.42em solid transparent; border-top-color: var(--milk); }
+.who.theirs b { background: var(--danger); color: #fffaf0; } .who.theirs b::after { border-top-color: var(--danger); }
+.who small { position: absolute; left: 0; bottom: 3em; transform: translateX(-50%); white-space: nowrap; font: 400 1em/1 var(--display); -webkit-text-stroke: 0.24em var(--milk); paint-order: stroke fill; }
+.calm .replay .bars::before, .calm .replay .bars::after { animation: none; }
+.by-touch .reel-sheet { left: max(1em, env(safe-area-inset-left)); margin-left: 0; width: min(60vw, 40em); bottom: 2.4vh; padding: 0.6em 1.1em 0.4em 1em; } .by-touch .reel-head h1 { font-size: 1.45em; } .by-touch .reel { height: 2.9em; margin-top: 0.5em; } .by-touch .had { grid-template-columns: 6em 2em; }
+.by-touch .menus .replay nav { left: auto; right: max(1.2em, env(safe-area-inset-right)); margin: 0; bottom: 3vh; align-items: flex-end; }
+
+/* ------------------------------------------------------------------ looks */
+/* A postage stamp: the teeth are bites taken out of the sheet all round. */
+.postage { --t: 0.36em; display: block; padding: calc(var(--t) * 1.7); background: var(--grain), var(--milk); -webkit-mask: radial-gradient(50% 50%, #000 68%, #0000 72%) round 0 0 / calc(var(--t) * 2) calc(var(--t) * 2), linear-gradient(#000 0 0) 50% / calc(100% - var(--t) * 2) calc(100% - var(--t) * 2) no-repeat; mask: radial-gradient(50% 50%, #000 68%, #0000 72%) round 0 0 / calc(var(--t) * 2) calc(var(--t) * 2), linear-gradient(#000 0 0) 50% / calc(100% - var(--t) * 2) calc(100% - var(--t) * 2) no-repeat; }
+.postage .print { display: block; aspect-ratio: 132 / 104; background: #b9cdcd; } .postage.k-print .print { background: #f5b195; } .postage.k-crest .print { background: #f7d58c; } .postage.k-plane .print { background: #9fb9c4; } .postage.k-trail .print { background: #e8ddc6; } .postage.k-paper .print { background: #c9d8d2; }
+.postage img { display: block; width: 100%; aspect-ratio: 132 / 104; object-fit: contain; }
+.postage.blank .print { background: transparent; box-shadow: inset 0 0 0 1.5px rgb(20 32 47 / 0.32); } .postage.blank img { filter: grayscale(1) contrast(0.55) brightness(1.35); opacity: 0.5; }
+.looks { --ear: 1.6em; position: absolute; left: 3.2vw; top: 50%; transform: translateY(-50%); width: 43em; max-width: 56vw; height: min(37.5em, 94vh); display: grid; grid-template-rows: auto auto auto 1fr auto; padding: 1.5em 1.7em 1.3em; }
+.menus[data-page='looks'] { cursor: grab; touch-action: none; } .menus[data-page='looks']:active { cursor: grabbing; } .looks { cursor: default; touch-action: pan-y; }
+.looks header { display: flex; justify-content: space-between; align-items: flex-start; padding-right: 1.4em; } .looks h1 { font: 400 2.3em/1 var(--display); margin: 0; } .looks .lead { margin: 0.2em 0 0.9em; }
+.album { overflow-y: auto; padding: 0.9em 0.2em 0.5em; scrollbar-color: var(--slate) transparent; min-height: 0; }
+.stamps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.7em 0.6em; }
+.look { position: relative; font: inherit; color: var(--ink); background: none; border: 0; padding: 0.25em; text-align: center; cursor: pointer; }
+.look .postage { filter: none; transition: transform 0.14s ease-out; } .look:hover .postage, .look.picked .postage { transform: translateY(-0.18em) rotate(-1.4deg); }
+.look .name { display: block; padding-top: 0.25em; line-height: 1.15; }
+.look.picked .name { font-weight: 700; }
+/* What is worn has been through the post. */
+.look.on::after { content: 'Worn'; position: absolute; right: -0.1em; top: 0.1em; font: 400 0.86em/1 var(--display); padding: 0.42em 0.6em 0.34em; background: var(--ink); color: var(--milk); transform: rotate(7deg); }
+.by-keys .look:focus-visible { outline-offset: 0; }
+.about { display: grid; gap: 0.2em; border-top: 2px solid var(--ink); padding-top: 0.75em; min-height: 5.6em; align-content: start; } .about strong { font: 400 1.4em/1.1 var(--display); }
+.how-far { display: grid; grid-template-columns: 1fr auto; gap: 0.9em; align-items: center; margin-top: 0.25em; }
+.goal { height: 0.62em; background: linear-gradient(var(--ink) 0 0) 0 0 / calc(var(--v) * 100%) 100% no-repeat, rgb(20 32 47 / 0.16); }
+.earned { margin-top: 1em; } .earned p { margin: 0.35em 0 0.9em; } .row-of { display: flex; gap: 0.5em; } .row-of figure { margin: 0; width: 6.2em; text-align: center; line-height: 1.15; } .row-of figcaption { padding-top: 0.2em; }
+.row-of .postage { animation: post 0.34s cubic-bezier(0.2, 1.3, 0.4, 1) backwards; } .row-of figure:nth-child(2) .postage { animation-delay: 0.09s; } .row-of figure:nth-child(3) .postage { animation-delay: 0.18s; } .row-of figure:nth-child(4) .postage { animation-delay: 0.27s; } .row-of figure:nth-child(5) .postage { animation-delay: 0.36s; }
+@keyframes post { from { transform: scale(1.7) rotate(11deg); opacity: 0; } }
+.nearly { margin-top: 0.9em; } .nearly h2 { font: 400 1.12em/1 var(--display); margin: 0 0 0.4em; } .nearly dl { display: grid; grid-template-columns: 1fr auto; gap: 0.15em 1em; margin: 0; } .nearly dd { margin: 0; font-weight: 600; text-align: right; }
+.by-touch .looks { width: 47em; max-width: 60vw; padding: 1em 1.4em 0.8em; } .by-touch .looks h1 { font-size: 1.9em; } .by-touch .looks .lead { display: none; } .by-touch .about { min-height: 4.6em; padding-top: 0.5em; }
+.calm .look .postage { transition: none; } .calm .row-of .postage { animation: none; }
+
+/* The match is won: everything that was for fighting steps aside. */
+.triumph .hud > *:not(.slip), .triumph .lesson, .triumph .lookhint, .triumph .touch, .triumph .touch-buttons { visibility: hidden; }

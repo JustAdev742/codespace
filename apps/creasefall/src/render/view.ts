@@ -1,6 +1,6 @@
 import {
-  Color, DirectionalLight, HemisphereLight, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, RenderPipeline,
-  Scene, Vector3, WebGPURenderer,
+  DirectionalLight, HemisphereLight, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, RenderPipeline,
+  Scene, WebGPURenderer,
 } from 'three/webgpu';
 import type { Sphere } from 'three/webgpu';
 import { float, mix, mrt, normalView, output, pass, renderOutput, screenSize, screenUV, smoothstep, vec2, vec3, vec4 } from 'three/tsl';
@@ -9,10 +9,11 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { clamp01, lerp } from '../core/math.ts';
+import { Daylight } from './light.ts';
 import { PaperWorld } from './paper.ts';
 import type { Node } from './paper.ts';
 import { makeSea, makeSky } from './sky.ts';
-import { makeGrain } from './textures.ts';
+import { makeFolds, makeGrain } from './textures.ts';
 
 export type Quality = 'low' | 'medium' | 'high';
 
@@ -27,8 +28,6 @@ const TIERS: Record<Quality, Tier> = {
 /** Things on this layer are never drawn: they only throw shadows, for a whole region in one go. */
 export const SHADE_LAYER = 1;
 
-export const SUN = new Vector3(0.74, 0.46, 0.34).normalize();
-
 export interface ViewStats { calls: number; triangles: number; backend: string; width: number; height: number; scale: number }
 
 /** Owns the renderer, the light and the final image. Knows nothing about the rules of the game. */
@@ -37,8 +36,9 @@ export class View {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(62, 1, 0.08, 2400);
   readonly paper: PaperWorld;
-  private readonly sun = new DirectionalLight(new Color('#ffd9a6'), 4.15);
-  private readonly fill = new HemisphereLight(new Color('#c3d8e2'), new Color('#d99a80'), 1.7);
+  private readonly sun = new DirectionalLight();
+  private readonly fill = new HemisphereLight();
+  private readonly light = new Daylight();
   private csm: CSMShadowNode | null = null;
   private pipeline: RenderPipeline | null = null;
   private scenePass!: Node;
@@ -59,13 +59,12 @@ export class View {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.info.autoReset = false;
-    this.paper = new PaperWorld(makeGrain());
-    this.paper.sunDir.value.copy(SUN);
+    this.paper = new PaperWorld(makeGrain(), makeFolds(1024));
     this.scene.fogNode = this.paper.fogNode();
     this.sky = makeSky(this.paper);
     this.sea = makeSea(this.paper);
     this.scene.add(this.sky, this.sea);
-    this.sun.position.copy(SUN).multiplyScalar(120);
+    this.setHour(0);
     // The light also sees shapes that only exist to cast shadows.
     this.sun.shadow.camera.layers.enable(SHADE_LAYER);
     this.scene.add(this.sun, this.sun.target, this.fill);
@@ -150,6 +149,15 @@ export class View {
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
     this.csm?.updateFrustums();
+  }
+
+  /** How late it is, 0-1: the sun, the sky and everything they light. */
+  setHour(hour: number): void {
+    const l = this.light;
+    if (!l.set(hour, this.paper)) return;
+    this.sun.position.copy(l.dir).multiplyScalar(120);
+    this.sun.color.copy(l.sun); this.sun.intensity = l.strength;
+    this.fill.color.copy(l.above); this.fill.groundColor.copy(l.below); this.fill.intensity = l.fill;
   }
 
   setDynamicScale(s: number): void {

@@ -1,3 +1,5 @@
+import { LOOKS, lookKey, readLife, readLook } from '../looks/looks.ts';
+import type { Life, Look } from '../looks/looks.ts';
 import type { Difficulty } from '../config/balance.ts';
 import type { ACCENTS } from '../render/palette.ts';
 import type { Quality } from '../render/view.ts';
@@ -68,6 +70,8 @@ export interface Settings {
   motion: 'system' | 'full' | 'reduced';
   shake: number;
   damageNumbers: boolean;
+  /** The last five seconds again after every defeat. */
+  replay: boolean;
   lessons: boolean;
   /** How clever the others are. Never how tough. */
   difficulty: Difficulty;
@@ -79,7 +83,7 @@ export const DEFAULT_SETTINGS: Settings = {
   toggleAim: false, toggleCrouch: false, toggleSprint: false, instantFold: true, weaponBack: false, touchWeaponBack: true,
   master: 0.8, effects: 1, music: 0.6, ambience: 0.7, interfaceVolume: 0.8,
   quality: 'auto', dynamicResolution: true, fov: 62,
-  colours: 'standard', motion: 'system', shake: 1, damageNumbers: true, lessons: true, difficulty: 'even',
+  colours: 'standard', motion: 'system', shake: 1, damageNumbers: true, replay: true, lessons: true, difficulty: 'even',
   bindings: DEFAULT_BINDINGS,
 };
 
@@ -97,6 +101,11 @@ export interface Records {
   defeats: number;
   /** Lessons already completed. */
   lessons: string[];
+  /** Counted over all matches, for the looks that are earned. */
+  life: Life;
+  /** Looks earned so far, and what is worn now. */
+  album: string[];
+  look: Look;
 }
 
 const SETTINGS_KEY = 'creasefall.settings.1';
@@ -152,13 +161,15 @@ export function sanitize(saved: Record<string, unknown>): Settings {
 export const loadSettings = (): Settings => sanitize(read(SETTINGS_KEY));
 export const saveSettings = (s: Settings): void => write(SETTINGS_KEY, s);
 
-export function loadRecords(): Records {
-  const r = read(RECORDS_KEY);
+export const loadRecords = (): Records => readRecords(read(RECORDS_KEY));
+export function readRecords(r: Record<string, unknown>): Records {
   const n = (k: string): number => (typeof r[k] === 'number' && Number.isFinite(r[k]) ? (r[k] as number) : 0);
+  const album = Array.isArray(r.album) ? LOOKS.filter((i) => i.goal && (r.album as unknown[]).includes(lookKey(i))).map(lookKey) : [];
   return {
     drill: n('drill'), course: n('course'), climb: n('climb'),
     matches: n('matches'), wins: n('wins'), best: n('best'), defeats: n('defeats'),
     lessons: Array.isArray(r.lessons) ? r.lessons.filter((x): x is string => typeof x === 'string') : [],
+    life: readLife(r.life), album, look: readLook(r.look, album),
   };
 }
 export const saveRecords = (r: Records): void => write(RECORDS_KEY, r);

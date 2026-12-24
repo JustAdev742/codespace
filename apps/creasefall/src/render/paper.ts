@@ -1,13 +1,14 @@
 import { Color, DoubleSide, FrontSide, MeshLambertNodeMaterial, PhongLightingModel, Vector2, Vector3 } from 'three/webgpu';
 import type { DataTexture, NodeMaterial } from 'three/webgpu';
 import {
-  Fn, attribute, bool, cameraPosition, diffuseColor, exp, faceDirection, float, fog, max, min, mix, normalView,
-  normalViewGeometry, normalWorld, positionViewDirection, positionWorld, screenCoordinate, select, smoothstep,
+  Fn, attribute, bool, cameraPosition, cameraViewMatrix, diffuseColor, exp, faceDirection, float, fog, max, min, mix, normalView,
+  normalViewGeometry, normalWorld, normalWorldGeometry, positionViewDirection, positionWorld, screenCoordinate, select, smoothstep,
   texture, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { BALANCE } from '../config/balance.ts';
 import type { Rgb } from './palette.ts';
 import { PAPER } from './palette.ts';
+import { FOLD_TILE } from './textures.ts';
 
 // TSL's generated types are too narrow for composed graphs; nodes are treated as opaque here.
 export type Node = any;
@@ -26,6 +27,13 @@ export class PaperWorld {
   readonly wind = uniform(new Vector2(1, 0)) as Node;
   /** How far the wind has turned a pinwheel so far, in radians. Summed up, so a change of wind never makes one jump. */
   readonly breeze = uniform(0) as Node;
+  /** The hour of the day: see `light.ts`. The sheets of the sky, their torn edges, the clouds, the glow round the sun. */
+  readonly bands: Node[] = Array.from({ length: 7 }, () => uniform(new Vector3()) as Node);
+  readonly lip = uniform(new Vector3()) as Node;
+  readonly cloud = uniform(new Vector3(1, 1, 1)) as Node;
+  readonly glow = uniform(new Vector3()) as Node;
+  readonly far = uniform(new Vector3()) as Node;
+  readonly lamps = uniform(1) as Node;
   readonly horizon = uniform(linear([0.965, 0.862, 0.745])) as Node;
   readonly haze = uniform(linear([0.80, 0.85, 0.83])) as Node;
   /** Where the camera is and what it follows, for thinning whatever slim thing stands between them. */
@@ -37,8 +45,9 @@ export class PaperWorld {
   /** Circles kept dry by blotters: x, z and radius. A negative radius is none. */
   readonly blots: Node[] = Array.from({ length: 5 }, () => uniform(new Vector3(0, 0, -9)) as Node);
   readonly grain: DataTexture;
+  readonly folds: DataTexture;
 
-  constructor(grain: DataTexture) { this.grain = grain; }
+  constructor(grain: DataTexture, folds: DataTexture) { this.grain = grain; this.folds = folds; }
 
   /** Height of the ink's surface over a point: the same rule as `leanAt` in the simulation. */
   inkHeight(xz: Node): Node { return this.inkLevel.add(this.inkLean.mul(xz.sub(this.inkCentre).length().sub(BALANCE.flood.core).clamp(0, BALANCE.flood.reach))); }
@@ -105,6 +114,8 @@ export interface PaperOptions {
   creaseWidth?: number;
   /** Long straight creases across level ground, where the mesh is tagged for them. */
   mapFolds?: boolean;
+  /** Lays the baked folds over level ground, whose facets then catch the light one by one. */
+  facets?: boolean;
   /** Terrain and props near the waterline drink ink. */
   wicks?: boolean;
   uvScale?: number;
@@ -166,6 +177,14 @@ export function paperMaterial(world: PaperWorld, o: PaperOptions = {}): PaperMat
       col.assign(mix(col, col.add(vec3(0.16, 0.15, 0.13)), fold.mul(wear).mul(0.8)));
     }
 
+    if (o.facets) {
+      const sheet = texture(world.folds, positionWorld.xz.div(FOLD_TILE)).toVar() as Node, fold = sheet.b.mul(0.3) as Node, line2 = float(1).sub(smoothstep(0.02, 0.055, fold)) as Node;
+      const k = float(1).sub(smoothstep(14, 60, distance)) as Node, flat = smoothstep(0.75, 0.93, (normalWorldGeometry as Node).y) as Node;
+      col.mulAssign(sheet.a.sub(0.5).mul(0.07).mul(flat).add(1));
+      col.mulAssign(float(1).sub(exp(fold.mul(-9)).mul(0.1).mul(k).mul(flat)));
+      col.assign(mix(col, col.mul(1.05).add(vec3(0.13, 0.12, 0.1)), line2.mul(wear).mul(k).mul(flat).mul(0.55)));
+    }
+
     if (o.paint) col.assign(o.paint(col));
 
     if (o.wicks !== false) {
@@ -192,7 +211,11 @@ export function paperMaterial(world: PaperWorld, o: PaperOptions = {}): PaperMat
     const at = (uv() as Node).mul(o.uvScale ?? 1);
     const slope = (texture(world.grain, at.mul(1.35)) as Node).ba.sub(0.5);
     const near = float(1).sub(smoothstep(6, 26, positionWorld.sub(cameraPosition).length() as Node));
-    const base = o.double ? (normalViewGeometry as Node).mul(faceDirection) : (normalViewGeometry as Node);
+    let base = o.double ? (normalViewGeometry as Node).mul(faceDirection) : (normalViewGeometry as Node);
+    if (o.facets) {
+      const tilt = (texture(world.folds, positionWorld.xz.div(FOLD_TILE)) as Node).rg.sub(0.502).mul(smoothstep(0.7, 0.93, (normalWorldGeometry as Node).y)) as Node;
+      base = base.add((cameraViewMatrix as Node).mul(vec4(tilt.x, 0, tilt.y, 0)).xyz);
+    }
     return base.add(vec3(slope.x, slope.y, slope.x.mul(-0.5)).mul(near).mul(0.34)).normalize();
   })();
 
@@ -202,7 +225,7 @@ export function paperMaterial(world: PaperWorld, o: PaperOptions = {}): PaperMat
   ));
 
   if (o.position) m.positionNode = o.position;
-  const emissive = (tone as Node).mul(glow).mul(2.6);
+  const emissive = (tone as Node).mul(glow).mul(world.lamps.mul(2.6));
   m.emissiveNode = o.flash ? emissive.add(o.flash) : emissive;
   if (o.fade) {
     const dither = (screenCoordinate as Node).xy.dot(vec2(12.9898, 78.233)).sin().mul(43758.5453).fract();

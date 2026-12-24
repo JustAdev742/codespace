@@ -3,6 +3,7 @@ import { clamp, clamp01 } from '../core/math.ts';
 import type { Settings } from '../game/settings.ts';
 import { RATE } from './dsp.ts';
 import { Music } from './music.ts';
+import type { StingId } from './music.ts';
 import { SOUNDS, render } from './sounds.ts';
 import type { SoundId, SoundSpec } from './sounds.ts';
 import { ROLLOFF, Voices } from './voices.ts';
@@ -38,6 +39,8 @@ export class AudioEngine {
   private readonly settings: Settings;
   private readonly ear: Vec3 = { x: 0, y: 0, z: 0 };
   private paused = false;
+  /** Slows every new sound down with a slowed picture. */
+  tempo = 1;
 
   constructor(settings: Settings) { this.settings = settings; }
 
@@ -122,7 +125,7 @@ export class AudioEngine {
     this.wind = this.bed(ctx, 'wind', 'ambience');
     this.sea = this.bed(ctx, 'sea', 'ambience').gain;
     this.rush = this.bed(ctx, 'rush', 'effects');
-    this.music = new Music(ctx, this.buses.music, { key: this.buffers.get('key')![0]!, pad: this.buffers.get('pad')![0]!, brush: this.buffers.get('brush')!, drum: this.buffers.get('drum')! });
+    this.music = new Music(ctx, this.buses.music, { key: this.buffers.get('key')![0]!, pad: this.buffers.get('pad')![0]!, comb: this.buffers.get('comb')![0]!, tick: this.buffers.get('tick')!, brush: this.buffers.get('brush')!, drum: this.buffers.get('drum')! });
   }
 
   applyVolumes(): void {
@@ -150,7 +153,7 @@ export class AudioEngine {
     if (!place) return;
     const src = ctx.createBufferSource(), gain = ctx.createGain();
     src.buffer = list[(Math.random() * list.length) | 0]!;
-    src.playbackRate.value = (o.rate ?? 1) * (o.bus === 'interface' ? 1 : 0.97 + Math.random() * 0.06);
+    src.playbackRate.value = (o.rate ?? 1) * (o.bus === 'interface' ? 1 : (0.97 + Math.random() * 0.06) * this.tempo);
     gain.gain.value = spec.gain * (o.gain ?? 1);
     let tail: AudioNode = src.connect(gain);
     if (o.at) {
@@ -194,7 +197,7 @@ export class AudioEngine {
   }
 
   /** Continuous sounds follow the state of the world. */
-  update(o: { wind: number; shore: number; speed: number; gliding: boolean; intensity: number; playing: boolean; fire: { loud: number; at: Vec3 } }): void {
+  update(o: { wind: number; shore: number; speed: number; gliding: boolean; intensity: number; hour: number; playing: boolean; fire: { loud: number; at: Vec3 } }): void {
     const ctx = this.ctx;
     if (!ctx || !this.wind || !this.rush || !this.sea) return;
     const t = ctx.currentTime;
@@ -209,8 +212,11 @@ export class AudioEngine {
       this.blaze.gain.gain.setTargetAtTime(SOUNDS.fire.gain * o.fire.loud, t, 0.18);
       if (o.fire.loud > 0.001) { const p = this.blaze.from; p.positionX.setTargetAtTime(o.fire.at.x, t, 0.1); p.positionY.setTargetAtTime(o.fire.at.y, t, 0.1); p.positionZ.setTargetAtTime(o.fire.at.z, t, 0.1); }
     }
-    this.music?.update(o.intensity);
+    this.music?.update(o.intensity, o.hour);
   }
+
+  /** A short piece of music for a moment that matters. */
+  sting(id: StingId): void { if (this.ctx?.state === 'running') this.music?.sting(id); }
 
   /** For tests and the overlay. */
   get state(): { voices: number; running: boolean; loaded: number } {

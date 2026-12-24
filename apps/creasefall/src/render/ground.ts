@@ -82,7 +82,7 @@ export function makeGround(level: Level, world: PaperWorld, wear: (x: number, z:
     m.tri(a, b, c, col, trodden ? 0 : folds);
   }
 
-  const material = paperMaterial(world, { creaseWidth: 0.014, mapFolds: !style.colour, paint: (c) => scorch.paint(world, c, style.colour !== undefined), flash: scorch.glow(world) });
+  const material = paperMaterial(world, { creaseWidth: 0.014, mapFolds: !style.colour, ...(style.colour ? { facets: true } : {}), paint: (c) => scorch.paint(world, c, style.colour !== undefined), flash: scorch.glow(world) });
   const group = new Group();
   for (const m of chunks.values()) {
     const mesh = new Mesh(m.build(), material);

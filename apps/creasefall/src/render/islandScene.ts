@@ -14,7 +14,8 @@ import { PaperMesh } from './paperMesh.ts';
 import { paperMaterial } from './paper.ts';
 import type { PaperWorld } from './paper.ts';
 import { drawPiece } from './pieces.ts';
-import { GrassField, boatShape, craneShape, lanternString, makePlants, nestShape } from './plants.ts';
+import { GrassField, Undergrowth, boatShape, craneShape, lanternString, makeBirds, makePlants, nestShape } from './plants.ts';
+import type { GrassAt } from './plants.ts';
 import { fanTree, pine, rock, staticMesh } from './scenery.ts';
 import { Scorch } from './scorch.ts';
 
@@ -34,6 +35,8 @@ const SOILS: Record<PlaceId, readonly [Rgb, Rgb] | null> = {
   roost: [PAPER.milk, PAPER.cream],
   wilds: null,
 };
+
+const SCRAPS: Partial<Record<PlaceId, Rgb>> = { orchard: PAPER.salmon, quarry: PAPER.foil, corrugate: PAPER.kraft, lanterns: PAPER.butter, marsh: PAPER.dusk };
 
 function soil(x: number, y: number, z: number, level: number, g: number, h: number): Rgb {
   let c = mixRgb(PAPER.coral, PAPER.salmon, g * 0.9);
@@ -79,7 +82,7 @@ function treadMap(fire: Fire): (x: number, z: number) => number {
   return (x, z) => map[Math.floor((z - fire.z0) / cell) * fire.cols + Math.floor((x - fire.x0) / cell)] ?? 0;
 }
 
-export interface IslandScene { group: Group; grass: GrassField; scorch: Scorch }
+export interface IslandScene { group: Group; grass: GrassField; undergrowth: Undergrowth; scorch: Scorch }
 
 /** The whole archipelago, ready to be drawn. Built once and used for every match. */
 export function makeIslandScene(level: Level, world: PaperWorld, fire: Fire): IslandScene {
@@ -142,11 +145,19 @@ export function makeIslandScene(level: Level, world: PaperWorld, fire: Fire): Is
   group.add(makePlants(level, world, scorch, { pine: (m) => pine(m, 4, 7), fan: fanTree, rock }));
 
   const nav = Nav.of(level);
-  const grass = new GrassField(level, world, scorch, (x, z) => {
+  const growth: GrassAt = (x, z) => {
     const h = level.heightAt(x, z);
     if (h < 1.5 || h > 56 || nav.solid(x, z) || nav.floor(x, z) > h + 0.04 || tread(x, z) > 0.36) return 0;
     return level.dryAt(x, z) ? 2 : 1;
+  };
+  const grass = new GrassField(level, world, scorch, growth);
+  // Every place drops its own kind of scrap.
+  const undergrowth = new Undergrowth(level, world, scorch, growth, (x, z) => {
+    const h = level.heightAt(x, z);
+    if (h < 1.2 || nav.solid(x, z) || nav.floor(x, z) > h + 0.04) return null;
+    const place = LANDMARKS.find((l) => Math.hypot(x - l.x, z - l.z) < l.radius)?.id;
+    return place ? SCRAPS[place] ?? PAPER.milk : PAPER.milk;
   });
-  group.add(grass.group);
-  return { group, grass, scorch };
+  group.add(grass.group, undergrowth.group, makeBirds(world, LANDMARKS.map((l) => ({ x: l.x, y: level.heightAt(l.x, l.z) + (l.id === 'roost' ? 16 : 30), z: l.z, r: l.id === 'roost' ? 17 : 24 }))));
+  return { group, grass, undergrowth, scorch };
 }

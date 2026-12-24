@@ -1,3 +1,4 @@
+import { NEW_LIFE, PLAIN } from '../src/looks/looks.ts';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ACTIONS, DEFAULT_BINDINGS, DEFAULT_SETTINGS, inputName, inputShort, loadRecords, loadSettings, rebind, sanitize, saveRecords, saveSettings } from '../src/game/settings.ts';
 
@@ -22,7 +23,7 @@ describe('settings', () => {
     for (const bad of ['', '{', 'null', '[]', '42', '"x"', '{"bindings":{"jump":"Space"}}', '{"bindings":7}']) {
       store.set('creasefall.settings.1', bad); store.set('creasefall.records.1', bad);
       expect(loadSettings()).toEqual(DEFAULT_SETTINGS);
-      expect(loadRecords()).toEqual({ drill: 0, course: 0, climb: 0, matches: 0, wins: 0, best: 0, defeats: 0, lessons: [] });
+      expect(loadRecords()).toEqual({ drill: 0, course: 0, climb: 0, matches: 0, wins: 0, best: 0, defeats: 0, lessons: [], life: { ...NEW_LIFE, places: [] }, album: [], look: PLAIN });
     }
     const s = sanitize({ sensitivity: 9999, fov: -3, master: 'loud', quality: 'ultra', colours: 'constructor', shake: Number.NaN, extra: 1 });
     expect(s.sensitivity).toBe(5);
@@ -72,7 +73,12 @@ describe('settings', () => {
   });
 
   it('keep records and finished lessons', () => {
-    saveRecords({ drill: 420, course: 31.5, climb: 18.25, matches: 7, wins: 2, best: 1, defeats: 5, lessons: ['walk', 'shoot'] });
-    expect(loadRecords()).toEqual({ drill: 420, course: 31.5, climb: 18.25, matches: 7, wins: 2, best: 1, defeats: 5, lessons: ['walk', 'shoot'] });
+    const kept = {
+      drill: 420, course: 31.5, climb: 18.25, matches: 7, wins: 2, best: 1, defeats: 5, lessons: ['walk', 'shoot'],
+      life: { ...NEW_LIFE, unfolded: 12, places: ['harbor', 'roost'] }, album: ['paper.blueprint', 'crest.crown'], look: { ...PLAIN, paper: 'blueprint' as const },
+    };
+    saveRecords(kept);
+    const back = loadRecords();
+    expect({ ...back, life: { ...back.life, places: [...back.life.places].sort() } }).toEqual(kept);
   });
 });
