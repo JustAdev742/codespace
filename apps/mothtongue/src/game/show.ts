@@ -238,7 +238,13 @@ export class Show {
    */
   async settle(made: Country): Promise<void> {
     const { r, cam, print } = this;
-    const breath = (): Promise<void> => new Promise((go) => setTimeout(go, 4));
+    // As much of it at a time as fits between one picture and the next. On a slow machine there aren't many pictures to go between.
+    let since = performance.now();
+    const breath = async (): Promise<void> => {
+      if (performance.now() - since < 5) return;
+      await new Promise((go) => setTimeout(go, 4));
+      since = performance.now();
+    };
     const valley = new ValleySet(made.things);
     await breath();
     const locals = new Locals(made.things, GOLD_LAYER, SHADE_LAYER);

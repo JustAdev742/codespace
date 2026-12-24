@@ -155,7 +155,8 @@ function turning(world: World, h: Hero, i: Intent, dt: number): void {
     const a = yawTo(h.pos, MARK);
     h.vel.x = d > 0.12 ? Math.sin(a) * v : 0;
     h.vel.z = d > 0.12 ? Math.cos(a) * v : 0;
-    if (d > 0.5) h.yaw = a;
+    // Whatever is blown out from under her after that, she goes on facing them all.
+    if (d > 0.5 && b.t < first) h.yaw = a;
   } else h.vel.x = h.vel.z = 0;
 
   b.said.forEach((s, n) => {
