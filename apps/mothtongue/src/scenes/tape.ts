@@ -4,16 +4,61 @@ import { RATE } from '../audio/dsp.ts';
 import { Ears, type View } from '../audio/ears.ts';
 import { Kit } from '../audio/kit.ts';
 import { SKILLS, Tester } from '../player/tester.ts';
+import { Wayfarer, type Manner } from '../player/wayfarer.ts';
 import { percept } from '../sim/percept.ts';
 import { bonfire } from '../sim/bonfire.ts';
+import { openAt } from '../sim/later.ts';
 import { step } from '../sim/step.ts';
-import { DT, type SimEvent } from '../sim/types.ts';
+import { DT, type SimEvent, type World } from '../sim/types.ts';
 
 export interface Tape {
   left: Float32Array;
   right: Float32Array;
   rate: number;
   log: { t: number; what: string }[];
+}
+
+const behind = (world: World): View => {
+  const h = world.heroes[0]!;
+  return { x: h.pos.x - Math.sin(h.view) * 5, z: h.pos.z - Math.cos(h.view) * 5, yaw: h.view, hx: h.pos.x, hz: h.pos.z };
+};
+/** The things there are far too many of to write down. */
+const DULL = ['step', 'believe', 'doubt', 'tell', 'jostle', 'swing', 'whiff'];
+
+/** The road and the town, starting from anywhere the address of a scene can start. */
+export async function road(o: { at: string; manner?: Manner; sound?: number; music?: number; only?: 'music' | 'world' | 'voice'; most?: number }): Promise<Tape> {
+  const kit = new Kit();
+  await kit.load();
+  const world = openAt(new URLSearchParams(o.at)) ?? bonfire(3);
+  const bot = new Wayfarer(o.manner ?? 'listen');
+  const log: Tape['log'] = [];
+  const most = o.most ?? 90;
+  const ctx = new OfflineAudioContext(2, Math.ceil((most + 1) * RATE), RATE);
+  const ears = new Ears(ctx, kit);
+  ears.settings(o.sound ?? 8, o.music ?? 7);
+  if (o.only) ears.only(o.only);
+  let now = 0.02;
+  ears.now = now;
+  world.events.length = 0;
+  let over = 0;
+  for (let first = true; now < most && over < 3; now += DT) {
+    ears.now = now;
+    if (first) ears.to('play');
+    if (first) ears.band.hush(now);
+    first = false;
+    step(world, [bot.play(world)]);
+    for (const e of world.events.splice(0)) {
+      ears.event(world, e);
+      if (!DULL.includes(e.type)) log.push({ t: now, what: Object.values(e).slice(0, 4).join(' ') });
+      if (e.type === 'end') over = 0.001;
+    }
+    ears.update(world, behind(world), DT);
+    if (over > 0) over += DT;
+  }
+  await Promise.all([...ears.pending]);
+  const b = await ctx.startRendering();
+  const n = Math.min(b.length, Math.ceil(now * RATE));
+  return { left: b.getChannelData(0).slice(0, n), right: b.getChannelData(1).slice(0, n), rate: RATE, log };
 }
 
 export async function tape(o: { seed: number; skill: 'sharp' | 'steady' | 'clumsy'; sound?: number; music?: number; only?: 'music' | 'world' | 'voice'; most?: number; ending?: 'told' | 'silent' | 'dead' }): Promise<Tape> {
@@ -30,10 +75,7 @@ export async function tape(o: { seed: number; skill: 'sharp' | 'steady' | 'clums
   ears.settings(o.sound ?? 8, o.music ?? 7);
   if (o.only) ears.only(o.only);
   let now = 0.02;
-  const view = (): View => {
-    const h = world.heroes[0]!;
-    return { x: h.pos.x - Math.sin(h.view) * 5, z: h.pos.z - Math.cos(h.view) * 5, yaw: h.view, hx: h.pos.x, hz: h.pos.z };
-  };
+  const view = (): View => behind(world);
   ears.now = now;
   ears.to('title');
   world.waiting = true;
@@ -59,7 +101,7 @@ export async function tape(o: { seed: number; skill: 'sharp' | 'steady' | 'clums
     const all: SimEvent[] = world.events.splice(0);
     for (const e of all) {
       ears.event(world, e);
-      if (!['step', 'believe', 'doubt', 'tell', 'jostle', 'swing', 'whiff'].includes(e.type)) log.push({ t: now, what: Object.values(e).slice(0, 4).join(' ') });
+      if (!DULL.includes(e.type)) log.push({ t: now, what: Object.values(e).slice(0, 4).join(' ') });
       if (e.type === 'end') over = 0.001;
     }
     ears.update(world, view(), DT);
@@ -81,6 +123,6 @@ export async function tape(o: { seed: number; skill: 'sharp' | 'steady' | 'clums
 }
 
 export function openTape(): void {
-  (window as unknown as { tape: typeof tape }).tape = tape;
+  Object.assign(window, { tape, road });
   document.documentElement.dataset.ready = '1';
 }

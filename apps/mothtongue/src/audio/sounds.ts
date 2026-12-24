@@ -2,35 +2,9 @@
 // Iron is never a bell: whatever rings here is cracked, short, and quarrels with itself.
 
 import { Filter, RATE, between, body, breath, dice, ease, filter, finish, loop, mix, pluck, push, ring, silence, thud, type Mode, type Rand } from './dsp.ts';
+import { outdoors } from './outdoors.ts';
+import { FLAW, grains, hump, one, punch, type Make, type Recipe } from './stuff.ts';
 import { HER, VOICES, hum, voiceOf, yell } from './voice.ts';
-
-type Make = (r: Rand, n: number) => Float32Array;
-
-export interface Recipe {
-  make: Make;
-  /** How many different ones there are. */
-  of: number;
-}
-
-const hump = (t: number): number => Math.sin(Math.PI * t) ** 2;
-const punch = (t: number): number => Math.min(1, t * 30) * (1 - t) ** 2.2;
-
-/** Lots of little hard things. */
-function grains(x: Float32Array, r: Rand, o: { from: number; to: number; n: number; gain: number; low: number; high: number; fall?: number; t60?: number }): void {
-  for (let i = 0; i < o.n; i++) {
-    const u = r();
-    const at = o.from + (o.to - o.from) * u ** 1.4;
-    const f = o.low * (o.high / o.low) ** r();
-    const g = o.gain * (0.25 + 0.75 * r() ** 2) * (1 - (o.fall ?? 0.6) * u);
-    ring(x, at, [[f, g, (o.t60 ?? 0.006) * between(r, 0.6, 1.6)], [f * between(r, 1.4, 2.2), g * 0.6, (o.t60 ?? 0.006) * 0.7]], 1, r);
-  }
-}
-
-/** The clapper. Heavy iron with a flaw in it. */
-const FLAW: readonly Mode[] = [
-  [168, 0.62, 0.5], [183, 0.5, 0.42], [311, 0.6, 0.5], [334, 0.52, 0.4], [487, 0.66, 0.44], [529, 0.52, 0.34], [779, 0.56, 0.34], [851, 0.42, 0.27],
-  [1163, 0.42, 0.22], [1289, 0.33, 0.2], [1741, 0.28, 0.15], [2333, 0.22, 0.11], [3190, 0.17, 0.085], [4520, 0.11, 0.055], [6230, 0.07, 0.04],
-];
 
 function clank(r: Rand, n: number): Float32Array {
   const x = silence(1.5);
@@ -725,8 +699,6 @@ export const GUT = [38, 41, 45, 48, 50, 53, 55, 57, 60, 62, 64, 66, 69, 71, 74, 
 export const LONG = [50, 53, 57, 60, 62, 64, 67, 69, 72, 74, 76, 79, 81] as const;
 const hz = (m: number): number => 440 * 2 ** ((m - 69) / 12);
 
-const one = (make: Make, of = 1): Recipe => ({ make, of });
-
 export const RECIPES = {
   clank: one(clank, 5),
   swing: { of: 3, make: (r, n) => ([whoosh(210, 640, 0.27), whoosh(240, 760, 0.25), whoosh(170, 560, 0.36)][n] as Make)(r, n) } as Recipe,
@@ -792,6 +764,7 @@ export const RECIPES = {
   oof: { of: 13, make: (_r, n) => yell(voiceOf(n), 'oof', n) } as Recipe,
   ugh: { of: 3, make: (_r, n) => yell(HER, 'oof', n) } as Recipe,
   huff: { of: 3, make: (_r, n) => yell(HER, 'hup', n + 4) } as Recipe,
+  ...outdoors(LONG),
 } satisfies Record<string, Recipe>;
 
 export type Name = keyof typeof RECIPES;

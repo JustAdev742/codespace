@@ -1,14 +1,20 @@
 // Plays the ballad. Who is playing, and how many of them, is a matter of how many people believe it.
 
+import type { Habit } from '../sim/tale.ts';
 import type { CryId } from '../sim/types.ts';
 import { GUT, LONG, type Name } from './sounds.ts';
-import { BAR, EIGHTH, REFRAIN, REFRAIN_GROUND, lay, lengthOf, midi, phraseOf, sounding, type Lead, type Mood, type Note, type Phrase } from './tune.ts';
+import { BAR, EIGHTH, REFRAIN, REFRAIN_GROUND, lay, lengthOf, midi, phraseOf, seatOf, sounding, type Lead, type Mood, type Note, type Phrase, type Verse } from './tune.ts';
 
-/** Sets something going at a moment. What comes back stops it. */
-export type Play = (name: Name, n: number, o: { at: number; gain: number; rate?: number; pan?: number; long?: number }) => (() => void) | null;
+/** Sets something going at a moment. What comes back stops it. Something played `back` swells for so many seconds and ends there. */
+export type Play = (name: Name, n: number, o: { at: number; gain: number; rate?: number; pan?: number; long?: number; back?: number }) => (() => void) | null;
 
 /** What the band thinks is going on. */
-export type Scene = 'off' | 'title' | 'fight' | 'cry' | 'last' | 'song';
+export type Scene = 'off' | 'title' | 'fight' | 'cry' | 'last' | 'song' | 'road' | 'gate' | 'become' | 'inn';
+
+/** What each sort of person has to tell it on. You could know them by it in the dark, and on that road you have to. */
+export const PLAYS: Record<Habit, Lead> = { grow: 'squeeze', swap: 'pipe', join: 'reed', sour: 'scrape', sweeten: 'choir', forget: 'gut' };
+/** How much of the band has turned out, for something that size. */
+const HEFT = [0, 0.62, 0.8, 0.92, 1.05] as const;
 
 const nearest = (list: readonly number[], m: number): number => {
   let best = 0;
@@ -20,6 +26,10 @@ const nearest = (list: readonly number[], m: number): number => {
 const UNDER = [1, 1, 7, 1, 1, 4, 7, 5] as const;
 const REFRAIN_NOTES = lay(REFRAIN);
 const REFRAIN_LONG = lengthOf(REFRAIN);
+/** On the road she has it to herself, and she only ever remembers a bit of it. Two bars of something, and then her own feet. */
+const STRAYS = [0, 6, 4, 2] as const;
+/** They stop for a drink. */
+const DRINK = 4;
 
 export class Band {
   scene: Scene = 'off';
@@ -38,7 +48,12 @@ export class Band {
   private song: { note: Note; octave: number; lead: Lead | null }[] = [];
   private songLong = 0;
   private roots: number[] = [];
+  private moods: Mood[] = [];
   private ahead: { at: number; stop: () => void }[] = [];
+  /** What she is turning into, which of how many it is, and how loud that makes it. */
+  private now: Verse | null = null;
+  private full = 1;
+  private more = false;
   /** Extra beats somebody running away has earned. */
   private kicks = 0;
 
@@ -168,6 +183,149 @@ export class Band {
     this.low(t + BAR * 0.29, 1, 0.6, 0);
   }
 
+  // ------------------------------------------------------------------ the road, and the town at the end of it
+
+  /** By herself, at night, with a long way to go. */
+  road(t: number): void {
+    if (this.scene !== 'road') this.from(t, 'road', 0.31);
+  }
+
+  /** Somebody has the floor. One note, very quiet, on whatever it is they have. */
+  lean(t: number, whose: Habit, gain: number, pan: number): void {
+    const m = midi(whose === 'swap' ? 8 : 1, 'plain', whose === 'grow' ? -1 : 0);
+    for (let i = 0; i < 2; i++) this.note(PLAYS[whose], m, t + i * 1.5, 1.45, 0.075 * gain, pan);
+  }
+
+  /** And this is what they have done to it. */
+  retell(t: number, whose: Habit, did: Habit, was: Verse | null, now: Verse | null, gain: number, pan: number): void {
+    const lead = PLAYS[whose];
+    const one = (v: Verse, mood: Mood, up: number, g: number, p: number, lose = false): void => {
+      const f = phraseOf(v.thing);
+      lay(f.notes).forEach((n, i) => {
+        if (n.at >= BAR || (lose && i % 2 === 1)) return;
+        const at = t + n.at * EIGHTH;
+        const long = Math.min(n.long, BAR - n.at) * EIGHTH;
+        const m = midi(n.step, mood, Math.min(0, f.octave) + up);
+        this.note(lead, m, at, long, g, p);
+        // It isn't only bigger. It has brought its big brother.
+        if (did === 'grow') this.note('gut', m - 12, at, long, g * 0.8, p);
+        if (did === 'sweeten') this.note(lead, midi(n.step + 2, mood, Math.min(0, f.octave) + up), at + 0.02, long, g * 0.6, p);
+      });
+    };
+    const v = now ?? was;
+    if (!v) return;
+    const loud = 0.34 * gain;
+    if (did === 'grow') {
+      one(v, v.mood, -1, loud * 1.25, pan);
+      this.beat('dum', 0, t, 0.6 * gain, pan);
+    } else if (did === 'join') {
+      if (was) one(was, was.mood, 0, loud * 0.8, pan - 0.2);
+      one(v, v.mood, 0, loud * 0.8, pan + 0.2);
+    } else if (did === 'sour') one(v, 'sour', 0, loud, pan);
+    else if (did === 'sweeten') one(v, 'sweet', 0, loud, pan);
+    else if (did === 'forget') one(was ?? v, (was ?? v).mood, 0, loud, pan, true);
+    else one(v, v.mood, whose === 'swap' ? 1 : 0, loud, pan);
+  }
+
+  /** What it goes off humming: the next bar, and nobody under it. */
+  flit(t: number, v: Verse, gain: number, pan: number): void {
+    const f = phraseOf(v.thing);
+    for (const n of lay(f.notes)) {
+      if (n.at < BAR || n.at >= 2 * BAR) continue;
+      const u = (n.at - BAR) / BAR;
+      this.note('pipe', midi(n.step, v.mood, Math.min(0, f.octave) + 1), t + (n.at - BAR) * EIGHTH, Math.min(n.long, 2 * BAR - n.at) * EIGHTH, 0.15 * gain * (1 - 0.6 * u), pan * (1 - u * 0.5));
+    }
+  }
+  /** Down it comes, in no particular order. */
+  swat(t: number, gain: number, pan: number): void {
+    [9, 6, 7, 3, 4, 1].forEach((s, i) => this.pluck(midi(s, 'sour', 0), t + i * 0.055 + i * i * 0.008, (0.5 - i * 0.05) * gain, pan));
+  }
+
+  /** In at the gate. They have all stopped talking, and nobody has started singing. */
+  gate(t: number, mood: Mood): void {
+    this.mood = mood;
+    this.from(t, 'gate');
+  }
+  /** Her shadow has gone first. It is one long breath in. `long` is how much of one there is. */
+  omen(t: number, v: Verse, long = 1): void {
+    this.cut(t);
+    this.scene = 'off';
+    const f = phraseOf(v.thing);
+    const first = lay(f.notes)[0]?.step ?? 1;
+    const o = Math.min(0, f.octave) - 1;
+    for (let i = 0; i < 4; i++) {
+      const at = t + (i * long) / 4;
+      this.beat('tub', i, at, 0.32 + 0.16 * i);
+      this.beat('dum', i, at + long / 8, 0.12 + 0.1 * i);
+      this.pluck(midi(i === 3 ? 7 : first, v.mood, o), at, 0.34 + 0.1 * i, seatOf(v.thing));
+    }
+    // Everything that is about to be plucked, the other way round.
+    for (const s of [1, 5, first]) this.swell(midi(s, v.mood, -1), t + long, 0.5, long * 0.95, seatOf(v.thing) * 0.5);
+  }
+  /** And now she has. Two bars of it, by everybody, and then whatever is next. */
+  become(t: number, v: Verse, n: number, of: number): void {
+    this.mood = v.mood;
+    this.now = v;
+    this.more = n < of - 1;
+    this.full = (0.92 + 0.34 * ((n + 1) / of)) * (HEFT[v.size] ?? 1);
+    this.phrase = phraseOf(v.thing);
+    this.laid = lay(this.phrase.notes);
+    this.from(t, 'become');
+  }
+
+  /** They have got hold of it, in the inn. `bar` is how far through they are. */
+  inn(t: number, verses: readonly Verse[], bar = 0): void {
+    this.song = [];
+    this.roots = [];
+    this.moods = [];
+    let at = 0;
+    const add = (notes: readonly Note[], ground: readonly number[], octave: number, mood: Mood, lead: Lead | null, from = 0): void => {
+      for (const n of notes) if (n.at >= from * BAR && n.at < (from + 4) * BAR) this.song.push({ note: { ...n, at: n.at - from * BAR + at }, octave, lead });
+      for (let i = 0; i < 4; i++) {
+        this.roots.push(ground[from + i] as number);
+        this.moods.push(mood);
+      }
+      at += 4 * BAR;
+    };
+    const all = verses[0]?.mood ?? 'plain';
+    add(REFRAIN_NOTES, REFRAIN_GROUND, 0, all, null);
+    for (const v of verses) {
+      const f = phraseOf(v.thing);
+      add(lay(f.notes), f.ground, Math.min(0, f.octave), v.mood, f.lead);
+    }
+    add(REFRAIN_NOTES, REFRAIN_GROUND, 0, all, null, 4);
+    this.songLong = at + DRINK * BAR;
+    this.mood = all;
+    this.from(t, 'inn');
+    this.k = bar * BAR;
+    this.t0 = t - this.k * this.e;
+  }
+
+  /** Which bar of it they will be at by then. */
+  whereIs(t: number): number {
+    const bars = this.songLong / BAR;
+    return ((((t - this.t0) / this.e / BAR) % bars) + bars) % bars;
+  }
+
+  /** Two bars of what she is, from the end to the beginning, on strings that haven't been plucked yet. */
+  back(t: number, v: Verse, long: number, gain = 1): void {
+    this.scene = 'off';
+    const f = phraseOf(v.thing);
+    const e = long / (2 * BAR);
+    for (const n of lay(f.notes)) {
+      if (n.at >= 2 * BAR) break;
+      const at = t + (2 * BAR - n.at) * e;
+      this.swell(midi(n.step, v.mood, Math.min(0, f.octave)), at, 0.62 * gain, Math.min(0.55, Math.max(0.22, n.long * e)), seatOf(v.thing));
+      if (n.at % BAR === 0) this.swell(midi(1, v.mood, -2), at, 0.5 * gain, 0.6, 0);
+    }
+  }
+  /** What there was before anybody said anything about it. */
+  plain(t: number): void {
+    this.scene = 'off';
+    for (const n of REFRAIN_NOTES) if (n.at >= 6 * BAR) this.pluck(midi(n.step, 'plain', 0), t + (n.at - 6 * BAR) * 0.26, 0.55, 0);
+    this.low(t + BAR * 0.26, 1, 0.34, 0);
+  }
+
   // ------------------------------------------------------------------ hands
 
   private keep(at: number, stop: (() => void) | null): void {
@@ -183,11 +341,21 @@ export class Band {
     this.pluck(m, at, gain, pan);
     this.pluck(m + 7, at + 0.014, gain * 0.55, pan);
   }
-  private hold(lead: Exclude<Lead, 'gut'> | 'choir', m: number, at: number, long: number, gain: number, pan: number): void {
+  private hold(lead: Exclude<Lead, 'gut'>, m: number, at: number, long: number, gain: number, pan: number): void {
     const n = nearest(LONG, m);
     this.keep(at, this.play(lead, n, { at, gain, pan, long, rate: 2 ** ((m - (LONG[n] as number)) / 12) }));
   }
-  private beat(name: 'dum' | 'tek' | 'stamp' | 'claps' | 'buzz', k: number, at: number, gain: number, pan = 0): void {
+  /** On anything. A string wants more of a push than something with breath in it. */
+  private note(lead: Lead, m: number, at: number, long: number, gain: number, pan: number): void {
+    if (lead === 'gut') this.pluck(m, at, gain * 1.7, pan);
+    else this.hold(lead, m, at, long, gain, pan);
+  }
+  /** A string, from the wrong end. */
+  private swell(m: number, at: number, gain: number, back: number, pan: number): void {
+    const n = nearest(GUT, m);
+    this.keep(at - back, this.play('gut', n, { at, gain, pan, back, rate: 2 ** ((m - (GUT[n] as number)) / 12) }));
+  }
+  private beat(name: 'dum' | 'tek' | 'stamp' | 'claps' | 'buzz' | 'tub' | 'spoons', k: number, at: number, gain: number, pan = 0): void {
     if (gain > 0.02) this.keep(at, this.play(name, k % (name === 'buzz' ? 2 : 3), { at, gain, pan }));
   }
 
@@ -280,6 +448,93 @@ export class Band {
           if (s.note.at === k) {
             this.pluck(midi(s.note.step, this.mood, s.octave), t, 0.72, 0.05);
             if (s.lead && s.lead !== 'gut' && s.note.long > 1) this.hold(s.lead, midi(s.note.step, this.mood, s.octave), t, s.note.long * this.e, 0.07, 0.3);
+          }
+        return;
+      }
+      case 'road': {
+        // Six bars to each of them, and only two of the six have anything in them.
+        const round = Math.floor(bar / 6);
+        const at = bar % 6;
+        if (b === 0 && (at === 0 || at === 3)) this.low(t, at === 0 ? 1 : 7, 0.17, 0);
+        const from = STRAYS[round % STRAYS.length] as number;
+        if (at < 2) for (const n of REFRAIN_NOTES) if (n.at === (from + at) * BAR + b) this.pluck(midi(n.step, this.mood, 0), t, 0.3, 0.1);
+        return;
+      }
+      case 'gate': {
+        // One drum, some way off, getting nearer. And one note, which is as much as any of them can remember.
+        const u = Math.min(1, k / (2 * BAR));
+        if (b === 0 || b === 3) this.beat('tub', k, t, (b === 0 ? 0.34 : 0.2) + 0.2 * u);
+        if (b === 0) {
+          this.hold('choir', midi(1, this.mood, -1), t, BAR * this.e, 0.12 + 0.12 * u, -0.4);
+          this.hold('choir', midi(5, this.mood, -1), t + 0.03, BAR * this.e, 0.1 + 0.12 * u, 0.4);
+          this.low(t, 1, 0.3, 0);
+        }
+        if (k >= 6 * BAR) this.scene = 'off';
+        return;
+      }
+      case 'become': {
+        const p = this.phrase;
+        const v = this.now;
+        if (!p || !v) return;
+        const g = this.full;
+        const pan = seatOf(v.thing);
+        if (k < 2 * BAR) {
+          const root = p.ground[bar] as number;
+          this.beat('dum', k, t, (p.dum[b] as number) * 0.85 * g);
+          this.beat('tub', k, t, (b === 0 ? 1 : b === 3 ? 0.6 : 0) * g);
+          this.beat('tek', k, t, (p.tek[b] as number) * 0.55 * g, 0.25);
+          if (b === 0 || b === 3) this.beat('stamp', k, t, 0.8 * g);
+          if (b === 3) this.beat('claps', k, t + 0.005, 0.42 * g, 0.15);
+          if (b === 0) {
+            this.low(t, root, 0.8 * g, 0);
+            this.hold('choir', midi(root, this.mood, root > 4 ? -1 : 0), t, BAR * this.e, 0.26 * g, -0.4);
+            this.hold('choir', midi(root + 4, this.mood, root > 4 ? -1 : 0), t + 0.02, BAR * this.e, 0.22 * g, 0.4);
+          }
+          for (const n of this.laid) {
+            if (n.at !== k) continue;
+            const long = Math.min(n.long, 2 * BAR - n.at) * this.e;
+            this.note(p.lead, midi(n.step, this.mood, p.octave), t, long * 0.97, 0.5 * g, pan);
+            // Down here it is always this, whoever else has turned up.
+            this.hold('squeeze', midi(n.step, this.mood, Math.min(0, p.octave)), t + 0.012, long * 0.95, 0.3 * g, pan - 0.25);
+            if (v.size >= 3) this.pluck(midi(n.step, this.mood, Math.min(0, p.octave) - 1), t, 0.6 * g, pan);
+          }
+          return;
+        }
+        // Somebody is saying who she is. The rest of it is underneath.
+        if (this.more) return;
+        const at = k - 2 * BAR;
+        if (at === 0) this.low(t, 5, 0.42, 0);
+        if (at === BAR) this.low(t, 1, 0.42, 0);
+        for (const n of REFRAIN_NOTES)
+          if (n.at === 6 * BAR + at) {
+            this.pluck(midi(n.step, this.mood, 0), t, 0.5, 0.05);
+            this.hold('squeeze', midi(n.step, this.mood, 0), t, n.long * this.e, 0.12, -0.2);
+          }
+        if (at >= 2 * BAR) this.scene = 'off';
+        return;
+      }
+      case 'inn': {
+        const r = k % this.songLong;
+        const at = Math.floor(r / BAR);
+        const root = this.roots[at];
+        // They are having a drink.
+        if (root === undefined) return;
+        const mood = this.moods[at] ?? this.mood;
+        const h = this.heat;
+        this.beat('tub', k, t, ([1, 0, 0, 0.55, 0, 0][b] as number) * (0.6 + 0.3 * h));
+        this.beat('stamp', k, t, ([0.4, 0, 0, 0.5, 0, 0][b] as number) * (0.7 + 0.5 * h));
+        this.beat('spoons', k, t, ([0, 0, 0.5, 0, 0.3, 0.6][b] as number) * (0.4 + 0.4 * h), 0.2);
+        if (h > 0.4 && b === 3) this.beat('claps', k, t + 0.005, 0.6 * h, -0.2);
+        const pitch = (s: number, o: number): number => midi(s, mood, o);
+        if (b === 0) this.pluck(pitch(root, root > 4 ? -3 : -2), t, 0.75, 0);
+        else if (b === 3) this.pluck(pitch(root + 4, root > 4 ? -3 : -2), t, 0.5, 0);
+        // Off the beat, on the left hand.
+        if (b === 2 || b === 5) for (const s of [root, root + 2, root + 4]) this.hold('squeeze', pitch(s, root > 4 ? -1 : 0), t, this.e * 0.7, 0.07, -0.1);
+        for (const s of this.song)
+          if (s.note.at === r) {
+            const long = s.note.long * this.e * 0.96;
+            this.hold('squeeze', pitch(s.note.step, s.octave), t, long, 0.36, 0.1);
+            if (h > 0.4 && s.lead !== 'squeeze') this.note(s.lead ?? 'fiddle', pitch(s.note.step, s.octave), t, long, 0.24 * h, -0.2);
           }
         return;
       }

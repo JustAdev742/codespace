@@ -7,8 +7,13 @@ import { PYM } from '../sim/folk.ts';
 import { LINE, TELLS } from '../sim/step.ts';
 import type { CryId, SimEvent, World } from '../sim/types.ts';
 import { pooled } from '../render/tracks.ts';
+import { FIRST_SOUL } from '../sim/souls.ts';
+import { THE_INN } from '../sim/town.ts';
+import { SINGING } from '../sim/valley.ts';
 import { clamp } from '../sim/vec.ts';
+import { Abroad } from './abroad.ts';
 import { Band } from './band.ts';
+import type { SungLine } from './chorus.ts';
 import { RATE } from './dsp.ts';
 import { Kit } from './kit.ts';
 import type { Name } from './sounds.ts';
@@ -26,9 +31,10 @@ export interface View {
   hz: number;
 }
 
-type Bus = 'world' | 'voice' | 'music' | 'near';
+/** The last of them is on the other side of a door. */
+type Bus = 'world' | 'voice' | 'music' | 'near' | 'inn';
 
-interface Cue {
+export interface Cue {
   gain?: number;
   pan?: number;
   rate?: number;
@@ -38,6 +44,8 @@ interface Cue {
   bus?: Bus;
   echo?: number;
   long?: number;
+  /** The other way round: it swells for this many seconds, and stops when it was going to start. */
+  back?: number;
   n?: number;
 }
 
@@ -45,6 +53,7 @@ interface Cue {
 const OF: Partial<Record<Name, number>> = {
   clank: 5, hit: 4, heavy: 3, step: 8, board: 4, cloth: 4, roll: 2, land: 3, flame: 3, fwoomp: 2, wing: 3, lift: 2, thock: 3, snort: 2, boom: 3, slashes: 3, caw: 5, birds: 2, peck: 3,
   snap: 6, sew: 2, sewing: 2, rip: 3, crash: 2, splinter: 2, stick: 4, creak: 4, mud: 2, heave: 2, gasps: 3, dismay: 3, cough: 2, flutter: 2, ugh: 3, huff: 3,
+  dirt: 6, cobble: 6, clop: 5, sheep: 3, splash: 2, hiss: 2, puff: 2, wedge: 2, strain: 4, knuckles: 2, crocks: 2, spoon: 4, gaspOne: 15, oohs: 3, cheers: 2, laughs: 3, spoons: 3,
 };
 
 interface Loop {
@@ -71,7 +80,10 @@ export class Ears {
   private readonly tune: GainNode;
   private readonly echo: GainNode;
   private readonly send: GainNode;
-  private loops: Partial<Record<'blaze' | 'windL' | 'windR' | 'crickets' | 'mutters' | 'wheel', Loop>> = {};
+  /** The inn, from outside it. */
+  private readonly house: { low: BiquadFilterNode; pan: StereoPannerNode };
+  private readonly abroad: Abroad;
+  private loops: Partial<Record<'blaze' | 'windL' | 'windR' | 'crickets' | 'mutters' | 'wheel' | 'river' | 'frogs' | 'dawn' | 'snug', Loop>> = {};
   private view: View = { x: 0, z: 0, yaw: 0, hx: 0, hz: 0 };
   private last = new Map<Name, number>();
   private recent = new Map<string, number>();
@@ -80,6 +92,7 @@ export class Ears {
   private hush = 0;
   private gust = -9;
   private held = false;
+  private quietly = false;
   private nextOwl = 9;
   private stage: Where = 'sewing';
   private count = 0;
@@ -115,10 +128,31 @@ export class Ears {
     this.tune = g(1, this.out);
     this.duck = g(1, this.tune);
     this.veil.connect(this.duck);
-    this.bus = { world: g(0.9, this.muffle), voice: g(0.95, this.out), music: g(0.62, this.veil), near: g(0.8, this.out) };
+    const low = ctx.createBiquadFilter();
+    low.type = 'lowpass';
+    low.frequency.value = 700;
+    low.Q.value = 0.5;
+    const pan = ctx.createStereoPanner();
+    low.connect(pan);
+    pan.connect(this.duck);
+    this.house = { low, pan };
+    this.bus = { world: g(0.9, this.muffle), voice: g(0.95, this.out), music: g(0.62, this.veil), near: g(0.8, this.out), inn: g(0, low) };
     this.echo = g(0.5, this.out);
     this.send = g(1, this.echo);
-    this.band = new Band((name, n, o) => this.start(name, { n, wait: o.at - this.now, gain: o.gain, rate: o.rate, pan: o.pan, long: o.long, bus: 'music', echo: 0.12 }));
+    this.band = new Band((name, n, o) => this.start(name, { n, wait: o.at - this.now, gain: o.gain, rate: o.rate, pan: o.pan, long: o.long, back: o.back, bus: 'music', echo: 0.12 }));
+    this.abroad = new Abroad(this, new Band((name, n, o) => this.start(name, { n, wait: o.at - this.now, gain: o.gain, rate: o.rate, pan: o.pan, long: o.long, bus: 'inn' })));
+  }
+
+  /** How far ahead anybody has to have made their mind up. */
+  get ahead(): number {
+    return this.ctx instanceof OfflineAudioContext ? 0 : 0.14;
+  }
+  /** How much of the inn there is, and how much of it gets under the door. */
+  door(gain: number, low: number, pan: number): void {
+    const t = this.now;
+    this.bus.inn.gain.setTargetAtTime(gain, t, 0.12);
+    this.house.low.frequency.setTargetAtTime(low, t, 0.15);
+    this.house.pan.pan.setTargetAtTime(clamp(pan, -1, 1), t, 0.1);
   }
 
   /** The hill can only answer once it has been made. */
@@ -144,10 +178,11 @@ export class Ears {
 
   /** Everybody else be quiet. For measuring. */
   only(which: 'music' | 'voice' | 'world'): void {
-    const keep: Record<Bus, boolean> = { music: which === 'music', voice: which === 'voice', world: which === 'world', near: which === 'world' };
+    const keep: Record<Exclude<Bus, 'inn'>, boolean> = { music: which === 'music', voice: which === 'voice', world: which === 'world', near: which === 'world' };
     if (!keep.music) this.tune.gain.value = 0;
     this.bus.voice.gain.value *= Number(keep.voice);
     if (!keep.world) {
+      this.quietly = true;
       this.muffle.disconnect();
       this.bus.near.gain.value = 0;
     }
@@ -167,13 +202,14 @@ export class Ears {
     return n;
   }
 
-  private start(name: Name, o: Cue = {}): (() => void) | null {
+  start(name: Name, o: Cue = {}): (() => void) | null {
     const { ctx } = this;
     const gain = o.gain ?? 1;
     if (gain < 0.004) return null;
-    const b = this.kit.get(ctx, name, o.n ?? this.pick(name));
+    const which = o.n ?? this.pick(name);
+    const b = o.back === undefined ? this.kit.get(ctx, name, which) : this.kit.turned(ctx, name, which);
     if (!b) return null;
-    const at = Math.max(ctx.currentTime, this.now + (o.wait ?? 0));
+    const at = Math.max(ctx.currentTime, this.now + (o.wait ?? 0) - (o.back ?? 0));
     const src = ctx.createBufferSource();
     src.buffer = b;
     src.playbackRate.value = o.rate ?? 1;
@@ -183,9 +219,12 @@ export class Ears {
       g.gain.setValueAtTime(gain, at);
       g.gain.setValueAtTime(gain, at + Math.max(0.02, o.long - 0.05));
       g.gain.linearRampToValueAtTime(0, at + o.long + 0.05);
+    } else if (o.back !== undefined) {
+      g.gain.setValueAtTime(0, at);
+      g.gain.linearRampToValueAtTime(gain, at + o.back * 0.5);
     } else g.gain.setValueAtTime(gain, at);
     this.wire(src, g, o);
-    src.start(at);
+    src.start(at, o.back === undefined ? 0 : Math.max(0, b.duration - o.back * (o.rate ?? 1)));
     if (o.long !== undefined) src.stop(at + o.long + 0.08);
     return () => {
       const t = Math.max(ctx.currentTime, this.now);
@@ -228,7 +267,7 @@ export class Ears {
   }
 
   /** How something sounds from over there. `carry` is how far away it is still half as loud. */
-  private spot(x: number, z: number, carry = 6): { gain: number; pan: number; low: number; d: number } {
+  spot(x: number, z: number, carry = 6): { gain: number; pan: number; low: number; d: number } {
     const { view } = this;
     const ex = view.x + (view.hx - view.x) * 0.62;
     const ez = view.z + (view.hz - view.z) * 0.62;
@@ -241,7 +280,7 @@ export class Ears {
     return { gain: 1 / (1 + (d / carry) ** 1.7), pan: side * 0.85, low: (14000 / (1 + d / 9)) * (ahead < -0.3 && d > 3 ? 0.55 : 1), d };
   }
 
-  private there(name: Name, p: { x: number; z: number }, gain: number, o: Cue & { carry?: number } = {}): (() => void) | null {
+  there(name: Name, p: { x: number; z: number }, gain: number, o: Cue & { carry?: number } = {}): (() => void) | null {
     const s = this.spot(p.x, p.z, o.carry);
     return this.start(name, { ...o, gain: gain * s.gain, pan: s.pan, low: Math.min(s.low, o.low ?? 99999), echo: (o.echo ?? 0.1) * (0.5 + 0.5 * Math.min(1, s.d / 12)) });
   }
@@ -253,27 +292,51 @@ export class Ears {
     return true;
   }
 
-  private dip(to: number, back: number): void {
+  private dip(to: number, back: number, long = 0.12): void {
     const g = this.duck.gain;
     g.cancelScheduledValues(this.now);
-    g.setTargetAtTime(to, this.now, 0.015);
-    g.setTargetAtTime(1, this.now + 0.12, back);
+    g.setTargetAtTime(to, this.now, long > 0.2 ? 0.08 : 0.015);
+    g.setTargetAtTime(1, this.now + long, back * (long > 0.2 ? 0.5 : 1));
   }
 
   private speak(who: number, text: string, how: Manner, at: { x: number; z: number } | null): void {
     const t = this.now;
     const s = at ? this.spot(at.x, at.z, how === 'scream' ? 16 : how === 'shout' ? 12 : 8) : { gain: 1, pan: 0, low: 14000, d: 0 };
-    const p = this.kit.say(who, text, how).then((x) => {
+    // Through two inches of oak.
+    const low = who === THE_INN ? 1500 : s.low * 1.3;
+    this.wait(this.kit.say(who, text, how), t, { gain: LOUD[how] * (who >= FIRST_SOUL ? 1.35 : 1) * Math.max(0.28, s.gain), pan: s.pan, low, echo: how === 'scream' ? 0.4 : how === 'shout' ? 0.22 : 0.07 });
+  }
+  /** The same voice for anybody who wants it somewhere, or some time, or some way round, in particular. */
+  voice(who: number, text: string, how: Manner, o: Cue & { turned?: boolean }): () => void {
+    return this.wait(this.kit.say(who, text, how), this.now + (o.wait ?? 0), o);
+  }
+  /** Everybody in the inn. If they come in late they come in where they should have got to. */
+  chorus(line: SungLine, gain: number): void {
+    this.wait(this.kit.sing(line), this.now, { gain, bus: 'inn', late: true });
+  }
+  private wait(p: Promise<Float32Array>, t: number, o: Cue & { turned?: boolean; late?: boolean }): () => void {
+    let src: AudioBufferSourceNode | null = null;
+    let until = Infinity;
+    const made = p.then((x) => {
+      // By the time they had thought of it, nobody wanted to know.
+      if (until <= t) return;
       const { ctx } = this;
-      const src = ctx.createBufferSource();
-      src.buffer = Kit.wrap(ctx, x);
+      src = ctx.createBufferSource();
+      src.buffer = Kit.wrap(ctx, o.turned ? x.slice().reverse() : x);
+      src.playbackRate.value = o.rate ?? 1;
       const g = ctx.createGain();
-      g.gain.value = LOUD[how] * Math.max(0.28, s.gain);
-      this.wire(src, g, { bus: 'voice', pan: s.pan, low: s.low * 1.3, echo: how === 'scream' ? 0.4 : how === 'shout' ? 0.22 : 0.07 });
-      src.start(Math.max(t, ctx.currentTime));
+      g.gain.value = o.gain ?? 1;
+      this.wire(src, g, { bus: 'voice', ...o });
+      const from = Math.max(t, ctx.currentTime);
+      src.start(from, o.late ? from - t : 0);
+      if (until < Infinity) src.stop(Math.max(from, until));
     });
-    this.pending.add(p);
-    void p.finally(() => this.pending.delete(p));
+    this.pending.add(made);
+    void made.finally(() => this.pending.delete(made));
+    return () => {
+      until = Math.max(this.now, this.ctx.currentTime);
+      src?.stop(until);
+    };
   }
 
   // ------------------------------------------------------------------ what happens
@@ -284,12 +347,19 @@ export class Ears {
     const hero = world.heroes['hero' in e && typeof e.hero === 'number' ? e.hero : 0] ?? world.heroes[0];
     if (!hero) return;
     const me = hero.pos;
-    const them = (id: number): { x: number; z: number } => world.people.find((p) => p.id === id)?.pos ?? me;
+    const them = (id: number): { x: number; z: number } => world.people.find((p) => p.id === id)?.pos ?? world.country?.souls.find((s) => s.id === id)?.pos ?? (id === THE_INN ? SINGING : me);
+    this.abroad.event(world, e);
     switch (e.type) {
       case 'say': {
+        if (e.how === 'sing') {
+          this.abroad.sung(world, e.text);
+          break;
+        }
         const how: Manner = e.how === 'shout' && e.who === this.crier ? 'scream' : e.how;
         if (e.how === 'shout') this.crier = -1;
         if (how === 'scream' || how === 'hero' || e.who === PYM) this.dip(how === 'hero' ? 0.4 : 0.7, 0.5);
+        // Down here they are used to talking over a band. It is the band that stops to listen.
+        else if (e.who >= FIRST_SOUL && this.spot(them(e.who).x, them(e.who).z, 8).gain > 0.4) this.dip(0.45, 0.9, 0.5 + e.text.length * 0.055);
         this.speak(e.who, e.text, how, e.who < 0 ? null : them(e.who));
         break;
       }
@@ -387,7 +457,13 @@ export class Ears {
         this.start('huff', { gain: 0.35, bus: 'near' });
         break;
       case 'step':
-        if (e.who === 'hero') {
+        if (world.country?.open && Math.hypot(me.x, me.z) > world.radius - 1) {
+          if (e.who === 'hero') this.abroad.foot(hero);
+          else {
+            const p = world.people.find((q) => q.id === e.id);
+            if (p && Math.hypot(p.pos.x - me.x, p.pos.z - me.z) < 13 && this.spare('steps', 0.05)) this.abroad.tread(p.pos, 0.9);
+          }
+        } else if (e.who === 'hero') {
           const wood = me.y - world.ground(me.x, me.z) > 0.35;
           const wet = !wood && pooled(me.x, me.z);
           this.start(wood ? 'board' : wet ? 'plash' : 'step', { gain: wood ? 0.42 : wet ? 0.36 : 0.3, rate: 0.95 + 0.1 * ((this.count % 7) / 7) });
@@ -557,7 +633,7 @@ export class Ears {
 
   // ------------------------------------------------------------------ all the time
 
-  private loop(key: keyof Ears['loops'], name: Name, n: number, bus: Bus): Loop | null {
+  loop(key: keyof Ears['loops'], name: Name, n: number, bus: Bus): Loop | null {
     const have = this.loops[key];
     if (have) return have;
     const b = this.kit.get(this.ctx, name, n);
@@ -579,7 +655,7 @@ export class Ears {
     return l;
   }
 
-  private hold(l: Loop | null, gain: number, pan: number, rate: number, tau = 0.12): void {
+  hold(l: Loop | null, gain: number, pan: number, rate: number, tau = 0.12): void {
     if (!l) return;
     const t = this.now;
     l.gain.gain.setTargetAtTime(gain, t, tau);
@@ -616,6 +692,7 @@ export class Ears {
     this.crier = -1;
     this.band.mood = 'plain';
     this.band.many = 0;
+    this.abroad.again();
     if (this.stage === 'stopped') this.band.title(this.now + 0.6);
   }
 
@@ -646,6 +723,9 @@ export class Ears {
         if (world.phase === 'fight') band.fight(now);
         else if (world.phase === 'last') band.last(now);
       }
+      // He has gone, and taken the tune with him. She has whatever she can remember of it.
+      if (stage === 'play' && band.scene === 'off' && world.phase === 'road' && world.country && world.phaseT > 3) band.road(now + 1.2);
+      if (band.scene === 'road' && world.phase !== 'road') band.hush(now);
 
       const fire = this.spot(0, 0, 7);
       const wind = clamp(0.5 + 1.1 * Math.max(world.wind.strength, 1 - Math.abs(now - this.gust - 0.7) / 1.5), 0, 1.6);
@@ -653,10 +733,15 @@ export class Ears {
       this.hold(this.loop('blaze', 'blaze', 0, 'world'), 0.5 * fire.gain * quiet, fire.pan, 0.5 + 0.5 * pace);
       this.hold(this.loop('windL', 'wind', 0, 'world'), (0.035 + 0.19 * wind) * quiet, -0.75, 0.6 + 0.4 * pace, 0.4);
       this.hold(this.loop('windR', 'wind', 1, 'world'), (0.03 + 0.18 * wind) * quiet, 0.75, 0.6 + 0.4 * pace, 0.5);
-      const still = now > this.hush && (world.phase === 'cornered' || world.waiting || world.phase === 'after' || world.phase === 'last') ? 1 : 0;
+      // Whoever is in charge of the crickets goes to bed at about the time everybody else gets up.
+      const dark = (world.country?.day ?? 0) < 0.45;
+      const still = now > this.hush && dark && (world.phase === 'cornered' || world.waiting || world.phase === 'after' || world.phase === 'last' || world.phase === 'road') ? 1 : 0;
       this.hold(this.loop('crickets', 'crickets', 0, 'world'), 0.028 * still * quiet, -0.4, 1, still ? 1.6 : 0.05);
-      const m = this.spot(3, 0, 12);
-      this.hold(this.loop('mutters', 'mutters', 0, 'world'), this.held || shut ? 0 : 0.09 * Math.min(1, calm / 7) * m.gain, m.pan, 1, this.held ? 0.03 : 0.5);
+      // Twelve people round a fire; or later on, however many there are of them in a square, until she comes in.
+      const town = this.abroad.crowd(world);
+      const m = town ? this.spot(town.x, town.z, 12) : this.spot(3, 0, 12);
+      this.hold(this.loop('mutters', 'mutters', 0, 'world'), this.held || shut ? 0 : (town ? town.gain : 0.09 * Math.min(1, calm / 7)) * m.gain, m.pan, 1, this.held || world.phase === 'gate' ? 0.05 : 0.5);
+      this.abroad.update(world, dt, quiet, pace);
       if (now > this.nextOwl && still && !shut) {
         this.nextOwl = now + 19 + 11 * ((this.count % 10) / 10);
         this.start('owl', { gain: 0.07, pan: 0.7, low: 1600, echo: 0.5 });
@@ -664,15 +749,18 @@ export class Ears {
     }
 
     // The wheel turns under everything, and runs down when nobody is turning it.
-    const drone = stage === 'album' ? 0.1 : shut ? 0.05 : band.scene === 'title' ? 0.17 : band.scene === 'fight' ? 0.12 + 0.12 * band.heat : band.scene === 'cry' ? 0.2 + 0.022 * Math.min(10, band.many) : band.scene === 'last' ? 0.075 : band.scene === 'song' ? 0.09 : 0;
+    const drone = stage === 'album' ? 0.1 : shut ? 0.05 : band.scene === 'title' ? 0.17 : band.scene === 'fight' ? 0.12 + 0.12 * band.heat : band.scene === 'cry' ? 0.2 + 0.022 * Math.min(10, band.many) : band.scene === 'last' ? 0.075 : band.scene === 'song' ? 0.09 : band.scene === 'gate' ? 0.16 : band.scene === 'become' ? 0.24 : band.scene === 'road' ? 0.035 : 0;
     const wind = band.mood === 'sour' ? 0.944 : 1;
     this.hold(this.loop('wheel', 'wheel', 0, 'music'), drone, 0, wind, band.scene === 'off' ? 0.9 : 0.25);
 
     // Time holds its breath, and so does the sound of it.
-    const v = this.held && !shut ? 260 : stage === 'stopped' ? 420 : 9000;
+    const film = this.abroad.inside && !shut;
+    const v = this.held && !shut ? 260 : stage === 'stopped' ? 420 : film ? 3000 : 9000;
     this.veil.frequency.setTargetAtTime(v, now, this.held ? 0.03 : 0.09);
     this.muffle.frequency.setTargetAtTime(stage === 'stopped' ? 500 : 900 + 14100 * clamp((pace - 0.22) / 0.78, 0, 1), now, 0.05);
-    this.bus.music.gain.setTargetAtTime(this.held ? 0.26 : stage === 'stopped' ? 0.22 : band.scene === 'cry' ? 0.78 : band.scene === 'fight' ? 0.5 : 0.62, now, this.held ? 0.03 : 0.1);
+    // Indoors, in the dark, watching somebody else's life go by the wrong way.
+    this.bus.world.gain.setTargetAtTime(this.quietly ? 0 : film ? 0.34 : 0.9, now, 0.08);
+    this.bus.music.gain.setTargetAtTime(this.held ? 0.26 : stage === 'stopped' ? 0.22 : band.scene === 'cry' || band.scene === 'become' ? 0.78 : band.scene === 'fight' ? 0.5 : 0.62, now, this.held ? 0.03 : 0.1);
     if (stage !== 'stopped') band.tick(now, ctx instanceof OfflineAudioContext ? 0 : 0.14);
   }
 

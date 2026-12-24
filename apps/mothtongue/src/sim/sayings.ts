@@ -3,7 +3,7 @@
 // and `town.ts`, next to the things it is done to.
 
 import type { SoulAct } from './souls.ts';
-import { PARTS, type Mood, type Saying, type Size, type ThingId } from './tale.ts';
+import { PARTS, type Detail, type Mood, type Saying, type Size, type ThingId } from './tale.ts';
 import type { PartId } from './types.ts';
 
 /** What anybody looks at first. */
@@ -57,7 +57,7 @@ export function girth(said: readonly Saying[]): { wide: number; high: number } {
 }
 
 /** The strongest first; of two alike, whichever is nearer the top of her. */
-export const strongest = (said: readonly Saying[]): Saying[] => [...said].sort((a, b) => b.size - a.size || PARTS.indexOf(a.part) - PARTS.indexOf(b.part));
+export const strongest = <T extends Detail>(said: readonly T[]): T[] => [...said].sort((a, b) => b.size - a.size || PARTS.indexOf(a.part) - PARTS.indexOf(b.part));
 
 // ---------------------------------------------------------------- what she is called
 

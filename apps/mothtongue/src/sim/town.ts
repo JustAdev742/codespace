@@ -10,7 +10,7 @@ import { WATER } from './lie.ts';
 import { getsThere } from './road.ts';
 import { CHILDREN, CROWD_POST, DAY_POST, HOME, NIGHT_POST, SOUL_KEYS, type Soul, type SoulKey } from './souls.ts';
 import { SAYINGS, girth, nameFor, scaleOf, strongest } from './sayings.ts';
-import { arrive, missing, type Saying, type Tale, type ThingId } from './tale.ts';
+import { arrive, missing, type Mood, type Saying, type Tale, type ThingId } from './tale.ts';
 import type { Hero, Intent, Person, Solid, World } from './types.ts';
 import { ALONG, BENCH, CROWMAN, DOCK, DOOR, GATE, LINE, OUT, PORT, ROOM, SINGING, SQUARE, STRAW_CART, WELL, inDock, inTown, quayAt, toTown, townYaw, treadY, wet } from './valley.ts';
 import { approach, clamp, copy, flat, lerp, smooth, wrap, yawTo } from './vec.ts';
@@ -888,17 +888,32 @@ function lastIn(world: World, h: Hero): void {
   }
 }
 
+/** One verse of it: two lines, and what they are about. The first and the last aren't about anything. */
+export interface VerseOf {
+  thing: ThingId | null;
+  mood: Mood;
+  size: number;
+  lines: readonly [string, string];
+}
+/** All of it, for whoever is going to sing it, and whoever is going to listen. Nobody has heard of her, and there isn't one. */
+export function songOf(world: World): VerseOf[] {
+  const c = world.country;
+  if (!c?.tale || c.town.heard === null) return [];
+  const said = strongest(arrive(c.tale, ''));
+  const all = said[0]?.mood ?? 'plain';
+  return [{ thing: null, mood: all, size: 2, lines: SONG_FIRST }, ...said.map((d) => ({ thing: d.thing, mood: d.mood, size: d.size, lines: SONG[d.thing] })), { thing: null, mood: all, size: 2, lines: SONG_LAST }];
+}
+
 /** What they are singing in there. They have the tune already, and most of the facts. */
 function singing(world: World, h: Hero, dt: number): void {
   const c = country(world);
   const s = c.town.song;
   s.hush = Math.max(0, s.hush - dt);
-  if (c.town.heard === null || !c.tale || s.hush > 0 || c.town.becoming || h.pull) return;
-  const verses: readonly (readonly string[])[] = [SONG_FIRST, ...strongest(arrive(c.tale, '')).map((d) => SONG[d.thing]), SONG_LAST];
-  if (s.verse >= verses.length || flat(h.pos, SINGING) > 7.5) return;
+  if (s.hush > 0 || c.town.becoming || h.pull || flat(h.pos, SINGING) > 7.5) return;
+  const verse = songOf(world)[s.verse]?.lines;
+  if (!verse) return;
   const before = s.t;
   s.t += dt;
-  const verse = verses[s.verse] as readonly string[];
   verse.forEach((text, i) => {
     if (before <= i * 2 * BAR && s.t > i * 2 * BAR) emit(world, { type: 'say', who: THE_INN, text, how: 'sing' });
   });

@@ -1,6 +1,7 @@
 // The ballad. Every deed has four bars of its own, and each four begin with the beat of what was shouted.
 // Written in steps of a scale and not in notes, so that the same tune can turn sour.
 
+import { partOf, type ThingId } from '../sim/tale.ts';
 import type { CryId } from '../sim/types.ts';
 
 /** Six to a bar. It is also exactly how long belief takes to get from one person to the next. */
@@ -23,7 +24,7 @@ export function midi(step: number, mood: Mood = 'plain', octave = 0): number {
   return HOME + 12 * (o + octave) + (SCALE[mood][s - o * 7] as number);
 }
 
-export type Lead = 'fiddle' | 'pipe' | 'reed' | 'scrape' | 'gut';
+export type Lead = 'fiddle' | 'pipe' | 'reed' | 'scrape' | 'gut' | 'choir' | 'squeeze';
 
 export interface Phrase {
   lead: Lead;
@@ -40,22 +41,52 @@ export interface Phrase {
 const JIG = { dum: [1, 0, 0.35, 0.8, 0, 0.45], tek: [0, 0.5, 0.35, 0, 0.5, 0.6] };
 const MARCH = { dum: [1, 0, 0, 1, 0, 0], tek: [0, 0, 0.6, 0, 0, 0.6] };
 
-type Known = 'fire' | 'wings' | 'horns' | 'giant' | 'arms' | 'crows';
-export const PHRASES: Record<Known, Phrase> = {
+/** Whatever is said about her has a phrase of its own, and so everything the last man goes off with does too. */
+export const PHRASES: Record<ThingId, Phrase> = {
   // She's on FIRE.
   fire: { lead: 'fiddle', octave: 0, ground: [1, 7, 4, 5], ...JIG, notes: [[1, 1], [3, 1], [5, 1], [8, 3], [8, 1], [7, 1], [5, 1], [7, 3], [6, 1], [8, 1], [6, 1], [5, 1], [4, 1], [3, 1], [2, 1], [3, 1], [4, 1], [5, 3]] },
   // It's got WINGS, and it takes its time.
   wings: { lead: 'pipe', octave: 1, ground: [1, 5, 4, 1], dum: [1, 0, 0, 0.5, 0, 0], tek: [0, 0, 0.3, 0, 0.3, 0.3], notes: [[1, 3], [5, 2], [6, 1], [9, 3], [8, 3], [6, 3], [8, 2], [6, 1], [5, 5], [0, 1]] },
   // HORNS!
-  horns: { lead: 'reed', octave: -1, ground: [1, 1, 7, 1], ...MARCH, notes: [[8, 2], [8, 1], [12, 3], [12, 2], [12, 1], [15, 3], [14, 2], [12, 1], [11, 2], [10, 1], [8, 5], [0, 1]] },
+  goat: { lead: 'reed', octave: -1, ground: [1, 1, 7, 1], ...MARCH, notes: [[8, 2], [8, 1], [12, 3], [12, 2], [12, 1], [15, 3], [14, 2], [12, 1], [11, 2], [10, 1], [8, 5], [0, 1]] },
+  // The same shout from something a good deal heavier, coming at a gate.
+  bull: { lead: 'reed', octave: -1, ground: [1, 1, 4, 1], dum: [1, 0, 0.25, 1, 0.25, 0], tek: [0, 0, 0.5, 0, 0, 0.5], notes: [[5, 1], [5, 1], [8, 4], [7, 2], [5, 1], [5, 3], [4, 1], [4, 1], [5, 1], [6, 3], [5, 2], [4, 1], [1, 3]] },
+  // And from something with a train to its coat. It isn't going to hurry for anybody.
+  king: { lead: 'reed', octave: 0, ground: [1, 5, 4, 1], ...MARCH, notes: [[5, 2], [5, 1], [8, 3], [9, 2], [8, 1], [7, 3], [6, 2], [7, 1], [8, 2], [5, 1], [5, 5], [0, 1]] },
   // LOOK at the SIZE of it.
   giant: { lead: 'reed', octave: -1, ground: [1, 1, 7, 1], dum: [1, 0.2, 0.2, 1, 0.2, 0.2], tek: [0, 0.3, 0.3, 0, 0.3, 0.3], notes: [[8, 1], [8, 1], [8, 1], [5, 1], [5, 1], [5, 1], [6, 1], [6, 1], [6, 1], [3, 3], [4, 1], [4, 1], [4, 1], [2, 1], [2, 1], [2, 1], [1, 5], [0, 1]] },
   // It's got ten arms, and they all want a turn.
   arms: { lead: 'fiddle', octave: 0, ground: [1, 1, 7, 1], ...JIG, notes: [[1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [6, 1], [5, 1], [3, 1], [5, 1], [8, 3], [7, 1], [6, 1], [5, 1], [4, 1], [3, 1], [2, 1], [3, 1], [1, 1], [2, 1], [1, 3]] },
+  // One note, and all the others trying to get away from it.
+  grip: { lead: 'fiddle', octave: 0, ground: [1, 7, 4, 1], ...JIG, notes: [[5, 3], [5, 1], [6, 1], [5, 1], [5, 3], [5, 1], [4, 1], [5, 1], [5, 2], [3, 1], [5, 2], [2, 1], [5, 5], [0, 1]] },
+  // Ow. Ow. Somebody else have it.
+  hot: { lead: 'fiddle', octave: 0, ground: [1, 4, 7, 1], ...JIG, notes: [[8, 1], [0, 1], [8, 1], [7, 1], [0, 1], [5, 1], [6, 1], [0, 1], [5, 1], [3, 3], [4, 1], [0, 1], [4, 1], [5, 1], [0, 1], [6, 1], [5, 1], [3, 1], [2, 1], [1, 3]] },
+  // All stand.
+  church: { lead: 'choir', octave: 0, ground: [1, 4, 4, 1], dum: [0.7, 0, 0, 0.3, 0, 0], tek: [0, 0, 0, 0, 0, 0.2], notes: [[1, 3], [3, 3], [4, 3], [3, 3], [5, 3], [6, 3], [5, 2], [4, 1], [3, 3]] },
+  // It goes round whatever is in its way.
+  river: { lead: 'pipe', octave: 0, ground: [1, 7, 4, 1], dum: [0.8, 0, 0.2, 0.5, 0, 0.2], tek: [0, 0.3, 0, 0, 0.3, 0], notes: [[1, 1], [3, 1], [5, 1], [6, 1], [5, 1], [3, 1], [2, 1], [4, 1], [6, 1], [7, 1], [6, 1], [4, 1], [3, 1], [5, 1], [8, 1], [6, 1], [5, 1], [3, 1], [2, 2], [3, 1], [1, 3]] },
+  // One foot here, and the other one THERE.
+  strides: { lead: 'fiddle', octave: 0, ground: [1, 7, 1, 1], dum: [1, 0, 0, 1, 0, 0], tek: [0, 0, 0.4, 0, 0, 0.4], notes: [[1, 3], [8, 3], [2, 3], [9, 3], [3, 3], [10, 3], [9, 2], [8, 1], [8, 3]] },
+  // Clip clop, clip clop.
+  hooves: { lead: 'reed', octave: 0, ground: [1, 1, 7, 1], dum: [0.9, 0, 0.6, 0.9, 0, 0.6], tek: [0.6, 0, 0.8, 0.6, 0, 0.8], notes: [[5, 1], [0, 1], [5, 1], [1, 1], [0, 1], [1, 1], [5, 1], [0, 1], [5, 1], [6, 1], [5, 1], [4, 1], [3, 1], [0, 1], [3, 1], [5, 1], [0, 1], [5, 1], [4, 1], [3, 1], [2, 1], [1, 3]] },
+  // There may have been a tune.
+  unseen: { lead: 'pipe', octave: 1, ground: [1, 1, 7, 1], dum: [0.3, 0, 0, 0, 0, 0], tek: [0, 0, 0, 0, 0.2, 0], notes: [[0, 3], [5, 1], [0, 2], [0, 3], [4, 1], [0, 1], [3, 1], [0, 3], [2, 1], [0, 2], [0, 3], [1, 1], [0, 2]] },
   // He's all CROWS. Caw, caw.
   crows: { lead: 'scrape', octave: 0, ground: [1, 7, 7, 1], ...JIG, notes: [[8, 1], [0, 1], [7, 1], [8, 1], [0, 1], [7, 1], [5, 1], [7, 1], [5, 1], [4, 3], [8, 1], [0, 1], [7, 1], [5, 1], [0, 1], [4, 1], [3, 1], [2, 1], [1, 1], [1, 2], [0, 1]] },
 };
-export const phraseOf = (cry: CryId): Phrase => PHRASES[cry as Known] ?? PHRASES.fire;
+/** What was shouted, for whoever hadn't had time to decide which sort of horns. */
+export const phraseOf = (it: CryId | ThingId): Phrase => PHRASES[it as ThingId] ?? (it === 'horns' ? PHRASES.goat : PHRASES.fire);
+
+/** One thing in a story, as somebody would hum it. */
+export interface Verse {
+  thing: ThingId;
+  mood: Mood;
+  /** From one to four, as it is for everything else that is said. */
+  size: number;
+}
+/** Which end of the band has it. The feet have the bottom of it, and the head has the top. */
+export const SEAT: Record<ReturnType<typeof partOf>, number> = { head: 0.32, hands: -0.3, back: 0.12, feet: -0.12, shadow: 0 };
+export const seatOf = (thing: ThingId): number => SEAT[partOf(thing)];
 
 /** The part of it that was there before she was. Eight bars. */
 export const REFRAIN: Phrase['notes'] = [

@@ -1,10 +1,11 @@
 // Fetches sounds from the back room as they are finished, and voices as they are needed.
 
+import type { SungLine } from './chorus.ts';
 import { RATE } from './dsp.ts';
 import type { Name } from './sounds.ts';
 import type { Manner } from './voice.ts';
 
-export type Ask = { kind: 'bake'; name: Name; n: number } | { kind: 'speak'; id: number; who: number; text: string; how: Manner };
+export type Ask = { kind: 'bake'; name: Name; n: number } | { kind: 'speak'; id: number; who: number; text: string; how: Manner } | { kind: 'sing'; id: number; line: SungLine };
 export type Reply = { kind: 'bake'; name: Name; n: number; x: Float32Array } | { kind: 'speak'; id: number; x: Float32Array };
 
 const bufferOf = (ctx: BaseAudioContext, x: Float32Array): AudioBuffer => {
@@ -77,23 +78,44 @@ export class Kit {
     return b;
   }
 
+  /** The same thing the other way round, for whatever is being played backwards. */
+  turned(ctx: BaseAudioContext, name: Name, n = 0): AudioBuffer | null {
+    const key = `${name}${n}<`;
+    let b = this.made.get(key);
+    if (!b) {
+      const on = this.get(ctx, name, n);
+      if (!on) return null;
+      b = bufferOf(ctx, on.getChannelData(0).slice().reverse());
+      this.made.set(key, b);
+    }
+    return b;
+  }
+
   /** Somebody saying something. Asking early means it is ready when it is wanted. */
   say(who: number, text: string, how: Manner): Promise<Float32Array> {
-    const key = `${who}|${how}|${text}`;
+    return this.once(`${who}|${how}|${text}`, () =>
+      this.worker ? this.ask(this.worker, { kind: 'speak', id: ++this.ids, who, text, how }) : import('./voice.ts').then((v) => v.speak(v.voiceOf(who), text, how, who + 3)),
+    );
+  }
+  /** A roomful of people singing something. */
+  sing(line: SungLine): Promise<Float32Array> {
+    return this.once(`${line.thing}|${line.mood}|${line.text}`, () => (this.worker ? this.ask(this.worker, { kind: 'sing', id: ++this.ids, line }) : import('./chorus.ts').then((c) => c.chorus(line))));
+  }
+
+  private once(key: string, make: () => Promise<Float32Array>): Promise<Float32Array> {
     let p = this.voices.get(key);
     if (!p) {
-      p = this.worker ? this.ask(this.worker, who, text, how) : import('./voice.ts').then((v) => v.speak(v.voiceOf(who), text, how, who + 3));
+      p = make();
       this.voices.set(key, p);
       if (this.voices.size > 60) this.voices.delete(this.voices.keys().next().value as string);
     }
     return p;
   }
 
-  private ask(w: Worker, who: number, text: string, how: Manner): Promise<Float32Array> {
-    const id = ++this.ids;
+  private ask(w: Worker, m: Extract<Ask, { id: number }>): Promise<Float32Array> {
     return new Promise((resolve) => {
-      this.waiting.set(id, resolve);
-      w.postMessage({ kind: 'speak', id, who, text, how } satisfies Ask);
+      this.waiting.set(m.id, resolve);
+      w.postMessage(m satisfies Ask);
     });
   }
 

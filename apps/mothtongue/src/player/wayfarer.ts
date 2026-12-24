@@ -7,22 +7,23 @@ import { idle } from '../sim/step.ts';
 import { STOPS, milesOf, type Stop } from '../sim/souls.ts';
 import { strongest } from '../sim/sayings.ts';
 import type { ThingId } from '../sim/tale.ts';
-import { SEAT } from '../sim/town.ts';
+import { SEAT, songOf } from '../sim/town.ts';
 import type { Hero, Intent, World } from '../sim/types.ts';
-import { DOCK, DOOR, PORT, inTown, milesAt, toTown } from '../sim/valley.ts';
+import { DOCK, DOOR, PORT, SINGING, inTown, milesAt, toTown } from '../sim/valley.ts';
 import { flat, offWay, wrap, yawTo } from '../sim/vec.ts';
 import { Walker } from './walker.ts';
 
 /**
  * What sort of person it is. One listens to every telling, one runs all the way, one puts out every light it comes
- * to, one rings at everybody who opens their mouth, and one tries to swat the thing out of the air. The last of them
- * listens to it all, and then pulls the thread to see how it was done.
+ * to, one rings at everybody who opens their mouth, and one tries to swat the thing out of the air. Then there are two
+ * who listen to it all: one pulls the thread to see how it was done, and one can hear singing, and goes to find out where.
  */
-export type Manner = 'listen' | 'run' | 'douse' | 'ring' | 'swat' | 'pull';
+export type Manner = 'listen' | 'run' | 'douse' | 'ring' | 'swat' | 'pull' | 'song';
 
 const PORT_AT = inTown(PORT.u, (PORT.v0 + PORT.v1) / 2);
 const LANDING = inTown(DOCK.u0 + 2.4, DOCK.v0 + 0.62);
 const STEP = inTown(DOOR.u - 0.9, DOOR.v);
+const BY_THE_INN = inTown(4.4, -4.6);
 /** Things that go over the water-gate, and not up to it. */
 const OVER: readonly ThingId[] = ['wings', 'strides'];
 
@@ -137,6 +138,14 @@ export class Wayfarer {
       if (h.pull && h.pull.t > h.pull.reel.long + 0.8) this.done.add('thread');
       else return { view: h.view, glimpse: h.pull !== null || this.tap(20) };
       return null;
+    }
+    if (this.manner === 'song' && !this.done.has('song')) {
+      this.doing = 'listening at the door';
+      if (songOf(w)[t.song.verse]) {
+        const { there, ...hands } = this.legs.go(w, h, BY_THE_INN, 0.4);
+        return there ? { view: this.ahead(h, SINGING) } : hands;
+      }
+      this.done.add('song');
     }
     if (!t.port.how && this.waited < 60 * 40) {
       this.waited++;
