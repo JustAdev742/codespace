@@ -87,7 +87,7 @@ Taken on this build with `npm run test:browser`. The build machine has no graphi
 | One simulation tick with 99 bots | 1.0 to 1.3 ms on average over the first 400 s, 99 of 100 under 3.8 ms. In three whole matches (about 122,000 ticks) three took over 12 ms, the longest 17. Garbage per tick went from 910 KB to 305 KB. |
 | Under 300 draw calls | Island: 154 to 207 from the lamp, 211 in flight, 136 to 164 at the landmarks. Yard: 206 to 221. All at high quality. The whole field of 99 in one view adds bodies, not calls. |
 | Triangles | 417,000 to 949,000 on the island |
-| Playable within 5 seconds of loading | 2.6 to 3.5 s on WebGPU and 3.7 to 5.0 s on WebGL 2 at the quality a new player gets, served from the same machine and drawn in software. Download is about 2 MB compressed, so a slow connection adds its own time. |
+| Playable within 5 seconds of loading | 2.6 to 3.5 s on WebGPU and 3.7 to 5.0 s on WebGL 2 at the quality a new player gets, served from the same machine and drawn in software. From the live site, download of about 2 MB included, one run each took 3.8 s on WebGPU and 5.4 s on WebGL 2, so WebGL 2 can miss the target there. |
 | Title to gliding within 15 seconds | 1.7 s after the click |
 | The next match within 10 seconds | In the air 0.4 to 1.3 s after the click |
 | A whole match lasts 10 to 12 minutes | 25 of 27 matches with 99 bots, over all eight hills and three difficulties, took 10.3 to 12.0 minutes. One on Sharp ended at 9.8, and one ran two seconds over 12. |
