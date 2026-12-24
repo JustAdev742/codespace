@@ -9,6 +9,7 @@ import { lerp, smooth, type Vec3 } from '../sim/vec.ts';
 import { Eye } from './camera.ts';
 import { Ear } from './ear.ts';
 import { Evening } from './evening.ts';
+import { Company } from './company.ts';
 import { Arrival } from './gate.ts';
 import { Last } from './last.ts';
 import type { Shot, Show } from './show.ts';
@@ -48,6 +49,8 @@ export class Night {
   readonly arrival = new Arrival();
   /** And the ones there were before there was anybody to have any. */
   readonly evening = new Evening();
+  /** And the ones round a fire. */
+  readonly company = new Company();
   /** And one for when she stops to listen. */
   readonly ear = new Ear();
   /** While this is true nobody's hands are on her. */
@@ -83,6 +86,7 @@ export class Night {
     this.last.again();
     this.arrival.again();
     this.evening.again();
+    this.company.again();
     this.ear.again();
     this.paused = false;
     this.hands = true;
@@ -222,7 +226,7 @@ export class Night {
 
   /** Whichever of those there is. */
   get staged(): Take | null {
-    return this.cut?.on ? this.cut.take : (this.last.take ?? this.arrival.take ?? this.evening.take);
+    return this.cut?.on ? this.cut.take : (this.last.take ?? this.arrival.take ?? this.evening.take ?? this.company.take);
   }
 
   /** What to look at: whatever somebody has arranged, and otherwise what the player is looking at. She walks out of a picture on the road; she doesn't blink out of it. */
@@ -269,6 +273,7 @@ export class Night {
       this.arrival.update(world, h, dt, show.cam.aspect);
       this.evening.sun = show.sun;
       this.evening.update(world, h, dt, this.hands && about, show.cam.aspect);
+      this.company.update(world, h, dt, false, show.cam.aspect);
       if (this.evening.then !== null) eye.face(this.evening.then);
       if (this.evening.cuts) this.given = null;
       // Nobody turns a camera they aren't looking through.
@@ -293,7 +298,7 @@ export class Night {
       this.ear.update(world, h, dt, (this.hands && about) || this.staged !== null, show.cam.aspect, eye);
       show.stage(this.staged, world);
       if (show.rumour) show.rumour.between = this.ear.shot && this.ear.stop !== null ? { stop: this.ear.stop, at: this.ear.disc, size: this.ear.size } : null;
-      show.look(this.view((this.cut?.on ? this.cut.shot() : null) ?? this.last.shot() ?? this.arrival.shot() ?? this.evening.take ?? shot ?? null, dt));
+      show.look(this.view((this.cut?.on ? this.cut.shot() : null) ?? this.last.shot() ?? this.arrival.shot() ?? this.evening.take ?? this.company.take ?? shot ?? null, dt));
       show.animate(world, dt, a);
       for (const f of this.after) f(dt);
     }

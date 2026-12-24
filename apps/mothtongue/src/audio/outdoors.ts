@@ -3,7 +3,7 @@
 
 import { Filter, RATE, between, body, breath, filter, finish, loop, mix, push, ring, silence, thud, type Rand } from './dsp.ts';
 import { FLAW, grains, hump, one, punch, type Make, type Recipe } from './stuff.ts';
-import { SOULS, bleat, hum, laugh, yell } from './voice.ts';
+import { FRIEND, HER, SOULS, bleat, hum, laugh, yell } from './voice.ts';
 
 // ---------------------------------------------------------------- feet
 
@@ -488,6 +488,7 @@ export const outdoors = (long: readonly number[]) =>
     oohs: one(oohs, 3),
     cheers: one(cheers, 2),
     laughs: one(laughs, 3),
+    chuckle: one((_r, n) => laugh(n % 2 ? FRIEND : HER, 5 + n), 2),
     snug: one(snug),
     squeeze: { of: long.length, make: (r, n) => squeeze(hz(long[n] as number))(r, n) } as Recipe,
     tub: one(tub, 3),

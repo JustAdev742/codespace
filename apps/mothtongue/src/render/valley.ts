@@ -10,7 +10,7 @@ import { geometryOf } from '../sculpt/workshop.ts';
 import { WATER } from '../sim/lie.ts';
 import { LOGS } from '../sim/camp.ts';
 import { lampAt, type Country, type Lamp } from '../sim/country.ts';
-import { RACK, RING, hearthOf } from '../sim/fire.ts';
+import { RACK, RING, STUMP, hearthOf } from '../sim/fire.ts';
 import { DUSK_STOPS, STOPS, duchessOf, furnitureOf, nightPosts, type SoulKey } from '../sim/souls.ts';
 import { ROAD } from '../sim/place.ts';
 import type { World } from '../sim/types.ts';
@@ -172,6 +172,9 @@ interface Stretch {
 const V1 = new THREE.Vector3();
 const V2 = new THREE.Vector3();
 const AHEAD = new THREE.Vector3(0, 0, 1);
+
+/** How far into the ground a log has settled. */
+const SUNK = 0.045;
 
 export class ValleySet {
   readonly group = new THREE.Group();
@@ -347,16 +350,18 @@ export class ValleySet {
         const h = hearthOf(stops);
         const along = (from: readonly [number, number], to: readonly [number, number]): Put => {
           const [p, q] = [h.at(...from), h.at(...to)];
-          return by('log', { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 }, Math.atan2(-(q.z - p.z), q.x - p.x));
+          const mid = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 };
+          // They have been sat on before.
+          return by('log', { ...mid, ground: treadY(mid.x, mid.z) - SUNK }, Math.atan2(-(q.z - p.z), q.x - p.x));
         };
         const frame = h.at(...RACK);
         stretch(
-          [by('hearthring', lampOf('marrow')), along(RING.hers, RING.friend), along(RING.second, RING.first), by('keg', h.at(0.66, 1.84), 0.4, 0.86), by('rack', frame, h.yaw + Math.PI / 2), by('keelup', boat, boat.yaw), by('creel', road(...put.creel), 0.5, 0.9), by('mooring', road(...put.mooring), 1), by('jars', h.at(-2.95, -0.7), 0.8), by('stump', h.at(-2.95, 0.9), 0.4, 0.86)],
+          [by('hearthring', lampOf('marrow')), along(RING.hers, RING.friend), along(RING.second, RING.first), by('keg', h.at(0.66, 1.84), 0.4, 0.86), by('rack', frame, h.yaw + Math.PI / 2), by('keelup', boat, boat.yaw), by('creel', road(...put.creel), 0.5, 0.9), by('mooring', road(...put.mooring), 1), by('jars', h.at(-2.95, -0.7), 0.8), by('stump', h.at(-2.95, 0.9), 0.4, 0.86), { ...by('stump', h.at(...RING.him), 1.1, 0.9), y: treadY(h.at(...RING.him).x, h.at(...RING.him).z) - 0.46 * 0.9 + STUMP }],
           (c) => !!c?.camp,
         );
         kept.push({ ...frame, r: 1.9 }, ...[RING.hers, RING.friend, RING.pell, RING.first, RING.second, RING.him, ...RING.others].map((q) => ({ ...h.at(q[0], q[1]), r: 1.15 })), { ...h.at(0, 0), r: 2.4 });
         // And one that somebody has pulled up to the fire in the field, with room at the other end of it.
-        const mid = (p: { x: number; z: number }, q: { x: number; z: number }): { x: number; z: number; ground: number } => ({ x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, ground: 0 });
+        const mid = (p: { x: number; z: number }, q: { x: number; z: number }): { x: number; z: number; ground: number } => ({ x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, ground: -SUNK });
         const seat2 = { x: 2 * LOGS.friend.x - LOGS.hers.x, z: 2 * LOGS.friend.z - LOGS.hers.z };
         const way = Math.atan2(-(LOGS.pell.z - LOGS.hers.z), LOGS.pell.x - LOGS.hers.x);
         stretch([by('log', mid(LOGS.hers, LOGS.pell), way), by('log', mid(LOGS.friend, mid(LOGS.friend, mid(LOGS.friend, seat2))), way + 0.12)], (c) => c?.camp?.part === 'field');
@@ -478,11 +483,13 @@ export class ValleySet {
     if (hay.how === 'burning') add({ x: STRAW_CART.x, y: SQUARE + 1.45, z: STRAW_CART.z }, 34 * Math.sin(clamp(hay.t / 5, 0, 1) * Math.PI) ** 0.5 * flick(11), 15, 1.3, FIRELIGHT);
     all.sort((a, b) => b.w - a.w);
     const { fire, small, lamp } = this.lent;
+    const round = c.camp?.part === 'fire' || c.camp?.part === 'sleep';
     [fire, small].forEach((l, i) => {
       const a = all[i];
       l.power = a ? a.k : 0;
       if (!a) return;
-      l.at.set(a.at.x, a.at.y + 0.06, a.at.z);
+      // With people sitting round it, it is what is above it that lights them: from any lower they would all have beards.
+      l.at.set(a.at.x, a.at.y + (round && a.color === GLOW.fire.color ? 0.95 : 0.06), a.at.z);
       l.reach = a.reach;
       l.color.copy(a.color);
     });

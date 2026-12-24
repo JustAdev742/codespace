@@ -10,14 +10,14 @@ const seeded = (n: number): number => {
   return s - Math.floor(s);
 };
 
-const GILT: Thread = { color: '#b9781f', hot: '#8c2119', shine: '#f6cf74', hotShine: '#d4614c', weight: 2 };
-const MADDER: Thread = { color: '#8c2119', hot: '#1c2442', shine: '#dd6a54', hotShine: '#56679f', weight: 2 };
-const SKY: Thread = { color: '#3a5396', hot: '#8c2119', shine: '#9db4ea', hotShine: '#d4614c', weight: 2 };
-const BOOT: Thread = { color: '#6e4526', hot: '#8c2119', shine: '#c48f5c', hotShine: '#d4614c', weight: 2 };
-const NIGHT: Thread = { color: '#11152a', hot: '#8c2119', shine: '#3c4a78', hotShine: '#d4614c', weight: 2 };
+export const GILT: Thread = { color: '#b9781f', hot: '#8c2119', shine: '#f6cf74', hotShine: '#d4614c', weight: 2 };
+export const MADDER: Thread = { color: '#8c2119', hot: '#1c2442', shine: '#dd6a54', hotShine: '#56679f', weight: 2 };
+export const SKY: Thread = { color: '#3a5396', hot: '#8c2119', shine: '#9db4ea', hotShine: '#d4614c', weight: 2 };
+export const BOOT: Thread = { color: '#6e4526', hot: '#8c2119', shine: '#c48f5c', hotShine: '#d4614c', weight: 2 };
+export const NIGHT: Thread = { color: '#11152a', hot: '#8c2119', shine: '#3c4a78', hotShine: '#d4614c', weight: 2 };
 
 /** Fills a shape with threads laid side by side at this slant, no two quite the same colour. */
-function satin(c: CanvasRenderingContext2D, shape: readonly Pt[], slant: number, gap: number, t: Thread, seed: number): void {
+export function satin(c: CanvasRenderingContext2D, shape: readonly Pt[], slant: number, gap: number, t: Thread, seed: number): void {
   const [ca, sa] = [Math.cos(slant), Math.sin(slant)];
   // Turned until the threads lie flat, and back again afterwards.
   const q = shape.map(([x, y]): Pt => [x * ca + y * sa, y * ca - x * sa]);
@@ -60,7 +60,7 @@ function satin(c: CanvasRenderingContext2D, shape: readonly Pt[], slant: number,
 }
 
 /** One thread after another along a line, each a little over the end of the last. */
-function stem(c: CanvasRenderingContext2D, line: readonly Pt[], wide: number, t: Thread, seed: number, loose = 0): void {
+export function stem(c: CanvasRenderingContext2D, line: readonly Pt[], wide: number, t: Thread, seed: number, loose = 0): void {
   const long = wide * 2.6;
   const at: Pt[] = [];
   let left = 0;
@@ -94,10 +94,10 @@ function stem(c: CanvasRenderingContext2D, line: readonly Pt[], wide: number, t:
   c.restore();
 }
 
-const arc = (x: number, y: number, r: number, a: number, b: number, n = 18, flat = 1): Pt[] => Array.from({ length: n + 1 }, (_, i): Pt => [x + Math.cos(a + ((b - a) * i) / n) * r, y + Math.sin(a + ((b - a) * i) / n) * r * flat]);
+export const arc = (x: number, y: number, r: number, a: number, b: number, n = 18, flat = 1): Pt[] => Array.from({ length: n + 1 }, (_, i): Pt => [x + Math.cos(a + ((b - a) * i) / n) * r, y + Math.sin(a + ((b - a) * i) / n) * r * flat]);
 
 /** A line with some width to it, fat in the middle and fine at the ends. */
-function swell(line: readonly Pt[], wide: (t: number) => number): Pt[] {
+export function swell(line: readonly Pt[], wide: (t: number) => number): Pt[] {
   const out: Pt[] = [];
   const back: Pt[] = [];
   line.forEach(([x, y], i) => {
@@ -243,7 +243,7 @@ const CLOTH: Record<Patch | Doing, readonly [[number, number, number], string, s
 };
 
 /** Room round the edge of each for its shadow and its loose ends. */
-const OUT = 8;
+export const OUT = 8;
 
 function canvas(size: number, scale: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const el = document.createElement('canvas');
@@ -257,9 +257,13 @@ function canvas(size: number, scale: number): [HTMLCanvasElement, CanvasRenderin
 
 /** One round of cloth, `r` across the middle to the edge, with its picture on it. */
 export function patch(kind: Patch | Doing, r: number, scale: number): HTMLCanvasElement {
-  const [el, c] = canvas((r + OUT) * 2, scale);
-  const [cloth, thread, shine] = CLOTH[kind];
   const seed = (PATCHES as readonly string[]).indexOf(kind) * 13 + 2 + kind.length;
+  return roundel(CLOTH[kind], seed, r, scale, kind in DOINGS ? DOINGS[kind as Doing] : PICTURES[kind as Patch]);
+}
+
+/** Any round of cloth at all: what it is, what it is hemmed with, and whatever `draw` works on it, in a space of `u` either way. */
+export function roundel([cloth, thread, shine]: readonly [[number, number, number], string, string], seed: number, r: number, scale: number, draw: (c: CanvasRenderingContext2D, u: number) => void): HTMLCanvasElement {
+  const [el, c] = canvas((r + OUT) * 2, scale);
   const round = (k: number): Path2D => {
     const p = new Path2D();
     for (let i = 0; i <= 48; i++) {
@@ -314,13 +318,13 @@ export function patch(kind: Patch | Doing, r: number, scale: number): HTMLCanvas
   }
   c.restore();
   c.save();
-  (kind in DOINGS ? DOINGS[kind as Doing] : PICTURES[kind as Patch])(c, r * 0.8);
+  draw(c, r * 0.8);
   c.restore();
   return el;
 }
 
 /** Gold thread run round the edge of a patch: there is something here for whoever presses it. */
-function gilded(r: number, scale: number): HTMLCanvasElement {
+export function gilded(r: number, scale: number): HTMLCanvasElement {
   const [el, c] = canvas((r + OUT) * 2, scale);
   const n = Math.round(r / 3.1);
   c.lineCap = 'round';
@@ -441,7 +445,7 @@ export function button(r: number, scale: number): HTMLCanvasElement {
 }
 
 /** The yarn between the two, lying along x from 0 to `long`. */
-function yarn(long: number, scale: number): HTMLCanvasElement {
+export function yarn(long: number, scale: number): HTMLCanvasElement {
   const el = document.createElement('canvas');
   const high = 12;
   el.width = Math.ceil(long * scale);

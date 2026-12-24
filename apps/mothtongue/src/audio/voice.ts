@@ -80,7 +80,7 @@ const STRAYS: readonly Voice[] = [
 ];
 const FIRST_STRAY = 129;
 /** Whoever has come to keep her company. */
-const FRIEND: Voice = { ...HER, pitch: HER.pitch * 0.72, throat: HER.throat * 0.94, rough: 0.2 };
+export const FRIEND: Voice = { ...HER, pitch: HER.pitch * 0.72, throat: HER.throat * 0.94, rough: 0.2 };
 /** Whoever is nearest the other side of the inn door. */
 const DOORMAN: Voice = v(108, 0.94, 0.42, 0.2, 0, 0.25, 1.02, 1.2);
 

@@ -26,6 +26,8 @@ export interface Plans {
   after?: Manner;
   /** She has heard it all before. */
   hurry?: boolean;
+  /** Whether she lets the last man go. */
+  mercy?: boolean;
 }
 
 export class Camper {
@@ -44,8 +46,12 @@ export class Camper {
   constructor(seed: number, plans: Plans, who = 0, view = 0) {
     this.who = who;
     this.plans = plans;
-    this.fists = new Tester(seed, plans.skill ?? SKILLS.steady, view);
+    this.fists = new Tester(seed, plans.skill ?? SKILLS.steady, view, plans.mercy ?? true);
     this.feet = new Wayfarer(plans.after ?? 'run');
+  }
+  /** It is only looking at something. */
+  get watching(): boolean {
+    return this.fists.watching;
   }
   /** The picture has been turned round for it. */
   shown(view: number): void {

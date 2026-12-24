@@ -46,10 +46,36 @@ const ASKED = 16;
 /** How many little ones go with it. */
 const TRAIN = 5;
 /** Stories are wool. Gold is for what somebody has seen with their own eyes. */
-const WOOL: Rgb = mixTint('oatPale', 'goldPale', 0.3, 1.15);
+export const WOOL: Rgb = mixTint('oatPale', 'goldPale', 0.3, 1.15);
 /** How far over a mouth the crown of a hat is, and how wide a patch goes in it. */
 const CROWN = 0.27;
 const PATCH = 0.5;
+
+/** Somebody who is being talked about, a twelfth of a second later: turned to whoever is looking, with the end of the thread wherever the mouth is. */
+export function posed(her: Likeness, tall: number, way: THREE.Vector2, dt: number): void {
+  her.look(tall);
+  const m = her.cam.matrixWorld.elements;
+  const { x, z } = her.h.pos;
+  const [a, b] = [way.x * tall * 0.6, (0.4 + way.y * 0.6) * tall];
+  her.mouth.value.set(x + (m[0] as number) * a + (m[8] as number) * 0.4, b, z + (m[2] as number) * a + (m[10] as number) * 0.4, 0.42);
+  // Nobody can stand quite still and be talked about.
+  her.update(dt, her.facing + 0.34 * Math.sin(her.world.t * 0.8 + 0.6));
+}
+
+/** And all of that sewn on a piece of linen. */
+export function sewnOn(her: Likeness, r: THREE.WebGLRenderer, press: Press, to: Sheet, m: THREE.ShaderMaterial): void {
+  her.draw(r, press, to);
+  her.face(m);
+  const u = m.uniforms.uEyes!.value as THREE.Vector4;
+  const big = her.bigEyes();
+  if (big) {
+    const [a, b] = big;
+    const [x, y, out] = [(a.x + b.x) / 2, (a.y + b.y) / 2, Math.max(0.034, Math.abs(b.x - a.x) / 2)];
+    u.set(x - out, y, x + out, y);
+  } else u.set(9, 9, 9, 9);
+  m.uniforms.uFoot!.value = new V(her.h.pos.x, 0, her.h.pos.z).project(her.cam).y + 0.03;
+  (m.uniforms.uCloth!.value as THREE.Vector3).set(...LINEN);
+}
 
 /** One version of her turning into the next, over and over or only the once. */
 export class Changing {
@@ -109,34 +135,13 @@ export class Changing {
     if (this.beat < 1) return false;
     const n = this.beat / BEATS;
     this.beat %= 1;
-    const { her } = this;
-    her.look(this.tall);
-    const m = her.cam.matrixWorld.elements;
-    const { x, z } = her.h.pos;
-    const [a, b] = [this.way.x * this.tall * 0.6, (0.4 + this.way.y * 0.6) * this.tall];
-    her.mouth.value.set(x + (m[0] as number) * a + (m[8] as number) * 0.4, b, z + (m[2] as number) * a + (m[10] as number) * 0.4, 0.42);
-    // Nobody can stand quite still and be talked about.
-    her.update(Math.min(0.2, n), her.facing + 0.34 * Math.sin(her.world.t * 0.8 + 0.6));
+    posed(this.her, this.tall, this.way, Math.min(0.2, n));
     return true;
   }
 
   /** `done`: how much of it has been sewn. */
   draw(r: THREE.WebGLRenderer, press: Press, to: Sheet, m: THREE.ShaderMaterial): void {
-    const { her } = this;
-    her.draw(r, press, to);
-    const put = (at: readonly [THREE.Vector3, THREE.Vector3] | null, least: number, u: THREE.Vector4): void => {
-      if (!at) {
-        u.set(9, 9, 9, 9);
-        return;
-      }
-      const [a, b] = at;
-      const [x, y, out] = [(a.x + b.x) / 2, (a.y + b.y) / 2, Math.max(least, Math.abs(b.x - a.x) / 2)];
-      u.set(x - out, y, x + out, y);
-    };
-    her.face(m);
-    put(her.bigEyes(), 0.034, m.uniforms.uEyes!.value as THREE.Vector4);
-    m.uniforms.uFoot!.value = new V(her.h.pos.x, 0, her.h.pos.z).project(her.cam).y + 0.03;
-    (m.uniforms.uCloth!.value as THREE.Vector3).set(...LINEN);
+    sewnOn(this.her, r, press, to, m);
   }
 }
 
@@ -330,7 +335,9 @@ export class Rumour {
     const c = world.country;
     this.t += dt;
     this.eye.copy(cam.position);
-    this.group.visible = c?.open === true && !this.staged;
+    // Nobody else is telling anything, at a fire. But there is one that has only just gone up out of it.
+    const round = c?.camp?.part === 'fire' || c?.camp?.part === 'sleep';
+    this.group.visible = c?.open === true && (!this.staged || round);
     if (!c?.open) {
       night.uMoth.value.w = 0;
       return;

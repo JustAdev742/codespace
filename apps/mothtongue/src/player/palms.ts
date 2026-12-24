@@ -67,7 +67,7 @@ export class Palms extends Head {
   }
 
   play(world: World, yaw: number, dt: number, heading = yaw): void {
-    if (Math.abs(wrap(yaw - this.yaw)) > JUMP) this.mind.shown(yaw);
+    if (Math.abs(wrap(yaw - this.yaw)) > JUMP) this.shown(yaw);
     this.yaw = yaw;
     this.t += dt;
     const i = this.think(world, dt);

@@ -32,7 +32,7 @@ export class Thumbs extends Head {
   }
 
   play(world: World, yaw: number, dt: number, heading = yaw): void {
-    if (Math.abs(wrap(yaw - this.yaw)) > JUMP) this.mind.shown(yaw);
+    if (Math.abs(wrap(yaw - this.yaw)) > JUMP) this.shown(yaw);
     this.yaw = yaw;
     const i = this.think(world, dt);
     const [mx, my] = across(i.mx, i.my, wrap(heading - i.view));

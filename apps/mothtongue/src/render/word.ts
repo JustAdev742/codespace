@@ -1,5 +1,7 @@
 // What comes out when somebody asks her where she is from. It is a moth: the first anybody has seen of it. It goes
 // across the river with them, because everybody is going across the river, and the goat takes an interest.
+//
+// And what comes out when they have all got it wrong, and she opens her mouth to say how it went.
 
 import * as THREE from 'three';
 import { onDeck, type First } from '../sim/first.ts';
@@ -17,6 +19,10 @@ import { Trail } from './trail.ts';
 const V = THREE.Vector3;
 /** When it gets its feet out past her teeth, when it has the rest of itself out, and when it is off. */
 const OUT = [0.5, 1.0, 1.28] as const;
+/** How long after she has said that it isn't so she tries to say what is; and when that gets to what they are all looking at, and when it has eaten as much as it wants. */
+const SWEARS = 2.6;
+const LANDS = 3.75;
+const FULL = 5.5;
 /** When he notices, and when it has had enough of being noticed. */
 const SEEN = 7.6;
 const HAD = 12.4;
@@ -56,29 +62,35 @@ export class Word {
     this.trail.clear();
   }
 
-  /** `mouth` is where it is said from, and `ahead` which way that is facing. */
-  update(world: World, dt: number, mouth: THREE.Vector3, ahead: THREE.Vector3, cam: THREE.PerspectiveCamera): void {
+  /** `mouth` is where it is said from, and `ahead` which way that is facing. `cloth` is whatever has got it wrong, if anything has: where, and which way that faces. */
+  update(world: World, dt: number, mouth: THREE.Vector3, ahead: THREE.Vector3, cam: THREE.PerspectiveCamera, cloth: { at: THREE.Vector3; face: THREE.Vector3 } | null = null): void {
     const f = world.first;
-    if (!f || f.uttered === null || f.part === 'ashore' || f.part === 'away') {
+    const fire = world.country?.camp?.fire;
+    const swears = fire?.stage === 'swear' ? fire.t - SWEARS : -1;
+    if (!f && this.age > FULL + 2.4) this.begin();
+    if (f ? f.uttered === null || f.part === 'ashore' || f.part === 'away' : !cloth || (swears < 0 && this.age < 0)) {
       if (this.group.visible) this.begin();
       return;
     }
     this.t += dt;
-    const age = f.clock - f.uttered;
+    const age = f ? f.clock - (f.uttered as number) : swears >= 0 ? swears : this.age + dt;
     const first = this.age < 0;
     this.age = age;
-    const on = age > OUT[0] && !(f.part === 'overboard' && f.t > 3.4);
+    const on = age > OUT[0] && (f ? !(f.part === 'overboard' && f.t > 3.4) : age < FULL + 1.6);
     this.group.visible = on || this.there > 0.02;
     if (!this.group.visible) return;
-    this.wants(f, age, mouth, ahead);
+    // Eating.
+    const sat = !f && cloth ? smooth((age - LANDS) / 0.25) * (1 - smooth((age - FULL) / 0.3)) : 0;
+    if (f) this.wants(f, age, mouth, ahead);
+    else if (cloth) this.eats(age, mouth, ahead, cloth);
     if (first || !on || age < OUT[1]) this.at.copy(this.to);
     this.was.copy(this.at);
     // It never flies straight at anything.
-    const w = 0.16 * smooth((age - OUT[1]) / 1.4);
+    const w = 0.16 * smooth((age - OUT[1]) / 1.4) * (1 - sat);
     this.to.x += w * noise3(this.t * 1.7, 3, 1);
     this.to.y += w * 1.4 * noise3(this.t * 2.1, 7, 5);
     this.to.z += w * noise3(this.t * 1.6, 11, 9);
-    this.at.lerp(this.to, 1 - Math.exp(-dt * (age < OUT[2] + 0.4 ? 9 : 3.2)));
+    this.at.lerp(this.to, 1 - Math.exp(-dt * (age < OUT[2] + 0.4 ? 9 : f ? 3.2 : 7)));
     if (dt > 0) this.vel.lerp(this.was.sub(this.at).divideScalar(-dt), 1 - Math.exp(-dt * 6));
     this.there += ((on ? 1 : 0) - this.there) * (1 - Math.exp(-dt * (on ? 9 : 5)));
 
@@ -86,7 +98,7 @@ export class Word {
     const far = e.distanceTo(this.at);
     // It has to have fitted. After that it is as big as it likes.
     const size = lerp(0.045, lerp(0.095, 0.34, smooth((age - OUT[2]) / 2.4)), smooth((age - OUT[0]) / 0.7)) * clamp(far / 8, 1, 2) * this.there;
-    const flying = smooth((age - OUT[1]) / 0.3);
+    const flying = smooth((age - OUT[1]) / 0.3) * (1 - 0.94 * sat);
     const beat = lerp(1.32 - 0.2 * Math.sin(this.t * 9) ** 2, 0.62 + 0.62 * Math.sin(this.t * 25), flying);
     const turn = Math.atan2(e.x - this.at.x, e.z - this.at.z);
     const right = new V().setFromMatrixColumn(cam.matrixWorld, 0);
@@ -104,6 +116,33 @@ export class Word {
     this.trail.update(dt, this.at, flying * smooth(this.there) * clear, size * 0.8);
     // It lights up the inside of her hood a little on the way out, though.
     if (clear < 1) night.uMoth.value.set(this.at.x, this.at.y, this.at.z, flying * smooth(this.there) * lerp(0.12, 0.9, clear));
+  }
+
+  /** Up to where they have got it wrong, and into it. */
+  private eats(age: number, mouth: THREE.Vector3, ahead: THREE.Vector3, cloth: { at: THREE.Vector3; face: THREE.Vector3 }): void {
+    const { to } = this;
+    if (age < OUT[2]) {
+      this.out.copy(ahead);
+      to.copy(mouth).addScaledVector(ahead, lerp(-0.015, 0.05, smooth((age - OUT[0]) / (OUT[1] - OUT[0]))) + 0.13 * smooth((age - OUT[1]) / 0.28));
+      to.y -= lerp(0.034, 0.058, smooth((age - OUT[0]) / 0.4)) * (1 - 0.4 * smooth((age - OUT[1]) / 0.28));
+      return;
+    }
+    // Round in front of it, to see which bit; and then on.
+    const k = smooth((age - OUT[2]) / (LANDS - OUT[2]));
+    const near = this.was.copy(cloth.at).addScaledVector(cloth.face, 0.04 + 0.5 * (1 - smooth((age - LANDS + 0.55) / 0.55)));
+    to.copy(mouth).addScaledVector(this.out, 0.18 + 0.5 * Math.min(1, age - OUT[2]));
+    to.lerp(near, k);
+    to.y += 0.35 * Math.sin(Math.PI * k);
+    if (age > LANDS && age < FULL) {
+      // It works its way along.
+      to.x += 0.07 * Math.sin(this.t * 1.9) * -cloth.face.z;
+      to.z += 0.07 * Math.sin(this.t * 1.9) * cloth.face.x;
+      to.y += 0.06 * Math.sin(this.t * 2.7);
+    } else if (age > FULL) {
+      const off = age - FULL;
+      to.addScaledVector(cloth.face, 0.9 * off);
+      to.y += 1.7 * off * off;
+    }
   }
 
   /** Where it is trying to be. */

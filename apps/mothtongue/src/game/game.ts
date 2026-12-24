@@ -11,6 +11,7 @@ import { Print } from '../render/post.ts';
 import { GOLD_LAYER } from '../render/set.ts';
 import { mixed } from '../render/stuff.ts';
 import { Title } from '../render/title.ts';
+import { maySwear, whoLeans } from '../sim/fire.ts';
 import { PYM, isTruth } from '../sim/lines.ts';
 import type { SimEvent, World } from '../sim/types.ts';
 import { AWAY, START, ground } from '../sim/bonfire.ts';
@@ -25,6 +26,7 @@ import { Captions } from '../ui/captions.ts';
 import { glassCard, handsCard } from '../ui/hands.ts';
 import { Menu, capSize, type Page } from '../ui/menu.ts';
 import { fingers, lay, onTurn, page, spot } from '../ui/page.ts';
+import { Leans, type Keys } from '../ui/leaning.ts';
 import { Patches, patch } from '../ui/patches.ts';
 import { LINEN, PALE, badge, bare, clapper, tape, weave } from '../ui/sewn.ts';
 import { keepSettings, readSettings, type Settings } from '../ui/settings.ts';
@@ -123,6 +125,8 @@ export class Game {
   stage: Stage = 'sewing';
   readonly input: Input;
   readonly patches: Patches;
+  /** What she can do about whatever they are saying. */
+  readonly leans = new Leans();
   readonly menu = new Menu();
   readonly words: Captions;
   readonly album = new Album();
@@ -220,7 +224,7 @@ export class Game {
     this.words.portrait = (id) => this.show?.portrait(id) ?? null;
     this.scrap.style.cssText = 'position:absolute;left:0;top:0;z-index:2;opacity:0;transition:opacity .25s ease;pointer-events:none;transform-origin:50% 0';
     this.scrap.setAttribute('aria-hidden', 'true');
-    sheet.append(h1, c, this.scrap, this.hearth.el, this.words.el, this.album.el, this.patches.el, this.motto, this.menu.el);
+    sheet.append(h1, c, this.scrap, this.hearth.el, this.words.el, this.album.el, this.patches.el, this.leans.el, this.motto, this.menu.el);
     const { w, h } = this.pixels();
     r.setSize(w, h, false);
     this.print = new Print(r, w, h);
@@ -980,9 +984,10 @@ export class Game {
     const { show } = this;
     if (!show) return;
     const hoop = show.hoopOn();
+    const hung = show.hungOn();
     const cut = this.night?.cut;
     this.words.only(cut?.on ? cut.take.witness : null);
-    const seen = this.night?.last.take ?? this.night?.arrival.key ?? this.night?.evening.key ?? null;
+    const seen = this.night?.last.take ?? this.night?.arrival.key ?? this.night?.evening.key ?? this.night?.company.key ?? null;
     if (seen !== this.scene) this.words.cut();
     this.scene = seen;
     this.words.calm = seen !== null;
@@ -996,7 +1001,7 @@ export class Game {
       this.night ? show.herOn(this.night.world).map((b) => ({ x: b.x * page.w, y: b.y * page.h, w: b.w * page.h, h: b.h * page.h })) : [],
       this.night ? show.polesOn(this.night.world).map(([x, y]) => ({ x: x * page.w, y: y * page.h + 15, w: 30, h: 30 })) : [],
       // Whatever is sewn over the top of everything is there to be read.
-      this.crown > 0 && this.crown < CROWN.off + 0.6 ? [...this.patches.boxes(), { x: page.w * 0.5, y: page.h * 0.3, w: page.w * 0.68, h: page.h * 0.3 }] : this.patches.boxes(),
+      this.crown > 0 && this.crown < CROWN.off + 0.6 ? [...this.patches.boxes(), { x: page.w * 0.5, y: page.h * 0.3, w: page.w * 0.68, h: page.h * 0.3 }] : [...this.patches.boxes(), ...this.leans.boxes(), ...(hung ? [{ x: hung.x * page.w, y: (hung.y + hung.r) * page.h, w: hung.r * 1.9 * page.h, h: hung.r * 2 * page.h }] : [])],
       show.faces().map((f) => ({ x: f.x * page.w, y: (f.y + f.r) * page.h, w: f.r * 2.2 * page.h, h: f.r * 2.6 * page.h })),
     );
   }
@@ -1123,6 +1128,7 @@ export class Game {
       iron: !h?.tongue,
       hanging: show?.thread.asking ?? false,
     });
+    this.leaning(dt);
     this.listen(dt);
     if (!draw) return;
     if (whole) {
@@ -1136,6 +1142,34 @@ export class Game {
       print.print(this.over);
     } else if (show && night) show.draw(night.world);
     this.pace(real);
+  }
+
+  /** Somebody has got to the good bit, and is looking at her. */
+  private leaning(dt: number): void {
+    const { night, show, leans, input } = this;
+    const c = (this.stage === 'play' && night?.world.country?.camp) || null;
+    const f = c?.part === 'fire' ? c.fire : null;
+    if (c) leans.sew(page.w, page.h, this.signs());
+    const asks = f ? f.stage === 'wait' : c?.part === 'field' && c.asking;
+    const who = f ? whoLeans(f) : 0;
+    const at = asks ? show?.middleOf(who) : null;
+    leans.update(dt, {
+      // Over her head and at her feet, and no further out to the side than there is room for before it is somebody else's.
+      round: at ? { x: at.x * page.w, y: at.y * page.h, out: clamp(at.m * 0.6, 0.155, 0.24) * page.h, up: clamp(at.m * 0.94, 0.17, 0.31) * page.h } : null,
+      lean: (asks && (f ?? c)?.lean) || null,
+      give: f !== null && who !== f.about,
+      swear: f !== null && maySwear(f, f.about) && f.stage !== 'answer',
+    });
+    input.glass.badges = input.device === 'touch' ? leans.badges() : [];
+    input.glass.bare = c !== null && night?.staged != null;
+  }
+
+  /** What is written on each thing there is to do, if there is anything to write it on. */
+  private signs(): Keys {
+    const { input } = this;
+    if (input.device === 'touch') return {};
+    const [give, moth] = [input.keyFor('ring') ?? '', input.glimpseKey ?? ''];
+    return input.device === 'keys' ? { laugh: 'W', wince: 'A', pour: 'D', boots: 'S', give, moth } : { give, moth };
   }
 
   private readonly way = new THREE.Vector3();

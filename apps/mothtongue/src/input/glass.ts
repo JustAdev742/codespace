@@ -56,8 +56,14 @@ export function arrange(w: number, h: number, safe: { left: number; right: numbe
   };
 }
 
+/** Something that has only been sewn on for the moment, and which way it is a push in, or which patch it stands for. */
+export interface Badge extends Place {
+  push?: readonly [number, number];
+  patch?: Patch;
+}
+
 interface Finger {
-  on: 'stick' | 'look' | Patch;
+  on: 'stick' | 'look' | Patch | Badge;
   /** Where it came down, and where it is. */
   ox: number;
   oy: number;
@@ -75,6 +81,9 @@ export class Glass {
   private dy = 0;
   /** Seconds since anybody last looked about. */
   still = 99;
+  /** Whatever is sewn on for now. While there is any of it, or a picture that wants looking at, the patches have been taken off. */
+  badges: readonly Badge[] = [];
+  bare = false;
 
   constructor(sewn: Sewn) {
     this.sewn = sewn;
@@ -98,7 +107,13 @@ export class Glass {
 
   /** Says which patch it came down on, if it did. */
   down(id: number, x: number, y: number): Patch | null {
-    const p = this.under(x, y);
+    const near = this.badges.map((b) => ({ b, d: Math.hypot(x - b.x, y - b.y) / Math.max(b.r, 24) })).sort((a, b) => a.d - b.d)[0];
+    if (near && near.d < NEAR) {
+      this.fingers.set(id, { on: near.b, ox: x, oy: y, x, y, slid: false });
+      if (near.b.patch) this.fresh.add(near.b.patch);
+      return null;
+    }
+    const p = this.bare ? null : this.under(x, y);
     const walking = [...this.fingers.values()].some((f) => f.on === 'stick');
     const on = p ?? (x < this.sewn.w * 0.44 && !walking ? 'stick' : 'look');
     this.fingers.set(id, { on, ox: x, oy: y, x, y, slid: false });
@@ -112,6 +127,7 @@ export class Glass {
     const [dx, dy] = [x - f.x, y - f.y];
     f.x = x;
     f.y = y;
+    if (typeof f.on === 'object') return;
     if (f.on === 'stick') {
       const far = Math.hypot(x - f.ox, y - f.oy);
       const most = this.sewn.stick.r * TRAIL;
@@ -149,7 +165,7 @@ export class Glass {
   }
 
   held(p: Patch): boolean {
-    for (const f of this.fingers.values()) if (f.on === p) return true;
+    for (const f of this.fingers.values()) if (f.on === p || (typeof f.on === 'object' && f.on.patch === p)) return true;
     return false;
   }
 
@@ -157,6 +173,7 @@ export class Glass {
   get stick(): { on: boolean; ox: number; oy: number; x: number; y: number; mx: number; my: number } {
     const { stick } = this.sewn;
     for (const f of this.fingers.values()) {
+      if (typeof f.on === 'object' && f.on.push) return { on: false, ox: stick.x, oy: stick.y, x: stick.x, y: stick.y, mx: f.on.push[0], my: f.on.push[1] };
       if (f.on !== 'stick') continue;
       const [x, y] = [f.x - f.ox, f.y - f.oy];
       const far = Math.hypot(x, y);

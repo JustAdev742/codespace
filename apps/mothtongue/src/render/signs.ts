@@ -5,7 +5,7 @@
 import type { P3 } from '../sculpt/shape.ts';
 import { through } from '../sculpt/sweep.ts';
 import { SCYTHES, THORN_BEAMS, scytheLines } from '../sculpt/things.ts';
-import type { Habit } from '../sim/tale.ts';
+import type { Doing } from '../sim/tale.ts';
 import type { CryId } from '../sim/types.ts';
 import { leaf, spineOf } from './forms.ts';
 import { hash } from './noise.ts';
@@ -85,7 +85,7 @@ function bow(o: Pattern): void {
  * What somebody does to a story when they tell it: a round patch, one across and faced with +z, pinned in their hat where
  * you can see it from the road before you let them hear. One bold shape to each, for anybody who doesn't go by colours.
  */
-export function habitMark(habit: Habit): Pattern {
+export function habitMark(habit: Doing): Pattern {
   const o = new Pattern();
   const pale = tint('goldPale', 1.5);
   const gold = tint('gold', 1.6);
@@ -150,6 +150,12 @@ export function habitMark(habit: Habit): Pattern {
     }
     // It didn't break straight.
     if (sour) for (const [i, [x, y]] of ([[0.055, 0.2], [-0.06, 0.1], [0.06, 0.0], [-0.05, -0.1]] as const).entries()) o.stitch([x * 0.5, y, Z + 0.01], [x * 2.3, 0.05 * (i % 2 ? 1 : -1), 0], FACE, 0.06, tint('indigoDeep', 0.9), 0.05, 0.86 + i * 0.03, { a: 0 });
+  } else if (habit === 'true') {
+    // Somebody who was looking.
+    const lid = (v: number): number => 0.185 * Math.sin(Math.PI * Math.min(1, Math.max(0, v))) ** 0.85 + 0.004;
+    piece(o, [[-0.36, 0, Z], [-0.12, 0, Z + 0.006], [0.12, 0, Z + 0.006], [0.36, 0, Z]], lid, () => tint('oatPale', 1.5), 0.36, 0.66, { edge: gold, gap: 0.026, len: 0.09, glow: 0.45 });
+    round(0, 0, 0.128, Z + 0.02, () => mixTint('indigo', 'indigoPale', 0.45, 1.5), 0.6, 0.84, pale);
+    round(0, 0, 0.055, Z + 0.036, () => tint('indigoDeep', 0.8), 0.82, 0.98);
   } else {
     // The patch itself, and a moth has been at it.
     const oat = (u: number, v: number): Rgb => tint('oatPale', 1.02 + 0.14 * Math.sin(v * 60) * Math.sign(u || 1));

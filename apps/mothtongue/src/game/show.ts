@@ -19,11 +19,13 @@ import { Label } from '../render/label.ts';
 import { FieldSet, GOLD_LAYER, SHADE_LAYER, shadeMat } from '../render/set.ts';
 import { Told } from '../render/told.ts';
 import { ValleySet, makeBank } from '../render/valley.ts';
+import { Hung } from '../render/fireside.ts';
 import { Word } from '../render/word.ts';
 import type { Made, Puppet } from '../sculpt/jobs.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
 import { BONE } from '../sculpt/rig.ts';
 import type { ThingName } from '../sculpt/things.ts';
+import { hearth, whoLeans } from '../sim/fire.ts';
 import { BRAM } from '../sim/folk.ts';
 import { extent, girth } from '../sim/sayings.ts';
 import { blocked } from '../sim/glimpse.ts';
@@ -31,7 +33,7 @@ import { idOf } from '../sim/souls.ts';
 import { THE_INN } from '../sim/town.ts';
 import type { CryId, SimEvent, World } from '../sim/types.ts';
 import { ROOM as INDOORS, SINGING, SQUARE, toTown } from '../sim/valley.ts';
-import { clamp, lerp, smooth, wrap, yawTo, type Vec3 } from '../sim/vec.ts';
+import { clamp, forward, lerp, smooth, wrap, yawTo, type Vec3 } from '../sim/vec.ts';
 import { Body } from '../render/body.ts';
 import type { Country } from './cast.ts';
 import type { Take } from './take.ts';
@@ -299,6 +301,8 @@ export class Show {
   readonly tags: Label;
   /** The first thing she ever says. */
   readonly word = new Word();
+  /** What hangs over the boatmen's fire. */
+  hung: Hung | null = null;
 
   /** Puts up the village. There is nobody to feel it: she is in the dark, waiting for something to cool. */
   async house(made: Country): Promise<void> {
@@ -413,11 +417,28 @@ export class Show {
     const rumour = new Rumour(geometryOf(this.cast.things.hoop.skin), this.hoop.wood.material as THREE.Material, this.gold.floss, stand(), stand());
     await breath();
     await rumour.ready(r);
+    // And what there is to look at at a fire, which has her on it as well.
+    const hung = new Hung(geometryOf(this.cast.things.hoop.skin), this.hoop.wood.material as THREE.Material, this.gold.floss, rumour.spare);
+    await breath();
+    await hung.ready(r);
+    // Whatever gets handed round.
+    const [jug, mug] = [geometryOf(made.things.flagon.skin), geometryOf(made.things.mug.skin)];
+    const lent = (g: THREE.BufferGeometry): THREE.Mesh => {
+      const m = new THREE.Mesh(g, kitchen);
+      m.matrixAutoUpdate = false;
+      m.frustumCulled = false;
+      m.visible = false;
+      this.scene.add(m);
+      return m;
+    };
+    for (const a of this.heroes) a.jug = lent(jug);
+    for (const f of this.folk) f.cup = lent(mug);
     this.hoop.wonder = (w, h) => rumour.wonder(w, h);
     this.hoop.consider = (w, key, way, dt) => rumour.consider(w, key, way, dt);
     this.hoop.paint = (q, to, m) => rumour.paint(q, to, m);
     valley.again();
-    this.scene.add(valley.group, rumour.group);
+    this.scene.add(valley.group, rumour.group, hung.group);
+    this.hung = hung;
     this.valley = valley;
     this.rumour = rumour;
     this.tellers = new Tellers(made.things, valley.pieces, locals, rumour.marks);
@@ -539,6 +560,7 @@ export class Show {
     this.valley?.again();
     this.locals?.begin();
     this.rumour?.begin();
+    this.hung?.begin();
     this.set.tracks.begin(world);
   }
 
@@ -561,7 +583,7 @@ export class Show {
       if (t) follow(t, p.pos, p.yaw);
       else this.folkTrack[p.id] = track(p.pos, p.yaw);
     }
-    if (world.first || world.country?.open) this.locals?.stepped(world);
+    if (world.first || world.country?.open || world.country?.camp) this.locals?.stepped(world);
   }
 
   event(world: World, e: SimEvent): void {
@@ -572,6 +594,9 @@ export class Show {
     this.fx.event(world, e);
     this.rumour?.event(world, e);
     if (e.type === 'cry') this.hoop.burst();
+    // Whatever is said to it, it swings.
+    if (e.type === 'spun') this.hung?.jog(1);
+    if (e.type === 'unsaid') this.hung?.jog(0.55);
     if (e.type === 'say') {
       const loud = e.how === 'shout' ? 1 : e.how === 'mutter' ? 0.25 : 0.55;
       if (e.how === 'hero') this.heroes[-1 - e.who]?.face.say(e.text, loud);
@@ -590,6 +615,26 @@ export class Show {
     out.y = lerp(t.py, t.y, alpha);
     out.z = lerp(t.pz, t.z, alpha);
     return out;
+  }
+
+  /** What hangs over the fire, in the picture: the middle of it as fractions, and how big, in heights of it. */
+  hungOn(): { x: number; y: number; r: number } | null {
+    const { hung, cam } = this;
+    if (!hung?.group.visible) return null;
+    const p = this.spot2.copy(hung.at);
+    const far = p.distanceTo(cam.position);
+    p.project(cam);
+    return p.z < 1 ? { x: p.x * 0.5 + 0.5, y: 0.5 - p.y * 0.5, r: 1.02 / (2 * Math.tan((cam.fov * Math.PI) / 360) * far) } : null;
+  }
+
+  /** The middle of a hero in the picture, as fractions of it, and how many times the height of it a metre is there. */
+  middleOf(i: number): { x: number; y: number; m: number } | null {
+    const b = this.heroes[i]?.body;
+    if (!b) return null;
+    const p = b.joint(BONE.chest, this.spot2);
+    const far = p.distanceTo(this.cam.position);
+    p.project(this.cam);
+    return p.z < 1 ? { x: p.x * 0.5 + 0.5, y: 0.5 - p.y * 0.5, m: 1 / (2 * Math.tan((this.cam.fov * Math.PI) / 360) * far) } : null;
   }
 
   /** Where the top of somebody's head is in the picture, as fractions of it, how wide it is, where the words come out if that can be seen, and how far away. Heroes are −1, −2. */
@@ -859,7 +904,25 @@ export class Show {
       const t = this.heroTrack[i];
       if (!a || !t) return;
       this.heroAt(i, alpha, at);
-      a.update(world, h, at, t.pyaw + wrap(t.yaw - t.pyaw) * alpha, dt, this.wind, world.first ? (this.locals?.actors.get(MARL)?.body ?? null) : null);
+      let yaw = t.pyaw + wrap(t.yaw - t.pyaw) * alpha;
+      // Up off the end of her log, for as long as it takes to fill somebody's cup.
+      const fire = world.country?.camp?.fire;
+      const thirsty = fire?.stage === 'answer' && fire.pour >= 0 && whoLeans(fire) === i ? world.country?.souls.find((s) => s.id === fire.pour) : undefined;
+      if (a.serving !== (thirsty !== undefined)) {
+        a.serving = thirsty !== undefined;
+        a.body.cut();
+        a.body.reset();
+      }
+      if (thirsty) {
+        const k = hearth(world);
+        // Round behind them, at the elbow they are holding their mug out with.
+        const f = forward(yawTo(thirsty.pos, k));
+        at.x = thirsty.pos.x - f.x * 0.42 - f.z * 0.46;
+        at.z = thirsty.pos.z - f.z * 0.42 + f.x * 0.46;
+        at.y = world.ground(at.x, at.z);
+        yaw = Math.atan2(f.x, f.z) + 0.1;
+      }
+      a.update(world, h, at, yaw, dt, this.wind, world.first ? (this.locals?.actors.get(MARL)?.body ?? null) : null);
       // Backed right up against something: she thins out too, rather than fill the picture with coat.
       const near = this.cam.position.distanceTo(this.spot.set(at.x, at.y + 1.2, at.z));
       a.thin = this.staged ? 0 : 0.9 * smooth(clamp((1.7 - near) / 0.7, 0, 1));
@@ -937,6 +1000,7 @@ export class Show {
       this.locals.update(world, alpha, slow, this.wind, this.cam.position);
       for (const [id, a] of this.locals.actors) if (a.here) this.wear(a.body, id, this.cam.position, dt);
     }
+    this.round(world, dt);
     this.prune(world, dt);
     this.settled = true;
     this.country(world, dt);
@@ -981,6 +1045,23 @@ export class Show {
     this.told.forEach((t, i) => t.seen(this.cam.position.distanceTo((this.heroes[i] as HeroActor).body.pos) * lens * this.small));
     this.gold.update(world, slow, dt, this.cam.position);
     this.print.uniforms.uLinen.value = this.fx.linen;
+  }
+
+  /** Everybody's turn to talk, and what comes of it. */
+  private round(world: World, dt: number): void {
+    const { hung } = this;
+    const c = world.country?.camp;
+    if (!hung || !c) return;
+    const face = (who: number, out: THREE.Vector3): boolean => {
+      const b = who < 0 ? this.heroes[-1 - who]?.body : (this.locals?.actors.get(who)?.body ?? this.folk[who]?.body);
+      if (!b) return false;
+      b.joint(BONE.jaw, out);
+      return true;
+    };
+    hung.update(world, dt, this.cam, face);
+    const h = world.heroes[c.fire?.about ?? 0];
+    const lip = this.heroes[c.fire?.about ?? 0]?.body.point(BONE.head, 0, 1.49, 0.15, this.spot);
+    if (h && lip) this.word.update(world, dt, lip, this.ahead.set(Math.sin(h.yaw), 0, Math.cos(h.yaw)), this.cam, hung.group.visible ? { at: hung.wrong, face: hung.front } : null);
   }
 
   /** The road, the town, and what time it is there. */
@@ -1130,7 +1211,7 @@ export class Show {
     if (this.due && h && told) {
       this.hoop.take(this.r, world, h, told);
       this.due = false;
-    } else this.rumour?.draw(this.r);
+    } else if (!this.hung?.draw(this.r)) this.rumour?.draw(this.r);
     // One a frame, before anybody has anything to say.
     const next = this.folk.find((f) => f.body.shade.visible && !this.portraits[f.id]);
     if (next) this.sit(next.id, next.body);

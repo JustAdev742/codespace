@@ -14,6 +14,7 @@ import { clamp } from '../sim/vec.ts';
 import { Abroad } from './abroad.ts';
 import { Band } from './band.ts';
 import type { SungLine } from './chorus.ts';
+import { Campfire } from './campfire.ts';
 import { Hillside } from './hillside.ts';
 import { RATE } from './dsp.ts';
 import { Kit } from './kit.ts';
@@ -54,7 +55,7 @@ export interface Cue {
 const OF: Partial<Record<Name, number>> = {
   clank: 5, hit: 4, heavy: 3, step: 8, board: 4, cloth: 4, roll: 2, land: 3, flame: 3, fwoomp: 2, wing: 3, lift: 2, thock: 3, snort: 2, boom: 3, slashes: 3, caw: 5, birds: 2, peck: 3,
   snap: 6, sew: 2, sewing: 2, rip: 3, crash: 2, splinter: 2, stick: 4, creak: 4, mud: 2, heave: 2, gasps: 3, dismay: 3, cough: 2, flutter: 2, ugh: 3, huff: 3,
-  dirt: 6, cobble: 6, clop: 5, sheep: 3, splash: 2, hiss: 2, puff: 2, wedge: 2, strain: 4, knuckles: 2, crocks: 2, spoon: 4, gaspOne: 15, oohs: 3, cheers: 2, laughs: 3, spoons: 3,
+  dirt: 6, cobble: 6, clop: 5, sheep: 3, splash: 2, hiss: 2, puff: 2, wedge: 2, strain: 4, knuckles: 2, crocks: 2, spoon: 4, gaspOne: 15, oohs: 3, cheers: 2, laughs: 3, chuckle: 2, spoons: 3,
   tock: 5, squash: 2, suck: 2, tink: 5, iron: 3, skip: 3, cluck: 4, apples: 2, goat: 4, linen: 6, lap: 4,
 };
 
@@ -86,7 +87,8 @@ export class Ears {
   private readonly house: { low: BiquadFilterNode; pan: StereoPannerNode };
   private readonly abroad: Abroad;
   private readonly hillside: Hillside;
-  private loops: Partial<Record<'potter' | 'slick' | 'blaze' | 'windL' | 'windR' | 'crickets' | 'mutters' | 'wheel' | 'river' | 'frogs' | 'dawn' | 'snug', Loop>> = {};
+  private readonly campfire: Campfire;
+  private loops: Partial<Record<'potter' | 'slick' | 'blaze' | 'hearth' | 'windL' | 'windR' | 'crickets' | 'mutters' | 'wheel' | 'river' | 'frogs' | 'dawn' | 'snug', Loop>> = {};
   private view: View = { x: 0, z: 0, yaw: 0, hx: 0, hz: 0 };
   private last = new Map<Name, number>();
   private recent = new Map<string, number>();
@@ -146,6 +148,7 @@ export class Ears {
     this.band = new Band((name, n, o) => this.start(name, { n, wait: o.at - this.now, gain: o.gain, rate: o.rate, pan: o.pan, long: o.long, back: o.back, bus: 'music', echo: 0.12 }));
     this.abroad = new Abroad(this, new Band((name, n, o) => this.start(name, { n, wait: o.at - this.now, gain: o.gain, rate: o.rate, pan: o.pan, long: o.long, bus: 'inn' })));
     this.hillside = new Hillside(this);
+    this.campfire = new Campfire(this);
   }
 
   /** How far ahead anybody has to have made their mind up. */
@@ -297,7 +300,7 @@ export class Ears {
     return true;
   }
 
-  private dip(to: number, back: number, long = 0.12): void {
+  dip(to: number, back: number, long = 0.12): void {
     const g = this.duck.gain;
     g.cancelScheduledValues(this.now);
     g.setTargetAtTime(to, this.now, long > 0.2 ? 0.08 : 0.015);
@@ -359,6 +362,7 @@ export class Ears {
     const them = (id: number): { x: number; z: number } => world.people.find((p) => p.id === id)?.pos ?? world.country?.souls.find((s) => s.id === id)?.pos ?? world.first?.souls.find((s) => s.id === id)?.pos ?? (id === THE_INN ? SINGING : me);
     this.abroad.event(world, e);
     this.hillside.event(world, e);
+    this.campfire.event(world, e);
     switch (e.type) {
       case 'say': {
         if (e.how === 'sing') {
@@ -718,6 +722,7 @@ export class Ears {
     this.band.many = 0;
     this.abroad.again();
     this.hillside.again();
+    this.campfire.again();
     if (this.stage === 'stopped') this.band.title(this.now + 0.6);
   }
 
@@ -754,7 +759,11 @@ export class Ears {
       if (stage === 'play' && band.scene === 'off' && world.first && this.hillside.tune(world)) band.title(now + 0.8);
       // He has gone, and taken the tune with him. She has whatever she can remember of it.
       if (stage === 'play' && band.scene === 'off' && world.phase === 'road' && world.country && world.phaseT > 3) band.road(now + 1.2);
-      if (band.scene === 'road' && world.phase !== 'road') band.hush(now);
+      // And if there is somebody else on the log, she might play it to them.
+      if (stage === 'play' && band.scene === 'off' && this.campfire.alone(world)) band.road(now + 0.6);
+      if (band.scene === 'road' && world.phase !== 'road' && !this.campfire.alone(world)) band.hush(now);
+      // Nobody was playing anything when these came in.
+      if (stage === 'play' && band.scene === 'off' && world.phase === 'fight' && world.phaseT < 0.4 && world.country?.camp) band.fight(now);
 
       const fire = this.spot(0, 0, 7);
       const wind = clamp(0.5 + 1.1 * Math.max(world.wind.strength, 1 - Math.abs(now - this.gust - 0.7) / 1.5), 0, 1.6);
@@ -767,13 +776,14 @@ export class Ears {
       this.hold(this.loop('windR', 'wind', 1, 'world'), (0.03 + 0.18 * wind) * quiet * air, 0.75, 0.6 + 0.4 * pace, 0.5);
       // Whoever is in charge of the crickets goes to bed at about the time everybody else gets up.
       const dark = (world.country?.day ?? 0) < 0.45;
-      const still = now > this.hush && dark && (world.phase === 'cornered' || world.waiting || world.phase === 'after' || world.phase === 'last' || world.phase === 'road') ? 1 : 0;
+      const still = now > this.hush && dark && (world.phase === 'cornered' || world.waiting || world.phase === 'after' || world.phase === 'last' || world.phase === 'road' || world.phase === 'camp' || world.phase === 'fire') ? 1 : 0;
       this.hold(this.loop('crickets', 'crickets', 0, 'world'), 0.028 * still * quiet, -0.4, 1, still ? 1.6 : 0.05);
       // Twelve people round a fire; or later on, however many there are of them in a square, until she comes in.
-      const town = this.abroad.crowd(world) ?? this.hillside.crowd(world);
+      const town = this.campfire.crowd(world) ?? this.abroad.crowd(world) ?? this.hillside.crowd(world);
       const m = town ? this.spot(town.x, town.z, 12) : this.spot(3, 0, 12);
       this.hold(this.loop('mutters', 'mutters', 0, 'world'), this.held || shut ? 0 : (town ? town.gain : 0.09 * Math.min(1, calm / 7)) * m.gain, m.pan, 1, this.held || world.phase === 'gate' ? 0.05 : 0.5);
       this.abroad.update(world, dt, quiet, pace);
+      this.campfire.update(world, dt, quiet);
       if (now > this.nextOwl && still && !shut) {
         this.nextOwl = now + 19 + 11 * ((this.count % 10) / 10);
         this.start('owl', { gain: 0.07, pan: 0.7, low: 1600, echo: 0.5 });

@@ -5,7 +5,7 @@
 
 import { AWAY, START } from './bonfire.ts';
 import { evening, put, send, soul, stepSoul, type Country } from './country.ts';
-import { fireStop, gatherRound, hearth, leanOn, sitDown, sitHer, sitHim, stepFire, upright, LEANS, PUSHES, RING, type Choice, type Company, type Fireside, type Leaning, ROTA } from './fire.ts';
+import { fireStop, gatherRound, hearth, leanOn, sitDown, sitHer, sitHim, stepFire, turnOf, upright, LEANS, PUSHES, RACK, RING, type Choice, type Company, type Fireside, type Leaning, ROTA } from './fire.ts';
 import { emit, say } from './harm.ts';
 import { taleOfTheField } from './legend.ts';
 import { PLACE } from './place.ts';
@@ -15,7 +15,7 @@ import { faceFrom, makeSoul, milesOf, HOME, type Soul, type SoulKey, type Stop }
 import type { Tale, ThingId } from './tale.ts';
 import type { Hero, Intent, Person, World } from './types.ts';
 import { treadY } from './valley.ts';
-import { clamp, flat, forward, rightOf, yawTo } from './vec.ts';
+import { clamp, flat, forward, rightOf, yawTo, type Vec3 } from './vec.ts';
 import { AGAIN, ARE_YOU_DEAD, CAN_I, COAT, GET_UP, GONE_NOW, HAVING_A_SLEEP, IS_IT_YOU, LET_ME, SIT_DOWN, SOME_MEN, STOPS_HERE, THATS_HER, THIS_MORNING, TWO_OF_YOU, WALKING, WHO_I_AM } from './words/camp.ts';
 
 /** Everything about her life so far that a night like this wants to know. */
@@ -73,7 +73,7 @@ export const LOGS = ((): { hers: { x: number; z: number }; friend: { x: number; 
   return { hers: seat(0), friend: seat(-2.3, 0.1), pell: seat(1.02, 0.02), yaw: AWAY + Math.PI };
 })();
 /** Where on the wall she comes over it, in degrees. It is behind her. */
-export const OVER = 63;
+export const OVER = 33;
 
 const nth = <T>(pool: readonly T[], n: number): T => pool[((n % pool.length) + pool.length) % pool.length] as T;
 
@@ -415,6 +415,28 @@ function listen(world: World, c: Camp, f: Fireside): void {
   }
 }
 const country = (world: World): Country => world.country as Country;
+
+/** What somebody on the end of a log would be looking at: as high up as their eyes are, or as high up as the picture is. */
+export function attention(world: World, h: Hero): Vec3 | null {
+  const c = world.country?.camp;
+  if (!c || h.state !== 'sit') return null;
+  if (c.part === 'field') {
+    const p = soul(world, 'pell');
+    return p.act === 'gone' || p.act === 'walk' || c.t < 3.3 ? null : { x: p.pos.x, y: p.pos.y + (p.act === 'sit' ? 0.86 : 1.02), z: p.pos.z };
+  }
+  const f = c.fire;
+  if (!f || c.part !== 'fire') return null;
+  const face = (who: number): Vec3 | null => {
+    const q = who < 0 ? world.heroes[-1 - who] : (country(world).souls.find((s) => s.id === who) ?? world.people.find((s) => s.id === who));
+    return q ? { x: q.pos.x, y: q.pos.y + (who === PELL ? 0.86 : 1.12), z: q.pos.z } : null;
+  };
+  if (f.stage === 'rest' || f.stage === 'settle' || (f.stage === 'change' && f.spun) || (f.stage === 'swear' && f.t > 5.2)) {
+    const p = hearth(world);
+    const q = p.at(...RACK);
+    return { x: q.x, y: p.y + 2.3, z: q.z };
+  }
+  return f.stage === 'off' ? null : f.stage === 'saw' ? face(f.saw) : f.stage === 'sit' ? face(soul(world, 'marrow').id) : face(turnOf(f).who);
+}
 
 /** Off the wall, and over the stubble, to have a look at him. */
 function down(world: World, c: Camp, p: Soul): void {

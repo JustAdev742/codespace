@@ -45,7 +45,7 @@ export class Fingers extends Head {
 
   /** `yaw` is where the mouse has turned the camera to, and `heading` where the picture really faces. */
   play(world: World, yaw: number, dt: number, heading = yaw): void {
-    if (Math.abs(wrap(yaw - this.yaw)) > JUMP) this.mind.shown(yaw);
+    if (Math.abs(wrap(yaw - this.yaw)) > JUMP) this.shown(yaw);
     this.yaw = yaw;
     this.press(this.think(world, dt), yaw, heading, this.watching(world));
   }

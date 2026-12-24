@@ -1,6 +1,6 @@
 // Plays the ballad. Who is playing, and how many of them, is a matter of how many people believe it.
 
-import type { Habit } from '../sim/tale.ts';
+import type { Doing, Habit } from '../sim/tale.ts';
 import type { CryId } from '../sim/types.ts';
 import { GUT, LONG, type Name } from './sounds.ts';
 import { BAR, EIGHTH, REFRAIN, REFRAIN_GROUND, lay, lengthOf, midi, phraseOf, seatOf, sounding, type Lead, type Mood, type Note, type Phrase, type Verse } from './tune.ts';
@@ -13,6 +13,8 @@ export type Scene = 'off' | 'title' | 'fight' | 'cry' | 'last' | 'song' | 'road'
 
 /** What each sort of person has to tell it on. You could know them by it in the dark, and on that road you have to. */
 export const PLAYS: Record<Habit, Lead> = { grow: 'squeeze', swap: 'pipe', join: 'reed', sour: 'scrape', sweeten: 'choir', forget: 'gut' };
+/** And somebody who only ever wants to get it right has a fiddle with three strings on it. */
+const leadOf = (whose: Doing): Lead => (whose === 'true' ? 'fiddle' : PLAYS[whose]);
 /** How much of the band has turned out, for something that size. */
 const HEFT = [0, 0.62, 0.8, 0.92, 1.05] as const;
 
@@ -209,14 +211,14 @@ export class Band {
   }
 
   /** Somebody has the floor. One note, very quiet, on whatever it is they have. */
-  lean(t: number, whose: Habit, gain: number, pan: number): void {
+  lean(t: number, whose: Doing, gain: number, pan: number): void {
     const m = midi(whose === 'swap' ? 8 : 1, 'plain', whose === 'grow' ? -1 : 0);
-    for (let i = 0; i < 2; i++) this.note(PLAYS[whose], m, t + i * 1.5, 1.45, 0.075 * gain, pan);
+    for (let i = 0; i < 2; i++) this.note(leadOf(whose), m, t + i * 1.5, 1.45, 0.075 * gain, pan);
   }
 
   /** And this is what they have done to it. */
-  retell(t: number, whose: Habit, did: Habit, was: Verse | null, now: Verse | null, gain: number, pan: number): void {
-    const lead = PLAYS[whose];
+  retell(t: number, whose: Doing, did: Doing, was: Verse | null, now: Verse | null, gain: number, pan: number): void {
+    const lead = leadOf(whose);
     const one = (v: Verse, mood: Mood, up: number, g: number, p: number, lose = false): void => {
       const f = phraseOf(v.thing);
       lay(f.notes).forEach((n, i) => {

@@ -97,6 +97,8 @@ export const RING = {
 } as const;
 /** What they are sitting on. */
 export const LOG = 0.4;
+/** And what he is. */
+export const STUMP = 0.3;
 /** The boatmen's rack, on the river side of it, facing the fire. There won't be any nets on it tonight. */
 export const RACK = [0, 2.75] as const;
 

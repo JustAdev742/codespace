@@ -346,8 +346,12 @@ export class SoulActor {
     this.thing.visible = false;
   }
 
+  /** Somebody is on her way round with the jug. */
+  private dry = false;
+
   /** What they have got, given what they are doing. */
   private inHand(s: Soul): Held | null {
+    if (this.dry) return this.me.own === 'tankard' ? 'tankard' : 'mug';
     if (s.has) return s.has;
     if (s.act === 'pause') return this.kind;
     if (s.act === 'toast') return this.key === 'batch' || this.key === 'thole' ? 'tankard' : 'mug';
@@ -419,6 +423,8 @@ export class SoulActor {
     }
     this.before.set(at.x, at.y, at.z);
     const since = Math.max(s.st, 0);
+    const round = world.country?.camp?.fire;
+    this.dry = round?.stage === 'answer' && round.pour === s.id;
     if (s.act === 'pause') {
       // As if they had just remembered something. Whatever their hands were doing, that is as far as they have got with it.
       const [pitch, turn, tip] = (this.stopped ??= q.looking());
@@ -494,7 +500,8 @@ export class SoulActor {
       }
     };
     stand();
-    b.lap = sat ? 1 : 0;
+    // A jacket that stops at the waist has no lap to lie in, and would only stand out in front of her like a tray.
+    b.lap = sat && this.key !== 'pell' ? 1 : 0;
     b.seat = sat ? Math.max(seat, 0.02) : 0;
     b.bench = this.key === 'lovage';
 
@@ -565,7 +572,9 @@ export class SoulActor {
       }
       case 'tell': {
         const sp = world.country?.speech;
-        const on = sp !== null && sp !== undefined && sp.changed ? 1 : 0;
+        const fire = world.country?.camp?.fire;
+        // The good bit. Round a fire it is somebody else who decides what that is.
+        const on = fire ? (fire.stage === 'change' && fire.spun ? 1 : fire.stage === 'open' ? 0.25 : 0) : sp !== null && sp !== undefined && sp.changed ? 1 : 0;
         this.told += (on - this.told) * (1 - Math.exp(-dt * 6));
         hands();
         (me.tell ?? me.rest)(a, this.told);
@@ -906,6 +915,14 @@ export class SoulActor {
         break;
     }
 
+    if (this.dry) {
+      // Held out, and not looked at, in case it should be thought that they had been waiting for it.
+      q.shaft(-0.42, 0.95 + drop, 0.3, -0.06, 1, 0.06, 'right');
+      q.spine(me.stoop + 0.04, -0.16, -0.05);
+      q.head(-0.2, -0.5, -0.1);
+      wide = 0.5;
+      brow = 0.8;
+    }
     this.face.apply(q, dt, wide, gape, brow);
     b.stride(dt, at, yaw, s.vel.x, s.vel.z);
     b.update(dt, at, yaw, s.vel.x, s.vel.z, world.ground, wind);
