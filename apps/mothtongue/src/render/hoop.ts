@@ -213,7 +213,7 @@ void main() {
   gl_FragColor = vec4(col * uLift, 1.0);
 }`;
 
-const satin = (from: Sheet): THREE.ShaderMaterial =>
+export const satin = (from: Sheet): THREE.ShaderMaterial =>
   new THREE.ShaderMaterial({
     vertexShader: VERT,
     fragmentShader: FRAG,
@@ -262,7 +262,12 @@ export class Hoop {
   readonly at = new V();
   /** What it shows, and whose eyes it is. */
   cry: CryId | null = null;
-  who: Person | null = null;
+  who: Pick<Person, 'id' | 'pos'> | null = null;
+  /** On the road nobody sees her. They only hear about it, and the picture is of what they would make of it. */
+  wonder: (world: World, h: Hero) => { key: string; who: Pick<Person, 'id' | 'pos'> | null; auto: boolean } | null = () => null;
+  consider: (world: World, key: string, way: THREE.Vector2, dt: number) => boolean = () => false;
+  paint: (r: THREE.WebGLRenderer, to: Sheet, m: THREE.ShaderMaterial) => void = () => undefined;
+  private tale: string | null = null;
   private prop: string | null = null;
   private out = 0;
   private big = 0;
@@ -283,7 +288,10 @@ export class Hoop {
   /** Somebody's face, ready to be sewn on to something. */
   likeness: (who: number) => HTMLCanvasElement | null = () => null;
 
+  readonly wood: THREE.Mesh;
+
   constructor(wood: THREE.Mesh, made: Record<ThingName, Made>, told: Told) {
+    this.wood = wood;
     this.board = new Board(made, told.body, told.forms);
     wood.layers.set(GOLD_LAYER);
     // It is always held up to the light.
@@ -320,7 +328,7 @@ export class Hoop {
   }
 
   /** Puts whoever it is on the frame, on the side they are really on. */
-  private pin(who: Person, right: THREE.Vector3, up: THREE.Vector3, dt: number): void {
+  private pin(who: Pick<Person, 'id' | 'pos'>, right: THREE.Vector3, up: THREE.Vector3, dt: number): void {
     let t = this.badges.get(who.id);
     if (!t) {
       const cloth = this.likeness(who.id);
@@ -383,9 +391,11 @@ export class Hoop {
     }
     const seen = !h.tongue ? preview(world, h) : null;
     const free = h.state === 'move' || h.state === 'air' || h.state === 'ring' || h.state === 'dodge';
-    let who: Person | null = seen?.who ?? null;
+    let who: Pick<Person, 'id' | 'pos'> | null = seen?.who ?? null;
     let cry: CryId | null = seen?.sight.cry ?? null;
-    if (h.held.glimpse && !who) {
+    const said = !seen && free ? this.wonder(world, h) : null;
+    if (said) who = said.auto || h.held.glimpse ? (said.who ?? { id: -9, pos: h.pos }) : null;
+    else if (h.held.glimpse && !who && !world.country?.open) {
       // Nobody could mistake her for anything. This is what a person in a coat looks like.
       cry = null;
       let best: number = TOO_FAR;
@@ -399,10 +409,11 @@ export class Hoop {
     }
     const want = free && who !== null && world.phase !== 'over' && this.pop === 0;
     if (want && who) {
-      if (this.cry !== cry || this.who?.id !== who.id) {
+      if (this.cry !== cry || this.who?.id !== who.id || this.tale !== (said?.key ?? null)) {
         this.fresh = true;
-        if (this.cry !== cry) this.done = Math.min(this.done, SKETCHED);
+        if (this.cry !== cry || said) this.done = Math.min(this.done, SKETCHED);
       }
+      this.tale = said?.key ?? null;
       // Whoever sews these has the outline down before you look.
       this.done = Math.max(this.done, SKETCHED);
       this.cry = cry;
@@ -459,7 +470,7 @@ export class Hoop {
     this.tag.visible = this.tagOn && this.cry !== null && this.pop === 0 && this.out > 0.5;
     this.tag.position.set(0.02 * Math.sin(t * 2.1), -0.66, 0.05);
     this.tag.rotation.z = 0.07 * Math.sin(t * 2.1 + 0.6);
-    if (this.who && this.pop === 0 && this.out > 0.4) this.pin(this.who, right, up, dt);
+    if (this.who && this.who.id >= 0 && this.pop === 0 && this.out > 0.4) this.pin(this.who, right, up, dt);
     else this.badge.visible = false;
     this.badge.scale.setScalar(1.12 - 0.34 * b);
     g.updateMatrixWorld(true);
@@ -467,6 +478,10 @@ export class Hoop {
     this.pic.uniforms.uRows!.value = 62 + 34 * b;
     this.pic.uniforms.uLift!.value = 1 + 0.8 * (this.pop > 0 ? this.pop : 0);
 
+    if (this.tale !== null) {
+      this.fresh = false;
+      return on && this.consider(world, this.tale, this.from, dt);
+    }
     // Sewn again twelve times a second, like everything else that moves here.
     const due = on && (this.fresh || boil !== this.boil);
     if (due) {
@@ -597,7 +612,8 @@ export class Hoop {
   /** What whoever is looking would see just now. */
   take(r: THREE.WebGLRenderer, world: World, h: Hero, told: Told): void {
     if (!this.who) return;
-    this.draw(r, world, h, told, this.who, this.cry, this.prop, false, this.target, this.pic);
+    if (this.tale !== null) this.paint(r, this.target, this.pic);
+    else this.draw(r, world, h, told, this.who as Person, this.cry, this.prop, false, this.target, this.pic);
   }
 
   /** Every picture there could be, once, before anybody is looking. */

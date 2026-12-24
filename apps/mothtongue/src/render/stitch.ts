@@ -388,6 +388,15 @@ function strideFor(n: number): number {
   return s;
 }
 
+/** The same stitches, for somebody else to be drawn in. There is only ever the one set of them. */
+export function lentStitches(g: THREE.InstancedBufferGeometry): THREE.InstancedBufferGeometry {
+  const own = new THREE.InstancedBufferGeometry();
+  own.setIndex(g.getIndex());
+  for (const [k, a] of Object.entries(g.attributes)) own.setAttribute(k, a);
+  own.instanceCount = g.instanceCount;
+  return own;
+}
+
 /** So many of the longest threads, and never all from the one place. */
 function pick(p: Pattern, chain: number[][], many: number): Row[] {
   if (many <= 0) return [];
@@ -455,28 +464,34 @@ export class Embroidery {
   cover = 0;
   readonly count: number;
   skeleton: THREE.Skeleton;
+  /** How much of it there is meant to be, when it has finished. */
+  to = 0;
   /** The threads that can be seen to come out, if it was asked for any: the long ones, from all over. */
   readonly rows: readonly Row[];
 
-  constructor(p: Pattern, skeleton: THREE.Skeleton, layer: number, o: { shadow?: boolean; solid?: boolean; vast?: boolean; loose?: number; /** Whose shadow it is part of, if that has ideas of its own. */ shade?: Shadow } = {}) {
+  /** `p` is what to sew; or a piece that has been sewn already, and this is the same one again on somebody else's bones. */
+  constructor(p: Pattern | Embroidery, skeleton: THREE.Skeleton, layer: number, o: { shadow?: boolean; solid?: boolean; vast?: boolean; loose?: number; /** Whose shadow it is part of, if that has ideas of its own. */ shade?: Shadow } = {}) {
     if (!skeleton.boneTexture) skeleton.computeBoneTexture();
     this.count = p.count;
     this.skeleton = skeleton;
-    const g = stitchGeometry();
-    // Dealt out like cards, so that the first third of them is a fair sample of the whole.
-    const deal = strideFor(p.count);
-    const chain = p.chain();
-    this.rows = pick(p, chain, o.loose ?? 0);
-    const put = (name: string, a: ArrayLike<number>, n: number): void => {
-      const out = new Float32Array(a.length);
-      for (let i = 0; i < p.count; i++) for (let k = 0; k < n; k++) out[((i * deal) % p.count) * n + k] = a[i * n + k] as number;
-      g.setAttribute(name, new THREE.InstancedBufferAttribute(out, n));
-    };
-    put('iPos', p.pos, 4);
-    put('iDir', p.dir, 4);
-    put('iNor', p.nor, 4);
-    put('iCol', p.col, 4);
-    put('iBone', p.bone, 4);
+    const g = p instanceof Embroidery ? lentStitches(p.thread.geometry) : stitchGeometry();
+    if (p instanceof Embroidery) this.rows = [];
+    else {
+      // Dealt out like cards, so that the first third of them is a fair sample of the whole.
+      const deal = strideFor(p.count);
+      const chain = p.chain();
+      this.rows = pick(p, chain, o.loose ?? 0);
+      const put = (name: string, a: ArrayLike<number>, n: number): void => {
+        const out = new Float32Array(a.length);
+        for (let i = 0; i < p.count; i++) for (let k = 0; k < n; k++) out[((i * deal) % p.count) * n + k] = a[i * n + k] as number;
+        g.setAttribute(name, new THREE.InstancedBufferAttribute(out, n));
+      };
+      put('iPos', p.pos, 4);
+      put('iDir', p.dir, 4);
+      put('iNor', p.nor, 4);
+      put('iCol', p.col, 4);
+      put('iBone', p.bone, 4);
+    }
     g.instanceCount = p.count;
     this.thread = new THREE.Mesh(
       g,
@@ -513,23 +528,25 @@ export class Embroidery {
     );
     this.thread.frustumCulled = false;
 
-    const c = new THREE.BufferGeometry();
-    c.setAttribute('position', new THREE.Float32BufferAttribute(p.cp, 3));
-    c.setAttribute('normal', new THREE.Float32BufferAttribute(p.cn, 3));
-    c.setAttribute('color', new THREE.Float32BufferAttribute(p.cc, 3));
-    c.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(p.cs, 4));
-    c.setAttribute('skinWeight', new THREE.Float32BufferAttribute(p.cw, 4));
-    c.setAttribute('aSew', new THREE.Float32BufferAttribute(p.co, 2));
-    const n = p.cp.length / 3;
-    const surf = new Float32Array(n * 4);
-    const bake = new Float32Array(n * 2);
-    for (let i = 0; i < n; i++) {
-      surf.set([LAYER.weave, 3.2, 0.95, 0.15], i * 4);
-      bake.set([1, 0], i * 2);
+    const c = p instanceof Embroidery ? p.cloth.geometry : new THREE.BufferGeometry();
+    if (!(p instanceof Embroidery)) {
+      c.setAttribute('position', new THREE.Float32BufferAttribute(p.cp, 3));
+      c.setAttribute('normal', new THREE.Float32BufferAttribute(p.cn, 3));
+      c.setAttribute('color', new THREE.Float32BufferAttribute(p.cc, 3));
+      c.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(p.cs, 4));
+      c.setAttribute('skinWeight', new THREE.Float32BufferAttribute(p.cw, 4));
+      c.setAttribute('aSew', new THREE.Float32BufferAttribute(p.co, 2));
+      const n = p.cp.length / 3;
+      const surf = new Float32Array(n * 4);
+      const bake = new Float32Array(n * 2);
+      for (let i = 0; i < n; i++) {
+        surf.set([LAYER.weave, 3.2, 0.95, 0.15], i * 4);
+        bake.set([1, 0], i * 2);
+      }
+      c.setAttribute('aSurf', new THREE.BufferAttribute(surf, 4));
+      c.setAttribute('aBake', new THREE.BufferAttribute(bake, 2));
+      c.setIndex(p.ci);
     }
-    c.setAttribute('aSurf', new THREE.BufferAttribute(surf, 4));
-    c.setAttribute('aBake', new THREE.BufferAttribute(bake, 2));
-    c.setIndex(p.ci);
     const own = { uCoverNow: this.now, uLash: this.lash };
     this.cloth = new THREE.SkinnedMesh(
       c,
@@ -575,6 +592,7 @@ export class Embroidery {
   /** How much of it is sewn, from 0 to 1, moving towards `to`. */
   update(dt: number, to: number, up = 2.4, down = 0.55, lash = 1): void {
     this.lash.value = lash;
+    this.to = to;
     this.cover = to > this.cover ? Math.min(to, this.cover + up * dt) : Math.max(to, this.cover - down * dt);
     this.tick += dt;
     while (this.tick >= STEP) {
@@ -609,7 +627,7 @@ export class Embroidery {
   }
 
   clear(): void {
-    this.cover = this.ahead = 0;
+    this.cover = this.ahead = this.to = 0;
     this.past.fill(0);
     this.now.value = this.dusk.value = 0;
     this.group.visible = false;

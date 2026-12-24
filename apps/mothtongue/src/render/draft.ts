@@ -92,10 +92,15 @@ void main() {
   if (k == 1.0 && lit < 0.3) k = 2.0;
   // And a face, which has to be seen from the other side of a field.
   if (abs(vOf.x - ${LAYER.clay.toFixed(1)}) < 0.5 && abs(vOf.y - ${SKIN.toFixed(2)}) < 0.2) k = 8.0;
+  // Somebody nobody has ever seen: there is the edge of her, and nothing in it.
+  if (uSilk > 10.5) k = 11.0;
 #endif
   // Her face is ruled off from her hood, or between them they are somebody with a beard.
   gl_FragColor = vec4((k * 16.0 + 8.0) / 255.0, (k == 8.0 ? 9.0 : uId) / 16.0, 0.0, 1.0);
 }`;
+
+/** How many pieces of thread are on their way to or from a mouth at once. */
+const DASHES = 13;
 
 /** The thread of a legend, two triangles to a stitch, always face on. */
 const THREAD_VERT = /* glsl */ `
@@ -106,6 +111,19 @@ attribute vec4 iBone;
 uniform highp sampler2D uBones;
 uniform float uPixel;
 varying vec3 vCol;
+#ifdef TALE
+attribute vec4 iNor;
+// How far it has been sewn. Below nought, the last of it is still on its way. And how far the gold edging has got, and the other thing.
+uniform float uFront;
+uniform float uGild;
+uniform float uSour;
+uniform float uLent;
+// Whoever has the other end of the thread, and how much of the whole of it is between here and there.
+uniform vec4 uMouth;
+uniform float uMany;
+flat varying float vReel;
+float rand(float s) { return fract(sin(s * 91.17) * 43758.5453); }
+#endif
 mat4 boneAt(float i) {
   int size = textureSize(uBones, 0).x;
   int j = int(i) * 4;
@@ -123,8 +141,41 @@ void main() {
   if (iBone.z > 0.001) m = m * (1.0 - iBone.z) + boneAt(iBone.y) * iBone.z;
   vec3 a = (m * vec4(iPos.xyz - iDir.xyz * 0.5, 1.0)).xyz;
   vec3 b = (m * vec4(iPos.xyz + iDir.xyz * 0.5, 1.0)).xyz;
+  float thick = 1.7;
+#ifdef TALE
+  float kind = floor(iNor.w);
+  float seed = iNor.w - kind;
+  float due = iDir.w - (kind > 1.5 ? uGild : uFront);
+  bool away = due > 0.0;
+  bool turned = iDir.w < uSour;
+  if (away && (uMouth.w <= 0.0 || due > uMouth.w)) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+  // Whose thread it is, and in what spirit it was sewn.
+  vReel = kind > 1.5 ? 4.0 : uLent > 0.5 && fract(iDir.w * 5.5) < 0.5 ? 9.0 : turned ? -2.0 : -1.0;
+  if (away) {
+    // One in so many of them, and those all go by the one road, over and under.
+    if (rand(seed + 3.0) * uMany > 100.0) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      return;
+    }
+    vec3 from = (a + b) * 0.5;
+    vec3 mid = mix(from, uMouth.xyz, 0.42) + vec3(0.0, 0.3 + 0.16 * distance(from, uMouth.xyz), 0.0);
+    float of = float(${DASHES}) / uMouth.w;
+    float x = clamp((due - fract(iDir.w * of) / of) / uMouth.w, 0.0, 1.0);
+    float y = clamp(x + 0.62 / float(${DASHES}), 0.0, 1.0);
+    a = mix(mix(from, mid, x), mix(mid, uMouth.xyz, x), x);
+    b = mix(mix(from, mid, y), mix(mid, uMouth.xyz, y), y);
+    thick = 2.6;
+  } else if (turned && rand(seed + 5.0) * uMany < 70.0) {
+    // Whoever sewed it didn't pull it tight. It hangs out of the picture in loops.
+    b = a - vec3(0.05 * sin(seed * 60.0), 0.1 + 0.17 * rand(seed + 9.0), 0.0);
+    thick = 2.0;
+  }
+#endif
   vec3 look = cameraPosition - (a + b) * 0.5;
-  float w = max(iPos.w * length(m[0].xyz) * 1.5, length(look) * uPixel * 1.7);
+  float w = max(iPos.w * length(m[0].xyz) * 1.5, length(look) * uPixel * thick);
   vec3 dir = normalize(b - a);
   vec3 side = normalize(cross(look, dir));
   vec3 p = mix(a, b, position.x) + dir * (position.x - 0.5) * w * 0.7 + side * position.y * w * 0.5;
@@ -132,12 +183,24 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`;
 
+/** What each reel turns into in the hands of somebody who doesn't care for her. */
+const SOUR = [0, 10, 0, 2, 2, 3, 10, 0, 2, 0, 7] as const;
+
 const THREAD_FRAG = /* glsl */ `
 uniform float uId;
 varying vec3 vCol;
+#ifdef TALE
+flat varying float vReel;
+const float SOUR[11] = float[11](${SOUR.map((s) => s.toFixed(1)).join(', ')});
+#endif
 ${CHOOSE}
 void main() {
-  gl_FragColor = vec4((silkOf(vCol) * 16.0 + 8.0) / 255.0, uId / 16.0, 0.0, 1.0);
+  float k = silkOf(vCol);
+#ifdef TALE
+  if (vReel >= 0.0) k = vReel;
+  else if (vReel < -1.5) k = SOUR[int(k)];
+#endif
+  gl_FragColor = vec4((k * 16.0 + 8.0) / 255.0, uId / 16.0, 0.0, 1.0);
 }`;
 
 /** Smooths what was put on the board, and rules a line round everything that is in front of something else. */
@@ -167,11 +230,12 @@ void main() {
       vec4 s = texture(uFrom, vUv + o * 1.3 * uTexel);
       float near = exp(-dot(o, o) * 0.34);
       each += near;
-      if (s.a < 0.5) continue;
+      int k = int(s.r * 255.0 / 16.0);
+      // The last reel has nothing on it.
+      if (s.a < 0.5 || k > 10) continue;
       here += near;
       float w = exp(-dot(o, o) * 0.13);
       sum += w;
-      int k = int(s.r * 255.0 / 16.0);
       if (k < 4) a[k] += w;
       else if (k < 8) b[k - 4] += w;
       else d[k - 8] += w;
@@ -207,8 +271,8 @@ const QUAD = 'out vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Posi
 
 /** A finished drawing: how much of each reel there is at every point of it. */
 export type Sheet = THREE.WebGLRenderTarget;
-export const sheet = (n: number): Sheet => {
-  const t = new THREE.WebGLRenderTarget(n, n, { count: 3, depthBuffer: false, generateMipmaps: false });
+export const sheet = (n: number, wide = 1): Sheet => {
+  const t = new THREE.WebGLRenderTarget(Math.round(n * wide), n, { count: 3, depthBuffer: false, generateMipmaps: false });
   for (const x of t.textures) x.minFilter = x.magFilter = THREE.LinearFilter;
   return t;
 };
@@ -239,7 +303,7 @@ function lick(o: { p: number[]; c: number[]; i: number[] }, x: number, w: number
 }
 
 /** A fire as anybody would draw it. `wide` and `high` in metres, from the ground up. */
-function blaze(wide: number, high: number, seed: number): THREE.BufferGeometry {
+export function blaze(wide: number, high: number, seed: number): THREE.BufferGeometry {
   const o = { p: [] as number[], c: [] as number[], i: [] as number[] };
   const r = (k: number): number => hash(seed * 17 + k) - 0.5;
   const licks: readonly (readonly [number, number, number, number])[] = [
@@ -260,7 +324,8 @@ function blaze(wide: number, high: number, seed: number): THREE.BufferGeometry {
   return g;
 }
 
-const flat = (id: number, silk: number, o: { color?: boolean; shaded?: boolean } = {}): THREE.ShaderMaterial =>
+/** Something in flat colours, for the board: `id` is which thing it is, so that a line is ruled round it, and `silk` which reel. Below nought, whichever is nearest. */
+export const flat = (id: number, silk: number, o: { color?: boolean; shaded?: boolean } = {}): THREE.ShaderMaterial =>
   new THREE.ShaderMaterial({
     vertexShader: FLAT_VERT,
     fragmentShader: FLAT_FRAG,
@@ -269,6 +334,102 @@ const flat = (id: number, silk: number, o: { color?: boolean; shaded?: boolean }
     defines: o.shaded ? { SHADED: 1 } : {},
     uniforms: { uSilk: { value: silk }, uId: { value: id } },
   });
+
+/** Two triangles for each stitch, and the same stitches. */
+const pair = new THREE.InstancedBufferGeometry();
+pair.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 0, 1, 0, 1, -1, 0, 1, 1, 0], 3));
+pair.setIndex([0, 1, 2, 1, 3, 2]);
+
+/** How far on or off some piece of a story is; how much of it has been edged with gold; and how much has been done over in something nastier. */
+export interface Fronts {
+  sewn: { value: number };
+  gild: { value: number };
+  sour: { value: number };
+}
+const LET_GO = new THREE.Vector4(0, 0, 0, 0);
+
+/** A piece of embroidery, for the board. `tale`: it can be part sewn, or well or badly meant, or on its way into somebody's mouth. */
+export function silk(e: Embroidery, id: number, pixel: THREE.IUniform, tale: { fronts: Fronts; mouth: THREE.IUniform<THREE.Vector4> } | null = null): THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> {
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', pair.getAttribute('position'));
+  g.setIndex(pair.getIndex());
+  for (const a of ['iPos', 'iDir', 'iCol', 'iBone', ...(tale ? ['iNor'] : [])]) g.setAttribute(a, e.thread.geometry.getAttribute(a));
+  g.instanceCount = e.count;
+  const m = new THREE.Mesh(
+    g,
+    new THREE.ShaderMaterial({
+      vertexShader: THREAD_VERT,
+      fragmentShader: THREAD_FRAG,
+      side: THREE.DoubleSide,
+      defines: tale ? { TALE: 1 } : {},
+      uniforms: {
+        uId: { value: id },
+        uPixel: pixel,
+        uBones: e.thread.material.uniforms.uBones as THREE.IUniform,
+        ...(tale ? { uFront: tale.fronts.sewn, uGild: tale.fronts.gild, uSour: tale.fronts.sour, uLent: { value: 0 }, uMouth: tale.mouth, uMany: { value: e.count } } : {}),
+      },
+    }),
+  );
+  m.frustumCulled = false;
+  m.userData.skeleton = e.skeleton;
+  return m;
+}
+export const NOBODY: THREE.IUniform<THREE.Vector4> = { value: LET_GO };
+
+/** Her, or anybody, in flat colours. It is the plainer copy of them, if there is one. */
+export function plain(body: Body, id: number): THREE.SkinnedMesh {
+  const from = body.far ?? body.mesh;
+  const m = new THREE.SkinnedMesh(from.geometry, flat(id, -1, { color: true, shaded: true }));
+  m.bind(from.skeleton, new THREE.Matrix4());
+  m.frustumCulled = false;
+  return m;
+}
+
+/** Where things are roughed out in flat colours, and then gone round with a line. */
+export class Press {
+  readonly rough: THREE.WebGLRenderTarget;
+  private readonly trace: THREE.ShaderMaterial;
+  private readonly page = new THREE.Scene();
+  private readonly flatCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+  /** `n` is how high it is, and `wide` how many times that across. */
+  constructor(n: number, wide = 1) {
+    const w = Math.round(n * wide);
+    this.rough = new THREE.WebGLRenderTarget(w, n, { depthTexture: new THREE.DepthTexture(w, n, THREE.UnsignedIntType), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
+    this.trace = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      vertexShader: QUAD,
+      fragmentShader: TRACE,
+      depthTest: false,
+      depthWrite: false,
+      uniforms: { uFrom: { value: this.rough.texture }, uFar: { value: this.rough.depthTexture }, uTexel: { value: new THREE.Vector2(1 / w, 1 / n) }, uLens: { value: new THREE.Vector2(0.4, 260) }, uWide: { value: n / 82 } },
+    });
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.trace);
+    quad.frustumCulled = false;
+    this.page.add(quad);
+  }
+
+  async ready(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera): Promise<void> {
+    r.setRenderTarget(this.rough);
+    const all = [r.compileAsync(scene, cam), r.compileAsync(this.page, this.flatCam)];
+    r.setRenderTarget(null);
+    await Promise.all(all).catch(() => undefined);
+  }
+
+  /** `scene`, as `cam` sees it, on to `to`. */
+  pull(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.PerspectiveCamera, to: Sheet): void {
+    const clear = r.getClearAlpha();
+    r.setClearAlpha(0);
+    r.setRenderTarget(this.rough);
+    r.clear();
+    r.render(scene, cam);
+    r.setClearAlpha(clear);
+    (this.trace.uniforms.uLens!.value as THREE.Vector2).set(cam.near, cam.far);
+    r.setRenderTarget(to);
+    r.render(this.page, this.flatCam);
+    r.setRenderTarget(null);
+  }
+}
 
 /** Which drawing each real thing goes in. */
 type Real = 'bonfire' | 'brazier' | 'moon' | 'thorn' | 'lantern' | 'scythes' | 'scarecrow';
@@ -280,42 +441,20 @@ export class Board {
   private readonly wain: THREE.Object3D;
   private readonly faces: THREE.Object3D[] = [];
   private readonly flicker: THREE.Object3D[][] = [];
-  private readonly rough: THREE.WebGLRenderTarget;
-  private readonly trace: THREE.ShaderMaterial;
-  private readonly quad: THREE.Mesh;
-  private readonly page = new THREE.Scene();
-  private readonly flatCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private readonly press: Press;
   private readonly pixel = { value: 0.002 };
   private turn = 0;
 
   constructor(made: Record<ThingName, Made>, body: Body, said: Readonly<Record<CryId, readonly Embroidery[]>>, n = 512) {
     const { scene } = this;
     scene.matrixWorldAutoUpdate = true;
-    const plain = body.far ?? body.mesh;
-    const she = new THREE.SkinnedMesh(plain.geometry, flat(1, -1, { color: true, shaded: true }));
-    she.bind(plain.skeleton, new THREE.Matrix4());
-    she.frustumCulled = false;
-    scene.add(she);
-
-    const base = new THREE.InstancedBufferGeometry();
-    base.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 0, 1, 0, 1, -1, 0, 1, 1, 0], 3));
-    base.setIndex([0, 1, 2, 1, 3, 2]);
+    scene.add(plain(body, 1));
     for (const [cry, list] of Object.entries(said) as [CryId, readonly Embroidery[]][])
       this.told.set(
         cry,
         // The shadow between a giant's boots and hers is for people who were there.
         list.slice(0, cry === 'giant' ? 1 : list.length).map((e) => {
-          const g = new THREE.InstancedBufferGeometry();
-          g.setAttribute('position', base.getAttribute('position'));
-          g.setIndex(base.getIndex());
-          for (const a of ['iPos', 'iDir', 'iCol', 'iBone']) g.setAttribute(a, e.thread.geometry.getAttribute(a));
-          g.instanceCount = e.count;
-          const m = new THREE.Mesh(
-            g,
-            new THREE.ShaderMaterial({ vertexShader: THREAD_VERT, fragmentShader: THREAD_FRAG, side: THREE.DoubleSide, uniforms: { uId: { value: 2 }, uPixel: this.pixel, uBones: e.thread.material.uniforms.uBones as THREE.IUniform } }),
-          );
-          m.frustumCulled = false;
-          m.userData.skeleton = e.skeleton;
+          const m = silk(e, 2, this.pixel);
           scene.add(m);
           return m;
         }),
@@ -367,26 +506,12 @@ export class Board {
     this.real.moon = moon;
     scene.add(moon);
 
-    this.rough = new THREE.WebGLRenderTarget(n, n, { depthTexture: new THREE.DepthTexture(n, n, THREE.UnsignedIntType), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
-    this.trace = new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3,
-      vertexShader: QUAD,
-      fragmentShader: TRACE,
-      depthTest: false,
-      depthWrite: false,
-      uniforms: { uFrom: { value: this.rough.texture }, uFar: { value: this.rough.depthTexture }, uTexel: { value: new THREE.Vector2(1 / n, 1 / n) }, uLens: { value: new THREE.Vector2(0.4, 260) }, uWide: { value: n / 82 } },
-    });
-    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.trace);
-    this.quad.frustumCulled = false;
-    this.page.add(this.quad);
+    this.press = new Press(n);
   }
 
   /** Everything on it is got ready to be drawn. */
   async ready(r: THREE.WebGLRenderer, cam: THREE.Camera): Promise<void> {
-    r.setRenderTarget(this.rough);
-    const all = [r.compileAsync(this.scene, cam), r.compileAsync(this.page, this.flatCam)];
-    r.setRenderTarget(null);
-    await Promise.all(all).catch(() => undefined);
+    await this.press.ready(r, this.scene, cam);
   }
 
   /** Draws it on to `to`, as seen by `cam`: her dressed as `cry`, and what it was that made them think so. */
@@ -419,17 +544,8 @@ export class Board {
       a.visible = (this.turn >> 1) % 2 === 0;
       b.visible = !a.visible;
     }
-    this.pixel.value = (2 * Math.tan((cam.fov * Math.PI) / 360)) / this.rough.height;
-    const clear = r.getClearAlpha();
-    r.setClearAlpha(0);
-    r.setRenderTarget(this.rough);
-    r.clear();
-    r.render(this.scene, cam);
-    r.setClearAlpha(clear);
-    (this.trace.uniforms.uLens!.value as THREE.Vector2).set(cam.near, cam.far);
-    r.setRenderTarget(to);
-    r.render(this.page, this.flatCam);
-    r.setRenderTarget(null);
+    this.pixel.value = (2 * Math.tan((cam.fov * Math.PI) / 360)) / this.press.rough.height;
+    this.press.pull(r, this.scene, cam, to);
   }
 
   private readonly spot = new THREE.Vector3();

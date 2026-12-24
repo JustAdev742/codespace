@@ -29,11 +29,10 @@ export const HOUSES: readonly House[] = PLOTS.map((p) => ({ ...inTown(p.u, p.v),
 export const POPLARS: readonly House[] = [
   [9, 7.5, 1.1],
   [17, -8.5, 0.95],
-  [25, 8, 1.2],
-  [27, 10.5, 0.9],
+  [23, -9.5, 1.15],
+  [28, -11, 0.9],
   [34, -7, 1.05],
-  [41, 5.5, 0.9],
-  [44, -5, 0.8],
+  [40, -10.5, 0.95],
 ].map(([i, off, size]) => {
   const a = ROAD[Math.floor(i as number)] as { x: number; z: number };
   const b = ROAD[Math.floor(i as number) + 1] as { x: number; z: number };

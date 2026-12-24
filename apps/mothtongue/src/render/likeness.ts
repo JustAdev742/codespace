@@ -1,0 +1,237 @@
+// Somebody to stand in for her while other people are telling it. She isn't there: nobody who tells it has ever
+// met her. This is whoever they think they are talking about, in the coat, wearing whatever it has got to by now,
+// and drawn in silk like anything else that is only said. She is dressed by the same hands that dress the real
+// one, so whatever is in the picture is what will come in at the gate.
+
+import * as THREE from 'three';
+import type { Puppet } from '../sculpt/jobs.ts';
+import { BONE } from '../sculpt/rig.ts';
+import { bonfire, makeHero } from '../sim/bonfire.ts';
+import type { Country } from '../sim/country.ts';
+import { scaleOf } from '../sim/sayings.ts';
+import type { Detail, Saying } from '../sim/tale.ts';
+import type { Hero, PartId, World } from '../sim/types.ts';
+import { OUT } from '../sim/valley.ts';
+import { yawTo } from '../sim/vec.ts';
+import { HeroActor } from './act.ts';
+import { NOBODY, Press, plain, silk, type Fronts, type Sheet } from './draft.ts';
+import type { ThingId } from '../sim/tale.ts';
+import type { Embroidery } from './stitch.ts';
+import { SHADE_LAYER } from './set.ts';
+import { Told } from './told.ts';
+
+const V = THREE.Vector3;
+
+/** How much of a thing is between her and the mouth it is coming out of, or going back into. */
+const LENGTH = 0.42;
+/** How fast it goes on or comes off, in wholes a second. */
+const SEWS = 0.95;
+/** How far to each side of her a thing goes in a picture, and how high up, at the size anybody first says it. It isn't what gets stuck in a door. */
+const SPREAD: Partial<Record<ThingId, readonly [number, number]>> = {
+  bull: [0.66, 2.1], goat: [0.3, 2.2], king: [0.3, 2.2], wings: [1.35, 2.35], arms: [1.15, 2.3], fire: [0.62, 2.5], church: [0.5, 3.05], crows: [0.95, 2.35], grip: [0.72, 1.78], hot: [0.62, 1.78], river: [0.95, 1.78], strides: [0.5, 1.78], hooves: [0.5, 1.78],
+};
+
+interface Piece {
+  e: Embroidery;
+  f: Fronts;
+  mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  /** The road her boots stitch behind her isn't a thing by itself: it is there or it isn't. */
+  loose: boolean;
+}
+
+export class Likeness {
+  readonly scene = new THREE.Scene();
+  readonly cam = new THREE.PerspectiveCamera(20, 1, 0.4, 120);
+  readonly actor: HeroActor;
+  readonly told: Told;
+  readonly h: Hero;
+  readonly world: World;
+  /** Where the end of the thread is, and whether anybody has hold of it. */
+  readonly mouth: THREE.IUniform<THREE.Vector4> = { value: new THREE.Vector4(0, 0, 0, 0) };
+  private readonly pixel = { value: 0.002 };
+  private readonly pieces = new Map<Embroidery, Piece>();
+  private readonly wind = new V(0.25, 0, 0.1);
+  private snap = true;
+  private readonly she: THREE.SkinnedMesh;
+  /** How much of the world goes in the picture, from bottom to top, where she is. */
+  tall = 2.4;
+
+  constructor(made: Puppet, actor: HeroActor, told: Told) {
+    const h = makeHero(0, 0, 0, 0);
+    const world = bonfire(1);
+    Object.assign(world, { people: [], solids: [], props: [], heroes: [h], ground: () => 0, radius: 1e6, phase: 'road' });
+    // As much of a country as anybody needs to stand in to be talked about.
+    world.country = { open: false, day: 0, souls: [], life: [{ hero: 0, tales: [], known: [{ town: '', name: null, said: [], gaps: [] }] }], town: { becoming: null, door: { at: 'open', how: null } } } as unknown as Country;
+    h.pos.y = 0;
+    this.h = h;
+    this.world = world;
+    const mat = actor.body.mesh.material as THREE.Material;
+    this.actor = new HeroActor(made, mat, SHADE_LAYER, actor);
+    this.told = new Told(made, this.actor.body, SHADE_LAYER, told);
+    this.told.staged = true;
+    this.she = plain(this.actor.body, 1);
+    this.scene.add(this.she);
+    this.cam.layers.set(0);
+  }
+
+  /** What they say she has. */
+  wear(details: readonly Detail[], gaps: readonly PartId[]): void {
+    this.h.said = details as unknown as Saying[];
+    const known = this.world.country?.life[0]?.known[0];
+    if (known) known.gaps = gaps;
+    // Something has to have been said, or nothing can have been forgotten.
+    if (this.h.said.length === 0 && gaps.length > 0) this.h.said = [{ thing: 'none', part: 'none' } as unknown as Saying];
+  }
+
+  /** The next picture of her has nothing to do with the last one. */
+  cut(): void {
+    this.snap = true;
+    this.told.begin();
+    this.actor.body.reset();
+  }
+
+  private piece(e: Embroidery, loose = false): Piece {
+    const had = this.pieces.get(e);
+    if (had) return had;
+    const f: Fronts = { sewn: { value: -LENGTH }, gild: { value: -LENGTH }, sour: { value: -LENGTH } };
+    const mesh = silk(e, 2, this.pixel, { fronts: f, mouth: loose ? NOBODY : this.mouth });
+    this.scene.add(mesh);
+    const p: Piece = { e, f, mesh, loose };
+    this.pieces.set(e, p);
+    return p;
+  }
+
+  /** All of it that is made has something to be drawn with. */
+  sewn(): void {
+    for (const [id, list] of Object.entries(this.told.forms)) list.slice(0, id === 'giant' ? 1 : list.length).forEach((e) => this.piece(e));
+    for (const [id, m] of this.told.legend.made) this.piece(m.e, id === 'seam');
+  }
+
+  /** A moment goes by. `yaw` is which way she is facing, and `vel` how fast she is going, whichever way that is. */
+  update(dt: number, yaw = this.h.yaw, vel: { x: number; z: number } = { x: 0, z: 0 }): void {
+    const { h, world, told, actor } = this;
+    // A picture she has only just been put into has been going on for some time.
+    const n = this.snap ? 40 : 1;
+    const step = this.snap ? 0.05 : dt;
+    for (let i = 0; i < n; i++) {
+      h.yaw = h.view = h.aim = yaw;
+      h.vel.x = vel.x;
+      h.vel.z = vel.z;
+      if (!this.snap) {
+        h.pos.x += vel.x * step;
+        h.pos.z += vel.z * step;
+      }
+      world.t += step;
+      actor.update(world, h, h.pos, yaw, step, this.wind);
+      told.view = told.from = yawTo(this.cam.position, h.pos);
+      told.back = Math.hypot(this.cam.position.x - h.pos.x, this.cam.position.z - h.pos.z);
+      told.update(world, h, step, step);
+    }
+    this.sewn();
+    for (const p of this.pieces.values()) {
+      if (p.loose) p.f.sewn.value = p.e.cover > 0 ? 1 : -1;
+      else
+        for (const [f, to] of this.goals(p)) {
+          if (this.snap) f.value = to;
+          else f.value = to > f.value ? Math.min(to, f.value + SEWS * dt) : Math.max(to, f.value - SEWS * dt);
+        }
+      p.mesh.visible = p.f.sewn.value > -LENGTH && p.e.group.visible;
+      (p.mesh.material.uniforms.uLent as THREE.IUniform).value = p.e.lent.value.w;
+    }
+    ((this.she.material as THREE.ShaderMaterial).uniforms.uSilk as THREE.IUniform).value = told.legend.thin > 0.3 ? 11 : -1;
+    this.snap = false;
+  }
+
+  /** Where each of the three ways a thing can be part done would like to get to. */
+  private goals(p: Piece): readonly (readonly [{ value: number }, number])[] {
+    const { to } = p.e;
+    const mood = p.e.mood.value;
+    return [
+      [p.f.sewn, to > 0 ? to : -LENGTH],
+      [p.f.gild, to > 0 && mood >= 0.5 ? to : -LENGTH],
+      // Taking it off again isn't a change of heart.
+      [p.f.sour, mood <= -0.5 ? 1.01 : to > 0 ? -LENGTH : p.f.sour.value],
+    ];
+  }
+
+  /** Nothing is on its way on or off. */
+  get still(): boolean {
+    for (const p of this.pieces.values()) if (!p.loose && this.goals(p).some(([f, to]) => Math.abs(to - f.value) > 1e-3)) return false;
+    return true;
+  }
+
+  /** From in front of her, where the light is, or so far round from that. As much of her as there is, in the round. */
+  look(tall = roomFor(this.h.said), turn = 0): void {
+    const { cam, h } = this;
+    this.tall = tall;
+    const a = Math.atan2(OUT.x, OUT.z) + turn;
+    const far = FROM + tall * 1.2;
+    cam.position.set(h.pos.x + Math.sin(a) * far, 1.35, h.pos.z + Math.cos(a) * far);
+    cam.aspect = 1;
+    cam.fov = (2 * Math.atan(tall / 2 / far) * 180) / Math.PI;
+    // Level, or anybody at the edge of it leans; it is the paper that is moved up.
+    cam.lookAt(h.pos.x, 1.35, h.pos.z);
+    cam.updateProjectionMatrix();
+    cam.projectionMatrix.elements[9] = (tall / 2 - GROUND * tall - 1.35) / (tall / 2);
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    cam.updateMatrixWorld(true);
+  }
+
+  /** Which way she should face to be looking at whoever is looking. */
+  get facing(): number {
+    return yawTo(this.h.pos, this.cam.position);
+  }
+
+  /** The middle of her chest. */
+  heart(out: THREE.Vector3): THREE.Vector3 {
+    return this.actor.body.joint(BONE.chest, out);
+  }
+
+  /** Where her eyes come in the picture, from −1 to 1, for whoever sews them in. Null if they can't be seen. */
+  eyes(): readonly [THREE.Vector3, THREE.Vector3] | null {
+    if (!this.told.facing(this.cam.position)) return null;
+    const [a, b] = this.told.herEyes();
+    return [a.project(this.cam), b.project(this.cam)];
+  }
+
+  /** And the great big one's, if there is one. */
+  bigEyes(): readonly [THREE.Vector3, THREE.Vector3] | null {
+    const e = this.told.giantEyes();
+    return e && [e[0].project(this.cam), e[1].project(this.cam)];
+  }
+
+  draw(r: THREE.WebGLRenderer, press: Press, to: Sheet): void {
+    for (const p of this.pieces.values()) if (p.mesh.visible) p.e.skeleton.update();
+    this.pixel.value = (2 * Math.tan((this.cam.fov * Math.PI) / 360)) / press.rough.height;
+    press.pull(r, this.scene, this.cam, to);
+  }
+}
+
+/** How far off whoever is looking stands, for a picture of no height at all. */
+const FROM = 9;
+/** How far up a picture the ground is. */
+const GROUND = 0.1;
+
+/** How high a round picture of her has to be to have all of it in. */
+export function roomFor(said: readonly { thing: ThingId; size: Saying['size'] }[]): number {
+  let tall = 2.25;
+  for (const s of said) {
+    if (s.thing === 'giant') {
+      // It is further off than she is, and it is still the biggest thing in it.
+      const size = 2.4 * scaleOf(s.size);
+      const back = 1 + size * 0.36 + 0.6;
+      tall = Math.max(tall, (1.35 + ((size * 1.86 - 1.35) * FROM) / (FROM + back)) / 0.86);
+      continue;
+    }
+    const at = SPREAD[s.thing];
+    if (!at) continue;
+    const k = scaleOf(s.size);
+    // What is on her feet or in her hands gets no higher for being bigger.
+    const [wide, high] = [at[0] * k, at[1] > 1.8 ? 1.7 + (at[1] - 1.7) * k : at[1]];
+    // Nothing square fits in a hoop: it is the corners that have to go in.
+    let t = high / 0.88;
+    for (let i = 0; i < 12; i++) if (Math.hypot(wide, high - t * (0.5 - GROUND)) > t * 0.475) t *= 1.05;
+    tall = Math.max(tall, t);
+  }
+  return tall;
+}

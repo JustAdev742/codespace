@@ -5,6 +5,7 @@
 import type { P3 } from '../sculpt/shape.ts';
 import { through } from '../sculpt/sweep.ts';
 import { SCYTHES, THORN_BEAMS, scytheLines } from '../sculpt/things.ts';
+import type { Habit } from '../sim/tale.ts';
 import type { CryId } from '../sim/types.ts';
 import { leaf, spineOf } from './forms.ts';
 import { hash } from './noise.ts';
@@ -70,18 +71,94 @@ function piece(o: Pattern, pts: readonly P3[], wide: (v: number) => number, colo
   });
 }
 
-/** What she would be, if she stood there: as small as it can be and still be told from across a field. It faces +z, and the bow it hangs from is at the origin. */
-export function emblem(cry: CryId): Pattern {
-  const o = new Pattern();
+/** The bow every one of them hangs from. */
+function bow(o: Pattern): void {
   const gold = (i: number): Rgb => gilt(i, 1.45);
-  // The bow first.
   for (const m of [-1, 1]) {
     cord(o, [[0, 0, 0.01], [m * 0.13, 0.085, 0.02], [m * 0.225, 0.03, 0.01], [m * 0.15, -0.055, 0], [0, 0, 0]], 10, 0.042, gold, 0.02, 0.24);
     cord(o, [[0, 0, 0], [m * 0.075, -0.1, 0.01], [m * 0.06, -0.21, 0]], 5, 0.036, gold, 0.1, 0.26);
   }
   for (let i = 0; i < 3; i++) o.stitch([0, 0.024 - i * 0.024, 0.03], [0.075, 0.014, 0], FACE, 0.034, gilt(i + 7, 1.6), 0.5, 0.25, { a: 0 });
   cord(o, [[0, 0.02, 0], [0.012, 0.1, 0], [0, 0.17, 0]], 3, 0.036, gold, 0.22, 0.3);
+}
 
+/** What somebody does to a story when they tell it. You can see it on them from the road, before you let them hear. Each is its own shape, for anybody who doesn't go by colours. */
+export function habitMark(habit: Habit): Pattern {
+  const o = new Pattern();
+  bow(o);
+  const pale = tint('goldPale', 1.35);
+  const round = (x: number, y: number, r: number, color: (u: number, v: number) => Rgb, from: number, to: number, z = 0): void =>
+    piece(o, [[x, y - r, z], [x, y, z], [x, y + r, z]], (v) => r * Math.sqrt(Math.max(0, 1 - (2 * v - 1) ** 2)) + 0.003, color, from, to, { edge: pale, gap: 0.024, len: Math.min(0.1, r * 0.8), glow: 0.42 });
+  if (habit === 'grow') {
+    // It was that big. It was *that* big.
+    ([[-0.33, 0.27, 0.062], [-0.13, 0.42, 0.115], [0.2, 0.69, 0.215]] as const).forEach(([x, y, r], i) => {
+      round(x, y, r, (u, v) => (Math.hypot(u, 2 * v - 1) < 0.46 ? tint('madderBright', 1.3) : tint('gold', 1.45)), 0.3 + i * 0.16, 0.56 + i * 0.17);
+    });
+  } else if (habit === 'swap') {
+    // One thing going round after another.
+    for (const k of [0, 1]) {
+      const at = (t: number): P3 => {
+        const a = k * Math.PI + 0.35 + t * 2.5;
+        return [Math.sin(a) * 0.235, 0.56 + Math.cos(a) * 0.235, 0.004 * k];
+      };
+      piece(o, [at(0), at(0.24), at(0.48), at(0.72), at(1)], (v) => (v > 0.72 ? 0.128 * Math.sqrt(Math.max(0, 1 - ((v - 0.72) / 0.29) ** 2)) : 0.01 + 0.118 * (v / 0.72) ** 1.25) + 0.003, () => (k ? tint('indigoPale', 1.7) : tint('madderBright', 1.3)), 0.3 + k * 0.12, 0.8 + k * 0.12, { edge: pale, gap: 0.026, glow: 0.42 });
+      const e = at(0.72);
+      o.stitch([e[0], e[1], 0.03], [0.045, 0, 0], FACE, 0.05, pale, 0.9, 0.94, { a: 0 });
+    }
+  } else if (habit === 'join') {
+    // Two rings, one through the other.
+    const ring = (x: number, y: number, color: Rgb, k: number): void => {
+      const at = (t: number): P3 => [x + Math.sin(t * Math.PI * 2) * 0.185, y + Math.cos(t * Math.PI * 2) * 0.185, k ? 0.022 * Math.sin(t * Math.PI * 2 + 1.1) : 0];
+      const pts = Array.from({ length: 13 }, (_, i) => at(i / 12));
+      piece(o, pts, () => 0.048, () => color, 0.3 + k * 0.2, 0.7 + k * 0.24, { edge: pale, gap: 0.024, len: 0.085, glow: 0.42 });
+    };
+    ring(-0.13, 0.48, tint('gold', 1.5), 0);
+    ring(0.13, 0.62, tint('moss', 2.6), 1);
+  } else if (habit === 'sour') {
+    // A flower that has been told something about somebody.
+    const plum = (u: number, v: number): Rgb => mixTint('madderDeep', 'indigo', 0.35 + 0.5 * v + 0.15 * Math.abs(u), 1.7);
+    cord(o, [[0, 0.17, 0], [-0.035, 0.42, 0], [-0.015, 0.7, 0], [0.09, 0.86, 0], [0.2, 0.8, 0]], 15, 0.044, (i) => mixTint('moss', 'gold', 0.3, 1.5 + 0.2 * hash(i)), 0.28, 0.62, 0.4);
+    piece(o, [[-0.03, 0.4, 0], [-0.16, 0.44, 0], [-0.23, 0.3, 0]], (v) => 0.012 + 0.042 * Math.sin(Math.PI * v ** 0.8), () => mixTint('moss', 'gold', 0.15, 1.35), 0.4, 0.62, { gap: 0.022, len: 0.07 });
+    for (const [dx, w, z] of [[-0.085, 0.055, 0], [0.1, 0.055, 0], [0.005, 0.075, 0.01]] as const)
+      piece(o, [[0.205, 0.815, z], [0.205 + dx * 0.9, 0.7, z], [0.205 + dx * 1.15, 0.54, z], [0.205 + dx * 0.8, 0.42, z]], (v) => 0.02 + w * Math.sin(Math.PI * Math.min(1, 0.12 + v * 0.86)), plum, 0.6, 0.9, { edge: mixTint('madder', 'gold', 0.4, 1.3), gap: 0.024, glow: 0.42 });
+    // And one that has come off.
+    piece(o, [[0.27, 0.31, 0], [0.24, 0.25, 0], [0.26, 0.18, 0]], (v) => 0.008 + 0.036 * Math.sin(Math.PI * v), plum, 0.88, 0.95, { edge: mixTint('madder', 'gold', 0.4, 1.3), gap: 0.02, len: 0.06, glow: 0.42 });
+  } else if (habit === 'sweeten') {
+    // They have always said she had a good heart.
+    const at = (t: number, k: number): P3 => {
+      const a = t * Math.PI * 2;
+      return [0.0158 * k * 16 * Math.sin(a) ** 3, 0.545 + 0.0158 * k * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)), 0.012];
+    };
+    for (const m of [-1, 1]) piece(o, [[m * 0.12, 0.745, 0], [m * 0.128, 0.62, 0], [m * 0.085, 0.45, 0], [0, 0.28, 0]], (v) => (v < 0.3 ? 0.124 * Math.sqrt(Math.max(0, 1 - ((0.3 - v) / 0.31) ** 2)) : 0.128 * (1 - ((v - 0.3) / 0.72) ** 1.5)) + 0.004, (u) => tint('madderBright', 1.24 - 0.2 * Math.abs(u)), 0.3, 0.72, { gap: 0.026, len: 0.1, glow: 0.42 });
+    for (const [k, w, from] of [[1.06, 0.04, 0.5], [1.3, 0.026, 0.68]] as const) for (let i = 0; i < 34; i++) {
+      const [a, b] = [at(i / 34, k), at((i + (w > 0.03 ? 1.3 : 0.62)) / 34, k)];
+      o.stitch([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0.014], [b[0] - a[0], b[1] - a[1], 0], FACE, w, gilt(i, 1.6), 0.55, from + (0.28 * i) / 34, { a: 0 });
+    }
+  } else {
+    // A piece of cloth, and a moth has been at it.
+    const oat = (u: number, v: number): Rgb => tint('oatPale', 0.86 + 0.16 * Math.sin(v * 40) * Math.sign(u || 1));
+    const more = { gap: 0.026, len: 0.085, glow: 0.34, cloth: tint('oatDark', 0.5) };
+    piece(o, [[-0.27, 0.79, 0], [0, 0.8, 0], [0.27, 0.78, 0]], (v) => 0.066 + 0.014 * Math.sin(v * 11), oat, 0.3, 0.6, more);
+    piece(o, [[-0.215, 0.74, 0.002], [-0.21, 0.53, 0.002], [-0.215, 0.3, 0.002]], (v) => 0.07 + 0.017 * Math.sin(v * 13 + 1), oat, 0.36, 0.7, more);
+    piece(o, [[0.225, 0.74, 0.002], [0.215, 0.53, 0.002], [0.2, 0.34, 0.002]], (v) => 0.062 + 0.016 * Math.sin(v * 12 + 3), oat, 0.4, 0.74, more);
+    piece(o, [[-0.27, 0.29, 0.004], [-0.06, 0.3, 0.004], [0.11, 0.3, 0.004]], (v) => 0.07 + 0.012 * Math.sin(v * 14) - 0.05 * Math.max(0, v - 0.75) * 4, oat, 0.5, 0.8, more);
+    const loose = (x: number, y: number, dx: number, dy: number, i: number): void => cord(o, [[x, y, 0.012], [x + dx * 0.5 + 0.02, y + dy * 0.5, 0.014], [x + dx, y + dy, 0.012]], 3, 0.024, (n) => tint('oatPale', 1.05 + 0.1 * hash(n + i)), 0.8, 0.95, 0.4);
+    ([[-0.14, 0.62, 0.12, -0.05], [-0.13, 0.44, 0.1, 0.035], [0.02, 0.72, 0.02, -0.12], [0.14, 0.6, -0.11, -0.03], [0.02, 0.37, 0.03, 0.1], [0.15, 0.31, 0.12, -0.05], [0.2, 0.3, 0.06, -0.11], [-0.2, 0.22, -0.03, -0.09], [-0.05, 0.23, 0.02, -0.08]] as const).forEach(([x, y, dx, dy], i) => loose(x, y, dx, dy, i));
+    // Round the edge of it, before the moth: gold, in a running stitch, and then it stops.
+    ([[-0.3, 0.88, 0.3, 0.87], [-0.31, 0.86, -0.3, 0.2], [0.31, 0.86, 0.29, 0.4]] as const).forEach(([ax, ay, bx, by], k) => {
+      for (let i = 0; i < 9; i++) {
+        const [t, u] = [i / 9, (i + 0.64) / 9];
+        o.stitch([ax + ((bx - ax) * (t + u)) / 2, ay + ((by - ay) * (t + u)) / 2, 0.016], [(bx - ax) * (u - t), (by - ay) * (u - t), 0], FACE, 0.03, gilt(i + k * 9, 1.6), 0.55, 0.6 + 0.3 * t, { a: 0 });
+      }
+    });
+  }
+  return o;
+}
+
+/** What she would be, if she stood there: as small as it can be and still be told from across a field. It faces +z, and the bow it hangs from is at the origin. */
+export function emblem(cry: CryId): Pattern {
+  const o = new Pattern();
+  bow(o);
   const pale = tint('goldPale', 1.35);
   if (cry === 'fire') {
     const bands = (cool: number) => (u: number, v: number): Rgb => {

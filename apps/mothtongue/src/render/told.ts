@@ -149,8 +149,12 @@ export class Told {
   private readonly puller = new V(0, 1.5, 9);
   readonly yarns = new Yarns();
   readonly shadow = new Shadow();
+  /** Nobody is wearing it. It is only for drawing, and gives off no light. */
+  private readonly paper: boolean;
 
-  constructor(made: Puppet, body: Body, layer: number) {
+  /** `like`: whoever is really wearing all this, if this is only somebody to draw it from. */
+  constructor(made: Puppet, body: Body, layer: number, like: Told | null = null) {
+    this.paper = like !== null;
     this.body = body;
     this.shadow.wear(body.shade);
     body.shade.frustumCulled = false;
@@ -165,25 +169,25 @@ export class Told {
     this.horn = new Rig(made.rest.joint);
     this.big = new Rig(made.rest.joint);
     this.path = new Rig(Array.from({ length: STRIP }, (): P3 => [0, 0, 0]));
-    const make = (p: Pattern, s: THREE.Skeleton, loose: number, shadow = true, vast = false): Embroidery => {
-      const e = new Embroidery(p, s, layer, { shadow, vast, loose, shade: vast ? undefined : this.shadow });
+    const make = (id: CryId, i: number, p: () => Pattern, s: THREE.Skeleton, loose: number, shadow = true, vast = false): Embroidery => {
+      const e = new Embroidery(like?.forms[id][i] ?? p(), s, layer, { shadow, vast, loose, shade: vast ? undefined : this.shadow });
       this.yarns.watch(e, vast ? 2.6 : 1);
       this.group.add(e.group);
       return e;
     };
     this.forms = {
-      fire: [make(flames(), this.blaze.skeleton, LOOSE.fire)],
-      wings: [make(wings(), this.wing.skeleton, LOOSE.wings)],
-      horns: [make(antlers(), this.horn.skeleton, LOOSE.horns)],
-      giant: [make(giant(made.shade, made.far ?? made.skin, made.rest.joint, made.seam), this.big.skeleton, LOOSE.giant, true, true), make(strip(), this.path.skeleton, 0, false)],
-      arms: [make(arms(), this.arm.skeleton, LOOSE.arms)],
-      crows: [make(crowCloak(), this.bird.skeleton, LOOSE.crows), make(crowRuff(), own, 4)],
+      fire: [make('fire', 0, flames, this.blaze.skeleton, LOOSE.fire)],
+      wings: [make('wings', 0, wings, this.wing.skeleton, LOOSE.wings)],
+      horns: [make('horns', 0, antlers, this.horn.skeleton, LOOSE.horns)],
+      giant: [make('giant', 0, () => giant(made.shade, made.far ?? made.skin, made.rest.joint, made.seam), this.big.skeleton, LOOSE.giant, true, true), make('giant', 1, strip, this.path.skeleton, 0, false)],
+      arms: [make('arms', 0, arms, this.arm.skeleton, LOOSE.arms)],
+      crows: [make('crows', 0, crowCloak, this.bird.skeleton, LOOSE.crows), make('crows', 1, crowRuff, own, 4)],
     };
     // Nobody has that much silk.
     (this.forms.giant[0] as Embroidery).sheen.value = 0.42;
     // And moonlight on red silk is pink.
     (this.forms.fire[0] as Embroidery).sheen.value = 0.25;
-    this.legend = new Legend(made, body, layer, this.yarns, this.shadow);
+    this.legend = new Legend(made, body, layer, this.yarns, this.shadow, like?.legend);
     this.group.add(this.legend.group);
     // Only the player is there to see it go.
     this.yarns.mesh.layers.set(1);
@@ -315,9 +319,11 @@ export class Told {
       this.light.color.set('#ff7a30');
       this.light.power = this.legend.heat * 0.42;
     }
-    const { pos } = this.light;
-    her.uHer.value.set(pos.x, pos.y, pos.z, this.light.power * 0.55);
-    her.uHerColor.value.copy(this.light.color);
+    if (!this.paper) {
+      const { pos } = this.light;
+      her.uHer.value.set(pos.x, pos.y, pos.z, this.light.power * 0.55);
+      her.uHerColor.value.copy(this.light.color);
+    }
 
     const { might } = this;
     if (this.out('fire')) this.burn(h, dt, might.fire, this.from, world.ground(h.pos.x, h.pos.z));
@@ -374,6 +380,14 @@ export class Told {
   crown(): THREE.Vector3 {
     const j = this.rest[BONE.head] as THREE.Vector3;
     return new V(-j.x, 1.9 - j.y, 0.02 - j.z).applyMatrix4(this.big.at(BONE.head));
+  }
+
+  /** Where the giant's eyes are, wherever it is standing. */
+  giantEyes(): [THREE.Vector3, THREE.Vector3] | null {
+    if (!this.towering) return null;
+    const j = this.rest[BONE.head] as THREE.Vector3;
+    const eye = (s: number): THREE.Vector3 => new V(s * 0.034 - j.x, 1.548 - j.y, 0.178 - j.z).applyMatrix4(this.big.at(BONE.head));
+    return [eye(-1), eye(1)];
   }
 
   /** Whether that is her face, or the back of her hood. */

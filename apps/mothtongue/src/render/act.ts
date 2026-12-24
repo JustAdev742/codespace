@@ -843,8 +843,8 @@ export class HeroActor {
   readonly neck = new THREE.Vector3();
   swinging = 0;
 
-  constructor(made: Puppet, mat: THREE.Material, layer: number) {
-    this.body = new Body(made, mat, HERO_STYLE, layer);
+  constructor(made: Puppet, mat: THREE.Material, layer: number, like: HeroActor | null = null) {
+    this.body = new Body(made, mat, HERO_STYLE, layer, like?.body);
     this.hem = hemOf(made);
     this.body.sling = { bone: BONE.chest, at: SLUNG.clone(), q: slung(0) };
   }

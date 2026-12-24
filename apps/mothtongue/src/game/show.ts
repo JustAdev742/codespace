@@ -10,6 +10,8 @@ import { Hoop } from '../render/hoop.ts';
 import { CUTS } from '../render/legend.ts';
 import { Locals } from '../render/locals.ts';
 import { hash } from '../render/noise.ts';
+import { Likeness } from '../render/likeness.ts';
+import { Rumour } from '../render/rumour.ts';
 import { FieldSet, GOLD_LAYER, SHADE_LAYER } from '../render/set.ts';
 import { Told } from '../render/told.ts';
 import { ValleySet, makeBank } from '../render/valley.ts';
@@ -18,6 +20,7 @@ import { geometryOf } from '../sculpt/workshop.ts';
 import { BONE } from '../sculpt/rig.ts';
 import type { ThingName } from '../sculpt/things.ts';
 import { BRAM } from '../sim/folk.ts';
+import { girth } from '../sim/sayings.ts';
 import { THE_INN } from '../sim/town.ts';
 import type { CryId, SimEvent, World } from '../sim/types.ts';
 import { SINGING, SQUARE } from '../sim/valley.ts';
@@ -111,6 +114,9 @@ export class Show {
   /** Everything past the field gate, once there is anything there. */
   valley: ValleySet | null = null;
   locals: Locals | null = null;
+  /** And the story, on its way there without her. */
+  rumour: Rumour | null = null;
+  private readonly cast: Cast;
   private readonly heroTrack: Track[] = [];
   private readonly folkTrack: Track[] = [];
   /** Draw calls and triangles in the last picture, shadows and all. */
@@ -119,6 +125,7 @@ export class Show {
 
   constructor(r: THREE.WebGLRenderer, cast: Cast, w: number, h: number, print = new Print(r, w, h)) {
     this.r = r;
+    this.cast = cast;
     r.toneMapping = THREE.NoToneMapping;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
@@ -284,11 +291,21 @@ export class Show {
       }
     stamp.dispose();
     plain.dispose();
+    // Whoever it is that they are all talking about, twice: once for whoever is telling it, and once for her to look at.
+    const [she, told] = [this.heroes[0] as HeroActor, this.told[0] as Told];
+    const stand = (): Likeness => new Likeness(this.cast.hero, she, told);
+    const rumour = new Rumour(geometryOf(this.cast.things.hoop.skin), this.hoop.wood.material as THREE.Material, this.gold.floss, stand(), stand());
+    await breath();
+    await rumour.ready(r);
+    this.hoop.wonder = (w, h) => rumour.wonder(w, h);
+    this.hoop.consider = (w, key, way, dt) => rumour.consider(w, key, way, dt);
+    this.hoop.paint = (q, to, m) => rumour.paint(q, to, m);
     valley.again();
     locals.begin();
-    this.scene.add(valley.group, locals.group);
+    this.scene.add(valley.group, locals.group, rumour.group);
     this.valley = valley;
     this.locals = locals;
+    this.rumour = rumour;
   }
 
   /** A new night. */
@@ -307,6 +324,7 @@ export class Show {
     this.set.hour(world.country?.day ?? 0);
     this.valley?.again();
     this.locals?.begin();
+    this.rumour?.begin();
     this.set.tracks.begin(world);
   }
 
@@ -331,6 +349,7 @@ export class Show {
     world.heroes.forEach((h, i) => this.told[i]?.event(world, h, e));
     this.gold.event(world, e);
     this.fx.event(world, e);
+    this.rumour?.event(world, e);
     if (e.type === 'cry') this.hoop.burst();
     if (e.type === 'say') {
       const loud = e.how === 'shout' ? 1 : e.how === 'mutter' ? 0.25 : 0.55;
@@ -521,13 +540,15 @@ export class Show {
       const a = this.heroes[i];
       if (!a) return;
       const worn = h.cry && h.cry.id !== 'giant' ? ROOM[h.cry.id] : ROOM.none;
-      box(a.body.pos, worn[0], 0.55, worn[1]);
+      const of = girth(h.said);
+      box(a.body.pos, Math.max(worn[0], of.wide * 2), 0.55, Math.max(worn[1], ROOM.none[1] + of.high));
       const t = this.told[i];
       const big = t?.towering;
       if (big) box(big, big.high * 0.42, big.high * 0.2, big.high);
       const blow = t?.landing;
       if (blow) box(blow, 3.4, 0, 1.5);
     });
+    if (this.rumour) for (const { at, r } of this.rumour.boxes()) box({ x: at.x, y: at.y, z: at.z }, r * 2, -r, r);
     return out;
   }
 
@@ -636,6 +657,10 @@ export class Show {
     this.prune(world, dt);
     this.settled = true;
     this.country(world, dt);
+    if (this.rumour) {
+      this.rumour.staged = this.staged !== null;
+      this.rumour.update(world, dt, this.cam);
+    }
     const him = this.staged && this.folk[this.staged.witness];
     if (him) {
       // And another for his. It is the lamp from the brazier: nobody will miss it for a second.
@@ -779,7 +804,7 @@ export class Show {
     if (this.due && h && told) {
       this.hoop.take(this.r, world, h, told);
       this.due = false;
-    }
+    } else this.rumour?.draw(this.r);
     // One a frame, before anybody has anything to say.
     const next = this.folk.find((f) => f.body.shade.visible && !this.portraits[f.id]);
     if (next) this.sit(next.id, next.body);

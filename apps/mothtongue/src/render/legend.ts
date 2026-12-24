@@ -101,9 +101,12 @@ export class Legend {
   /** Something behind her would like it known that it is there. */
   private swish = 0;
   private readonly shadow: Shadow;
+  /** Whoever these were sewn for in the first place, if it wasn't her. */
+  private readonly like: Legend | null;
 
-  constructor(made: Puppet, body: Body, layer: number, yarns: Yarns, shadow: Shadow) {
+  constructor(made: Puppet, body: Body, layer: number, yarns: Yarns, shadow: Shadow, like: Legend | null = null) {
     this.her = made;
+    this.like = like;
     this.shadow = shadow;
     this.body = body;
     this.layer = layer;
@@ -116,6 +119,7 @@ export class Legend {
     const had = this.made.get(what);
     if (had) return had;
     const { her, rest } = this;
+    const lent = this.like?.ready(what);
     const cut: Record<Own | 'seam', () => Piece> = {
       goat, bull, king, church, river, seam,
       grip: () => grip(rest),
@@ -124,9 +128,9 @@ export class Legend {
       hooves: () => hooves(rest),
       unseen: () => unseen(her.shade, rest),
     };
-    const p = what in cut ? cut[what as Own | 'seam']() : ends(what.slice(3) as PartId, rest);
+    const p = lent?.piece ?? (what in cut ? cut[what as Own | 'seam']() : ends(what.slice(3) as PartId, rest));
     const rig = new Rig(p.joints);
-    const e = new Embroidery(p.pattern, rig.skeleton, this.layer, { shadow: what !== 'unseen' && what !== 'river' && what !== 'seam', loose: isOwn(what as ThingId) ? 14 : 0, shade: this.shadow });
+    const e = new Embroidery(lent?.e ?? p.pattern, rig.skeleton, this.layer, { shadow: what !== 'unseen' && what !== 'river' && what !== 'seam', loose: isOwn(what as ThingId) ? 14 : 0, shade: this.shadow });
     if (what === 'hot') e.sheen.value = 0.3;
     this.yarns.watch(e, 1);
     this.group.add(e.group);

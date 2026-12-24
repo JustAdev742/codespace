@@ -255,7 +255,8 @@ export class Body {
   private readonly elbow = [new V3(), new V3()];
   size = 1;
 
-  constructor(made: Puppet, mat: THREE.Material, style: Style, shadeLayer: number) {
+  /** `like`: somebody already made from the same clay, so that it needn't be made twice. */
+  constructor(made: Puppet, mat: THREE.Material, style: Style, shadeLayer: number, like: Body | null = null) {
     this.made = made;
     this.rest = made.rest;
     this.style = style;
@@ -271,15 +272,15 @@ export class Body {
     this.q = this.j.map(() => new Q4());
     const inverse = this.j.map((v) => new THREE.Matrix4().makeTranslation(-v.x, -v.y, -v.z));
     const skeleton = new THREE.Skeleton(this.bones, inverse);
-    this.mesh = new THREE.SkinnedMesh(geometryOf(made.skin), mat);
+    this.mesh = new THREE.SkinnedMesh(like?.mesh.geometry ?? geometryOf(made.skin), mat);
     this.mesh.bind(skeleton, new THREE.Matrix4());
     this.mesh.receiveShadow = true;
-    this.shade = new THREE.SkinnedMesh(geometryOf(made.shade), shadeMat);
+    this.shade = new THREE.SkinnedMesh(like?.shade.geometry ?? geometryOf(made.shade), shadeMat);
     this.shade.bind(skeleton, new THREE.Matrix4());
     this.shade.castShadow = true;
     this.shade.layers.set(shadeLayer);
     if (made.far) {
-      this.far = new THREE.SkinnedMesh(geometryOf(made.far), mat);
+      this.far = new THREE.SkinnedMesh(like?.far?.geometry ?? geometryOf(made.far), mat);
       this.far.bind(skeleton, new THREE.Matrix4());
       this.far.receiveShadow = true;
       this.far.visible = false;

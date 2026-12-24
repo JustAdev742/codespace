@@ -299,11 +299,11 @@ export class SoulActor {
   /** Near enough to be there at all. */
   here = false;
 
-  constructor(made: Puppet, mat: THREE.Material, hard: THREE.Material, key: SoulKey, things: Partial<Record<Held, THREE.BufferGeometry>>, layer: number) {
+  constructor(made: Puppet, mat: THREE.Material, hard: THREE.Material, key: SoulKey, things: Partial<Record<Held, THREE.BufferGeometry>>, layer: number, like: SoulActor | null = null) {
     this.key = key;
     this.me = MANNER[key];
     this.seed = [...key].reduce((a, c) => a * 1.7 + c.charCodeAt(0), 3) % 97;
-    this.body = new Body(made, mat, styleOf(this.me.style), layer);
+    this.body = new Body(made, mat, styleOf(this.me.style), layer, like?.body);
     this.face = new Face(this.seed);
     this.body.hem = hemOf(made);
     this.things = things;

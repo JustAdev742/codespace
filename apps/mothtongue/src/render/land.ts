@@ -451,6 +451,8 @@ export function makeVerge(): THREE.Mesh[] {
     const edge = offRiver(p.x, p.z) - riverHalf(p.x);
     const y = Math.max(Math.min(treadY(p.x, p.z), underBridge(p.x, p.z, 9)), WATER - 0.32);
     if (edge < -0.9 || edge > 1.0 || y > WATER + 0.45 || Math.hypot(p.x - BRIDGE.x, p.z - BRIDGE.z) < 5) continue;
+    // Not under the road, or they come up through it.
+    if (offWay(ROAD, p.x, p.z).d < 3) continue;
     if (noise3(p.x * 0.4, 7, p.z * 0.4) < 0.0) continue;
     reed.push({ x: p.x, y, z: p.z, s: 0.75 + 0.5 * hash(i + 3200), a: i });
   }
