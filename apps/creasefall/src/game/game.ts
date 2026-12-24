@@ -150,8 +150,8 @@ export class Game {
       map: () => (this.match ? this.map.page(this.match, this.sim, this.player, this.player.yaw) : null),
       fit: (look, kind) => {
         worn.look = look ?? this.records.look;
-        if (!look) { this.fitting = null; this.wipe(); return; }
-        if (!this.fitting) { this.wipe(); this.fitting = new Fitting(this.sim, this.player); }
+        if (!look) { this.fitting = null; this.hour = -1; this.wipe(); this.camera.snap(); return; }
+        if (!this.fitting) { this.wipe(); this.hour = -1; this.fitting = new Fitting(this.sim, this.player); }
         this.fitting.kind = kind;
       },
       spin: (by) => { if (this.fitting) this.fitting.turn += by * 0.011; },
@@ -159,6 +159,7 @@ export class Game {
       sound: (k) => this.audio.play(k === 'move' ? 'uiMove' : k === 'press' ? 'uiPress' : 'uiPage', { bus: 'interface', important: true }),
     });
     this.governor = new Governor(this.startQuality(), this.settings.quality === 'auto' && !o.quality, this.settings.dynamicResolution && !o.fixedScale);
+    this.hud.lesson = this.lessons.root;
     root.append(this.touch.root, this.hud.root, this.touch.buttons, this.lessons.root, this.lookHint, this.menus.root, this.overlay.root,
       h('div', { class: 'sideways', role: 'alert' }, sign('turn'), h('p', {}, 'Turn your phone sideways to play.')));
   }
@@ -535,7 +536,7 @@ export class Game {
       show.advance(dt, (ev) => this.presentAgain(ev));
       if (show.done) this.endShow();
       this.acc = 0;
-    } else if (this.state === 'title' && this.fitting) this.acc = DT;
+    } else if (this.fitting) this.acc = DT;
     else if (this.state !== 'paused') {
       this.acc += dt;
       const t0 = performance.now();
@@ -565,7 +566,7 @@ export class Game {
   private aside = 0;
 
   private draw(alpha: number, dt: number, show: boolean): void {
-    const { view, input, show: again } = this, sim = again?.stage.sim ?? (this.state === 'title' ? this.fitting?.sim : undefined) ?? this.sim, f = again?.target ?? this.player;
+    const { view, input, show: again } = this, sim = again?.stage.sim ?? this.fitting?.sim ?? this.sim, f = again?.target ?? this.player;
     const cam = view.camera;
     // Look movement shows at once. Only the recoil part of the last tick is eased in.
     const still = 1 - clamp01(alpha);
@@ -574,7 +575,7 @@ export class Game {
     const yaw = f.yaw - (Math.abs(kickYaw) < 0.3 ? kickYaw * still : 0) + (live ? input.pendingYaw : 0);
     const pitch = clamp(f.pitch - (Math.abs(kickPitch) < 0.3 ? kickPitch * still : 0) + (live ? input.pendingPitch : 0), -PITCH_LIMIT, PITCH_LIMIT);
 
-    const fitting = this.state === 'title' ? this.fitting : null, title = this.state === 'title' ? this.world.title : null, seen = fitting ? fitting.figure : again ? (again.side === 'theirs' && again.by ? again.by : f) : this.state === 'result' && this.watched ? this.watched : f;
+    const { fitting } = this, title = this.state === 'title' ? this.world.title : null, seen = fitting ? fitting.figure : again ? (again.side === 'theirs' && again.by ? again.by : f) : this.state === 'result' && this.watched ? this.watched : f;
     if (fitting) { fitting.update(dt, this.calm); view.setFov(fitting.view(cam)); } else if (title) {
       const t = performance.now() / 1000;
       cam.position.copy(title.camera);
@@ -598,7 +599,9 @@ export class Game {
       if (this.match && f.away && from < clear) { const k = clear / Math.max(from, 0.01); cam.position.x *= k; cam.position.z *= k; }
     }
     // Beside the result sheet, whoever is being watched stands clear of it.
-    this.aside = lerp(this.aside, this.state === 'result' ? -5.4 : fitting ? -6 : 0, this.calm ? 1 : 1 - Math.exp(-dt * 4));
+    // Whatever a sheet lies over is moved into the middle of what it leaves free.
+    const taken = fitting || this.state === 'result' ? this.menus.taken() : 0;
+    this.aside = lerp(this.aside, -Math.min(taken / 2, fitting ? 0.34 : 0.2) * 70 * Math.tan((cam.fov * DEG) / 2) * cam.aspect, this.calm ? 1 : 1 - Math.exp(-dt * 4));
     view.setAside(Math.abs(this.aside) < 0.02 ? 0 : this.aside);
     view.setHeight(cam.position.y - Math.max(0, sim.level.heightAt(cam.position.x, cam.position.z)));
     cam.updateMatrixWorld();
@@ -664,7 +667,7 @@ export class Game {
   private hour = -1;
   /** The sun goes down while the ink comes up. The title has an evening of its own, and the yard an afternoon that never ends. */
   private light(dt: number): void {
-    const { match } = this, goal = this.state === 'title' ? 0.5 : !match ? 0.06 : hourOf(match.flood.phase, match.flood.stage === 'rise' ? 1 - match.flood.left / BALANCE.flood.phases[match.flood.phase]!.rise : 0, BALANCE.flood.phases.length);
+    const { match } = this, goal = this.fitting ? 0.3 : this.state === 'title' ? 0.5 : !match ? 0.06 : hourOf(match.flood.phase, match.flood.stage === 'rise' ? 1 - match.flood.left / BALANCE.flood.phases[match.flood.phase]!.rise : 0, BALANCE.flood.phases.length);
     this.hour = this.hour < 0 ? goal : lerp(this.hour, goal, 1 - Math.exp(-dt * 1.6));
     if (Math.abs(this.hour - goal) < 0.0006) this.hour = goal;
     this.view.setHour(this.hour);

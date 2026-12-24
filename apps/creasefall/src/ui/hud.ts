@@ -117,6 +117,8 @@ export class Hud {
   private readonly left: Slot; private readonly defeats: Slot;
   private readonly chips: Array<{ el: HTMLElement; count: Slot; none: Flag }> = [];
   private readonly feed: HTMLElement; private readonly finds: HTMLElement;
+  /** The lesson card: names of places do not show from under it. */
+  lesson: HTMLElement | null = null;
   private readonly signs: Array<{ style: Style; far: Slot }> = [];
   private readonly under: { on: Flag; text: Slot };
   private place: PlaceId | null = null;
@@ -646,15 +648,17 @@ export class Hud {
     this.left.set(String(match.left)); this.defeats.set(String(f.tally.defeats));
 
     // Names of the places stand over them until you are down.
+    const c = high && this.lesson && !this.lesson.hidden ? this.lesson : null, em = c ? parseFloat(getComputedStyle(this.root).fontSize) : 0, cx = c ? c.offsetLeft : 0, cy = c ? c.offsetTop : 0, cw = c ? c.offsetWidth : 0, ch = c ? c.offsetHeight : 0;
     LANDMARKS.forEach((l, i) => {
       const { style, far } = this.signs[i]!;
       if (!high) { style.set('opacity', '0'); return; }
       const d = Math.hypot(l.x - f.pos.x, l.z - f.pos.z);
       v.set(l.x, Math.max(18, sim.level.heightAt(l.x, l.z)) + 22, l.z).project(o.camera);
-      const seen = v.z < 1 && Math.abs(v.x) < 1.15 && Math.abs(v.y) < 1.1;
+      const x = (v.x * 0.5 + 0.5) * o.width, y = (0.5 - v.y * 0.5) * o.height, under = c !== null && x > cx - em * 5 && x < cx + cw + em * 5 && y > cy - em && y < cy + ch + em * 4;
+      const seen = v.z < 1 && Math.abs(v.x) < 1.15 && Math.abs(v.y) < 1.1 && !under;
       style.set('opacity', seen ? '1' : '0');
       if (!seen) return;
-      style.set('transform', `translate(${((v.x * 0.5 + 0.5) * o.width).toFixed(1)}px, ${((0.5 - v.y * 0.5) * o.height).toFixed(1)}px)`);
+      style.set('transform', `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`);
       far.set(`${Math.round(d)} m`);
     });
 

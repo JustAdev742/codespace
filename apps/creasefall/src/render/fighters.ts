@@ -20,6 +20,8 @@ import { GUNS, GUN_PARTS, Gun, STOCKS } from './weaponModels.ts';
 
 const m0 = new Matrix4(), m1 = new Matrix4(), view = new Frustum(), ball = new Sphere();
 /** Beyond this a standing figure is smaller than four pixels, and a plane in the air than six. */
+/** The cut-out edge comes in as somebody gets further away, and goes again where a figure is only a few pixels. */
+export const edgeAt = (near: number): number => smoothstep(8.5, 17, near) * (1 - smoothstep(170, 300, near));
 const SEEN = 420, SEEN_FLYING = 760;
 /** This close somebody out of view may still throw a shadow into it. */
 const CLOSE = 45;
@@ -65,7 +67,7 @@ export class Fighters {
   private readonly sheets: RigBatch;
   private readonly fans: RigBatch;
   private readonly anims = new Map<number, FighterAnim>();
-  private readonly pose: ViewPose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, ads: 0, fade: 1 };
+  private readonly pose: ViewPose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, ads: 0, fade: 1, edge: 0 };
 
   constructor(world: PaperWorld, capacity: number) {
     this.bodies = new RigBatch(world, fighterShape(), PART_COUNT, capacity, { printed: true });
@@ -139,6 +141,7 @@ export class Fighters {
         if (near > (f.flight || f.motion === 'glide' ? SEEN_FLYING : SEEN) || !view.intersectsSphere(ball)) { this.anim(f.id).rest(f, p.x, p.y, p.z); continue; }
       }
       p.fade = mine ? Math.min(1 - local.hidden, smoothstep(0.42, 0.95, near) * 0.94 + 0.06) : 1;
+      p.edge = edgeAt(near);
       const w = f.weapon;
       const batch = w ? this.guns[w.id] : null;
       const gi = w ? counts[w.id]++ : 0;

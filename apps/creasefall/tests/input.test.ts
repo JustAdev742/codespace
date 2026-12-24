@@ -104,6 +104,20 @@ describe('input', () => {
     expect(paused).toBe(1);
   });
 
+  it('a release of its own that the browser reports late does not pause what has started since', () => {
+    let paused = 0;
+    input.onPause = () => { paused++; };
+    const doc = (globalThis as unknown as { document: { exitPointerLock(): void } }).document;
+    doc.exitPointerLock = () => { /* the browser says so a moment later */ };
+    input.stop(); input.start();
+    locked = null; send('pointerlockchange');
+    expect(paused).toBe(0);
+    expect(input.locked).toBe(true);
+    // The next one is the player's.
+    locked = null; send('pointerlockchange');
+    expect(paused).toBe(1);
+  });
+
   describe('by touch', () => {
     const buttons = (): number => input.take().buttons;
 

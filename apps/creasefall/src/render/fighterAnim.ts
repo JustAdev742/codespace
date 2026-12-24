@@ -82,6 +82,8 @@ export interface ViewPose {
   pitch: number;
   ads: number;
   fade: number;
+  /** How much of the cut-out edge it has, 0-1. */
+  edge: number;
 }
 
 /** Turns simulation state into a pose. It only reads the simulation and never feeds back into it. */
@@ -510,7 +512,7 @@ export class FighterAnim {
     this.posePlane(f, view, body, index, dt, look);
     this.poseSheet(f, view, body, index, hipH);
     this.poseScarf(wind, dt, body, index, down);
-    body.setMisc(index, view.fade, this.flash * 0.5, gloss, f.alive && view.fade === 1 ? 1 : 0);
+    body.setMisc(index, view.fade, this.flash * 0.5, gloss, f.alive && view.fade === 1 ? view.edge : 0);
     view.y = ground;
     gun?.setMisc(gunIndex, view.fade, this.flash * 0.25, w ? (w.rarity === 4 ? 0.75 : w.rarity === 3 ? 0.12 : 0) : 0);
   }

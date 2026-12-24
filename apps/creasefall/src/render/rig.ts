@@ -130,10 +130,11 @@ export class RigBatch {
       const p = vec4(positionLocal as Node, 1).toVar(), n = (attribute('soft', 'vec3') as Node).toVar();
       const at = vec3(a.dot(p), b.dot(p), c.dot(p)).toVar(), out = vec3(a.xyz.dot(n), b.xyz.dot(n), c.xyz.dot(n)).toVar();
       const off = at.sub(cameraPosition).toVar(), far = off.length().toVar();
-      const wide = smoothstep(6, 17, far).mul(far.min(80)).mul(0.0014).mul(float(1).sub(smoothstep(170, 300, far))).mul(fetch(int(this.parts * 3 + SLOTS)).w).toVar();
-      // Set back a little, or thin sheets would show the skin of their own other side. Without any width there is no skin at all.
+      const on = fetch(int(this.parts * 3 + SLOTS)).w.toVar(), wide = far.min(80).mul(0.0014).mul(on).toVar();
+      // Set back a little, or thin sheets would show the skin of their own other side. Without any width there is no skin at all,
+      // which goes for the whole figure at once: corners sent away one by one would drag their neighbours along.
       const skin = at.add(out.div(out.length().max(1e-4)).mul(wide)).add(off.div(far).mul(wide.mul(2).add(0.02)));
-      return select(wide.greaterThan(0.002) as Node, skin, vec3(0, -9000, 0));
+      return select(on.greaterThan(0.01) as Node, skin, vec3(0, -9000, 0));
     })();
     m.colorNode = vec3(colour[0] ** 2.2, colour[1] ** 2.2, colour[2] ** 2.2);
     const mesh = new Mesh(this.geometry, m);

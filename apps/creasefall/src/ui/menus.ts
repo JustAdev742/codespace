@@ -93,6 +93,12 @@ export class Menus {
 
   goLooks = (): void => { this.hooks.sound('page'); this.open('looks'); };
 
+  /** The share of the picture, from the left, that the open sheet lies over. A sheet across nearly all of it does not count. */
+  taken(): number {
+    const sheet = this.root.querySelector<HTMLElement>('.sheet'), k = sheet ? (sheet.offsetLeft + sheet.offsetWidth) / Math.max(1, this.root.offsetWidth) : 0;
+    return k > 0.8 ? 0 : k;
+  }
+
   private looks(): HTMLElement {
     const r = this.records, page = new LooksPage(this.kind, r.look, r.album, r, {
       show: (look, kind) => this.hooks.fit(look, kind), wear: () => saveRecords(r), back: () => this.back(), page: () => this.hooks.sound('page'),
@@ -160,14 +166,15 @@ export class Menus {
   private outcome(r: Result): HTMLElement {
     const list = (facts: ReadonlyArray<readonly [string, string]>, cls: string): HTMLElement => h('dl', { class: cls }, ...facts.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
     const again = r.replay ? this.button(r.won ? 'Watch the last one' : 'Watch it again', this.hooks.again, { class: 'card small again' }) : null;
-    return h('main', { class: `result sheet${r.won ? ' won' : ''}` },
+    return h('main', { class: `result sheet${r.won ? ' won' : ''}` }, h('div', { class: 'story' },
       h('h1', {}, r.won ? 'The last one folded' : r.place === 1 ? 'Nobody is left' : `You came ${ordinal(r.place)}`),
       h('p', { class: 'lead' }, r.won ? `You outlasted all ${r.of - 1} of them.` : r.place === 1 ? 'You and the last of the others went in the same instant.' : `Out of ${r.of}. ${r.skill} opponents.`),
-      r.won ? null : h('section', { class: 'last-words' }, h('p', { class: 'by' }, 'Unfolded by ', h('strong', {}, r.who)), list(r.facts, 'facts'), again),
-      r.won && again ? h('p', {}, again) : null,
-      r.bests.length ? h('p', { class: 'stamp' }, r.bests.join('. ')) : null,
-      list(r.stats, 'stats'),
-      this.earned(r),
+      h('div', { class: 'half' },
+        r.won ? null : h('section', { class: 'last-words' }, h('p', { class: 'by' }, 'Unfolded by ', h('strong', {}, r.who)), list(r.facts, 'facts'), again),
+        r.won && again ? h('p', {}, again) : null),
+      h('div', { class: 'half' }, r.bests.length ? h('p', { class: 'stamp' }, r.bests.join('. ')) : null,
+        list(r.stats, 'stats'),
+        this.earned(r))),
       h('nav', { 'aria-label': 'After the match' },
         this.button('Play again', this.hooks.match, { class: 'card main', 'data-first': true }),
         h('div', { class: 'pair' }, this.button('Back to the title', this.hooks.quit), this.button('Settings', this.goSettings))));

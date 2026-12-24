@@ -37,6 +37,8 @@ const DUSK_TUNE: readonly Bar[] = [
 export const BPM = 82;
 const QUICKER = 20;
 export const bpmAt = (hour: number): number => BPM + QUICKER * clamp01((hour - 0.25) / 0.75);
+/** How much every voice is turned down once all of them play. */
+const HUSH = 0.42;
 const semi = (n: number): number => 2 ** (n / 12);
 
 export type Voice = 'key' | 'bass' | 'pad' | 'brush' | 'drum' | 'comb' | 'tick';
@@ -144,7 +146,9 @@ export class Music {
         if (this.step % 128 === 0 || hour < this.hour) this.hour = hour;
         this.beat = 60 / bpmAt(hour) / 4;
       }
-      for (const n of score(this.step, this.level, this.hour)) this.note(n, this.next, this.band);
+      // More voices, not more noise: at its busiest it must still let a footstep through.
+      const hush = 1 - HUSH * this.level;
+      for (const n of score(this.step, this.level, this.hour)) this.note({ ...n, gain: n.gain * hush }, this.next, this.band);
       this.step++;
       this.next += this.beat;
     }

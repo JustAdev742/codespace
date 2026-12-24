@@ -115,9 +115,16 @@ export class Input {
     window.addEventListener('blur', () => this.releaseAll());
     document.addEventListener('pointerlockchange', () => {
       this.steady = this.skipMove = this.locked;
-      if (!this.locked && this.enabled) this.onPause();
+      if (this.locked) return;
+      const own = performance.now() - this.letGo < 1000;
+      this.letGo = -Infinity;
+      // Browsers report a release a little late. When play has gone on since, it was not the player asking for a pause.
+      if (this.enabled) { if (own) this.lock(); else this.onPause(); }
     });
   }
+
+  /** When the game itself last let go of the mouse. */
+  private letGo = -Infinity;
 
   /** Browsers follow a tap with a made-up mouse click. It is not a mouse. */
   private echo(): boolean { return performance.now() - this.touched < 800; }
@@ -137,7 +144,7 @@ export class Input {
   stop(): void {
     this.enabled = false;
     this.releaseAll();
-    if (document.pointerLockElement) document.exitPointerLock();
+    if (document.pointerLockElement) { this.letGo = performance.now(); document.exitPointerLock(); }
   }
 
   setLook(l: LookContext): void { this.look = l; }

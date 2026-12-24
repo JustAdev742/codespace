@@ -32,7 +32,9 @@ export class Fitting {
     this.figure = f as Fighter;
     // Around the stand there is nobody else.
     const others = sim.fighters.map((o) => (o === player ? this.figure : o)).filter((o) => o === this.figure || Math.hypot(o.pos.x - PLACE.x, o.pos.z - PLACE.z) > 40);
-    this.sim = Object.create(sim, { fighters: { get: () => [this.figure, ...others.slice(1)] } }) as Sim;
+    // However late the match behind it is, here the ink is low and nobody has anything in the air.
+    const ink = Object.create(sim.ink, Object.fromEntries(Object.entries({ level: 0, prev: 0, lean: 0, prevLean: 0, peak: 0, blots: [], lift: (): number => 0, at: (): number => 0 }).map(([k, value]) => [k, { value }])));
+    this.sim = Object.create(sim, { ink: { value: ink }, projectiles: { value: [] }, fighters: { get: () => [this.figure, ...others.slice(1)] } }) as Sim;
   }
 
   /** Planes and their trails are shown in the air, going round in front of the camera. */
@@ -44,9 +46,9 @@ export class Fitting {
     Object.assign(f.prevPos, f.pos);
     this.away = lerp(this.away, this.flying ? 1 : 0, damp(4, dt));
     if (this.flying) {
-      const r = 2.3, speed = 6.5, a = this.clock * (speed / r), c = Math.cos(PLACE.from), s = Math.sin(PLACE.from);
+      const r = 2, speed = 6.5, a = this.clock * (speed / r), c = Math.cos(PLACE.from), s = Math.sin(PLACE.from);
       // A slanted ring, further from the camera than the figure stands.
-      const x = Math.cos(a) * r + 0.7, z = Math.sin(a) * r * 1.1 - 5.4, y = 1.3 + Math.sin(a + 0.6) * 0.5;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r * 1.1 - 5.4, y = 1.3 + Math.sin(a + 0.6) * 0.5;
       const px = PLACE.x + x * c + z * s, pz = PLACE.z - x * s + z * c, h = Math.max(dt, 1e-3);
       f.vel.x = (px - f.pos.x) / h; f.vel.z = (pz - f.pos.z) / h; f.vel.y = 0;
       const v = Math.hypot(f.vel.x, f.vel.z);

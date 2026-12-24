@@ -104,15 +104,18 @@ async function load(s: Session, backend: string, query: string): Promise<void> {
 async function journey(s: Session, query: string): Promise<void> {
   const { page } = s;
   await s.check('the clock runs at 60 ticks a second and drops only stalls beyond 100 ms', async () => {
+    // Three seconds, or longer where shaders are still being built: without frames it would say nothing.
     const r = await page.evaluate(async () => {
       const g = creasefall, view = g.view as { render(): void }, draw = view.render.bind(view), k0 = g.sim.tick;
       let last = performance.now(), due = 0, frames = 0;
       // Counts the time the loop is meant to play back: every frame, but never more than 100 ms of it.
       view.render = () => { const t = performance.now(); due += Math.min(t - last, 100); last = t; frames++; draw(); };
-      await new Promise((done) => setTimeout(done, 3000));
+      const t0 = performance.now();
+      while (performance.now() - t0 < 3000 || (frames < 3 && performance.now() - t0 < 25000)) await new Promise((done) => setTimeout(done, 50));
       view.render = draw;
       return { ticks: g.sim.tick - k0, due: (due / 1000) * 60, frames };
     });
+    expect(r.frames >= 3, `only ${r.frames} frames in 25 s`);
     expect(Math.abs(r.ticks - r.due) <= Math.max(8, r.due * 0.1), `${r.ticks} ticks, ${r.due.toFixed(0)} due`);
     return `${r.ticks} ticks, ${r.due.toFixed(0)} due over ${r.frames} software-drawn frames`;
   });
@@ -352,7 +355,31 @@ async function journey(s: Session, query: string): Promise<void> {
     expect((await page.textContent('.way-text'))!.endsWith(' m'), 'no distance shown');
   });
 
+  await s.check('a defeat is shown again from the start of the fight, and play goes on after it', async () => {
+    await s.place(-22, 2, 7, 1.5);
+    await page.evaluate(() => { const b = creasefall.yard!.sparrer!.brain; if (b.kind === 'sparrer') b.active = true; creasefall.player.laminate = 0; creasefall.player.health = 30; });
+    for (let i = 0; i < 40 && (await s.state()).alive; i++) await s.advance(20);
+    expect(!(await s.state()).alive, 'the sparring partner never won');
+    for (let i = 0; i < 10 && (await s.state()).state !== 'replay'; i++) await s.advance(10);
+    expect((await s.state()).state === 'replay', 'no replay');
+    const told = (await page.textContent('.replay')) ?? '', tape = await page.evaluate(() => { const w = creasefall.show!; return { seconds: (w.cue - w.from) / 60, by: w.by?.name ?? '', blows: w.hits.length, left: w.left }; });
+    expect(/Sparring partner/.test(told) && /m away/.test(told), told);
+    expect(tape.seconds > 4.5 && tape.seconds < 5.5, `it shows ${tape.seconds.toFixed(1)} s`);
+    expect(tape.blows > 0 && tape.by !== '', JSON.stringify(tape));
+    await s.advance(90); await s.shot('replay');
+    expect(await page.evaluate(() => creasefall.show!.left) < tape.left - 1, 'the tape does not run');
+    await page.click('.replay >> text=See your side'); await s.advance(5);
+    expect(await page.evaluate(() => creasefall.show!.side) === 'mine', 'still the other side');
+    await page.keyboard.press('Escape'); await s.advance(3);
+    for (let i = 0; i < 10 && !(await s.state()).alive; i++) await s.advance(20);
+    const st = await s.state();
+    expect(st.state === 'playing' && st.alive && st.health === 100, 'not folded back up');
+    return `${tape.seconds.toFixed(1)} s and ${tape.blows} blows`;
+  });
+
   await s.check('being defeated shows who, what and from where, then play goes on', async () => {
+    // Without a replay, which can be switched off, the card has to say it all.
+    await page.evaluate(() => { creasefall.settings.replay = false; });
     await s.place(-22, 2, 7, 1.5);
     await page.evaluate(() => { const b = creasefall.yard!.sparrer!.brain; if (b.kind === 'sparrer') b.active = true; creasefall.player.laminate = 0; creasefall.player.health = 30; });
     for (let i = 0; i < 40 && (await s.state()).alive; i++) await s.advance(20);
@@ -364,6 +391,7 @@ async function journey(s: Session, query: string): Promise<void> {
     for (let i = 0; i < 20 && !(await s.state()).alive; i++) await s.advance(20);
     const st = await s.state();
     expect(st.alive && st.health === 100, 'not folded back up');
+    await page.evaluate(() => { creasefall.settings.replay = true; });
     return 'back in play';
   });
 
@@ -616,6 +644,11 @@ async function island(s: Session): Promise<void> {
       return b.name;
     });
     await s.advance(150);
+    expect((await s.state()).state === 'replay', `the state is ${(await s.state()).state}`);
+    const reel = await text('.replay');
+    await s.shot('replay-match');
+    expect(reel.includes(by) && /Compass/.test(reel) && /12 m away/.test(reel), reel.slice(0, 160));
+    await page.keyboard.press('Escape'); await s.advance(3);
     expect((await s.state()).state === 'result', `the state is ${(await s.state()).state}`);
     const said = await text('.result');
     await s.shot('defeat');
@@ -628,14 +661,35 @@ async function island(s: Session): Promise<void> {
     expect((await s.state()).motion === 'glide', 'not flying');
     expect(took < 10, `took ${took.toFixed(1)} s`);
     await page.evaluate(() => { const g = creasefall, f = g.player; for (const b of g.match!.field) if (b !== f) { b.away = false; g.sim.damage(b, 900, f.id, 'band', { ...b.pos }, { x: 0, y: 0, z: 1 }, false, 9); } });
-    await s.advance(230);
+    // First the moment itself: nothing on the screen but the winner, seen from the front.
+    await s.advance(150);
+    const joy = await page.evaluate(() => { const g = creasefall, f = g.player, c = g.view.camera.position; return { state: g.state as string, facing: (Math.sin(f.yaw) * (c.x - f.pos.x) + Math.cos(f.yaw) * (c.z - f.pos.z)) / Math.hypot(c.x - f.pos.x, c.z - f.pos.z), bare: getComputedStyle(document.querySelector('.vitals')!).visibility === 'hidden' }; });
+    expect(joy.state === 'playing' && joy.facing < -0.6 && joy.bare, JSON.stringify(joy));
+    await s.shot('win');
+    await s.advance(80);
     expect((await s.state()).state === 'result', `the state is ${(await s.state()).state}`);
     expect(/last one folded/i.test(await text('.result')), await text('.result'));
     await s.shot('victory');
     expect(await page.evaluate(() => creasefall.records.wins) === n + 1, 'the win is not recorded');
+    expect(/new stamp/i.test(await text('.earned')), 'the first win earned nothing');
     await page.click('text=Back to the title'); await s.advance(3);
     expect((await s.state()).state === 'title', 'not back at the title');
     return `flying again ${took.toFixed(1)} s after the click`;
+  });
+  await s.check('what was earned can be worn, what was not cannot, and it is kept', async () => {
+    const look = (): Promise<{ crest: string; paper: string }> => page.evaluate(() => ({ ...creasefall.records.look })), saved = (): Promise<string> => page.evaluate(() => Object.entries(localStorage).map(([k, v]) => (k.includes('records') ? (JSON.parse(v) as { look: { crest: string } }).look.crest : '')).join(''));
+    await page.click('text=Your look'); await s.advance(40);
+    await page.click('role=tab[name="Crest"]'); await page.click('[data-look="crest.crown"]'); await s.advance(20);
+    expect((await look()).crest === 'crown', 'the crown is not worn');
+    expect(/Earned/.test(await text('.about')), await text('.about'));
+    await s.shot('look');
+    await page.click('role=tab[name="Paper"]'); await page.click('[data-look="paper.moss"]'); await s.advance(5);
+    expect((await look()).paper === 'milk', 'an unearned paper is worn');
+    expect(/250/.test(await text('.about')), `it does not say how to earn it: ${await text('.about')}`);
+    await page.keyboard.press('Escape'); await s.advance(3);
+    expect((await s.state()).state === 'title', 'not back at the title');
+    expect(await saved() === 'crown', `saved as ${await saved()}`);
+    return `${await page.evaluate(() => creasefall.records.album.length)} earned in this session`;
   });
   // The rules are the same on both; once is enough for something this long.
   if (s.label === 'webgpu') await s.check('a whole match runs to its end behind the title', async () => {
@@ -771,6 +825,15 @@ async function thumbs(s: Session): Promise<void> {
     await s.shot('touch-map'); await tap('.map-sheet'); await s.advance(2); expect(!(await page.isVisible('.map-sheet')), 'the map stays up');
     await tap('[data-slot="3"]'); await s.advance(200);
     expect(await page.evaluate(() => creasefall.player.laminate) > 0, 'the sleeve did nothing');
+  });
+  await s.check('after a defeat, one tap skips the replay and the next starts another match', async () => {
+    await page.evaluate(() => { const g = creasefall, f = g.player, b = g.match!.field[9]!; g.sim.damage(f, 900, b.id, 'band', { ...f.pos }, { x: 0, y: 0, z: 1 }, true, 20); });
+    await s.advance(150); expect((await s.state()).state === 'replay', `the state is ${(await s.state()).state}`);
+    await tapWord('Skip'); await s.advance(40); expect((await s.state()).state === 'result', `the state is ${(await s.state()).state}`);
+    await s.shot('touch-result');
+    const out = await page.evaluate(() => [...document.querySelectorAll('.result nav button')].filter((b) => { const r = b.getBoundingClientRect(); return r.top < 0 || r.bottom > innerHeight || r.right > innerWidth; }).map((b) => b.textContent));
+    expect(out.length === 0, `off the screen: ${out.join(', ')}`);
+    await tapWord('Play again'); await s.advance(5); expect((await s.state()).state === 'playing', 'no new match');
   });
   await s.check('no errors or warnings in the console', async () => { expect(s.errors.length === 0, s.errors.join(' | ')); });
 }
