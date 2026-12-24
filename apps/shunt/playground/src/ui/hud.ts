@@ -29,8 +29,8 @@ export class Hud {
   private drawTires(v: Vehicle): void {
     const { c } = this.tire, ref = (v.info.mass * 9.81) / standing(v).length, font = (w: number, px: number) => { c.font = `${w} ${px}px "Barlow Condensed", sans-serif`; }; c.clearRect(0, 0, 168, 196); c.textAlign = 'center'; c.textBaseline = 'middle';
     const at = (i: number) => v.info.wheel[i].position, axles: number[][] = [], on = standing(v), steers = on.length === v.wheels.length; on.sort((a, b) => at(b).x - at(a).x).forEach(i => { const last = axles[axles.length - 1]; if (last && at(last[0]).x - at(i).x < 0.4) last.push(i); else axles.push([i]); });
-    const hh = Math.min(74, 176 / axles.length - 14); axles.forEach((ids, row) => {
-      ids.sort((a, b) => at(a).z - at(b).z); const twin = ids.length > 2, wd = twin ? 17 : 25, y = 48 + row * (hh + 22);
+    const pitch = Math.min(90, 180 / axles.length), hh = Math.min(74, pitch - 14); axles.forEach((ids, row) => {
+      ids.sort((a, b) => at(a).z - at(b).z); const twin = ids.length > 2, wd = twin ? 17 : 25, y = 14 + (row + 0.5) * pitch;
       ids.forEach((i, k) => {
         const w = v.wheels[i], x = ids.length === 1 ? 62 : twin ? [18, 42, 126, 150][k] : k ? 134 : 34, load = Math.min(1.9, w.load / ref), slide = Math.min(1, w.slideSpeed / 3.5), f = (hh * load) / 1.9;
         c.save(); c.translate(x, y); c.rotate(row === 0 && steers ? -v.steer * 0.42 : 0); c.fillStyle = 'rgba(12,14,17,.55)'; c.beginPath(); c.roundRect(-wd / 2 - 3, -hh / 2 - 3, wd + 6, hh + 6, 8); c.fill();
@@ -41,7 +41,7 @@ export class Hud {
         const w = side.map(i => v.wheels[i]), load = w.reduce((n, q) => n + q.load, 0) / 1000; c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 4; c.fillStyle = '#f3efe6'; font(600, 14); c.fillText(load.toFixed(load < 10 ? 1 : 0), tx, y - 7); c.fillStyle = '#d2cfc6'; font(500, 13); c.fillText(w.some(q => q.flat) ? 'flat' : `${Math.round(Math.max(...w.map(q => q.treadTemp)))}°`, tx, y + 8); c.shadowBlur = 0;
       }
     });
-    c.fillStyle = '#d2cfc6'; font(500, 12); c.fillText('kN', axles[0]?.length === 1 ? 98 : 84, 14);
+    c.fillStyle = '#d2cfc6'; font(500, 12); c.fillText('kN', axles[0]?.length === 1 ? 98 : 84, 8);
   }
   private drawPedals(v: Vehicle): void {
     const { c } = this.pedal; c.clearRect(0, 0, 190, 128); const bar = (x: number, f: number, col: string, n: string) => { c.fillStyle = 'rgba(12,14,17,.55)'; c.beginPath(); c.roundRect(x, 14, 13, 92, 4); c.fill(); c.fillStyle = col; c.beginPath(); c.roundRect(x, 14 + 92 * (1 - f), 13, 92 * f, 4); c.fill(); c.fillStyle = '#d2cfc6'; c.font = '500 12px "Barlow Condensed", sans-serif'; c.textAlign = 'center'; c.fillText(n, x + 6.5, 121); };
