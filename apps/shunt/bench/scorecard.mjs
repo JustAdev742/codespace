@@ -2,8 +2,8 @@
 // Measures the five scorecard ratios and writes scorecard.json:   ./dev.sh bench [--quick] [--no-browser]
 //
 // Both solvers are built with the same flags into the same program (bench/whole.cpp). Accuracy runs do not depend on
-// timing and go in parallel. Timing runs go one at a time, the two solvers taking turns, and the fastest of all rounds
-// counts, because on a shared machine everything else is noise from outside.
+// timing and go in parallel. Timing runs go one at a time, the two solvers taking turns, and the middle one of all rounds
+// counts, see middle().
 import { spawn, spawnSync, execSync } from 'node:child_process';
 import { readFileSync, writeFileSync, existsSync, createReadStream, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const bin = join(root, 'build/native/shunt_bench');
 const quick = process.argv.includes('--quick'), browser = !process.argv.includes('--no-browser');
-const rounds = quick ? 2 : 6, threads = cpus().length;
+const rounds = quick ? 3 : 9, threads = cpus().length, few = quick ? 3 : 5;
 const RATE = { engine: 400, baseline: 2000, light: 2000 };          // the rate each solver is meant to run at
 const FINER = 8, KMH = 56, PART_TOLERANCE = 0.03;
 // How a car folds up hangs on small things, so that one crash says little about accuracy: the errors of a crash are means over these speeds.
@@ -26,6 +26,9 @@ const alone = (...a) => parse(spawnSync(bin, a.map(String), { encoding: 'utf8' }
 const later = (a) => new Promise((done) => { let s = ''; const p = spawn(bin, a.map(String)); p.stdout.on('data', (d) => (s += d)); p.on('close', () => done(parse(s))); });
 async function parallel(jobs) { const out = Array(jobs.length); let next = 0; await Promise.all(Array.from({ length: threads }, async () => { for (let i; (i = next++) < jobs.length; ) out[i] = await later(jobs[i]); })); return out; }
 const say = (s) => console.error(s);
+// The clock of a shared machine jumps between levels a quarter apart, and stays on one for as long as a run takes. The fastest of a few runs may
+// catch one solver on the fast level and the other on the slow one, so the solvers take turns, and what counts is the run in the middle.
+const middle = (a, by = (x) => x) => [...a].sort((x, y) => by(x) - by(y))[a.length >> 1];
 const round = (x, n = 3) => Number(x.toPrecision(n));
 const errors = (runs, fine) => Object.fromEntries(Object.keys(runs[0].results).map((k) => [k, round(runs.reduce((s, r, i) => s + Math.abs(r.results[k] / fine[i].results[k] - 1), 0) / runs.length, 2)]));
 
@@ -41,7 +44,7 @@ async function parts() {
     for (const solver of ['engine', 'baseline']) {
       const mine = jobs.map((j, i) => ({ j, r: res[i] })).filter((x) => x.j[1] === solver);
       const pass = mine.filter((x) => good(x.r)).sort((a, b) => a.r.msPerSecond - b.r.msPerSecond).slice(0, 4); let best = null;
-      for (const { j } of pass) { const r = alone(...j.slice(0, 6), 4, quick ? 2 : 5); if (good(r) && (!best || r.msPerSecond < best.msPerSecond)) best = r; }
+      for (const { j } of pass) { const r = middle(Array.from({ length: quick ? 1 : 5 }, () => alone(...j.slice(0, 6), 4, 2)), (x) => x.msPerSecond); if (good(r) && (!best || r.msPerSecond < best.msPerSecond)) best = r; }
       const steady = mine.filter((x) => x.r && x.r.stable).map((x) => x.j[2]);
       out[part][solver] = best ? { hz: best.hz, pieces: best.pieces, radius: best.radius, msPerSecond: round(best.msPerSecond), frequencyError: round(best.freqErr, 2), amplitudeError: round(best.ampErr, 2), dampingPercent: round(best.dampingPct, 2) } : { missed: `no setting up to ${solver === 'engine' ? 800 : 16000} Hz is within ${PART_TOLERANCE * 100} %` };
       out[part][solver].lowestStableHz = steady.length ? Math.min(...steady) : null;
@@ -59,9 +62,9 @@ async function whole(run) {
   const rates = { engine: run === 'crash' ? [200, 400, 800] : [100, 200, 400], baseline: [2000], light: [2000] }, jobs = [];
   for (const s of solvers) for (const hz of rates[s]) for (const k of [1, FINER]) for (const v of run === 'crash' ? SPEEDS : [null]) jobs.push([run, s, hz * k, ...(v ? [v] : []), 1]);
   const res = await parallel(jobs), at = (s, hz) => res.filter((_, i) => jobs[i][1] === s && jobs[i][2] === hz), out = {};
-  const best = {}; for (let i = 0; i < rounds; ++i) for (const s of solvers) for (const hz of rates[s]) { const r = alone(run, s, hz, ...args, 2), b = best[s + hz]; if (!b || r[key] < b[key]) best[s + hz] = { ...r, msWorstFrame: Math.min(r.msWorstFrame, b ? b.msWorstFrame : 1e9) }; else b.msWorstFrame = Math.min(b.msWorstFrame, r.msWorstFrame); }
+  const took = {}; for (let i = 0; i < rounds; ++i) for (const s of solvers) for (const hz of rates[s]) (took[s + hz] ??= []).push(alone(run, s, hz, ...args, 2));
   for (const s of solvers) for (const hz of rates[s]) {
-    const r = best[s + hz], e = { [key]: round(r[key], 4), ...(run === 'crash' ? { msWorstFrame: round(r.msWorstFrame) } : {}), results: r.results, errorAgainst8xFiner: errors(at(s, hz), at(s, hz * FINER)) };
+    const r = middle(took[s + hz], (x) => x[key]), e = { [key]: round(r[key], 4), ...(run === 'crash' ? { msWorstFrame: round(middle(took[s + hz].map((x) => x.msWorstFrame))) } : {}), results: r.results, errorAgainst8xFiner: errors(at(s, hz), at(s, hz * FINER)) };
     out[`${s} at ${hz} Hz`] = e; say(`  ${run} ${s} ${hz} Hz: ${JSON.stringify(e)}`);
   }
   return out;
@@ -70,8 +73,10 @@ async function whole(run) {
 // ---- cars in a frame ----------------------------------------------------------------------------------------------------
 function carsNative(equal) {                                         // equal: the rate at which the engine is as close to its own fine result as the baseline
   const out = {};
-  for (const t of [1, threads]) { const best = {}; for (let i = 0; i < Math.max(2, rounds / 2); ++i) for (const s of ['engine', 'baseline', 'light']) best[s] = Math.max(best[s] || 0, alone('cars', s, RATE[s], t).cars);
-    if (equal) for (let i = 0; i < Math.max(2, rounds / 2); ++i) best.engineAtEqualError = Math.max(best.engineAtEqualError || 0, alone('cars', 'engine', equal, t).cars);
+  for (const t of [1, threads]) {
+    const fit = {}, kinds = [['engine', 'engine', RATE.engine], ['baseline', 'baseline', RATE.baseline], ['light', 'light', RATE.light], ...(equal ? [['engineAtEqualError', 'engine', equal]] : [])];
+    for (let i = 0; i < few; ++i) for (const [name, s, hz] of kinds) (fit[name] ??= []).push(alone('cars', s, hz, t).cars);
+    const best = Object.fromEntries(Object.entries(fit).map(([k, v]) => [k, middle(v)]));
     out[`${t} thread${t > 1 ? 's' : ''}`] = { ...best, ratio: round(best.engine / best.baseline), ...(equal ? { ratioAtEqualError: round(best.engineAtEqualError / best.baseline) } : {}), ratioToLight: round(best.engine / best.light) }; say(`  cars, ${t} threads: ${JSON.stringify(best)}`); }
   return out;
 }
@@ -84,10 +89,11 @@ async function inBrowser(equal) {
   try {
     const page = await b.newPage(); await page.goto(`http://127.0.0.1:${server.address().port}/bench/browser/index.html`); await page.waitForFunction(() => window.ready);
     const run = async (...a) => parse(await page.evaluate((x) => window.bench(...x), a.map(String))), cars = {}, drive = {}, crash = {};
-    for (let i = 0; i < Math.max(2, rounds / 2); ++i) for (const s of ['engine', 'baseline']) {
-      cars[s] = Math.max(cars[s] || 0, (await run('cars', s, RATE[s], 1)).cars); drive[s] = Math.min(drive[s] || 1e9, (await run('drive', s, RATE[s], 1)).msPerSecond); crash[s] = Math.min(crash[s] || 1e9, (await run('crash', s, RATE[s], KMH, 2)).msFirstSecond);
+    const kinds = [['engine', 'engine', RATE.engine], ['baseline', 'baseline', RATE.baseline], ...(equal ? [['engineAtEqualError', 'engine', equal]] : [])];
+    for (let i = 0; i < few; ++i) for (const [name, s, hz] of kinds) {
+      (cars[name] ??= []).push((await run('cars', s, hz, 1)).cars); (drive[name] ??= []).push((await run('drive', s, hz, 1)).msPerSecond); if (name === s) (crash[name] ??= []).push((await run('crash', s, hz, KMH, 2)).msFirstSecond);
     }
-    if (equal) for (let i = 0; i < Math.max(2, rounds / 2); ++i) { cars.engineAtEqualError = Math.max(cars.engineAtEqualError || 0, (await run('cars', 'engine', equal, 1)).cars); drive.engineAtEqualError = Math.min(drive.engineAtEqualError || 1e9, (await run('drive', 'engine', equal, 1)).msPerSecond); }
+    for (const all of [cars, drive, crash]) for (const k in all) all[k] = middle(all[k]);
     const out = { browser: `Chromium ${b.version()}, WebAssembly SIMD, one thread`, cars: { ...cars, ratio: round(cars.engine / cars.baseline), ...(equal ? { ratioAtEqualError: round(cars.engineAtEqualError / cars.baseline) } : {}) }, driving: { ...drive, ratio: round(drive.baseline / drive.engine), ...(equal ? { ratioAtEqualError: round(drive.baseline / drive.engineAtEqualError) } : {}) }, crash: { ...crash, ratio: round(crash.baseline / crash.engine) } }; say(`  browser: ${JSON.stringify(out)}`); return out;
   } finally { await b.close(); server.close(); }
 }

@@ -350,8 +350,8 @@ drag of a trailer is given for the place behind a tractor.
 The node-beam car is generated from the same file as the engine's car and has the same mass, size, weight distribution and wheels. It uses the same compiler
 flags, the same SIMD layer, blocks of four beams in structure-of-arrays form, and nodes renumbered so that neighbours are close in memory.
 What it leaves out (tire pressure, drivetrain, driver aids, air, self-collision, skin) makes it cheaper, not dearer. A `light` variant with half the wheel nodes shows how much
-depends on that choice. Both are measured in one program that takes turns between them, and the fastest round counts, because on a shared machine all
-noise makes things slower.
+depends on that choice. Both are measured by one script that takes turns between them, and the middle one of nine rounds
+counts. It used to be the fastest. But the clock of a shared machine jumps between two levels that lie 20 to 25 % apart, and the fastest rounds of the two solvers could come from different levels.
 
 ## 42. What "at equal error" compares
 For parts there is an exact answer: each solver uses its cheapest setting that comes within the tolerance. For whole cars there is none, so each solver is
@@ -513,3 +513,18 @@ around each value, before and after:
 | sedan | 0.31 → 0.31 | 0.22 → 0.21 | 0.10 → 0.12 |
 
 Crush and peak deceleration of the four cars moved by less than their scatter, and the energy books of the slow crashes close two to five times better, because less energy passes through the springs.
+
+## 62. Why a crash is not five times cheaper
+
+Profiled on the saloon at 56 km/h into a wall, 400 Hz (instruction counts and times agree):
+
+- **A substep costs as much as a step of the baseline.** With 40 nodes and 75 members awake it takes about 10 us; the baseline moves 458 nodes and 2494 beams in about 10 us. A member here takes about twelve times the instructions of a beam: 12 degrees
+  of freedom, bending and torsion, a yield surface at both ends, folds, limits of fracture. That buys right answers from few members, but members are only half of the substep. The rest is moving the bodies, suspension, tires, contacts, and the
+  energy books.
+- **Both take 2000 of them a second** while metal folds, because a node of 10 kg on a steel rail is what it is in either method.
+- **Each step adds its own share**, about 45 us at the height of the crash: looking for ground and walls, moving the skin, loading and storing the members. At 200 Hz this halves, which is why 200 Hz is so much cheaper.
+- **The savings come before and after.** Metal folds for 0.3 s and swings out for another 0.3 s; then the wreck goes back to being one body, and costs a third of the baseline.
+
+Even a crash that cost nothing beyond driving would only be 4 to 5 times cheaper at 400 Hz. What could still be had: members that are softer along their axis and take 1 ms substeps (a sixth to a quarter less, but every crash
+result would have to be validated again), and moving the bodies in SIMD (a few percent). A solver that takes one long implicit step instead was tried in the bake-off and in section 9: folding changes the stiffness so
+abruptly that its iterations cost more than the substeps do.
