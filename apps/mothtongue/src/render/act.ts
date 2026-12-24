@@ -1170,14 +1170,16 @@ export class HeroActor {
         const down = ramp(u, 0, 0.3) * (1 - ramp(u, 0.48, 1));
         const heave = hump(u, 0.45, 1.05);
         const hard = what === 'tongue' ? 1 : what === 'goat' ? 0.9 : 0.55;
+        // Up to her neck there is no bending down: she would be gone. He comes to her.
+        const dry = 1 - 0.86 * wet;
         q.snap = 2.1;
-        q.hips(0, (-0.34 * down + 0.02 * heave) * lerp(1, 0.75, 1 - hard), -0.12 * down, 0.4 * down);
-        q.spine(0.74 * down - 0.2 * heave * hard);
-        q.head(-0.2 * down - 0.1 * heave, 0, 0);
+        q.hips(0, (-0.34 * down * dry + 0.02 * heave) * lerp(1, 0.75, 1 - hard), -0.12 * down * dry, 0.4 * down * dry);
+        q.spine(0.74 * down * dry - 0.2 * heave * hard);
+        q.head(-0.2 * down * dry - 0.1 * heave, 0, 0);
         q.shrug(0.6 * heave * hard);
         q.feet(0.17, 0, 0.04, -0.17, 0, -0.06);
         if (goat && u > 0.45) under(ramp(u, 0.45, 0.8));
-        else hold(lerp(0.71, 0.1, down), lerp(0.34, 0.56, down), 0.08 * down);
+        else hold(lerp(0.71, lerp(0.1, 0.86, wet), down), lerp(0.34, 0.56, down), 0.08 * down);
         out.gape = 0.18 * heave * hard;
         out.brow = -0.8;
         out.wide = -0.2 * hard;
