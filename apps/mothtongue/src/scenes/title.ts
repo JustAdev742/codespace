@@ -6,6 +6,9 @@
 //   ?at=road&cries=fire:7,wings:4               he has just been let go, with that to tell
 //   ?at=gate&said=bull:3:sweet,river            she is outside the town, and that is what it has heard
 //   ?at=gate&deed=ferry&by=marrow,tib,comfit    and that is what those three made of a true thing
+//   ?at=camp                                    a night with company, from the log; &two for the pair of them, &night=4&practice=5&knows=3&was=king
+//   ?at=men                                     from when the men come over the wall
+//   ?at=fire&cries=wings:7,horns:5              from the fire, with that to tell
 // Or from somewhere further back:
 //   ?at=home&part=toast&secs=12&home=7          the last evening, in the eighth of the forty villages, that far into it
 //   ?at=dusk                                    on the road that night

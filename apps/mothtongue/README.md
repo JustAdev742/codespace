@@ -9,7 +9,9 @@ back, and the moment they shout that you're on fire, you are.
 **What there is so far:** the first half hour, from two hands in wet clay to a doorway you can't get through:
 a village on a hill, a harvest supper, a ferry, a goat, and a road where everybody improves a story before
 it gets to the next town, where you walk in at the gate and become whatever it was by then. After that, one
-night in one field with twelve recruits, as often as you like. The rest is in `PROGRESS.md`.
+night after another: a field with twelve recruits in it, a terrible liar of eleven who shouts for you, and a fire
+where the others finish the story and all you can do is laugh, wince, pour or look at your boots. A second player
+can sit down at any fire and share the screen. The rest is in `PROGRESS.md`.
 
 ## Play it
 
@@ -47,6 +49,16 @@ download. It remembers how far you got, on that browser only. The first start ta
 At the potter's bench the mouse, a stick or a thumb moves your hands, and the picture shows you the rest. The
 village has things to pick up and put down: that is the ringing button too, and the hitting one throws them.
 
+At a fire, up laughs, down looks at your boots, left winces and right pours somebody a drink; hold it until they have
+seen it. The hitting button points at somebody else, and the seeing one says that's not how it went, once a night.
+
+**Two players.** While there is room on the log, or at the fire, the second player presses Enter, or Start on a gamepad.
+They get the right-hand half of the picture. On the keyboard they walk with the arrow keys, and have `/` to jump, `.` to
+hit, `,` to roll, `M` to see and Enter to ring; if the first player has a gamepad they have the keyboard and mouse to
+themselves. Neither of you can see your own knots. Hold the seeing button to look at the other one and point the way,
+and when they are standing in the right place, ring: it's a shout. They can say goodnight from the menu whenever they
+like, and they are still whoever they were when they next sit down.
+
 The keys go by where they are on the keyboard, not by the letter on them. A phone can be held either way
 up: the picture lies on its side for you. On an iPhone, "Add to Home Screen" gives you the whole of the
 glass, and the switch on the side turns the sound off.
@@ -80,6 +92,9 @@ road are `mump`, `comfit`, `tib`, `marrow`, `crake` and `tunnock`.
 | `?at=home&part=yard&home=3` | The village, called the fourth of its forty names. Also `evening`, `gather`, `toast`, `lost`, `marl`, `leave`, `landing`, `crossing`, `overboard` and `ashore`; `&secs=4` starts four seconds into it. |
 | `?at=dusk&seed=3` | The road after the ferry, with a goat. |
 | `?at=field` | The title, and then the fight in the field. |
+| `?at=camp&seed=3` | A night with company, from the log in the field. `&two` for two players, `&night=4&practice=5&knows=3` for one when she has had some practice, `&was=king` for somebody they called a king this morning. |
+| `?at=men&seed=5` | The same, from when the men arrive. |
+| `?at=fire&cries=wings:7,horns:5&seed=5` | The same, from the fire, after a fight in which seven believed she had wings and five that she had horns. |
 | `?seed=84` | The field and everything after it, on that night. The same number is always the same night. |
 | `?speed` | The game, with how many pictures a second it is managing at the top. |
 | `?scene=night&seed=84` | Straight into the field, with no title. |

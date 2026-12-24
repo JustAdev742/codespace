@@ -283,3 +283,45 @@ One line each, newest last. Later plot is left out on purpose.
 - What people remember is dyed: the coat madder, the hood indigo, the sash gold. What they saw was a brown one.
 - Every key that hangs on something has a small sewn picture beside it of what it does, and each is only shown until it has been done.
 - A river has whatever is on its banks in it, on its head. Whoever has been in one is dark and shiny for a minute and a half.
+
+## The Fire and the friend
+
+- A night with company goes: a log in the field, twelve men, the last of them, a walk in the dark, one lit fire, sleep, a gate. Nobody runs ahead with it. It is made up on the way by people you can see.
+- By yourself, every other night is the road again, so that a story you have to chase and a story you have to sit through take turns.
+- With a friend it is always the Fire, because the road is a thing for one person to walk, and the Fire is what two people are for.
+- Pell comes over the wall with no explanation. She was the back half of a horse. She has kept the legs.
+- She climbs up on the ring wall for the fight and shouts at what she sees from there, by the same Glimpse as everybody else. She can offer the bonfire from nearly anywhere, and the moon from nowhere.
+- She is a second late because she looks at you, then looks again. Every fight she is in takes a little off it, for good, and it never quite gets to nothing.
+- What she gets wrong is which thing she is looking at, and for a minute it is that. People believe a child. They believe her for less long than they would a grown man.
+- The better she knows you the shorter it lasts. She has started to see somebody in a coat.
+- She doesn't come in at the gate. She says it is because of the horse.
+- With two of you playing she has nothing to shout, so she sits on the wall and tells the wall about it.
+- "Can *I* tell them?" She can. The last man still gets his fair fight and his choice first.
+- The Fire is a picture hung on a boatman's net rack. Whoever is telling it holds one end of the thread, and it is sewn while they talk.
+- The one who was there goes first and holds five ways of finishing the picture. Everybody else pulls one thread each, and does with it what they always do.
+- Alone, what you do with your face is the only word you have got. Laughing grows it, wincing takes something out, pouring a drink sweetens it, looking at your boots sours it, and pointing at somebody else is the fifth: it puts in a bit of what is said about *them*.
+- Each of the four is on the side of the stick where you'd do it: up to laugh, down to your boots, left to flinch, right to pour. You hold it, and she goes on doing it for as long as you hold it.
+- Doing nothing is an answer as well. They do what they would have done.
+- What it will become is shown in the picture before you let go, in loose stitches, so that a joke is never a trick.
+- "That's not how it went" is said once a night, out loud, by opening your mouth. The moth comes out. One lie comes undone, thread by thread, and everybody looks at the fire.
+- It undoes the last thing that was done, because that is the only one anybody is still sure of.
+- Whoever is at the fire is somebody you have met on the road, and has the habit they always had. A different pair of them has a go each night: always one who makes more of it, or loses bits, and one who has feelings about it.
+- You fall asleep before you have heard the end. What you wake up as was finished without you.
+- The other one is the one in the hat. The hat can be seen from across a field, and so can whoever is under it.
+- They sit down on the empty end of the log, or at the fire, by pressing one thing. There is nothing to choose and nobody is asked.
+- They have the arrow keys and the five keys next to the right shift, or a gamepad, or if the first one has a gamepad they have the keyboard and the mouse. Not the shift key itself: pressed five times it asks a computer whether you would like some help.
+- The page is folded down the middle, with a strip of linen over the fold and a red running stitch in it. The stitch is pulled out whenever there is one thing for both of them to look at.
+- Your own knots aren't on your half. They are on the other half, round you, and only the other one can say where they are.
+- Holding the seeing button in company looks at your friend and says left, right, on or back, in thread, in *their* half. It is what you would be shouting anyway.
+- The one who isn't being looked at presses the ringing button, and it is a shout. The one who is being looked at only has to stand still.
+- Time doesn't slow down for two. Somebody else is doing the looking.
+- Somebody knocked down three times is held until the other one comes and stands by them.
+- At the fire each of you tells the other's story and neither of you can say a word about your own.
+- Every tale either of them could be given has a power in it. You can be made to look a fool, and never be made useless.
+- They go in at the gate one after the other, and the second one has to stand there and hear about the first.
+- Two people can't stand in the same place. They have elbows.
+- Whoever leaves takes who they are with them, and still is, when they sit down again.
+- A page that is shut in the middle of a night opens at the start of that night, and it is the same night. It would be a pity if you could shut your eyes and be told it better.
+- What has been said of you is kept with who saw it and where. None of that says what the village was called.
+- Anything that isn't near is made of fewer triangles, chosen by how little the outline would mind, and the shadows of it are made of fewer still. That is what paid for a second picture. The sewn things are never thinned: the stitches are the point of them.
+- A coat lies along the legs of somebody sitting down in it.

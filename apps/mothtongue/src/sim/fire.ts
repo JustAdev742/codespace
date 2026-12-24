@@ -300,7 +300,7 @@ function enter(world: World, f: Fireside, stage: Stage): void {
       break;
     case 'change': {
       const will = willBe(f);
-      f.lines = at(0.12, turn.who, changeLine(will.tellings.at(-1) as Tale['tellings'][number]), turn.who < 0 ? 'hero' : 'shout');
+      f.lines = at(0.12, turn.who, changeLine(will.tellings.at(-1) as Tale['tellings'][number]), 'shout');
       break;
     }
     case 'swear': {
