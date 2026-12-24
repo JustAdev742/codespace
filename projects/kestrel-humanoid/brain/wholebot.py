@@ -28,6 +28,7 @@ HOOK = np.array(SK.HOOK)
 LIP_UP = 0.045                                      # pouring: the container's lip this far above the opening
 LITRES_A_DROP = PO.DROP_L
 OTHERS = np.delete(np.arange(29), S.R_ARM)
+ASIDE = np.array([0.6, 0.2, 0.0, 0.6, 0.0, 0.0, 0.0])  # the left arm out of the way: the hand beside the hip, not ahead of it
 
 
 def Rz(a):
@@ -50,6 +51,7 @@ class WholeBot(HB.HouseBot):
         self.b = house.body
         self.b.load = self._load
         self._took = 0.0
+        self.footing = 0                            # how often it had lost its footing when the work at hand began
         super().__init__(house, **kw)
         self.b.guard = self._guard
 
@@ -105,6 +107,7 @@ class WholeBot(HB.HouseBot):
     def align(self, xy, face, tol=0.04, max_s=12.0):
         """Step onto a mark."""
         h, t0 = self.h, self.h.t
+        self.footing = self.b.slips                 # whatever it does next starts from here
         self.b.stand_at(xy[0], xy[1], face, tol=max(0.03, tol))
         while self.b.mode in ("mark", "steps") and h.t - t0 < max_s:
             self.step()
@@ -141,7 +144,8 @@ class WholeBot(HB.HouseBot):
         if side != "right" or h.holding is None:
             return None
         b = h.obj_body[h.holding]
-        return float(h.e.m.body_mass[b]) * min(1.0, (h.t - self._took) / 0.3), h.e.d[0].xipos[b]
+        kg = float(h.e.m.body_mass[b]) + h.water_w.get(h.holding, 0.0) / 9.81       # (water is a force on it, not mass)
+        return kg * min(1.0, (h.t - self._took) / 0.3), h.e.d[0].xipos[b]
 
     def _attach(self, obj):
         super()._attach(obj)
@@ -161,6 +165,8 @@ class WholeBot(HB.HouseBot):
         """The right hand's hook point to a world point, whatever the body has to do for it. Returns how far off it
         ended (m)."""
         p = np.asarray(p, float)
+        if self.b.slips != self.footing:            # it had to step meanwhile: nothing is where this reach was planned from
+            return 1.0
         rot = self.level() if isinstance(rot, str) else rot
         if rot is None:
             rot = self.palm(p)
@@ -282,6 +288,9 @@ class WholeBot(HB.HouseBot):
     def retract(self, back=0.3):
         """After working over something: the hand up and clear, a step back, then to rest (or to carry)."""
         h = self.h
+        if self.b.slips != self.footing:            # let it get steady on its feet first
+            self.run(1.0)
+            self.footing = self.b.slips
         p = h.hook_world()
         x, y, _ = h.robot_pose()
         top = self.crest(p) + 0.08 + self.drop()
@@ -292,6 +301,7 @@ class WholeBot(HB.HouseBot):
             self.arms_down()
         else:
             self._tuck_then_back(back)
+            self.b.hold_arm("left", None)
 
     def _tuck_then_back(self, back):
         x, y, _ = self.h.robot_pose()
@@ -305,16 +315,21 @@ class WholeBot(HB.HouseBot):
         """Where to stand to have the hand at xy + off (off in the robot's own frame), `up` above the floor:
         ((x, y), yaw) or None."""
         low = up < 0.55
-        best = None
+        load = self._load("right")
+        if load is not None and load[0] > 0.9 and not low:     # a full kettle: right up to the worktop. Held out 0.60 m or
+            for room in (0.22, 0.17, 0.15):                    # more it takes the weight over the toes 8 times in 10; at
+                st = self._spot_for(xy, off, prefer, low, room, cost, ((0.46, 0.12), (0.50, 0.10), (0.42, 0.14)))    # 0.55, 1 in 7
+                if st is not None:
+                    return st
         for room in (0.27, 0.22, 0.17):                       # as far from the furniture as the arm allows
             st = self._spot_for(xy, off, prefer, low, room, cost)
             if st is not None:
                 return st
         return None
 
-    def _spot_for(self, xy, off, prefer, low, room, cost=None):
+    def _spot_for(self, xy, off, prefer, low, room, cost=None, stances=None):
         best = None
-        for fwd, right in (((0.42, 0.10), (0.36, 0.12), (0.48, 0.08), (0.30, 0.14)) if low else
+        for fwd, right in stances or (((0.42, 0.10), (0.36, 0.12), (0.48, 0.08), (0.30, 0.14)) if low else
                            ((0.54, 0.10), (0.60, 0.08), (0.50, 0.12), (0.44, 0.14), (0.38, 0.16))):
             st = self.stand_point(xy, fwd - off[0], right + off[1], low=low, prefer_yaw=prefer, min_clear=room, cost=cost)
             if st is None:
@@ -488,6 +503,7 @@ class WholeBot(HB.HouseBot):
             pre = (sx - 0.35 * math.cos(yaw), sy - 0.35 * math.sin(yaw))
             if not self.goto(pre, face=yaw, stop=0.15, speed=0.5) and math.dist(h.robot_pose()[:2], pre) > 0.45:
                 return False
+            self.b.hold_arm("left", ASIDE)              # hanging loosely it catches on the front of a worktop
             self.carry_at(0.32, 0.18, float(np.clip(up, 0.85, 1.3)))
         elif not self.goto((sx, sy), face=yaw, stop=0.15, speed=0.5) and math.dist(h.robot_pose()[:2], (sx, sy)) > 0.4:
             return False
@@ -531,6 +547,9 @@ class WholeBot(HB.HouseBot):
             return False
         held, away = 0.0, 0.0
         for k in range(int(secs / E.DT)):
+            if self.b.slips != self.footing:
+                self.log(f"  [{h.t:6.1f} s] (lost my footing holding it out)")
+                return False
             self.step()
             p = h.obj_pos(obj)
             away = max(away, math.dist(p[:2], c[:2]))
@@ -755,6 +774,7 @@ class WholeBot(HB.HouseBot):
     # ------------------------------------------------------------- the body's low-level moves (for the agent to compose)
     def move_hand(self, ahead, up, secs=1.5, right=HB.REACH_RIGHT):
         h = self.h
+        self.footing = self.b.slips
         x, y, yaw = h.robot_pose()
         p = np.array([x + ahead * math.cos(yaw) + right * math.sin(yaw), y + ahead * math.sin(yaw) - right * math.cos(yaw),
                       h.floor_under(x, y) + up])

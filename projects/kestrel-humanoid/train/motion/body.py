@@ -41,6 +41,7 @@ LEGS, UPPER = np.arange(12), np.arange(12, 29)                           # waist
 # rang (8 cm off on average, 15 cm before it even began); these stay 2 to 4 cm off while moving and 1 cm at rest.
 ARM_KP = np.array([120.0] * 4 + [60.0] * 3)
 ARM_KD = np.array([8.0] * 4 + [4.0] * 3)
+EASE = 1.0                                          # 1/s: how fast the lean changes from holding to working
 SLIP = 0.14                                         # m the pelvis may be from the plan before the feet must have moved
 CORR = 3.0                                          # 1/s: how fast the arm takes out what the hand is off by
 
@@ -57,6 +58,11 @@ class Body:
         self.m, self.d, self.qa, self.va, self.floor_z = m, d, np.asarray(qpos_adr), np.asarray(qvel_adr), floor_z
         self.zero = np.zeros(29) if zero is None else np.asarray(zero, float)
         self.leg_gain = 0.8
+        # leaning away from what a hand holds, times what would balance it on stiff legs. These give: 1.6 kg swung out took
+        # the weight over the toes in 10 reaches of 27, with 2.5 times in none. While the hand works (track: tipping a jug)
+        # any more than 1 fights the wrist, and so does correcting for where the weight really is
+        self.brace, self.brace_work, self.brace_now = 2.5, 1.0, 2.5
+        self.steady = 0.25                          # 1/s: how fast a held reach is leaned against the weight creeping away
         self.push = 0.8                             # and the standing leg while it lifts the body up a step
         self.lift = 0.6                             # how hard hip and knee are helped to follow while a foot crosses an edge
         self.load = lambda side: None               # what that hand carries: (kg, where its middle is), or None
@@ -149,6 +155,7 @@ class Body:
         self.hands = {s: np.asarray(p, float) for s, p in (("left", left), ("right", right)) if p is not None}
         self.fix = {s: np.zeros(3) for s in self.hands}
         self.kw = kw
+        self.sway, self.brace_now = np.zeros(2), self.brace
         q, miss = self._reach_pose()
         self.go_to_pose(q, secs, via=via)
         self.mode, self.wait = "reach", secs + 0.2
@@ -163,10 +170,20 @@ class Body:
             for s in ("left", "right"):
                 load = self.load(s)
                 if load is not None:
-                    kw["com"] = mid - load[0] / 35.0 * (np.asarray(load[1])[:2] - mid)
+                    kw["com"] = mid - self.brace_now * load[0] / 35.0 * (np.asarray(load[1])[:2] - mid)
+            kw["com"] = (mid if kw.get("com", True) is True else kw["com"]) + self.sway
         q = self.poser.solve(self.stream.last, **goals, **kw)
         off = self.kw.get("offset", HAND)
         return q, max([self.poser.miss(q, s, p, off) for s, p in goals.items()] or [0.0])
+
+    def _balance(self, dt):
+        """The weight creeps off the middle of the feet while an arm works (it pushes back on the body, 3 cm a second with a
+        full kettle held out) until the robot has to step: lean the plan against what is really off. Returns how much that is."""
+        if self.kw.get("com", True) is not True:
+            return 0.0
+        e = np.mean([f[0][:2] for f in self.kw["feet"]], axis=0) - self.weight()
+        self.sway = np.clip(self.sway + self.steady * dt * e, -0.05, 0.05)
+        return float(np.linalg.norm(e))
 
     def hand_error(self):
         """How far the hands really are from where they were told to be (m)."""
@@ -184,6 +201,8 @@ class Body:
         if self.act_id is None:
             e = self.hands[side] - self.hand(side, self.kw.get("offset", HAND))[0]
             self.fix[side] = np.clip(self.fix[side] + 0.25 * np.clip(e, -0.03, 0.03), -0.15, 0.15)
+        self.brace_now += float(np.clip(self.brace_work - self.brace_now, -EASE * secs, EASE * secs))
+        self.sway *= max(0.0, 1 - secs)
         q, miss = self._reach_pose(iters=25)        # the whole body, always: with legs and waist held still, tipping a
         # 1.4 kg jug at arm's length made it step in 2 pours of 4; leaning against the load as it moves, in none
         self.play([(secs, q)], smooth=False)
@@ -201,7 +220,7 @@ class Body:
                 self.fix[s] = np.clip(self.fix[s] + 0.5 * e, -0.15, 0.15)
         slow = self.act_id is not None              # a working arm does this itself, every 20 ms (_work_arms). The body only
         self.wait = 0.6 if slow else 0.3            # helps where the arm runs out, near the floor
-        if worst > (0.025 if slow else 0.004):
+        if self._balance(self.wait) > 0.015 or worst > (0.025 if slow else 0.004):
             q, _ = self._reach_pose()
             self.go_to_pose(q, 0.4 if slow else 0.3, via="blend")
             self.mode = "reach"
