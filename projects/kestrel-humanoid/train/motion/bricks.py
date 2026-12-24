@@ -30,7 +30,7 @@ MIN_TOKENS, MAX_TOKENS = 6, 16                      # one token is four frames
 EDGE = 3                                            # raw frames before the last context and after the first target pose
 ROOT_FILTER = np.array([-0.0465, 0.0639, 0.2827, 0.3998, 0.2827, 0.0639, -0.0465])     # keeps gait, drops > 8 Hz
 FADE_S = 0.3                                        # joint corrections at the ends fade over this
-STAND_Z = 0.79
+STAND_Z = 0.756                                     # soles flat on the floor in the default joint pose
 STAND = np.concatenate([[0, 0, STAND_Z, 1, 0, 0, 0], S.DEFAULT])
 
 
