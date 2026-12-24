@@ -3,7 +3,7 @@
 
 const CSS = `
 .hearth { position: absolute; inset: 0; z-index: 2; background: #020203; opacity: 0; display: none; pointer-events: none; overflow: hidden; }
-.hearth i { position: absolute; left: 21%; top: 47%; width: calc(var(--h) * 40); height: calc(var(--h) * 34); transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(214, 78, 18, .5), rgba(150, 44, 10, .2) 45%, rgba(90, 22, 6, 0)); opacity: .3; animation: breathe 4.6s ease-in-out infinite; }
+.hearth i { position: absolute; left: 24%; top: 34%; width: calc(var(--h) * 40); height: calc(var(--h) * 34); transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(214, 78, 18, .5), rgba(150, 44, 10, .2) 45%, rgba(90, 22, 6, 0)); opacity: .3; animation: breathe 4.6s ease-in-out infinite; }
 @keyframes breathe { 0%, 100% { opacity: .1 } 44% { opacity: .5 } 60% { opacity: .42 } }
 @media (prefers-reduced-motion: reduce) { .hearth i { animation: none; } }
 `;

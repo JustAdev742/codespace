@@ -243,7 +243,7 @@ One line each, newest last. Later plot is left out on purpose.
 
 ## The first half hour
 
-- It opens in the dark, with a forge that has nearly gone out, and one thing to press. There is no title. Nobody has earned one yet.
+- It opens in the dark, in the workshop, with the lamp out and one thing to press, which is to light it. There is no title. Nobody has earned one yet.
 - The first thing you ever do is put two hands on wet clay. What it asks you to do is what it looks like: it is lumpy, and it goes round.
 - The clay finishes itself in the end. Nobody can fail to make a bell.
 - The bell on the wheel is a small one of the real one, with the same bands, and it is the same shape in the village.
@@ -252,7 +252,7 @@ One line each, newest last. Later plot is left out on purpose.
 - Marl brings the lamp round when the name has been pressed, because that is what a person would do, and because it couldn't be read.
 - She hums a line, says something, and hums the next. It is the rhyme the children skip to and the tune of every ballad afterwards, and she is always a third of a semitone flat.
 - On a phone a stamp is touched once to look at it and once more to take it.
-- While the bell is being poured nothing can be seen but the fire, and that is when the village is built.
+- Marl pours the bell in front of you, and the name lights up from the inside. It takes as long as it takes to build a village, because that is what is happening.
 - Only a number is ever saved. The village's name isn't written down anywhere, not even by the browser.
 - You carry the bell's own tongue to it, and it is the weight that teaches you to put it down, throw it over a cart and climb after it.
 - Keys hang on the things themselves, as scraps of cloth, and only until they have been used once.
@@ -263,10 +263,10 @@ One line each, newest last. Later plot is left out on purpose.
 - The hum stops in the middle of a line and so does the strip of cloth it was being written on. After that nothing in the game has the village's name in it.
 - Marl knows what is happening before anybody else does, because she has been the one listening. She ties the tongue on to somebody and shuts the gate behind them.
 - The blank comes from the whole hill once she is out of the gate, and everything standing on it is taken down thread by thread. One line of footprints is left.
-- She looks round once. After that the camera is the player's, and it is possible not to look back at all.
+- The village stays where it is until she looks round. Something that goes out when nobody is looking at it isn't sad, it is only missing.
 - She says the name once, out loud, on the landing, and it leaves her mouth as a moth. We see it go. We don't hear it.
 - The moth crosses on the ferry and it is why the goat tips it.
-- From the bank it is a goat on somebody's shoulders with the sun behind it. A silhouette can be told from further off than a face can.
+- From the bank it is a goat on somebody's shoulders with the sun behind it: first the shape, then the face of whoever is seeing it, then what she thinks it is. Nobody has to be told what a Cry is after that.
 - The ferrywoman's first shout is a banner like any Cry, with the same thread, the same stitches and the same frightened voice, and it lasts one second, because she has very good eyes and says "No."
 - She doesn't charge. She says you can owe her.
 - On this first evening the boatmen sit at the first fire and the pedlar further on, so that the story of the goat comes out exactly as it does in the brief if nobody interferes with it.
@@ -275,3 +275,11 @@ One line each, newest last. Later plot is left out on purpose.
 - Colour goes first and then thread, so for a few seconds people are still talking who are already cloth.
 - Whoever is on the hill has a job, a chair and an opinion about whoever is next to them.
 - Grass close to the houses is mown. It is only long where nobody goes.
+- Horns grow from the root to a point along a guide thread, wound round in three colours, because that is how anybody would make one.
+- While she is being changed, gold runs from everybody's eyes to the part of her that is changing. They are doing it. That is the game.
+- The joke at the door is seen from inside, from where the porridge is.
+- The water-gate comes down on her horns and she stands there holding it up. It should look heavy.
+- Her five stitches of health are a bootlace up the back of her coat, and it is brown, because it is real.
+- What people remember is dyed: the coat madder, the hood indigo, the sash gold. What they saw was a brown one.
+- Every key that hangs on something has a small sewn picture beside it of what it does, and each is only shown until it has been done.
+- A river has whatever is on its banks in it, on its head. Whoever has been in one is dark and shiny for a minute and a half.

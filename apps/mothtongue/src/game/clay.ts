@@ -276,7 +276,7 @@ export class ClayRoom {
     // And then it is only heavy.
     ladle.position.add(this.p.set(-0.34 * rest, -0.46 * rest, -0.16 * rest));
     const roll = TIPPED * tip * (0.93 + 0.07 * Math.sin(t * 0.8)) + 0.03 * Math.sin(t * 1.1);
-    bowl.rotation.set(0.22 * rest, 0, -roll);
+    bowl.rotation.set(0.37 * rest, 0, -roll);
     ladle.updateMatrixWorld(true);
     const { flow } = this;
     const left = 1 - clamp((p - POURS) / (STOPS - POURS), 0, 1);
@@ -408,7 +408,7 @@ export class ClayRoom {
       return out;
     };
     // Carrying it: fingers behind, thumb in front.
-    by(0.147, -0.03, -0.006, g.at).add(this.p.set(pos.x * m, pos.y, pos.z));
+    by(0.158, -0.03, -0.006, g.at).add(this.p.set(pos.x * m, pos.y, pos.z));
     by(-0.5, 0.62, -0.6, g.along).normalize();
     by(-0.8, -0.05, 0.6, g.palm).normalize();
     g.elbow.set(0.4, 0.6, 0.74);

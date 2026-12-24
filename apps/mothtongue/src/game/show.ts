@@ -25,7 +25,7 @@ import { geometryOf } from '../sculpt/workshop.ts';
 import { BONE } from '../sculpt/rig.ts';
 import type { ThingName } from '../sculpt/things.ts';
 import { BRAM } from '../sim/folk.ts';
-import { girth } from '../sim/sayings.ts';
+import { extent, girth } from '../sim/sayings.ts';
 import { blocked } from '../sim/glimpse.ts';
 import { idOf } from '../sim/souls.ts';
 import { THE_INN } from '../sim/town.ts';
@@ -806,7 +806,9 @@ export class Show {
       if (!a) return;
       const worn = h.cry && h.cry.id !== 'giant' ? ROOM[h.cry.id] : ROOM.none;
       const of = girth(h.said);
-      box(a.body.pos, Math.max(worn[0], of.wide * 2), 0.55, Math.max(worn[1], ROOM.none[1] + of.high));
+      // For one second, before anybody has said it but the ferrywoman, there is a goat's worth of horns.
+      const goat = world.first?.sight ? extent({ thing: 'goat', size: 2 }) : null;
+      box(a.body.pos, Math.max(worn[0], of.wide * 2, goat ? goat[0] * 1.4 : 0), 0.55, Math.max(worn[1], ROOM.none[1] + of.high, goat ? goat[1] : 0));
       const t = this.told[i];
       const big = t?.towering;
       if (big) box(big, big.high * 0.42, big.high * 0.2, big.high);

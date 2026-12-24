@@ -108,7 +108,34 @@ What is worse than I would want, or not known:
 
 ## 3. The first half hour
 
-- [ ] Not started
+- [x] From a new game to the title and the doorway with no help. A test player who presses real keys, one who uses a mouse, one with two thumbs on a pretend phone and one with a gamepad's events each started from the bare page and got to the album. No complaints from the browser. The heaviest frame was 1.29 million triangles in 135 draw calls.
+- [x] The clay. `tests/clay.test.ts`: both ways of doing it finish, nobody can fail to make a bell, and every one of the forty names can be reached and pressed. Photographed at every stage of it, and at the pour.
+- [x] The village's name is said at least a dozen times before the Quiet and never again. `tests/first.test.ts`: all forty names, three sorts of player. Afterwards it is looked for in everything anybody says, in the captions, in the album and in what the browser keeps, which is only a number.
+- [x] The evening. Same file: every errand can be done in any order, by somebody helpful, somebody in a hurry and somebody who dawdles, and it can't be got stuck in.
+- [x] The Quiet. Colour goes, then thread, then people in the middle of what they are saying. Looked at from the green, the gate and the bottom of the hill, in strips.
+- [x] The ferry, the goat and the ferrywoman. The same file: she sees horns only because of where the goat, the sun and she are, by the same rule as every Cry; it lasts one second; and it is what the first tale is made of.
+- [x] If nobody interferes, the story that gets to the gate is the one in the brief, word for word, and so is what it does to her.
+- [x] The game remembers how far you got, and lets you go back a little. Played by reloading the page at each part.
+- [x] It all makes a noise: clay, a skipping rope, a hen, apples, a ferry, eight people singing, and one person humming a third of a semitone flat. Measured, and never heard.
+- [x] Fresh eyes on the screenshots, two weakest screens redone. A reviewer who had seen only the pictures and the vision listed 21 faults, worst first. The two weakest were the first screen, which was a drawing of a fireplace, and the moment the horns arrive.
+  - [x] The game opens in the real workshop with the lamp out, and the bell is poured in front of you while the rest of the world is made.
+  - [x] The horns arrive in order: her shadow, thread winding up both arms, gold from everybody's eyes, and then her face while they grow to a point.
+  - [x] What the ferrywoman sees couldn't be made out. It is three pictures now: a shape against the sun, her face, and the horns.
+  - [x] Horns changed from picture to picture. They are the same four colours of thread everywhere.
+  - [x] The joke at the doorway was seen from the wrong side. It is seen from inside, over the porridge.
+  - [x] The village went out behind her back. It lasts until she turns round.
+  - [x] The river looked like sand. It has its banks, its boat and the sun in it, and whoever has been in it is wet.
+  - [x] Told pictures were of a grey ghost. She is sewn in madder, indigo and gold.
+  - [x] Smaller things: people who point look shocked, somebody kneeling has his knees on the ground, the goat puts his feet up on the side of the boat, her coat shows two boots, and every key that hangs on something has a picture of what it does.
+
+What is worse than I would want, or not known:
+
+- It is short. The test players take five or six minutes from the lamp to the doorway. A person who looks at things might take ten. The brief asks for about fifteen, and I would rather it was ten good ones.
+- Nobody has played it. Whether the toast is funny, and whether it hurts afterwards, is for a person to say.
+- Nobody has heard it, and the hum stopping is the whole of the scene.
+- How fast it runs on a real machine or a real phone is not known.
+- A person standing in the wrong place can put the baker on top of her head.
+- Hands are still doughy when they are close to.
 
 ## 4. The Fire and the friend
 
