@@ -947,6 +947,8 @@ export class Show {
     };
     for (const f of this.folk) if (f.body.shade.visible) add(f.body);
     for (const a of this.locals?.actors.values() ?? []) if (a.here) add(a.body);
+    // While she has her back to everybody there is nothing of hers to be in front of.
+    if (this.staged) for (const a of this.heroes) if (a.body.shade.visible) add(a.body);
     return out;
   }
 

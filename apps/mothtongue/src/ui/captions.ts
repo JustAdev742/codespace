@@ -337,6 +337,14 @@ export class Captions {
           // If they are standing nose to nose there is no way round.
           if (her.some((f) => q.x > f.l && q.x < f.r && q.y > f.t && q.y < f.b)) n += this.calm ? 0.03 : 0.12;
         }
+      // Yarn is only yarn, until it is across somebody's nose.
+      for (const f of faces) {
+        if (m.x > f.l && m.x < f.r && m.y > f.t && m.y < f.b) continue;
+        for (let i = 0; i < 7; i++) {
+          const q = { x: from.x + ((m.x - from.x) * i) / 7, y: from.y + ((m.y - from.y) * i) / 7 };
+          if (q.x > f.l && q.x < f.r && q.y > f.t && q.y < f.b) n += 0.14;
+        }
+      }
       // Beside them is where their hands are, and if it has all been set up to be looked at, so is the rest of it.
       if (all.b > s.y + s.r * 2) n += this.calm ? 0.3 : 0.1;
       // Not behind their back, or the yarn has to go across their face to get to their mouth.

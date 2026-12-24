@@ -180,6 +180,21 @@ const euler = new THREE.Euler();
 const a1 = new V3();
 const a2 = new V3();
 const a3 = new V3();
+const a4 = new V3();
+/** A coat that comes down no further than this below the knee isn't long enough to hang from it. */
+const KNEE_LENGTH = 0.17;
+
+/** How far off the ground each of the two front corners of what they are wearing stops. */
+function fronts(made: Puppet): [number, number] {
+  const { position, skinIndex, skinWeight } = made.skin;
+  const low: [number, number] = [made.frame.hip, made.frame.hip];
+  for (let i = 0; i < position.length / 3; i++)
+    for (let k = 0; k < 4; k++) {
+      const corner = (skinIndex[i * 4 + k] as number) - BONE.coatFL;
+      if ((corner === 0 || corner === 1) && (skinWeight[i * 4 + k] as number) > 0.55) low[corner] = Math.min(low[corner], position[i * 3 + 1] as number);
+    }
+  return low;
+}
 const b1 = new V3();
 const b2 = new V3();
 const b3 = new V3();
@@ -211,12 +226,15 @@ interface Coats {
   near: THREE.BufferGeometry;
   far: THREE.BufferGeometry | null;
   shade: THREE.BufferGeometry;
+  /** What throws the shadow of somebody so close that their own cuffs can be seen throwing one on them. */
+  crisp: THREE.BufferGeometry;
 }
 
 function coatsOf(made: Puppet): Coats {
   const less = (g: THREE.BufferGeometry): THREE.BufferGeometry => (g.userData.less ? plainer(g, g.userData.less[0]) : g);
   const close = geometryOf(made.skin);
-  return { close, near: less(close), far: made.far && less(geometryOf(made.far)), shade: less(geometryOf(made.shade)) };
+  const crisp = geometryOf(made.shade);
+  return { close, near: less(close), far: made.far && less(geometryOf(made.far)), shade: less(crisp), crisp };
 }
 
 export class Body {
@@ -262,6 +280,10 @@ export class Body {
   private lapped = 0;
   /** How much of its own length each corner has room to hang to. */
   private readonly tall: [number, number, number, number] = [1, 1, 1, 1];
+  /** How much of its thickness each corner of a coat has kept: there is a good deal less room in one that is being sat in. */
+  private readonly thin = [1, 1, 1, 1];
+  private readonly narrow = [1, 1, 1, 1];
+  private front: [number, number] | null = null;
   /** Pendulums: four coat corners and two lengths of hood, each swinging two ways. */
   private readonly hang = new Float32Array(12);
   private readonly hangV = new Float32Array(12);
@@ -339,8 +361,10 @@ export class Body {
 
   /** Every last corner, for whoever is close enough to see a thumbprint. */
   fine(dist: number): void {
-    const { close, near } = this.coats;
-    this.mesh.geometry = dist < (this.mesh.geometry === close ? 3.3 : 2.9) ? close : near;
+    const { close, near, shade, crisp } = this.coats;
+    const by = dist < (this.mesh.geometry === close ? 3.3 : 2.9);
+    this.mesh.geometry = by ? close : near;
+    this.shade.geometry = by ? crisp : shade;
   }
 
   /** Forget the past: used when somebody appears out of nowhere. */
@@ -739,8 +763,9 @@ export class Body {
         b.compose(this.loose.p, this.loose.q, a1.set(1, 1, 1));
         continue;
       }
-      const short = i >= BONE.coatFL && i <= BONE.coatBR ? (this.tall[i - BONE.coatFL] as number) : 1;
-      b.compose(P[i] as THREE.Vector3, Q[i] as THREE.Quaternion, a1.set(1, short, 1)).premultiply(this.root);
+      const coat = i >= BONE.coatFL && i <= BONE.coatBR ? i - BONE.coatFL : -1;
+      const [wide, short, thin] = coat < 0 ? [1, 1, 1] : [this.narrow[coat] as number, this.tall[coat] as number, this.thin[coat] as number];
+      b.compose(P[i] as THREE.Vector3, Q[i] as THREE.Quaternion, a1.set(wide, short, thin)).premultiply(this.root);
       if (i === BONE.weapon && this.away && this.away.k > 0) {
         b.decompose(a2, q1, a1);
         b.compose(a2.lerp(this.away.p, this.away.k), q1.slerp(this.away.q, this.away.k), a1.set(1, 1, 1));
@@ -846,9 +871,26 @@ export class Body {
       const at = P[b] as THREE.Vector3;
       const was = J[b] as THREE.Vector3;
       let short = clamp((at.y - 0.035) / Math.max(0.05, was.y - hem), 0.2, 1);
+      this.thin[i] = this.narrow[i] = 1;
       if (front && lap > 0.002) {
         const shin = i === 0 ? BONE.shinL : BONE.shinR;
         const [now, then] = [P[shin] as THREE.Vector3, J[shin] as THREE.Vector3];
+        this.front ??= fronts(this.made);
+        const ends = this.front[i as 0 | 1];
+        if (then.y - ends < KNEE_LENGTH && was.y - ends > 0.5 * (was.y - then.y)) {
+          // One that only comes down to the knee lies along the leg as far as that, and falls away to either side of it.
+          const hip = i === 0 ? BONE.thighL : BONE.thighR;
+          const along = a2.copy(now).sub(P[hip] as THREE.Vector3).normalize();
+          const made = a4.copy(then).sub(J[hip] as THREE.Vector3).normalize();
+          q2.setFromUnitVectors(made, along).multiply(q1.setFromAxisAngle(Y, i === 0 ? 0.45 : -0.45));
+          (Q[b] as THREE.Quaternion).slerp(q2, lap * 0.97);
+          at.y += 0.045 * lap;
+          this.thin[i] = lerp(1, 0.36, lap);
+          this.narrow[i] = lerp(1, 0.78, lap);
+          // As far as the knee, and over the end of it.
+          this.tall[i] = lerp(short, Math.min(1, (was.y - then.y + 0.07) / (was.y - ends)), lap);
+          continue;
+        }
         const top = now.y + 0.085;
         // A jersey only gets as far as the lap, and lies in it.
         const over = smooth(((was.y - hem) / Math.max(0.05, was.y - then.y) - 0.6) / 0.35);

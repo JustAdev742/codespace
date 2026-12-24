@@ -1450,8 +1450,8 @@ export class HeroActor {
     q.spine(0.29 + 0.012 * Math.sin(t * 1.9));
     q.head(-0.04 + nod, this.look * 0.85, 0.04 * Math.sin(t * 0.7));
     q.feet(0.15, down, out + 0.03, -0.14, down, out - 0.06);
-    q.handL(0.08, 0.63 + low, 0.53, 0.5);
-    q.handR(-0.05, 0.61 + low, 0.54, 0.5);
+    q.handL(0.08, 0.75 + low, 0.56, 0.5);
+    q.handR(-0.05, 0.73 + low, 0.57, 0.5);
     // Away from whoever is saying it.
     const off = this.look > 0 ? -1 : 1;
     switch (m?.how) {
@@ -1460,14 +1460,14 @@ export class HeroActor {
         const slap = Math.abs(Math.sin(a * 7.2));
         q.snap = 2;
         q.hips(0, low, -0.05 * k, -0.12 * k);
-        q.spine(lerp(0.29, -0.26, k) + 0.09 * shake * k, 0.1 * Math.sin(a * 3) * k, 0.1 * k);
+        q.spine(lerp(0.29, -0.08, k) + 0.09 * shake * k, 0.1 * Math.sin(a * 3) * k, 0.1 * k);
         // Right back, or her chin is behind her collar and there is nothing to see it with.
-        q.head(lerp(-0.04 + nod, -0.72, k) + 0.12 * shake * k, this.look * (0.85 - 0.5 * k), 0.2 * k);
-        q.handL(lerp(0.08, 0.1, k), lerp(0.63, 0.88, k) + low, lerp(0.53, 0.25, k), 0.7);
-        q.handR(lerp(-0.05, -0.24, k), lerp(0.61, 0.7 + 0.24 * slap, k) + low, lerp(0.54, 0.5 - 0.04 * slap, k), 0.5);
+        q.head(lerp(-0.04 + nod, -0.8, k) + 0.12 * shake * k, this.look * (0.85 - 0.5 * k), 0.2 * k);
+        q.handL(lerp(0.08, 0.1, k), lerp(0.75, 0.88, k) + low, lerp(0.56, 0.25, k), 0.7);
+        q.handR(lerp(-0.05, -0.24, k), lerp(0.73, 0.7 + 0.24 * slap, k) + low, lerp(0.57, 0.5 - 0.04 * slap, k), 0.5);
         q.shrug((0.25 + 0.4 * shake) * k);
         if (k > 0.4) this.face.sleep();
-        return [0.1, (0.34 + 0.16 * shake) * k, 1.1 * k];
+        return [0.1, (0.5 + 0.3 * shake) * k, 1.4 * k];
       }
       case 'wince': {
         const flinch = k + 0.15 * hump(a, 0.1, 0.35);
@@ -1478,7 +1478,7 @@ export class HeroActor {
         q.shrug(1.05 * flinch);
         // The hand on the side it is coming from.
         const hand = (x: number, y: number, z: number, f: number): void => (off > 0 ? q.handR(-x, y, z, f) : q.handL(x, y, z, f));
-        hand(lerp(0.06, 0.25, k), lerp(0.62, 1.13, k) + low, lerp(0.53, 0.33, k), 1);
+        hand(lerp(0.06, 0.25, k), lerp(0.74, 1.13, k) + low, lerp(0.56, 0.33, k), 1);
         if (k > 0.3) this.face.sleep();
         return [0, 0.2 * k, -1 * k];
       }
@@ -1487,7 +1487,7 @@ export class HeroActor {
         const w = 0.05 * Math.sin(a * 8) * ramp(a, 0.35, 0.6);
         q.spine(0.29 - 0.08 * k, this.look * 0.3 * k, 0);
         q.head(-0.08 + nod, this.look, 0.12 * k + w);
-        q.handR(lerp(-0.05, -0.2 + 0.28 * Math.sin(this.look), k), lerp(0.61, 1.0, k) + low + w * 0.5, lerp(0.54, 0.6, k), 1);
+        q.handR(lerp(-0.05, -0.2 + 0.28 * Math.sin(this.look), k), lerp(0.73, 1.0, k) + low + w * 0.5, lerp(0.57, 0.6, k), 1);
         this.tips = 0.12 + w * 3;
         return [0.5, 0.05 * k, 0.9 * k];
       }
@@ -1497,8 +1497,8 @@ export class HeroActor {
         q.spine(lerp(0.29, 0.52, k));
         q.head(lerp(-0.04 + nod, 0.72, k), lerp(this.look * 0.85, 0.1, k), 0.05 * k);
         q.feet(lerp(0.15, 0.08, k), down, out + 0.03 + scuff, lerp(-0.14, -0.07, k), down, out - 0.05);
-        q.handL(lerp(0.08, 0.05, k), 0.62 + low, lerp(0.53, 0.42, k), 0.3);
-        q.handR(lerp(-0.05, -0.03, k), 0.59 + low, lerp(0.54, 0.43, k), 0.3);
+        q.handL(lerp(0.08, 0.05, k), lerp(0.75, 0.72, k) + low, lerp(0.56, 0.44, k), 0.3);
+        q.handR(lerp(-0.05, -0.03, k), lerp(0.73, 0.69, k) + low, lerp(0.57, 0.45, k), 0.3);
         q.shrug(0.42 * k);
         this.nod += (0.5 - this.nod) * k * 0.1;
         return [0, 0, 0.55 * k];
@@ -1509,8 +1509,8 @@ export class HeroActor {
         const [x, z] = [Math.sin(this.look) * 0.66, Math.cos(this.look) * 0.66];
         q.spine(0.16, this.look * 0.3);
         q.head(-0.06, this.look, 0.08);
-        if (this.look > 0) q.handL(lerp(0.08, x, k), lerp(0.63, 1.02, k) + low + j, lerp(0.53, z, k), 0.1);
-        else q.handR(lerp(-0.05, x, k), lerp(0.61, 1.02, k) + low + j, lerp(0.54, z, k), 0.1);
+        if (this.look > 0) q.handL(lerp(0.08, x, k), lerp(0.75, 1.02, k) + low + j, lerp(0.56, z, k), 0.1);
+        else q.handR(lerp(-0.05, x, k), lerp(0.73, 1.02, k) + low + j, lerp(0.57, z, k), 0.1);
         return [0.6, 0.12 * k, 1];
       }
       case 'swear': {
@@ -1521,8 +1521,8 @@ export class HeroActor {
         q.hips(0, low + 0.035 * up, 0.03 * up, 0.08 * up);
         q.spine(0.29 - 0.1 * up);
         q.head(-0.1 + nod, this.look * 0.9 + 0.16 * Math.sin(a * 10) * up, 0);
-        q.handL(lerp(0.08, 0.27 + w, up), lerp(0.63, 1.2, up) + low, lerp(0.53, 0.41, up), 0.1);
-        q.handR(lerp(-0.05, -0.27 + w, up), lerp(0.61, 1.2, up) + low, lerp(0.54, 0.41, up), 0.1);
+        q.handL(lerp(0.08, 0.27 + w, up), lerp(0.75, 1.2, up) + low, lerp(0.56, 0.41, up), 0.1);
+        q.handR(lerp(-0.05, -0.27 + w, up), lerp(0.73, 1.2, up) + low, lerp(0.57, 0.41, up), 0.1);
         return [0.75, 0.05, 0.9];
       }
       case 'moth': {
@@ -1543,8 +1543,8 @@ export class HeroActor {
         const breath = Math.sin(t * 1.05);
         q.spine(lerp(0.29, 0.6, n) + 0.035 * breath * n - 0.34 * long);
         q.head(lerp(-0.04, 0.6, n) - 0.3 * long, 0.2 * n, 0.24 * n);
-        q.handL(lerp(0.12, 0.52, long), lerp(0.62, 1.3, long) + low, lerp(0.46, 0.1, long), 0.6);
-        q.handR(lerp(-0.1, -0.5, long), lerp(0.61, 1.36, long) + low, lerp(0.47, 0.06, long), 0.6);
+        q.handL(lerp(0.12, 0.52, long), lerp(0.74, 1.3, long) + low, lerp(0.52, 0.1, long), 0.6);
+        q.handR(lerp(-0.1, -0.5, long), lerp(0.73, 1.36, long) + low, lerp(0.53, 0.06, long), 0.6);
         if (n > 0.55) this.face.sleep();
         return [0.1, 0.1 * n + 0.6 * long, 0.2];
       }
