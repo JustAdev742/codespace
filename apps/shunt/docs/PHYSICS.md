@@ -175,7 +175,7 @@ relative to a car is float.
 - The tread has 24 cells, and the belt is one rigid part on springs.
 - Soil neither flows sideways nor dries, and only heightfields keep ruts, meshes do not.
 - Panels have no bending stiffness of their own between nodes. Folds finer than a node, and tears in the sheet, are drawn on, not simulated.
-- In a pole crash the nose gives way 15 to 30 % further than in the published tests (VALIDATION.md).
+- A pole goes a tenth to a fifth less deep into the pickup than in the published tests (VALIDATION.md).
 - There is no fuel gauge: engines never run dry (batteries do), and batteries have no temperature. The oil is not simulated.
 - The car in front does not gain from a close follower, and lift does not change with ride height.
 - Host bodies are boxes, spheres and cylinders (the round ones with twelve sides), not arbitrary meshes.

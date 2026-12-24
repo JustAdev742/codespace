@@ -40,7 +40,7 @@ Start here, then read [DECISIONS.md](DECISIONS.md), [`scorecard.json`](../scorec
 
 - **Crash cost** misses its target by far: @CRASH@ Folding metal needs the same 2000 substeps a second here, and a substep costs as much as a step of the baseline. DECISIONS section 62 has the profile and what could still be had.
 - **Driving at 400 Hz** costs about a quarter of the baseline. It is five times cheaper and more at 200 Hz, where its errors are still no larger than the baseline's.
-- **Narrow poles** go 10 to 30 % deeper into the nose than in the published tests, and the car bounces off them more. The generated front has two rails and an engine; a real one has more in between.
+- **Narrow poles** go a tenth to a fifth less deep into the pickup than in the published tests; the small car agrees with them. Members of the frame do not bend where they have no node.
 - Trucks, buses, buggies, karts and motorcycles have no published barrier test to be held against. Roofs are as strong as the strongest published ones.
 - The motorcycle needs about a seventh more distance to stop than the sports bike it is compared with. The kart grips far less than a racing kart on soft slicks.
 - **Soft ground** costs three to four times as much as asphalt.

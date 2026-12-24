@@ -36,8 +36,8 @@ static void pole(const char* car, float kmh, float y, float lo, float hi) {
   char s[80]; std::snprintf(s, sizeof s, "%s, pole %.2f m off the middle: crush", car, y); METRIC(s, most, lo, hi, "m"); INFO("peak force on the pole", peak, "kN"); METRIC("peak force / weight", peak * 1000 / (r.m.mass * 9.81f), 10, 45, "");
   METRIC("rebound", -back / (kmh / 3.6f), 0, 0.4, ""); METRIC("energy unaccounted for", 100 * (booked(r.car, r.w) - E0) / K0, -2, 2, "%");
 }
-TEST(crash, pole_small_car) { for (float y : {0.0f, 0.23f, 0.47f}) pole("hatch", 35, y, 0.45f, 0.83f); }
-TEST(crash, pole_pickup) { pole("pickup", 46, 0, 0.7f, 1.2f); }
+TEST(crash, pole_small_car) { for (float y : {0.0f, 0.23f, 0.47f}) pole("hatch", 35, y, 0.45f, 0.70f); }
+TEST(crash, pole_pickup) { pole("pickup", 46, 0, 0.7f, 0.95f); }
 
 TEST(crash, barrier_timestep) {                               // the same crash with half the step
   CarRig a("sedan", 400), b("sedan", 800); b.m.frame.substep *= 0.5f; const Barrier x(a, 56), y(b, 56);

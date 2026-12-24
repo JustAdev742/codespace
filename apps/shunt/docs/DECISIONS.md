@@ -440,7 +440,7 @@ lumps side by side now, and a third behind them for a gearbox in the tunnel. It 
 far it stands from the bulkhead (6 to 10 cm) and at which force sheet metal between them folds (80 kN) are estimates.
 A flat contact has to push at the centres of the two parts and to give the turning moment to the body that carries the direction. Pushing at a common point, as with balls, pumped energy into parts that spin; one of 50 random
 runs caught it.
-The result was compared with tests of the US road administration on rigid poles (VALIDATION.md, Crash). The nose still gives way 15 to 30 % further than there.
+The result was compared with tests of the US road administration on rigid poles (VALIDATION.md, Crash). The nose still gave way 15 to 30 % further than there; sections 59 and 61 closed most of that, and the pickup is now a little too stiff.
 
 ## 55. What a motorcycle showed
 The bike weaved in every corner above 60 km/h. Its steering head was held by 10 kN m/rad; frames of sports bikes reach 85 to 100, because the engine is part of them (Sharp, Evangelou and Limebeer 2004). With that value the weave
