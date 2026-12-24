@@ -7,7 +7,7 @@
 import { noise3 } from '../render/noise.ts';
 import { ARCH, BENCH, DOCK, DOOR, GATE, PORT, ROOM, SQUARE, STEPS, YARD, quayAt } from '../sim/valley.ts';
 import { WATER } from '../sim/lie.ts';
-import { clamp } from '../sim/vec.ts';
+import { loaf } from './indoors.ts';
 import type { Skinned } from './mesh.ts';
 import { DARK, GREY, OAK, RIVER, UP, beam, casement, chimney, coping, crate, faceOf, lime, masonry, panel, planks, quad, roof, span, tinted, type Face } from './mason.ts';
 import type { P3, Skin } from './shape.ts';
@@ -221,6 +221,8 @@ export const inn: Thin = (into, plain) => {
   const up = faceOf(u0 - 0.08, v1 + jut, u1 + 0.08, v1 + jut);
   const uw = w + 0.16;
   for (let i = 0; i < 11; i++) board(into, up.at(0.16 + (i * (uw - 0.32)) / 10, floor - 0.02, -jut - 0.1), up.at(0.16 + (i * (uw - 0.32)) / 10, floor - 0.04, 0.05 + span(i + 70, 0, 0.05)), UP, 0.17, 0.15, DARK, { seed: i + 70, steps: 2 });
+  // What the floor up there is made of, from underneath, where the joists go in.
+  quad(into, [[u0 - 0.08, floor + 0.03, v1 - 0.12], [u1 + 0.08, floor + 0.03, v1 - 0.12], [u1 + 0.08, floor + 0.03, v1 + jut], [u0 - 0.08, floor + 0.03, v1 + jut]], [0, -1, 0], tinted(DARK, 0.75), { shade: 0.35 });
   panel(into, up, { s0: 0, s1: uw, y0: floor + 0.05, y1: eave + 0.1, seed: 55, damp: 0 });
   panel(into, up, { s0: 0, s1: uw, y0: eave, y1: ridge, top: (s) => eave + 0.05 + (1 - Math.abs(s - uw / 2) / (uw / 2)) * (ridge - eave + 0.1), seed: 56, damp: 0, dark: (s, y) => Math.min(1, 0.4 + (eave + (1 - Math.abs(s - uw / 2) / (uw / 2)) * (ridge - eave) - y) * 1.2) });
   beam(into, up, [-0.05, floor + 0.14], [uw + 0.05, floor + 0.16], 0.26, { proud: 0.07, seed: 1 });
@@ -325,11 +327,15 @@ export const yard: Thin = (into, plain) => {
     board(into, f.at(s, 3.62, -0.1), f.at(s, 3.2, 0.72), UP, 0.1, 0.09, DARK, { seed: 20 + i, steps: 3 });
     board(into, f.at(s, 2.72, 0.12), f.at(s, 3.24, 0.62), UP, 0.09, 0.08, DARK, { seed: 25 + i, steps: 3 });
   }
-  for (let i = 0; i < 150; i++) {
+  const bed = (s: number, d: number, lift: number): P3 => f.at(s, 3.72 - ((d + 0.1) / 0.96) * 0.52 + lift, d);
+  const [near, wide] = [sa - 0.33, sb + 0.33];
+  quad(into, [bed(near, 0.8, 0), bed(wide, 0.8, 0), bed(wide, -0.12, 0), bed(near, -0.12, 0)], [f.n[0] * 0.48, 0.88, f.n[2] * 0.48], straws('raffiaDark', 0.55), { shade: 0.6 });
+  quad(into, [bed(wide, 0.8, -0.03), bed(near, 0.8, -0.03), bed(near, -0.12, -0.03), bed(wide, -0.12, -0.03)], [0, -1, 0], tinted(DARK, 0.8), { shade: 0.45 });
+  for (let i = 0; i < 230; i++) {
     const k = i + 1300;
-    const s = sa - 0.32 + span(k, 0, 1) * (sb - sa + 0.64);
-    const t = Math.floor(span(k + 1, 0, 4)) / 4;
-    const at = (u: number, lift: number): P3 => f.at(s + span(k + 2, -0.08, 0.08) * u, 3.72 - (t + u * 0.42) * 0.52 + lift, -0.1 + (t + u * 0.42) * 0.96);
+    const s = near + span(k, 0, 1) * (wide - near);
+    const t = Math.floor(span(k + 1, 0, 5)) / 5;
+    const at = (u: number, lift: number): P3 => f.at(s + span(k + 2, -0.08, 0.08) * u, 3.72 - (t + u * 0.34) * 0.52 + lift, -0.1 + (t + u * 0.34) * 0.96);
     straw(into, [at(0, 0.02), at(0.5, 0.05), at(1, 0.0)], [0, 0.86, 0.5], 0.1, tinted(straws(i % 3 ? 'stubble' : 'raffiaDark', 0.8), span(k + 3, 0.6, 1.2)), 1, { foot: 0.6, end: 0.5 });
   }
 };
@@ -552,6 +558,11 @@ export const landing: Thin = (into, plain) => {
   for (let i = 0; i < 16; i++) {
     const u = -10.42 + (i % 8) * 0.56 + 0.2;
     const y = u > d.slip ? low : low + ((d.bed - d.floor) * (d.slip - u)) / 1.5;
+    if (u < d.slip) {
+      // And whatever they could find to put under it.
+      const v = d.v0 + 0.34 + Math.floor(i / 8) * 0.66;
+      for (let k = 1, at = y - 0.34; at > low - 1.35 && k < 5; k++, at -= 0.24) cobble(into, [u + span(i + k * 7, -0.04, 0.04), at, v + span(i + k * 9, -0.03, 0.03)], [0.29, 0.14, 0.34], tinted(rock('stone', 0.5), span(i + k * 5, 0.75, 1.1)), { cut: true, sides: ['front', 'left', 'right', 'back'], seed: i + k * 11 });
+    }
     cobble(into, [u, Math.max(low - 1.3, y) - 0.11, d.v0 + 0.34 + Math.floor(i / 8) * 0.66], [0.31, 0.13, 0.36], tinted(rock('stone', 0.6), span(i + 40, 0.75, 1.15)), { cut: true, sides: ['top', 'front', 'left', 'right', 'back'], seed: i + 40, turn: [0, 0, u > d.slip ? 0 : 0.75] });
   }
 };
@@ -663,16 +674,7 @@ export const breadBoat: Thin = (into, plain) => {
   for (const m of [-1, 1]) pole(into, (u) => { const t = -1 + 2 * u; return [t * long, sheer(t), m * wide(t)]; }, () => 0.035, tinted(OAK, 1.1), 0, { sides: 6, steps: 18, seed: m });
   for (const m of [-1, 1]) board(into, [m * long * 0.97, -0.25, 0], [m * long * 1.05, sheer(1) + 0.16, 0], [1, 0, 0], 0.11, 0.09, OAK, { seed: m, steps: 4 });
   for (const x of [-1.05, 1.2]) board(into, [x, 0.24, -0.7], [x, 0.24, 0.7], [1, 0, 0], 0.24, 0.05, GREY, { seed: x, steps: 3 });
-  // Loaves, in rows, under a cloth that doesn't cover them.
-  const crust = { ...rock('goldDeep', 0.86), layer: 'clay' as const, rough: 0.8, fuzz: 0.2 };
-  const flour = { ...rock('oatPale', 0.95), layer: 'clay' as const, rough: 0.95 };
-  const loaf = (x: number, y: number, z: number, turn: number, i: number): void => {
-    const [cx, cz] = [Math.cos(turn), -Math.sin(turn)];
-    const at = (a: number, up: number, b: number): P3 => [x + a * cx - b * cz, y + up, z + a * cz + b * cx];
-    pole(into, (u) => at(-0.17 + 0.34 * u, 0.075, 0), (u) => 0.088 * Math.sin(clamp(u, 0, 1) * Math.PI) ** 0.42 + 0.003, tinted(crust, span(i + 60, 0.68, 1.12)), 0, { sides: 9, steps: 8, seed: i });
-    for (const a of [-0.085, 0, 0.085]) pole(into, through([at(a - 0.035, 0.143, 0.05), at(a, 0.169, 0), at(a + 0.035, 0.148, -0.045)]), (u) => 0.013 * Math.sin(clamp(u, 0, 1) * Math.PI) ** 0.5 + 0.001, flour, 0, { sides: 4, steps: 4 });
-  };
-  // As many as go in side by side, and then the ones there wasn't room for.
-  for (let i = 0; i < 15; i++) loaf(-0.62 + Math.floor(i / 3) * 0.36, deck, -0.38 + (i % 3) * 0.38 + span(i, -0.02, 0.02), span(i + 9, -0.16, 0.16), i);
-  for (let i = 0; i < 6; i++) loaf(-0.44 + Math.floor(i / 2) * 0.38 + span(i + 5, -0.03, 0.03), deck + 0.135, -0.19 + (i % 2) * 0.38, 1.57 + span(i + 3, -0.3, 0.3), i + 20);
+  // Loaves: as many as go in side by side, and then the ones there wasn't room for.
+  for (let i = 0; i < 15; i++) loaf(into, [-0.62 + Math.floor(i / 3) * 0.36, deck, -0.38 + (i % 3) * 0.38 + span(i, -0.02, 0.02)], span(i + 9, -0.16, 0.16), i, true);
+  for (let i = 0; i < 6; i++) loaf(into, [-0.44 + Math.floor(i / 2) * 0.38 + span(i + 5, -0.03, 0.03), deck + 0.135, -0.19 + (i % 2) * 0.38], 1.57 + span(i + 3, -0.3, 0.3), i + 20, true);
 };

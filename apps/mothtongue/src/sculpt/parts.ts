@@ -284,6 +284,21 @@ export function eyes(out: Skinned, r: Rest, f: Frame, o: { size?: number; pupil?
         const b = base + j * n + ((i + 1) % n);
         out.index.push(a, a + n, b, b, a + n, b + n);
       }
+    // And one that has been painted on, which can be seen in the dark.
+    const spot = out.position.length / 3;
+    for (let i = 0; i < 8; i++) {
+      const t = ((i - 1) / 7) * Math.PI * 2;
+      const [ax, ay] = i === 0 ? [-0.19, 0.17] : [-0.19 + 0.1 * Math.cos(t), 0.17 + 0.115 * Math.sin(t)];
+      const v: P3 = [Math.sin(ax) * Math.cos(ay), Math.sin(ay), Math.cos(ax) * Math.cos(ay)];
+      out.position.push(cx + v[0] * rad * 1.012, cy + v[1] * rad * 1.012, cz + v[2] * rad * 1.012);
+      out.normal.push(...v);
+      out.color.push(...white);
+      out.surf.push(LAYER.brush, 0.6, 0.2, 0);
+      out.bake.push(1, 0.3);
+      out.skinIndex.push(BONE[`eye${side}`], 0, 0, 0);
+      out.skinWeight.push(1, 0, 0, 0);
+      if (i > 0) out.index.push(spot, spot + i, spot + (i === 7 ? 1 : i + 1));
+    }
     // The lid: a cap over the top of the ball, turned forward to close.
     const lb = out.position.length / 3;
     const lr = rad * 1.09;

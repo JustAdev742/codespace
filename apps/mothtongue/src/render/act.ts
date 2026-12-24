@@ -835,6 +835,8 @@ export class HeroActor {
   private idle = 0;
   private ringing = 0;
   private lay = 0;
+  /** How far she has let go of being anybody, with nobody left to be it at. */
+  private spent = 0;
   /** 0 when she is altogether crows. */
   solid = 1;
   landed = false;
@@ -1338,6 +1340,32 @@ export class HeroActor {
 
       case 'move':
         stand();
+        // It is over, and there is only one of him. Somebody lets go of what has been holding her up.
+        this.spent += ((world.phase === 'word' && run < 0.08 && !cry && !h.tongue && h.said.length === 0 && world.phaseT > 0.3 ? 1 : 0) - this.spent) * (1 - Math.exp(-dt * 5));
+        if (this.spent > 0.02) {
+          const k = this.spent;
+          const him = world.people.find((p) => p.state === 'beaten');
+          // He has lifted a hand; so she has lifted this.
+          const up = him && him.hold > 0 ? ramp(him.hold - world.phaseT, 2.6, 2.2) * ramp(him.hold - world.phaseT, 0, 0.25) : 0;
+          const puff = Math.sin(t * 4.6) * (0.5 + 0.5 * Math.exp(-world.phaseT * 0.35));
+          const low = 1 - up;
+          q.snap = 1.25;
+          q.hips(0, -0.035 * k * low, lerp(-0.1, 0.02, up) * k, 0.16 * k * low);
+          q.spine(lerp(0.05, lerp(0.3, -0.12, up), k) + 0.045 * puff * k * low);
+          q.head(lerp(0.02, lerp(-0.3, 0.04, up), k) + 0.02 * puff, this.look, 0.07 * k * low);
+          q.shrug((0.22 + 0.2 * puff) * k * low);
+          q.feet(0.16, 0, 0.1, -0.13, 0, -0.12);
+          carry = 1;
+          this.held = 0.6;
+          q.gripL = lerp(0.03, 0.15, up);
+          q.gripR = lerp(0.0, 0.02, up);
+          // Both hands on the top of it and the iron in the stubble; or over her head.
+          q.shaft(lerp(0, -0.12, up), lerp(0.725, 1.22, up), lerp(0.46, 0.05, up), lerp(0.02, -0.25, up), lerp(-1, 0.75, up), lerp(-0.1, -0.7, up), 'both');
+          wide = lerp(-0.25, 0.3, up) * k;
+          gape = (0.13 + 0.07 * puff) * k * low;
+          brow = lerp(-0.3, 0.25, k * low);
+          break;
+        }
         if (cry === 'horns') {
           q.spine(0.24 + run * 0.12);
           q.head(0.24, this.look);
@@ -1654,11 +1682,12 @@ export class HeroActor {
         const out = ramp(s, 1.2, 1.5);
         carry = 1;
         this.held = 1.2;
-        q.hips(0.02, 0, 0, 0, 0.1);
-        q.spine(-0.05);
-        q.head(0.04 + 0.2 * hump(s, 0.45, 0.85), this.look, 0.09 * k);
+        // She was leaning on it.
+        q.hips(0.02, 0, lerp(-0.08, 0, k), lerp(0.14, 0, k), 0.1 * k);
+        q.spine(lerp(0.26, -0.05, k));
+        q.head(lerp(-0.26, 0.04, k) + 0.2 * hump(s, 0.45, 0.85), this.look, 0.09 * k);
         q.shrug(0.5 * hump(s, 0.1, 0.6));
-        q.shaft(-0.2, lerp(0.7, 0.9, k), 0.18, -0.2, 0.75, -0.6, 'right');
+        q.shaft(lerp(0, -0.2, k), lerp(0.725, 0.9, k), lerp(0.46, 0.18, k), lerp(0.02, -0.2, k), lerp(-1, 0.75, k), lerp(-0.1, -0.6, k), 'right');
         q.handL(lerp(0.3, 0.42, out), lerp(0.62, 0.94, out), lerp(0.06, 0.42, out), 0.4);
         wide = 0;
         brow = 0.2;

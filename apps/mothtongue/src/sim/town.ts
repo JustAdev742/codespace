@@ -2,13 +2,13 @@
 // then it doesn't stop. Everything she can do here, and everything it costs her, is done to something that
 // belongs to somebody: a line of washing, a water-gate, a door that was the right size yesterday.
 
-import { assemble, downRoad, put, send, sendHome, soul, type Country, type Town } from './country.ts';
+import { assemble, downRoad, edge, put, send, sendHome, soul, type Country, type Town } from './country.ts';
 import { emit, say, setState } from './harm.ts';
 import { has, much } from './legend.ts';
 import { take } from './lines.ts';
 import { WATER } from './lie.ts';
 import { getsThere } from './road.ts';
-import { CHILDREN, CROWD_POST, DAY_POST, HOME, NIGHT_POST, SOUL_KEYS, type Soul, type SoulKey } from './souls.ts';
+import { CHILDREN, CROWD_POST, DAY_POST, HOME, NIGHT_POST, SOUL_KEYS, type Soul, type SoulAct, type SoulKey } from './souls.ts';
 import { SAYINGS, girth, nameFor, scaleOf, strongest } from './sayings.ts';
 import { arrive, missing, type Mood, type Saying, type Tale, type ThingId } from './tale.ts';
 import type { Hero, Intent, Person, Solid, World } from './types.ts';
@@ -117,13 +117,79 @@ function atTheGate(world: World, h: Hero, dt: number): void {
   g.asked++;
 }
 
+/**
+ * What a square full of people does at the first sight of each. Nobody has told them to. How far it moves them, back
+ * or closer; what they do there; and how high up it is that they are looking.
+ */
+const STARTLED: Record<ThingId, { by: number; acts: readonly SoulAct[]; high?: number }> = {
+  goat: { by: -0.35, acts: ['peer', 'point', 'gape'] },
+  bull: { by: -0.25, acts: ['peer', 'gape', 'peer', 'crane'] },
+  king: { by: 0, acts: ['kneel', 'aside', 'peer'] },
+  arms: { by: 0.3, acts: ['count', 'gape', 'count'] },
+  grip: { by: 0.35, acts: ['stow', 'peer', 'stow'] },
+  hot: { by: -0.3, acts: ['offer', 'peer', 'offer'] },
+  fire: { by: 0.85, acts: ['shield', 'shield', 'gape'] },
+  wings: { by: 0.25, acts: ['crane', 'crane', 'point'], high: 2.3 },
+  church: { by: 0.6, acts: ['crane', 'gape', 'crane'], high: 2.8 },
+  river: { by: 0.3, acts: ['mind', 'mind', 'peer'] },
+  strides: { by: 0.2, acts: ['mind', 'gape', 'peer'] },
+  hooves: { by: -0.15, acts: ['peer', 'mind', 'point'] },
+  giant: { by: 0.5, acts: ['crane', 'shield', 'crane'], high: 3.6 },
+  crows: { by: 0.7, acts: ['shield', 'crane', 'shield'], high: 1.8 },
+  unseen: { by: 0, acts: ['seek', 'seek', 'gape'] },
+};
+
+/** Here it is, then. */
+function startle(world: World, h: Hero, thing: ThingId, n: number): void {
+  const { here, becoming } = town(world);
+  const b = becoming as NonNullable<Town['becoming']>;
+  const { by, acts, high } = STARTLED[thing];
+  const more = Math.abs(by) > Math.abs(b.room) ? by - b.room : 0;
+  if (more) b.room = by;
+  here.forEach((key, i) => {
+    const s = soul(world, key as SoulKey);
+    if (s.busy > 0 || s.act === 'gone' || (s.to && !s.to.facing)) return;
+    const small = CHILDREN.has(key);
+    let act = acts[(i * 2 + n) % acts.length] as SoulAct;
+    // A child has never been told to be frightened of anything on this list.
+    if (small && (act === 'shield' || act === 'kneel' || act === 'stow')) act = 'gape';
+    s.eyes = high ? { x: h.pos.x, y: h.pos.y + high, z: h.pos.z } : h.pos;
+    const d = Math.max(0.5, flat(s.pos, h.pos));
+    if (more && d < 7) edge(s, s.pos.x + ((s.pos.x - h.pos.x) / d) * more, s.pos.z + ((s.pos.z - h.pos.z) / d) * more, act);
+    else {
+      s.act = act;
+      // And not all of them at the same moment.
+      s.st = -0.09 * ((i * 5 + n) % 6);
+    }
+  });
+  // Whoever is next to the smallest of them has hold of her by the collar.
+  if (b.room >= 0.6 && more > 0 && here.includes('wick') && here.includes('comfit')) {
+    const [w, by2] = [soul(world, 'wick'), soul(world, 'comfit')];
+    const to = w.to ?? w.pos;
+    const d = Math.max(0.5, flat(to, h.pos));
+    send(by2, to.x + ((to.x - h.pos.x) / d) * 0.46, to.z + ((to.z - h.pos.z) / d) * 0.46, 'offer', yawTo(to, h.pos), 2.4);
+  }
+}
+
+/** For as long as it is only a shadow, whoever is standing by the wall it is on has the best of it. */
+function onlookers(world: World, h: Hero): void {
+  const at = toTown(h.pos.x, h.pos.z);
+  for (const k of ['tunnock', 'mump', 'sculley'] as const) {
+    const s = soul(world, k);
+    if (!town(world).here.includes(k) || (s.to && !s.to.facing)) continue;
+    s.eyes = { ...inTown(at.u, -7.2), y: SQUARE + 2.7 };
+    s.act = 'crane';
+    s.st = -0.2;
+  }
+}
+
 function begin(world: World, h: Hero, gate: boolean): void {
   const c = country(world);
   const tale = c.tale as Tale;
   const said = arrive(tale, 'Slubwater');
   // The biggest of them first: that is the one they are all waiting for.
   const order = strongest(said);
-  c.town.becoming = { t: 0, hero: h.id, said: order, shade: 0, done: 0, gate, named: false, asked: false };
+  c.town.becoming = { t: 0, hero: h.id, said: order, shade: 0, done: 0, gate, named: false, asked: false, room: 0 };
   h.said = [];
   h.state = 'held';
   h.st = 0;
@@ -172,11 +238,13 @@ function turning(world: World, h: Hero, i: Intent, dt: number): void {
     if (at(t)) {
       b.shade++;
       emit(world, { type: 'shade', hero: h.id, part: s.part, thing: s.thing });
+      onlookers(world, h);
     }
     if (at(t + TURNING.lag)) {
       b.done++;
       h.said.push(s as Saying);
       emit(world, { type: 'become', hero: h.id, part: s.part, thing: s.thing, n, of: b.said.length });
+      startle(world, h, s.thing, n);
     }
     if (at(t + TURNING.lag + 0.45)) say(world, speaker(world, ['clout', 'sallow', 'marrow', 'comfit', 'bannock'], n * 2 + (world.seed % 3)).id, SEEN[s.thing], 'talk');
   });

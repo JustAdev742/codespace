@@ -12,6 +12,7 @@ import type { FolkActor, HeroActor } from './act.ts';
 import type { Floss } from './floss.ts';
 import { FRONT, THREAD, flameFront, ripple } from './forms.ts';
 import { landY } from '../sim/lie.ts';
+import { DOOR, SQUARE, inTown } from '../sim/valley.ts';
 import { Moths } from './moths.ts';
 import { hash } from './noise.ts';
 import { AIR, AIRS, night } from './paint.ts';
@@ -149,7 +150,7 @@ function seam(points: readonly P3[]): Pattern {
     const b = p[1] > 0.9 ? { a: BONE.spine } : { a: BONE.coatBL, b: BONE.coatBR, w: 0.5 };
     const n: P3 = [0, 0.1, -1];
     for (let k = 0; k < 2; k++)
-      for (const s of [1, -1]) o.stitch([p[0], p[1] + k * 0.014, p[2] - 0.012 - 0.006 * (s > 0 ? 1 : 0)], [0.125 * s, 0.07, 0], n, 0.0165, k ? dark : red, 0.3, from + 0.02 + 0.13 * hash(i * 4 + k * 2 + s), b);
+      for (const s of [1, -1]) o.stitch([p[0], p[1] + k * 0.014, p[2] - 0.001 - 0.005 * (s > 0 ? 1 : 0)], [0.105 * s, 0.062, 0], n, 0.0165, k ? dark : red, 0.3, from + 0.02 + 0.13 * hash(i * 4 + k * 2 + s), b);
   });
   return o;
 }
@@ -357,6 +358,25 @@ export class Fx {
           }
         }
         break;
+      case 'heave':
+      case 'door': {
+        // A house gives a little before she does.
+        if (e.type === 'door' && e.act !== 'jam' && e.act !== 'free') break;
+        const many = e.type === 'heave' ? 10 : e.act === 'free' ? 26 : 15;
+        for (let i = 0; i < many; i++) {
+          const k = i * 7 + world.t * 13;
+          const side = hash(k) > 0.5 ? 1 : -1;
+          const top = hash(k + 1) > 0.6;
+          const out = hash(k + 2) > 0.45 ? -0.2 : 0.22;
+          const p = inTown(DOOR.u + out, DOOR.v + side * (top ? hash(k + 3) * 0.5 : 0.5 + 0.12 * hash(k + 3)));
+          const y = SQUARE + (top ? DOOR.high + 0.06 : 0.7 + hash(k + 4) * 1.1);
+          const v = inTown(DOOR.u + out * 4, DOOR.v + side * 0.4 * hash(k + 5));
+          const w = inTown(DOOR.u, DOOR.v);
+          if (i % 3 === 0) P.puff(p.x, y, p.z, { v: [(v.x - w.x) * 0.5, -0.1, (v.z - w.z) * 0.5], size: 0.14 + 0.1 * hash(k + 6), life: 0.8, color: 'lime', lighter: 1.1 });
+          else P.tuft(p.x, y, p.z, { v: [v.x - w.x, 0.3 + hash(k + 7) * 0.7, v.z - w.z], size: 0.035 + 0.05 * hash(k + 8), life: 0.75, color: i % 5 === 1 ? 'oatDark' : 'lime', lighter: 1.15, fall: 5.5, drag: 0.5, chaff: true });
+        }
+        break;
+      }
       case 'fall':
         if (hero) P.ring(hero.pos.x, hero.pos.y, hero.pos.z, 10, 2.2, 0.18);
         break;

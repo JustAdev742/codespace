@@ -65,7 +65,7 @@ export function roadside(x: number, z: number): { i: number; off: number } {
 }
 
 /** Past where anybody can walk, if there is a river there, the edge of the road goes down into it like any other bank: this far. */
-function fallAt(x: number, z: number, i: number, off: number): number {
+export function fallAt(x: number, z: number, i: number, off: number): number {
   // As far as the wall of the town.
   if (i > 63) return 0;
   let from = wideAt(Math.min(i, 61.99), off > 0) + 0.3;

@@ -238,6 +238,7 @@ export function coping(into: Skinned, f: Face, s0: number, s1: number, y: number
       sides: ['top', 'front', 'back', 'left', 'right', 'foot'],
       moss,
       deep: 0.5,
+      cut: true,
     });
     s += w;
   }

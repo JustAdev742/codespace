@@ -3,6 +3,7 @@
 // with a jug that nobody came back for. The middle of it is bare, and wide enough for a shadow.
 
 import { hash, noise3 } from '../render/noise.ts';
+import { mixTint } from '../render/palette.ts';
 import { STUB, STUBS, stubTop } from '../sim/bonfire.ts';
 import { egg, lump, ring, rough, slab, smax, type Field, type Lump, type P3, type Skin } from './kit.ts';
 import type { Skinned } from './mesh.ts';
@@ -43,9 +44,9 @@ export function gable(stones: Lump[]): Lump[] {
   // Only what is flat against the wall: not the rubble in front of it, nor the stones round the hearth.
   const front = (z: number): number => (Math.abs(z - 0.32) - 0.05) * 7;
   const rubbed = (x: number, y: number, seed: number): number => noise3(x * 1.4 + seed, y * 1.4, 4) * 0.34 + noise3(x * 6, y * 5 + seed, 2) * 0.12;
-  // Upstairs, somebody once chose blue. Downstairs is limewash, with a red band to hide the boots.
+  // Upstairs, somebody once chose blue. Downstairs is limewash, with a band of tar round the bottom to keep the wet out.
   l.push(lump((x, y, z) => (Math.max(FLOOR + 0.05 - y, front(z)) + 0.17 + rubbed(x, y, 3) * 0.62) * FAINT, 0, clay(rock('indigoPale', 1.2)), 0, { dab: true }));
-  l.push(lump((x, y, z) => Math.min((Math.max((y - 0.98) * 1.4, front(z)) + 0.16 + rubbed(x, y, 8) * 0.55) * FAINT, 1), 0, clay(rock('madderDeep', 1.25)), 0, { dab: true }));
+  l.push(lump((x, y, z) => Math.min((Math.max((y - 0.98) * 1.4, front(z)) + 0.16 + rubbed(x, y, 8) * 0.55) * FAINT, 1), 0, clay({ ...rock('iron', 0.8), color: mixTint('iron', 'bark', 0.55, 0.92) }), 0, { dab: true }));
   // Where a picture hung.
   l.push(lump((x, y, z) => Math.max(Math.abs(x - 0.92) - 0.24, Math.abs(y - 3.42) - 0.31, front(z)), 0, clay(rock('indigoPale', 1.75)), 0, { dab: true }));
 
@@ -68,7 +69,7 @@ export function gable(stones: Lump[]): Lump[] {
     const face = STUB.off - STUB.deep - 0.02;
     const ragged = (y: number, z: number): number => noise3(z * 2.7, y * 2.5, w.side * 7) * 0.14 + noise3(z * 0.9, y * 0.9, w.side * 3) * 0.2;
     l.push(lump((x, y, z) => smax(Math.abs(w.side * x - face - 0.06) - 0.09 - noise3(z * 3, y * 3, 1) * 0.01, Math.max(z - w.out + 0.42 + ragged(y, z), y - top(z) + 0.3 + ragged(y, z), 0.1 - y, 0.2 - z), 0.03), 0, clay(rock('lime', 0.98)), 0.02));
-    l.push(lump((x, y, z) => Math.min((Math.max((y - 0.98) * 1.4, (Math.abs(w.side * x - face) - 0.06) * 7) + 0.16 + rubbed(z, y, 8) * 0.55) * FAINT, 1), 0, clay(rock('madderDeep', 1.25)), 0, { dab: true }));
+    l.push(lump((x, y, z) => Math.min((Math.max((y - 0.98) * 1.4, (Math.abs(w.side * x - face) - 0.06) * 7) + 0.16 + rubbed(z, y, 8) * 0.55) * FAINT, 1), 0, clay({ ...rock('iron', 0.8), color: mixTint('iron', 'bark', 0.55, 0.92) }), 0, { dab: true }));
     // What fell off the end of it, and has stayed there.
     for (let i = 0; i < 7; i++) {
       const k = 5000 + i + w.side * 60;

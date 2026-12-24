@@ -42,6 +42,7 @@ interface Manner {
 }
 
 const wag = (a: Now, hz: number): number => Math.sin(a.t * hz);
+const frac = (x: number): number => x - Math.floor(x);
 
 const MANNER: Record<SoulKey, Manner> = {
   mump: {
@@ -525,9 +526,10 @@ export class SoulActor {
         q.hips(0, drop - 0.015, -0.05 * k, -0.05 * k);
         q.spine(me.stoop - 0.16 * k + 0.004 * wag(a, 40));
         q.head(lookPitch, lookYaw, 0.06 * n(6, 0.3));
-        wide = 2;
-        gape = child ? 0.36 : 0.27;
-        brow = 1;
+        // Some of them have seen worse.
+        wide = 0.75 + 0.95 * frac(this.seed * 0.37);
+        gape = (child ? 0.36 : 0.14) + 0.14 * frac(this.seed * 0.71);
+        brow = 0.4 + 0.6 * frac(this.seed * 0.53);
         break;
       }
       case 'point': {
@@ -639,6 +641,117 @@ export class SoulActor {
         q.handL(lerp(0.3, 0.52, k), lerp(0.7, 0.84, k) + drop, 0.3, 0.6);
         wide = 0.4;
         brow = 0.7;
+        break;
+      }
+      case 'shield': {
+        // An arm up in front of it, and as much of the rest of them behind the arm as will go.
+        const k = ramp(since, 0, 0.22);
+        const m = frac(this.seed * 0.43) > 0.5 || kind || s.has ? 1 : -1;
+        hands();
+        q.snap = 1.5;
+        q.hips(0.05 * m * k, -0.06 * k, -0.1 * k, -0.06 * k, 0.42 * m * k);
+        q.spine(-0.1 * k + 0.012 * wag(a, 13), 0.3 * m * k, 0);
+        q.head(lookPitch + 0.14, lookYaw - 0.25 * m * k, 0.12 * m);
+        const up = lerp(0.7, 1.21, k) + 0.012 * wag(a, 9);
+        if (m > 0) q.handL(lerp(0.3, -0.05, k), up, 0.34, 1);
+        else {
+          q.handR(lerp(-0.3, 0.05, k), up, 0.34, 1);
+          q.handL(0.26, 0.9, 0.46 * k, 0.6);
+        }
+        wide = 0.25;
+        brow = -0.2;
+        break;
+      }
+      case 'crane': {
+        // Up, and up. It is a good thing somebody had hold of the hat.
+        const k = ramp(since, 0, 0.5);
+        const how = Math.floor(frac(this.seed * 0.29) * 3);
+        hands();
+        q.hips(0, -0.012, -0.07 * k, -0.07 * k);
+        q.spine(lerp(me.stoop, -0.17, k), 0, 0.03 * n(4, 0.5));
+        q.head(lookPitch, lookYaw, 0.06 * n(6, 0.3));
+        if (how === 0) q.handL(lerp(0.3, 0.12, k), lerp(0.7, 1.42, k), 0.03, 1);
+        else if (how === 1) q.handL(lerp(0.3, 0.06, k), lerp(0.7, 1.26, k), 0.24, 0.9);
+        wide = 0.9;
+        gape = child ? 0.34 : 0.2;
+        brow = 0.9;
+        break;
+      }
+      case 'peer': {
+        // It can't be. Well, let's have a look, then.
+        const k = ramp(since, 0, 0.45);
+        const near = 0.5 + 0.5 * Math.sin(t * 0.7 + this.seed);
+        hands();
+        q.hips(0, -0.045 * k, -0.12 * k, 0.24 * k);
+        q.spine(me.stoop * (1 - k) + (0.3 + 0.1 * near) * k, 0, 0.05 * n(3, 0.5));
+        q.head(lookPitch - 0.44 * k, lookYaw, 0.16 * n(6, 0.4) * k);
+        if (!s.has) {
+          if (frac(this.seed * 0.61) > 0.45) q.handL(0.16, lerp(0.66, 0.47, k), 0.24, 0.55);
+          else q.handL(0.05, lerp(0.7, 0.99, k), lerp(0.2, 0.42, k), 0.4);
+          if (!kind) q.handR(-0.16, lerp(0.66, 0.47, k), 0.24, 0.55);
+        }
+        wide = 0.35 + 0.5 * near;
+        gape = 0.05;
+        brow = -0.25 + 0.5 * near;
+        break;
+      }
+      case 'count': {
+        // One, two, three. No. One, two.
+        const beat = t * 2.3 + this.seed;
+        const i = Math.floor(beat) % 7;
+        const f = beat - Math.floor(beat);
+        const on = Math.min(1, f * 3.2);
+        hands();
+        q.spine(me.stoop * 0.5, -0.1);
+        q.handL(-0.14 + 0.09 * (i + on) + lookYaw * 0.4, 1.05 - lookPitch * 0.3 + 0.045 * Math.sin(on * Math.PI), 0.62, 0.25);
+        q.head(lookPitch + 0.05 * Math.sin(on * Math.PI), lookYaw + 0.07 * (i - 3), 0.08);
+        wide = 0.5;
+        gape = 0.05 + 0.13 * Math.sin(Math.min(1, f * 1.6) * Math.PI);
+        brow = i === 0 && f < 0.6 ? -0.6 : 0.35;
+        break;
+      }
+      case 'mind': {
+        // Whatever she has brought in with her, they have it on their boots.
+        const k = ramp(since, 0, 0.3);
+        const beat = t * 3.1 + this.seed;
+        const ankle = rest.ankle / sh;
+        hands();
+        q.hips(0.03 * Math.sin(beat), -0.03, -0.03, 0.08 * k);
+        q.spine(me.stoop + 0.2 * k, 0.06 * Math.sin(beat));
+        q.head(lerp(lookPitch, 0.62, k * (0.62 + 0.38 * Math.sin(beat * 0.31))), lookYaw * 0.4, 0);
+        if (!s.has) q.handL(0.25, 0.63, 0.2, 0.6);
+        if (!s.has && !kind) q.handR(-0.25, 0.63, 0.2, 0.6);
+        if (run < 0.05) q.feet(0.1, ankle + 0.13 * k * Math.max(0, Math.sin(beat)), 0.03, -0.1, ankle + 0.13 * k * Math.max(0, -Math.sin(beat)), 0.03);
+        wide = 0.7;
+        gape = 0.06;
+        brow = 0.5;
+        break;
+      }
+      case 'stow': {
+        // How do you do. No, they won't.
+        const k = ramp(since, 0, 0.3);
+        hands();
+        q.hips(0, -0.01, -0.05 * k, -0.05 * k);
+        q.spine(-0.08 * k, 0, 0.02 * n(3, 0.7));
+        q.head(lookPitch + 0.06, lookYaw, 0.1);
+        if (!s.has) q.handL(0.09, 0.72, lerp(0.1, -0.24, k), 0.35);
+        if (!s.has && !kind) q.handR(-0.09, 0.7, lerp(0.1, -0.24, k), 0.35);
+        wide = 0.6;
+        brow = 0.6;
+        break;
+      }
+      case 'seek': {
+        // They know she is here. Everybody has said so.
+        const look = Math.sin(t * (0.7 + 0.3 * frac(this.seed * 0.3)) + this.seed) * 1.05;
+        hands();
+        q.spine(me.stoop + 0.1, look * 0.3);
+        q.head(0.1 * n(5, 0.8), look, 0.08);
+        b.gaze.set(at.x + Math.sin(yaw + look * 1.3) * 5, eye - 0.1, at.z + Math.cos(yaw + look * 1.3) * 5);
+        if (frac(this.seed * 0.47) > 0.5) q.handL(0.06, 1.25, 0.25, 0.9);
+        else q.handL(0.2 + 0.12 * n(1, 1.1), 0.95 + 0.06 * n(2, 1.4), 0.6, 0.4);
+        wide = 0.7;
+        gape = 0.05;
+        brow = 0.2 + 0.3 * n(4, 0.6);
         break;
       }
       case 'gone':

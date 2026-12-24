@@ -252,6 +252,8 @@ export class Body {
   sling: { bone: number; at: THREE.Vector3; q: THREE.Quaternion } | null = null;
   /** Point the eyes are on. */
   readonly gaze = new V3();
+  /** Where everybody is being watched from. */
+  static readonly lens = new V3();
   private readonly armD: [THREE.Vector3, THREE.Vector3];
   private readonly armN: [THREE.Vector3, THREE.Vector3];
   private readonly elbow = [new V3(), new V3()];
@@ -573,10 +575,16 @@ export class Body {
     ] as const) {
       this.child(e, BONE.head, null);
       const d = a2.copy(look).sub(P[e] as THREE.Vector3).applyQuaternion(q2.copy(Q[BONE.head] as THREE.Quaternion).invert());
-      const ey = clamp(Math.atan2(d.x, d.z), -0.5, 0.5);
+      let ey = clamp(Math.atan2(d.x, d.z), -0.5, 0.5);
       const ep = clamp(-Math.atan2(d.y, Math.hypot(d.x, d.z)), -0.4, 0.35);
+      // From the side there would be nothing but white. A puppet's eyes are always turned a little towards whoever is watching.
+      const from = b1.copy(Body.lens).applyMatrix4(inv).sub(P[e] as THREE.Vector3).applyQuaternion(q2);
+      const side = Math.atan2(from.x, from.z);
+      if (Math.abs(side) < 2.2) ey += Math.sign(side - ey) * clamp(Math.abs(side - ey) - 0.65, 0, 0.36);
       (Q[e] as THREE.Quaternion).multiply(turn(ep, ey, 0));
-      this.child(l, BONE.head, turn(g(C.lid) + ep * 0.45, 0, 0));
+      // Wherever it is looking, half of what it is looking with can be seen. Except to blink.
+      const lid = g(C.lid) + ep * 0.45;
+      this.child(l, BONE.head, turn(lid > 0.62 ? lid : Math.min(lid, ep + 0.03), 0, 0));
     }
 
     // The shaft first, since hands go to it.

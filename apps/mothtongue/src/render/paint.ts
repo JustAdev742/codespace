@@ -2,6 +2,7 @@
 // stone, lit softly the way wool is, with the night air between it and the eye.
 
 import * as THREE from 'three';
+import { WATER } from '../sim/lie.ts';
 import { ALONG, ARCH, GATE, OUT, SQUARE, inTown, quayAt } from '../sim/valley.ts';
 import { tint } from './palette.ts';
 import { stuff } from './stuff.ts';
@@ -566,7 +567,8 @@ uniform float uFigure;
 uniform float uDrain;
 ${TRIPLANAR}
 ${AIR}
-${o.ground ? `${TRODDEN[o.ground]}uniform vec3 uMud;${SKY_IN}${o.ground === 'lane' ? GATE_IN : ''}${RINGS}${DRAWN_BACK}` : TUNNEL}
+${o.ground ? `${TRODDEN[o.ground]}#define SHORE ${(WATER + 0.42).toFixed(3)}
+uniform vec3 uMud;${SKY_IN}${o.ground === 'lane' ? GATE_IN : ''}${RINGS}${DRAWN_BACK}` : TUNNEL}
 ${o.declareFragment ?? ''}`,
       )
       .replace('#include <lights_physical_pars_fragment>', lit)
@@ -598,15 +600,28 @@ grain.slope *= 1.0 - 0.9 * min(uDay, 1.0) * smoothstep(5.0, 34.0, distance(vSpot
 {
   // Trodden earth shows through wherever the wool has worn away.
   Grain bare = ${o.ground === 'land' ? `flatAt(texture(uStuff, vec3(vRest.xz * vSurf.x * 0.8, ${LAYER.earth.toFixed(1)})))` : `grainAt(vRest * vSurf.x * 0.8, restN, ${LAYER.earth.toFixed(1)})`};
-  float w = smoothstep(0.38, 0.62, max(vBare, mark.a) + (bare.height - grain.height) * 0.45);
+  // Out of the river there is mud before there is grass, and nobody has drawn a line where the one stops.
+  float shore = 0.0;
+  float lie = vSpot.y + vSpot.w;
+  if (lie < SHORE + 1.1) {
+    float lap = texture(uStuff, vec3(vSpot.xz * 0.075, ${LAYER.brush.toFixed(1)})).z * 0.62 + texture(uStuff, vec3(vSpot.zx * 0.31 + 0.4, ${LAYER.brush.toFixed(1)})).z * 0.38;
+    shore = smoothstep(-0.16, 0.2, SHORE - lie + (lap - 0.5) * 1.5 + (0.5 - bare.height) * 0.16);
+    diffuseColor.rgb = mix(diffuseColor.rgb, uMud * (0.34 + 0.3 * lap), shore);
+    fuzzHere *= 1.0 - 0.93 * shore;
+  }
+  float w = smoothstep(0.38, 0.62, max(max(vBare, shore), mark.a) + (bare.height - grain.height) * 0.45);
   grain.slope = mix(grain.slope, bare.slope * 1.25, w);
   grain.height = mix(grain.height, bare.height, w);
   grain.hollow = mix(grain.hollow, bare.hollow, w);
-  diffuseColor.rgb = mix(diffuseColor.rgb, uMud, smoothstep(0.3, 0.7, mark.a + (bare.height - 0.5) * 0.4) * (1.0 - vBare));
+  diffuseColor.rgb = mix(diffuseColor.rgb, uMud, smoothstep(0.3, 0.7, mark.a + (bare.height - 0.5) * 0.4) * (1.0 - max(vBare, shore)));
 ${
   o.ground === 'lane'
     ? `  // By night dry dust is the palest thing there is after the moon, or nobody would ever get home.
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(2.75, 2.3, 1.72), 0.8 * w * (1.0 - smoothstep(0.08, 0.36, mark.g)) * (1.0 - smoothstep(0.3, 0.95, uDay)));`
+  // But where it comes out of the field it still has the field on it.
+  float field = 1.0 - smoothstep(18.6, 22.4, length(vSpot.xz) + (texture(uStuff, vec3(vSpot.xz * 0.23, ${LAYER.brush.toFixed(1)})).z - 0.5) * 5.0 + (bare.height - 0.5) * 1.2);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uMud * 0.94, field * w);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(2.75, 2.3, 1.72), 0.8 * w * (1.0 - field) * (1.0 - smoothstep(0.08, 0.36, mark.g)) * (1.0 - smoothstep(0.3, 0.95, uDay)));
+  damp = max(damp, 0.4 * field * w);`
     : ''
 }
   if (mark.r + mark.b + mark.g > 0.004) {
@@ -620,9 +635,11 @@ ${
     grain.slope += vec3(g.x, 0.0, g.y) * soft / uBump;
     diffuseColor.rgb *= (1.0 - 0.3 * mark.r * soft) * (1.0 + 0.2 * mark.b);
     bare0 = bare.height;
-    pool = smoothstep(0.5, 0.56, mark.g + (0.5 - bare.height) * 0.12);
+    // Every stone and clod that is high enough stands out of it, and the edge goes round them.
+    pool = smoothstep(0.5, 0.55, mark.g + (0.5 - bare.height) * 0.34);
     diffuseColor.rgb *= 1.0 - 0.34 * damp;
   }
+  damp = max(damp, shore);
 }`
             : `Grain grain = grainAlong(vRest * vSurf.x, restN, vLayer);${
                 o.key === 'puppet'
@@ -669,7 +686,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.
       )
       .replace(
         '#include <emissivemap_fragment>',
-        /* glsl */ `totalEmissiveRadiance += diffuseColor.rgb * vSpot.w;
+        /* glsl */ `${o.ground ? '' : 'totalEmissiveRadiance += diffuseColor.rgb * vSpot.w;'}
 if (uMoth.w > 0.0) {
   // A story gives off a little light of its own.
   vec3 to = uMoth.xyz - vSpot.xyz;
@@ -685,36 +702,39 @@ ${
   totalEmissiveRadiance += (diffuseColor.rgb + 0.012 * (1.0 - mark.r)) * vec3(1.0, 0.36, 0.09) * uFire.w * (3.4 * exp(-away * 0.42) + 0.5 * exp(-away * 0.09));
 }
 if (pool > 0.0) {
-  // Standing water: the sky, both fires and the moon, the other way up.
+  // Standing water: whatever is over it, the other way up. From straight above it is only something dark to step in.
   vec3 look = normalize(vSpot.xyz - cameraPosition);
-  vec2 still = texture(uStuff, vec3(vSpot.xz * 0.55 + uTime * vec2(0.011, 0.007), ${LAYER.brush.toFixed(1)})).xy - 0.5;
+  vec2 still = texture(uStuff, vec3(vSpot.xz * 0.55 + uTime * vec2(0.011, 0.007), ${LAYER.brush.toFixed(1)})).xy + texture(uStuff, vec3(vSpot.zx * 1.3 - uTime * vec2(0.009, 0.016), ${LAYER.brush.toFixed(1)})).xy - 1.0;
   vec2 rung = ringsAt(vSpot.xz) * 0.22;
-  vec3 n = normalize(vec3(still.x * 0.05 + rung.x, 1.0, still.y * 0.05 + rung.y));
+  vec3 n = normalize(vec3(still.x * 0.034 + rung.x, 1.0, still.y * 0.034 + rung.y));
   vec3 d = reflect(look, n);
   d.y = abs(d.y);
-  float glance = 0.05 + 0.95 * pow(1.0 - saturate(dot(n, -look)), 3.2);
+  float glance = 0.07 + 0.93 * pow(1.0 - saturate(dot(n, -look)), 3.8);
   float moonward = saturate(dot(d, uMoonDir) * 0.5 + 0.5);
   vec3 up = skyIn(d);
+  // Hills, a tree or two, and the grass at the edge of it, in front of the sky and on their heads.
+  float round = atan(d.x, d.z) * 0.15915494;
+  float over = d.y / max(length(d.xz), 1e-3);
+  float hills = 0.045 + 0.13 * textureLod(uStuff, vec3(round * 3.0, 0.31, ${LAYER.brush.toFixed(1)}), 1.0).z;
+  float blades = 0.05 + 0.3 * pow(textureLod(uStuff, vec3(round * 21.0 + vSpot.xz * 0.02, ${LAYER.brush.toFixed(1)}), 0.0).z, 1.6);
+  float stands = max(smoothstep(0.012, -0.012, over - hills), 0.85 * smoothstep(0.03, -0.03, over - blades));
+  up = mix(up, mix(uAirDark, uLow, 0.5 * min(uDay, 1.0)) * mix(0.55, 0.22, min(uDay, 1.0)), stands);
 ${o.ground === 'lane' ? '  up = gateIn(vSpot.xyz, d, up);' : ''}
+  // It is never as bright as what is in it.
+  float stroke = texture(uStuff, vec3(vSpot.xz * 0.21 + still * 0.05, ${LAYER.brush.toFixed(1)})).z;
+  up *= (0.62 + 0.5 * smoothstep(0.3, 0.75, stroke)) * mix(1.0, 0.62, saturate(uDay * 1.4 - 0.2));
   up += fireAlong(vSpot.xyz, d, uFire, uTall.x) + fireAlong(vSpot.xyz, d, uSmallFire, uTall.y);
-  // Strokes of paint lying across the way it is looked at, wider the nearer they are, and shivering a little.
-  vec2 off = vSpot.xz - cameraPosition.xz;
-  float gone = length(off);
-  vec2 ahead = off / max(gone, 0.01);
-  vec2 lie = vec2(dot(vSpot.xz, vec2(-ahead.y, ahead.x)) * 0.16, log(max(gone, 0.3)) * 1.55 + uTime * 0.004) + rung * 0.4;
-  float stroke = texture(uStuff, vec3(lie, ${LAYER.brush.toFixed(1)})).z * 0.6 + texture(uStuff, vec3(lie * vec2(2.3, 2.9) + 0.37, ${LAYER.brush.toFixed(1)})).z * 0.4;
-  up *= mix(0.42 + 1.5 * smoothstep(0.28, 0.78, stroke), 0.44 + 0.24 * smoothstep(0.28, 0.78, stroke), saturate(uDay * 1.4 - 0.2));
   // The odd star has come down to have a look at itself.
   vec2 cell = floor(vSpot.xz * 3.1);
   float which = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
   vec2 at = fract(vSpot.xz * 3.1) - 0.3 - 0.4 * fract(which * vec2(91.7, 57.3)) + rung;
-  up += vec3(0.8, 0.82, 0.95) * step(which, 0.16) * smoothstep(0.045, 0.018, length(at)) * (0.55 + 0.45 * sin(uTime * 1.3 + which * 80.0)) * saturate(1.0 - uDay * 1.6);
-  float edge = smoothstep(0.5, 0.62, level);
+  up += vec3(1.6, 1.64, 1.9) * step(which, 0.16) * smoothstep(0.04, 0.016, length(at)) * (0.55 + 0.45 * sin(uTime * 1.3 + which * 80.0)) * saturate(1.0 - uDay * 1.6) * (1.0 - stands);
   // Water climbs a little way up whatever holds it, and here and there the light catches in that.
-  float brim = smoothstep(0.5, 0.535, level + (0.5 - bare0) * 0.12) * smoothstep(0.6, 0.55, level + (0.5 - bare0) * 0.12);
-  up += (uAirMoon * (0.12 + 0.7 * pow(moonward, 3.0)) + fireAlong(vSpot.xyz, vec3(d.x, d.y + 0.25, d.z), uFire, uTall.x * 1.13) * 0.5) * brim * smoothstep(0.4, 0.66, bare0 * 0.5 + stroke * 0.5);
-  diffuseColor.rgb *= 1.0 - 0.7 * pool;
-  totalEmissiveRadiance = mix(totalEmissiveRadiance * (1.0 - 0.6 * pool), up * glance, pool * (0.55 + 0.45 * edge));
+  float brink = level + (0.5 - bare0) * 0.34;
+  float brim = smoothstep(0.5, 0.525, brink) * smoothstep(0.585, 0.54, brink);
+  up += (uAirMoon * (0.25 + 1.5 * pow(moonward, 3.0)) + fireAlong(vSpot.xyz, vec3(d.x, d.y + 0.25, d.z), uFire, uTall.x * 1.13) * 0.5) * brim * smoothstep(0.35, 0.65, stroke);
+  diffuseColor.rgb *= 1.0 - 0.78 * pool;
+  totalEmissiveRadiance = mix(totalEmissiveRadiance * (1.0 - 0.6 * pool), up * glance, pool * 0.94);
 }`
     : `{
   // The sky finds the edge of everything, so that nobody is only a hole in the dark.

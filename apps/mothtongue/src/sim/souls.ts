@@ -20,6 +20,8 @@ export type SoulAct =
   | 'tell' | 'listen'
   // about her
   | 'gape' | 'point' | 'kneel' | 'offer' | 'shy' | 'cheer' | 'haul' | 'wave' | 'aside'
+  // at the first sight of her
+  | 'shield' | 'crane' | 'peer' | 'count' | 'mind' | 'stow' | 'seek'
   | 'gone';
 
 export interface Post {
@@ -44,7 +46,7 @@ export interface Soul {
   act: SoulAct;
   st: number;
   /** Where they are on their way to, and what they will do when they get there. */
-  to: { x: number; z: number; yaw: number | null; act: SoulAct; pace: number } | null;
+  to: { x: number; z: number; yaw: number | null; act: SoulAct; pace: number; facing?: boolean } | null;
   /** What they are looking at. */
   eyes: Vec3 | null;
   /** Seconds before they will say anything else. */
@@ -132,7 +134,7 @@ export const STOPS: readonly Stop[] = [
   { key: 'tib', to: 'odo', habit: 'swap', lamp: 'jars', at: 26.6, off: -3.5, light: [0.75, 0.55, 0.3] },
   { key: 'marrow', to: 'sculley', habit: 'grow', lamp: 'fire', at: 34.8, off: -4.3, light: [0.95, 0.55, 0.35] },
   { key: 'crake', to: null, habit: 'sour', lamp: 'window', at: 42.2, off: -2.9, light: [0.35, 0.8, 1.5] },
-  { key: 'tunnock', to: null, habit: 'join', lamp: 'lantern', at: 56.4, off: 2.5, light: [-0.85, -0.3, 1.15], story: TUNNOCKS },
+  { key: 'tunnock', to: null, habit: 'join', lamp: 'lantern', at: 56.4, off: 3.1, light: [-0.85, -0.3, 1.15], story: TUNNOCKS },
 ];
 export const tellerOf = (s: Stop): Teller => ({ id: s.key, habit: s.habit, ...(s.story ? { story: s.story } : {}) });
 /** Which nights which of them are sitting up with a light. There are always three, or nearly. */
@@ -166,7 +168,7 @@ export const NIGHT_POST: Partial<Record<SoulKey, Post>> = {
   marrow: onRoad(34.8, -4.3, 1.7, 0.42),
   sculley: onRoad(36.6, -3.9, 0.7, 0.42),
   crake: onRoad(42.2, -2.9, 1.1),
-  tunnock: onRoad(56.4, 2.5, 0.8, 0.5),
+  tunnock: onRoad(56.4, 3.1, 0.8, 0.5),
 };
 
 /** Mump's sheep, on the other side of the lantern from him. She goes everywhere with him, and he has been looking for her since Tuesday. */

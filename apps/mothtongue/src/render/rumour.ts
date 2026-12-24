@@ -368,7 +368,8 @@ export class Rumour {
       const near = Math.hypot(this.eye.x - m.x, this.eye.z - m.z);
       const on = l.told ? l.hoop.visible : could && near < TELLS && !this.between;
       if (on || l.mark.cover > 0) {
-        const before = PATCH * clamp(near / 8.5, 0.95, 2);
+        // Big enough to be read from a way off, and not so big, from close to, that it is wearing him.
+        const before = PATCH * Math.min(clamp(near / 8.5, 0.62, 2), 0.42 + near * 0.12);
         const big = l.told ? lerp(before, 0.27 * l.hoop.scale.x, smooth(l.out)) : before;
         // Pinned in their hat, on whichever side of it you are.
         const [ex, ez] = [(this.eye.x - m.x) / near, (this.eye.z - m.z) / near];

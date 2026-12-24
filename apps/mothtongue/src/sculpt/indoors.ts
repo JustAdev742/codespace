@@ -50,13 +50,14 @@ export function jug(into: Skinned, c: P3, k: number, skin: Skin, yaw = 0, seed =
   pole(into, through([t([0.2, 0.86, 0]), t([0.42, 0.88, 0]), t([0.5, 0.66, 0]), t([0.36, 0.42, 0])]), () => 0.045 * k, skin, 0, { sides: 7, steps: 10, seed });
 }
 
-export function loaf(into: Skinned, c: P3, yaw: number, seed = 1): void {
+/** A loaf. One that is only going to be seen from a quay hasn't been made with quite so much care. */
+export function loaf(into: Skinned, c: P3, yaw: number, seed = 1, rough = false): void {
   const t = at(c, yaw);
   // Round on the top, and flat where it sat in the oven.
   const lie = (p: P3): P3 => t([p[1], 0.075 - (p[0] > 0 ? 0.74 : 1.04) * p[0], p[2] * 1.08]);
-  thrown(into, [[0, -0.17], [0.034, -0.166], [0.064, -0.144], [0.082, -0.1], [0.088, -0.034], [0.088, 0.034], [0.082, 0.1], [0.064, 0.144], [0.034, 0.166], [0, 0.17]], tinted(CRUST, span(seed, 0.8, 1.1)), { turn: lie, sides: 22, fine: 2, wonky: 0.05, seed, tone: (_, a) => 0.78 - 0.34 * Math.cos(a) });
+  thrown(into, [[0, -0.17], [0.034, -0.166], [0.064, -0.144], [0.082, -0.1], [0.088, -0.034], [0.088, 0.034], [0.082, 0.1], [0.064, 0.144], [0.034, 0.166], [0, 0.17]], tinted(CRUST, span(seed, 0.8, 1.1)), { turn: lie, sides: rough ? 11 : 22, fine: rough ? 1 : 2, wonky: 0.05, seed, tone: (_, a) => 0.78 - 0.34 * Math.cos(a) });
   // Three cuts across it with a good knife, open where it has risen.
-  for (const a of [-0.088, 0, 0.088]) pole(into, through([t([a - 0.036, 0.136, 0.058]), t([a - 0.012, 0.16, 0.02]), t([a + 0.014, 0.16, -0.022]), t([a + 0.036, 0.138, -0.056])]), (u) => 0.0075 * Math.sin(clamp1(u) * Math.PI) ** 0.75 + 0.0006, CRUMB, 0, { sides: 9, steps: 12 });
+  for (const a of [-0.088, 0, 0.088]) pole(into, through([t([a - 0.036, 0.136, 0.058]), t([a - 0.012, 0.16, 0.02]), t([a + 0.014, 0.16, -0.022]), t([a + 0.036, 0.138, -0.056])]), (u) => 0.0075 * Math.sin(clamp1(u) * Math.PI) ** 0.75 + 0.0006, CRUMB, 0, rough ? { sides: 5, steps: 5 } : { sides: 9, steps: 12 });
 }
 
 /** Something picked in June and hung upside down until it is wanted. */

@@ -63,6 +63,16 @@ vec3 flicked(float az, float y, float many, float share, float least, float most
   float look = 0.72 + 0.28 * sin(uTime * (0.4 + 1.3 * hash(id + 5.5)) + r * 90.0);
   return dab * look * mix(vec3(0.72, 0.78, 1.0), vec3(1.0, 0.82, 0.56), hash(id + 2.2)) * (0.22 + 1.5 * big + 0.4 * hash(id + 6.1));
 }
+/**
+ * How far this is from the middle of something round, as it lies in the picture. A wide lens pulls everything near
+ * the edge of it out longways, and nobody has ever seen a moon like that.
+ */
+vec2 flatly(vec3 d, vec3 it) {
+  vec3 a = (viewMatrix * vec4(d, 0.0)).xyz;
+  vec3 b = (viewMatrix * vec4(it, 0.0)).xyz;
+  if (a.z > -0.05 || b.z > -0.05) return vec2(9.0);
+  return (a.xy / a.z - b.xy / b.z) * b.z;
+}
 void main() {
   vec3 d = normalize(vDir);
   float up = clamp(d.y, -0.2, 1.0);
@@ -108,17 +118,16 @@ void main() {
   c += halo * vec3(0.5, 0.55, 0.68) * still;
 
   float edge = uMoonSize * (1.0 + 0.007 * sin(atan(d.y - uMoonAt.y, d.x - uMoonAt.x) * 5.0));
-  if (toMoon < edge * 1.06) {
-    vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), uMoonAt));
-    vec3 top = cross(uMoonAt, side);
-    vec2 m = vec2(dot(d, side), dot(d, top)) / uMoonSize;
+  vec2 m = flatly(d, uMoonAt) / uMoonSize;
+  float outBy = length(m) * uMoonSize;
+  if (outBy < edge * 1.06 && toMoon < 1.0) {
     vec4 press = texture(uStuff, vec3(m * 0.21 + vec2(0.31, 0.62), ${LAYER.clay.toFixed(1)}));
     float ball = sqrt(max(0.0, 1.0 - dot(m, m) * 0.86));
     float maria = brush(m * 0.16 + 0.4);
     vec3 face = mix(vec3(1.0, 0.8, 0.52), vec3(1.0, 0.93, 0.78), ball) * (0.5 + 0.5 * ball);
     face *= 0.66 + 0.5 * press.a + (press.x - 0.5) * 0.8 - (press.y - 0.5) * 0.5;
     face *= 0.62 + 0.5 * smoothstep(0.36, 0.6, maria);
-    float in1 = smoothstep(edge * 1.02, edge * 0.985, toMoon);
+    float in1 = smoothstep(edge * 1.02, edge * 0.985, outBy);
     c = mix(c, face * 1.45, in1 * (1.0 - cover * 0.35) * (0.16 + 0.84 * still));
   }
   if (uDay > 0.55) {
@@ -131,11 +140,13 @@ void main() {
     c += uAirMoon * (exp(-toSun * 3.2) * 0.55 + exp(-toSun * 11.0) * 1.1) * rise * (0.62 + 0.76 * ray);
     float big = uMoonSize * 1.25;
     float rim = big * (1.0 + 0.016 * sin(atan(m.y, m.x) * 9.0) + 0.01 * sin(atan(m.y, m.x) * 23.0));
-    if (toSun < rim * 1.1) {
+    m = flatly(d, uSunAt);
+    outBy = length(m);
+    if (outBy < rim * 1.1 && toSun < 1.0) {
       vec4 press = texture(uStuff, vec3(m / big * 0.24 + vec2(0.71, 0.22), ${LAYER.clay.toFixed(1)}));
       float ball = sqrt(max(0.0, 1.0 - dot(m, m) / (big * big) * 0.8));
       vec3 face = mix(vec3(2.6, 1.15, 0.34), vec3(3.6, 2.3, 1.05), ball) * (0.74 + 0.4 * press.a + (press.y - 0.5) * 0.5);
-      c = mix(c, face, smoothstep(rim * 1.02, rim * 0.97, toSun));
+      c = mix(c, face, smoothstep(rim * 1.02, rim * 0.97, outBy));
     }
   }
   c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))), uDrain);

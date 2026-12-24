@@ -63,8 +63,8 @@ export interface Town {
   heard: number | null;
   /** The gate of the town: how far open it is, and how far they have got with finding out who wants it opened. */
   gates: { open: number; t: number; asked: number };
-  /** She is turning into it: how long for, what is still to come, and whether she walked in through the gate to do it. */
-  becoming: { t: number; hero: number; said: Tale['details']; shade: number; done: number; gate: boolean; named: boolean; asked: boolean } | null;
+  /** She is turning into it: how long for, what is still to come, whether she walked in through the gate to do it, and how much room they have given her. */
+  becoming: { t: number; hero: number; said: Tale['details']; shade: number; done: number; gate: boolean; named: boolean; asked: boolean; room: number } | null;
   /** How far up the water-gate is, from jammed to right out of the way; what did it, and when. */
   /** `lift` while she has hold of it. */
   port: { up: number; how: string | null; t: number; by: number; lift: boolean };
@@ -217,6 +217,13 @@ export function send(s: Soul, x: number, z: number, act: SoulAct = 'stand', yaw:
   s.st = 0;
   s.stuck = 0;
 }
+/** A step or two, without taking their eyes off it, and already doing whatever they are doing. */
+export function edge(s: Soul, x: number, z: number, act: SoulAct, pace = 1.3): void {
+  s.to = { x, z, yaw: null, act, pace, facing: true };
+  s.act = act;
+  s.st = 0;
+  s.stuck = 0;
+}
 export const sendHome = (s: Soul, pace = 1.5): void => {
   const act: SoulAct = s.post.seat > 0 ? 'sit' : 'stand';
   if (flat(s.pos, s.post) < 0.3) {
@@ -250,9 +257,9 @@ export function stepSoul(world: World, s: Soul, dt: number): void {
   let [wx, wz] = [0, 0];
   if (s.to) {
     const d = flat(s.pos, s.to);
-    if (d < 0.14 || s.stuck > 2.6) {
+    if (d < 0.14 || s.stuck > (s.to.facing ? 0.5 : 2.6)) {
       s.act = s.to.act;
-      s.st = 0;
+      if (!s.to.facing) s.st = 0;
       if (s.to.yaw !== null) s.post = { ...s.post };
       const face = s.to.yaw;
       s.to = null;
@@ -261,7 +268,7 @@ export function stepSoul(world: World, s: Soul, dt: number): void {
     } else {
       let a = yawTo(s.pos, s.to);
       // Walked into something: round it, always by the same side.
-      if (s.stuck > 0.2) a += (s.id % 2 ? 1 : -1) * Math.min(1.7, 0.7 + s.stuck);
+      if (s.stuck > 0.2 && !s.to.facing) a += (s.id % 2 ? 1 : -1) * Math.min(1.7, 0.7 + s.stuck);
       const v = Math.min(s.to.pace, Math.max(0.5, d * 3));
       wx = Math.sin(a) * v;
       wz = Math.cos(a) * v;
@@ -290,7 +297,7 @@ export function stepSoul(world: World, s: Soul, dt: number): void {
   }
   s.pos.y = floorAt(world, s.pos.x, s.pos.z, treadY(s.pos.x, s.pos.z) + 0.2);
   const v = Math.hypot(s.vel.x, s.vel.z);
-  if (s.to && v > 0.4) s.yaw = turn(s.yaw, Math.atan2(s.vel.x, s.vel.z), 7 * dt);
+  if (s.to && !s.to.facing && v > 0.4) s.yaw = turn(s.yaw, Math.atan2(s.vel.x, s.vel.z), 7 * dt);
   else if (s.eyes && s.act !== 'sleep') s.yaw = turn(s.yaw, yawTo(s.pos, s.eyes), (s.act === 'sit' ? 1.6 : 3.6) * dt);
   else if (!s.to) s.yaw = turn(s.yaw, s.post.yaw, 2 * dt);
   s.stride += v * dt;

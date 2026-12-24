@@ -8,7 +8,7 @@ import type { SimEvent, World } from '../sim/types.ts';
 import { HOME, STOPS } from '../sim/souls.ts';
 import { jointAt } from '../sim/country.ts';
 import { MILES, milesAt, treadY } from '../sim/valley.ts';
-import { bend, offWay, rightOf, wrap } from '../sim/vec.ts';
+import { bend, offWay, rightOf, smooth, wrap } from '../sim/vec.ts';
 import { WHEEL } from './bank.ts';
 import { stationAt, unroll } from './lane.ts';
 import { hash } from './noise.ts';
@@ -56,16 +56,16 @@ const HAULED = [
 
 /** Where water has collected in them: which time round, how far along, which wheel (or between), and how long and wide. */
 const POOLS: readonly (readonly [number, number, number, number, number])[] = [
-  [1, 0.17, 1, 1.5, 0.36],
-  [1, 0.24, 0, 1.25, 0.95],
-  [1, 0.56, -1, 1.35, 0.3],
-  [0, 0.17, 1, 1.4, 0.32],
-  [0, 0.3, -1, 1.7, 0.34],
-  [0, 0.42, 0, 1.15, 0.86],
-  [0, 0.52, 1, 1.3, 0.3],
-  [0, 0.61, -1, 1.2, 0.33],
-  [0, 0.71, 1, 1.5, 0.36],
-  [0, 0.79, 0, 1.0, 0.8],
+  [1, 0.17, 1, 1.9, 0.27],
+  [1, 0.24, 0, 1.25, 0.72],
+  [1, 0.56, -1, 1.7, 0.24],
+  [0, 0.17, 1, 1.7, 0.25],
+  [0, 0.3, -1, 2.0, 0.27],
+  [0, 0.42, 0, 1.2, 0.66],
+  [0, 0.52, 1, 1.6, 0.24],
+  [0, 0.61, -1, 1.5, 0.26],
+  [0, 0.71, 1, 1.8, 0.28],
+  [0, 0.79, 0, 1.0, 0.62],
 ];
 
 /** Where the middle of one of them is, and which way it lies. */
@@ -81,20 +81,27 @@ function pool([k, t, s, long, wide]: (typeof POOLS)[number]): { x: number; z: nu
 
 /** And on the road: how many metres along it, how far to the river's side, how long and how wide. There is one in front of everybody who has a light. */
 const WET_ROAD: readonly (readonly [number, number, number, number])[] = [
-  [5.2, 0.68, 1.5, 0.34],
-  [9.6, -0.72, 1.2, 0.3],
-  ...STOPS.map((s, i): [number, number, number, number] => [milesAt(s.at) + [1.1, 1.5, 0.9, 1.3, 0.2, 1.2][i]!, s.off < 0 ? -0.74 : 0.74, 1.35 + 0.4 * hash(i + 810), 0.42 + 0.14 * hash(i + 815)]),
-  [27.4, 0.05, 1.5, 0.95],
-  [31.2, 0.74, 1.7, 0.33],
-  [41.6, -0.7, 1.4, 0.34],
-  [49.4, 0.7, 2.0, 0.4],
-  [53.0, -0.15, 1.7, 1.05],
-  [57.2, 0.72, 1.5, 0.34],
-  [61.4, -0.72, 1.8, 0.36],
-  [65.8, 0.72, 1.6, 0.35],
-  [87.6, 0.1, 1.5, 1.0],
-  [89.9, -0.7, 1.1, 0.34],
+  [5.2, 0.68, 1.5, 0.24],
+  [9.6, -0.72, 1.2, 0.22],
+  ...STOPS.map((s, i): [number, number, number, number] => [milesAt(s.at) + [1.1, 1.5, 0.9, 1.3, 0.2, 1.2][i]!, s.off < 0 ? -0.74 : 0.74, 1.7 + 0.6 * hash(i + 810), 0.25 + 0.08 * hash(i + 815)]),
+  [27.4, 0.62, 2.1, 0.27],
+  [31.2, -0.74, 2.3, 0.23],
+  [36.4, 0.72, 1.7, 0.24],
+  [41.6, -0.7, 1.9, 0.25],
+  [49.4, 0.7, 2.6, 0.27],
+  [53.0, -0.68, 2.3, 0.3],
+  [54.1, 0.74, 1.5, 0.22],
+  [59.6, 0.72, 2.0, 0.25],
+  [61.4, -0.72, 2.4, 0.26],
+  [65.8, 0.72, 2.2, 0.26],
+  [87.6, 0.68, 1.9, 0.3],
+  [89.9, -0.7, 1.4, 0.26],
 ];
+/** How well it lies there: not at all, on a hill. */
+const lies = (miles: number): number => {
+  const y = (d: number): number => { const s = stationAt(jointAt(miles + d)); return treadY(s.x, s.z); };
+  return 1 - 0.55 * smooth((Math.abs(y(0.9) - y(-0.9)) / 1.8 - 0.03) / 0.04);
+};
 const onRoad = (miles: number, off: number): { x: number; z: number; yaw: number } => {
   const s = stationAt(jointAt(miles));
   return { x: s.x - Math.cos(s.yaw) * off, z: s.z + Math.sin(s.yaw) * off, yaw: s.yaw };
@@ -176,9 +183,10 @@ void main() {
     float rim = smoothstep(0.78, 1.02, w) * smoothstep(1.42, 1.1, w) * (0.45 + 0.75 * fine) * ends;
     o = vec4(press * deep, press * (0.12 + 0.2 * n), rim * deep * 0.75, max(press, rim * 0.8) * smoothstep(0.1, 0.4, deep));
   } else if (vOf.x < 2.5) {
-    float n = soft(vW * 1.7 + seed) * 0.65 + soft(vW * 4.1 + seed) * 0.35;
-    float wet = 1.0 - length(vP) * 0.82 + (n - 0.5) * 0.62;
-    o = vec4(smoothstep(0.1, 0.5, wet) * 0.5, clamp(wet * 1.25, 0.0, 1.0), 0.0, smoothstep(-0.05, 0.25, wet));
+    float n = soft(vW * 1.4 + seed) * 0.5 + soft(vW * 3.7 + seed) * 0.32 + soft(vW * 9.0 + seed) * 0.18;
+    float wet = min(0.94 - length(vP) * 0.8 + (n - 0.5) * 1.25, (1.42 - length(vP)) * 2.2);
+    // On a hill it doesn't stay. It only leaves things wet.
+    o = vec4(smoothstep(0.1, 0.5, wet) * 0.45, clamp(wet * 1.15, 0.0, 1.0) * deep, 0.0, smoothstep(-0.05, 0.25, wet));
   } else if (vOf.x > 3.5) {
     // Two toes, and the mud that came up between them.
     vec2 toe = vec2((abs(vP.x) - 0.5) / (0.42 + 0.1 * vP.y), vP.y / 0.9);
@@ -341,7 +349,7 @@ export class Tracks {
       const p = onRoad(1 + hash(i + 7100) * (end - 1), (hash(i + 7400) - 0.5) * 2.5);
       if (!pooled(p.x, p.z)) this.boot(p.x, p.z, p.yaw + (i % 3 ? Math.PI : 0) + (hash(i + 7700) - 0.5) * 0.5, i % 2, 0.9 + 0.3 * hash(i + 7800), 0.35 + 0.4 * hash(i + 7900));
     }
-    WET_ROAD.forEach(([miles, off, long, wide], i) => this.put({ ...onRoad(miles, off), long, wide, kind: POOL, deep: 1, seed: 70 + i * 3.1 }));
+    WET_ROAD.forEach(([miles, off, long, wide], i) => this.put({ ...onRoad(miles, off), long, wide, kind: POOL, deep: lies(miles), seed: 70 + i * 3.1 }));
     void MILES;
   }
 

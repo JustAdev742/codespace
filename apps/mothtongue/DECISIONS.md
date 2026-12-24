@@ -219,3 +219,24 @@ One line each, newest last. Later plot is left out on purpose.
 - Smoke, fluff on the air, teasels, a lamp by the gate and puddles that reflect the gatehouse, because the first town should look as if somebody has just put the kettle on.
 - The last line of an evening belongs to the town once she has had breakfast with it.
 - Once the sun is up the lamps' shadows are only redrawn now and then, since nobody can see them.
+- The kitchen is seen from across the porridge, so that what she can't get to is between you and her.
+- Everything sewn that is flat is sewn on whichever side is being looked at. It goes on outline first, then in rows from the root to the tip; it is whole for a moment, and then only as whole as it is believed.
+- There is a gap the size of her in anything she is wearing that comes between her and the player.
+- A sour thing is dyed darker and droops, and one thread in twelve hangs out of it in a loop.
+- Red thread is only for what they say she is. Other stress is just fatter.
+- Whoever can't be seen speaks from a portrait, and in an arranged picture only one strip is up at a time. Strips keep off faces, off the ends of forks, and off the gold thread.
+- Rivers and puddles really draw back from her, and the river shows the quay upside down.
+- The water-gate hangs right across the mouth of the dock, so that she stands under it. Whoever lifts it holds it up for two seconds, and we see it from the river.
+- People and their houses wear faded grey, moss, rust and slate. Deep madder, indigo and gold are for what is told, and for the Herald.
+- Stories in the air are pale wool. Gold thread is for what somebody has seen with their own eyes.
+- What a teller does to a story is a round patch in their hat, one shape each. Whoever hears it next has the brightest one.
+- Stop to listen, and the picture cuts to the side, so that both faces are in it with the story hung between them. It is the player's again at a touch. She turns to whoever is talking.
+- In the picture of a rumour only what is being changed is in colour. In the film everybody stands over their own words.
+- If nobody kept a picture of it, the last page of the film sews what was really there.
+- A town does something different at the first sight of each thing. They peer at an ox, hide their faces from a fire, hold on to their hats for wings, count arms, look to their boots when there is a river, and somebody has the smallest child by the collar.
+- When she is on fire she is the lamp: the wall, the cobbles and everybody's faces are lit by her.
+- At the end of a fight she leans on the iron with both hands, out of breath. He is sitting down, so their eyes are nearly level. Nobody has won anything.
+- Puppets' eyes always show at least half of what they are looking with, and cheat a little towards whoever is watching.
+- Water lies in the ruts and never on a hill, and is as bright as the sky only from a long way off. Close to, it is something dark to step in.
+- Where the river stops is mud, decided dot by dot and not corner by corner.
+- The moon and the sun are round wherever in the picture they are, though a wide lens would have it otherwise.

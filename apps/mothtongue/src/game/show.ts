@@ -28,7 +28,7 @@ import { THE_INN } from '../sim/town.ts';
 import type { CryId, SimEvent, World } from '../sim/types.ts';
 import { ROOM as INDOORS, SINGING, SQUARE, toTown } from '../sim/valley.ts';
 import { clamp, lerp, smooth, wrap, yawTo } from '../sim/vec.ts';
-import type { Body } from '../render/body.ts';
+import { Body } from '../render/body.ts';
 import type { Country } from './cast.ts';
 import type { Take } from './take.ts';
 import { SLIGHT, houseClear, rackClear, slightClear, thornClear } from './thorn.ts';
@@ -549,6 +549,14 @@ export class Show {
         if (v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1) out.push([v.x * 0.5 + 0.5, 0.5 - v.y * 0.5]);
       }
     }
+    // And along the thread between the last of them and her, when that is all there is in it.
+    const him = this.staged && (world.phase === 'word' || world.phase === 'after') ? this.folk[this.staged.witness] : undefined;
+    const she = this.heroes[0];
+    if (him && she)
+      for (let i = 1; i < 9; i++) {
+        const v = him.body.joint(BONE.eyeL, this.spot2).lerp(she.body.joint(BONE.chest, this.spot), i / 9).project(this.cam);
+        if (v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1) out.push([v.x * 0.5 + 0.5, 0.5 - v.y * 0.5]);
+      }
     return out;
   }
 
@@ -742,6 +750,7 @@ export class Show {
     const slow = dt * world.pace;
     const at = { x: 0, y: 0, z: 0 };
     this.wind.copy(night.uWind.value);
+    Body.lens.copy(this.cam.position);
     world.heroes.forEach((h, i) => {
       const a = this.heroes[i];
       const t = this.heroTrack[i];
@@ -772,11 +781,14 @@ export class Show {
         const l = this.set.herLight;
         l.position.copy(told.light.pos);
         l.color.copy(told.light.color);
-        l.intensity = told.light.power * 13;
+        l.intensity = told.light.power * (world.country?.open ? 19 : 13);
+        // Somebody who is on fire doesn't need a lamp held for her. Everybody else is lit by her, and her face by the odd one out.
+        const glows = this.staged !== null && !this.folk[this.staged.witness] && told.light.power > 0.25;
+        this.burning = glows ? told.light.power : 0;
         // Off to one side, somebody is holding a lamp for her face to be seen by.
         const posed = this.staged !== null || this.posing;
         this.lamp += ((posed ? 1 : 0) - this.lamp) * (posed ? 1 : 1 - Math.exp(-dt * 3));
-        if (this.lamp > 0.01) {
+        if (this.lamp > 0.01 && !glows) {
           const k = this.lamp / (1 + told.light.power * 3);
           const stand = this.staged?.lamp;
           if (stand) l.position.set(stand.x, stand.y, stand.z);
@@ -838,6 +850,19 @@ export class Show {
       l.intensity = 4.2;
     }
     const h = world.heroes[0];
+    const stood = this.staged?.lamp;
+    if (this.burning > 0 && this.staged && !him) {
+      const l = this.set.brazierLight;
+      const her = (this.heroes[0] as HeroActor).body;
+      if (stood) l.position.set(stood.x, stood.y, stood.z);
+      else {
+        her.joint(BONE.head, l.position);
+        this.spot.subVectors(this.cam.position, l.position).setY(0).normalize();
+        l.position.addScaledVector(this.spot, 1.6).y += 0.5;
+      }
+      l.color.copy(KEY);
+      l.intensity = 2.6;
+    }
     this.hoop.away = this.staged !== null || this.turning;
     this.due = (h ? this.hoop.update(world, h, this.cam, dt, Math.floor(night.uTime.value * 12)) : false) || this.due;
     this.gold.hoop = this.hoop.shown ? this.hoop.at : null;
@@ -944,6 +969,8 @@ export class Show {
   private lamp = 0;
   /** How much of that lamp she is getting. */
   private lit = 1;
+  /** How brightly she is burning, in a picture of it. */
+  private burning = 0;
   /** She is having her picture taken for the title. */
   posing = false;
   /** The camera is on its way round to her, and nothing should be put in front of it yet. */

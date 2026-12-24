@@ -4,10 +4,9 @@
 
 import * as THREE from 'three';
 import { ROAD } from '../sim/place.ts';
-import { WATER } from '../sim/lie.ts';
 import { MILES, treadY } from '../sim/valley.ts';
 import { clamp, lerp, offWay, smooth, wrap } from '../sim/vec.ts';
-import { EDGE, WHEEL, edgeAt, laneY } from './bank.ts';
+import { EDGE, WHEEL, edgeAt, fallAt, laneY } from './bank.ts';
 import { fbm3, hash, noise3 } from './noise.ts';
 import { LANE, paint } from './paint.ts';
 import { mixTint, tint, type Tint } from './palette.ts';
@@ -38,9 +37,6 @@ export function countryAt(x: number, z: number, y: number): [number, number, num
   for (let k = 0; k < 3; k++) c[k] = lerp(c[k] as number, reed[k] as number, low * 0.7);
   return c;
 }
-
-/** How much of the ground here is river mud, by how far above the water it is. */
-export const shoreAt = (x: number, z: number, y: number): number => (y > WATER + 1.2 ? 0 : smooth((WATER + 0.42 - y + fbm3(x * 0.8, 3, z * 0.8, 3) * 0.3) / 0.4));
 
 // ---------------------------------------------------------------- where it goes
 
@@ -114,16 +110,14 @@ export function coat(x: number, z: number, y: number, off: number): { color: [nu
   const verge = mixTint('mossDark', 'moss', clamp(0.42 + m * 0.9 + slow * 0.8, 0, 1));
   const far = countryAt(x, z, y);
   const wild = smooth((o - 3.2 - slow * 1.6) / 4.2);
-  const wet = shoreAt(x, z, y);
   const c: [number, number, number] = [0, 0, 0];
   for (let k = 0; k < 3; k++) {
     const road = lerp(mud[k] as number, dry[k] as number, clamp(0.68 + slow * 1.2 - rut * 0.95, 0, 1)) * (1.12 - rut * 0.4);
     const green = lerp((verge[k] as number) * 0.98, far[k] as number, wild);
-    c[k] = lerp(lerp(road, green, g), (mud[k] as number) * 0.5, wet);
+    c[k] = lerp(road, green, g);
   }
-  // Out of the river there is mud before there is grass.
-  const bare = Math.max(clamp(1 - g - smooth((o - 1.4) / 0.8), 0, 1), wet);
-  return { color: c, bare, rough: lerp(0.94, lerp(0.8, 0.42, Math.max(rut * 0.8, wet)), bare), fuzz: lerp(0.8, 0.06, bare), shade: 1 - 0.22 * rut * (1 - g) };
+  const bare = clamp(1 - g - smooth((o - 1.4) / 0.8), 0, 1);
+  return { color: c, bare, rough: lerp(0.94, lerp(0.8, 0.42, rut * 0.8), bare), fuzz: lerp(0.8, 0.06, bare), shade: 1 - 0.22 * rut * (1 - g) };
 }
 
 export interface Lane {
@@ -167,7 +161,8 @@ function strip(from: number, to: number, mat: THREE.Material, lengths: number, e
       const c = coat(x, z, y, off);
       col.push(...c.color);
       surf.push(c.bare, 0.92, c.rough, c.fuzz);
-      bake.push(c.shade, 0);
+      // And how much higher the ground here really is, for whoever has to say where the mud stops.
+      bake.push(c.shade, treadY(x, z) - fallAt(x, z, joint, off) - y);
       lane.push(miles / LANE.long, off / LANE.wide + 0.5, Math.sin(s.yaw), Math.cos(s.yaw));
     }
   }

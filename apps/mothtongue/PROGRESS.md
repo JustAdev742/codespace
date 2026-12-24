@@ -94,7 +94,17 @@ What is worse than I would want, or not known:
 - [x] The Unravelling: `tests/unravel.test.ts`: it reads the stored tellings backwards and never makes one up, in about fifteen seconds, and stops when the thread is let go.
 - [x] Her ballad. Fifteen phrases, major or minor by how sour the tale has gone, sung behind the inn door in a Slubwater accent. Measured, and never heard.
 - [x] Whole evenings played from the title to breakfast with real keys, a real gamepad's events and two thumbs on a pretend phone; by a player who listens, one who runs, one who pulls the thread and one who puts out the lamps. No complaints from the browser. The heaviest frame of any of them is 1.22 million triangles in 174 draw calls, and three things sewn on at their very biggest come to 1.48 million.
-- [ ] Fresh eyes on the screenshots, two weakest screens redone.
+- [x] Fresh eyes on the screenshots, two weakest screens redone. A reviewer who had seen only the pictures and the vision listed 38 faults, worst first. The two weakest screens, the water-gate and a legend with fire, crows and an ox in it at once, were done again from nothing, and so were the crows, the extra arms, the rumour pictures, the film, the puddles and the end of the fight. Everything that could hide her, contradict the words or look broken was fixed and photographed again.
+
+What is worse than I would want, or not known:
+
+- Nobody has played it. Whether a rumour feels fair, and whether you want to follow one, is for a person to say.
+- Nobody has heard it. The tune, the singers and all the noises were measured and never listened to.
+- How fast it runs on a real machine is not known. The heaviest frame has 276 draw calls and 1.48 million triangles, with three of the biggest Sayings on her at once.
+- With the biggest wings, close to a crowd and seen from behind, she can still be hard to find for a moment.
+- A crowd that gets between her and the player is eaten away by moths, and in a still picture that looks ragged.
+- Hands are still doughy, hair is still a bit like candle wax, and noses are still balls. They have been left that way as the style.
+- The goat story can't really be lived yet. It is told as if it had been; the ferry itself belongs to the next part.
 
 ## 3. The first half hour
 

@@ -6,7 +6,7 @@ import { WATER, landY, offRiver, riverAt, riverHalf } from '../sim/lie.ts';
 import { ALONG, BRIDGE, DOCK, GATE, OUT, SQUARE, beside, inTown, quayAt } from '../sim/valley.ts';
 import { clamp, lerp, offWay, smooth } from '../sim/vec.ts';
 import { EDGE, cakeY, drawnY, laneY, roadside } from './bank.ts';
-import { countryAt, shoreAt } from './lane.ts';
+import { countryAt } from './lane.ts';
 import { fbm3, hash, noise3 } from './noise.ts';
 import { AIR, AIRS, DRAWN_BACK, RINGS, SKIES, SKY_IN, night, paint } from './paint.ts';
 import { mixTint, tint } from './palette.ts';
@@ -38,7 +38,6 @@ const SHADOWS: readonly (readonly [number, number, number, number])[] = [
   [PLACE.brazier.x, PLACE.brazier.z, 0.55, 0.5],
 ];
 
-const WETMUD = mixTint('earthDark', 'earth', 0.5);
 
 /** How long the side of a slice may be here. Nobody looks at the back of a hill as hard as at the edge of a river. */
 function finenessAt(x: number, z: number): number {
@@ -74,8 +73,7 @@ export function makeLand(): THREE.Mesh[] {
     const l = Math.hypot(nx, 2 * s, nz);
     pos.push(x, y + dent, z);
     nor.push(nx / l, (2 * s) / l, nz / l);
-    let bare = rad < 24 ? wornAt(x, z) : 0;
-    let wet = 0;
+    const bare = rad < 24 ? wornAt(x, z) : 0;
     let c: [number, number, number];
     let shade = 1;
     if (rad < 26) {
@@ -92,19 +90,11 @@ export function makeLand(): THREE.Mesh[] {
       }
       for (const [sx, sz, size, deep] of SHADOWS) shade = Math.min(shade, 1 - deep * smooth(1.25 - Math.hypot(x - sx, z - sz) / (size * 1.5)));
     } else {
-      const land = landY(x, z);
-      c = countryAt(x, z, land);
-      // Out of the river there is mud before there is grass.
-      const mud = shoreAt(x, z, land);
-      if (mud > 0) {
-        c = c.map((k, i) => lerp(k, (WETMUD[i] as number) * 0.55, mud)) as [number, number, number];
-        bare = mud;
-        wet = mud;
-      }
+      c = countryAt(x, z, landY(x, z));
     }
     col.push(...c);
-    surf.push(bare, 0.92, lerp(lerp(0.96, 0.66, smooth((bare - 0.35) / 0.5)), 0.4, wet), lerp(0.85, 0.05, smooth((bare - 0.3) / 0.4)));
-    bake.push(shade, 0);
+    surf.push(bare, 0.92, lerp(0.96, 0.66, smooth((bare - 0.35) / 0.5)), lerp(0.85, 0.05, smooth((bare - 0.3) / 0.4)));
+    bake.push(shade, rad < 26 ? 0 : landY(x, z) - y);
     return pos.length / 3 - 1;
   };
   radii.forEach((rad, j) => {

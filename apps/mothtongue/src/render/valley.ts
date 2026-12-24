@@ -16,7 +16,7 @@ import type { Vec3 } from '../sim/vec.ts';
 import { ALONG, ARCH, BARRELS, BRIDGE, CREELS, CROWMAN, DOCK, DOOR, GATE, LINE, MOORINGS, PORT, ROOM, SIGNPOST, SQUARE, STRAW_CART, TRESTLE, WELL, beside, inTown, quayAt, toTown, townYaw, treadY } from '../sim/valley.ts';
 import { clamp, forward, lerp, offWay, smooth } from '../sim/vec.ts';
 import { BANK, bankEdge, bankY, laneY, outside } from './bank.ts';
-import { coat, shoreAt, countryAt } from './lane.ts';
+import { coat, countryAt } from './lane.ts';
 import { fbm3, noise3 } from './noise.ts';
 import { pile } from './fire.ts';
 import { makeVerge } from './land.ts';
@@ -62,11 +62,9 @@ export function makeBank(): THREE.Mesh {
       const lie = SQUARE + bankY(u, v);
       const road = coat(p.x, p.z, lie, offWay(ROAD, p.x, p.z).d);
       const raw = clamp(steep * 0.8 + rough * 1.6 - 0.45, 0, 1) * (1 - wild);
-      // Down at the water it is mud, whoever's hill it is.
-      const mud = shoreAt(p.x, p.z, lie) * (1 - before);
-      for (let k = 0; k < 3; k++) col.push(lerp(lerp(lerp(lerp(near[k] as number, far[k] as number, wild), soil[k] as number, raw * 0.8), road.color[k] as number, before), (soil[k] as number) * 0.45, mud));
-      surf.push(Math.max(lerp(raw, road.bare, before), mud), 0.92, lerp(lerp(lerp(0.95, 0.88, raw), road.rough, before), 0.42, mud), lerp(lerp(lerp(0.85, 0.1, raw), road.fuzz, before), 0.06, mud));
-      bake.push(lerp(clamp(0.6 + outside(u, v) * 0.16, 0.45, 1), 1, before), 0);
+      for (let k = 0; k < 3; k++) col.push(lerp(lerp(lerp(near[k] as number, far[k] as number, wild), soil[k] as number, raw * 0.8), road.color[k] as number, before));
+      surf.push(lerp(raw, road.bare, before), 0.92, lerp(lerp(0.95, 0.88, raw), road.rough, before), lerp(lerp(0.85, 0.1, raw), road.fuzz, before));
+      bake.push(lerp(clamp(0.6 + outside(u, v) * 0.16, 0.45, 1), 1, before), bankY(u, v) - y);
       if (i > 0 && j > 0) {
         const q = j * (n + 1) + i;
         idx.push(q - n - 2, q - 1, q - n - 1, q - n - 1, q - 1, q);
@@ -331,7 +329,7 @@ export class ValleySet {
     stretch([by('jars', lamp[2]!, 0.8), seat('odo', 'stump', 0.55), by('hearthring', lamp[3]!), seat('marrow', 'keg'), seat('sculley', 'stump', 0.92), by('keelup', boat, boat.yaw), by('creel', road(35.1, -4.9), 0.5, 0.9), ...stakes(21, 33, 4.9)]);
     stretch([by('tollhut', hut, hut.yaw - Math.PI / 2), by('lamphigh', lamp[5]!, 2.2), seat('tunnock', 'stump', 1.08), by('mooring', road(35.2, 4.3), 1), ...stakes(50.6, 55.6, -3.4)]);
     // Everything on the ground has its own foot in it. The bridge has its foot in the water.
-    const bridge = lone('stonebridge');
+    const bridge = lone('stonebridge', wall);
     bridge.position.set(BRIDGE.x, WATER, BRIDGE.z);
     bridge.rotation.y = BRIDGE.yaw;
     this.bridge = bridge;
