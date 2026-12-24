@@ -1,3 +1,4 @@
+import { hypot } from '../../core/math.ts';
 import type { Vec3 } from '../../core/math.ts';
 import type { Fire } from '../fire.ts';
 import type { Ink } from '../ink.ts';
@@ -120,10 +121,10 @@ export class Nav {
         if (u >= reach) break;
       }
     };
-    for (const p of level.pieces) if (p.collide) raise(p.x, p.z, Math.hypot(p.sx, p.sy, p.shape === 'cylinder' ? p.sx : p.sz) / 2 + 1, p.y + Math.hypot(p.sx, p.sy, p.sz) / 2);
+    for (const p of level.pieces) if (p.collide) raise(p.x, p.z, hypot(p.sx, p.sy, p.shape === 'cylinder' ? p.sx : p.sz) / 2 + 1, p.y + hypot(p.sx, p.sy, p.sz) / 2);
     for (let i = 0; i < this.ground.length; i++) { const c = i % this.cols, r = Math.floor(i / this.cols), k = Math.floor(r / COARSE) * this.wide + Math.floor(c / COARSE); this.tops[k] = Math.max(this.tops[k]!, this.ground[i]!); }
     for (const h of level.houses ?? []) {
-      const reach = Math.hypot(h.w, h.d) / 2 + 1, seen = new Set<number>();
+      const reach = hypot(h.w, h.d) / 2 + 1, seen = new Set<number>();
       for (let u = -reach; u <= reach; u += 4) for (let v = -reach; v <= reach; v += 4) seen.add(this.coarse(h.x + u, h.z + v));
       for (const i of seen) { const l = this.houses.get(i); if (l) l.push(h); else this.houses.set(i, [h]); }
     }
@@ -136,7 +137,7 @@ export class Nav {
   private bridge(x: number, z: number): Bridge | null {
     for (const b of this.bridges) {
       const dx = b.b.x - b.a.x, dz = b.b.z - b.a.z, t = Math.min(1, Math.max(0, ((x - b.a.x) * dx + (z - b.a.z) * dz) / (dx * dx + dz * dz)));
-      if (Math.hypot(x - b.a.x - dx * t, z - b.a.z - dz * t) < 6) return b;
+      if (hypot(x - b.a.x - dx * t, z - b.a.z - dz * t) < 6) return b;
     }
     return null;
   }
@@ -145,17 +146,17 @@ export class Nav {
   private landing(land: number, deck: number): boolean {
     const mid = (i: number): Point => ({ x: this.x0 + ((i % this.wide) + 0.5) * COARSE, z: this.z0 + (Math.floor(i / this.wide) + 0.5) * COARSE });
     const d = mid(deck), l = mid(land), b = this.bridge(d.x, d.z) ?? this.bridge(this.spot[deck * 2]!, this.spot[deck * 2 + 1]!);
-    return b === null || Math.min(Math.hypot(b.a.x - l.x, b.a.z - l.z), Math.hypot(b.b.x - l.x, b.b.z - l.z)) < 14;
+    return b === null || Math.min(hypot(b.a.x - l.x, b.a.z - l.z), hypot(b.b.x - l.x, b.b.z - l.z)) < 14;
   }
   /** How far a point lies to the side of a bridge. */
   private beside(b: Bridge, x: number, z: number): number {
     const dx = b.b.x - b.a.x, dz = b.b.z - b.a.z;
-    return Math.abs((x - b.a.x) * dz - (z - b.a.z) * dx) / Math.hypot(dx, dz);
+    return Math.abs((x - b.a.x) * dz - (z - b.a.z) * dx) / hypot(dx, dz);
   }
 
   /** Whether a point lies beside a bridge rather than beyond one of its ends. */
   private along(b: Bridge, p: Point): boolean {
-    const dx = b.b.x - b.a.x, dz = b.b.z - b.a.z, l = Math.hypot(dx, dz), t = ((p.x - b.a.x) * dx + (p.z - b.a.z) * dz) / l;
+    const dx = b.b.x - b.a.x, dz = b.b.z - b.a.z, l = hypot(dx, dz), t = ((p.x - b.a.x) * dx + (p.z - b.a.z) * dz) / l;
     return t > -3 && t < l + 3 && Math.abs((p.x - b.a.x) * dz - (p.z - b.a.z) * dx) / l < 13;
   }
 
@@ -173,7 +174,7 @@ export class Nav {
     if (!this.solid(p.x, p.z)) return null;
     let best: Point | null = null, least = 5;
     for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) {
-      const x = Math.floor(p.x) + dx + 0.5, z = Math.floor(p.z) + dz + 0.5, d = Math.hypot(x - p.x, z - p.z);
+      const x = Math.floor(p.x) + dx + 0.5, z = Math.floor(p.z) + dz + 0.5, d = hypot(x - p.x, z - p.z);
       if (d < least && !this.solid(x, z) && this.house(x, z) === h) { least = d; best = { x, z }; }
     }
     return best;
@@ -206,7 +207,7 @@ export class Nav {
       if (!p.collide || p.shape === 'cylinder' || (p.look !== 'floor' && p.look !== 'plank' && p.look !== 'ruler') || p.sx < 1.6 || p.sz < 1.6) continue;
       const q = pieceQuat(p), sin = 2 * (q.x * q.z + q.w * q.y), cos = 1 - 2 * (q.x * q.x + q.y * q.y);
       if (1 - 2 * (q.x * q.x + q.z * q.z) < 0.98) continue;
-      const top = p.y + p.sy / 2, reach = Math.hypot(p.sx, p.sz) / 2;
+      const top = p.y + p.sy / 2, reach = hypot(p.sx, p.sz) / 2;
       for (let r = Math.max(0, Math.floor(p.z - reach - this.z0)); r <= Math.min(rows - 1, Math.floor(p.z + reach - this.z0)); r++) for (let c = Math.max(0, Math.floor(p.x - reach - this.x0)); c <= Math.min(cols - 1, Math.floor(p.x + reach - this.x0)); c++) {
         const i = r * cols + c, x = this.x0 + c + 0.5 - p.x, z = this.z0 + r + 0.5 - p.z, up = top - under[i]!;
         if (up < 0.6 || up > 1.95 || top < ground[i]! || Math.abs(x * cos - z * sin) > p.sx / 2 || Math.abs(x * sin + z * cos) > p.sz / 2) continue;
@@ -235,7 +236,7 @@ export class Nav {
       for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
         const i = r * cols + c, x = this.x0 + c + 0.5 - p.x, z = this.z0 + r + 0.5 - p.z, g = ground[i]!;
         // Into the box's own frame, flattened: height only matters for whether it is in the way.
-        if (p.shape === 'cylinder' ? Math.hypot(x, z) > hx + grow : Math.abs(x * ux.x + z * ux.z) > hx * Math.hypot(ux.x, ux.z) + hy * Math.abs(uy.x * ux.x + uy.z * ux.z) + grow || Math.abs(x * uz.x + z * uz.z) > hz * Math.hypot(uz.x, uz.z) + hy * Math.abs(uy.x * uz.x + uy.z * uz.z) + grow) continue;
+        if (p.shape === 'cylinder' ? hypot(x, z) > hx + grow : Math.abs(x * ux.x + z * ux.z) > hx * hypot(ux.x, ux.z) + hy * Math.abs(uy.x * ux.x + uy.z * ux.z) + grow || Math.abs(x * uz.x + z * uz.z) > hz * hypot(uz.x, uz.z) + hy * Math.abs(uy.x * uz.x + uy.z * uz.z) + grow) continue;
         const lo = p.y - ry, hi = p.y + ry;
         if (flat && lo > g + 1.7) { if (g < 0.8) flags[i]! |= DECK; continue; }
         if (lo > g + 1.95 || hi < g + 0.01) continue;
@@ -261,7 +262,7 @@ export class Nav {
         count++; sum += g; lo = Math.min(lo, g); hi = Math.max(hi, g);
         if (f & DECK) { decks++; dx += x; dz += z; }
         if (f & SOLID) { solid++; continue; }
-        const d = Math.hypot(x + 0.5 - (c + 0.5) * COARSE, z + 0.5 - (r + 0.5) * COARSE);
+        const d = hypot(x + 0.5 - (c + 0.5) * COARSE, z + 0.5 - (r + 0.5) * COARSE);
         if (d < best) { best = d; bx = x; bz = z; }
       }
       const crosses = decks >= 14;
@@ -288,7 +289,7 @@ export class Nav {
 
   /** Whether one could walk there in a straight line without bumping into the level, wading, or getting burnt. */
   clear(ink: Ink | null, ax: number, az: number, bx: number, bz: number, fire: Fire | null = null): boolean {
-    const l = Math.hypot(bx - ax, bz - az), n = Math.ceil(l / 0.6);
+    const l = hypot(bx - ax, bz - az), n = Math.ceil(l / 0.6);
     for (let i = 1; i <= n; i++) {
       const t = i / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t, c = this.cell(x, z), f = this.flags[c]!;
       if (f & SOLID && !(f & DECK)) return false;
@@ -362,10 +363,27 @@ export class Nav {
     }
     return false;
   }
+  /** Whether two neighbouring squares are joined by a plain L of open metres, first one way and then the other: quicker than a search. */
+  private straight(i: number, j: number): boolean {
+    const { cols, flags, spot } = this, ax = Math.floor(spot[i * 2]! - this.x0), az = Math.floor(spot[i * 2 + 1]! - this.z0), bx = Math.floor(spot[j * 2]! - this.x0), bz = Math.floor(spot[j * 2 + 1]! - this.z0);
+    if (Math.abs(ax - bx) >= 24 || Math.abs(az - bz) >= 24) return false;
+    const dx = Math.sign(bx - ax), dz = Math.sign(bz - az);
+    let open = true;
+    for (let x = ax; open; x += dx) { if (x !== ax && flags[az * cols + x]! & SOLID) open = false; if (x === bx) break; }
+    for (let z = az; open; z += dz) { if (z !== az && flags[z * cols + bx]! & SOLID) open = false; if (z === bz) break; }
+    if (open) return true;
+    for (let z = az; ; z += dz) { if (z !== az && flags[z * cols + ax]! & SOLID) return false; if (z === bz) break; }
+    for (let x = ax; ; x += dx) { if (x !== ax && flags[bz * cols + x]! & SOLID) return false; if (x === bx) break; }
+    return true;
+  }
   private joined(i: number, dc: number, dr: number): boolean {
     const j = i + dr * this.wide + dc, k = i * 9 + (dr + 1) * 3 + dc + 1;
     if (this.deck[i] || this.deck[j] || (!this.built[i] && !this.built[j])) return true;
-    if (this.joins[k] === 0) this.joins[k] = this.reaches(this.spot[i * 2]!, this.spot[i * 2 + 1]!, j) ? 1 : 2;
+    if (this.joins[k] === 0) {
+      // There and back is the same way, so one look answers for both.
+      const v = this.straight(i, j) || this.reaches(this.spot[i * 2]!, this.spot[i * 2 + 1]!, j) ? 1 : 2;
+      this.joins[k] = v; this.joins[j * 9 + (1 - dr) * 3 + 1 - dc] = v;
+    }
     return this.joins[k] === 1;
   }
 
@@ -425,10 +443,10 @@ export class Nav {
         // The first step starts from where it really stands, which may be the other side of a wall.
         if (!(i === start && !this.deck[i] && !this.deck[j] ? this.reaches(ax, az, j) : this.joined(i, dc, dr))) e += WALLED;
         const climb = this.deck[i] || this.deck[j] ? 0 : Math.max(0, height[j]! - height[i]! - 2) * 0.35;
-        const cost = g + (e + climb) * Math.hypot(dc, dr);
+        const cost = g + (e + climb) * hypot(dc, dr);
         if (markCoarse[j] === mark && gCoarse[j]! <= cost) continue;
         markCoarse[j] = mark; gCoarse[j] = cost; fromCoarse[j] = i;
-        heap.push(j, cost + Math.hypot(c + dc - gc, r + dr - gr) * EAGER);
+        heap.push(j, cost + hypot(c + dc - gc, r + dr - gr) * EAGER);
       }
     }
     if (!found) return [{ x: bx, z: bz }];
@@ -448,13 +466,13 @@ export class Nav {
       if (b && !(afloat && ox === ax && oz === az && this.along(b, { x: ax, z: az })) && !this.sunk(ink, p.x, p.z)) {
         let last = n;
         while (last + 1 < out.length && this.along(b, out[last + 1]!)) last++;
-        const to = out[last]!, first = Math.hypot(b.a.x - to.x, b.a.z - to.z) > Math.hypot(b.b.x - to.x, b.b.z - to.z), near = first ? b.a : b.b, far = first ? b.b : b.a;
-        if (last > n || Math.hypot(near.x - ox, near.z - oz) < Math.hypot(far.x - ox, far.z - oz)) {
+        const to = out[last]!, first = hypot(b.a.x - to.x, b.a.z - to.z) > hypot(b.b.x - to.x, b.b.z - to.z), near = first ? b.a : b.b, far = first ? b.b : b.a;
+        if (last > n || hypot(near.x - ox, near.z - oz) < hypot(far.x - ox, far.z - oz)) {
           while (short.length > 0 && this.along(b, short[short.length - 1]!)) { short.pop(); ox = short[short.length - 1]?.x ?? ax; oz = short[short.length - 1]?.z ?? az; }
           // Starting out on the deck there is no need to go back to its beginning.
           if (this.beside(b, ox, oz) > 3 || (ox - near.x) * (far.x - near.x) + (oz - near.z) * (far.z - near.z) < 0) {
             // A few steps of run-up, or it would come at the deck from the side and find a kerb.
-            const l = Math.hypot(far.x - near.x, far.z - near.z), run = { x: near.x - ((far.x - near.x) / l) * 3.5, z: near.z - ((far.z - near.z) / l) * 3.5 };
+            const l = hypot(far.x - near.x, far.z - near.z), run = { x: near.x - ((far.x - near.x) / l) * 3.5, z: near.z - ((far.z - near.z) / l) * 3.5 };
             if (!this.solid(run.x, run.z)) short.push(run);
             short.push({ ...near });
           }
@@ -463,7 +481,7 @@ export class Nav {
           continue;
         }
       }
-      if (next && !this.deck[at(p.x, p.z)] && Math.hypot(next.x - ox, next.z - oz) < 46 && this.clear(ink, ox, oz, next.x, next.z)) continue;
+      if (next && !this.deck[at(p.x, p.z)] && hypot(next.x - ox, next.z - oz) < 46 && this.clear(ink, ox, oz, next.x, next.z)) continue;
       short.push(p);
       ox = p.x; oz = p.z;
     }
@@ -479,7 +497,7 @@ export class Nav {
   local(ink: Ink, fire: Fire, ax: number, az: number, bx: number, bz: number): Point[] {
     const S = Nav.SPAN, { cols, rows, flags, ground, heap, gFine, fromFine, markFine } = this, mark = ++this.mark;
     // The window lies around the start, shifted towards the goal.
-    const far = Math.hypot(bx - ax, bz - az), pull = Math.min(18, far / 2) / (far || 1);
+    const far = hypot(bx - ax, bz - az), pull = Math.min(18, far / 2) / (far || 1);
     const c0 = Math.floor(ax + (bx - ax) * pull - this.x0) - S / 2, r0 = Math.floor(az + (bz - az) * pull - this.z0) - S / 2;
     const inside = (v: number): number => Math.min(S - 1, Math.max(0, v));
     const sc = inside(Math.floor(ax - this.x0) - c0), sr = inside(Math.floor(az - this.z0) - r0), tc = Math.floor(bx - this.x0) - c0, tr = Math.floor(bz - this.z0) - r0;
@@ -488,9 +506,9 @@ export class Nav {
     gFine[start] = 0; fromFine[start] = -1; markFine[start] = mark;
     heap.push(start, 0);
     const hot = fire.burning.length > 0;
-    let best = start, bestD = Math.hypot(sc - tc, sr - tr);
+    let best = start, bestD = hypot(sc - tc, sr - tr);
     for (let guard = 0; heap.size > 0 && guard < 2600; guard++) {
-      const i = heap.pop(), c = i % S, r = Math.floor(i / S), g = gFine[i]!, d = Math.hypot(c - tc, r - tr);
+      const i = heap.pop(), c = i % S, r = Math.floor(i / S), g = gFine[i]!, d = hypot(c - tc, r - tr);
       if (d < bestD) { bestD = d; best = i; if (d < 0.8) break; }
       for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
         const nc = c + dc, nr = r + dr;
@@ -501,13 +519,13 @@ export class Nav {
         if (f & SOLID && !deck) continue;
         // No cutting corners.
         if (dc !== 0 && dr !== 0 && ((flags[wr * cols + wc - dc]! & SOLID) || (flags[(wr - dr) * cols + wc]! & SOLID))) continue;
-        let cost = Math.hypot(dc, dr) + (ground[w]! - ground[r0 * cols + c0 + r * cols + c]! > 0.6 ? 3 : 0);
+        let cost = hypot(dc, dr) + (ground[w]! - ground[r0 * cols + c0 + r * cols + c]! > 0.6 ? 3 : 0);
         if (!deck && ground[w]! < ink.at(this.x0 + wc + 0.5, this.z0 + wr + 0.5) - 0.2) cost *= 5;
         if (hot && fire.burnsAt(this.x0 + wc + 0.5, this.z0 + wr + 0.5)) cost *= 9;
         const j = nr * S + nc, total = g + cost;
         if (markFine[j] === mark && gFine[j]! <= total) continue;
         markFine[j] = mark; gFine[j] = total; fromFine[j] = i;
-        heap.push(j, total + Math.hypot(nc - tc, nr - tr));
+        heap.push(j, total + hypot(nc - tc, nr - tr));
       }
     }
     const back: Point[] = [];

@@ -1,6 +1,7 @@
 import { BufferAttribute } from 'three/webgpu';
 import type { BufferGeometry } from 'three/webgpu';
 import { BALANCE } from '../config/balance.ts';
+import { hypot } from '../core/math.ts';
 import { BRIDGE, COLUMNS, DOME, DOME_RINGS, DOOR_TOP, LINTEL, LOW_WALL, PANEL, SILL, SLOPE, pieceSheets } from '../sim/pieceShapes.ts';
 import type { PieceKind } from '../sim/types.ts';
 import { ALL, PaperMesh } from './paperMesh.ts';
@@ -8,7 +9,7 @@ import type { P3 } from './paperMesh.ts';
 import type { Rgb } from './palette.ts';
 
 const W = BALANCE.fold.cell / 2, H = BALANCE.fold.level, C = BALANCE.fold.cell;
-const RUN = Math.hypot(C, H);
+const RUN = hypot(C, H);
 /** Half the drawn thickness of a sheet, and how far its folds stand out. */
 const T = 0.045, BUMP = 0.034;
 
@@ -17,7 +18,7 @@ export const Tone = { main: 1, hem: 2, accent: 3 } as const;
 
 const add = (a: P3, b: P3, k = 1): P3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const mix3 = (a: P3, b: P3, t: number): P3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-const len = (a: P3): number => Math.hypot(a[0], a[1], a[2]);
+const len = (a: P3): number => hypot(a[0], a[1], a[2]);
 const grey = (k: number): Rgb => [k * 0.93, k * 0.93, k * 0.93];
 
 /**
@@ -170,7 +171,7 @@ function flat(b: Builder, kind: 0 | 1 | 2, cut: number): void {
 function dome(b: Builder, cut: number): void {
   const top = DOME_RINGS[1]![0], cap = DOME_RINGS[2]![0];
   const out = (p: P3): P3 => {
-    const r = Math.hypot(p[0], p[2]) || 1, up = p[1] > cap - 0.01 ? 0.86 : p[1] > top - 0.01 ? 0.5 : 0, side = Math.sqrt(1 - up * up);
+    const r = hypot(p[0], p[2]) || 1, up = p[1] > cap - 0.01 ? 0.86 : p[1] > top - 0.01 ? 0.5 : 0, side = Math.sqrt(1 - up * up);
     return [(p[0] / r) * side, up, (p[2] / r) * side];
   };
   let side = 0;

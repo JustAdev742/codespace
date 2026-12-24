@@ -1,5 +1,5 @@
 import { BALANCE } from '../config/balance.ts';
-import { clamp01, dot, forwardOf, lerp, rightOf, smoothstep, vec } from '../core/math.ts';
+import { clamp01, dot, forwardOf, hypot, lerp, rightOf, smoothstep, vec } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import type { Physics } from './physics.ts';
 
@@ -57,7 +57,7 @@ export function computeRig(physics: Physics, r: RigInput, out: Rig): Rig {
   dir.x = right.x * sideOffset;
   dir.y = upOffset;
   dir.z = right.z * sideOffset;
-  const reach = Math.hypot(dir.x, dir.y, dir.z);
+  const reach = hypot(dir.x, dir.y, dir.z);
   const cam = out.cam;
   if (reach > 1e-4) {
     dir.x /= reach; dir.y /= reach; dir.z /= reach;

@@ -1,7 +1,7 @@
 import { Group } from 'three/webgpu';
 import { BALANCE, WEAPONS } from '../config/balance.ts';
 import type { WeaponId } from '../config/balance.ts';
-import { DEG, clamp, clamp01, lerp, vec } from '../core/math.ts';
+import { DEG, clamp, clamp01, hypot, lerp, vec } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import { makeRig } from '../sim/aim.ts';
 import type { Fighter } from '../sim/fighter.ts';
@@ -360,7 +360,7 @@ export class Vfx {
   /** The fan's push: bent lines that open into a cone, and whatever lies on the ground thrown forward. */
   private gust(from: Vec3, d: Vec3, sim: Sim): void {
     const { streaks, puffs, scraps } = this;
-    const l = Math.hypot(d.x, d.z) || 1, rx = -d.z / l, rz = d.x / l, tan = Math.tan(BALANCE.fan.halfAngleDeg * DEG) * 0.86;
+    const l = hypot(d.x, d.z) || 1, rx = -d.z / l, rz = d.x / l, tan = Math.tan(BALANCE.fan.halfAngleDeg * DEG) * 0.86;
     for (let i = 0; i < 15; i++) {
       const a = i * 2.4, r = Math.sqrt((i + 0.5) / 15) * tan, u = Math.cos(a) * r, v = Math.sin(a) * r * 0.7, s = BALANCE.fan.range * (0.6 + Math.random() * 0.4);
       const dir = { x: d.x + rx * u, y: d.y + v, z: d.z + rz * u };
@@ -402,7 +402,7 @@ export class Vfx {
     if (dust) this.slideDust = 0;
     for (const f of sim.fighters) {
       if (!f.here) continue;
-      const off = Math.hypot(f.pos.x - eye.x, f.pos.z - eye.z);
+      const off = hypot(f.pos.x - eye.x, f.pos.z - eye.z);
       if (off > 150) { this.tips.delete(f.id); continue; }
       if (f.ribbon) this.ribbon(fighters, f);
       if (f.motion === 'slide' && f.grounded && dust) {
@@ -410,7 +410,7 @@ export class Vfx {
       }
       const a = fighters.anim(f.id);
       if (a.glideK > 0.75) {
-        const speed = Math.hypot(f.vel.x, f.vel.z);
+        const speed = hypot(f.vel.x, f.vel.z);
         const w = this.tips.get(f.id);
         const l = { x: a.tipL.x, y: a.tipL.y, z: a.tipL.z }, r = { x: a.tipR.x, y: a.tipR.y, z: a.tipR.z };
         if (w) this.wake(lookOf(f, sim.fighters).trail, w, l, r, speed, dt);
@@ -440,7 +440,7 @@ export class Vfx {
     // The rim of every blotter in sight.
     let shown = 0;
     for (const b of sim.ink.blots) {
-      if (++shown > 4 || Math.hypot(b.x - local.pos.x, b.z - local.pos.z) > 60) continue;
+      if (++shown > 4 || hypot(b.x - local.pos.x, b.z - local.pos.z) > 60) continue;
       const n = 32, turn = this.clock * 0.12, R = BALANCE.blotter.radius, soon = b.left < 2 && (b.left * 4) % 1 < 0.45;
       const on = (k: number): Vec3 => { const a = turn + (k / n) * 6.283, x = b.x + Math.sin(a) * R, z = b.z + Math.cos(a) * R; return { x, y: Math.max(sim.level.heightAt(x, z), inkOver(sim, x, z)) + 0.07, z }; };
       if (!soon) for (let i = 0; i < n; i++) streaks.dash(on(i), on(i + 0.55), PAPER.milk, 0.035, 0.85);
@@ -463,7 +463,7 @@ export class Vfx {
   /** A paper ribbon from the hand to where it holds, still rippling from the throw. */
   private ribbon(fighters: Fighters, f: Fighter): void {
     const r = f.ribbon!, h = fighters.muzzle(f.id), k = clamp01(r.t / Math.max(r.reach, 0.01)), n = 12;
-    const from = { x: h.x, y: h.y, z: h.z }, l = Math.hypot(r.x - from.x, r.z - from.z) || 1, sx = (r.z - from.z) / l, sz = -(r.x - from.x) / l;
+    const from = { x: h.x, y: h.y, z: h.z }, l = hypot(r.x - from.x, r.z - from.z) || 1, sx = (r.z - from.z) / l, sz = -(r.x - from.x) / l;
     const on = (i: number): Vec3 => {
       const t = (i / n) * k, w = Math.sin(t * 9 - this.clock * 26) * Math.sin(Math.PI * (i / n)) * (k < 1 ? 0.7 : 0.7 * Math.exp(-(r.t - r.reach) * 7));
       return { x: lerp(from.x, r.x, t) + sx * w, y: lerp(from.y, r.y, t) + w * 0.4, z: lerp(from.z, r.z, t) + sz * w };
@@ -475,15 +475,15 @@ export class Vfx {
   private air(sim: Sim, dt: number, near: Fighter, eye: Vec3): void {
     // Warm air shows as sparks of paper going straight up, far enough off to be steered for.
     this.steam += dt * 16;
-    const warm = (sim.level.warm ?? []).filter((w) => Math.hypot(w.x - eye.x, w.z - eye.z) < 170);
+    const warm = (sim.level.warm ?? []).filter((w) => hypot(w.x - eye.x, w.z - eye.z) < 170);
     if (warm.length === 0) this.steam = 0;
     while (this.steam > 1) {
       this.steam--;
       const w = warm[(Math.random() * warm.length) | 0]!, a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * w.radius * 0.8, y = w.y + Math.random() * w.height * 0.7, x = w.x + Math.sin(a) * r, z = w.z + Math.cos(a) * r;
-      if (Math.hypot(x - eye.x, z - eye.z) < 9) continue;
+      if (hypot(x - eye.x, z - eye.z) < 9) continue;
       this.streaks.add({ x, y, z }, { x, y: y + 7, z }, Math.random() < 0.5 ? PAPER.butter : PAPER.milk, 0.05, 0, 6, 1.6);
     }
-    const { wind } = sim, speed = Math.hypot(wind.x, wind.z);
+    const { wind } = sim, speed = hypot(wind.x, wind.z);
     this.breath += dt * (0.8 + speed * 0.42);
     while (this.breath > 1) {
       this.breath--;
@@ -491,7 +491,7 @@ export class Vfx {
       const y = Math.max(sim.level.heightAt(x, z), inkOver(sim, x, z), near.pos.y - 16) + 0.5 + Math.random() * 4.5, k = 2.4 + Math.random();
       // Anywhere near the eye one of these would be a bar across the picture, so its whole way has to keep clear.
       const l = Math.max(speed, 0.1), ex = eye.x - x, ez = eye.z - z, along = clamp((ex * wind.x + ez * wind.z) / l, 0, l * k + 3);
-      if (Math.hypot(ex - (wind.x / l) * along, ez - (wind.z / l) * along) < 8) continue;
+      if (hypot(ex - (wind.x / l) * along, ez - (wind.z / l) * along) < 8) continue;
       this.streaks.add({ x, y, z }, { x: x + wind.x * k, y: y + r1() * 0.4, z: z + wind.z * k }, PAPER.milk, 0.011, 0, Math.max(3, speed * 1.5), 0.5 + speed * 0.16);
     }
   }

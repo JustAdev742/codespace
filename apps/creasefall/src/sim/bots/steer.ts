@@ -1,5 +1,5 @@
 import { BALANCE, DT } from '../../config/balance.ts';
-import { clamp, wrapAngle, yawOf } from '../../core/math.ts';
+import { clamp, hypot, wrapAngle, yawOf } from '../../core/math.ts';
 import type { Fighter } from '../fighter.ts';
 import { refoldTarget } from '../folding.ts';
 import { COLUMNS, PANEL, SLOPE } from '../pieceShapes.ts';
@@ -16,12 +16,12 @@ export function look(f: Fighter, cmd: InputCommand, m: Mind, yaw: number, pitch:
   // Quick at first, slower as it arrives, like a wrist.
   cmd.lookYaw = clamp(off * 0.24, -most, most);
   cmd.lookPitch = clamp(up * 0.24, -most, most);
-  return Math.hypot(off, up);
+  return hypot(off, up);
 }
 
 /** Pushes the stick towards a direction in the world, whichever way the view points. */
 export function push(f: Fighter, cmd: InputCommand, x: number, z: number, share = 1): void {
-  const l = Math.hypot(x, z);
+  const l = hypot(x, z);
   if (l < 1e-4) return;
   const c = Math.cos(f.yaw), s = Math.sin(f.yaw);
   cmd.moveX = ((x * c - z * s) / l) * share;
@@ -44,7 +44,7 @@ function plan(sim: Sim, f: Fighter, x: number, z: number, y: number | undefined)
   down.reverse();
   const from = down[down.length - 1] ?? p, to = up[0] ?? end;
   let across: Point[] = [to];
-  if (Math.hypot(to.x - from.x, to.z - from.z) >= 26) {
+  if (hypot(to.x - from.x, to.z - from.z) >= 26) {
     if (!sim.mayPlan('route')) return null;
     across = nav.route(sim.ink, sim.fire, from.x, from.z, to.x, to.z, f.inInk);
     // A way that ends with a bridge still has the last few steps after it.
@@ -59,16 +59,16 @@ function plan(sim: Sim, f: Fighter, x: number, z: number, y: number | undefined)
  */
 export function walk(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, x: number, z: number, free = false, y?: number): number {
   const nav = Nav.of(sim.level), { tick } = sim, p = f.pos;
-  const left = Math.hypot(x - p.x, z - p.z);
+  const left = hypot(x - p.x, z - p.z);
   if (left < 0.35 && (y === undefined || Math.abs(y - p.y) < 1.6)) return left;
 
   // The long way, now and then, or when the goal has moved.
   const end = m.path[m.path.length - 1];
-  if ((!end || Math.hypot(end.x - x, end.z - z) > 3 || Math.abs((y ?? -99) - m.pathY) > 1.6 || tick - m.pathTick > 900) && tick - m.pathTick > 20) {
+  if ((!end || hypot(end.x - x, end.z - z) > 3 || Math.abs((y ?? -99) - m.pathY) > 1.6 || tick - m.pathTick > 900) && tick - m.pathTick > 20) {
     const way = plan(sim, f, x, z, y);
     if (way) { m.path = way; m.pathY = y ?? -99; m.pathTick = tick; m.local.length = 0; m.localTick = -999; }
   }
-  while (m.path.length > 1 && Math.hypot(m.path[0]!.x - p.x, m.path[0]!.z - p.z) < (m.path[0]!.y !== undefined || m.path[1]!.y !== undefined ? 0.6 : 3.4)) { m.path.shift(); m.local.length = 0; m.localTick = -999; }
+  while (m.path.length > 1 && hypot(m.path[0]!.x - p.x, m.path[0]!.z - p.z) < (m.path[0]!.y !== undefined || m.path[1]!.y !== undefined ? 0.6 : 3.4)) { m.path.shift(); m.local.length = 0; m.localTick = -999; }
   const next = m.path[0] ?? { x, z };
   // Fell off the stairs, or was pushed: from the start again.
   if (next.y !== undefined && tick - m.pathTick > 60 && p.y < next.y - 3.6) { m.path.length = 0; m.pathTick = tick - 10; }
@@ -79,7 +79,7 @@ export function walk(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, x: number
     if (nav.clear(sim.ink, p.x, p.z, next.x, next.z, sim.fire)) { m.local = [{ x: next.x, z: next.z }]; m.localTick = tick; }
     else if (sim.mayPlan('local')) { m.local = nav.local(sim.ink, sim.fire, p.x, p.z, next.x, next.z); m.localTick = tick; }
   }
-  while (m.local.length > 0 && Math.hypot(m.local[0]!.x - p.x, m.local[0]!.z - p.z) < 0.55) m.local.shift();
+  while (m.local.length > 0 && hypot(m.local[0]!.x - p.x, m.local[0]!.z - p.z) < 0.55) m.local.shift();
   const to = m.local[0] ?? next, dx = to.x - p.x, dz = to.z - p.z;
 
   if (free) push(f, cmd, dx, dz);
@@ -91,7 +91,7 @@ export function walk(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, x: number
   }
   // Up onto a floor that is too high to step on to.
   if (f.grounded && tick % 12 === f.id % 12) {
-    const l = Math.hypot(dx, dz) || 1, rise = nav.floor(p.x + dx / l, p.z + dz / l) - p.y;
+    const l = hypot(dx, dz) || 1, rise = nav.floor(p.x + dx / l, p.z + dz / l) - p.y;
     if (rise > 0.5 && rise < 2.2 && !nav.solid(p.x + dx / l, p.z + dz / l)) cmd.buttons |= Button.Jump;
   }
   if (!breach(sim, f, cmd, m, dx, dz)) unstick(sim, f, cmd, m);
@@ -105,7 +105,7 @@ function breach(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, dx: number, dz
   if (m.breach < tick) {
     // After a try that came to nothing, other ways out get a turn.
     if ((tick + f.id) % 12 !== 0 || tick - m.breach < 100) return false;
-    const l = Math.hypot(dx, dz) || 1, hit = sim.physics.castRay({ x: p.x, y: p.y + 0.9, z: p.z }, { x: dx / l, y: 0, z: dz / l }, 1.5);
+    const l = hypot(dx, dz) || 1, hit = sim.physics.castRay({ x: p.x, y: p.y + 0.9, z: p.z }, { x: dx / l, y: 0, z: dz / l }, 1.5);
     if (!hit || hit.piece < 0 || Math.abs(hit.normal.y) >= 0.5) return false;
     // A wall that would not give the last time is left for one of the others.
     const others = m.breach > 0 && m.wall === hit.piece ? [...sim.folds.near(p.x, p.z, 3.5)].filter((w) => w.kind === PANEL && w.id !== hit.piece && Math.abs(w.y - p.y) < 2) : [];
@@ -120,7 +120,7 @@ function breach(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, dx: number, dz
   const shoot = (): void => { if (f.weapon && f.weapon.mag > 0) cmd.buttons |= Button.Fire; else m.breach = Math.min(m.breach, tick + 20); };
   if (w.kind !== PANEL) {
     // Slopes and domes are cut wherever it stands.
-    if (look(f, cmd, m, yawOf(w.x - p.x, w.z - p.z), clamp(Math.atan2(w.y + 1.4 - p.y - f.eye, Math.hypot(w.x - p.x, w.z - p.z)), -1.2, 0.6)) < 0.12) { if (w.cut === 0 && tick - m.cutTick > 30) refold(sim, f, cmd, m, w.id); else shoot(); }
+    if (look(f, cmd, m, yawOf(w.x - p.x, w.z - p.z), clamp(Math.atan2(w.y + 1.4 - p.y - f.eye, hypot(w.x - p.x, w.z - p.z)), -1.2, 0.6)) < 0.12) { if (w.cut === 0 && tick - m.cutTick > 30) refold(sim, f, cmd, m, w.id); else shoot(); }
     if (w.cut > 0) push(f, cmd, dx, dz);
     return true;
   }
@@ -139,12 +139,12 @@ function breach(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, dx: number, dz
     push(f, cmd, gx, gz, 0.8);
     // A second wall right behind the door: that one is next.
     if ((tick + f.id) % 15 === 0) {
-      const gl = Math.hypot(gx, gz) || 1, more = sim.physics.castRay({ x: p.x, y: p.y + 0.9, z: p.z }, { x: gx / gl, y: 0, z: gz / gl }, 1.2);
+      const gl = hypot(gx, gz) || 1, more = sim.physics.castRay({ x: p.x, y: p.y + 0.9, z: p.z }, { x: gx / gl, y: 0, z: gz / gl }, 1.2);
       if (more && more.piece >= 0 && more.piece !== w.id && pieces.get(more.piece)?.kind === PANEL) { m.wall = more.piece; m.wallSide = 0; m.breach = tick + 160; }
     }
     return true;
   }
-  const [hx, hz] = at(door, 0), flat = Math.hypot(hx, hz);
+  const [hx, hz] = at(door, 0), flat = hypot(hx, hz);
   if (off * m.wallSide > 3) push(f, cmd, hx, hz);
   if (look(f, cmd, m, yawOf(hx, hz), Math.atan2(w.y + 0.7 - p.y - f.eye, flat)) > 0.1) return true;
   // Anything but a door is folded shut first; a second look then cuts one.
@@ -167,7 +167,7 @@ function refold(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, id: number): b
 function unstick(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind): void {
   const { tick } = sim, p = f.pos;
   if (tick - m.last.tick >= 36) {
-    const went = Math.hypot(p.x - m.last.x, p.z - m.last.z);
+    const went = hypot(p.x - m.last.x, p.z - m.last.z);
     const old = tick - m.last.tick > 60;
     m.last = { x: p.x, z: p.z, tick };
     m.stuck = went < 0.9 && !old ? m.stuck + 1 : Math.max(0, m.stuck - 1);
@@ -204,7 +204,7 @@ function unstick(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind): void {
 
 /** Glides from the lamp to where it means to land. */
 export function fly(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind): void {
-  const p = f.pos, dx = m.drop.x - p.x, dz = m.drop.z - p.z, d = Math.hypot(dx, dz);
+  const p = f.pos, dx = m.drop.x - p.x, dz = m.drop.z - p.z, d = hypot(dx, dz);
   const floor = sim.level.heightAt(m.drop.x, m.drop.z), h = p.y - Math.max(floor, sim.ink.at(m.drop.x, m.drop.z)), above = p.y - sim.level.heightAt(p.x, p.z);
   // How far the plane carries from here if nothing changes. The wind helps or it does not.
   const carry = 5.3 + (sim.wind.x * dx + sim.wind.z * dz) / (d || 1) * 0.12;

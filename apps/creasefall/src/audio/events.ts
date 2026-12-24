@@ -1,4 +1,4 @@
-import { clamp01 } from '../core/math.ts';
+import { clamp01, hypot } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import type { Sim } from '../sim/sim.ts';
 import type { SimEvent } from '../sim/types.ts';
@@ -113,6 +113,6 @@ function nearMiss(o: Vec3, d: Vec3, sim: Sim, audio: AudioEngine, me: number): v
   const along = x * d.x + y * d.y + z * d.z;
   if (along < 2) return;
   const p = { x: o.x + d.x * along, y: o.y + d.y * along, z: o.z + d.z * along };
-  const miss = Math.hypot(f.pos.x - p.x, f.pos.y + f.eye - p.y, f.pos.z - p.z);
+  const miss = hypot(f.pos.x - p.x, f.pos.y + f.eye - p.y, f.pos.z - p.z);
   if (miss < 3) audio.play('whiz', { at: p, near: 2.4, gain: 1 - miss / 4 });
 }

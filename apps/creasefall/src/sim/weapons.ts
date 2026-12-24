@@ -1,6 +1,6 @@
 import { BALANCE, DT, PELLET_PATTERN, RARITIES, WEAPONS, falloffAt } from '../config/balance.ts';
 import type { RaritySpec, WeaponSpec } from '../config/balance.ts';
-import { DEG, TAU, addScaled, approach, clamp01, copy, damp, dot, lerp, normalize, vec } from '../core/math.ts';
+import { DEG, TAU, addScaled, approach, clamp01, copy, damp, dot, hypot, lerp, normalize, vec } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import { computeRig, makeRig, rayStart } from './aim.ts';
 import type { Rig } from './aim.ts';
@@ -36,7 +36,7 @@ export function currentSpreadDeg(f: Fighter): number {
   const spec = WEAPONS[w.id];
   const rarity = RARITIES[w.rarity]!;
   const steady = lerp(1, 0.32, f.ads);
-  const speed = clamp01(Math.hypot(f.vel.x, f.vel.z) / BALANCE.move.sprint);
+  const speed = clamp01(hypot(f.vel.x, f.vel.z) / BALANCE.move.sprint);
   let spread = lerp(spec.hipSpreadDeg, spec.adsSpreadDeg, f.ads) * rarity.spread;
   spread += f.bloom * steady * rarity.spread;
   spread += speed * A.movingSpreadDeg * steady * (spec.scoped ? 1.6 : 1);
@@ -230,7 +230,7 @@ export function followArc(sim: Sim, f: Fighter, from: Vec3, dir: Vec3, spec: Wea
     path?.push({ ...p });
     if (struck || p.y < sim.ink.at(p.x, p.z)) break;
   }
-  return Math.hypot(p.x - from.x, p.y - from.y, p.z - from.z);
+  return hypot(p.x - from.x, p.y - from.y, p.z - from.z);
 }
 
 /** Direction from the muzzle to whatever the crosshair covers. */
@@ -262,7 +262,7 @@ const base = vec();
 
 /** Tilts `d` by the angles a, b (radians) in its own frame. */
 function tilt(d: Vec3, a: number, b: number): Vec3 {
-  const l = Math.hypot(d.x, d.z) || 1;
+  const l = hypot(d.x, d.z) || 1;
   u.x = -d.z / l; u.y = 0; u.z = d.x / l;
   v.x = -u.z * d.y; v.y = u.z * d.x - u.x * d.z; v.z = u.x * d.y;
   const out = { x: d.x + u.x * a + v.x * b, y: d.y + u.y * a + v.y * b, z: d.z + u.z * a + v.z * b };

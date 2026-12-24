@@ -1,4 +1,5 @@
 import { BALANCE, DT } from '../config/balance.ts';
+import { hypot } from '../core/math.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Sim } from '../sim/sim.ts';
 import type { SimEvent } from '../sim/types.ts';
@@ -23,7 +24,7 @@ interface Lesson {
 
 const YARD: readonly Lesson[] = [
   { id: 'walk', title: 'Stretch your legs', text: '{forward} {left} {back} {right} to walk. The mouse looks around.', pad: 'Left stick to walk. Right stick to look around.', touch: 'Left thumb walks, right thumb looks. Push further forward to run.',
-    done: (_, f, dt, m) => (m.t += Math.hypot(f.vel.x, f.vel.z) * dt) > 5 },
+    done: (_, f, dt, m) => (m.t += hypot(f.vel.x, f.vel.z) * dt) > 5 },
   { id: 'shoot', title: 'Shoot a practice figure', text: '{fire} fires. Hold {aim} first for a steadier shot. They wait beyond the counters.', touch: '{fire} fires, and turns the view when you drag it. {aim} steadies the shot.',
     done: (ev, f) => ev?.type === 'damage' && ev.source === f.id && ev.target !== f.id },
   { id: 'panel', title: 'Fold a wall', text: '{panel} folds one in front of you at once. Hold it and turn to fold all the way round.', touch: '{panel} folds one in front of you at once. Hold it and turn to fold all the way round.',

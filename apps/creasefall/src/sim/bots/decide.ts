@@ -1,5 +1,5 @@
 import { BALANCE, DT, TEMPERS } from '../../config/balance.ts';
-import { TAU, clamp01, lerp, yawOf } from '../../core/math.ts';
+import { TAU, clamp01, hypot, lerp, yawOf } from '../../core/math.ts';
 import type { Fighter } from '../fighter.ts';
 import { BURNING } from '../fire.ts';
 import type { Flood } from '../flood.ts';
@@ -33,7 +33,7 @@ export function decide(sim: Sim, f: Fighter, m: Mind): void {
   if (flood && (late > 0 || inside) && !(foe?.visible && late < 2 && !inside)) {
     if (m.goal.kind !== 'go' || m.goal.why !== 'dry' || tick > m.until || arrived(f, m.goal)) {
       const to = m.refuge && !inside && m.refuge.phase === flood.phase ? m.refuge : dryLand(sim, f, m, flood);
-      go(m, 'dry', to.x, to.z, later(sim, Math.max(14, Math.hypot(to.x - f.pos.x, to.z - f.pos.z) / 3)));
+      go(m, 'dry', to.x, to.z, later(sim, Math.max(14, hypot(to.x - f.pos.x, to.z - f.pos.z) / 3)));
     }
     return;
   }
@@ -47,7 +47,7 @@ export function decide(sim: Sim, f: Fighter, m: Mind): void {
   }
 
   if (foe && armed(f)) {
-    const strength = f.health + f.laminate, d = Math.hypot(foe.x - f.pos.x, foe.z - f.pos.z), seen = (tick - foe.seen) * DT;
+    const strength = f.health + f.laminate, d = hypot(foe.x - f.pos.x, foe.z - f.pos.z), seen = (tick - foe.seen) * DT;
     const provoked = f.sinceHurt < 3, quits = strength < T.quits && m.rng.next() < m.skill.judgement * 0.2;
     if (tick >= m.fleeUntil && quits && d > 9 && !(m.goal.kind === 'go' && m.goal.why === 'away')) { flee(sim, f, m, foe); return; }
     if (tick < m.fleeUntil) return;
@@ -63,7 +63,7 @@ export function decide(sim: Sim, f: Fighter, m: Mind): void {
     if (foe.visible && !foe.engage && T.bold < 0.3 && d < 70 && !(m.goal.kind === 'go' && m.goal.why === 'away')) { flee(sim, f, m, foe); return; }
     // Heard but not seen: the bold go and look.
     if (!foe.visible && T.bold > 0.8 && m.goal.kind !== 'go' && m.rng.next() < 0.06) { go(m, 'noise', foe.x, foe.z, later(sim, 9)); return; }
-  } else if (foe?.visible && !armed(f) && tick >= m.fleeUntil && Math.hypot(foe.x - f.pos.x, foe.z - f.pos.z) < 40) {
+  } else if (foe?.visible && !armed(f) && tick >= m.fleeUntil && hypot(foe.x - f.pos.x, foe.z - f.pos.z) < 40) {
     // Nothing in hand: a weapon close by first, otherwise away.
     if (!(m.goal.kind === 'loot') && !findLoot(sim, f, m, 16, true)) flee(sim, f, m, foe);
     return;
@@ -118,7 +118,7 @@ export function heatAt(sim: Sim, x: number, z: number, y: number): number {
       sum += (fuel * Math.exp(Math.min(2, along * 0.2))) / (l * 1.6);
     });
   }
-  for (const p of fire.pieces) if (Math.abs(p.y - y) < 4) { const d = Math.hypot(p.x - x, p.z - z); if (d < 5) sum += 0.9 / Math.max(1, d - 1); }
+  for (const p of fire.pieces) if (Math.abs(p.y - y) < 4) { const d = hypot(p.x - x, p.z - z); if (d < 5) sum += 0.9 / Math.max(1, d - 1); }
   return sum;
 }
 
@@ -134,7 +134,7 @@ function outOfTheFire(sim: Sim, f: Fighter, m: Mind): Point | null {
   return best;
 }
 
-const arrived = (f: Fighter, g: Mind['goal']): boolean => g.kind === 'go' && Math.hypot(g.x - f.pos.x, g.z - f.pos.z) < 2.5 && (g.y === undefined || Math.abs(g.y - f.pos.y) < 1.6);
+const arrived = (f: Fighter, g: Mind['goal']): boolean => g.kind === 'go' && hypot(g.x - f.pos.x, g.z - f.pos.z) < 2.5 && (g.y === undefined || Math.abs(g.y - f.pos.y) < 1.6);
 export const goalKey = (g: { item: number; envelope: number }): number => (g.envelope >= 0 ? -1 - g.envelope : g.item);
 
 function go(m: Mind, why: Extract<Mind['goal'], { kind: 'go' }>['why'], x: number, z: number, until: number, y?: number): void {
@@ -148,7 +148,7 @@ function go(m: Mind, why: Extract<Mind['goal'], { kind: 'go' }>['why'], x: numbe
 function pickFoe(sim: Sim, f: Fighter, m: Mind): Contact | null {
   let best: Contact | null = null, bestS = 0;
   for (const c of m.contacts) {
-    const d = Math.hypot(c.x - f.pos.x, c.y - f.pos.y, c.z - f.pos.z), age = (sim.tick - Math.max(c.seen, c.heard)) * DT;
+    const d = hypot(c.x - f.pos.x, c.y - f.pos.y, c.z - f.pos.z), age = (sim.tick - Math.max(c.seen, c.heard)) * DT;
     const s = (c.visible ? 3 : c.seen > 0 ? 1.4 : 0.8) * (1 / (1 + d / 25)) * Math.exp(-age / 4) * (c.id === m.target ? 1.35 : 1);
     if (s > bestS) { best = c; bestS = s; }
   }
@@ -160,7 +160,7 @@ function needsToLeave(sim: Sim, f: Fighter, m: Mind, flood: Flood): number {
   const next = flood.next, p = f.pos, ground = Math.min(p.y, sim.level.heightAt(p.x, p.z) + 3.4);
   if (!next) {
     // The last hill is sinking: the only way is up to its middle.
-    return Math.hypot(p.x - flood.hill.x, p.z - flood.hill.z) > flood.hill.flat * 0.6 ? 1 : 0;
+    return hypot(p.x - flood.hill.x, p.z - flood.hill.z) > flood.hill.flat * 0.6 ? 1 : 0;
   }
   if (flood.nextAt(p.x, p.z) < ground - 0.4 && !cutOff(sim, m, flood, p.x, p.z)) return 0;
   // The map shows the line that is coming, so where to go and how far that is are no secret.
@@ -192,7 +192,7 @@ function cutOff(sim: Sim, m: Mind, flood: Flood, x: number, z: number): boolean 
 
 /** Length of a way over land, as good as it can be judged from a map: detours, and channels that have to be swum. */
 function effort(sim: Sim, x0: number, z0: number, x1: number, z1: number): number {
-  const nav = Nav.of(sim.level), d = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / 16));
+  const nav = Nav.of(sim.level), d = hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(d / 16));
   let wet = 0;
   for (let i = 1; i < n; i++) { const x = x0 + ((x1 - x0) * i) / n, z = z0 + ((z1 - z0) * i) / n; if (nav.floor(x, z) < sim.ink.at(x, z)) wet++; }
   return d * (1.3 + (wet / n) * 1.4);
@@ -202,7 +202,7 @@ function effort(sim: Sim, x0: number, z0: number, x1: number, z1: number): numbe
 function dryLand(sim: Sim, f: Fighter, m: Mind, flood: Flood): Point {
   const nav = Nav.of(sim.level), { hill } = flood, p = f.pos, last = flood.next === null || flood.phase >= 4;
   let best: Point = { x: hill.x, z: hill.z }, bestS = Infinity;
-  const d0 = Math.hypot(hill.x - p.x, hill.z - p.z);
+  const d0 = hypot(hill.x - p.x, hill.z - p.z);
   for (let n = 0; n < 34; n++) {
     const a = m.rng.range(0, TAU);
     // Rings around the hill, the stretch between here and there, and what lies close by.
@@ -213,7 +213,7 @@ function dryLand(sim: Sim, f: Fighter, m: Mind, flood: Flood): Point {
     if (over < 1) continue;
     // An island that is about to be cut off is no place to wait.
     if (!last && cutOff(sim, m, flood, x, z)) continue;
-    const s = effort(sim, p.x, p.z, x, z) - Math.min(over, 8) * (last ? 12 : 3) + Math.hypot(x - hill.x, z - hill.z) * (d0 > 200 ? 0.2 : 0.4);
+    const s = effort(sim, p.x, p.z, x, z) - Math.min(over, 8) * (last ? 12 : 3) + hypot(x - hill.x, z - hill.z) * (d0 > 200 ? 0.2 : 0.4);
     if (s < bestS) { bestS = s; best = { x, z }; }
   }
   return best;
@@ -225,7 +225,7 @@ function flee(sim: Sim, f: Fighter, m: Mind, foe: Contact): void {
   for (let n = 0; n < 9; n++) {
     const a = away + m.rng.signed() * 1.3, r = m.rng.range(14, 34), x = f.pos.x + Math.cos(a) * r, z = f.pos.z + Math.sin(a) * r;
     if (nav.solid(x, z) || nav.floor(x, z) < sim.ink.at(x, z) + 0.2 || (sim.mode.flood?.nextAt(x, z) ?? -99) > nav.floor(x, z)) continue;
-    const s = Math.hypot(x - foe.x, z - foe.z) + (sees(sim, eye, { x, y: nav.floor(x, z) + 1.2, z }) ? 0 : 40);
+    const s = hypot(x - foe.x, z - foe.z) + (sees(sim, eye, { x, y: nav.floor(x, z) + 1.2, z }) ? 0 : 40);
     if (s > bestS) { bestS = s; best = { x, z }; }
   }
   if (!best) return;
@@ -271,17 +271,17 @@ function findLoot(sim: Sim, f: Fighter, m: Mind, reach: number, weapons: boolean
     // Upstairs needs stairs. What lies on a ledge is for those who are up there already.
     if (y > sim.level.heightAt(x, z) + 1.8 && Math.abs(y - p.y) > 1.2 && !nav.climb(x, y, z)?.length) return;
     if ((m.skip.get(envelope >= 0 ? -1 - envelope : item) ?? 0) > tick) return;
-    options.push({ s: worthIt / (4 + Math.hypot(x - p.x, z - p.z) + Math.max(0, y - p.y - 1.9) * 3), x, y, z, item, envelope });
+    options.push({ s: worthIt / (4 + hypot(x - p.x, z - p.z) + Math.max(0, y - p.y - 1.9) * 3), x, y, z, item, envelope });
   };
   loot.near(p.x, p.z, reach, (i) => { if (!weapons || i.kind === 'weapon') add(i.x, loot.height(i), i.z, value(sim, f, i), i.id, -1); });
-  if (!weapons) for (const e of loot.envelopes) if (e.openAt < 0 && Math.hypot(e.x - p.x, e.z - p.z) < reach * 1.2) add(e.x, loot.height(e), e.z, 7, -1, e.id);
+  if (!weapons) for (const e of loot.envelopes) if (e.openAt < 0 && hypot(e.x - p.x, e.z - p.z) < reach * 1.2) add(e.x, loot.height(e), e.z, 7, -1, e.id);
   options.sort((a, b) => b.s - a.s);
   const eye = { x: p.x, y: p.y + f.eye, z: p.z };
   for (const o of options.slice(0, 6)) {
     if (!sees(sim, eye, { x: o.x, y: o.y + 0.4, z: o.z })) continue;
     m.spot = -1;
     m.goal = { kind: 'loot', item: o.item, envelope: o.envelope, x: o.x, y: o.y, z: o.z };
-    m.until = later(sim, 5 + Math.hypot(o.x - p.x, o.z - p.z) / 3);
+    m.until = later(sim, 5 + hypot(o.x - p.x, o.z - p.z) / 3);
     setGoalPath(m);
     return true;
   }
@@ -294,7 +294,7 @@ function roam(sim: Sim, f: Fighter, m: Mind, flood: Flood | null): void {
   const fits = (x: number, z: number): boolean => !nav.solid(x, z) && nav.floor(x, z) > sim.ink.at(x, z) + 0.2 && (!flood || flood.nextAt(x, z) < nav.floor(x, z) - 0.3);
 
   if (ready && loud && sim.tick - loud.tick < 18 / DT) {
-    const quiet = (sim.tick - loud.tick) * DT, d = Math.hypot(loud.x - p.x, loud.z - p.z), strength = f.health + f.laminate;
+    const quiet = (sim.tick - loud.tick) * DT, d = hypot(loud.x - p.x, loud.z - p.z), strength = f.health + f.laminate;
     // Hunters join a fight, but stop short of it. Scavengers wait until it is over, and see what is left.
     const joins = m.temper === 'hunter' && strength > 90 && m.rng.next() < 0.3, gleans = m.temper === 'scavenger' && quiet > 3.5 && d < 110 && m.rng.next() < 0.6;
     if ((joins || gleans) && d > 12) {
@@ -302,13 +302,13 @@ function roam(sim: Sim, f: Fighter, m: Mind, flood: Flood | null): void {
       if (fits(x, z)) { m.loud = null; go(m, joins ? 'noise' : 'spoils', x, z, later(sim, Math.min(40, 6 + d / 4))); return; }
     }
   }
-  const late = flood !== null && flood.phase >= 3, home = flood ? Math.hypot(p.x - flood.hill.x, p.z - flood.hill.z) : 0;
+  const late = flood !== null && flood.phase >= 3, home = flood ? hypot(p.x - flood.hill.x, p.z - flood.hill.z) : 0;
   if (ready && m.rng.next() < (late ? 0.5 : T.scouts)) {
     const hold = late && home < flood!.hill.radius * 1.3 && (m.temper === 'builder' || m.temper === 'survivor');
     const at = lookout(sim, f, m, hold ? 16 : 60, fits);
     if (at) {
       m.goal = { kind: 'watch', x: at.x, z: at.z, fort: hold && f.sheets.some((n) => n >= BALANCE.fold.cost * 5) && m.rng.next() < T.folds, since: 0 };
-      m.until = later(sim, 8 + Math.hypot(at.x - p.x, at.z - p.z) / 3 + m.rng.range(B.watch[0], B.watch[1]) * (hold ? 2.5 : 1));
+      m.until = later(sim, 8 + hypot(at.x - p.x, at.z - p.z) / 3 + m.rng.range(B.watch[0], B.watch[1]) * (hold ? 2.5 : 1));
       m.spot = -1;
       setGoalPath(m);
       return;
@@ -317,12 +317,12 @@ function roam(sim: Sim, f: Fighter, m: Mind, flood: Flood | null): void {
 
   let best = -1, bestS = -Infinity;
   for (let n = 0; n < 18 && spots.length > 0; n++) {
-    const i = m.rng.int(spots.length), s = spots[i]!, d = Math.hypot(s.x - p.x, s.z - p.z), floor = nav.floor(s.x, s.z);
+    const i = m.rng.int(spots.length), s = spots[i]!, d = hypot(s.x - p.x, s.z - p.z), floor = nav.floor(s.x, s.z);
     if (d < 3 || m.been.has(i) || Math.max(floor, s.y) < sim.ink.at(s.x, s.z) + 0.2 || (s.y > floor + 1.8 && !nav.climb(s.x, s.y, s.z)?.length)) continue;
     const wet = flood && flood.nextAt(s.x, s.z) > floor - 0.3 ? 1 : 0;
     // Survivors go where they will end up anyway, and keep away from noise.
-    const far = flood ? Math.hypot(s.x - flood.hill.x, s.z - flood.hill.z) : 0;
-    const noisy = m.temper === 'survivor' && loud && sim.tick - loud.tick < 30 / DT ? Math.max(0, 80 - Math.hypot(s.x - loud.x, s.z - loud.z)) : 0;
+    const far = flood ? hypot(s.x - flood.hill.x, s.z - flood.hill.z) : 0;
+    const noisy = m.temper === 'survivor' && loud && sim.tick - loud.tick < 30 / DT ? Math.max(0, 80 - hypot(s.x - loud.x, s.z - loud.z)) : 0;
     const score = -d - wet * 260 - far * (m.temper === 'survivor' ? 0.8 : 0.35) - noisy * 2 + m.rng.next() * 60;
     if (score > bestS) { bestS = score; best = i; }
   }

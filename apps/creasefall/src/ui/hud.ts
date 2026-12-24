@@ -4,7 +4,7 @@ import type { Camera, Vector3 } from 'three/webgpu';
 import { Vector3 as V3 } from 'three/webgpu';
 import { BALANCE, GADGETS, PLACES, RARITIES, STOCKS, WEAPONS } from '../config/balance.ts';
 import type { PlaceId, WeaponId } from '../config/balance.ts';
-import { DEG, clamp01, wrapAngle, yawOf } from '../core/math.ts';
+import { DEG, clamp01, hypot, wrapAngle, yawOf } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import type { Records, Settings } from '../game/settings.ts';
 import { inputName, inputShort } from '../game/settings.ts';
@@ -327,7 +327,7 @@ export class Hud {
       case 'out': {
         const who = sim.fighters[ev.fighter]!, by = ev.by >= 0 && ev.by !== ev.fighter ? sim.fighters[ev.by]! : null, mine = ev.by === me && ev.fighter !== me;
         const how = ev.cause in WEAPONS ? WEAPONS[ev.cause as WeaponId].name : ev.cause === 'ink' ? 'the ink' : ev.cause === 'fire' ? 'fire' : 'a fall';
-        const { marks, newsLeft, newsReach } = BALANCE.match, self = sim.fighters[me]!.pos, off = Math.hypot(who.pos.x - self.x, who.pos.z - self.z);
+        const { marks, newsLeft, newsReach } = BALANCE.match, self = sim.fighters[me]!.pos, off = hypot(who.pos.x - self.x, who.pos.z - self.z);
         // With a hundred in the match, most of it is somebody else's story.
         if (mine || ev.fighter === me || ev.left <= newsLeft || off < newsReach) this.line(this.feed, mine || ev.fighter === me ? 'mine' : '', 4, ...(by ? [h('b', {}, by.name), ' unfolded ', h('b', {}, who.name), `, ${how}`] : [h('b', {}, who.name), ` lost to ${ev.cause in WEAPONS ? 'their own shot' : how}`]));
         const mark = marks.find((n) => ev.left <= n && this.leftWas > n);
@@ -621,7 +621,7 @@ export class Hud {
     this.wayOn.set(g !== null || dry !== null);
     if (!g && !dry) return;
     const at: Vector3 = g ? v.set(g.x, GROUND + g.h + (up ? 2.2 : 3.9), g.z) : v.set(dry!.x, Math.max(o.sim.level.heightAt(dry!.x, dry!.z) + 4, o.f.pos.y - 8), dry!.z);
-    const far = Math.hypot(at.x - o.f.pos.x, at.z - o.f.pos.z);
+    const far = hypot(at.x - o.f.pos.x, at.z - o.f.pos.z);
     at.applyMatrix4(o.camera.matrixWorldInverse);
     const behind = at.z > -0.1;
     if (!behind) at.applyMatrix4(o.camera.projectionMatrix);
@@ -652,7 +652,7 @@ export class Hud {
     LANDMARKS.forEach((l, i) => {
       const { style, far } = this.signs[i]!;
       if (!high) { style.set('opacity', '0'); return; }
-      const d = Math.hypot(l.x - f.pos.x, l.z - f.pos.z);
+      const d = hypot(l.x - f.pos.x, l.z - f.pos.z);
       v.set(l.x, Math.max(18, sim.level.heightAt(l.x, l.z)) + 22, l.z).project(o.camera);
       const x = (v.x * 0.5 + 0.5) * o.width, y = (0.5 - v.y * 0.5) * o.height, under = c !== null && x > cx - em * 5 && x < cx + cw + em * 5 && y > cy - em && y < cy + ch + em * 4;
       const seen = v.z < 1 && Math.abs(v.x) < 1.15 && Math.abs(v.y) < 1.1 && !under;

@@ -1,7 +1,7 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { BALANCE, DT, STOCKS, WEAPONS } from '../config/balance.ts';
 import type { Stock, WeaponId } from '../config/balance.ts';
-import { DEG, TAU, clamp, clamp01, lerp, vec } from '../core/math.ts';
+import { DEG, TAU, clamp, clamp01, hypot, lerp, vec } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import type { Fighter } from './fighter.ts';
 import type { BodyShape, Plate } from './physics.ts';
@@ -98,6 +98,7 @@ export function anchors(s: Spot, cut: number): number[] {
 export const quadrant = (yaw: number): number => ((Math.round((yaw / TAU) * 4) % 4) + 4) % 4;
 
 const SURFACE = ['card', 'foil', 'vellum'] as const;
+const NONE: readonly Piece[] = [];
 
 /** Everything anybody has folded: where it goes, how strong it is, what holds it up. */
 export class Folds {
@@ -139,7 +140,7 @@ export class Folds {
       const o = this.origin(s), p = this.sim.physics, t = 0.1;
       if (s.kind === PANEL) r = p.touchesLevel(o.x, o.y + H / 2 - t / 2, o.z, C / 2 - 0.05, H / 2 + t / 2, t, o.yaw, 0);
       else if (s.kind === BRIDGE) r = p.touchesLevel(o.x, o.y, o.z, C / 2 - 0.05, t + 0.03, C / 2 - 0.05, 0, 0);
-      else if (s.kind === SLOPE) r = p.touchesLevel(o.x, o.y + H / 2, o.z, C / 2 - 0.05, t, Math.hypot(C, H) / 2, o.yaw, Math.atan2(H, C));
+      else if (s.kind === SLOPE) r = p.touchesLevel(o.x, o.y + H / 2, o.z, C / 2 - 0.05, t, hypot(C, H) / 2, o.yaw, Math.atan2(H, C));
       else r = p.touchesLevel(o.x, o.y + 0.1, o.z, C / 2 - 0.1, 0.2, C / 2 - 0.1, 0, 0);
       this.soil.set(key, r);
     }
@@ -239,7 +240,7 @@ export class Folds {
     let best: Piece | null = null, bestD = Infinity;
     for (const p of this.near(f.pos.x, f.pos.z, 6)) {
       if (p.fallAt >= 0 || Math.abs(p.y - f.pos.y) > H * 2.1) continue;
-      const d = Math.hypot(p.x - f.pos.x, p.z - f.pos.z) + Math.abs(p.y - f.pos.y) * 0.4;
+      const d = hypot(p.x - f.pos.x, p.z - f.pos.z) + Math.abs(p.y - f.pos.y) * 0.4;
       if (d < bestD) { best = p; bestD = d; }
     }
     const { physics } = this.sim;
@@ -264,11 +265,16 @@ export class Folds {
     return (clamp(low, feet - 1.3, feet + 0.9) - this.base) / H;
   }
 
-  /** Every piece folded in the squares around a point. */
-  *near(x: number, z: number, reach: number): Generator<Piece> {
-    if (this.pieces.size === 0) return;
+  /** Every piece folded in the squares around a point, in a list of its own. */
+  near(x: number, z: number, reach: number): readonly Piece[] {
+    if (this.pieces.size === 0) return NONE;
+    let out: Piece[] | null = null;
     const i0 = Math.floor((x - reach) / C), i1 = Math.floor((x + reach) / C), k0 = Math.floor((z - reach) / C), k1 = Math.floor((z + reach) / C);
-    for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) { const l = this.squares.get(squareKey(i, k)); if (l) yield* l; }
+    for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) {
+      const l = this.squares.get(squareKey(i, k));
+      if (l) for (let n = 0; n < l.length; n++) (out ??= []).push(l[n]!);
+    }
+    return out ?? NONE;
   }
 
   /** Folds a piece where the fighter is looking. Says why if it cannot. */
@@ -384,7 +390,7 @@ export class Folds {
   /** A dome closes around whoever stands in its square, corners included. */
   private inward(f: Fighter, shape: BodyShape, p: Spot & { x: number; z: number }): Vec3 | null {
     if (Math.floor(f.pos.x / C) !== p.i || Math.floor(f.pos.z / C) !== p.k) return null;
-    const dx = p.x - f.pos.x, dz = p.z - f.pos.z, l = Math.hypot(dx, dz) || 1;
+    const dx = p.x - f.pos.x, dz = p.z - f.pos.z, l = hypot(dx, dz) || 1;
     for (let r = 0.1; r < Math.min(l, 2); r += 0.1) {
       const to = { x: f.pos.x + (dx / l) * r, y: f.pos.y, z: f.pos.z + (dz / l) * r };
       if (!this.shutOut(to, p) && this.sim.physics.fits(shape, to)) return to;
@@ -443,12 +449,12 @@ export class Folds {
 
   /** From a point to the nearest part of a piece, or Infinity when it is nowhere near. */
   distance(p: Piece, at: Vec3): number {
-    if (Math.hypot(p.x - at.x, p.y + H / 2 - at.y, p.z - at.z) > 9) return Infinity;
+    if (hypot(p.x - at.x, p.y + H / 2 - at.y, p.z - at.z) > 9) return Infinity;
     const q = this.local(p, at);
     if (p.kind === SLOPE) {
       // Across the sheet, up along it, and off its face.
-      const l = Math.hypot(C, H), z = C / 2 - q[2], along = (z * C + q[1] * H) / l;
-      return Math.hypot(q[0] - clamp(q[0], -C / 2, C / 2), along - clamp(along, 0, l), (q[1] * C - z * H) / l);
+      const l = hypot(C, H), z = C / 2 - q[2], along = (z * C + q[1] * H) / l;
+      return hypot(q[0] - clamp(q[0], -C / 2, C / 2), along - clamp(along, 0, l), (q[1] * C - z * H) / l);
     }
     let best = Infinity;
     for (const sheet of pieceSheets(p.kind, p.cut)) {
@@ -541,7 +547,7 @@ export class Folds {
         const t = hitSheet(a, b, sheet);
         if (t >= nearest) continue;
         const w = { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t };
-        if (Math.hypot(w.x - from.x, w.y - from.y, w.z - from.z) > reach) continue;
+        if (hypot(w.x - from.x, w.y - from.y, w.z - from.z) > reach) continue;
         nearest = t;
         best = { piece: p, cut: p.cut !== 0 ? 0 : cutAt(p.kind, a[0] + b[0] * t, a[1] + b[1] * t, a[2] + b[2] * t), distance: t };
       }

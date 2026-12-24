@@ -1,5 +1,5 @@
 import { BALANCE, DT } from '../config/balance.ts';
-import { DEG, clamp01, lerp, smoothstep, vec, wrapAngle } from '../core/math.ts';
+import { DEG, clamp01, hypot, lerp, smoothstep, vec, wrapAngle } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import { Rng } from '../core/rng.ts';
 import type { SimEvent } from './types.ts';
@@ -34,7 +34,7 @@ export class Wind {
     this.blow();
   }
 
-  get speed(): number { return Math.hypot(this.now.x, this.now.z); }
+  get speed(): number { return hypot(this.now.x, this.now.z); }
 
   /** Seconds until the wind turns, once it has been announced. */
   get turnsIn(): number { return this.phase === 'warn' ? this.left : 0; }

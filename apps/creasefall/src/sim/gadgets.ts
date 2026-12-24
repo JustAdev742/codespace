@@ -1,5 +1,5 @@
 import { BALANCE, DT, GADGETS, STOCKS } from '../config/balance.ts';
-import { DEG, clamp01, forwardOf, lerp, normalize, vec } from '../core/math.ts';
+import { DEG, clamp01, forwardOf, hypot, lerp, normalize, vec } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import type { Fighter } from './fighter.ts';
 import { BURNING } from './fire.ts';
@@ -50,7 +50,7 @@ const rig = makeRig(), aim = vec();
 function throwRibbon(sim: Sim, f: Fighter): boolean {
   const R = BALANCE.ribbon, g = fighterRig(sim, f, rig);
   const { fighter } = crosshairPoint(sim, f, g, aim);
-  const d = Math.hypot(aim.x - f.pos.x, aim.y - (f.pos.y + 1), aim.z - f.pos.z);
+  const d = hypot(aim.x - f.pos.x, aim.y - (f.pos.y + 1), aim.z - f.pos.z);
   if (fighter || d > R.range || d < 2.2) { sim.emit({ type: 'ribbon', fighter: f.id, phase: 'miss', at: { ...aim } }); return false; }
   // The view may see past a corner that the hand does not.
   const hand = { x: f.pos.x, y: f.pos.y + f.eye, z: f.pos.z }, dir = { x: aim.x - hand.x, y: aim.y - hand.y, z: aim.z - hand.z };
@@ -127,14 +127,14 @@ export function gust(sim: Sim, f: Fighter): void {
     if (d < 0) return;
     if (fire.state[i] === BURNING) { nearest = Math.min(nearest, d); if (d < F.snuff) out.push(i); } else hot.push(i);
   });
-  const pieces = [...folds.near(origin.x, origin.z, F.range + 4)].filter((p) => STOCKS[p.stock].burns && Math.hypot(p.x - origin.x, p.z - origin.z) < F.range + 2).map((p) => {
+  const pieces = [...folds.near(origin.x, origin.z, F.range + 4)].filter((p) => STOCKS[p.stock].burns && hypot(p.x - origin.x, p.z - origin.z) < F.range + 2).map((p) => {
     const m = folds.middle(p);
     return [p, folds.distance(p, origin) < 1.2 ? 1 : along(m.x, m.y, m.z, flat)] as const;
   }).filter(([, d]) => d >= 0);
   for (const [p, d] of pieces) if (p.litAt >= 0) nearest = Math.min(nearest, d);
   if (nearest === Infinity) return;
   for (const i of hot) {
-    const d = Math.hypot(fire.xOf(i) - origin.x, fire.zOf(i) - origin.z);
+    const d = hypot(fire.xOf(i) - origin.x, fire.zOf(i) - origin.z);
     if (d > Math.max(nearest, F.snuff)) fire.warm(i, F.heat, f.id);
   }
   for (const [p, d] of pieces) {

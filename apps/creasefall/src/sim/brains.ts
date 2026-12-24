@@ -1,5 +1,5 @@
 import { BALANCE, DT } from '../config/balance.ts';
-import { DEG, clamp, lerp, wrapAngle, yawOf } from '../core/math.ts';
+import { DEG, clamp, hypot, lerp, wrapAngle, yawOf } from '../core/math.ts';
 import { thinkBot } from './bots/bot.ts';
 import type { Fighter } from './fighter.ts';
 import { BURNING } from './fire.ts';
@@ -70,14 +70,14 @@ function spar(sim: Sim, f: Fighter, cmd: InputCommand, b: Extract<Fighter['brain
     sim.fire.each(f.pos.x, f.pos.z, 4, (i, d) => { if (sim.fire.state[i] === BURNING) { const w = 6 / Math.max(d, 0.5); ax += (f.pos.x - sim.fire.xOf(i)) * w; az += (f.pos.z - sim.fire.zOf(i)) * w; } });
     const off = wrapAngle(yawOf(ax, az) - f.yaw), quick = 9 * DT;
     cmd.lookYaw = clamp(off, -quick, quick);
-    if (Math.abs(off) < 0.7) { cmd.moveY = 1; cmd.buttons |= Button.Sprint; if (Math.hypot(f.vel.x, f.vel.z) > BALANCE.slide.minEntrySpeed + 0.3 || f.motion === 'slide') cmd.buttons |= Button.Crouch; }
+    if (Math.abs(off) < 0.7) { cmd.moveY = 1; cmd.buttons |= Button.Sprint; if (hypot(f.vel.x, f.vel.z) > BALANCE.slide.minEntrySpeed + 0.3 || f.motion === 'slide') cmd.buttons |= Button.Crouch; }
     return;
   }
   const foe = sim.fighters.find((o) => o.brain.kind === 'player' && o.alive);
   if (!foe) { b.seen = 0; return; }
 
   const dx = foe.pos.x - f.pos.x, dz = foe.pos.z - f.pos.z;
-  const d = Math.hypot(dx, dz);
+  const d = hypot(dx, dz);
   const eye = { x: f.pos.x, y: f.pos.y + f.eye, z: f.pos.z };
   const sees = d < y.sparrerRange && sim.physics.clear(eye, { x: foe.pos.x, y: foe.pos.y + foe.eye - 0.15, z: foe.pos.z });
   b.seen = sees ? b.seen + DT : Math.max(0, b.seen - DT * 2);
@@ -96,8 +96,8 @@ function spar(sim: Sim, f: Fighter, cmd: InputCommand, b: Extract<Fighter['brain
   // Stay near the assigned post, or drift back to it.
   const hx = f.home.x - f.pos.x, hz = f.home.z - f.pos.z;
   const c = Math.cos(f.yaw), s = Math.sin(f.yaw);
-  if (Math.hypot(hx, hz) > 3.2) {
-    const l = Math.hypot(hx, hz);
+  if (hypot(hx, hz) > 3.2) {
+    const l = hypot(hx, hz);
     cmd.moveX = (hx * c - hz * s) / l;
     cmd.moveY = (-hx * s - hz * c) / l;
   } else if (sees) {

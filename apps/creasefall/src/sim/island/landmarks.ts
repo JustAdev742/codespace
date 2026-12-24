@@ -1,3 +1,4 @@
+import { hypot } from '../../core/math.ts';
 import type { LevelBuilder } from '../builder.ts';
 import { islandHeight } from './ground.ts';
 import { CORRUGATE, HARBOR, HILLS, INDEX, LANTERNS, LIGHTHOUSE, MARSH, ORCHARD, QUARRY, TERRACES } from './plan.ts';
@@ -136,7 +137,7 @@ export function orchard(b: LevelBuilder): void {
       b.wall('wall', -w / 2, d / 2, w / 2, d / 2, 0, h, 0.3, [{ from: 6.6, to: 11.4, bottom: 0, top: 3.8 }], { tint: 1 });
       b.wall('wall', -w / 2, -d / 2, w / 2, -d / 2, 0, h, 0.3, [{ from: 2, to: 4.4, bottom: 0, top: 2.5 }, { from: 12, to: 14.4, bottom: 0, top: 2.5 }], { tint: 1 });
       for (const s of [-1, 1]) b.wall('wall', (s * w) / 2, -d / 2, (s * w) / 2, d / 2, 0, h, 0.3, [{ from: 4.8, to: 7.2, bottom: 3.4, top: 4.7 }], { tint: 1 });
-      b.at(0, h, 0, 0, () => { for (const s of [-1, 1]) { const half = d / 2 + 0.6, rise = half * 0.62; b.box('roof', 0, rise / 2 - 0.18, (s * half) / 2, w + 1, 0.18, Math.hypot(half, rise) + 0.1, { rx: s * Math.atan2(rise, half), tint: 0 }); for (const e of [-1, 1]) b.wedge('wall', e * (w / 2 - 0.12), 0, (s * d) / 4, 0.24, (rise * d) / 2 / half - 0.12, d / 2, { ry: s < 0 ? PI : 0, tint: 1 }); } });
+      b.at(0, h, 0, 0, () => { for (const s of [-1, 1]) { const half = d / 2 + 0.6, rise = half * 0.62; b.box('roof', 0, rise / 2 - 0.18, (s * half) / 2, w + 1, 0.18, hypot(half, rise) + 0.1, { rx: s * Math.atan2(rise, half), tint: 0 }); for (const e of [-1, 1]) b.wedge('wall', e * (w / 2 - 0.12), 0, (s * d) / 4, 0.24, (rise * d) / 2 / half - 0.12, d / 2, { ry: s < 0 ? PI : 0, tint: 1 }); } });
       // The hayloft along the back.
       b.box('plank', 0, 2.7, -4, w - 0.6, 0.2, 3.6, { tint: 0 });
       b.wedge('plank', -6.8, 0, 0.35, 1.8, 2.9, 5.1, { tint: 0 });
@@ -160,7 +161,7 @@ export function marsh(b: LevelBuilder): void {
     });
     // Boardwalks from pad to pad.
     const walk = (i: number, j: number): void => {
-      const [ax, az, ad] = pads[i]!, [bx, bz, bd] = pads[j]!, l = Math.hypot(bx - ax, bz - az), ry = Math.atan2(bx - ax, bz - az);
+      const [ax, az, ad] = pads[i]!, [bx, bz, bd] = pads[j]!, l = hypot(bx - ax, bz - az), ry = Math.atan2(bx - ax, bz - az);
       const gap = l - ad / 2 - bd / 2 + 1.4, k = (ad / 2 - 0.7 + gap / 2) / l;
       b.box('plank', ax + (bx - ax) * k, 1.42, az + (bz - az) * k, 2.2, 0.2, gap, { ry, tint: 0 });
     };
@@ -174,7 +175,7 @@ export function marsh(b: LevelBuilder): void {
     }
     for (let i = 0; i < 96; i++) {
       const a = i * 2.399, r = 8 + Math.sqrt(i) * 5.9, x = Math.cos(a) * r, z = Math.sin(a) * r;
-      if (pads.some(([px, pz, d]) => Math.hypot(px - x, pz - z) < d / 2 + 0.8)) continue;
+      if (pads.some(([px, pz, d]) => hypot(px - x, pz - z) < d / 2 + 0.8)) continue;
       const y = under(b, x, z);
       if (y > -1.6 && y < 2.2) b.prop('reed', x, y - 0.1, z, i, 0.9 + (i % 5) * 0.12, i % 3);
     }

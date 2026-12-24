@@ -1,3 +1,4 @@
+import { hypot } from '../../core/math.ts';
 import type { LevelBuilder, Opening } from '../builder.ts';
 import type { HousePlan, PieceLook } from '../types.ts';
 
@@ -81,7 +82,7 @@ export function house(b: LevelBuilder, o: House): void {
 
 /** Two leaning sheets with closed gables. Shallow enough to walk on. */
 export function pitch(b: LevelBuilder, w: number, d: number, y: number, tint: number, wallTint: number, wall: PieceLook = 'wall', steep = 0.6): void {
-  const half = d / 2 + 0.55, rise = half * steep, slant = Math.hypot(half, rise), a = Math.atan2(rise, half);
+  const half = d / 2 + 0.55, rise = half * steep, slant = hypot(half, rise), a = Math.atan2(rise, half);
   for (const s of [-1, 1]) {
     b.box('roof', 0, y + rise / 2 - 0.18, (s * half) / 2, w + 0.9, 0.16, slant + 0.1, { rx: s * a, tint });
     for (const e of [-1, 1]) b.wedge(wall, e * (w / 2 - WALL / 2), y, (s * d) / 4, WALL, (rise * (d / 2)) / half - 0.12, d / 2, { ry: s < 0 ? Math.PI : 0, tint: wallTint });
@@ -94,8 +95,8 @@ export function deck(b: LevelBuilder, length: number, width: number, y0: number,
   for (let i = 0; i < n; i++) {
     const t0 = i / n, t1 = (i + 1) / n, h0 = at(t0), h1 = at(t1), run = length / n, z = -length / 2 + (i + 0.5) * run;
     const a = Math.atan2(h1 - h0, run);
-    b.box('ruler', 0, (h0 + h1) / 2 - 0.3, z, width, 0.3, Math.hypot(run, h1 - h0) + 0.12, { rx: -a, tint: 0 });
-    for (const s of [-1, 1]) b.box('plank', s * (width / 2 - 0.1), (h0 + h1) / 2, z, 0.16, 0.62, Math.hypot(run, h1 - h0), { rx: -a, tint: 1 });
+    b.box('ruler', 0, (h0 + h1) / 2 - 0.3, z, width, 0.3, hypot(run, h1 - h0) + 0.12, { rx: -a, tint: 0 });
+    for (const s of [-1, 1]) b.box('plank', s * (width / 2 - 0.1), (h0 + h1) / 2, z, 0.16, 0.62, hypot(run, h1 - h0), { rx: -a, tint: 1 });
     if (i > 0) for (const s of [-1, 1]) b.cylinder('pencil', s * (width / 2 - 0.35), h0 - 9, -length / 2 + i * run, 0.5, 8.8, { tint: (i + (s + 1) / 2) % 3 });
   }
 }

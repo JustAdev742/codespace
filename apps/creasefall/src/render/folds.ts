@@ -7,6 +7,7 @@ import {
 } from 'three/tsl';
 import { BALANCE, DT, STOCKS } from '../config/balance.ts';
 import type { Stock } from '../config/balance.ts';
+import { hypot } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import type { FoldTarget, Piece } from '../sim/build.ts';
 import { DIRS } from '../sim/build.ts';
@@ -360,10 +361,10 @@ export class FoldsView {
     const [dx, dz] = DIRS[(p.dir + 2) % 4]!, c = dz, n = dx;
     const pts = shape.map((v) => ({ x: p.x + v[0] * c + v[2] * n, y: p.y + v[1], z: p.z - v[0] * n + v[2] * c }));
     for (let i = 0; i < pts.length; i++) {
-      const a = pts[i]!, b = pts[(i + 1) % pts.length]!, l = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z), count = Math.max(1, Math.round(l / 0.27));
+      const a = pts[i]!, b = pts[(i + 1) % pts.length]!, l = hypot(b.x - a.x, b.y - a.y, b.z - a.z), count = Math.max(1, Math.round(l / 0.27));
       for (let j = 0; j < count; j++) {
         const q = (t: number): Vec3 => {
-          const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t, e = Math.hypot(eye.x - x, eye.y - y, eye.z - z) || 1, k = 0.2 / e;
+          const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t, e = hypot(eye.x - x, eye.y - y, eye.z - z) || 1, k = 0.2 / e;
           return { x: x + (eye.x - x) * k, y: y + (eye.y - y) * k, z: z + (eye.z - z) * k };
         };
         streaks.dash(q((j + 0.2) / count), q((j + 0.8) / count), PAPER.milk, 0.024, strength);

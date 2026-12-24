@@ -1,3 +1,4 @@
+import { hypot } from '../core/math.ts';
 import { Box3, BufferAttribute, BufferGeometry, Group, Mesh, MeshBasicNodeMaterial, Sphere, Vector3 } from 'three/webgpu';
 import type { Side } from 'three/webgpu';
 import { makeNoise2 } from '../core/rng.ts';
@@ -33,7 +34,7 @@ export function makeGround(level: Level, world: PaperWorld, wear: (x: number, z:
   const normalOf = (t: number): P3 => {
     const a = p(indices[t]!), b = p(indices[t + 1]!), c = p(indices[t + 2]!);
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.hypot(x, y, z) || 1;
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = hypot(x, y, z) || 1;
     return [x / l, y / l, z / l];
   };
   const normals: P3[] = [];

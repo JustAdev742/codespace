@@ -2,7 +2,7 @@ import { BufferAttribute, DoubleSide, MeshBasicNodeMaterial } from 'three/webgpu
 import type { Vector3 } from 'three/webgpu';
 import { Fn, attribute, cameraPosition, float, mix, positionLocal, smoothstep, uniform, uv, varying, vec3, vec4 } from 'three/tsl';
 import { BALANCE, DT, STOCKS } from '../config/balance.ts';
-import { clamp01, lerp } from '../core/math.ts';
+import { clamp01, hypot, lerp } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import type { Piece } from '../sim/build.ts';
 import { pieceSheets } from '../sim/pieceShapes.ts';
@@ -154,7 +154,7 @@ export class Flames extends Pool {
     if (count === 0) { this.owed = this.sparks = 0; return; }
     const pick = (): Vec3 | null => {
       const v = vents[(Math.random() * count) | 0]!;
-      return Math.hypot(v.x - eye.x, v.z - eye.z) < 120 ? v : null;
+      return hypot(v.x - eye.x, v.z - eye.z) < 120 ? v : null;
     };
     const { wind } = sim, r = (): number => Math.random() * 2 - 1;
     this.owed += dt * Math.min(30, 5 + count * 0.9);

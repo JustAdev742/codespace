@@ -1,5 +1,5 @@
 import type { Vec3 } from '../core/math.ts';
-import { clamp, clamp01 } from '../core/math.ts';
+import { clamp, clamp01, hypot } from '../core/math.ts';
 import type { Settings } from '../game/settings.ts';
 import { RATE } from './dsp.ts';
 import { Music } from './music.ts';
@@ -148,7 +148,7 @@ export class AudioEngine {
     const ctx = this.ctx, list = this.buffers.get(id);
     if (!ctx || !list || ctx.state !== 'running') return;
     const spec: SoundSpec = SOUNDS[id];
-    const far = o.at ? Math.hypot(o.at.x - this.ear.x, o.at.y - this.ear.y, o.at.z - this.ear.z) : 0;
+    const far = o.at ? hypot(o.at.x - this.ear.x, o.at.y - this.ear.y, o.at.z - this.ear.z) : 0;
     const place = this.voices.take(far, o.near ?? 4, spec.gain * (o.gain ?? 1), o.important ?? false);
     if (!place) return;
     const src = ctx.createBufferSource(), gain = ctx.createGain();

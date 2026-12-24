@@ -1,3 +1,4 @@
+import { hypot } from '../core/math.ts';
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, RepeatWrapping, UnsignedByteType } from 'three/webgpu';
 import { Rng } from '../core/rng.ts';
 
@@ -84,8 +85,8 @@ export function makeFolds(size = 512): DataTexture {
   };
   const facet = (a: readonly number[], b: readonly number[], c: readonly number[]): void => {
     const ux = b[0]! - a[0]!, uy = b[1]! - a[1]!, uh = b[2]! - a[2]!, vx = c[0]! - a[0]!, vy = c[1]! - a[1]!, vh = c[2]! - a[2]!, area = ux * vy - uy * vx;
-    const gx = (uh * vy - vh * uy) / area, gy = (vh * ux - uh * vx) / area, l = Math.hypot(gx, gy, 1), tone = rng.int(256);
-    const edge = (p: readonly number[], q: readonly number[]): [number, number, number] => { const x = q[0]! - p[0]!, y = q[1]! - p[1]!, d = Math.hypot(x, y) * Math.sign(area); return [-y / d, x / d, (p[0]! * y - p[1]! * x) / d]; };
+    const gx = (uh * vy - vh * uy) / area, gy = (vh * ux - uh * vx) / area, l = hypot(gx, gy, 1), tone = rng.int(256);
+    const edge = (p: readonly number[], q: readonly number[]): [number, number, number] => { const x = q[0]! - p[0]!, y = q[1]! - p[1]!, d = hypot(x, y) * Math.sign(area); return [-y / d, x / d, (p[0]! * y - p[1]! * x) / d]; };
     const [ax, ay, ac] = edge(a, b), [bx, by, bc] = edge(b, c), [cx, cy, cc] = edge(c, a), r = 128 - (gx / l) * 254, g = 128 - (gy / l) * 254, scale = (metre / 0.3) * 255;
     for (let y = Math.floor(Math.min(a[1]!, b[1]!, c[1]!)); y <= Math.max(a[1]!, b[1]!, c[1]!); y++) for (let x = Math.floor(Math.min(a[0]!, b[0]!, c[0]!)); x <= Math.max(a[0]!, b[0]!, c[0]!); x++) {
       const u = x + 0.5, v = y + 0.5, d = Math.min(ax * u + ay * v + ac, bx * u + by * v + bc, cx * u + cy * v + cc);

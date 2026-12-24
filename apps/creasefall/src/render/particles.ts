@@ -6,7 +6,7 @@ import {
   Fn, attribute, cameraPosition, cameraWorldMatrix, cross, float, max, min, mix, normalLocal, positionLocal, smoothstep, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Vec3 } from '../core/math.ts';
-import { clamp01 } from '../core/math.ts';
+import { clamp01, hypot } from '../core/math.ts';
 import type { Rgb } from './palette.ts';
 import { PaperMesh } from './paperMesh.ts';
 import { paperMaterial } from './paper.ts';
@@ -313,7 +313,7 @@ export class Streaks extends Pool {
   add(a: Vec3, b: Vec3, c: Rgb, width: number, life: number, speed = 0, length = 2): void {
     const s = this.live < this.capacity ? this.list[this.live++]! : this.list[(Math.random() * this.live) | 0]!;
     s.ax = a.x; s.ay = a.y; s.az = a.z; s.bx = b.x; s.by = b.y; s.bz = b.z;
-    s.reach = Math.max(0.01, Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z));
+    s.reach = Math.max(0.01, hypot(b.x - a.x, b.y - a.y, b.z - a.z));
     s.width = width; s.age = 0; s.speed = speed; s.length = length;
     s.life = speed > 0 ? (s.reach + length) / speed : life;
     s.r = lin(c[0]); s.g = lin(c[1]); s.b = lin(c[2]);

@@ -1,7 +1,7 @@
 import { Matrix4, Quaternion, Vector3, Euler } from 'three/webgpu';
 import { BALANCE, RARITIES, WEAPONS } from '../config/balance.ts';
 import type { WeaponId } from '../config/balance.ts';
-import { TAU, clamp, clamp01, damp, lerp, smoothstep, wrapAngle, yawOf } from '../core/math.ts';
+import { TAU, clamp, clamp01, damp, hypot, lerp, smoothstep, wrapAngle, yawOf } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import { strideLength } from '../sim/movement.ts';
@@ -212,7 +212,7 @@ export class FighterAnim {
     this.fanK = f.alive ? plateau(this.sinceFan, -0.01, 0.045, 0.24, 0.36) : 0;
     this.foldK = lerp(this.foldK, f.folding >= 0 || ((this.sinceFold < 0.24 || this.sinceFan < 0.28) && f.alive) ? 1 : 0, damp(24, dt));
     const vx = f.vel.x, vz = f.vel.z;
-    const speed = Math.hypot(vx, vz);
+    const speed = hypot(vx, vz);
     const yaw = view.yaw, pitch = view.pitch;
     if (!this.started) {
       this.started = true;
@@ -605,7 +605,7 @@ export class FighterAnim {
 
   private posePlane(f: Fighter, view: ViewPose, body: RigBatch, index: number, dt: number, look: Look): void {
     const [wingL, wingR, keel] = planeParts(look.plane), [tipX, tipZ] = TIPS[look.plane];
-    const heading = Math.hypot(f.vel.x, f.vel.z) > 1 ? yawOf(f.vel.x, f.vel.z) : view.yaw;
+    const heading = hypot(f.vel.x, f.vel.z) > 1 ? yawOf(f.vel.x, f.vel.z) : view.yaw;
     if (this.glideK <= 0.001) {
       this.headingWas = heading; this.bank = 0;
       return;
@@ -613,7 +613,7 @@ export class FighterAnim {
     const rate = clamp(wrapAngle(heading - this.headingWas) / Math.max(dt, 1 / 240), -4, 4);
     this.headingWas = heading;
     this.bank = lerp(this.bank, rate * 0.34 + Math.sin(this.clock * 2.3) * 0.035, damp(7, dt));
-    const nose = clamp(Math.atan2(f.vel.y, Math.hypot(f.vel.x, f.vel.z)) * 0.62, -0.9, 0.5) + Math.sin(this.clock * 3.1) * 0.02;
+    const nose = clamp(Math.atan2(f.vel.y, hypot(f.vel.x, f.vel.z)) * 0.62, -0.9, 0.5) + Math.sin(this.clock * 3.1) * 0.02;
     const k = this.glideK;
     const size = Math.max(0.001, easeOutBack(k, 1.1));
     centre.set(view.x, view.y + 0.95, view.z);

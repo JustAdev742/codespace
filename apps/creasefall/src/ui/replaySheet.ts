@@ -1,5 +1,5 @@
 import { BALANCE, DT } from '../config/balance.ts';
-import { clamp01 } from '../core/math.ts';
+import { clamp01, hypot } from '../core/math.ts';
 import { Vector3 } from 'three/webgpu';
 import type { PerspectiveCamera } from 'three/webgpu';
 import type { Side, Show } from '../replay/show.ts';
@@ -95,7 +95,7 @@ export class ReplaySheet {
       // Nobody needs a name on the shoulder they are looking over.
       const own = (show.side === 'theirs') === (tag.id === show.by?.id);
       v.set(who.prevPos.x + (who.pos.x - who.prevPos.x) * show.alpha, who.prevPos.y + (who.pos.y - who.prevPos.y) * show.alpha + (who.alive ? 2.25 : 0.9), who.prevPos.z + (who.pos.z - who.prevPos.z) * show.alpha);
-      const d = show.by ? Math.hypot(show.by.pos.x - f.pos.x, show.by.pos.y - f.pos.y, show.by.pos.z - f.pos.z) : 0;
+      const d = show.by ? hypot(show.by.pos.x - f.pos.x, show.by.pos.y - f.pos.y, show.by.pos.z - f.pos.z) : 0;
       v.project(camera);
       const on = !own && !who.away && v.z < 1 && Math.abs(v.x) < 0.96 && v.y < 0.93 && v.y > -0.6;
       tag.on.set(on);

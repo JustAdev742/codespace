@@ -1,5 +1,5 @@
 import { Group, Matrix4, Quaternion, Vector3, Euler } from 'three/webgpu';
-import { clamp01, lerp, wrapAngle } from '../core/math.ts';
+import { clamp01, hypot, lerp, wrapAngle } from '../core/math.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Sim } from '../sim/sim.ts';
 import { GROUND, YARD } from '../sim/yard.ts';
@@ -156,7 +156,7 @@ export class YardProps {
 
     let n = 0;
     for (const it of mode.interactables) {
-      const near = Math.hypot(player.pos.x - it.x, player.pos.z - it.z);
+      const near = hypot(player.pos.x - it.x, player.pos.z - it.z);
       const s = clamp01((near - 1.2) / 2) * clamp01((46 - near) / 6);
       if (s <= 0.01) continue;
       this.pins.setPart(n, 0, place(m0, it.x, it.y + 1.75 + Math.sin(t * 2.6 + n) * 0.09, it.z, t * 1.1, 0, 0, s));

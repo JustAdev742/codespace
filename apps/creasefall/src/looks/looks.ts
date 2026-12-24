@@ -1,4 +1,5 @@
 import { DT } from '../config/balance.ts';
+import { hypot } from '../core/math.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import { LANDMARKS, placeAt } from '../sim/island/plan.ts';
 import type { MatchMode } from '../sim/matchMode.ts';
@@ -162,7 +163,7 @@ export class Diary {
   tick(sim: Sim, mode: MatchMode): void {
     const f = mode.player;
     if (!f.here) return;
-    if (f.motion === 'glide') this.life.glided += Math.hypot(f.vel.x, f.vel.y, f.vel.z) * DT;
+    if (f.motion === 'glide') this.life.glided += hypot(f.vel.x, f.vel.y, f.vel.z) * DT;
     else if (f.grounded && sim.tick % 20 === 0) {
       const at = placeAt(f.pos.x, f.pos.z);
       if (!this.life.places.includes(at) && LANDMARKS.some((l) => l.id === at)) this.life.places.push(at);

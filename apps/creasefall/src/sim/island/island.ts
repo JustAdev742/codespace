@@ -1,4 +1,4 @@
-import { TAU } from '../../core/math.ts';
+import { TAU, hypot } from '../../core/math.ts';
 import { Rng, makeNoise2 } from '../../core/rng.ts';
 import { LevelBuilder, buildTerrain, groundHeight } from '../builder.ts';
 import type { Level, Surface } from '../types.ts';
@@ -15,26 +15,26 @@ const meadow = makeNoise2(515), woods = makeNoise2(2718);
 /** Grass long and dry enough to carry fire: the orchard, and meadows between the places. */
 export function islandDry(x: number, z: number, h: number): boolean {
   if (h < 2.4 || h > 46) return false;
-  const orchardD = Math.hypot(x - ORCHARD.x, z - ORCHARD.z);
+  const orchardD = hypot(x - ORCHARD.x, z - ORCHARD.z);
   if (orchardD < 74) return true;
   const n = meadow(x / 48, z / 48) + meadow(x / 13, z / 13) * 0.28;
   if (n < 0.06) return false;
-  for (const l of LANDMARKS) if (l.id !== 'orchard' && l.id !== 'roost' && Math.hypot(x - l.x, z - l.z) < l.radius * 0.72) return false;
+  for (const l of LANDMARKS) if (l.id !== 'orchard' && l.id !== 'roost' && hypot(x - l.x, z - l.z) < l.radius * 0.72) return false;
   return roadDistance(x, z) > 2.6;
 }
 
-const slopeAt = (x: number, z: number): number => { const h = islandHeight(x, z); return Math.hypot(islandHeight(x + 1.5, z) - h, islandHeight(x, z + 1.5) - h) / 1.5; };
+const slopeAt = (x: number, z: number): number => { const h = islandHeight(x, z); return hypot(islandHeight(x + 1.5, z) - h, islandHeight(x, z + 1.5) - h) / 1.5; };
 
 /** Whether nature may put something here: not on a track, in a yard, or on somebody's roof. */
 function free(x: number, z: number, room: number): boolean {
-  if (Math.hypot(x, z) < 60) return false;
+  if (hypot(x, z) < 60) return false;
   for (const l of LANDMARKS) {
-    const d = Math.hypot(x - l.x, z - l.z);
+    const d = hypot(x - l.x, z - l.z);
     if (l.id === 'roost' ? d < 24 : d < (l.id === 'index' ? 94 : l.id === 'harbor' ? 82 : 74)) return false;
   }
-  for (const s of SITES) if (Math.hypot(x - s.x, z - s.z) < 13 + room) return false;
-  for (const k of HILLS) if (Math.hypot(x - k.x, z - k.z) < k.flat + room) return false;
-  for (const b of BRIDGES) for (const [bx, bz] of [b.a, b.b]) if (Math.hypot(x - bx, z - bz) < 7 + room) return false;
+  for (const s of SITES) if (hypot(x - s.x, z - s.z) < 13 + room) return false;
+  for (const k of HILLS) if (hypot(x - k.x, z - k.z) < k.flat + room) return false;
+  for (const b of BRIDGES) for (const [bx, bz] of [b.a, b.b]) if (hypot(x - bx, z - bz) < 7 + room) return false;
   return roadDistance(x, z) > 3 + room;
 }
 
@@ -104,7 +104,7 @@ export function buildIsland(): Level {
   const bridges: NonNullable<Level['bridges']> = BRIDGES.map((r) => ({ a: { x: r.a[0], y: Math.max(0.9, heightAt(...r.a)) + 0.12, z: r.a[1] }, b: { x: r.b[0], y: Math.max(0.9, heightAt(...r.b)) + 0.12, z: r.b[1] } }));
   for (const r of BRIDGES) {
     const [ax, az] = r.a, [bx, bz] = r.b, y0 = Math.max(0.9, heightAt(ax, az)) + 0.12, y1 = Math.max(0.9, heightAt(bx, bz)) + 0.12;
-    b.at((ax + bx) / 2, 0, (az + bz) / 2, Math.atan2(bx - ax, bz - az), () => deck(b, Math.hypot(bx - ax, bz - az), r.width, y0, y1, 1.6));
+    b.at((ax + bx) / 2, 0, (az + bz) / 2, Math.atan2(bx - ax, bz - az), () => deck(b, hypot(bx - ax, bz - az), r.width, y0, y1, 1.6));
   }
   SITES.forEach((s, n) => b.at(s.x, heightAt(s.x, s.z) + 0.02, s.z, s.turn, () => site(b, s.kind, n)));
 
@@ -155,7 +155,7 @@ export function buildIsland(): Level {
     for (let k = 0; k < 220; k++) {
       const a = home + ((k % 22) - 10.5) * 0.09, r = l.radius * (0.74 + Math.floor(k / 22) * 0.06), x = l.x + Math.cos(a) * r, z = l.z + Math.sin(a) * r, road = roadDistance(x, z);
       if (road < 5.5 || heightAt(x, z) < 2 || slopeAt(x, z) > 0.22) continue;
-      if (b.pieces.some((p) => p.collide && Math.hypot(p.x - x, p.z - z) < 5.5 + Math.max(p.sx, p.sz) / 2)) continue;
+      if (b.pieces.some((p) => p.collide && hypot(p.x - x, p.z - z) < 5.5 + Math.max(p.sx, p.sz) / 2)) continue;
       const cost = Math.abs(road - 7.5) + Math.abs(a - home) * 6;
       if (cost < bestCost) { bestCost = cost; best = { x, z, ry: Math.atan2(-x, -z) }; }
     }

@@ -1,5 +1,5 @@
 import { BALANCE, DT } from '../config/balance.ts';
-import { clamp, clamp01, lerp, smoothstep } from '../core/math.ts';
+import { clamp, clamp01, hypot, lerp, smoothstep } from '../core/math.ts';
 import type { Hill } from './island/plan.ts';
 import type { Sim } from './sim.ts';
 import type { Level } from './types.ts';
@@ -24,7 +24,7 @@ export function planFlood(level: Level, hill: Hill): Line[] {
   const land: Array<{ h: number; d: number }> = [];
   for (let z = b.z0 + GRID / 2; z < b.z1; z += GRID) for (let x = b.x0 + GRID / 2; x < b.x1; x += GRID) {
     const h = heightAt(x, z);
-    if (h > 0.3) land.push({ h, d: Math.hypot(x - hill.x, z - hill.z) });
+    if (h > 0.3) land.push({ h, d: hypot(x - hill.x, z - hill.z) });
   }
   // Lean just hard enough that every other summit is under while this hill still stands well clear.
   let need: number = F.leanMin;
@@ -101,7 +101,7 @@ export class Flood {
   /** Height the ink reaches at a place, from each phase on. */
   after(phase: number, x: number, z: number): number {
     const n = this.lines[phase];
-    return n ? n.base + leanAt(n.lean, Math.hypot(x - this.hill.x, z - this.hill.z)) : Infinity;
+    return n ? n.base + leanAt(n.lean, hypot(x - this.hill.x, z - this.hill.z)) : Infinity;
   }
 
   /** Height the ink will reach at a place once the coming phase is done. */

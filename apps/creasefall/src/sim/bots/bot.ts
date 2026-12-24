@@ -1,5 +1,5 @@
 import { BALANCE, DT, TEMPERS, WEAPONS } from '../../config/balance.ts';
-import { TAU, clamp, clamp01, wrapAngle, yawOf } from '../../core/math.ts';
+import { TAU, clamp, clamp01, hypot, wrapAngle, yawOf } from '../../core/math.ts';
 import type { Fighter } from '../fighter.ts';
 import { refoldTarget } from '../folding.ts';
 import { PASTE_SLOT, SLEEVE_SLOT, canPaste, canSleeve } from '../mend.ts';
@@ -50,7 +50,7 @@ function act(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind): void {
   }
   if (goal.kind === 'loot') { fetch(sim, f, cmd, m, goal); return; }
   if (goal.kind === 'go') {
-    const backwards = goal.why === 'away' && foe?.visible === true && armed(f) && m.skill.judgement > 0.6 && Math.hypot(foe.x - f.pos.x, foe.z - f.pos.z) < 22;
+    const backwards = goal.why === 'away' && foe?.visible === true && armed(f) && m.skill.judgement > 0.6 && hypot(foe.x - f.pos.x, foe.z - f.pos.z) < 22;
     if (backwards) { fight(sim, f, cmd, m, foe!); cmd.moveX = cmd.moveY = 0; }
     // A sheet between itself and whoever is shooting, without stopping.
     if (goal.why === 'away' && foe && tick >= m.foldAt && f.sinceHurt < 0.4 && f.grounded && f.sheets.some((n) => n >= BALANCE.fold.cost)) {
@@ -86,7 +86,7 @@ const magazine = (id: keyof typeof WEAPONS): number => WEAPONS[id].magazine;
 function fetch(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, g: Extract<Mind['goal'], { kind: 'loot' }>): void {
   const i = g.item >= 0 ? sim.loot.items.get(g.item) : null, e = g.envelope >= 0 ? sim.loot.envelopes[g.envelope]! : null;
   if ((!i && !e) || (e && e.openAt >= 0)) { m.goal = { kind: 'none' }; m.until = 0; return; }
-  const d = Math.hypot(g.x - f.pos.x, g.z - f.pos.z);
+  const d = hypot(g.x - f.pos.x, g.z - f.pos.z);
   const up = g.y > Nav.of(sim.level).floor(g.x, g.z) + 1.8;
   walk(sim, f, cmd, m, g.x, g.z, false, up ? g.y : undefined);
   if (Math.abs(g.y - f.pos.y) > 1.6 || d > (e ? L.envelope : L.swap) * 0.85) return;
@@ -114,7 +114,7 @@ function rollOut(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind): boolean {
   look(f, cmd, m, want, 0, 1.3);
   if (off < 0.9) {
     cmd.moveY = 1; cmd.buttons |= Button.Sprint;
-    if (Math.hypot(f.vel.x, f.vel.z) > BALANCE.slide.minEntrySpeed + 0.3 || f.motion === 'slide') cmd.buttons |= Button.Crouch;
+    if (hypot(f.vel.x, f.vel.z) > BALANCE.slide.minEntrySpeed + 0.3 || f.motion === 'slide') cmd.buttons |= Button.Crouch;
   } else push(f, cmd, ax, az);
   return true;
 }

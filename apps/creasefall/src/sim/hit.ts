@@ -1,4 +1,5 @@
 import { BALANCE } from '../config/balance.ts';
+import { hypot } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import type { Fighter } from './fighter.ts';
 
@@ -57,5 +58,5 @@ export function hitFighter(f: Fighter, o: Vec3, d: Vec3, max: number): BodyHit |
 /** Distance from a point to the nearest part of the body. */
 export function bodyDistance(f: Fighter, p: Vec3): number {
   const y = Math.min(Math.max(p.y, f.pos.y + 0.25), f.pos.y + f.height - 0.2);
-  return Math.max(0, Math.hypot(p.x - f.pos.x, p.y - y, p.z - f.pos.z) - B.chestRadius);
+  return Math.max(0, hypot(p.x - f.pos.x, p.y - y, p.z - f.pos.z) - B.chestRadius);
 }

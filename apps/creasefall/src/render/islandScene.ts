@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, MeshBasicNodeMaterial } from 'three/webgpu';
 import { BALANCE, PLACES } from '../config/balance.ts';
-import { clamp, clamp01, smoothstep } from '../core/math.ts';
+import { clamp, clamp01, hypot, smoothstep } from '../core/math.ts';
 import { makeNoise2 } from '../core/rng.ts';
 import { Nav } from '../sim/bots/nav.ts';
 import { CORRUGATE, HARBOR, INDEX, LANDMARKS, LANTERNS, LIGHTHOUSE, QUARRY, ROADS, SITES, TERRACES, HILLS, turn } from '../sim/island/plan.ts';
@@ -44,13 +44,13 @@ function soil(x: number, y: number, z: number, level: number, g: number, h: numb
   for (const l of LANDMARKS) {
     const s = SOILS[l.id];
     if (!s) continue;
-    const d = Math.hypot(x - l.x, z - l.z) + edge(x / 22, z / 22) * 13;
+    const d = hypot(x - l.x, z - l.z) + edge(x / 22, z / 22) * 13;
     // The peak keeps coral flanks and wears its white only on top.
     const k = l.id === 'roost' ? smoothstep(26, 46, y + edge(x / 9, z / 9) * 4) : smoothstep(l.radius + 6, l.radius - 14, d);
     if (k > 0) c = mixRgb(c, mixRgb(s[0], s[1], h * 0.8 + g * 0.2), k * 0.92);
   }
   // Cut banks show the darker core of the sheet.
-  c = mixRgb(c, Math.hypot(x - INDEX.x, z - INDEX.z) < 90 || Math.hypot(x - QUARRY.x, z - QUARRY.z) < 74 ? PAPER.dusk : PAPER.brick, clamp01(Math.max(0, 0.86 - level) * 1.9));
+  c = mixRgb(c, hypot(x - INDEX.x, z - INDEX.z) < 90 || hypot(x - QUARRY.x, z - QUARRY.z) < 74 ? PAPER.dusk : PAPER.brick, clamp01(Math.max(0, 0.86 - level) * 1.9));
   return mixRgb(c, mixRgb(PAPER.oat, PAPER.cream, h * 0.6), clamp01((2.0 - y) / 0.8));
 }
 
@@ -66,11 +66,11 @@ function treadMap(fire: Fire): (x: number, z: number) => number {
     const [ax, az] = road[i - 1]!, [bx, bz] = road[i]!, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
     stamp(Math.min(ax, bx) - 8, Math.min(az, bz) - 8, Math.max(ax, bx) + 8, Math.max(az, bz) + 8, (x, z) => {
       const t = clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1);
-      return clamp01(1 - (Math.hypot(x - ax - dx * t, z - az - dz * t) - 1) / 4.4);
+      return clamp01(1 - (hypot(x - ax - dx * t, z - az - dz * t) - 1) / 4.4);
     });
   }
   const yard = (cx: number, cz: number, ry: number, w: number, d: number, soft: number): void => {
-    const r = Math.hypot(w, d) + soft;
+    const r = hypot(w, d) + soft;
     stamp(cx - r, cz - r, cx + r, cz + r, (x, z) => { const [u, v] = turn(x - cx, z - cz, -ry); return clamp01(1 - Math.max(Math.abs(u) - w, Math.abs(v) - d) / soft); });
   };
   yard(HARBOR.x, HARBOR.z, HARBOR.ry, 66, 40, 9); yard(CORRUGATE.x, CORRUGATE.z, CORRUGATE.ry, 48, 42, 9); yard(LANTERNS.x, LANTERNS.z, LANTERNS.ry, 7, 46, 6); yard(INDEX.x, INDEX.z, INDEX.ry, 9, 76, 6);
@@ -155,7 +155,7 @@ export function makeIslandScene(level: Level, world: PaperWorld, fire: Fire): Is
   const undergrowth = new Undergrowth(level, world, scorch, growth, (x, z) => {
     const h = level.heightAt(x, z);
     if (h < 1.2 || nav.solid(x, z) || nav.floor(x, z) > h + 0.04) return null;
-    const place = LANDMARKS.find((l) => Math.hypot(x - l.x, z - l.z) < l.radius)?.id;
+    const place = LANDMARKS.find((l) => hypot(x - l.x, z - l.z) < l.radius)?.id;
     return place ? SCRAPS[place] ?? PAPER.milk : PAPER.milk;
   });
   group.add(grass.group, undergrowth.group, makeBirds(world, LANDMARKS.map((l) => ({ x: l.x, y: level.heightAt(l.x, l.z) + (l.id === 'roost' ? 16 : 30), z: l.z, r: l.id === 'roost' ? 17 : 24 }))));

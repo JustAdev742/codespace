@@ -1,6 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from 'three/webgpu';
 import type { PerspectiveCamera } from 'three/webgpu';
-import { DEG, clamp, clamp01, damp, lerp, smoothstep } from '../core/math.ts';
+import { DEG, clamp, clamp01, damp, hypot, lerp, smoothstep } from '../core/math.ts';
 import type { Show } from '../replay/show.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Physics } from '../sim/physics.ts';
@@ -17,7 +17,7 @@ function leaves(trees: readonly Prop[], eye: Vector3, to: Vector3): number {
   let sum = 0;
   const dx = to.x - eye.x, dy = to.y - eye.y, dz = to.z - eye.z, l2 = dx * dx + dz * dz || 1, l = Math.sqrt(l2);
   for (const p of trees) {
-    const t = clamp01(((p.x - eye.x) * dx + (p.z - eye.z) * dz) / l2), off = Math.hypot(eye.x + dx * t - p.x, eye.z + dz * t - p.z), y = eye.y + dy * t, r = 1.9 * p.s;
+    const t = clamp01(((p.x - eye.x) * dx + (p.z - eye.z) * dz) / l2), off = hypot(eye.x + dx * t - p.x, eye.z + dz * t - p.z), y = eye.y + dy * t, r = 1.9 * p.s;
     if (off > r || y < p.y + 0.7 * p.s || y > p.y + 5.2 * p.s) continue;
     // One right in front of the eye hides everything, one far off a small part.
     sum += (1.3 - off / r) * (4 / (3 + t * l));
@@ -59,7 +59,7 @@ export class ReplayCamera {
     let bearing: number, far = 0;
     if (by) {
       at(by, alpha, by.alive ? 1.2 : 0.3, them);
-      far = Math.hypot(them.x - me.x, them.z - me.z);
+      far = hypot(them.x - me.x, them.z - me.z);
       bearing = Math.atan2(them.x - me.x, them.z - me.z);
     } else bearing = this.fresh ? target.yaw + Math.PI : this.bearing + dt * 0.32;
     // Turns with whoever circles, but never whips round.
@@ -69,7 +69,7 @@ export class ReplayCamera {
     back.set(-Math.sin(b), 0, -Math.cos(b));
     const wanted = (by ? 3.7 : 4.6) + glide * 3;
     if (by) {
-      if (this.fresh) this.trees = (level.props ?? []).filter((p) => (p.kind === 'pine' || p.kind === 'fan' || p.kind === 'blossom') && Math.hypot(p.x - me.x, p.z - me.z) < Math.max(30, far + 12));
+      if (this.fresh) this.trees = (level.props ?? []).filter((p) => (p.kind === 'pine' || p.kind === 'fan' || p.kind === 'blossom') && hypot(p.x - me.x, p.z - me.z) < Math.max(30, far + 12));
       // It stays where it is until another place is clearly better.
       let best = this.fresh ? Infinity : this.cost(physics, this.stand, wanted, b) - 0.5, pick = this.fresh ? 0 : this.stand;
       for (let i = 0; i < STANDS.length; i++) { const c = this.cost(physics, i, wanted, b); if (c < best - 1e-3) { best = c; pick = i; } }

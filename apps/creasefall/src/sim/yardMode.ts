@@ -5,7 +5,7 @@ import type { Fighter } from './fighter.ts';
 import { BRIDGE, DOME, PANEL, SLOPE } from './pieceShapes.ts';
 import type { Interactable, Mode, Sim } from './sim.ts';
 import { GROUND, YARD } from './yard.ts';
-import { clamp01, lerp, smoothstep } from '../core/math.ts';
+import { clamp01, hypot, lerp, smoothstep } from '../core/math.ts';
 
 export interface DrillState {
   running: boolean;
@@ -319,9 +319,9 @@ export class YardMode implements Mode {
     const c = this.climb, p = this.player, r = YARD.ring;
     if (!c.running) return;
     c.time += DT;
-    const flat = Math.hypot(p.pos.x - r.x, p.pos.z - r.z);
+    const flat = hypot(p.pos.x - r.x, p.pos.z - r.z);
     if (!p.alive || c.time > 120 || flat > 60) { this.stopClimb(sim); return; }
-    if (Math.hypot(flat, p.pos.y + 1 - (GROUND + r.h)) > 2) return;
+    if (hypot(flat, p.pos.y + 1 - (GROUND + r.h)) > 2) return;
     c.running = false;
     sim.emit({ type: 'climb', phase: 'end', time: c.time });
     this.relabel();
@@ -376,7 +376,7 @@ export class YardMode implements Mode {
     const at = (i: number): boolean => {
       const g = YARD.gates[i]!;
       const r = i === 5 ? 3.4 : 2.4;
-      return Math.hypot(p.pos.x - g.x, p.pos.z - g.z) < r && Math.abs(p.pos.y - (GROUND + g.h)) < 2.6;
+      return hypot(p.pos.x - g.x, p.pos.z - g.z) < r && Math.abs(p.pos.y - (GROUND + g.h)) < 2.6;
     };
     // Running back through the start restarts the clock.
     if ((!c.running || c.time > 2) && at(0) && p.vel.z < -1.5) {

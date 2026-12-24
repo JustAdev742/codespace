@@ -1,4 +1,4 @@
-import { clamp01, lerp, smoothstep } from '../../core/math.ts';
+import { clamp01, hypot, lerp, smoothstep } from '../../core/math.ts';
 import { makeNoise2 } from '../../core/rng.ts';
 import { CHANNELS, CORRUGATE, EXTENT, HARBOR, HILLS, INDEX, LANTERNS, LIGHTHOUSE, MARSH, ORCHARD, QUARRY, ROADS, SITES, TERRACES, pathDistance, turn } from './plan.ts';
 
@@ -11,7 +11,7 @@ const near = (x: number, z: number, cx: number, cz: number, r: number): boolean 
 
 /** Land before anyone built on it: the ring, its straits, and the eight hills. */
 function wild(x: number, z: number): number {
-  const r = Math.hypot(x, z) || 1, cx = x / r, cz = z / r;
+  const r = hypot(x, z) || 1, cx = x / r, cz = z / r;
   // Headlands and bays: each island keeps its own outline.
   const outer = 430 + coast(cx * 2.3 + 9, cz * 2.3) * 46 + coast(cx * 5.6, cz * 5.6 + 3) * 26 + coast(x / 34, z / 34) * 16;
   const inner = 92 + coast(cx * 3 + 40, cz * 3) * 20 + coast(x / 26 + 7, z / 26) * 9;
@@ -27,12 +27,12 @@ function wild(x: number, z: number): number {
   }
   for (const i of ISLETS) {
     if (!near(x, z, i[0], i[1], i[2] * 1.7)) continue;
-    const d = Math.hypot(x - i[0], z - i[1]) * (1 + coast(x / 13, z / 13) * 0.3);
+    const d = hypot(x - i[0], z - i[1]) * (1 + coast(x / 13, z / 13) * 0.3);
     h = Math.max(h, lerp(i[3], SEABED, smoothstep(i[2] * 0.3, i[2] * 1.25, d)));
   }
   for (const k of HILLS) {
     if (!near(x, z, k.x, k.z, k.radius * 1.35)) continue;
-    const dx = x - k.x, dz = z - k.z, far = Math.hypot(dx, dz), peak = k.near === 'roost', a = Math.atan2(dz, dx);
+    const dx = x - k.x, dz = z - k.z, far = hypot(dx, dz), peak = k.near === 'roost', a = Math.atan2(dz, dx);
     // Spurs and hollows: no hill is round, but every top is.
     const bend = smoothstep(k.flat, k.radius * 0.6, far);
     const d = far * (1 + bend * (coast(Math.cos(a) * 1.7 + k.x, Math.sin(a) * 1.7 + k.z) * 0.26 + coast(Math.cos(a) * 4 + k.z, Math.sin(a) * 4) * 0.09));
@@ -62,13 +62,13 @@ export function islandHeight(x: number, z: number): number {
   if (h > 1) {
     for (let i = 0; i < SITES.length; i++) {
       const s = SITES[i]!;
-      if (near(x, z, s.x, s.z, 24)) h = level(h, siteHeights[i]!, Math.hypot(x - s.x, z - s.z), 11, 12);
+      if (near(x, z, s.x, s.z, 24)) h = level(h, siteHeights[i]!, hypot(x - s.x, z - s.z), 11, 12);
     }
   }
 
   if (near(x, z, HILLS[0]!.x, HILLS[0]!.z, 110)) for (const t of TERRACES) {
     const tx = HILLS[0]!.x + Math.cos(t.angle) * t.r, tz = HILLS[0]!.z + Math.sin(t.angle) * t.r;
-    h = level(h, t.h, Math.hypot(x - tx, z - tz), t.size, 7);
+    h = level(h, t.h, hypot(x - tx, z - tz), t.size, 7);
   }
 
   // The Index: a straight canyon through a table of land, open at both ends.
@@ -87,7 +87,7 @@ export function islandHeight(x: number, z: number): number {
 
   // Staple Quarry: two benches down to a floor that floods early, with ramps on opposite sides.
   if (near(x, z, QUARRY.x, QUARRY.z, 90)) {
-    const dx = x - QUARRY.x, dz = z - QUARRY.z, d = Math.hypot(dx, dz) + fine(x / 15, z / 15) * 1.6, a = Math.atan2(dz, dx);
+    const dx = x - QUARRY.x, dz = z - QUARRY.z, d = hypot(dx, dz) + fine(x / 15, z / 15) * 1.6, a = Math.atan2(dz, dx);
     const Q = QUARRY;
     let pit = lerp(Q.floor, Q.ledge, smoothstep(Q.r0, Q.r0 + 4, d));
     pit = lerp(pit, Q.rim, smoothstep(Q.r1, Q.r1 + 5, d));
@@ -121,7 +121,7 @@ export function islandHeight(x: number, z: number): number {
 
   // Blotter Marsh: ground that is only just ground.
   if (near(x, z, MARSH.x, MARSH.z, 110)) {
-    const d = Math.hypot(x - MARSH.x, z - MARSH.z), pools = broad(x / 13 + 5, z / 13) * 1.25 + fine(x / 6, z / 6) * 0.28;
+    const d = hypot(x - MARSH.x, z - MARSH.z), pools = broad(x / 13 + 5, z / 13) * 1.25 + fine(x / 6, z / 6) * 0.28;
     h = level(h, MARSH.floor + pools, d, 58, 34);
   }
 
@@ -133,7 +133,7 @@ export function islandHeight(x: number, z: number): number {
     h = level(h, stage + 0.3 * fine(x / 9, z / 9), Math.max(Math.abs(u) - 48, Math.abs(v) - 52, 0), 3, 26);
   }
 
-  if (near(x, z, 0, 0, 46)) h = Math.max(h, level(SEABED, LIGHTHOUSE.rock + fine(x / 5, z / 5) * 0.5, Math.hypot(x, z), LIGHTHOUSE.radius, 13));
+  if (near(x, z, 0, 0, 46)) h = Math.max(h, level(SEABED, LIGHTHOUSE.rock + fine(x / 5, z / 5) * 0.5, hypot(x, z), LIGHTHOUSE.radius, 13));
   // The last strip before the edge of the world is always deep.
   return lerp(h, Math.min(h, SEABED), smoothstep(EXTENT - 34, EXTENT - 6, Math.max(Math.abs(x), Math.abs(z))));
 }

@@ -1,5 +1,5 @@
 import { BALANCE, DT } from '../../config/balance.ts';
-import { DEG, clamp01, normalize, vec, wrapAngle, yawOf } from '../../core/math.ts';
+import { DEG, clamp01, hypot, normalize, set, vec, wrapAngle, yawOf } from '../../core/math.ts';
 import type { Vec3 } from '../../core/math.ts';
 import type { Fighter } from '../fighter.ts';
 import { chestY, headY } from '../hit.ts';
@@ -38,8 +38,9 @@ const dir = vec();
 /** Whether an eye can see a point. Vellum is see-through for everybody, smoke for nobody. */
 export function sees(sim: Sim, from: Vec3, to: Vec3): boolean { return clear(sim, from, to) && !sim.fire.hides(from, to); }
 
+const o = vec();
 function clear(sim: Sim, from: Vec3, to: Vec3): boolean {
-  const o = { x: from.x, y: from.y, z: from.z };
+  set(o, from.x, from.y, from.z);
   for (let n = 0; n < 4; n++) {
     dir.x = to.x - o.x; dir.y = to.y - o.y; dir.z = to.z - o.z;
     const l = normalize(dir);
@@ -68,24 +69,38 @@ export function meet(m: Mind, id: number, tick: number): Contact {
   return c;
 }
 
+/** The closest bodies of one look, nearest first. Kept between looks, for there are a thousand a second. */
+const LOOKS = 7;
+const close = Array.from({ length: LOOKS + 1 }, () => ({ o: null as Fighter | null, d: 0, off: 0 }));
+const eye = vec(), chest = vec(), head = vec();
+const seenNow = new Set<number>(), glimpsed = new Set<number>();
+
 /** One look around and one moment of listening. `gap` is the time since the last. */
 export function sense(sim: Sim, f: Fighter, m: Mind, gap: number): void {
-  const { tick } = sim, eye = { x: f.pos.x, y: f.pos.y + f.eye, z: f.pos.z };
+  const { tick } = sim;
+  set(eye, f.pos.x, f.pos.y + f.eye, f.pos.z);
 
   // Eyes: the few closest bodies in view, each checked against walls.
-  const close: Array<{ o: Fighter; d: number; off: number }> = [];
+  let count = 0;
   for (const o of sim.fighters) {
     if (o === f || !o.here || (o.brain.kind === 'decoy' && o.brain.owner === f.id)) continue;
-    const dx = o.pos.x - f.pos.x, dz = o.pos.z - f.pos.z, d = Math.hypot(dx, dz, o.pos.y - f.pos.y);
+    const dx = o.pos.x - f.pos.x, dz = o.pos.z - f.pos.z, d = hypot(dx, dz, o.pos.y - f.pos.y);
     if (d > B.sight) continue;
-    close.push({ o, d, off: d < 1.5 ? 0 : Math.abs(wrapAngle(yawOf(dx, dz) - f.yaw)) });
+    if (count === LOOKS && d >= close[LOOKS - 1]!.d) continue;
+    // Into its place among the others; the last one drops out.
+    const spare = close[count]!;
+    let n = count;
+    for (; n > 0 && close[n - 1]!.d > d; n--) close[n] = close[n - 1]!;
+    close[n] = spare;
+    spare.o = o; spare.d = d; spare.off = d < 1.5 ? 0 : Math.abs(wrapAngle(yawOf(dx, dz) - f.yaw));
+    if (count < LOOKS) count++;
   }
-  close.sort((a, b) => a.d - b.d);
-  const seenNow = new Set<number>(), glimpsed = new Set<number>();
-  for (const { o, d, off } of close.slice(0, 7)) {
-    const rate = noticing(d, off, Math.hypot(o.vel.x, o.vel.z), o.crouched, o.sinceShot < 0.4);
+  seenNow.clear(); glimpsed.clear();
+  for (let n = 0; n < count; n++) {
+    const look = close[n]!, o = look.o!, d = look.d, off = look.off;
+    const rate = noticing(d, off, hypot(o.vel.x, o.vel.z), o.crouched, o.sinceShot < 0.4);
     if (rate === 0) continue;
-    const chest = { x: o.pos.x, y: chestY(o), z: o.pos.z }, head = { x: o.pos.x, y: headY(o), z: o.pos.z };
+    set(chest, o.pos.x, chestY(o), o.pos.z); set(head, o.pos.x, headY(o), o.pos.z);
     if (!sees(sim, eye, chest) && !sees(sim, eye, head)) continue;
     // A stranger is only a movement at the edge of the eye until enough looks have added up.
     if (!contactOf(m, o.id)) {
@@ -104,7 +119,7 @@ export function sense(sim: Sim, f: Fighter, m: Mind, gap: number): void {
     c.x = o.pos.x; c.y = o.pos.y; c.z = o.pos.z; c.vx = o.vel.x; c.vz = o.vel.z;
   }
 
-  for (const [id, sum] of m.glimpses) {
+  if (m.glimpses.size > 0) for (const [id, sum] of m.glimpses) {
     if (contactOf(m, id)) m.glimpses.delete(id);
     else if (!glimpsed.has(id)) { if (sum - gap * 0.35 <= 0) m.glimpses.delete(id); else m.glimpses.set(id, sum - gap * 0.35); }
   }
@@ -114,7 +129,7 @@ export function sense(sim: Sim, f: Fighter, m: Mind, gap: number): void {
     if (n.tick <= m.noiseTick || n.by === f.id || n.by < 0) continue;
     const who = sim.fighters[n.by];
     if (!who || (who.brain.kind === 'decoy' && who.brain.owner === f.id)) continue;
-    const d = Math.hypot(n.x - f.pos.x, n.y - f.pos.y, n.z - f.pos.z);
+    const d = hypot(n.x - f.pos.x, n.y - f.pos.y, n.z - f.pos.z);
     if (d > n.reach) continue;
     if (n.loud && !seenNow.has(n.by)) m.loud = { x: n.x + m.rng.signed() * d * 0.12, z: n.z + m.rng.signed() * d * 0.12, tick };
     const c = meet(m, n.by, tick);
@@ -132,6 +147,6 @@ export function sense(sim: Sim, f: Fighter, m: Mind, gap: number): void {
     if (!seenNow.has(c.id)) { c.visible = false; c.notice = Math.max(0, c.notice - gap * 0.35); }
     // Whoever unfolded in plain sight is forgotten; the rest fade with time.
     const old = (tick - Math.max(c.seen, c.heard)) * DT;
-    if (old > B.remembers || (!o.here && old < 1.5) || (!o.here && Math.hypot(c.x - f.pos.x, c.z - f.pos.z) < 14)) m.contacts.splice(i, 1);
+    if (old > B.remembers || (!o.here && old < 1.5) || (!o.here && hypot(c.x - f.pos.x, c.z - f.pos.z) < 14)) m.contacts.splice(i, 1);
   }
 }

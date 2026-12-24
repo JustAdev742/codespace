@@ -1,4 +1,4 @@
-import { clamp01, lerp, smoothstep } from '../core/math.ts';
+import { clamp01, hypot, lerp, smoothstep } from '../core/math.ts';
 import { makeNoise2 } from '../core/rng.ts';
 import { LevelBuilder, buildTerrain } from './builder.ts';
 import type { Level, Surface } from './types.ts';
@@ -50,7 +50,7 @@ const fine = makeNoise2(99173);
 
 const rect = (x: number, z: number, x0: number, z0: number, x1: number, z1: number, soft: number): number => {
   const dx = Math.max(x0 - x, 0, x - x1), dz = Math.max(z0 - z, 0, z - z1);
-  return 1 - smoothstep(0, soft, Math.hypot(dx, dz));
+  return 1 - smoothstep(0, soft, hypot(dx, dz));
 };
 const bump = (x: number, z: number, cx: number, cz: number, r: number): number => {
   const d = ((x - cx) ** 2 + (z - cz) ** 2) / (r * r);
@@ -60,12 +60,12 @@ const bump = (x: number, z: number, cx: number, cz: number, r: number): number =
 /** 1 on trodden, levelled paper and 0 in the grass. */
 function levelled(x: number, z: number): number {
   return Math.max(
-    1 - smoothstep(15, 21, Math.hypot(x, z - 8)),
+    1 - smoothstep(15, 21, hypot(x, z - 8)),
     rect(x, z, -15, -92, 15, 0, 6),
     rect(x, z, 20, -24, 50, 30, 6),
     rect(x, z, -50, -8, -18, 22, 6),
     rect(x, z, -46, -38, -16, -8, 5),
-    1 - smoothstep(5, 10, Math.hypot(x - YARD.spindle.x, z - YARD.spindle.z)),
+    1 - smoothstep(5, 10, hypot(x - YARD.spindle.x, z - YARD.spindle.z)),
     rect(x, z, -3, 8, 3, 45, 3),
     rect(x, z, -58, -27, -46, -19, 4),
     rect(x, z, 24, -30, 40, -24, 3),
@@ -78,7 +78,7 @@ const meadow = (x: number, z: number): number => rect(x, z, YARD.field.x0, YARD.
 /** 0 inland, 1 at the waterline, more beyond it. */
 function shore(x: number, z: number): number {
   const wobble = noise(x / 19 + 40, z / 19) * 0.055 + noise(x / 7, z / 7 + 9) * 0.022;
-  return Math.hypot(x / 67, (z + 19) / 86) + wobble;
+  return hypot(x / 67, (z + 19) / 86) + wobble;
 }
 
 export function yardHeight(x: number, z: number): number {

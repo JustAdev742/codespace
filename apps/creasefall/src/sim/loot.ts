@@ -1,6 +1,6 @@
 import { BALANCE, GADGETS, LOOT, PLACES, WEAPONS, WEAPON_ORDER } from '../config/balance.ts';
 import type { PlaceId, Rarity, Stock, WeaponId } from '../config/balance.ts';
-import { TAU, vec } from '../core/math.ts';
+import { TAU, hypot, vec } from '../core/math.ts';
 import { Rng } from '../core/rng.ts';
 import type { Fighter } from './fighter.ts';
 import type { Interactable, Sim } from './sim.ts';
@@ -135,7 +135,7 @@ export class Loot {
     const c0 = Math.floor((x - radius) / CELL), c1 = Math.floor((x + radius) / CELL), r0 = Math.floor((z - radius) / CELL), r1 = Math.floor((z + radius) / CELL);
     for (let c = c0; c <= c1; c++) for (let r = r0; r <= r1; r++) {
       const set = this.grid.get((c + 512) * 1024 + r + 512);
-      if (set) for (const i of set) { const d = Math.hypot(i.x - x, i.z - z); if (d <= radius) go(i, d); }
+      if (set) for (const i of set) { const d = hypot(i.x - x, i.z - z); if (d <= radius) go(i, d); }
     }
   }
 
@@ -206,11 +206,11 @@ export class Loot {
     let best: Interactable | null = null, bestD = Infinity;
     for (const e of this.envelopes) {
       if (e.openAt >= 0 || Math.abs(e.x - f.pos.x) > 4 || Math.abs(e.z - f.pos.z) > 4) continue;
-      const y = this.height(e), d = Math.hypot(e.x - f.pos.x, (y - f.pos.y) * 0.8, e.z - f.pos.z);
+      const y = this.height(e), d = hypot(e.x - f.pos.x, (y - f.pos.y) * 0.8, e.z - f.pos.z);
       if (d < L.envelope && d < bestD) { best = { id: `envelope:${e.id}`, x: e.x, y, z: e.z, radius: L.envelope, label: 'Tear it open' }; bestD = d; }
     }
     this.near(f.pos.x, f.pos.z, L.swap, (i, flat) => {
-      const y = this.height(i), d = Math.hypot(flat, (y - f.pos.y) * 0.8), slot = this.trade(f, i);
+      const y = this.height(i), d = hypot(flat, (y - f.pos.y) * 0.8), slot = this.trade(f, i);
       if (slot === null || d > L.swap || d > bestD) return;
       const name = i.kind === 'weapon' ? WEAPONS[i.weapon!].name : GADGETS[i.gadget!].name;
       best = { id: `item:${i.id}`, x: i.x, y, z: i.z, radius: L.swap, label: i.kind === 'weapon' ? `Swap ${WEAPONS[f.slots[slot]!.id].name} for ${name}` : `Swap ${GADGETS[f.gadgets[slot]!.id].name} for ${name}` };

@@ -1,3 +1,4 @@
+import { hypot } from '../core/math.ts';
 import { Group, Matrix4, Mesh, Vector3 } from 'three/webgpu';
 import { Rng } from '../core/rng.ts';
 import { GROUND, YARD, yardHeight, yardWear } from '../sim/yard.ts';
@@ -65,7 +66,7 @@ function printGround(m: PaperMesh): void {
   const ink = mixRgb(PAPER.slate, PAPER.cream, 0.18);
   const y = GROUND + 0.02;
   const bar = (x0: number, z0: number, x1: number, z1: number, w: number, c: Rgb = ink) => {
-    const l = Math.hypot(x1 - x0, z1 - z0);
+    const l = hypot(x1 - x0, z1 - z0);
     const nx = (-(z1 - z0) / l) * w * 0.5, nz = ((x1 - x0) / l) * w * 0.5;
     m.quad([x0 + nx, y, z0 + nz], [x1 + nx, y, z1 + nz], [x1 - nx, y, z1 - nz], [x0 - nx, y, z0 - nz], c);
   };
@@ -90,7 +91,7 @@ function printGround(m: PaperMesh): void {
   const line = (u0: number, v0: number, u1: number, v1: number, w: number, c: Rgb, dash = false): void => {
     const [x0, z0] = on(u0, v0), [x1, z1] = on(u1, v1);
     if (!dash) { bar(x0, z0, x1, z1, w, c); return; }
-    const n = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / 0.62));
+    const n = Math.max(1, Math.round(hypot(x1 - x0, z1 - z0) / 0.62));
     for (let i = 0; i < n; i++) {
       const a = i / n, b = (i + 0.6) / n;
       bar(x0 + (x1 - x0) * a, z0 + (z1 - z0) * a, x0 + (x1 - x0) * b, z0 + (z1 - z0) * b, w, c);
@@ -252,7 +253,7 @@ function planScenery(level: Level): SceneryPlan {
   const rng = new Rng(2024);
   const plan: SceneryPlan = { pines: [], fans: [], rocks: [], grass: [], pinwheels: [] };
   const blocked = (x: number, z: number, r: number): boolean => level.pieces.some((p) => {
-    const reach = Math.hypot(p.sx, p.sz) / 2 + r;
+    const reach = hypot(p.sx, p.sz) / 2 + r;
     return (p.x - x) ** 2 + (p.z - z) ** 2 < reach * reach;
   });
   const taken: Placement[] = [];

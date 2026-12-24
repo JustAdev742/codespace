@@ -1,5 +1,5 @@
 import { BALANCE, DT, TEMPERS } from '../../config/balance.ts';
-import { TAU, yawOf } from '../../core/math.ts';
+import { TAU, hypot, yawOf } from '../../core/math.ts';
 import type { Fighter } from '../fighter.ts';
 import { PANEL } from '../pieceShapes.ts';
 import type { Sim } from '../sim.ts';
@@ -64,7 +64,7 @@ export function lose(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, c: Contac
     default: {
       // Runs at them, or stands and strafes, with the trigger held down either way.
       if (!c) { p.kind = 'run'; return true; }
-      const dx = c.x - f.pos.x, dz = c.z - f.pos.z, far = Math.hypot(dx, dz);
+      const dx = c.x - f.pos.x, dz = c.z - f.pos.z, far = hypot(dx, dz);
       const wild = Math.sin(tick * 0.31 + f.id) * 0.1 + Math.sin(tick * 0.13) * 0.08;
       look(f, cmd, m, yawOf(dx, dz) + wild, Math.atan2(c.y + 1.1 - f.pos.y - f.eye, far) + wild * 0.4, 1.3);
       if (p.kind === 'rush') { if (far > 3) push(f, cmd, dx, dz); } else push(f, cmd, dz * m.side, -dx * m.side);

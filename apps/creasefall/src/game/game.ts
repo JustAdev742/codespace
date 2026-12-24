@@ -2,7 +2,7 @@ import { Vector3 } from 'three/webgpu';
 import { AudioEngine } from '../audio/audio.ts';
 import { soundFor } from '../audio/events.ts';
 import { BALANCE, DT, WEAPONS } from '../config/balance.ts';
-import { DEG, clamp, clamp01, lerp, lerpAngle, smoothstep, vec } from '../core/math.ts';
+import { DEG, clamp, clamp01, hypot, lerp, lerpAngle, smoothstep, vec } from '../core/math.ts';
 import { DebugOverlay } from '../debug/overlay.ts';
 import { Input, PITCH_LIMIT, zoomRatio } from '../input/input.ts';
 import { TouchPad, touchFirst } from '../input/touch.ts';
@@ -473,7 +473,7 @@ export class Game {
     this.hud.handle(ev, sim, player.id);
     switch (ev.type) {
       case 'shot': if (ev.fighter === player.id) this.camera.kick(ev.weapon === 'punch' ? 1.7 : ev.weapon === 'wax' ? 1.4 : ev.weapon === 'compass' ? 1.2 : 0.24); break;
-      case 'explosion': this.camera.shake(clamp01(1.05 - Math.hypot(ev.point.x - player.pos.x, ev.point.y - player.pos.y, ev.point.z - player.pos.z) / 22) * 0.85); break;
+      case 'explosion': this.camera.shake(clamp01(1.05 - hypot(ev.point.x - player.pos.x, ev.point.y - player.pos.y, ev.point.z - player.pos.z) / 22) * 0.85); break;
       case 'damage':
         if (ev.target === player.id && ev.cause !== 'ink') this.camera.shake(ev.cause === 'fire' ? 0.08 : 0.22 + ev.amount / 160);
         if (ev.target === player.id && ev.defeated && this.yard && this.settings.replay) { this.finish({ target: player.id, by: ev.source, cause: ev.cause }); this.ending = BALANCE.replay.wait; }
@@ -595,7 +595,7 @@ export class Game {
       this.camera.update(cam, sim.physics, seen, alpha, dt, mine ? yaw : lerpAngle(seen.prevYaw, seen.yaw, clamp01(alpha)), mine ? pitch : lerp(seen.prevPitch, seen.pitch, clamp01(alpha)), { fov: this.settings.fov, shake: this.settings.shake, calm: this.calm });
       view.setFov(again ? this.camera.fov / this.lookBack.closer(cam, again, dt) : this.camera.fov);
       // On the way up from the title the camera goes round the tower and not through it.
-      const from = Math.hypot(cam.position.x, cam.position.z), clear = 15 * (1 - smoothstep(97, 111, cam.position.y));
+      const from = hypot(cam.position.x, cam.position.z), clear = 15 * (1 - smoothstep(97, 111, cam.position.y));
       if (this.match && f.away && from < clear) { const k = clear / Math.max(from, 0.01); cam.position.x *= k; cam.position.z *= k; }
     }
     // Beside the result sheet, whoever is being watched stands clear of it.
@@ -610,7 +610,7 @@ export class Game {
     const ready = (this.state === 'playing' || this.state === 'paused') && f.here && f.motion !== 'glide' && f.motion !== 'mantle';
     this.ghost = ready && f.folding >= 0 ? sim.folds.target(f, f.folding as PieceKind) : null;
     // On the move with a sheet in hand the outline would only be in the way. The key works all the same.
-    const busy = f.folding >= 0 && (sim.tick - this.foldedAt < 24 || Math.hypot(f.vel.x, f.vel.z) > 2.5);
+    const busy = f.folding >= 0 && (sim.tick - this.foldedAt < 24 || hypot(f.vel.x, f.vel.z) > 2.5);
     this.opening = ready && f.ads < 0.3 && (!busy || f.refoldPiece >= 0) ? refoldTarget(sim, f) : null;
     this.vfx.update(sim, alpha, dt, this.fighters, seen, cam.position, (streaks) => {
       if (this.opening) this.folds.outline(this.opening.piece, this.opening.cut, cam.position, streaks, f.folding >= 0 || f.refoldPiece >= 0 ? 0.95 : 0.6);
@@ -627,7 +627,7 @@ export class Game {
     this.field.update(sim, seen, cam.position, alpha, dt);
     this.light(dt);
     view.paper.wind.value.set(sim.wind.x, sim.wind.z);
-    view.paper.breeze.value = (view.paper.breeze.value + dt * Math.hypot(sim.wind.x, sim.wind.z) * 0.9) % (Math.PI * 2);
+    view.paper.breeze.value = (view.paper.breeze.value + dt * hypot(sim.wind.x, sim.wind.z) * 0.9) % (Math.PI * 2);
     view.paper.eye.value.copy(cam.position);
     if (title && !fitting) view.paper.focus.value.set(0, -999, 0);
     else view.paper.focus.value.set(lerp(seen.prevPos.x, seen.pos.x, alpha), lerp(seen.prevPos.y, seen.pos.y, alpha) + seen.height * 0.55, lerp(seen.prevPos.z, seen.pos.z, alpha));
@@ -684,10 +684,10 @@ export class Game {
     // The nearest of everything that drinks ink: laid blotters first, then the great pads in the marsh.
     const dry = this.field.dry;
     dry.length = 0;
-    for (const b of ink.blots) if (level + ink.lift(b.x, b.z) < b.y + BALANCE.blotter.height) dry.push({ x: b.x, z: b.z, r: blotSize(b.left) * BALANCE.blotter.radius, floor: b.y - 1.6, d: Math.hypot(b.x - eye.x, b.z - eye.z) - 30 });
+    for (const b of ink.blots) if (level + ink.lift(b.x, b.z) < b.y + BALANCE.blotter.height) dry.push({ x: b.x, z: b.z, r: blotSize(b.left) * BALANCE.blotter.radius, floor: b.y - 1.6, d: hypot(b.x - eye.x, b.z - eye.z) - 30 });
     for (const p of ink.pads) {
       const at = level + ink.lift(p.x, p.z);
-      if (at > sim.level.heightAt(p.x, p.z) - 0.4 && at < p.y + BALANCE.ink.padHolds) dry.push({ x: p.x, z: p.z, r: p.r, floor: p.y - 2.4, d: Math.hypot(p.x - eye.x, p.z - eye.z) });
+      if (at > sim.level.heightAt(p.x, p.z) - 0.4 && at < p.y + BALANCE.ink.padHolds) dry.push({ x: p.x, z: p.z, r: p.r, floor: p.y - 2.4, d: hypot(p.x - eye.x, p.z - eye.z) });
     }
     if (dry.length > paper.blots.length) { dry.sort((a, b) => a.d - b.d); dry.length = paper.blots.length; }
     paper.blots.forEach((u, i) => { const b = dry[i]; if (b) u.value.set(b.x, b.z, b.r); else u.value.z = -9; });
@@ -705,9 +705,9 @@ export class Game {
     this.intensity = lerp(this.intensity, this.state === 'playing' ? busy : 0.1, 1 - Math.exp(-dt * 0.8));
     const over = at.y - sim.ink.level - sim.ink.lift(at.x, at.z);
     this.audio.update({
-      wind: Math.hypot(sim.wind.x, sim.wind.z) + (match ? clamp01((at.y - 20) / 60) * 4 : 0),
-      shore: match ? clamp01(1 - over / 16) : Math.max(clamp01(Math.hypot(f.pos.x / 60, (f.pos.z + 19) / 80)), clamp01(1 - (f.pos.y - sim.ink.level) / 1.6)),
-      speed: Math.hypot(f.vel.x, f.vel.y, f.vel.z), gliding: f.motion === 'glide' && f.here, intensity: this.intensity, hour: match ? this.hour : 0, playing: this.state === 'playing', fire: this.flames.heard(at),
+      wind: hypot(sim.wind.x, sim.wind.z) + (match ? clamp01((at.y - 20) / 60) * 4 : 0),
+      shore: match ? clamp01(1 - over / 16) : Math.max(clamp01(hypot(f.pos.x / 60, (f.pos.z + 19) / 80)), clamp01(1 - (f.pos.y - sim.ink.level) / 1.6)),
+      speed: hypot(f.vel.x, f.vel.y, f.vel.z), gliding: f.motion === 'glide' && f.here, intensity: this.intensity, hour: match ? this.hour : 0, playing: this.state === 'playing', fire: this.flames.heard(at),
     });
   }
 

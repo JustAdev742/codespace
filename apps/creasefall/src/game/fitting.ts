@@ -1,6 +1,6 @@
 import { Vector3 } from 'three/webgpu';
 import type { PerspectiveCamera } from 'three/webgpu';
-import { DEG, damp, lerp, wrapAngle, yawOf } from '../core/math.ts';
+import { DEG, damp, hypot, lerp, wrapAngle, yawOf } from '../core/math.ts';
 import type { LookKind } from '../looks/looks.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Sim } from '../sim/sim.ts';
@@ -31,7 +31,7 @@ export class Fitting {
     Object.assign(f, { alive: true, away: false, flight: false, grounded: true, motion: 'ground', health: 100, laminate: 0, soaked: 0, alight: 0, pos: at, prevPos: { ...at }, vel: { x: 0, y: 0, z: 0 }, slots: [null, null, null], yaw: 0, prevYaw: 0, pitch: 0, prevPitch: 0, ads: 0, prevAds: 0, glideTime: 1, stepOffset: 0, crouched: false, sprinting: false, folding: -1, reloadLeft: 0, groundNormal: { x: 0, y: 1, z: 0 } });
     this.figure = f as Fighter;
     // Around the stand there is nobody else.
-    const others = sim.fighters.map((o) => (o === player ? this.figure : o)).filter((o) => o === this.figure || Math.hypot(o.pos.x - PLACE.x, o.pos.z - PLACE.z) > 40);
+    const others = sim.fighters.map((o) => (o === player ? this.figure : o)).filter((o) => o === this.figure || hypot(o.pos.x - PLACE.x, o.pos.z - PLACE.z) > 40);
     // However late the match behind it is, here the ink is low and nobody has anything in the air.
     const ink = Object.create(sim.ink, Object.fromEntries(Object.entries({ level: 0, prev: 0, lean: 0, prevLean: 0, peak: 0, blots: [], lift: (): number => 0, at: (): number => 0 }).map(([k, value]) => [k, { value }])));
     this.sim = Object.create(sim, { ink: { value: ink }, projectiles: { value: [] }, fighters: { get: () => [this.figure, ...others.slice(1)] } }) as Sim;
@@ -51,7 +51,7 @@ export class Fitting {
       const x = Math.cos(a) * r, z = Math.sin(a) * r * 1.1 - 5.4, y = 1.3 + Math.sin(a + 0.6) * 0.5;
       const px = PLACE.x + x * c + z * s, pz = PLACE.z - x * s + z * c, h = Math.max(dt, 1e-3);
       f.vel.x = (px - f.pos.x) / h; f.vel.z = (pz - f.pos.z) / h; f.vel.y = 0;
-      const v = Math.hypot(f.vel.x, f.vel.z);
+      const v = hypot(f.vel.x, f.vel.z);
       if (v > 30) { f.vel.x *= speed / v; f.vel.z *= speed / v; }
       f.pos.x = px; f.pos.z = pz; f.pos.y = this.ground + y;
       f.motion = 'glide'; f.grounded = false;

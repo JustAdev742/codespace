@@ -1,5 +1,5 @@
 import { BALANCE, DT, STOCKS } from '../config/balance.ts';
-import { approach } from '../core/math.ts';
+import { approach, hypot } from '../core/math.ts';
 import type { Piece } from './build.ts';
 import type { Fighter } from './fighter.ts';
 import { leanAt } from './flood.ts';
@@ -36,7 +36,7 @@ export class Ink {
   constructor(sim: Sim) { this.sim = sim; this.level = this.prev = this.peak = sim.level.inkLevel; this.pads = sim.level.pieces.filter((p) => p.look === 'pad').map((p) => ({ x: p.x, y: p.y + p.sy / 2, z: p.z, r: p.sx / 2 + 1 })); }
 
   /** How much higher than over its centre it stands at a place. */
-  lift(x: number, z: number): number { return this.lean === 0 ? 0 : leanAt(this.lean, Math.hypot(x - this.centre.x, z - this.centre.z)); }
+  lift(x: number, z: number): number { return this.lean === 0 ? 0 : leanAt(this.lean, hypot(x - this.centre.x, z - this.centre.z)); }
 
   /** Height of the ink's surface at a place. Far below where something is drinking it. */
   at(x: number, z: number): number {
@@ -53,12 +53,12 @@ export class Ink {
     this.blots.push(b);
     for (const p of sim.folds.pieces.values()) if (p.wet > 0 && this.reaches(b, p)) { p.wet = 0; sim.folds.touch(p); }
     sim.fire.dryOut(b.x, b.z, B.radius);
-    for (const o of sim.fighters) if (Math.hypot(o.pos.x - b.x, o.pos.z - b.z) < B.radius && Math.abs(o.pos.y - y) < B.height) o.soaked = 0;
+    for (const o of sim.fighters) if (hypot(o.pos.x - b.x, o.pos.z - b.z) < B.radius && Math.abs(o.pos.y - y) < B.height) o.soaked = 0;
     sim.emit({ type: 'blot', fighter: f.id, id: b.id, at: { x: b.x, y, z: b.z }, radius: B.radius });
     return b;
   }
 
-  private reaches(b: Blot, p: Piece): boolean { return Math.hypot(p.x - b.x, p.z - b.z) < B.radius + 1 && Math.abs(p.y + 1.6 - b.y) < B.height; }
+  private reaches(b: Blot, p: Piece): boolean { return hypot(p.x - b.x, p.z - b.z) < B.radius + 1 && Math.abs(p.y + 1.6 - b.y) < B.height; }
 
   /** Whether ink stands around the lowest part of a piece. */
   inInk(p: Piece): boolean { return this.at(p.x, p.z) > p.low + 0.05; }

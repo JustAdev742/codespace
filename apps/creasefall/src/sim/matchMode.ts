@@ -1,6 +1,6 @@
 import { BALANCE, DT, TEMPERS } from '../config/balance.ts';
 import type { Difficulty, PlaceId } from '../config/balance.ts';
-import { TAU, clamp01, yawOf } from '../core/math.ts';
+import { TAU, clamp01, hypot, yawOf } from '../core/math.ts';
 import { Rng } from '../core/rng.ts';
 import { castNames } from './bots/names.ts';
 import { castTempers, makeMind } from './bots/mind.ts';
@@ -72,7 +72,7 @@ export class MatchMode implements Mode {
     const nav = Nav.of(sim.level), spots = sim.level.spots ?? [];
     const at = rng.next() < crowds ? LANDMARKS[rng.int(LANDMARKS.length)]! : { ...SITES[rng.int(SITES.length)]!, radius: 22 };
     let near = this.near.get(`${at.x},${at.z}`);
-    if (!near) this.near.set(`${at.x},${at.z}`, (near = spots.filter((s) => Math.hypot(s.x - at.x, s.z - at.z) < at.radius && s.y < sim.level.heightAt(s.x, s.z) + 1.8)));
+    if (!near) this.near.set(`${at.x},${at.z}`, (near = spots.filter((s) => hypot(s.x - at.x, s.z - at.z) < at.radius && s.y < sim.level.heightAt(s.x, s.z) + 1.8)));
     for (let n = 0; n < 40; n++) {
       const s = near.length > 0 ? near[rng.int(near.length)]! : at, a = rng.range(0, TAU), r = rng.range(1, 9), x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r;
       if (!nav.solid(x, z) && nav.floor(x, z) > 0.6) return { x, z };
@@ -82,7 +82,7 @@ export class MatchMode implements Mode {
 
   step(sim: Sim): void {
     // While most are still in the air there is time to look the land over.
-    Nav.of(sim.level).warm(24);
+    Nav.of(sim.level).warm(400);
     for (const f of this.field) if (f.away && f.alive) this.hold(sim, f);
     this.flood.step(sim);
     this.stepCopies(sim);
@@ -143,7 +143,7 @@ export class MatchMode implements Mode {
   /** Bots feel a hit the way a player does: roughly from where. */
   hurt(target: Fighter, source: Fighter | null): void {
     if (target.brain.kind !== 'bot' || !source || source === target) return;
-    const m = target.brain.mind, d = Math.hypot(source.pos.x - target.pos.x, source.pos.z - target.pos.z);
+    const m = target.brain.mind, d = hypot(source.pos.x - target.pos.x, source.pos.z - target.pos.z);
     const c = meet(m, source.id, 0);
     if (c.visible) return;
     const blur = Math.min(12, d * 0.14);
@@ -160,7 +160,7 @@ export class MatchMode implements Mode {
     if (extra <= 0) return;
     for (const p of [...sim.folds.pieces.values()]) {
       if (extra <= 0) break;
-      if (this.field.some((f) => f.here && Math.hypot(f.pos.x - p.x, f.pos.z - p.z) < 60)) continue;
+      if (this.field.some((f) => f.here && hypot(f.pos.x - p.x, f.pos.z - p.z) < 60)) continue;
       sim.folds.remove(p, 'cleared', -1);
       extra--;
     }
@@ -174,7 +174,7 @@ export class MatchMode implements Mode {
     const near = this.watching >= 0 ? sim.fighters[this.watching]! : this.options.watch ? null : this.player;
     if (!near) return true;
     if (near === f) return false;
-    return Math.hypot(f.pos.x - near.pos.x, f.pos.z - near.pos.z) > (was ? BALANCE.bots.near : BALANCE.bots.far);
+    return hypot(f.pos.x - near.pos.x, f.pos.z - near.pos.z) > (was ? BALANCE.bots.near : BALANCE.bots.far);
   }
 
   /** How tense things are, 0-1, for the music. */

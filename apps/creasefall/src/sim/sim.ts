@@ -1,6 +1,6 @@
 import { BALANCE, DT, WEAPONS, falloffAt } from '../config/balance.ts';
 import type { WeaponId, WeaponSpec } from '../config/balance.ts';
-import { clamp01, copy, lerp, normalize, vec, yawOf } from '../core/math.ts';
+import { clamp01, copy, hypot, lerp, normalize, vec, yawOf } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import { Rng } from '../core/rng.ts';
 import { think } from './brains.ts';
@@ -135,7 +135,7 @@ export class Sim {
   lift(at: Vec3): number {
     let hot = this.fire.updraft(at);
     for (const w of this.level.warm ?? []) {
-      const d = Math.hypot(at.x - w.x, at.z - w.z);
+      const d = hypot(at.x - w.x, at.z - w.z);
       if (d < w.radius && at.y > w.y && at.y < w.y + w.height) hot = Math.max(hot, clamp01((1 - d / w.radius) * 2.2) * clamp01((w.y + w.height - at.y) / 8));
     }
     const { heightAt } = this.level, ground = heightAt(at.x, at.z), above = at.y - ground, W = BALANCE.wind;
@@ -236,7 +236,7 @@ export class Sim {
     let best: Interactable | null = null;
     let bestD = Infinity;
     for (const it of this.mode.interactables) {
-      const d = Math.hypot(it.x - f.pos.x, it.y - f.pos.y, it.z - f.pos.z);
+      const d = hypot(it.x - f.pos.x, it.y - f.pos.y, it.z - f.pos.z);
       if (d < it.radius && d < bestD) { best = it; bestD = d; }
     }
     return best ?? this.loot.offer(f);
@@ -385,7 +385,7 @@ export class Sim {
       const by = this.fighters[source];
       target.report = {
         by: source, cause, headshot,
-        distance: by && by !== target ? Math.hypot(by.pos.x - target.pos.x, by.pos.y - target.pos.y, by.pos.z - target.pos.z) : 0,
+        distance: by && by !== target ? hypot(by.pos.x - target.pos.x, by.pos.y - target.pos.y, by.pos.z - target.pos.z) : 0,
         bearing: by && by !== target ? yawOf(by.pos.x - target.pos.x, by.pos.z - target.pos.z) : target.yaw,
       };
     }
@@ -394,7 +394,7 @@ export class Sim {
 
   hitDisc(disc: Disc, point: Vec3, by: Fighter): void {
     if (!disc.up) return;
-    const bull = Math.hypot(point.x - disc.x, point.y - disc.y) <= disc.bull;
+    const bull = hypot(point.x - disc.x, point.y - disc.y) <= disc.bull;
     disc.up = false;
     disc.t = 0;
     const points = this.mode.discStruck(bull ? BALANCE.yard.drillBull : BALANCE.yard.drillHit);
@@ -436,12 +436,12 @@ export class Sim {
       if (spec.splash) {
         this.explode(p, hit.point, hit.normal ?? vec(0, 1, 0), hit.fighter, hit.piece);
       } else if (hit.fighter) {
-        const d = Math.hypot(hit.point.x - p.start.x, hit.point.y - p.start.y, hit.point.z - p.start.z);
+        const d = hypot(hit.point.x - p.start.x, hit.point.y - p.start.y, hit.point.z - p.start.z);
         this.damage(hit.fighter, p.damage * falloffAt(spec, d) * (hit.head ? spec.headshot : 1), p.owner, p.weapon, hit.point, dir, hit.head, d);
       } else if (hit.normal) {
         this.emit({ type: 'impact', weapon: p.weapon, point: hit.point, normal: hit.normal, surface: hit.surface, piece: hit.piece });
         if (hit.piece >= 0) {
-          const d = Math.hypot(hit.point.x - p.start.x, hit.point.y - p.start.y, hit.point.z - p.start.z);
+          const d = hypot(hit.point.x - p.start.x, hit.point.y - p.start.y, hit.point.z - p.start.z);
           this.folds.damage(hit.piece, p.damage * falloffAt(spec, d) * spec.structure, p.owner, p.weapon, hit.point, hit.normal);
         }
       }
@@ -463,7 +463,7 @@ export class Sim {
       const self = f.id === p.owner;
       const dir = vec(chest.x - at.x, chest.y - at.y + 0.5, chest.z - at.z);
       normalize(dir);
-      const from = Math.hypot(at.x - p.start.x, at.y - p.start.y, at.z - p.start.z);
+      const from = hypot(at.x - p.start.x, at.y - p.start.y, at.z - p.start.z);
       this.damage(f, p.damage * share * (self ? splash.selfScale : 1), p.owner, p.weapon, chest, dir, false, from);
       const push = splash.knockback * share;
       f.vel.x += dir.x * push;
@@ -482,7 +482,7 @@ export class Sim {
     }
     for (const disc of this.discs) {
       if (!disc.up || !this.fighters[p.owner]) continue;
-      if (Math.hypot(disc.x - at.x, disc.y - at.y, disc.z - at.z) < splash.radius * 0.6) {
+      if (hypot(disc.x - at.x, disc.y - at.y, disc.z - at.z) < splash.radius * 0.6) {
         this.hitDisc(disc, vec(disc.x + disc.radius * 0.7, disc.y, disc.z), this.fighters[p.owner]!);
       }
     }

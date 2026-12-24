@@ -2,7 +2,7 @@ import { Frustum, Group, Matrix4, Sphere } from 'three/webgpu';
 import type { Camera, Vector3 } from 'three/webgpu';
 import { WEAPON_ORDER } from '../config/balance.ts';
 import type { WeaponId } from '../config/balance.ts';
-import { clamp01, lerp, lerpAngle, smoothstep } from '../core/math.ts';
+import { clamp01, hypot, lerp, lerpAngle, smoothstep } from '../core/math.ts';
 import type { Sim } from '../sim/sim.ts';
 import type { SimEvent } from '../sim/types.ts';
 import { FighterAnim, PART_COUNT, kickScale } from './fighterAnim.ts';
@@ -135,7 +135,7 @@ export class Fighters {
         p.yaw = lerpAngle(f.prevYaw, f.yaw, alpha);
         p.pitch = lerp(f.prevPitch, f.pitch, alpha);
       }
-      const near = Math.hypot(camera.position.x - p.x, camera.position.y - p.y - f.eye, camera.position.z - p.z);
+      const near = hypot(camera.position.x - p.x, camera.position.y - p.y - f.eye, camera.position.z - p.z);
       if (!mine && near > CLOSE) {
         ball.center.set(p.x, p.y + 1, p.z); ball.radius = f.motion === 'glide' ? 3 : 1.6;
         if (near > (f.flight || f.motion === 'glide' ? SEEN_FLYING : SEEN) || !view.intersectsSphere(ball)) { this.anim(f.id).rest(f, p.x, p.y, p.z); continue; }

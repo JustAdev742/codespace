@@ -1,7 +1,7 @@
 import { Group, Matrix4, Quaternion, Vector3, Euler } from 'three/webgpu';
 import { BALANCE, DT } from '../config/balance.ts';
 import type { WeaponId } from '../config/balance.ts';
-import { clamp01, lerp } from '../core/math.ts';
+import { clamp01, hypot, lerp } from '../core/math.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Item } from '../sim/loot.ts';
 import type { Sim } from '../sim/sim.ts';
@@ -196,7 +196,7 @@ export class FieldProps {
     let n = 0;
     for (const p of sim.projectiles) {
       if (p.weapon !== 'wax' || n >= this.blobs.capacity) continue;
-      const yaw = Math.atan2(-p.vel.x, -p.vel.z), pitch = Math.atan2(p.vel.y, Math.hypot(p.vel.x, p.vel.z));
+      const yaw = Math.atan2(-p.vel.x, -p.vel.z), pitch = Math.atan2(p.vel.y, hypot(p.vel.x, p.vel.z));
       const wob = 1 + Math.sin(p.life * 40) * 0.12;
       place(m0, lerp(p.prevPos.x, p.pos.x, alpha), lerp(p.prevPos.y, p.pos.y, alpha), lerp(p.prevPos.z, p.pos.z, alpha), yaw, pitch - Math.PI / 2, 0, 1.15);
       this.blobs.setPart(n, 0, m0.multiply(m1.makeScale(wob, 2 - wob, wob)));
@@ -224,7 +224,7 @@ export class FieldProps {
     for (const d of this.dry) {
       const top = level + ink.lift(d.x, d.z);
       if (d.r < 0.4 || top < d.floor + 0.2 || n >= this.walls.capacity) continue;
-      const ox = d.x - ink.centre.x, oz = d.z - ink.centre.z, far = Math.hypot(ox, oz), k = far > BALANCE.flood.core ? (lean / far) * d.r : 0, deep = top - d.floor;
+      const ox = d.x - ink.centre.x, oz = d.z - ink.centre.z, far = hypot(ox, oz), k = far > BALANCE.flood.core ? (lean / far) * d.r : 0, deep = top - d.floor;
       m0.set(d.r, 0, 0, d.x, k * ox, deep, k * oz, d.floor, 0, 0, d.r, d.z, 0, 0, 0, 1);
       this.walls.setPart(n, 0, m0);
       this.walls.setMisc(n++, 1, 0);
@@ -268,11 +268,11 @@ export class FieldProps {
     n = 0;
     const { envelopes } = this;
     for (const o of sim.loot.envelopes) {
-      const d = Math.hypot(o.x - eye.x, o.z - eye.z);
+      const d = hypot(o.x - eye.x, o.z - eye.z);
       if (d > SEALED || n >= envelopes.capacity) continue;
       const s = clamp01((SEALED - d) / 20), open = o.openAt < 0 ? 0 : clamp01((now - o.openAt * DT) / 0.34), y = sim.loot.height(o);
       // A sealed one shivers now and then when somebody is close: it wants to be opened.
-      const close = o.openAt < 0 ? clamp01(1 - Math.hypot(o.x - near.pos.x, o.z - near.pos.z) / 9) : 0, shiver = Math.max(0, Math.sin(this.clock * 1.9 + o.id)) ** 14 * Math.sin(this.clock * 46) * 0.05 * close;
+      const close = o.openAt < 0 ? clamp01(1 - hypot(o.x - near.pos.x, o.z - near.pos.z) / 9) : 0, shiver = Math.max(0, Math.sin(this.clock * 1.9 + o.id)) ** 14 * Math.sin(this.clock * 46) * 0.05 * close;
       place(m0, o.x, y, o.z, o.yaw, -0.16, shiver, s);
       envelopes.setPart(n, 0, m0);
       const lift = easeOutBack(open, 1.4);

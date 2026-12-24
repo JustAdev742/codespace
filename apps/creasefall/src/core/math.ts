@@ -3,6 +3,12 @@ export interface Vec3 { x: number; y: number; z: number }
 export const DEG = Math.PI / 180;
 export const TAU = Math.PI * 2;
 
+/**
+ * Length of a vector. `Math.hypot` guards against numbers no game has, makes garbage doing so, and may round differently
+ * from browser to browser. A plain root is exact everywhere, which a simulation shared over a network will need.
+ */
+export const hypot = (x: number, y: number, z = 0): number => Math.sqrt(x * x + y * y + z * z);
+
 export const vec = (x = 0, y = 0, z = 0): Vec3 => ({ x, y, z });
 export const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 export const clamp01 = (v: number): number => clamp(v, 0, 1);
@@ -34,8 +40,8 @@ export const sub = (o: Vec3, a: Vec3, b: Vec3): Vec3 => set(o, a.x - b.x, a.y - 
 export const dot = (a: Vec3, b: Vec3): number => a.x * b.x + a.y * b.y + a.z * b.z;
 export const cross = (o: Vec3, a: Vec3, b: Vec3): Vec3 =>
   set(o, a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
-export const len = (a: Vec3): number => Math.hypot(a.x, a.y, a.z);
-export const dist = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+export const len = (a: Vec3): number => hypot(a.x, a.y, a.z);
+export const dist = (a: Vec3, b: Vec3): number => hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 export const normalize = (o: Vec3): number => {
   const l = len(o);
   if (l > 1e-9) { o.x /= l; o.y /= l; o.z /= l; }

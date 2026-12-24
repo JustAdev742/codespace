@@ -3,7 +3,7 @@ import {
 } from 'three/webgpu';
 import type { BufferGeometry } from 'three/webgpu';
 import { Fn, attribute, cameraPosition, cos, float, mix, normalLocal, positionLocal, sin, smoothstep, time, varying, vec3 } from 'three/tsl';
-import { TAU, clamp } from '../core/math.ts';
+import { TAU, clamp, hypot } from '../core/math.ts';
 import { Rng, makeNoise2 } from '../core/rng.ts';
 import type { Level } from '../sim/types.ts';
 import { PAPER, mixRgb, shade } from './palette.ts';
@@ -252,7 +252,7 @@ export class GrassField {
   update(x: number, z: number, most = 2): void {
     const c0 = Math.floor((x - RANGE) / PATCH), c1 = Math.floor((x + RANGE) / PATCH), r0 = Math.floor((z - RANGE) / PATCH), r1 = Math.floor((z + RANGE) / PATCH);
     const want: Array<{ id: string; c: number; r: number; d: number }> = [];
-    for (let c = c0; c <= c1; c++) for (let r = r0; r <= r1; r++) want.push({ id: `${c},${r}`, c, r, d: Math.hypot((c + 0.5) * PATCH - x, (r + 0.5) * PATCH - z) });
+    for (let c = c0; c <= c1; c++) for (let r = r0; r <= r1; r++) want.push({ id: `${c},${r}`, c, r, d: hypot((c + 0.5) * PATCH - x, (r + 0.5) * PATCH - z) });
     const ids = new Set(want.map((w) => w.id)), have = new Set(this.patches.map((p) => p.id));
     const missing = want.filter((w) => !have.has(w.id)).sort((a, b) => a.d - b.d);
     for (const w of missing.slice(0, most)) {
@@ -327,12 +327,12 @@ export class Undergrowth {
   }
 
   update(x: number, z: number): void {
-    if (Math.hypot(x - this.x, z - this.z) < 2.5) return;
+    if (hypot(x - this.x, z - this.z) < 2.5) return;
     this.x = x; this.z = z;
     const flowers: Placement[] = [], litter: Placement[] = [], far = NEAR + 2.5, { heightAt } = this.level;
     for (let c = Math.floor((x - far) / CELL); c <= (x + far) / CELL; c++) for (let r = Math.floor((z - far) / CELL); r <= (z + far) / CELL; r++) {
       const px = c * CELL, pz = r * CELL;
-      if (Math.hypot(px - x, pz - z) > far) continue;
+      if (hypot(px - x, pz - z) > far) continue;
       const rng = new Rng((c + 900) * 7919 + r + 900), bed = this.drift(px / 11, pz / 11) * 0.5 + 0.5, n = bed > 0.64 ? 1 + rng.int(3) : rng.next() < 0.035 ? 1 : 0;
       for (let i = 0; i < n; i++) {
         const fx = px + rng.next() * CELL, fz = pz + rng.next() * CELL;

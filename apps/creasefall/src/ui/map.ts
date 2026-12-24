@@ -1,5 +1,5 @@
 import { PLACES } from '../config/balance.ts';
-import { clamp01, lerp } from '../core/math.ts';
+import { clamp01, hypot, lerp } from '../core/math.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import { leanAt } from '../sim/flood.ts';
 import { BRIDGES, EXTENT, LANDMARKS, LIGHTHOUSE, ROADS } from '../sim/island/plan.ts';
@@ -119,7 +119,7 @@ export class MapSheet {
     const css = getComputedStyle(document.documentElement).getPropertyValue('--danger').trim();
     if (/^#[0-9a-f]{6}$/i.test(css)) this.danger = css;
     for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) {
-      const o = j * CELLS + i, q = o * 4, y = this.heights[o]!, d = Math.hypot((i + 0.5) * PER - EXTENT - hill.x, (j + 0.5) * PER - EXTENT - hill.z);
+      const o = j * CELLS + i, q = o * 4, y = this.heights[o]!, d = hypot((i + 0.5) * PER - EXTENT - hill.x, (j + 0.5) * PER - EXTENT - hill.z);
       const wet = clamp01((ink.level + leanAt(ink.lean, d) - y) * 1.4 + 0.5);
       data[q] = 20; data[q + 1] = 32; data[q + 2] = 47; data[q + 3] = (y > 0 ? 226 : 120) * wet;
       soft[q + 3] = 255 * clamp01((next ? next.base + leanAt(next.lean, d) - y : 1) * 1.4 + 0.5) * (1 - wet);
@@ -136,9 +136,9 @@ export class MapSheet {
     if (stand > 0.4 && f.grounded) return { x: f.pos.x, z: f.pos.z, far: 0 };
     let best: DryGround | null = null;
     for (let j = 1; j < CELLS; j += 3) for (let i = 1; i < CELLS; i += 3) {
-      const x = (i + 0.5) * PER - EXTENT, z = (j + 0.5) * PER - EXTENT, far = Math.hypot(x - f.pos.x, z - f.pos.z);
+      const x = (i + 0.5) * PER - EXTENT, z = (j + 0.5) * PER - EXTENT, far = hypot(x - f.pos.x, z - f.pos.z);
       if (best && far >= best.far) continue;
-      if (this.heights[j * CELLS + i]! > next.base + leanAt(next.lean, Math.hypot(x - hill.x, z - hill.z)) + 0.8) best = { x, z, far };
+      if (this.heights[j * CELLS + i]! > next.base + leanAt(next.lean, hypot(x - hill.x, z - hill.z)) + 0.8) best = { x, z, far };
     }
     return best;
   }

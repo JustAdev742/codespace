@@ -1,6 +1,7 @@
 import {
   BackSide, BufferAttribute, DataTexture, FloatType, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, NearestFilter, RGBAFormat,
 } from 'three/webgpu';
+import { hypot } from '../core/math.ts';
 import type { BufferGeometry, Matrix4 } from 'three/webgpu';
 import { Fn, attribute, cameraPosition, float, instanceIndex, int, ivec2, max, mix, normalLocal, positionLocal, select, smoothstep, textureLoad, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { Rgb } from './palette.ts';
@@ -44,7 +45,7 @@ function soften(g: BufferGeometry): BufferAttribute {
   }
   const out = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
-    const s = sums.get(key(i))!, l = Math.hypot(...s);
+    const s = sums.get(key(i))!, l = hypot(s[0]!, s[1]!, s[2]!);
     // Both sides of a thin sheet cancel out: it keeps its own.
     out.set(l > 0.2 ? [s[0] / l, s[1] / l, s[2] / l] : [n.getX(i), n.getY(i), n.getZ(i)], i * 3);
   }

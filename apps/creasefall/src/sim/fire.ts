@@ -1,5 +1,5 @@
 import { BALANCE, DT, STOCKS } from '../config/balance.ts';
-import { clamp01 } from '../core/math.ts';
+import { clamp01, hypot } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import type { Piece } from './build.ts';
 import type { Fighter } from './fighter.ts';
@@ -12,7 +12,7 @@ const C = F.cell;
 
 export const FRESH = 0, BURNING = 1, BURNT = 2;
 /** Neighbours of a square of ground: column, row, and how much of the heat reaches that far. */
-const AROUND = [-1, 0, 1].flatMap((r) => [-1, 0, 1].map((c) => [c, r, 1 / Math.hypot(c, r)] as const)).filter(([c, r]) => c !== 0 || r !== 0);
+const AROUND = [-1, 0, 1].flatMap((r) => [-1, 0, 1].map((c) => [c, r, 1 / hypot(c, r)] as const)).filter(([c, r]) => c !== 0 || r !== 0);
 
 const surveyed = new WeakMap<Level, { dry: Uint8Array; ground: Float32Array }>();
 /** What the ground is like square by square. It never changes, so a rematch does not measure it again. */
@@ -102,7 +102,7 @@ export class Fire {
     const c0 = Math.max(0, Math.floor((x - radius - this.x0) / C)), c1 = Math.min(this.cols - 1, Math.floor((x + radius - this.x0) / C));
     const r0 = Math.max(0, Math.floor((z - radius - this.z0) / C)), r1 = Math.min(this.rows - 1, Math.floor((z + radius - this.z0) / C));
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-      const i = r * this.cols + c, d = Math.hypot(this.xOf(i) - x, this.zOf(i) - z);
+      const i = r * this.cols + c, d = hypot(this.xOf(i) - x, this.zOf(i) - z);
       if (d <= radius) go(i, d);
     }
   }
@@ -223,7 +223,7 @@ export class Fire {
     let sum = 0;
     const share = (y: number): number => (at.y > y ? clamp01(1 - (at.y - y) / F.updraftHeight) : 0);
     this.each(at.x, at.z, 5, (i) => { if (this.state[i] === BURNING) sum += share(this.ground[i]!) * 0.2; });
-    for (const p of this.pieces) if (Math.hypot(p.x - at.x, p.z - at.z) < 5) sum += share(p.y) * 0.4;
+    for (const p of this.pieces) if (hypot(p.x - at.x, p.z - at.z) < 5) sum += share(p.y) * 0.4;
     return clamp01(sum);
   }
 
@@ -233,19 +233,38 @@ export class Fire {
     let thick = 0;
     if (h > 0 && h < F.smokeHeight && this.burning.length > 0) {
       const t = h / F.smokeRise, sx = x - wind.x * t, sz = z - wind.z * t;
-      for (let n = 0; n < 5; n++) if (this.burnsAt(sx + [0, C, -C, 0, 0][n]!, sz + [0, 0, 0, C, -C][n]!)) thick += n === 0 ? 0.7 : 0.3;
+      if (this.burnsAt(sx, sz)) thick += 0.7;
+      if (this.burnsAt(sx + C, sz)) thick += 0.3;
+      if (this.burnsAt(sx - C, sz)) thick += 0.3;
+      if (this.burnsAt(sx, sz + C)) thick += 0.3;
+      if (this.burnsAt(sx, sz - C)) thick += 0.3;
     }
-    for (const p of this.pieces) {
+    if (this.pieces.size > 0) for (const p of this.pieces) {
       const t = (y - p.y) / F.smokeRise;
-      if (t > -0.3 && t * F.smokeRise < F.smokeHeight && Math.hypot(x - p.x - wind.x * t, z - p.z - wind.z * t) < 2.4) thick += 0.6;
+      if (t > -0.3 && t * F.smokeRise < F.smokeHeight && hypot(x - p.x - wind.x * t, z - p.z - wind.z * t) < 2.4) thick += 0.6;
     }
     return Math.min(1, thick) * clamp01(1.25 - h / F.smokeHeight);
   }
 
+  /** A box around everything that burned at the last measure, and the version of the fire it was measured at. */
+  private readonly box = { x0: 0, z0: 0, x1: 0, z1: 0, version: -1, tick: -1 };
+  /** Whether the line between two points keeps clear of all fire, and of everywhere its smoke could drift. */
+  private awayFromSmoke(a: Vec3, b: Vec3): boolean {
+    const { box, burning } = this, { tick, wind } = this.sim;
+    if (box.tick !== tick || box.version !== this.version) {
+      box.x0 = box.z0 = Infinity; box.x1 = box.z1 = -Infinity; box.tick = tick; box.version = this.version;
+      const add = (x: number, z: number): void => { if (x < box.x0) box.x0 = x; if (x > box.x1) box.x1 = x; if (z < box.z0) box.z0 = z; if (z > box.z1) box.z1 = z; };
+      for (let n = 0; n < burning.length; n++) add(this.xOf(burning[n]!), this.zOf(burning[n]!));
+      for (const p of this.pieces) add(p.x, p.z);
+    }
+    const drift = F.smokeHeight / F.smokeRise, dx = Math.abs(wind.x) * drift + C * 2, dz = Math.abs(wind.z) * drift + C * 2;
+    return Math.max(a.x, b.x) < box.x0 - dx || Math.min(a.x, b.x) > box.x1 + dx || Math.max(a.z, b.z) < box.z0 - dz || Math.min(a.z, b.z) > box.z1 + dz;
+  }
+
   /** Whether there is so much smoke between two points that nobody could make somebody out through it. */
   hides(a: Vec3, b: Vec3): boolean {
-    if (this.burning.length + this.pieces.size < 3) return false;
-    const l = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z), n = Math.ceil(l / 1.5);
+    if (this.burning.length + this.pieces.size < 3 || this.awayFromSmoke(a, b)) return false;
+    const l = hypot(b.x - a.x, b.y - a.y, b.z - a.z), n = Math.ceil(l / 1.5);
     let sum = 0;
     for (let i = 1; i < n; i++) {
       const t = i / n;
@@ -265,11 +284,16 @@ export class Fire {
     this.stepPieces();
   }
 
+  private readonly round: number[] = [];
   private stepGround(): void {
     const { sim, cols, rows, burning } = this;
     const { tick, folds } = sim;
-    for (const i of [...burning]) {
-      const age = (tick - this.since[i]!) * DT;
+    // Whatever catches during this round waits for the next one.
+    const round = this.round;
+    round.length = 0;
+    for (let n = 0; n < burning.length; n++) round.push(burning[n]!);
+    for (let n = 0; n < round.length; n++) {
+      const i = round[n]!, age = (tick - this.since[i]!) * DT;
       if (age >= F.grassBurn) {
         burning.splice(burning.indexOf(i), 1);
         this.state[i] = BURNT; this.since[i] = tick;
@@ -280,11 +304,11 @@ export class Fire {
       if (this.wetCell(i)) { this.douseCell(i, true); continue; }
       const power = Math.min(1, age / 0.7) * F.interval, g = this.ground[i]!, by = this.by[i]!;
       const c = i % cols, r = Math.floor(i / cols);
-      for (let n = 0; n < 8; n++) {
-        const [dc, dr] = AROUND[n]!;
+      for (let k = 0; k < 8; k++) {
+        const dc = AROUND[k]![0], dr = AROUND[k]![1];
         if (c + dc < 0 || c + dc >= cols || r + dr < 0 || r + dr >= rows) continue;
         const j = i + dr * cols + dc;
-        if (this.state[j] === FRESH && this.dry[j]) this.warm(j, F.grassToGrass * power * this.spread[n]! * Math.exp(F.climbPower * (this.ground[j]! - g)), by);
+        if (this.state[j] === FRESH && this.dry[j]) this.warm(j, F.grassToGrass * power * this.spread[k]! * Math.exp(F.climbPower * (this.ground[j]! - g)), by);
       }
       if (folds.pieces.size === 0) continue;
       const x = this.xOf(i), z = this.zOf(i), at = { x, y: g + 0.5, z };
@@ -313,7 +337,7 @@ export class Fire {
 
   /** How much more, or less, heat goes that way because of the wind and the climb. */
   private push(dx: number, dz: number, dy: number): number {
-    const l = Math.hypot(dx, dz), { wind } = this.sim;
+    const l = hypot(dx, dz), { wind } = this.sim;
     return Math.exp((l > 0.1 ? F.windPower * ((wind.x * dx + wind.z * dz) / l) : 0) + F.climbPower * Math.max(-3, Math.min(3, dy)));
   }
 

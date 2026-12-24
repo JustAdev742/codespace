@@ -1,3 +1,4 @@
+import { hypot } from '../core/math.ts';
 import type { Fighter } from '../sim/fighter.ts';
 import type { Sim } from '../sim/sim.ts';
 import type { ViewStats } from '../render/view.ts';
@@ -43,8 +44,8 @@ export class DebugOverlay {
       '',
       `tick ${sim.tick}   seed ${sim.seed}   fighters ${sim.fighters.length}`,
       `pos ${n(f.pos.x)} ${n(f.pos.y)} ${n(f.pos.z)}   ${f.surface}`,
-      `speed ${n(Math.hypot(f.vel.x, f.vel.z), 2)}   rise ${n(f.vel.y, 2)}   ${f.motion}${f.sprinting ? ' sprint' : ''}${f.crouched ? ' crouch' : ''}`,
-      `wind ${n(Math.hypot(sim.wind.x, sim.wind.z))} m/s   plane ${n(f.glideLeft)} s`,
+      `speed ${n(hypot(f.vel.x, f.vel.z), 2)}   rise ${n(f.vel.y, 2)}   ${f.motion}${f.sprinting ? ' sprint' : ''}${f.crouched ? ' crouch' : ''}`,
+      `wind ${n(hypot(sim.wind.x, sim.wind.z))} m/s   plane ${n(f.glideLeft)} s`,
     ].join('\n');
     const g = this.g, w = 240, hgt = 48;
     g.fillStyle = '#e6d2b2'; g.fillRect(0, 0, w, hgt);

@@ -4,6 +4,7 @@ import {
 import {
   Fn, attribute, cos, float, instanceIndex, instancedBufferAttribute, mix, normalLocal, positionLocal, sin, time, varying, vec3,
 } from 'three/tsl';
+import { hypot } from '../core/math.ts';
 import { Rng } from '../core/rng.ts';
 import { PAPER, shade } from './palette.ts';
 import type { Rgb } from './palette.ts';
@@ -199,7 +200,7 @@ export function makeScenery(plan: SceneryPlan, world: PaperWorld, scorch: Scorch
 /** Bunting: a sagging thread with folded pennants that flap in the wind. */
 export function bunting(m: PaperMesh, a: P3, b: P3, sag: number, flags: number, colours: Rgb[]): void {
   const at = (t: number): P3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * sag, a[2] + (b[2] - a[2]) * t];
-  const l = Math.hypot(b[0] - a[0], b[2] - a[2]);
+  const l = hypot(b[0] - a[0], b[2] - a[2]);
   const nx = (b[0] - a[0]) / l, nz = (b[2] - a[2]) / l;
   for (let i = 0; i < flags * 2; i++) {
     const p = at(i / (flags * 2)), r = at((i + 1) / (flags * 2));

@@ -1,6 +1,6 @@
 import { BALANCE, DT, STOCKS, TEMPERS, WEAPONS } from '../../config/balance.ts';
 import type { WeaponId } from '../../config/balance.ts';
-import { DEG, TAU, clamp, clamp01, lerp, wrapAngle, yawOf } from '../../core/math.ts';
+import { DEG, TAU, clamp, clamp01, hypot, lerp, wrapAngle, yawOf } from '../../core/math.ts';
 import type { Vec3 } from '../../core/math.ts';
 import type { Fighter, WeaponState } from '../fighter.ts';
 import { refoldTarget } from '../folding.ts';
@@ -58,7 +58,7 @@ function waxHelps(sim: Sim, c: Contact): boolean {
 /** Whether a fire lit over there would do more harm to them than to the one who lights it. */
 function fireFavours(sim: Sim, f: Fighter, c: Contact): boolean {
   if (!waxHelps(sim, c)) return false;
-  const dx = c.x - f.pos.x, dz = c.z - f.pos.z, l = Math.hypot(dx, dz) || 1, along = (sim.wind.x * dx + sim.wind.z * dz) / l;
+  const dx = c.x - f.pos.x, dz = c.z - f.pos.z, l = hypot(dx, dz) || 1, along = (sim.wind.x * dx + sim.wind.z * dz) / l;
   return along > -1 || l > 26 || !sim.fire.fuelAt(f.pos.x, f.pos.z);
 }
 
@@ -71,7 +71,7 @@ function burnThem(sim: Sim, f: Fighter, m: Mind, c: Contact, d: number): void {
   if (hit && hit.t < Math.min(8, d * 0.6)) return;
   m.burnUntil = sim.tick + 3.2 / DT;
 }
-const normalized = (x: number, y: number, z: number): Vec3 => { const l = Math.hypot(x, y, z) || 1; return { x: x / l, y: y / l, z: z / l }; };
+const normalized = (x: number, y: number, z: number): Vec3 => { const l = hypot(x, y, z) || 1; return { x: x / l, y: y / l, z: z / l }; };
 
 /** How much is going wrong, 0-1. */
 export function stress(sim: Sim, f: Fighter, m: Mind): number {
@@ -91,7 +91,7 @@ export function fight(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, c: Conta
   const { tick } = sim, p = f.pos, age = (tick - c.seen) * DT, T = TEMPERS[m.temper];
   // Where they are, or where they would be by now.
   const guess = Math.min(age, 0.5), tx = c.x + c.vx * guess, tz = c.z + c.vz * guess;
-  const dx = tx - p.x, dz = tz - p.z, flat = Math.hypot(dx, dz), d = Math.hypot(flat, c.y - p.y);
+  const dx = tx - p.x, dz = tz - p.z, flat = hypot(dx, dz), d = hypot(flat, c.y - p.y);
   const w = f.weapon;
   if (tick % 15 === f.id % 15) chooseWeapon(sim, f, cmd, m, d, c);
 
@@ -116,7 +116,7 @@ export function fight(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, c: Conta
   const close = clamp((flat - ideal) / Math.max(6, ideal * 0.6), -1, 1);
   let mx = ux * close + uz * m.side * 0.9, mz = uz * close - ux * m.side * 0.9;
   // Not into ink, not into fire, not off the edge of something high.
-  const nav = Nav.of(sim.level), l = Math.hypot(mx, mz) || 1, ax = p.x + (mx / l) * 1.6, az = p.z + (mz / l) * 1.6;
+  const nav = Nav.of(sim.level), l = hypot(mx, mz) || 1, ax = p.x + (mx / l) * 1.6, az = p.z + (mz / l) * 1.6;
   if (nav.solid(ax, az) || (!nav.onDeck(ax, az) && nav.floor(ax, az) < sim.ink.at(ax, az) + 0.1) || p.y - nav.floor(ax, az) > 5 || sim.fire.burnsAt(ax, az)) { m.side = -m.side; m.sideNext = tick + 40; mx = -mx; mz = -mz; }
   push(f, cmd, mx, mz);
   if (c.visible && f.grounded && d < 24 && tick >= m.hop) { m.hop = tick + m.rng.range(0.9, 4) / DT * (m.temper === 'hunter' ? 0.6 : 1); if (m.rng.next() < 0.6 + strain * 0.4) cmd.buttons |= Button.Jump; }
@@ -144,12 +144,12 @@ function climbTowards(f: Fighter, cmd: InputCommand, m: Mind, dx: number, dz: nu
 
 function aim(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, c: Contact, tx: number, tz: number, d: number): void {
   const { tick } = sim, w = f.weapon, spec = w ? WEAPONS[w.id] : null, foe = sim.fighters[c.id]!;
-  const dx = tx - f.pos.x, dz = tz - f.pos.z, flat = Math.hypot(dx, dz) || 1;
+  const dx = tx - f.pos.x, dz = tz - f.pos.z, flat = hypot(dx, dz) || 1;
   const across = Math.abs(c.vx * dz - c.vz * dx) / flat, strain = stress(sim, f, m);
   m.track = c.visible ? m.track + DT : Math.max(0, m.track - DT * 2);
   // The hand drifts, and is corrected a few times a second.
   if (tick >= m.err.next) {
-    const e = aimError(m, d, across, Math.hypot(f.vel.x, f.vel.z), strain, m.track) * (spec?.scoped ? lerp(1, B.scope, f.ads) : 1), a = m.rng.range(0, TAU), r = Math.sqrt(m.rng.next()) * e;
+    const e = aimError(m, d, across, hypot(f.vel.x, f.vel.z), strain, m.track) * (spec?.scoped ? lerp(1, B.scope, f.ads) : 1), a = m.rng.range(0, TAU), r = Math.sqrt(m.rng.next()) * e;
     m.err.toYaw = Math.cos(a) * r; m.err.toPitch = Math.sin(a) * r * 0.7;
     m.err.next = tick + m.rng.range(0.16, 0.5) / DT;
   }
@@ -158,7 +158,7 @@ function aim(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, c: Contact, tx: n
   // Shots that fly need a lead.
   let lead = 0, drop = 0;
   if (spec?.projectile) { const t = d / spec.projectile.speed; lead = t * m.skill.judgement; drop = 0.5 * spec.projectile.gravity * t * t - 0.7; }
-  const px = dx + c.vx * lead, pz = dz + c.vz * lead, dist = Math.hypot(px, pz) || 1;
+  const px = dx + c.vx * lead, pz = dz + c.vz * lead, dist = hypot(px, pz) || 1;
   const side = lerp(C.hipSide, C.adsSide, f.ads) * f.shoulderT, up = lerp(C.hipUp, C.adsUp, f.ads);
   const eye = f.pos.y + f.eye, high = c.y + (foe.alive ? foe.height : 1.7) * (tick < m.burnUntil ? 0.15 : m.skill.judgement > 0.75 && d < 40 ? 0.72 : 0.6) + drop;
   const wantYaw = yawOf(px, pz) + Math.asin(clamp(side / Math.max(dist, 1.2), -0.5, 0.5)) + m.err.yaw, wantPitch = Math.atan2(high - eye - up, dist) + m.err.pitch;
@@ -190,7 +190,7 @@ export function hide(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, c: Contac
     m.cover = m.rng.next() < 0.25 + m.skill.judgement * 0.8 ? findCover(sim, f, m, c) : null;
   }
   if (!m.cover) return false;
-  if (Math.hypot(m.cover.x - p.x, m.cover.z - p.z) < 0.7) { if (f.sinceHurt > 1) cmd.buttons |= Button.Crouch; return true; }
+  if (hypot(m.cover.x - p.x, m.cover.z - p.z) < 0.7) { if (f.sinceHurt > 1) cmd.buttons |= Button.Crouch; return true; }
   walk(sim, f, cmd, m, m.cover.x, m.cover.z, true);
   if (f.reloadLeft <= 0 && Math.abs(cmd.moveY) > 0.8 && !c.visible) cmd.buttons |= Button.Sprint;
   return true;
@@ -202,7 +202,7 @@ function findCover(sim: Sim, f: Fighter, m: Mind, c: Contact): Point | null {
   for (let n = 0; n < 22 && looks < 9; n++) {
     const a = turn + n * 2.39996, r = 2 + n * 0.55, x = f.pos.x + Math.cos(a) * r, z = f.pos.z + Math.sin(a) * r;
     if (nav.solid(x, z) || nav.floor(x, z) < sim.ink.at(x, z) + 0.2) continue;
-    const near = Math.hypot(x - c.x, z - c.z);
+    const near = hypot(x - c.x, z - c.z);
     if (near < 5) continue;
     looks++;
     if (sees(sim, eye, { x, y: nav.floor(x, z) + 1.2, z })) continue;
@@ -233,7 +233,7 @@ export function useGadget(f: Fighter, cmd: InputCommand, want: number): void {
 
 function flamesAhead(sim: Sim, f: Fighter, c: Contact): boolean {
   if (sim.fire.burning.length === 0) return false;
-  const l = Math.hypot(c.x - f.pos.x, c.z - f.pos.z) || 1, ux = (c.x - f.pos.x) / l, uz = (c.z - f.pos.z) / l;
+  const l = hypot(c.x - f.pos.x, c.z - f.pos.z) || 1, ux = (c.x - f.pos.x) / l, uz = (c.z - f.pos.z) / l;
   for (const r of [4, 6, 8]) if (sim.fire.burnsAt(f.pos.x + ux * r, f.pos.z + uz * r)) return true;
   return false;
 }

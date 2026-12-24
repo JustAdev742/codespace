@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { BALANCE } from '../config/balance.ts';
+import { hypot } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import type { Level, StaticPiece, Surface } from './types.ts';
 
@@ -45,6 +46,8 @@ const BODY_GROUP = 0x0002_0001;
 const QUERY = 0xffff_0001;
 /** Only what the level was built with, not what was folded later. */
 const STATIC_QUERY = 0xffff_0008;
+/** What the compiled code takes for "no filter"; its types insist on a function. */
+const NO_FILTER = undefined as unknown as () => boolean;
 
 let ready: Promise<void> | null = null;
 export function initPhysics(): Promise<void> {
@@ -76,11 +79,11 @@ function plateShape(p: Plate): RAPIER.ColliderDesc {
   const [a, b, c, d] = p.points as ReadonlyArray<readonly [number, number, number]>;
   const u = [b![0] - a![0], b![1] - a![1], b![2] - a![2]] as const;
   const w = [c![0] - b![0], c![1] - b![1], c![2] - b![2]] as const;
-  const lu = Math.hypot(...u), lw = Math.hypot(...w);
+  const lu = hypot(u[0], u[1], u[2]), lw = hypot(w[0], w[1], w[2]);
   const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]] as const;
-  const ln = Math.hypot(...n), half = p.thickness / 2;
+  const ln = hypot(n[0], n[1], n[2]), half = p.thickness / 2;
   const square = p.points.length === 4 && Math.abs(u[0] * w[0] + u[1] * w[1] + u[2] * w[2]) < 1e-5 * lu * lw
-    && Math.hypot(d![0] - a![0] - w[0], d![1] - a![1] - w[1], d![2] - a![2] - w[2]) < 1e-5;
+    && hypot(d![0] - a![0] - w[0], d![1] - a![1] - w[1], d![2] - a![2] - w[2]) < 1e-5;
   if (square) {
     // Columns: along u, along w, along the normal.
     const x = [u[0] / lu, u[1] / lu, u[2] / lu], y = [w[0] / lw, w[1] / lw, w[2] / lw], z = [n[0] / ln, n[1] / ln, n[2] / ln];
@@ -118,17 +121,28 @@ export class Physics {
   readonly world: RAPIER.World;
   private readonly controller: RAPIER.KinematicCharacterController;
   private readonly bodies: Record<BodyShape, { collider: RAPIER.Collider; centre: number }>;
-  private readonly foot = new RAPIER.Ball(FOOT_RADIUS);
   private readonly surfaces = new Map<number, Surface | null>();
   private readonly pieces = new Map<number, number>();
-  private readonly ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -1 });
-  private readonly probe = new RAPIER.Ball(BALANCE.camera.probeRadius);
+  /**
+   * Handles into the library's own memory, kept for good. Its public calls make and free one for every vector of every query,
+   * and there are thousands of queries a second.
+   */
+  private readonly from = RAPIER.VectorOps.intoRaw({ x: 0, y: 0, z: 0 });
+  private readonly along = RAPIER.VectorOps.intoRaw({ x: 0, y: 0, z: 0 });
+  private readonly upright = RAPIER.RotationOps.intoRaw(IDENTITY);
+  private readonly ball: Record<'foot' | 'probe', ReturnType<RAPIER.Ball['intoRaw']>>;
+  private readonly found = new Float32Array(16);
   private readonly level: Level;
   private dirty = true;
 
   constructor(level: Level) {
     this.level = level;
     this.world = new RAPIER.World({ x: 0, y: -BALANCE.move.gravity, z: 0 });
+    // The library asks a filter written in JavaScript about every collider near a query, even when there is none to ask. That
+    // trip out of its compiled code and back cost more than many a query. Groups do all the filtering here.
+    const { colliders } = this.world, wrap = colliders.castClosure.bind(colliders);
+    colliders.castClosure = ((filter?: Parameters<typeof wrap>[0]) => (filter ? wrap(filter) : undefined)) as typeof colliders.castClosure;
+    this.ball = { foot: new RAPIER.Ball(FOOT_RADIUS).intoRaw(), probe: new RAPIER.Ball(BALANCE.camera.probeRadius).intoRaw() };
     const m = BALANCE.move;
     this.controller = this.world.createCharacterController(SKIN);
     this.controller.setSlideEnabled(true);
@@ -213,31 +227,46 @@ export class Physics {
   }
 
   castRay(o: Vec3, d: Vec3, max: number): RayHit | null {
-    this.ray.origin = o;
-    this.ray.dir = d;
-    const hit = this.world.castRayAndGetNormal(this.ray, max, true, undefined, QUERY);
+    const { broadPhase, narrowPhase, bodies, colliders } = this.world, { from, along, found } = this;
+    from.x = o.x; from.y = o.y; from.z = o.z; along.x = d.x; along.y = d.y; along.z = d.z;
+    const hit = broadPhase.raw.castRayAndGetNormal(narrowPhase.raw, bodies.raw, colliders.raw, from, along, max, true, 0, QUERY, undefined, undefined, NO_FILTER);
     if (!hit) return null;
-    const t = hit.timeOfImpact;
+    const t = hit.time_of_impact(), handle = hit.colliderHandle();
+    hit.normal(found);
+    hit.free();
     const point = { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t };
-    const surface = this.surfaces.get(hit.collider.handle) ?? this.level.surfaceAt(point.x, point.z);
-    return { t, point, normal: { x: hit.normal.x, y: hit.normal.y, z: hit.normal.z }, surface, piece: this.pieces.get(hit.collider.handle) ?? -1 };
+    const surface = this.surfaces.get(handle) ?? this.level.surfaceAt(point.x, point.z);
+    return { t, point, normal: { x: found[0]!, y: found[1]!, z: found[2]! }, surface, piece: this.pieces.get(handle) ?? -1 };
+  }
+
+  /** Sweeps a ball. Leaves time, touching points and normals in `found`, and returns what it touched, or -1. */
+  private sweep(ball: 'foot' | 'probe', x: number, y: number, z: number, d: Vec3, max: number): number {
+    const { broadPhase, narrowPhase, bodies, colliders } = this.world, { from, along } = this;
+    from.x = x; from.y = y; from.z = z; along.x = d.x; along.y = d.y; along.z = d.z;
+    const hit = broadPhase.raw.castShape(narrowPhase.raw, bodies.raw, colliders.raw, from, this.upright, along, this.ball[ball], 0, max, true, 0, QUERY, undefined, undefined, NO_FILTER);
+    if (!hit) return -1;
+    const handle = hit.colliderHandle();
+    hit.getComponents(this.found);
+    hit.free();
+    return handle;
   }
 
   /** True when nothing solid lies between the two points. */
   clear(a: Vec3, b: Vec3): boolean {
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
-    const l = Math.hypot(dx, dy, dz);
+    const l = hypot(dx, dy, dz);
     if (l < 1e-4) return true;
-    this.ray.origin = a;
-    this.ray.dir = { x: dx / l, y: dy / l, z: dz / l };
-    return this.world.castRay(this.ray, l - 0.01, true, undefined, QUERY) === null;
+    const { broadPhase, narrowPhase, bodies, colliders } = this.world, { from, along } = this;
+    from.x = a.x; from.y = a.y; from.z = a.z; along.x = dx / l; along.y = dy / l; along.z = dz / l;
+    const hit = broadPhase.raw.castRay(narrowPhase.raw, bodies.raw, colliders.raw, from, along, l - 0.01, true, 0, QUERY, undefined, undefined, NO_FILTER);
+    hit?.free();
+    return !hit;
   }
 
   /** How far the camera probe can travel from `o` along unit `d` before touching something. */
   probeCast(o: Vec3, d: Vec3, max: number): number {
     if (max <= 1e-4) return 0;
-    const hit = this.world.castShape(o, IDENTITY, d, this.probe, 0, max + PROBE_GAP, true, undefined, QUERY);
-    return hit ? Math.max(0, hit.time_of_impact - PROBE_GAP) : max;
+    return this.sweep('probe', o.x, o.y, o.z, d, max + PROBE_GAP) >= 0 ? Math.max(0, this.found[0]! - PROBE_GAP) : max;
   }
 
   probeOverlaps(o: Vec3, radius: number): boolean {
@@ -256,21 +285,19 @@ export class Physics {
 
   /** Ground under the feet, from `up` above them to `down` below. */
   ground(feet: Vec3, up: number, down: number): GroundHit | null {
-    const from = { x: feet.x, y: feet.y + up + FOOT_RADIUS, z: feet.z };
-    const hit = this.world.castShape(from, IDENTITY, DOWN, this.foot, 0, up + down, true, undefined, QUERY);
-    if (!hit || hit.time_of_impact <= 0) return null;
-    const y = from.y - hit.time_of_impact - FOOT_RADIUS;
-    let normal: Vec3 = { x: hit.normal1.x, y: hit.normal1.y, z: hit.normal1.z };
+    const top = feet.y + up + FOOT_RADIUS, { found } = this, handle = this.sweep('foot', feet.x, top, feet.z, DOWN, up + down);
+    if (handle < 0 || found[0]! <= 0) return null;
+    const y = top - found[0]! - FOOT_RADIUS;
+    let normal: Vec3 = { x: found[7]!, y: found[8]!, z: found[9]! };
     if (normal.y < 0.98) {
       // Touching an edge reports a tilted normal. Look at the face just inside it instead.
-      const w = hit.witness1;
-      const ox = w.x - feet.x, oz = w.z - feet.z;
-      const l = Math.hypot(ox, oz);
+      const high = found[2]!, ox = found[1]! - feet.x, oz = found[3]! - feet.z;
+      const l = hypot(ox, oz);
       const k = l > 1e-3 ? 1 + 0.03 / l : 1;
-      const face = this.castRay({ x: feet.x + ox * k, y: w.y + 0.25, z: feet.z + oz * k }, DOWN, 0.6);
+      const face = this.castRay({ x: feet.x + ox * k, y: high + 0.25, z: feet.z + oz * k }, DOWN, 0.6);
       if (face && face.normal.y > normal.y) normal = face.normal;
     }
-    const surface = this.surfaces.get(hit.collider.handle) ?? this.level.surfaceAt(feet.x, feet.z);
+    const surface = this.surfaces.get(handle) ?? this.level.surfaceAt(feet.x, feet.z);
     return { y, normal, surface };
   }
 
@@ -304,5 +331,8 @@ export class Physics {
     return this.fits(shape, feet);
   }
 
-  dispose(): void { this.world.free(); }
+  dispose(): void {
+    this.from.free(); this.along.free(); this.upright.free(); this.ball.foot.free(); this.ball.probe.free();
+    this.world.free();
+  }
 }

@@ -6,6 +6,7 @@ import {
 } from 'three/tsl';
 import { Matrix4 } from 'three/webgpu';
 import { BALANCE } from '../config/balance.ts';
+import { hypot } from '../core/math.ts';
 import { Rng } from '../core/rng.ts';
 import { PAPER, mixRgb, shade } from './palette.ts';
 import type { Rgb } from './palette.ts';
@@ -210,7 +211,7 @@ export class Backdrop {
   }
 
   update(dt: number, wind: { x: number; z: number }): void {
-    const drift = dt * 0.0011 * (1 + Math.hypot(wind.x, wind.z) * 0.3);
+    const drift = dt * 0.0011 * (1 + hypot(wind.x, wind.z) * 0.3);
     this.clouds.forEach((c, i) => { c.rotation.y += drift * (i ? 1.5 : 1); });
     beamYaw.value += dt * 0.35;
   }

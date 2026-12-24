@@ -1,7 +1,5 @@
 import { BALANCE, DT, WEAPONS } from '../config/balance.ts';
-import {
-  approach, clamp, clamp01, copy, damp, forwardOf, lerp, rightOf, vec, wrapAngle, yawOf,
-} from '../core/math.ts';
+import { approach, clamp, clamp01, copy, damp, forwardOf, hypot, lerp, rightOf, vec, wrapAngle, yawOf } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import { Nav } from './bots/nav.ts';
 import type { Fighter } from './fighter.ts';
@@ -52,7 +50,7 @@ export function stepMovement(sim: Sim, f: Fighter, cmd: InputCommand): void {
   forwardOf(fwd, f.yaw, 0);
   rightOf(right, f.yaw);
   let mx = cmd.moveX, my = cmd.moveY;
-  const ml = Math.hypot(mx, my);
+  const ml = hypot(mx, my);
   if (ml > 1) { mx /= ml; my /= ml; }
   wish.x = right.x * mx + fwd.x * my;
   wish.y = 0;
@@ -74,7 +72,7 @@ export function stepMovement(sim: Sim, f: Fighter, cmd: InputCommand): void {
 
 function stepOnFoot(sim: Sim, f: Fighter, cmd: InputCommand, pressed: number, held: number, push: number): void {
   const v = f.vel;
-  const speed = Math.hypot(v.x, v.z);
+  const speed = hypot(v.x, v.z);
   const crouchHeld = (held & Button.Crouch) !== 0;
   const aiming = (held & Button.Aim) !== 0;
   const canGround = f.grounded || (f.airTime <= M.coyote && f.jumpedFromGround === false);
@@ -133,7 +131,7 @@ function stepOnFoot(sim: Sim, f: Fighter, cmd: InputCommand, pressed: number, he
       const tx = wish.x * (push > 0 ? top / push : 0);
       const tz = wish.z * (push > 0 ? top / push : 0);
       const dx = tx - v.x, dz = tz - v.z;
-      const d = Math.hypot(dx, dz);
+      const d = hypot(dx, dz);
       // Speed left over from a slide or a landing bleeds off instead of snapping.
       const step = (speed > M.sprint + 0.4 ? 22 : accel) * DT;
       if (d <= step) { v.x = tx; v.z = tz; } else { v.x += (dx / d) * step; v.z += (dz / d) * step; }
@@ -143,7 +141,7 @@ function stepOnFoot(sim: Sim, f: Fighter, cmd: InputCommand, pressed: number, he
       const add = Math.min(M.airAccel * DT, Math.max(0, Math.max(M.airMaxGain, speed) * push - along));
       v.x += wish.x * add;
       v.z += wish.z * add;
-      const now = Math.hypot(v.x, v.z);
+      const now = hypot(v.x, v.z);
       const cap = Math.max(speed, M.airMaxGain);
       if (now > cap) { v.x *= cap / now; v.z *= cap / now; }
     }
@@ -151,7 +149,7 @@ function stepOnFoot(sim: Sim, f: Fighter, cmd: InputCommand, pressed: number, he
 
   if (f.inInk) {
     const cap = M.walk * BALANCE.ink.wadeScale;
-    const now = Math.hypot(v.x, v.z);
+    const now = hypot(v.x, v.z);
     if (now > cap) { const k = lerp(1, cap / now, 0.25); v.x *= k; v.z *= k; }
   }
 
@@ -176,12 +174,12 @@ function topSpeed(f: Fighter, cmd: InputCommand): number {
 function stepSlide(f: Fighter, crouchHeld: boolean): void {
   const v = f.vel;
   f.slideTime += DT;
-  let speed = Math.hypot(v.x, v.z);
+  let speed = hypot(v.x, v.z);
   if (f.grounded) {
     // Gravity along the slope feeds the slide; friction ends it.
     v.x += f.groundNormal.x * S.slopeAccel * DT;
     v.z += f.groundNormal.z * S.slopeAccel * DT;
-    speed = Math.hypot(v.x, v.z);
+    speed = hypot(v.x, v.z);
     const next = clamp(speed - S.friction * DT, 0, S.maxSpeed);
     if (speed > 1e-3) { v.x *= next / speed; v.z *= next / speed; }
     speed = next;
@@ -215,7 +213,7 @@ function stride(sim: Sim, f: Fighter, dx: number, dz: number): boolean {
   if (!nav.bare(x - SIDE, z - SIDE) || !nav.bare(x + SIDE, z - SIDE) || !nav.bare(x - SIDE, z + SIDE) || !nav.bare(x + SIDE, z + SIDE) || Math.abs(p.y - level.heightAt(p.x, p.z)) > 0.2) return false;
   const y = level.heightAt(x, z);
   if (Math.abs(y - p.y) > 0.3 || y < sim.ink.at(x, z) + 0.05) return false;
-  for (const _ of sim.folds.near(x, z, 2.5)) return false;
+  if (sim.folds.near(x, z, 2.5).length > 0) return false;
   p.x = x; p.y = y; p.z = z;
   f.airTime = 0;
   const cell = sim.fire.cellAt(x, z);
@@ -249,10 +247,10 @@ function integrate(sim: Sim, f: Fighter): void {
   const my = r.dy;
 
   // Bumping into something removes the speed that was going into it.
-  const want = Math.hypot(dx, dz);
-  const got = Math.hypot(mx, mz);
+  const want = hypot(dx, dz);
+  const got = hypot(mx, mz);
   if (want > 1e-6 && got < want * 0.98) {
-    const s = got > 1e-5 ? (Math.hypot(v.x, v.z) * clamp01(got / want)) / got : 0;
+    const s = got > 1e-5 ? (hypot(v.x, v.z) * clamp01(got / want)) / got : 0;
     v.x = mx * s;
     v.z = mz * s;
   }
@@ -332,8 +330,8 @@ function integrate(sim: Sim, f: Fighter): void {
     }
     // Caught between two steep things with nothing to stand on: that counts as standing, or nobody could ever leave.
     // Trembling in one spot counts as well.
-    const { hung } = f, still = !wasGrounded && dy < 0 && Math.hypot(p.x - f.prevPos.x, p.y - f.prevPos.y, p.z - f.prevPos.z) < 0.004;
-    if (wasGrounded || Math.hypot(p.x - hung.x, p.y - hung.y, p.z - hung.z) > 0.12) { copy(hung, p); f.wedged = 0; }
+    const { hung } = f, still = !wasGrounded && dy < 0 && hypot(p.x - f.prevPos.x, p.y - f.prevPos.y, p.z - f.prevPos.z) < 0.004;
+    if (wasGrounded || hypot(p.x - hung.x, p.y - hung.y, p.z - hung.z) > 0.12) { copy(hung, p); f.wedged = 0; }
     else f.wedged += still ? DT * 3 : DT;
     if (f.wedged > 0.36) { f.wedged = 0; f.grounded = true; f.airTime = 0; f.jumpedFromGround = false; f.peakFall = 0; f.sinceLand = 9; v.y = 0; if (f.motion === 'air' || f.motion === 'glide') f.motion = 'ground'; f.flight = false; return; }
     f.grounded = false;
@@ -367,7 +365,7 @@ function land(sim: Sim, f: Fighter, speed: number): boolean {
 
 function footsteps(sim: Sim, f: Fighter): void {
   if (!f.grounded || f.motion === 'slide') return;
-  const speed = Math.hypot(f.vel.x, f.vel.z);
+  const speed = hypot(f.vel.x, f.vel.z);
   if (speed < 0.6) { f.stepDistance = 0.4; return; }
   f.stepDistance += speed * DT;
   const stride = strideLength(speed);
@@ -422,7 +420,7 @@ export function findLedge(sim: Sim, f: Fighter, dirX: number, dirZ: number, minH
 
 function tryMantle(sim: Sim, f: Fighter, forward: number, pressed: number): boolean {
   if (forward < 0.3) return false;
-  const l = Math.hypot(wish.x, wish.z);
+  const l = hypot(wish.x, wish.z);
   if (l < 0.3) return false;
   const jump = f.jumpBuffer > 0 || (pressed & Button.Jump) !== 0;
   const C = BALANCE.mantle;
@@ -440,7 +438,7 @@ function tryMantle(sim: Sim, f: Fighter, forward: number, pressed: number): bool
   f.mantle.duration = C.baseTime + C.timePerMetre * height;
   copy(f.mantle.from, f.pos);
   copy(f.mantle.to, top);
-  f.mantle.exit = Math.max(C.exitSpeed, Math.min(Math.hypot(f.vel.x, f.vel.z), M.sprint));
+  f.mantle.exit = Math.max(C.exitSpeed, Math.min(hypot(f.vel.x, f.vel.z), M.sprint));
   f.grounded = false;
   f.sprinting = false;
   f.crouched = !sim.physics.fits('stand', top);
@@ -462,7 +460,7 @@ function stepMantle(f: Fighter): void {
   p.z = lerp(m.from.z, m.to.z, over);
   if (m.t >= 1) {
     const dx = m.to.x - m.from.x, dz = m.to.z - m.from.z;
-    const l = Math.hypot(dx, dz) || 1;
+    const l = hypot(dx, dz) || 1;
     f.vel.x = (dx / l) * m.exit;
     f.vel.z = (dz / l) * m.exit;
     f.vel.y = 0;
@@ -512,7 +510,7 @@ function stepGlide(sim: Sim, f: Fighter, cmd: InputCommand, pressed: number): vo
   // Nose down trades height for speed, nose up the other way round.
   const dive = clamp01(-f.pitch / 0.95);
   const flare = clamp01(f.pitch / 0.7);
-  const speed = Math.hypot(v.x, v.z);
+  const speed = hypot(v.x, v.z);
   const target = lerp(lerp(G.cruise, G.diveSpeed, dive), G.minSpeed, flare) * fast;
   const next = approach(speed, target, G.accel * DT * (target > speed ? 1 : 0.6));
   let heading = speed > 0.5 ? yawOf(v.x, v.z) : f.yaw;
@@ -554,12 +552,12 @@ function stepRibbon(sim: Sim, f: Fighter, pressed: number): boolean {
     f.reloadLeft = 0;
     sim.emit({ type: 'ribbon', fighter: f.id, phase: 'hold', at: { x: r.x, y: r.y, z: r.z } });
   }
-  const dx = r.x - p.x, dy = r.y - 0.7 - p.y, dz = r.z - p.z, d = Math.hypot(dx, dy, dz) || 1;
+  const dx = r.x - p.x, dy = r.y - 0.7 - p.y, dz = r.z - p.z, d = hypot(dx, dy, dz) || 1;
   const pull = (have: number, to: number): number => approach(have, (to / d) * R.speed, R.accel * DT);
   v.x = pull(v.x, dx); v.y = pull(v.y, dy); v.z = pull(v.z, dz);
-  const m = sim.physics.move('crouch', p, v.x * DT, v.y * DT, v.z * DT, moved), went = Math.hypot(m.dx, m.dy, m.dz);
+  const m = sim.physics.move('crouch', p, v.x * DT, v.y * DT, v.z * DT, moved), went = hypot(m.dx, m.dy, m.dz);
   p.x += m.dx; p.y += m.dy; p.z += m.dz;
-  const stuck = r.t > r.reach + 0.12 && went < 0.25 * Math.hypot(v.x, v.y, v.z) * DT;
+  const stuck = r.t > r.reach + 0.12 && went < 0.25 * hypot(v.x, v.y, v.z) * DT;
   const jump = (pressed & Button.Jump) !== 0;
   if (d > R.release && !stuck && !jump && r.t < R.longest) return true;
   // Let go with a hop, so that a ledge just above is within reach.
