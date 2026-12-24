@@ -71,6 +71,9 @@ const before = (s: Saying, n: number): Angle => {
 /** All of them, and her in the middle of them, being given a name. */
 const NAMING: Angle = { from: [-0.35, -5.6, 2.85], to: [0.05, 3.2, 1.15], fov: 34, by: [0.03, 0.26, -0.07] };
 
+/** There is something in the way of that. From down by her feet, then, with all of them looking up at it. */
+const NAMING_BOTH: Angle = { from: [-1.02, 5.05, 0.42], to: [0.15, -2, 3.35], fov: 67, by: [0.02, 0.1, 0.02], lamp: [2.2, 6.2, 2.6] };
+
 /** From across the porridge. */
 const FROM_INSIDE: Angle = { from: [8.7, 1.2, 1.4], to: [6.1, 0.36, 1.3], fov: 43, by: [-0.05, 0, 0] };
 /** And from out in the square, where it is worse. */
@@ -136,7 +139,8 @@ export class Arrival {
         if (n > 0) return into < TURNING.lag - 0.08 ? [`wall${n}`, () => wall(s)] : [`before${n}`, () => before(s, n)];
         return into < TURNING.lag + 0.72 ? ['behind', () => behind(s, n)] : ['before', () => before(s, n)];
       }
-      if (b.t < last + TURNING.asked - 0.75) return ['named', () => (b.gate ? NAMING : this.near(world, h, b.said.length))];
+      const both = b.said.some((s) => s.thing === 'giant');
+      if (b.t < last + TURNING.asked - 0.75) return ['named', () => (b.gate ? (both ? NAMING_BOTH : NAMING) : this.near(world, h, b.said.length))];
       return ['child', () => this.child(world, h)];
     }
     if (world.phase !== 'town' && world.phase !== 'over') return null;

@@ -40,12 +40,39 @@ export const townWall: Thin = (into, plain) => {
     crate(into, l, -wide, -3.4, ARCH.wall, V, V + deep / 2);
     crate(into, wide, r, -0.6, ARCH.wall, V, V + deep / 2);
     for (const m of [-1, 1]) crate(into, m < 0 ? -wide : half, m < 0 ? -half : wide, -0.6, floor, V - thick + 0.3, V + thick);
-    // The round of the arch, in slices.
-    for (let i = 0; i < 26; i++) {
-      const [a, b] = [-half * Math.cos((i / 26) * Math.PI), -half * Math.cos(((i + 1) / 26) * Math.PI)];
+    // What is over the arch, in slices; and then the edge of it, stone by stone, because at sunrise that is what is on the wall.
+    const over = half + 0.16;
+    for (let i = 0; i < 16; i++) {
+      const [a, b] = [-over * Math.cos((i / 16) * Math.PI), -over * Math.cos(((i + 1) / 16) * Math.PI)];
       const c = (a + b) / 2;
-      crate(into, a, b, spring + Math.sqrt(Math.max(0, half * half - c * c)), floor, V - thick, V + thick);
+      crate(into, Math.max(a, -half), Math.min(b, half), spring + Math.sqrt(Math.max(0, over * over - c * c)), floor, V - thick, V + thick);
     }
+    const dark = rock('stone', 0.2);
+    const slab = (a: P3, b: P3, c: P3, d: P3, n: P3): void => {
+      const at = (p: P3, z: number): P3 => [p[0], p[1], z];
+      const [f, k] = [V + thick, V - thick];
+      quad(into, [at(a, f), at(b, f), at(c, f), at(d, f)], [0, 0, 1], dark);
+      quad(into, [at(b, k), at(a, k), at(d, k), at(c, k)], [0, 0, -1], dark);
+      quad(into, [at(b, f), at(a, f), at(a, k), at(b, k)], n, dark);
+    };
+    // Every one of them is a little rounder than it ought to be.
+    const worn = (f: number): number => 0.045 * (1 - (2 * (f - Math.floor(f)) - 1) ** 2);
+    const [stones, cuts] = [13, 4];
+    for (let i = 0; i < stones * cuts; i++) {
+      const [a, b] = [(i / (stones * cuts)) * Math.PI, ((i + 1) / (stones * cuts)) * Math.PI];
+      const at = (t: number, r: number): P3 => [Math.cos(t) * r, spring + Math.sin(t) * r, 0];
+      const [ra, rb] = [half - worn(i / cuts), half - ((i + 1) % cuts ? worn((i + 1) / cuts) : 0)];
+      const c = (a + b) / 2;
+      slab(at(b, rb), at(a, ra), at(a, half + 0.36), at(b, half + 0.36), [-Math.cos(c), -Math.sin(c), 0]);
+    }
+    for (const m of [-1, 1])
+      for (let i = 0; i < 20; i++) {
+        const [a, b] = [(i / 20) * spring, ((i + 1) / 20) * spring];
+        const [xa, xb] = [m * (half - 0.8 * worn(i / 4)), m * (half - ((i + 1) % 4 ? 0.8 * worn((i + 1) / 4) : 0))];
+        const out = m * (half + 0.12);
+        if (m > 0) slab([xb, b, 0], [xa, a, 0], [out, a, 0], [out, b, 0], [-1, 0, 0]);
+        else slab([xa, a, 0], [xb, b, 0], [out, b, 0], [out, a, 0], [1, 0, 0]);
+      }
     crate(into, -wide - 0.1, wide + 0.1, floor, eave + 0.3, V - thick - 0.1, V + thick + 0.1);
     return roof(into, { long: wide, deep: thick + 0.2, eave, ridge, sag: 0.08, seed: 14, turn: ([x, y, z]) => [x, y, z + V] }, true);
   }

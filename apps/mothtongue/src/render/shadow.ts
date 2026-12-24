@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { Hero } from '../sim/types.ts';
 import type { ThingId } from '../sim/tale.ts';
-import { clamp, lerp } from '../sim/vec.ts';
+import { clamp, lerp, smooth } from '../sim/vec.ts';
 import { OUT } from '../sim/valley.ts';
 import { night } from './paint.ts';
 
@@ -16,8 +16,10 @@ const HEM = 0.34;
 export const ACT = /* glsl */ `
 uniform vec4 uAct;
 uniform vec2 uSide;
+uniform vec3 uSwell;
 vec3 act(vec3 p) {
-  float y = p.y - uAct.x;
+  float y = (p.y - uAct.x) * uSwell.z;
+  p.xz = uSwell.xy + (p.xz - uSwell.xy) * uSwell.z;
   float up = clamp(y / ${HEM.toFixed(2)}, 0.0, 1.0);
   p.xz += uSide * uAct.z * up * (sin(y * 9.0 - uTime * 6.5) + 0.45 * sin(y * 19.0 + uTime * 4.1)) * 0.085;
   p.y = uAct.x + (y + uAct.y * up) * (1.0 - uAct.w);
@@ -33,7 +35,10 @@ export class Shadow {
   private readonly act = { value: new THREE.Vector4() };
   /** Across the light, so that whatever it does can be seen on a wall. */
   private readonly side = { value: new THREE.Vector2(OUT.z, -OUT.x) };
-  readonly uniforms = { uAct: this.act, uSide: this.side, uTime: night.uTime };
+  /** Where she is, and how many times her size it has got. */
+  private readonly swell = { value: new THREE.Vector3(0, 0, 1) };
+  readonly uniforms = { uAct: this.act, uSide: this.side, uSwell: this.swell, uTime: night.uTime };
+  private big = 1;
   private up = 0;
   private v = 0;
   private wave = 0;
@@ -64,6 +69,7 @@ export class Shadow {
   begin(): void {
     this.what = null;
     this.up = this.v = this.wave = this.sunk = 0;
+    this.big = 1;
   }
 
   /** Whether there is anything left of it to see. */
@@ -71,8 +77,9 @@ export class Shadow {
     return this.sunk > 0.97;
   }
 
-  update(h: Hero, feet: number, dt: number): void {
+  update(h: Hero, at: { x: number; y: number; z: number }, dt: number): void {
     this.t += dt;
+    const feet = at.y;
     const has = (x: ThingId): boolean => h.said.some((s) => s.thing === x);
     // Up with a bounce, and down again once she has the real ones.
     const to = this.what && this.t < 2.1 ? (STILTS[this.what] ?? 0) : 0;
@@ -86,6 +93,10 @@ export class Shadow {
     this.wave += (wet - this.wave) * (1 - Math.exp(-dt * 6));
     const none = (this.what === 'unseen' && this.t < 3) || has('unseen');
     this.sunk = clamp(this.sunk + (none ? dt / 0.42 : -dt / 0.5), 0, 1);
+    // It fills the whole of the light, before what is filling it has turned up.
+    const huge = this.what === 'giant' && this.t < 1.25 ? 1 + 0.7 * smooth(clamp(this.t / 0.95, 0, 1)) : 1;
+    this.big += (huge - this.big) * (1 - Math.exp(-dt * (huge > this.big ? 16 : 7)));
+    this.swell.value.set(at.x, at.z, this.big);
     this.act.value.set(feet, Math.max(-0.2, this.up), this.wave, lerp(0, 0.995, this.sunk * this.sunk * (3 - 2 * this.sunk)));
   }
 }

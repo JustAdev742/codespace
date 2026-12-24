@@ -963,6 +963,9 @@ export class HeroActor {
    * Being turned into it, with everybody looking. Her shadow goes first, and she sees it go; and then whatever
    * it is, and she has to find out about it like anybody else. `v` is how long since it came true, which may not be yet.
    */
+  /** Her hands are alight. */
+  private hot = false;
+
   private find(part: PartId, thing: ThingId | undefined, v: number, t: number): void {
     const q = this.body.pose;
     const on = ramp(v, 0.12, 0.42) * (1 - ramp(v, 1.55, 1.95));
@@ -980,17 +983,29 @@ export class HeroActor {
     if (part === 'head') {
       // Up to see how far it goes. It goes on for some time.
       const out = 0.12 * hump(v, 0.5, 1.5);
+      if (this.hot) {
+        // She knows better than to go anywhere near it with those.
+        const no = hump(v, 0.55, 1.15);
+        q.spine(-0.08 * on);
+        q.head(-0.34 * on, 0.2 * Math.sin(v * 5) * on, 0.12 * on);
+        q.handL(lerp(0.4, 0.56 - 0.12 * no, on), lerp(0.72, 1.02 + 0.2 * no, on), 0.24, 0.9);
+        q.handR(lerp(-0.4, -0.56, on), lerp(0.72, 0.94, on), 0.24, 0.9);
+        return;
+      }
       const [wide, high] = thing === 'bull' ? [0.36 + out * 1.6, 1.4] : thing === 'king' ? [0.2, 1.33 + out * 0.6] : [0.15 + out * 0.4, 1.38 + out * 1.5];
       q.spine(-0.06 * on);
       q.head(-0.16 * on, 0.16 * Math.sin(v * 5) * on, 0.1 * on);
       q.handL(lerp(0.31, wide, on), lerp(0.61, high, on), 0.06, 0.8);
       if (v > 0.45) q.handR(-wide * 0.94, high - 0.03, 0.06, 0.8);
     } else if (part === 'hands') {
+      // One and then the other, front and back, and low enough to be seen over.
       const over = Math.sin(clamp((v - 0.5) * 3.6, 0, 3) * 2) * 0.5;
-      q.spine(0.14 * on);
-      q.head(0.4 * on, 0.22 * Math.sin(v * 4.4) * on);
-      q.handL(lerp(0.31, 0.24, on), lerp(0.61, 1.0, on), 0.46 * on + 0.05, 0.5 + over);
-      q.handR(lerp(-0.31, -0.24, on), lerp(0.61, 1.0, on), 0.46 * on + 0.05, 0.5 - over);
+      const [wide, high] = thing === 'grip' ? [0.42, 0.74] : thing === 'hot' ? [0.36, 0.78] : [0.27, 0.9];
+      const which = Math.sin(v * 4.4);
+      q.spine(0.1 * on);
+      q.head(0.3 * on, 0.5 * which * on);
+      q.handL(lerp(0.31, wide, on), lerp(0.61, high + 0.07 * which, on), 0.4 * on + 0.05, 0.5 + over);
+      q.handR(lerp(-0.31, -wide, on), lerp(0.61, high - 0.07 * which, on), 0.4 * on + 0.05, 0.5 - over);
     } else if (part === 'back') {
       // Over one shoulder; and then, in case, over the other.
       const side = v < 0.95 ? 1 : -1;
@@ -1142,6 +1157,7 @@ export class HeroActor {
               b.gaze.set(at.x + Math.sin(yaw + 0.55 * Math.sin(being.t * 1.7)) * 8, at.y + 1.4, at.z + Math.cos(yaw + 0.55 * Math.sin(being.t * 1.7)) * 8);
             } else {
               const v = u - i * TURNING.each - TURNING.lag;
+              this.hot = being.said.some((s, k) => k < i && (s.thing === 'hot' || s.thing === 'fire'));
               this.find(part, being.said[i]?.thing, v, t);
               // Her eyes get there before her head does.
               const f = forward(yaw);

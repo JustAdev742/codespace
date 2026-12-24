@@ -299,7 +299,7 @@ export class Told {
       this.age[id] = this.out(id) && was ? this.age[id] + real : 0;
     }
     this.legend.update(world, h, dt, gapsOf(world, h));
-    this.shadow.update(h, this.body.pos.y, dt);
+    this.shadow.update(h, this.body.pos, dt);
 
     this.hidden = 0;
     const flick = 1 + 0.1 * Math.sin(this.clock * 17) + 0.07 * Math.sin(this.clock * 29 + 1);

@@ -91,7 +91,11 @@ export async function wear(q: URLSearchParams): Promise<void> {
     her.pos.z -= her.vel.z * DT * steps;
     her.pos.y = treadY(her.pos.x, her.pos.z);
     show.begin(world);
-    if (q.has('shade')) for (const d of taleFrom(set).details) show.told[0]!.legend.shade(d.thing);
+    if (q.has('shade'))
+      for (const d of taleFrom(set).details) {
+        show.told[0]!.legend.shade(d.thing);
+        show.told[0]!.shadow.hear(d.thing);
+      }
     aim(turns[0] as number);
     for (let i = 0; i < steps; i++) {
       world.t += DT;
