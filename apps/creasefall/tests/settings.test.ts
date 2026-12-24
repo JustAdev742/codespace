@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ACTIONS, DEFAULT_BINDINGS, DEFAULT_SETTINGS, inputName, loadRecords, loadSettings, rebind, sanitize, saveRecords, saveSettings } from '../src/game/settings.ts';
+import { ACTIONS, DEFAULT_BINDINGS, DEFAULT_SETTINGS, inputName, inputShort, loadRecords, loadSettings, rebind, sanitize, saveRecords, saveSettings } from '../src/game/settings.ts';
 
 const store = new Map<string, string>();
 beforeEach(() => {
@@ -67,6 +67,8 @@ describe('settings', () => {
     expect(inputName('KeyW')).toBe('W');
     expect(inputName('Digit3')).toBe('3');
     expect(inputName('Pad7')).toBe('RT / R2');
+    // Labels on the tabs have room for a few letters only.
+    for (const [a] of ACTIONS) expect(inputShort(DEFAULT_BINDINGS[a][2]).length).toBeLessThanOrEqual(4);
   });
 
   it('keep records and finished lessons', () => {

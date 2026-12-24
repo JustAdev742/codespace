@@ -72,7 +72,7 @@ export class Scorch {
   paint(world: PaperWorld, col: Node): Node {
     const s = this.at(positionWorld.xz), { broad, fine } = this.rough(world);
     const dry = smoothstep(0.46, 0.51, s.b.add(broad.mul(0.8)).add(fine.mul(0.35))) as Node;
-    const straw = vec3(0.76, 0.5, 0.17).mul(col.g.mul(1.5).add(0.42)) as Node;
+    const straw = vec3(0.8, 0.455, 0.2).mul(col.g.mul(1.5).add(0.42)) as Node;
     const grass = mix(col, straw, dry.mul(0.6)) as Node;
     const burnt = s.r.add(broad.mul(0.55).add(fine.mul(0.5)).mul(smoothstep(0, 0.12, s.r))) as Node;
     const brown = mix(grass, grass.mul(vec3(0.42, 0.27, 0.19)), smoothstep(0.12, 0.42, burnt).mul(0.9)) as Node;

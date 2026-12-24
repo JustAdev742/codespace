@@ -135,7 +135,6 @@ export class Game {
     this.props = new YardProps(paper);
     this.letters = new TitleLetters(paper);
     scene.add(this.fighters.group, this.vfx.group, this.folds.group, this.props.group, this.letters.group, this.flames.mesh);
-    this.root.style.setProperty('--grain', `url(${grainTile(paper.grain)})`);
     document.documentElement.style.setProperty('--grain', `url(${grainTile(paper.grain)})`);
     this.view.setQuality(this.governor.quality);
     this.applyLook();
@@ -159,17 +158,18 @@ export class Game {
     this.resize();
 
     this.toTitle();
-    this.warm();
+    await this.warm();
     this.last = performance.now();
     this.view.renderer.setAnimationLoop(() => this.frame());
   }
 
   /** Draws one of everything out of sight, so the first shot does not wait for a shader. */
-  private warm(): void {
+  private async warm(): Promise<void> {
     this.fighters.warm();
     this.vfx.warm();
     this.folds.warm();
     this.flames.warm();
+    await this.view.compile();
     this.view.render();
   }
 
@@ -376,7 +376,7 @@ export class Game {
     // On the move with a sheet in hand the outline would only be in the way. The key works all the same.
     const busy = f.folding >= 0 && (sim.tick - this.foldedAt < 24 || Math.hypot(f.vel.x, f.vel.z) > 2.5);
     this.opening = ready && f.ads < 0.3 && (!busy || f.refoldPiece >= 0) ? refoldTarget(sim, f) : null;
-    this.vfx.update(sim, alpha, dt, this.fighters, f, (streaks) => {
+    this.vfx.update(sim, alpha, dt, this.fighters, f, cam.position, (streaks) => {
       if (this.opening) this.folds.outline(this.opening.piece, this.opening.cut, cam.position, streaks, f.folding >= 0 || f.refoldPiece >= 0 ? 0.95 : 0.6);
     });
     this.folds.update(sim, alpha, dt, this.ghost);

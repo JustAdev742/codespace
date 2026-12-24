@@ -162,6 +162,7 @@ export class Vfx {
         for (let i = 0; i < 16; i++) {
           // Ink runs in from the rim to the sheet.
           const a = (i / 16) * 6.283, x = Math.sin(a), z = Math.cos(a), r = ev.radius * 0.95;
+          if (sim.level.heightAt(at.x + x * r, at.z + z * r) > sim.ink.level) continue;
           streaks.add({ x: at.x + x * r, y: at.y, z: at.z + z * r }, { x: at.x + x * 0.7, y: at.y, z: at.z + z * 0.7 }, PAPER.ink, 0.05, 0, 17, 1.4);
         }
         break;
@@ -319,7 +320,7 @@ export class Vfx {
   }
 
   /** `lines` adds one-frame lines of its own before they are sent off. */
-  update(sim: Sim, alpha: number, dt: number, fighters: Fighters, local: Fighter, lines: (s: Streaks) => void): void {
+  update(sim: Sim, alpha: number, dt: number, fighters: Fighters, local: Fighter, eye: Vec3, lines: (s: Streaks) => void): void {
     this.clock += dt;
     const { streaks, puffs } = this;
     // Needle trails: every projectile leaves the line it actually flew.
@@ -346,7 +347,7 @@ export class Vfx {
         this.tips.set(f.id, [l, r]);
       } else if (this.tips.has(f.id)) this.tips.delete(f.id);
     }
-    this.air(sim, dt, local);
+    this.air(sim, dt, local, eye);
     this.scraps.step(dt, sim.wind);
     puffs.step(dt, sim.wind);
     this.marks.step(dt);
@@ -378,15 +379,16 @@ export class Vfx {
   }
 
   /** Loose fibres on the wind. They are how its heading and strength can be read anywhere on the island. */
-  private air(sim: Sim, dt: number, near: Fighter): void {
+  private air(sim: Sim, dt: number, near: Fighter, eye: Vec3): void {
     const { wind } = sim, speed = Math.hypot(wind.x, wind.z);
     this.breath += dt * (0.8 + speed * 0.42);
     while (this.breath > 1) {
       this.breath--;
-      const x = near.pos.x + r1() * 24 - wind.x * 1.2, z = near.pos.z + r1() * 24 - wind.z * 1.2;
-      // Close to the eye one of these would be a scratch across the picture.
-      if (Math.hypot(x - near.pos.x + wind.x, z - near.pos.z + wind.z) < 9) continue;
+      const x = near.pos.x + r1() * 30 - wind.x * 1.2, z = near.pos.z + r1() * 30 - wind.z * 1.2;
       const y = Math.max(sim.level.heightAt(x, z), sim.ink.level) + 0.5 + Math.random() * 4.5, k = 2.4 + Math.random();
+      // Anywhere near the eye one of these would be a bar across the picture, so its whole way has to keep clear.
+      const l = Math.max(speed, 0.1), ex = eye.x - x, ez = eye.z - z, along = clamp((ex * wind.x + ez * wind.z) / l, 0, l * k + 3);
+      if (Math.hypot(ex - (wind.x / l) * along, ez - (wind.z / l) * along) < 8) continue;
       this.streaks.add({ x, y, z }, { x: x + wind.x * k, y: y + r1() * 0.4, z: z + wind.z * k }, PAPER.milk, 0.011, 0, Math.max(3, speed * 1.5), 0.5 + speed * 0.16);
     }
   }

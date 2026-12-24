@@ -171,6 +171,11 @@ const NAMES: Record<string, string> = {
   Pad8: 'View / Share', Pad9: 'Menu / Options', Pad10: 'Left stick', Pad11: 'Right stick', Pad12: 'D-pad up', Pad13: 'D-pad down', Pad14: 'D-pad left', Pad15: 'D-pad right', Pad16: 'Home',
 };
 
+const SHORT: Record<string, string> = { Pad0: 'A', Pad1: 'B', Pad2: 'X', Pad3: 'Y', Pad4: 'LB', Pad5: 'RB', Pad6: 'LT', Pad7: 'RT', Pad8: 'View', Pad10: 'LS', Pad11: 'RS', Pad12: '^', Pad13: 'v', Pad14: '<', Pad15: '>' };
+
+/** The same in a few letters, for labels the size of a key. The four d-pad directions come back as ^ v < and >. */
+export const inputShort = (code: string): string => SHORT[code] ?? inputName(code);
+
 export function inputName(code: string): string {
   if (!code) return '';
   const known = NAMES[code];

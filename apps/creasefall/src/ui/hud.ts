@@ -5,7 +5,7 @@ import type { WeaponId } from '../config/balance.ts';
 import { DEG, clamp01, wrapAngle, yawOf } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import type { Records, Settings } from '../game/settings.ts';
-import { inputName } from '../game/settings.ts';
+import { inputName, inputShort } from '../game/settings.ts';
 import type { Action } from '../game/settings.ts';
 import type { CutTarget } from '../sim/build.ts';
 import type { Fighter } from '../sim/fighter.ts';
@@ -32,6 +32,21 @@ export interface HudFrame {
 }
 
 const v = new V3();
+const PAD_WAYS: Record<string, string> = { '^': 'up', v: 'down', '<': 'left', '>': 'right' };
+
+/** A label on a tab. On a gamepad the d-pad's directions are drawn as arrows. */
+class KeyTag {
+  private last = '';
+  private readonly el: HTMLElement;
+  constructor(el: HTMLElement) { this.el = el; }
+  set(code: string): void {
+    if (code === this.last) return;
+    this.last = code;
+    const short = inputShort(code), way = code.startsWith('Pad') ? PAD_WAYS[short] : undefined;
+    this.el.textContent = way ? '' : short;
+    if (way) this.el.dataset.way = way; else delete this.el.dataset.way;
+  }
+}
 const CAUSE: Record<string, string> = { fall: 'a long fall', ink: 'the ink', fire: 'your own fire' };
 /** The same three, when somebody else brought them about. */
 const DOING: Record<string, string> = { fall: 'A shove off a ledge', ink: 'A shove into the ink', fire: 'Fire' };
@@ -58,15 +73,15 @@ export class Hud {
   private readonly bleed: Style;
   private readonly mag: Slot; private readonly reserve: Slot; private readonly name: Slot; private readonly stock: Slot;
   private readonly empty: Flag;
-  private readonly folds: Array<{ on: Flag; key: Slot }> = [];
-  private readonly sheetKey: Slot; private readonly sheetTab: HTMLElement; private readonly folding: Flag; private sheetShown = -1;
+  private readonly folds: Array<{ on: Flag; key: KeyTag }> = [];
+  private readonly sheetKey: KeyTag; private readonly sheetTab: HTMLElement; private readonly folding: Flag; private sheetShown = -1;
   private readonly meter: Style; private readonly meterOn: Flag; private readonly meterText: Slot; private meterHold = 0;
   private readonly why: HTMLElement; private readonly whyText: Slot; private readonly whyOn: Flag; private whyHold = 0;
   private readonly magBox: HTMLElement;
-  private readonly tools: Array<{ el: HTMLElement; on: Flag; key: Slot; fill: Style; empty: Flag }> = [];
+  private readonly tools: Array<{ el: HTMLElement; on: Flag; key: KeyTag; fill: Style; empty: Flag }> = [];
   private readonly states: Array<{ on: Flag; text: Slot }> = [];
   private readonly wind: Style; private readonly windNext: Style; private readonly windText: Slot; private readonly windOn: Flag;
-  private readonly tabs: Array<{ el: HTMLElement; img: HTMLImageElement; on: Flag; key: Slot; shown: string }> = [];
+  private readonly tabs: Array<{ el: HTMLElement; img: HTMLImageElement; on: Flag; key: KeyTag; shown: string }> = [];
   private readonly cross: HTMLElement; private readonly crossGap: Style; private readonly crossOff: Flag; private kind = '';
   private readonly marker: HTMLElement;
   private readonly prompt: HTMLElement; private readonly promptKey: Slot; private readonly promptBox: HTMLElement; private readonly promptText: Slot; private readonly promptOn: Flag; private readonly promptSmall: Flag;
@@ -111,19 +126,19 @@ export class Hud {
       const tab = el('tab', img, key);
       tab.dataset.slot = String(i);
       tabs.append(tab);
-      this.tabs.push({ el: tab, img, on: new Flag(tab, 'on'), key: s(key), shown: '' });
+      this.tabs.push({ el: tab, img, on: new Flag(tab, 'on'), key: new KeyTag(key), shown: '' });
     }
     // Beside them the four pieces, and the pad of paper they are torn from.
     const pieces = el('pieces');
     const padKey = el('tab-key');
     this.sheetTab = el('tab pad', sign('stock') as HTMLElement, padKey);
     this.sheetTab.dataset.do = 'stock';
-    this.sheetKey = s(padKey);
+    this.sheetKey = new KeyTag(padKey);
     pieces.append(this.sheetTab);
     for (const a of PIECES) {
       const key = el('tab-key'), tab = el('tab piece', sign(a as Sign) as HTMLElement, key);
       pieces.append(tab);
-      this.folds.push({ on: new Flag(tab, 'on'), key: s(key) });
+      this.folds.push({ on: new Flag(tab, 'on'), key: new KeyTag(key) });
     }
     // Fan and blotter, each with a strip that empties and fills up again.
     const tools = el('tools');
@@ -131,7 +146,7 @@ export class Hud {
       const key = el('tab-key'), fill = el('charge'), tab = el('tab tool', sign(id) as HTMLElement, fill, key);
       fill.style.setProperty('--n', String(GADGETS[id].charges));
       tools.append(tab);
-      this.tools.push({ el: tab, on: new Flag(tab, 'on'), key: s(key), fill: new Style(fill), empty: new Flag(tab, 'spent') });
+      this.tools.push({ el: tab, on: new Flag(tab, 'on'), key: new KeyTag(key), fill: new Style(fill), empty: new Flag(tab, 'spent') });
     }
     const weapon = el('weapon', el('gun sheet', el('gun-words', name, stock), this.magBox), el('rack', tools, pieces, tabs));
     this.folding = new Flag(weapon, 'folding');
@@ -201,10 +216,8 @@ export class Hud {
     this.root = el('hud', bleed, scope, this.numLayer, arrowSvg as unknown as Node, way, this.cross, this.marker, meter, wy, plane, this.prompt, this.slip, rose, vitals, weapon, this.card, this.live);
   }
 
-  private keyFor(a: Action, device: Device): string {
-    const b = this.settings.bindings[a];
-    return inputName(device === 'pad' ? b[2] : b[0] || b[1]) || 'Not set';
-  }
+  private codeFor(a: Action, device: Device): string { const b = this.settings.bindings[a]; return device === 'touch' ? '' : device === 'pad' ? b[2] : b[0] || b[1]; }
+  private keyFor(a: Action, device: Device): string { return inputName(this.codeFor(a, device)) || 'Not set'; }
 
   // ---------------------------------------------------------------- events
 
@@ -377,19 +390,21 @@ export class Hud {
       t.on.set(i === f.active);
       const shown = w ? `${w.id}${w.rarity}` : '';
       if (t.shown !== shown) { t.shown = shown; t.img.src = w ? weaponIcon(w.id, w.rarity) : ''; t.el.dataset.rarity = w ? String(w.rarity) : ''; }
-      t.key.set(o.device !== 'keys' ? '' : inputName(this.settings.bindings[`slot${i + 1}` as Action][0]));
+      t.key.set(this.codeFor(`slot${i + 1}` as Action, o.device));
     });
     f.gadgets.forEach((g, i) => {
-      const t = this.tools[i]!, on = i === f.gadget, use = this.keyFor('gadget', o.device), swap = o.device === 'pad' ? '' : this.keyFor('gadgetNext', o.device);
+      const t = this.tools[i]!, on = i === f.gadget, use = this.codeFor('gadget', o.device);
+      // On a gamepad the use button swaps them while there is nothing to use.
+      const swap = this.codeFor('gadgetNext', o.device) || (o.device === 'pad' ? this.codeFor('interact', 'pad') : '');
       t.on.set(on);
-      t.key.set(o.device === 'touch' ? '' : on ? use : swap);
+      t.key.set(on ? use : swap);
       t.fill.set('--v', (Math.floor((g.charge / GADGETS[g.id].charges) * 40) / 40).toFixed(3));
       t.empty.set(g.charge < 1 - 1e-6);
     });
     const paper = f.folding >= 0;
     this.folding.set(paper);
-    PIECES.forEach((a, i) => { const t = this.folds[i]!; t.on.set(f.folding === i); t.key.set(o.device === 'touch' ? '' : this.keyFor(a, o.device)); });
-    this.sheetKey.set(o.device === 'touch' ? '' : this.keyFor('stock', o.device).replace('Not set', ''));
+    PIECES.forEach((a, i) => { const t = this.folds[i]!; t.on.set(f.folding === i); t.key.set(this.codeFor(a, o.device)); });
+    this.sheetKey.set(this.codeFor('stock', o.device));
     if (this.sheetShown !== f.stock) { this.sheetShown = f.stock; this.sheetTab.dataset.stock = String(f.stock); replay(this.sheetTab, 'dealt'); }
     if (paper) {
       this.name.set(KIND_NAMES[f.folding]!);

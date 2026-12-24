@@ -31,8 +31,7 @@ writeFileSync(new URL('tests.json', root), `${JSON.stringify({
   },
   // Tests the brief asks for that belong to later stages. They do not exist yet.
   notWrittenYet: [
-    { stage: 3, area: 'fire spread, ink soaking and wind' },
-    { stage: 4, area: 'closing zone timing, loot, win and loss' },
+    { stage: 4, area: 'closing zone timing, loot, win and loss, decoy and grapple ribbon' },
     { stage: 5, area: 'bot perception, reaction time and aim error' },
   ],
   unit: files,

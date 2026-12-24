@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import type { Game } from '../src/game/game.ts';
+import { YARD } from '../src/sim/yard.ts';
 import { PORT, launch, serve } from './browser.ts';
 import type { Browser, Page } from './browser.ts';
 
@@ -31,9 +32,10 @@ class Session {
 
   async check(name: string, fn: () => Promise<string | void>): Promise<void> {
     let r: Result;
+    const t0 = performance.now();
     try { r = { name, ok: true, note: (await fn()) ?? '' }; } catch (e) { r = { name, ok: false, note: (e as Error).message.split('\n')[0]! }; }
     this.results.push(r);
-    console.log(`${r.ok ? 'ok  ' : 'FAIL'} ${this.label.padEnd(8)} ${name}${r.note ? `  (${r.note})` : ''}`);
+    console.log(`${r.ok ? 'ok  ' : 'FAIL'} ${this.label.padEnd(8)} ${name}${r.note ? `  (${r.note})` : ''}  ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   }
 
   advance = (frames: number, show = false): Promise<void> => this.page.evaluate(([n, s]) => creasefall.advance(n, s), [frames, show] as [number, boolean]);
@@ -261,8 +263,9 @@ async function journey(s: Session, backend: string, query: string): Promise<void
 
   await s.check('shooting the leg brings the whole tower down, and it folds back up', async () => {
     await page.keyboard.press('1'); await s.place(-34, 2, -14, 0.3); await s.advance(40);
-    const tower = (): Promise<number> => page.evaluate(() => [...creasefall.sim.folds.pieces.values()].filter((q) => q.owner < 0).length);
-    const leg = await page.evaluate(() => { const q = [...creasefall.sim.folds.pieces.values()].find((p) => p.owner < 0 && p.grounded)!; return { x: q.x, y: q.y, z: q.z }; });
+    // The shed and the jetty belong to the yard as well. Only the tower stands in this row of squares.
+    const tower = (): Promise<number> => page.evaluate(() => [...creasefall.sim.folds.pieces.values()].filter((q) => q.owner < 0 && q.k === -8).length);
+    const leg = await page.evaluate(() => { const q = [...creasefall.sim.folds.pieces.values()].find((p) => p.owner < 0 && p.k === -8 && p.grounded)!; return { x: q.x, y: q.y, z: q.z }; });
     const whole = await tower();
     await page.mouse.down({ button: 'right' }); await s.advance(20);
     await page.mouse.down();
@@ -273,6 +276,68 @@ async function journey(s: Session, backend: string, query: string): Promise<void
     await s.advance(200);
     expect((await tower()) === whole, `${await tower()} of ${whole} pieces came back`);
     return `${whole} pieces`;
+  });
+
+  const { matchStand: { x: mx, z: mz }, tideStand: { x: tx, z: tz } } = YARD;
+  await s.check('a struck match sets the field alight', async () => {
+    await page.evaluate(() => { creasefall.sim.weather.pin(0, 5); });
+    await s.place(mx, 2, mz + 1.2, 0); await s.advance(10);
+    expect((await page.textContent('.prompt-text')) === 'Light the field', `the prompt says ${await page.textContent('.prompt-text')}`);
+    await page.keyboard.press('e'); await s.advance(150);
+    const r = await page.evaluate(() => ({ burning: creasefall.sim.fire.burning.length, prompt: document.querySelector('.prompt-text')!.textContent }));
+    expect(r.burning > 8, `${r.burning} squares alight`);
+    await s.place(mx + 3, 2, mz + 5, 0.15); await s.advance(100); await s.shot('blaze');
+    return `${r.burning} squares alight after 2.5 s`;
+  });
+
+  await s.check('the fan answers on the next frame, blows flames out, and shows what it has left', async () => {
+    const at = await page.evaluate(() => { const g = creasefall, i = g.sim.fire.burning[0]!; return { x: g.sim.fire.xOf(i), z: g.sim.fire.zOf(i), n: g.sim.fire.burning.length }; });
+    await s.place(at.x, 2, at.z + 3.4, 0); await s.aim(at.x, 2.4, at.z);
+    const left = (): Promise<number> => page.evaluate(() => creasefall.player.gadgets[0]!.charge);
+    const had = await left();
+    const near = (): Promise<number> => page.evaluate(() => { const g = creasefall, f = g.player; return g.sim.fire.burning.filter((i) => Math.hypot(g.sim.fire.xOf(i) - f.pos.x, g.sim.fire.zOf(i) - f.pos.z) < 4.6).length; });
+    const lit = await near();
+    await page.keyboard.press('z'); await s.advance(1);
+    expect(await left() < had - 0.9, 'no gust on the first frame');
+    await s.advance(3); const still = await near(); await s.advance(3); await s.shot('gust');
+    expect(lit > 0 && still < lit, `${still} of ${lit} near squares still burn`);
+    expect(await page.evaluate(() => Number((document.querySelector('.tool .charge') as HTMLElement).style.getPropertyValue('--v')) < 0.75), 'the strip is still full');
+    return `${lit - still} of ${lit} squares blown out`;
+  });
+
+  await s.check('fire on yourself is announced, and a slide puts it out', async () => {
+    await s.place(0, 2, 22, 0); await page.keyboard.down('w'); await page.keyboard.down('Shift'); await s.advance(40);
+    await page.evaluate(() => { creasefall.sim.light(creasefall.player, creasefall.player.id); }); await s.advance(4);
+    expect(await page.isVisible('.state.fire'), 'no warning');
+    await page.keyboard.down('c'); await s.advance(20);
+    await page.keyboard.up('c'); await page.keyboard.up('Shift'); await page.keyboard.up('w'); await s.advance(10);
+    expect(await page.evaluate(() => creasefall.player.alight === 0) && !(await page.isVisible('.state.fire')), 'still burning');
+  });
+
+  await s.check('the wind rose announces a turn before it happens', async () => {
+    const a = await page.evaluate(() => { const g = creasefall, w = g.sim.weather; w.shift((e) => g.sim.emit(e)); g.advance(1); return { yaw: w.yaw, next: w.next!, text: document.querySelector('.rose-text')!.textContent! }; });
+    expect(/^Wind turns in \d+ s$/.test(a.text), `it says "${a.text}"`);
+    for (let i = 0; i < 20 && await page.evaluate(() => creasefall.sim.weather.next !== null); i++) await s.advance(60);
+    const b = await page.evaluate(() => ({ yaw: creasefall.sim.weather.yaw, text: document.querySelector('.rose-text')!.textContent }));
+    expect(Math.abs(Math.sin((b.yaw - a.next) / 2)) < 0.01 && b.text === '', `heading ${b.yaw.toFixed(2)}, announced ${a.next.toFixed(2)}`);
+    return a.text;
+  });
+
+  await s.check('the tide floods the flat, and a blotter keeps you dry in it', async () => {
+    await s.place(tx + 1, 2, tz, 0); await s.advance(10);
+    expect((await page.textContent('.prompt-text')) === 'Call the tide in', `the prompt says ${await page.textContent('.prompt-text')}`);
+    await page.keyboard.press('e'); await s.advance(4);
+    expect((await page.textContent('.slip-title')) === 'Tide', 'no notice');
+    for (let i = 0; i < 12 && await page.evaluate(() => creasefall.mode.tide.phase !== 'high'); i++) await s.advance(60);
+    await s.place(-60.5, 1.6, -15, 0.7); await s.advance(8);
+    expect(await page.isVisible('.state.ink'), 'not standing in ink');
+    await page.keyboard.press('h'); await s.advance(2); await page.keyboard.press('z'); await s.advance(40);
+    const hp = await page.evaluate(() => creasefall.player.health + creasefall.player.laminate);
+    await s.advance(90); await s.shot('blotter');
+    const r = await page.evaluate(() => ({ hp: creasefall.player.health + creasefall.player.laminate, blots: creasefall.sim.ink.blots.length }));
+    expect(r.blots === 1 && r.hp === hp && !(await page.isVisible('.state.ink')), `${r.blots} blotters, ${hp - r.hp} health lost on it`);
+    await s.place(0, 2, 20, 0); await page.keyboard.press('h');
+    for (let i = 0; i < 12 && await page.evaluate(() => creasefall.mode.tide.phase !== 'low'); i++) await s.advance(150);
   });
 
   await s.check('the course starts at its first gate and points to the next', async () => {
@@ -369,6 +434,13 @@ async function journey(s: Session, backend: string, query: string): Promise<void
     await pad([0, 0, 0, 0], [14]); await s.advance(1);
     expect((await mine()) === had + 1, 'the d-pad does not fold');
     await pad([0, 0, 0, 0], []); await s.advance(20);
+    const fan = await page.evaluate(() => creasefall.player.tool!.id);
+    await pad([0, 0, 0, 0], [11]); await s.advance(1);
+    expect(await page.evaluate(() => creasefall.player.sinceGadget < 0.05), 'the right stick does not swing the fan');
+    await s.place(0, 2, 24, 0); await pad([0, 0, 0, 0], []); await s.advance(40); await pad([0, 0, 0, 0], [4]); await s.advance(2);
+    await pad([0, 0, 0, 0], [3]); await s.advance(2);
+    expect(await page.evaluate(() => creasefall.player.tool!.id) !== fan, 'Y does not swap the gadget');
+    await pad([0, 0, 0, 0], []); await s.advance(20);
     expect(/stick|\/|[A-Z]/.test((await page.textContent('.lesson')) ?? ''), 'no prompt');
     await pad([0, 0, 0, 0], [9]); await s.advance(2);
     expect((await s.state()).state === 'paused', 'Menu does not pause');
@@ -456,6 +528,38 @@ async function thumbs(s: Session): Promise<void> {
     await tap('[data-do="stock"]'); await s.advance(3);
     expect((await folded()).stock === 1, 'the paper did not change');
   });
+  await s.check('swings the fan, swaps to the blotter and lays it down with taps', async () => {
+    await s.place(3, 2, 20, 0); await s.advance(10);
+    const [x, y] = await centre('.tb-gadget');
+    await finger('pointerdown', 1, x, y); await s.advance(1);
+    expect(await page.evaluate(() => creasefall.player.sinceGadget < 0.05), 'no gust on the first frame');
+    await finger('pointerup', 1); await s.advance(6);
+    const left = await page.evaluate(() => document.querySelector<HTMLElement>('.tb-gadget')!.dataset.left);
+    expect(left === '2', `the button says ${left}`);
+    await tap('.tb-gadgetNext'); await s.advance(40); await tap('.tb-gadget'); await s.advance(3);
+    expect(await page.evaluate(() => creasefall.sim.ink.blots.length === 1), 'no blotter laid down');
+    await s.shot('touch-gadget');
+  });
+  await s.check('no two buttons overlap on any phone', async () => {
+    // A window that fills the screen cannot be given another size.
+    await page.evaluate(() => (document.fullscreenElement ? document.exitFullscreen() : undefined)); await page.waitForTimeout(200);
+    for (const [w, h] of [[667, 375], [844, 390], [932, 430], [1180, 820]] as const) {
+      await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(60);
+      const bad = await page.evaluate(() => {
+        const thumbs = document.querySelector('.thumbs')!; thumbs.classList.add('cutting');
+        const all = [...document.querySelectorAll<HTMLElement>('.tb, .lesson, .vitals, .rose, .gun, .tabs .tab')].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').map((e) => ({ n: e.className.replace(/^(tb|sheet) /, ''), r: e.getBoundingClientRect() }));
+        const hits: string[] = [];
+        all.forEach((a, i) => all.slice(i + 1).forEach((b) => {
+          const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), y = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+          if (x > 3 && y > 3 && /tb-|^tb/.test(a.n + b.n)) hits.push(`${a.n} on ${b.n}`);
+        }));
+        for (const a of all) if (a.n.startsWith('tb') && (a.r.left < 0 || a.r.top < 0 || a.r.right > innerWidth || a.r.bottom > innerHeight)) hits.push(`${a.n} off screen`);
+        return hits;
+      });
+      expect(bad.length === 0, `${w} by ${h}: ${bad.join(', ')}`);
+    }
+    await page.setViewportSize({ width: 844, height: 390 });
+  });
   await s.check('pauses with a tap and offers touch settings', async () => {
     await tap('.tb-pause'); await s.advance(1);
     expect((await s.state()).state === 'paused', 'not paused');
@@ -498,6 +602,17 @@ async function measure(browser: Browser): Promise<Record<string, unknown>> {
     for (let i = 0; i < 1200; i++) { g.sim.step(new Map()); g.sim.drain(); }
     return { frameLogicMs: +frame.toFixed(3), simTickMs: +((performance.now() - t1) / 1200).toFixed(3) };
   });
+  // The whole field on fire, and the fort with it.
+  out.blaze = await page.evaluate(() => {
+    const g = creasefall, { fire, folds, fighters } = g.sim;
+    g.sim.weather.pin(0, 6);
+    for (let i = 0; i < fire.dry.length; i++) if (fire.dry[i]) fire.ignite({ x: fire.xOf(i), y: fire.ground[i]!, z: fire.zOf(i) }, 0.8, fighters[0]!.id);
+    for (const p of folds.pieces.values()) if (p.stock !== 1) fire.lightPiece(p, fighters[0]!.id);
+    g.advance(90); g.advance(0, true);
+    const v = g.view.stats(), t0 = performance.now(); g.advance(120);
+    return { squares: fire.burning.length, pieces: fire.pieces.size, draws: v.calls, triangles: v.triangles, frameLogicMs: +((performance.now() - t0) / 120).toFixed(3) };
+  });
+  await page.screenshot({ path: `${OUT}high-blaze.png` });
   return out;
 }
 

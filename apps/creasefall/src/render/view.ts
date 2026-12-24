@@ -37,6 +37,7 @@ export class View {
   private readonly fill = new HemisphereLight(new Color('#c3d8e2'), new Color('#d99a80'), 1.7);
   private csm: CSMShadowNode | null = null;
   private pipeline: RenderPipeline | null = null;
+  private scenePass!: Node;
   private quality: Quality = 'medium';
   /** Extra resolution scale chosen by the frame-time governor. */
   dynamicScale = 1;
@@ -91,6 +92,7 @@ export class View {
   private buildPipeline(t: Tier): void {
     this.pipeline?.dispose();
     const scenePass = pass(this.scene, this.camera, { samples: t.samples }) as Node;
+    this.scenePass = scenePass;
     if (t.ao) scenePass.setMRT(mrt({ output, normal: normalView }));
     const colour = scenePass.getTextureNode('output') as Node;
     let image: Node = colour.rgb;
@@ -155,6 +157,12 @@ export class View {
     this.camera.updateProjectionMatrix();
     this.csm?.updateFrustums();
   }
+
+  /**
+   * Builds the shaders of everything in the scene side by side. Left to the first frame, WebGL 2 builds them one after
+   * another, which takes a second longer. WebGPU is quicker the plain way.
+   */
+  async compile(): Promise<void> { if (this.backend === 'WebGL 2') await this.scenePass.compileAsync(this.renderer); }
 
   render(): void {
     const c = this.camera.position;

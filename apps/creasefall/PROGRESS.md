@@ -1,6 +1,6 @@
 # Creasefall: progress
 
-Plan: eight stages, each finished to a playable standard before the next one starts. Stages 0, 1 and 2 are done.
+Plan: eight stages, each finished to a playable standard before the next one starts. Stages 0 to 3 are done.
 Play the current build at https://creasefall.onrender.com.
 
 | Stage | What | State |
@@ -8,8 +8,8 @@ Play the current build at https://creasefall.onrender.com.
 | 0 | Project, debug overlay, test runner, this file, `tests.json` | Done |
 | 1 | Test yard: movement, camera, five weapons, hit feedback | Done |
 | 2 | Folding, refolding, damage, collapse. Also touch controls and hosting, added on request | Done |
-| 3 | Fire, ink and wind acting on everything | Next |
-| 4 | Island, loot, launch, closing zone, a full match with 10 simple bots | Not started |
+| 3 | Fire, ink and wind acting on everything, with the fan and the blotter | Done |
+| 4 | Island, loot, launch, closing zone, a full match with 10 simple bots | Next |
 | 5 | Real bot behaviour, then 99 of them | Not started |
 | 6 | Art, animation, audio, menus, replay, cosmetics | Not started, though the yard already has its final look, menus and sound |
 | 7 | Performance, balance, polish | Not started |
@@ -28,11 +28,21 @@ Play the current build at https://creasefall.onrender.com.
   domes have cuts of their own. Your own piece is cut at once, somebody else's takes 0.8 s.
 - **Damage and collapse:** pieces crack as they wear, crumple when torn down, and everything that has lost its path to
   the ground falls, from the cut upwards.
+- **Fire:** spreads through dry grass, card and vellum, faster downwind and uphill, and jumps between them. Foil does not
+  burn. It burns itself out, leaves ash that cannot burn again, and brings down whatever stood on it. It sets fighters
+  alight, a slide puts them out, and hot air over it lifts a plane.
+- **Ink:** soaks paper to half its strength, climbs one storey into what stands on it, puts fires out and leaves things
+  wet for a while. Wet paper and wet fighters cannot burn.
+- **Wind:** holds a heading for 45 to 75 seconds, says six seconds ahead where it will turn, then swings round. It moves
+  planes, fire, smoke, grass, flags and pinwheels. A wind rose on the screen shows it from where you stand.
+- **Fan and blotter:** the fan shoves people, blows out near flames, drives a fire on, turns wax shots round and throws you
+  up when aimed at your feet. The blotter drinks the ink in a circle around it and dries wet paper.
 - **Things to do in the yard:** practice figures that stand, strafe and jump, a partner that shoots back and folds
   itself a wall when hurt, a 45-second ring-target drill, a timed movement course, a timed climb to a high ring by
-  folding your own way up, and a tower on one sheet to bring down. The drill, the course and the climb save your best.
+  folding your own way up, a tower on one sheet to bring down,
+  a straw field with a card shed to set alight, and a jetty with a tide to call in. The drill, the course and the climb save your best.
 - **Interface:** title, pause, five settings pages (six on touch screens), full remapping for keyboard,
-  mouse and gamepad, thirteen lessons that appear when they are useful, four colour palettes, reduced motion, five volume sliders.
+  mouse and gamepad, seventeen lessons that appear when they are useful, four colour palettes, reduced motion, five volume sliders.
 
 ## Measured
 
@@ -41,11 +51,11 @@ Taken on this build with `npm run test:browser`. The build machine has no graphi
 | Target | Result |
 |---|---|
 | 60 fps at 1080p on a mid-range laptop | **Not measured.** Software drawing manages 1 to 14 fps at 640x360, which says nothing about a real card. Needs a run on a real laptop: press F3 in the game. |
-| Work per frame on the processor | 0.41 to 0.49 ms for simulation, animation and interface together, of a 16.7 ms budget |
-| One simulation tick, 8 fighters | 0.07 to 0.08 ms |
-| Under 300 draw calls | 198 to 206 at 1080p, high quality. 210 with 334 folded pieces in view. |
-| Triangles | 205,000 to 214,000, and 436,000 with 334 folded pieces in view |
-| Playable within 5 seconds of loading | 2.1 s on WebGPU and 3.2 to 4.1 s on WebGL 2, served from the same machine. 4.2 s from the hosted site on WebGL 2, download included, over this machine's fast connection. Download is about 2 MB compressed, 1.67 MB of it the Rapier physics engine, so a slow connection adds its own time. |
+| Work per frame on the processor | 0.65 ms for simulation, animation and interface together with 363 pieces standing, and 1.3 to 4.2 ms with 490 squares of straw and over 130 pieces on fire at once, of a 16.7 ms budget. Software drawing competes for the same processor, so a real machine should do better. |
+| One simulation tick, 8 fighters | 0.05 to 0.06 ms on its own, with 43 or 363 pieces standing |
+| Under 300 draw calls | 205 to 215 at 1080p, high quality. 220 with 363 folded pieces in view, 218 with all of it and the whole field on fire. |
+| Triangles | 229,000 to 237,000, and 490,000 in the largest fire |
+| Playable within 5 seconds of loading | 2.0 to 2.3 s on WebGPU and 3.9 to 4.2 s on WebGL 2 at high quality, served from the same machine and drawn in software. Download is about 2 MB compressed, 1.67 MB of it the Rapier physics engine, so a slow connection adds its own time. |
 | Press to action | The same frame: a new press runs a simulation tick at once |
 | Title to full control | 1.3 s |
 | Time to defeat a full target at ideal range, perfect aim | Stapler 1.07 s, Band Repeater 1.33 s, Compass 1.67 s, Hole Punch 2.0 s, Wax Cannon 2.7 s |
@@ -65,7 +75,27 @@ Taken on this build with `npm run test:browser`. The build machine has no graphi
 - A plane press made too close to the ground is remembered and opens the plane once there is room. Before this, a
   quick double tap off a ledge did nothing.
 
+**Fire, ink and wind**
+- One rule set, applied to everything alike. Every flame gives heat to its neighbours each tenth of a second, multiplied by
+  the wind towards them and by how much higher they lie. Something catches at 1 and cools by itself, so a gap or a
+  headwind can stop a fire. Nothing about spreading is random, so it replays exactly.
+- Dry ground is a grid of 2 m squares. Ash cannot burn again, so a burnt strip is a firebreak. In the yard the straw
+  grows back; in a match it will not.
+- Only folded pieces and dry grass burn. Trees, crates and buildings that belong to the map do not, and dry
+  fields are kept clear of them so that this never looks wrong.
+- Whoever lights a fire gets the credit for what it does, however far it has spread. The same goes for a shove: whoever
+  fans you into the ink or off a ledge is named on the defeat card.
+- The wind moves planes, flames, smoke and loose paper, but does not bend shots. Aim has to stay learnable.
+- The wind runs on its own random stream, so nothing the players do changes when it turns.
+- A blotter is a circle in which the ink is simply lower. Everything that asks how deep the ink is gets the same answer.
+- The brief lists four utility items. Fan and blotter act on fire and ink, so they came now. The paper decoy and the
+  grapple ribbon come with loot in stage 4, the decoy because it needs bots to fool.
+- The sparring partner knows one thing about fire: get away from it, get up to speed and slide it out.
+
 **Controls**
+- The fan and blotter share one button (Z, right stick press, or a touch button) and one to swap (H). On a gamepad every
+  button was taken, so the use button swaps them while there is nothing to use, and the shoulder swap lost its button.
+  A player who had moved any of these keeps their own choice.
 - Crouch is on C, not Ctrl. Ctrl+W closes the browser tab and a page cannot stop it.
 - Mouse movement is ignored until the browser confirms it holds the pointer. Otherwise the view can jump on entry.
 - Aim slowdown exists for gamepads and touch and can be switched off. It never moves the aim.
@@ -106,6 +136,21 @@ Taken on this build with `npm run test:browser`. The build machine has no graphi
   release is started by hand and then checked in a browser.
 - `tests.json` is written from real results by `scripts/record-tests.ts` and is not edited by hand.
 
+## Fixed at the end of stage 3
+
+The three weakest things found by playing it and looking at the screenshots:
+1. A thread of wind passing close to the camera drew a thick white bar across the picture. Threads now keep clear of it.
+2. On a gamepad the button names ran across the icons on the tabs, a fault left over from stage 2. They are now short
+   letters and arrows.
+3. On a small phone the weapon card covered part of the cut button. The button moved, and a browser check now looks for
+   overlapping buttons at four screen sizes.
+
+Loading on WebGL 2 had grown to between 5 and 6 seconds with the new effects. Shaders are now built side by side there,
+which brought it back to about 4.
+
+Also fixed: smoke looked like cog wheels, the wall of ink around a blotter had pale stripes, falling into ink drew a
+large upright ring, and shadows on straw were green.
+
 ## Fixed at the end of stage 2
 
 The three weakest things found by playing it and looking at the screenshots:
@@ -133,13 +178,13 @@ tap off a ledge did not open it.
 - Firefox and Safari have not been tried. All checks run in Chromium.
 - Touch controls are tested with simulated fingers on a phone-sized Chromium window, not on a physical phone.
 - Gamepad support is tested with a simulated pad, not a physical one.
-- Nobody has listened to the sound yet. Checks confirm that all 66 sounds are generated without errors, not that they
+- Nobody has listened to the sound yet. Checks confirm that all 75 sounds are generated without errors, not that they
   sound good.
-- Nothing burns yet. Which papers catch fire is set in the balance file, but the Wax Cannon only does damage until
-  stage 3 adds fire.
+- Smoke hides things from people but not yet from the sparring partner. Bot sight in stage 5 has to be blocked by it.
 - The brief's 5-second defeat replay belongs to stage 6. The defeat card is there now, the replay is not.
 
-## Next: stage 3
+## Next: stage 4
 
-Fire that spreads across card and dry grass, faster downwind. Ink that soaks pieces, halves their strength and stops
-them burning. Wind that shifts and moves gliding, fire and smoke. Tests for fire spread written alongside.
+The island with its eight landmarks, loot in five rarities, the launch from the lighthouse, ink that floods in over six
+phases to one of eight hills, and a full match against ten simple bots with a win and a loss. The paper decoy and the grapple
+ribbon arrive with the loot. Tests for zone timing, loot and the end of a match written alongside.

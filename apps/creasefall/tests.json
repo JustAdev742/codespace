@@ -1,23 +1,19 @@
 {
-  "updated": "2026-12-23T23:05:45.517Z",
+  "updated": "2026-12-24T00:24:36.439Z",
   "summary": {
     "unit": {
-      "passed": 113,
+      "passed": 151,
       "failed": 0
     },
     "browser": {
-      "passed": 60,
+      "passed": 72,
       "failed": 0
     }
   },
   "notWrittenYet": [
     {
-      "stage": 3,
-      "area": "fire spread, ink soaking and wind"
-    },
-    {
       "stage": 4,
-      "area": "closing zone timing, loot, win and loss"
+      "area": "closing zone timing, loot, win and loss, decoy and grapple ribbon"
     },
     {
       "stage": 5,
@@ -38,6 +34,10 @@
         },
         {
           "name": "sound library tells surfaces apart by footstep",
+          "status": "passed"
+        },
+        {
+          "name": "sound library gives fire, water, the fan and the blotter voices of their own",
           "status": "passed"
         },
         {
@@ -245,6 +245,10 @@
           "status": "passed"
         },
         {
+          "name": "input the gadget has keys of its own, and a gamepad swaps it with the use button when nothing is in reach",
+          "status": "passed"
+        },
+        {
           "name": "input toggles hold until pressed again",
           "status": "passed"
         },
@@ -387,6 +391,10 @@
           "status": "passed"
         },
         {
+          "name": "settings give players from before the fan its buttons, without taking any they chose",
+          "status": "passed"
+        },
+        {
           "name": "settings name every default input in words",
           "status": "passed"
         },
@@ -487,6 +495,151 @@
       ]
     },
     {
+      "file": "tests/world.test.ts",
+      "tests": [
+        {
+          "name": "fire on dry grass runs further downwind than across, and further across than upwind",
+          "status": "passed"
+        },
+        {
+          "name": "fire on dry grass spreads evenly in still air, and stronger wind is faster",
+          "status": "passed"
+        },
+        {
+          "name": "fire on dry grass burns out, leaves ash that cannot burn again, and stops at bare ground",
+          "status": "passed"
+        },
+        {
+          "name": "fire on dry grass comes back after the time the yard gives it",
+          "status": "passed"
+        },
+        {
+          "name": "fire on folded pieces card and vellum burn to nothing in their own time, foil does not burn at all",
+          "status": "passed"
+        },
+        {
+          "name": "fire on folded pieces takes the stated number of seconds, and vellum goes faster than card",
+          "status": "passed"
+        },
+        {
+          "name": "fire on folded pieces passes along a wall of card, faster downwind, and stops at foil",
+          "status": "passed"
+        },
+        {
+          "name": "fire on folded pieces climbs faster than it comes down",
+          "status": "passed"
+        },
+        {
+          "name": "fire on folded pieces jumps from grass to a card wall and from the wall to grass behind it",
+          "status": "passed"
+        },
+        {
+          "name": "fire on folded pieces a burnt leg brings down what stood on it",
+          "status": "passed"
+        },
+        {
+          "name": "fire on folded pieces a wax shot sets card alight, but not foil",
+          "status": "passed"
+        },
+        {
+          "name": "ink a soaked piece of any stock has half its strength",
+          "status": "passed"
+        },
+        {
+          "name": "ink gets its strength back once it has dried",
+          "status": "passed"
+        },
+        {
+          "name": "ink wet card cannot be lit, and rising ink puts a burning wall out",
+          "status": "passed"
+        },
+        {
+          "name": "ink climbs one storey into whatever stands on a soaked piece, and no further",
+          "status": "passed"
+        },
+        {
+          "name": "ink drowns a grass fire, and the grass stays too wet to burn for a while",
+          "status": "passed"
+        },
+        {
+          "name": "wind holds, warns, then swings round to the heading it announced",
+          "status": "passed"
+        },
+        {
+          "name": "wind gives the full warning, and turns by at least the smallest shift",
+          "status": "passed"
+        },
+        {
+          "name": "wind carries a plane: the same glide goes further with it than against it",
+          "status": "passed"
+        },
+        {
+          "name": "wind does not depend on how much is shot, so it can be known in advance",
+          "status": "passed"
+        },
+        {
+          "name": "fighters in it flames hurt for a moment after leaving them, and the report names who lit them",
+          "status": "passed"
+        },
+        {
+          "name": "fighters in it a slide or ink puts the flames out, and a wet body does not catch",
+          "status": "passed"
+        },
+        {
+          "name": "fighters in it a burning floor sets whoever stands on it alight",
+          "status": "passed"
+        },
+        {
+          "name": "fighters in it hot air over a fire lifts a plane that would have sunk",
+          "status": "passed"
+        },
+        {
+          "name": "fan and blotter the fan shoves whoever is in front, not whoever is behind or behind a wall",
+          "status": "passed"
+        },
+        {
+          "name": "fan and blotter aimed at the ground it throws you higher than a jump",
+          "status": "passed"
+        },
+        {
+          "name": "fan and blotter has three gusts and then has to refill",
+          "status": "passed"
+        },
+        {
+          "name": "fan and blotter blows out what is close and drives the fire on across a strip it could not cross",
+          "status": "passed"
+        },
+        {
+          "name": "fan and blotter sends a wax shot back the way it came, and it is yours from then on",
+          "status": "passed"
+        },
+        {
+          "name": "fan and blotter the blotter dries what is near it, and keeps ink off whoever stands on it",
+          "status": "passed"
+        },
+        {
+          "name": "fan and blotter whoever fans you into the ink gets the credit",
+          "status": "passed"
+        },
+        {
+          "name": "the yard outdoors the tide comes in over the flat, soaks the legs of the jetty but not its deck, and goes out again",
+          "status": "passed"
+        },
+        {
+          "name": "the yard outdoors a sparring partner on fire runs clear and slides it out",
+          "status": "passed"
+        },
+        {
+          "name": "the yard outdoors lighting the field burns it up to the bare strip and not beyond, and it grows back",
+          "status": "passed"
+        },
+        {
+          "name": "the yard outdoors replays exactly from the same seed and commands with fire, tide and gadgets in play",
+          "status": "passed"
+        }
+      ]
+    },
+    {
       "file": "tests/yard.test.ts",
       "tests": [
         {
@@ -522,24 +675,24 @@
           "status": "passed"
         },
         {
-          "name": "proof yard a stung sparring partner folds a wall, and later cuts a window in it",
+          "name": "proof yard a stung sparring partner folds a wall, and cuts a window in it if the wall blocks its own view",
           "status": "passed"
         }
       ]
     }
   ],
   "browser": {
-    "when": "2026-12-23T23:04:02.984Z",
+    "when": "2026-12-24T00:24:24.384Z",
     "webgpu": [
       {
         "name": "loads and is ready within 5 seconds",
         "status": "passed",
-        "note": "2091 ms on WebGPU"
+        "note": "2191 ms on WebGPU"
       },
       {
         "name": "the clock runs at 60 ticks a second and drops only stalls beyond 100 ms",
         "status": "passed",
-        "note": "32 ticks, 31 due over 6 software-drawn frames"
+        "note": "30 ticks, 30 due over 5 software-drawn frames"
       },
       {
         "name": "one click from the title to playing",
@@ -575,7 +728,7 @@
       {
         "name": "punch hits a practice figure and says so",
         "status": "passed",
-        "note": "14 damage"
+        "note": "8 damage"
       },
       {
         "name": "compass hits a practice figure and says so",
@@ -614,6 +767,29 @@
         "name": "shooting the leg brings the whole tower down, and it folds back up",
         "status": "passed",
         "note": "14 pieces"
+      },
+      {
+        "name": "a struck match sets the field alight",
+        "status": "passed",
+        "note": "12 squares alight after 2.5 s"
+      },
+      {
+        "name": "the fan answers on the next frame, blows flames out, and shows what it has left",
+        "status": "passed",
+        "note": "3 of 7 squares blown out"
+      },
+      {
+        "name": "fire on yourself is announced, and a slide puts it out",
+        "status": "passed"
+      },
+      {
+        "name": "the wind rose announces a turn before it happens",
+        "status": "passed",
+        "note": "Wind turns in 6 s"
+      },
+      {
+        "name": "the tide floods the flat, and a blotter keeps you dry in it",
+        "status": "passed"
       },
       {
         "name": "the course starts at its first gate and points to the next",
@@ -658,12 +834,12 @@
       {
         "name": "loads and is ready within 5 seconds",
         "status": "passed",
-        "note": "4052 ms on WebGL 2"
+        "note": "4308 ms on WebGL 2"
       },
       {
         "name": "the clock runs at 60 ticks a second and drops only stalls beyond 100 ms",
         "status": "passed",
-        "note": "78 ticks, 77 due over 52 software-drawn frames"
+        "note": "38 ticks, 36 due over 36 software-drawn frames"
       },
       {
         "name": "one click from the title to playing",
@@ -714,7 +890,7 @@
       {
         "name": "the bell starts a drill that scores and keeps a best",
         "status": "passed",
-        "note": "best 340"
+        "note": "best 246"
       },
       {
         "name": "a wall stands on the frame its key goes down",
@@ -738,6 +914,29 @@
         "name": "shooting the leg brings the whole tower down, and it folds back up",
         "status": "passed",
         "note": "14 pieces"
+      },
+      {
+        "name": "a struck match sets the field alight",
+        "status": "passed",
+        "note": "12 squares alight after 2.5 s"
+      },
+      {
+        "name": "the fan answers on the next frame, blows flames out, and shows what it has left",
+        "status": "passed",
+        "note": "3 of 7 squares blown out"
+      },
+      {
+        "name": "fire on yourself is announced, and a slide puts it out",
+        "status": "passed"
+      },
+      {
+        "name": "the wind rose announces a turn before it happens",
+        "status": "passed",
+        "note": "Wind turns in 6 s"
+      },
+      {
+        "name": "the tide floods the flat, and a blotter keeps you dry in it",
+        "status": "passed"
       },
       {
         "name": "the course starts at its first gate and points to the next",
@@ -796,6 +995,14 @@
         "status": "passed"
       },
       {
+        "name": "swings the fan, swaps to the blotter and lays it down with taps",
+        "status": "passed"
+      },
+      {
+        "name": "no two buttons overlap on any phone",
+        "status": "passed"
+      },
+      {
         "name": "pauses with a tap and offers touch settings",
         "status": "passed"
       },
@@ -807,28 +1014,35 @@
   },
   "cost": {
     "range": {
-      "draws": 203,
-      "triangles": 209320,
+      "draws": 211,
+      "triangles": 231669,
       "size": "1920x1080"
     },
     "course": {
-      "draws": 198,
-      "triangles": 205356,
+      "draws": 205,
+      "triangles": 228705,
       "size": "1920x1080"
     },
     "aerial": {
-      "draws": 206,
-      "triangles": 213707,
+      "draws": 215,
+      "triangles": 236633,
       "size": "1920x1080"
     },
     "fort": {
-      "pieces": 334,
-      "draws": 210,
-      "triangles": 435896
+      "pieces": 363,
+      "draws": 220,
+      "triangles": 459021
     },
     "cpu": {
-      "frameLogicMs": 0.489,
-      "simTickMs": 0.078
+      "frameLogicMs": 0.647,
+      "simTickMs": 0.377
+    },
+    "blaze": {
+      "squares": 490,
+      "pieces": 252,
+      "draws": 218,
+      "triangles": 489585,
+      "frameLogicMs": 1.287
     }
   }
 }
