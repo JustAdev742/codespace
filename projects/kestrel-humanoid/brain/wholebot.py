@@ -280,8 +280,26 @@ class WholeBot(HB.HouseBot):
         if self.b.mode in ("mark", "steps"):
             self.b.mode = "walk"
         self.run(0.3)
+        if tol <= 0.06:
+            self._stance(xy, face)
         x, y, _ = h.robot_pose()
         return math.dist((x, y), xy) < 2.5 * tol
+
+    def _stance(self, xy, face):
+        """Feet side by side under it before the hands get to work. (Shuffled onto a mark it can end up with them 40 cm
+        apart and the toes 25 degrees out, and then the first reach makes it step.)"""
+        b = self.b
+        feet = dict(zip(("left", "right"), b.planted(True)))
+        mid = 0.5 * (feet["left"][0][:2] + feet["right"][0][:2])
+        want = b.feet_for(*(mid + np.clip(np.asarray(xy, float) - mid, -0.08, 0.08)), face)
+        off = {k: math.dist(feet[k][0][:2], want[k][0][:2]) + 0.3 * abs(HB.wrap(feet[k][1] - face)) for k in want}
+        if max(off.values()) < 0.09 or max(off.values()) > 0.5:
+            return
+        b.footsteps([(k, *want[k]) for k in sorted(want, key=lambda k: off[k])])
+        t0 = self.h.t
+        while b.mode == "steps" and self.h.t - t0 < 5.0:
+            self.step()
+        self.run(0.3)
 
     def turn_to(self, face, tol=0.08, max_s=8.0):
         x, y, yaw = self.h.robot_pose()
@@ -398,8 +416,8 @@ class WholeBot(HB.HouseBot):
             if self.turns(self.h.holding):
                 kw.setdefault("turn_w", 1.0)
         up = p[2] - self.h.floor_z(*self.h.robot_pose()[:2])
-        if up < 0.6:                                # down there: half a squat, the rest from the hips, as people do (a
-            hip = float(np.interp(up, [0.07, 0.2, 0.33, 0.6], [0.41, 0.46, 0.50, 0.66]))      # full squat tips over)
+        if up < 0.8:                                # down there: half a squat, the rest from the hips, as people do (a
+            hip = float(np.interp(up, [0.07, 0.2, 0.33, 0.6, 0.8], [0.41, 0.46, 0.50, 0.66, 0.76]))      # full squat tips over)
             kw = {**dict(height=hip, up_w=0.05, post_w=0.05, iters=60), **kw}
             settle = max(settle, 2.5)
         if secs is None:
@@ -897,6 +915,9 @@ class WholeBot(HB.HouseBot):
         beside = o[1][0] + r_dst + 0.02
         lip_up = 0.12 if isinstance(dst, int) else LIP_UP       # a pot of earth is wide: no need to stoop to it
         flat = max(base + 0.04, z_top + lip_up - 2 * o[1][-1])
+        if isinstance(dst, int):                                # ... nor to hang the can beside it: it is held over the pot
+            beside, base = o[1][0] + 0.06, z_top                # and comes down as it tips. (From beside it, the hand has to
+            flat = z_top + 0.04                                 # cross in front of the body: it twisted until it fell)
 
         def side(yaw):
             """How far beside the opening the container's middle has to stay: the mug's own handle may be on that side."""
@@ -920,7 +941,11 @@ class WholeBot(HB.HouseBot):
             ok = self.hold_over(xy, z_top, secs=0.6, near_ok=0.12, need=0.5, beside=side, bottom=bottom,
                                 cost=lambda yaw: 15.0 * (bottom(yaw) - flat) + 10.0 * (side(yaw) - beside))
             reach = side(h.robot_pose()[2]) - o[1][0] - 0.02        # how far the mug (or its handle) sticks out on that side
-            res = self.tip(src, dst, xy, z_top, litres, r_dst=r_dst, lip_up=lip_up, base=base, reach=reach) if ok else False
+            to = xy
+            if isinstance(dst, int):                            # on the near half of the earth
+                yaw, r_dst, reach = h.robot_pose()[2], 0.0, 0.0
+                to = (xy[0] + 0.05 * math.sin(yaw), xy[1] - 0.05 * math.cos(yaw))
+            res = self.tip(src, dst, to, z_top, litres, r_dst=r_dst, lip_up=lip_up, base=base, reach=reach) if ok else False
             self.retract()
             if res or self.b.slips == slips or h.water.get(src, 1.0) < 0.05:
                 break
