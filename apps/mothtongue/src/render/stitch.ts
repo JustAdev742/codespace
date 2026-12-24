@@ -563,7 +563,7 @@ export class Embroidery {
   readonly rows: readonly Row[];
 
   /** `p` is what to sew; or a piece that has been sewn already, and this is the same one again on somebody else's bones. */
-  constructor(p: Pattern | Embroidery, skeleton: THREE.Skeleton, layer: number, o: { shadow?: boolean; solid?: boolean; vast?: boolean; loose?: number; /** Whose shadow it is part of, if that has ideas of its own. */ shade?: Shadow } = {}) {
+  constructor(p: Pattern | Embroidery, skeleton: THREE.Skeleton, layer: number, o: { shadow?: boolean; solid?: boolean; vast?: boolean; loose?: number; /** Whether thread comes out of this one too, if it is one that has been sewn already. */ again?: boolean; /** Whose shadow it is part of, if that has ideas of its own. */ shade?: Shadow } = {}) {
     if (!skeleton.boneTexture) skeleton.computeBoneTexture();
     this.count = p.count;
     this.share = p instanceof Embroidery ? p.share : 1 - p.fray;
@@ -571,7 +571,7 @@ export class Embroidery {
     if (this.plain) this.on.value = 0;
     this.skeleton = skeleton;
     const g = p instanceof Embroidery ? lentStitches(p.thread.geometry) : stitchGeometry();
-    if (p instanceof Embroidery) this.rows = [];
+    if (p instanceof Embroidery) this.rows = o.again ? p.rows : [];
     else {
       // Dealt out like cards, so that the first third of them is a fair sample of the whole.
       const deal = strideFor(p.count);

@@ -77,7 +77,8 @@ export const OVER = 33;
 
 const nth = <T>(pool: readonly T[], n: number): T => pool[((n % pool.length) + pool.length) % pool.length] as T;
 
-function beatsOf(b: Before, two: boolean): Beat[] {
+/** Everything she is going to say, and when; unless somebody pulls a face at her. */
+export function beatsOf(b: Before, two: boolean): Beat[] {
   const out: Beat[] = [];
   let t = 0;
   const line = (text: string | undefined, long: number, how: Beat['how'] = 'talk'): void => {

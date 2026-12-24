@@ -330,6 +330,18 @@ function enter(world: World, f: Fireside, stage: Stage): void {
   }
 }
 
+/** Somebody has got up and gone, in the middle of it. Whatever they were going to say, somebody else says it for them. */
+export function gone(world: World, f: Fireside, who: number): void {
+  f.queue = f.queue.filter((q) => q !== who);
+  f.done = f.done.filter((t) => t.who !== who);
+  f.turns = f.turns.map((t) => (t.who === -1 - who ? { teller: tellerAt('marrow'), who: soul(world, 'marrow').id } : t));
+  if (f.about !== who) return;
+  // It was all about them, and there is nobody else to do.
+  f.about = 0;
+  f.tale = f.done[0] ?? f.tale;
+  if (f.stage !== 'off' && f.stage !== 'out') enter(world, f, 'off');
+}
+
 /** Where it comes out. */
 function mouthOf(world: World, who: number): Vec3 {
   const s = who < 0 ? (world.heroes[-1 - who] as Hero) : (soulBy(world, who) ?? (world.heroes[0] as Hero));

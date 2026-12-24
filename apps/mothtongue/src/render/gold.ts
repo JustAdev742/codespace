@@ -3,94 +3,45 @@
 // running stitch is the reason why: it joins her to whatever she is being taken for.
 
 import * as THREE from 'three';
-import { preview } from '../sim/belief.ts';
-import { PLACE, ROAD } from '../sim/bonfire.ts';
-import { knotFor } from '../sim/knots.ts';
-import { shadowOnWall } from '../sim/glimpse.ts';
+import { ROAD } from '../sim/bonfire.ts';
 import { TURNING } from '../sim/town.ts';
-import type { CryId, Hero, Knot, PartId, Person, SimEvent, World } from '../sim/types.ts';
+import type { PartId, Person, SimEvent, World } from '../sim/types.ts';
 import type { P3 } from '../sculpt/shape.ts';
-import { clamp, forward, smooth, wrap, yawTo } from '../sim/vec.ts';
+import { clamp, smooth, wrap } from '../sim/vec.ts';
 import { idOf } from '../sim/souls.ts';
 import type { FolkActor, HeroActor } from './act.ts';
 import type { Body } from './body.ts';
 import { Floss, type Strand } from './floss.ts';
 import { hash } from './noise.ts';
 import { tint } from './palette.ts';
-import { Rig } from './rig.ts';
 import { GOLD_LAYER } from './set.ts';
-import { drawn, emblem, groundKnot } from './signs.ts';
-import { Embroidery, type Pattern, type Rgb } from './stitch.ts';
+import type { Rgb } from './stitch.ts';
 import { BONE } from '../sculpt/rig.ts';
-import { THORN_YAW } from '../sculpt/things.ts';
+import { EDGE, GOLD, Ties, reel, type Holds } from './ties.ts';
 
 const V = THREE.Vector3;
 
-const GOLD: Rgb = tint('gold', 1.5);
 const BRIGHT: Rgb = tint('goldPale', 1.5);
-const PALE: Rgb = tint('goldPale', 0.9);
 
-/** One knot on the ground. Kept and used again. */
-interface Tied {
-  rig: Rig;
-  ring: Embroidery;
-  id: number | null;
-  hero: number;
-  prop: string;
-  cry: CryId;
-  pos: THREE.Vector3;
-  /** 0 to 1: how much she is standing on it. */
-  held: number;
-  grown: boolean;
-}
-
-/** The bow tied over a knot, and what is hanging from it. */
-interface Mark {
-  rig: Rig;
-  e: Embroidery;
-  /** The bow. */
-  at: THREE.Vector3;
-  on: boolean;
-}
-
-/** Gold thread round the real thing. */
-interface Sign {
-  rig: Rig;
-  e: Embroidery;
-}
-
-const PER_HERO = 5;
 /** How many people's eyes it is on the end of, at a gate. */
 const WATCHERS = 10;
-const LIES: readonly CryId[] = ['fire', 'wings', 'horns', 'giant', 'arms', 'crows'];
-/** How far off the ground the bow is: over the stubble, and just about over people's heads by the top of the picture. */
-const HUNG = 1.22;
-/** How close to the middle of each thing the stitching that leads to it goes. */
-const EDGE: Record<string, number> = { bonfire: 1.85, thorn: 0.62, scythes: 0.35, crows: 0.36, lantern: 0.46, brazier: 0.66 };
-/** The moon's stitches hang this far off: near enough that the night doesn't swallow them. */
-const SKY = 26;
 /** Where her heart is, before she has moved. */
 const HEART: P3 = [0.05, 1.215, 0.215];
 
-export class Gold {
+export class Gold implements Holds {
   readonly group = new THREE.Group();
   readonly floss = new Floss();
-  private readonly tied: Tied[] = [];
-  private readonly signs = new Map<string, Sign>();
-  private readonly marks = new Map<string, Mark>();
-  private readonly ringPattern = groundKnot();
+  /** Where to stand, for each pair of eyes there is to see it. */
+  readonly ties: Ties[] = [];
   private readonly folk: FolkActor[];
   private readonly heroes: HeroActor[];
   /** Threads from believers, by person. */
   private readonly from = new Map<number, Strand>();
   /** From the lamp to whoever is standing in front of it. */
   private readonly tie = new Map<number, Strand>();
-  private look: { a: Strand; b: Strand; who: number } | null = null;
   private t = 0;
   /** While somebody is looking at her and nobody is looking for anywhere to stand. */
   staged = false;
-  /** Where the stitched picture hangs, if it does, so that a thread can run to it. */
-  hoop: THREE.Vector3 | null = null;
 
   constructor(folk: FolkActor[], heroes: HeroActor[]) {
     this.folk = folk;
@@ -99,38 +50,17 @@ export class Gold {
       this.group.add(m);
       m.layers.set(GOLD_LAYER);
     }
+    this.another();
   }
 
-  private make(p: Pattern, rig: Rig): Embroidery {
-    const e = new Embroidery(p, rig.skeleton, GOLD_LAYER, { shadow: false });
-    e.shade.visible = false;
-    e.fly.value = 0.26;
-    e.thread.layers.set(GOLD_LAYER);
-    e.cloth.layers.set(GOLD_LAYER);
-    this.group.add(e.group);
-    return e;
+  /** Somebody else is going to be looking. */
+  another(): void {
+    const t = new Ties(this, this.ties.length === 0 ? 0 : 1, this.ties[0]);
+    this.ties.push(t);
+    this.group.add(t.group);
   }
 
-  /** So that nothing has to be made in the middle of a fight. */
-  warm(heroes = 1): void {
-    while (this.tied.length < PER_HERO * heroes) {
-      const rig = new Rig([[0, 0, 0]]);
-      this.tied.push({ rig, ring: this.make(this.ringPattern, rig), id: null, hero: 0, prop: '', cry: 'fire', pos: new V(), held: 0, grown: false });
-    }
-    for (let i = 0; i < heroes; i++)
-      for (const cry of LIES) {
-        if (this.marks.has(`${i}/${cry}`)) continue;
-        const rig = new Rig([[0, 0, 0]]);
-        this.marks.set(`${i}/${cry}`, { rig, e: this.make(emblem(cry), rig), at: new V(), on: false });
-      }
-    if (this.signs.size === 0)
-      for (const id of ['bonfire', 'moon', 'thorn', 'lantern', 'scythes', 'crows', 'brazier']) {
-        const rig = new Rig([[0, 0, 0]]);
-        this.signs.set(id, { rig, e: this.make(drawn(id), rig) });
-      }
-  }
-
-  private eyes(id: number, out: THREE.Vector3): THREE.Vector3 {
+  eyes(id: number, out: THREE.Vector3): THREE.Vector3 {
     const body = this.folk[id]?.body ?? this.other(id);
     if (!body) return out;
     body.joint(BONE.eyeL, out);
@@ -175,7 +105,7 @@ export class Gold {
   private seen: Strand | null = null;
 
   /** Over her heart, which is where all of it is sewn on. */
-  private heart(hero: number, out: THREE.Vector3): THREE.Vector3 {
+  heart(hero: number, out: THREE.Vector3): THREE.Vector3 {
     const a = this.heroes[hero];
     return a ? a.body.point(BONE.chest, HEART[0], HEART[1], HEART[2], out) : out;
   }
@@ -235,11 +165,11 @@ export class Gold {
       this.believe(p, h.id, e.from !== null ? 0.2 : 0);
     } else if (e.type === 'doubt') {
       const s = this.from.get(e.who);
-      if (s) this.reel(s, e.who, e.told);
+      if (s) reel(s, e.who, e.told, this);
       this.from.delete(e.who);
     } else if (e.type === 'rout') {
       const s = this.from.get(e.who);
-      if (s) this.reel(s, e.who, true);
+      if (s) reel(s, e.who, true, this);
       this.from.delete(e.who);
     } else if (e.type === 'beaten') {
       this.bind(world, e.who);
@@ -293,7 +223,7 @@ export class Gold {
   /** A thread from somebody's eyes to her. */
   private believe(p: Person, hero: number, wait: number): void {
     const old = this.from.get(p.id);
-    if (old) this.reel(old, p.id, false);
+    if (old) reel(old, p.id, false, this);
     let t = -wait;
     const seed = hash(p.id * 3 + 1);
     const s = this.floss.add({
@@ -372,7 +302,7 @@ export class Gold {
     const h = world.heroes[0];
     const since = b ? b.t - (b.gate ? TURNING.first : TURNING.sudden) : -1;
     if (world.phase !== 'gate' || !b || !h || since < 0.1 || b.asked) {
-      for (const [who, s] of this.watching) this.reel(s, who, false);
+      for (const [who, s] of this.watching) reel(s, who, false, this);
       this.watching.clear();
       return;
     }
@@ -495,27 +425,6 @@ export class Gold {
     });
   }
 
-  /** Whoever was holding on to her has let go, and it goes back to them. Nothing is ever left hanging in the air. */
-  private reel(s: Strand, who: number, sharp: boolean): void {
-    let t = 0;
-    const from = s.head;
-    const long = sharp ? 0.5 : 0.36;
-    s.needle = false;
-    s.live = (q, dt) => {
-      t += dt;
-      this.eyes(who, q.a);
-      // Snapped, it jumps first. Let go of, it only sinks.
-      q.b.y += (sharp ? 2.6 * Math.exp(-t * 7) - 1.4 : -1.1) * dt;
-      q.c.y -= (sharp ? 0.6 : 1.6) * dt;
-      q.c.lerp(q.a, 1 - Math.exp(-dt * 3));
-      q.loose = Math.min(1, q.loose + dt * (sharp ? 6 : 3));
-      q.glow *= Math.exp(-dt * 6);
-      q.pulse = -9;
-      q.head = from * (1 - smooth(clamp(t / long, 0, 1)));
-      return q.head > q.tail + 0.01;
-    };
-  }
-
   /** It goes slack, and falls. */
   private drop(s: Strand, snapped: boolean): void {
     let t = 0;
@@ -553,202 +462,9 @@ export class Gold {
 
   private now = 0;
   private readonly spare = new V();
-  private readonly turn = new THREE.Euler();
-
-  private knots(world: World, dt: number, cam: THREE.Vector3): void {
-    this.warm(world.heroes.length);
-    const live = new Map<number, { k: Knot; h: Hero }>();
-    for (const h of world.heroes) for (const k of h.knots) live.set(k.id, { k, h });
-    for (const t of this.tied) if (t.id !== null && !live.has(t.id)) t.id = null;
-    for (const [id, { k, h }] of live) {
-      if (this.tied.some((t) => t.id === id)) continue;
-      // One that has finished coming undone, or failing that, the most undone there is.
-      const slot = [...this.tied].filter((t) => t.id === null).sort((a, b) => a.ring.cover - b.ring.cover)[0];
-      if (!slot) continue;
-      slot.ring.clear();
-      slot.id = id;
-      slot.hero = h.id;
-      slot.prop = k.prop;
-      slot.cry = k.cry;
-      slot.pos.set(k.pos.x, k.pos.y, k.pos.z);
-      slot.held = 0;
-      slot.grown = false;
-    }
-    const at = new V();
-    for (const t of this.tied) {
-      const it = t.id !== null ? live.get(t.id) : null;
-      const on = it !== undefined && it !== null && knotFor(it.h)?.id === t.id;
-      t.held += ((on ? 1 : 0) - t.held) * (1 - Math.exp(-dt * 12));
-      if (it) t.pos.lerp(at.set(it.k.pos.x, it.k.pos.y, it.k.pos.z), 1 - Math.exp(-dt * 14));
-      const beat = 1 + 0.035 * Math.sin(this.t * 3.1 + t.pos.x) * (1 - t.held);
-      // It draws tight round her feet.
-      const size = 1.12 * beat * (1 - 0.13 * t.held);
-      t.rig.at(0).makeRotationY(this.t * 0.16 + t.pos.z).scale(at.set(size, 1, size)).setPosition(t.pos.x, t.pos.y + 0.015, t.pos.z);
-      t.ring.glow.value = 0.5 + 0.55 * t.held + 0.15 * Math.sin(this.t * 3.1 + t.pos.x);
-      t.ring.update(dt, it ? 1 : 0, 3.2, 2.2);
-      t.ring.group.visible = t.ring.group.visible && !(this.staged && t.held < 0.4);
-      if (it && !t.grown) {
-        t.grown = true;
-        this.grow(world, t);
-      }
-    }
-    for (const [key, m] of this.marks) {
-      const t = this.tied.find((q) => q.id !== null && `${q.hero}/${q.cry}` === key);
-      const d = t ? Math.hypot(cam.x - t.pos.x, cam.z - t.pos.z) : 0;
-      // It comes undone as she steps on it: by then there is a better picture to look at.
-      const on = t !== undefined && t.held < 0.5 && d > 2.4;
-      if (t) {
-        const to = at.set(t.pos.x, t.pos.y + HUNG + 0.03 * Math.sin(this.t * 1.3 + t.pos.z), t.pos.z);
-        if (m.e.cover < 0.02) m.at.copy(to);
-        else m.at.lerp(to, 1 - Math.exp(-dt * 12));
-      }
-      m.on = on;
-      // Small from close to, and not much smaller from a long way off.
-      const size = 0.8 * clamp(Math.hypot(cam.x - m.at.x, cam.z - m.at.z) / 9, 1, 1.8);
-      m.rig.at(0).makeRotationFromEuler(this.turn.set(0, Math.atan2(cam.x - m.at.x, cam.z - m.at.z), 0.05 * Math.sin(this.t * 1.1 + m.at.x), 'YXZ')).scale(at.set(size, size, size)).setPosition(m.at);
-      m.e.glow.value = 1 + 0.18 * Math.sin(this.t * 2.6 + m.at.x);
-      m.e.update(dt, on ? 1 : 0, 2.1, 3.4);
-      if (this.staged) m.e.group.visible = false;
-    }
-    const wanted = new Set([...live.values()].map((q) => q.k.prop));
-    for (const [id, s] of this.signs) {
-      this.place(world, id, cam, s.rig.at(0));
-      s.e.glow.value = 1 + 0.25 * Math.sin(this.t * 2.3 + s.e.count);
-      s.e.update(dt, wanted.has(id) ? 1 : 0, 1.5, 1.8);
-      if (this.staged) s.e.group.visible = false;
-    }
-  }
-
-  /** Where one of the things in the field is, and which way round it stands. */
-  private place(world: World, id: string, cam: THREE.Vector3, out: THREE.Matrix4): void {
-    const p = world.props.find((q) => q.id === id);
-    if (!p) return;
-    if (p.shape === 'sky') {
-      const f = forward(p.az);
-      const [c, u] = [Math.cos(p.el), Math.sin(p.el)];
-      const r = SKY * Math.tan(p.size);
-      out.makeRotationFromEuler(new THREE.Euler(p.el, p.az + Math.PI, 0, 'YXZ')).scale(this.spare.set(r, r, r));
-      out.setPosition(cam.x + f.x * c * SKY, cam.y + u * SKY, cam.z + f.z * c * SKY);
-      return;
-    }
-    const yaw = id === 'thorn' ? THORN_YAW : id === 'scythes' ? yawTo(PLACE.scythes, PLACE.fire) : id === 'crows' ? yawTo(PLACE.scarecrow, PLACE.fire) : 0;
-    out.makeRotationY(yaw).setPosition(p.x, p.y, p.z);
-  }
-
-  /** The end of the cord, going up to the bow; and the stitching that leads from the knot to the thing itself. */
-  private grow(world: World, t: Tied): void {
-    const own = t.id;
-    const born = this.t;
-    let up = 0;
-    this.floss.add({
-      width: 0.03,
-      color: GOLD,
-      glow: 0.3,
-      loose: 0.02,
-      head: 0,
-      live: (s, dt) => {
-        const m = this.marks.get(`${t.hero}/${t.cry}`);
-        const here = t.id === own && m !== undefined;
-        const want = here && !this.staged && m.on ? 1 : 0;
-        up += (want - up) * (1 - Math.exp(-dt * 9));
-        if (m) s.b.copy(m.at);
-        s.a.set(t.pos.x, t.pos.y + 0.03, t.pos.z);
-        s.c.lerpVectors(s.a, s.b, 0.5);
-        s.c.x += 0.16 * Math.sin(this.t * 0.9 + t.pos.x);
-        s.c.z += 0.16 * Math.cos(this.t * 0.7 + t.pos.z);
-        s.head = up > 0.02 ? up : 0;
-        s.pulse = (this.t * 0.6) % 1.9;
-        return here || up > 0.03;
-      },
-    });
-    const p = world.props.find((q) => q.id === t.prop);
-    if (!p || p.shape === 'sky') return;
-    const { ground } = world;
-    const lead = (from: number, to: () => { x: number; z: number; edge: number } | null, wait: number): void => {
-      let n = 0;
-      this.floss.add({
-        width: 0.036,
-        color: GOLD,
-        glow: 0.3,
-        loose: 0,
-        dash: 0.46,
-        head: 0,
-        live: (s, dt) => {
-          const here = t.id === own;
-          const end = to();
-          const want = here && !this.staged && end && this.t - born > wait ? 1 : 0;
-          n += Math.sign(want - n) * Math.min(Math.abs(want - n), dt * 2.6);
-          if (end) {
-            const d = Math.hypot(end.x - t.pos.x, end.z - t.pos.z) || 1;
-            const [x, z] = [(end.x - t.pos.x) / d, (end.z - t.pos.z) / d];
-            const far = Math.max(from + 0.05, d - end.edge);
-            const y = (k: number): number => ground(t.pos.x + x * k, t.pos.z + z * k) + 0.05;
-            s.a.set(t.pos.x + x * from, y(from), t.pos.z + z * from);
-            s.b.set(t.pos.x + x * far, y(far), t.pos.z + z * far);
-            s.c.lerpVectors(s.a, s.b, 0.5);
-            s.c.y = 2 * y((from + far) / 2) - (s.a.y + s.b.y) / 2;
-          }
-          s.head = smooth(n);
-          s.pulse = (this.t * 0.6) % 1.8;
-          return here || n > 0.02;
-        },
-      });
-    };
-    lead(1.12, () => ({ x: p.x, z: p.z, edge: EDGE[p.id] ?? 0.5 }), 0.15);
-    // And where her shadow would go.
-    if (p.shape === 'shade')
-      lead(1.12, () => {
-        const at = shadowOnWall(p, t.pos.x, t.pos.z);
-        return at && { x: at.x, z: at.z, edge: 0.15 };
-      }, 0.4);
-  }
-
-  /** While she stands on a knot: a thread from the one who would see it. */
-  private lookers(world: World, dt: number): void {
-    const h = world.heroes[0];
-    if (!h) return;
-    const seen = !h.cry || h.ring ? preview(world, h) : null;
-    const who = seen && (h.state === 'move' || h.state === 'ring' || h.state === 'air') ? seen.who.id : null;
-    if (this.look && this.look.who !== who) {
-      this.reel(this.look.a, this.look.who, false);
-      this.reel(this.look.b, this.look.who, false);
-      this.look = null;
-    }
-    if (who === null || this.look) return;
-    let t = 0;
-    const make = (to: (out: THREE.Vector3) => boolean, wide: number, wait: number): Strand =>
-      this.floss.add({
-        width: wide,
-        color: PALE,
-        glow: 0.16,
-        loose: 0.06,
-        head: 0,
-        live: (s, d) => {
-          if (wait === 0) t += d;
-          this.eyes(who, s.a);
-          const ok = to(s.b);
-          s.c.lerpVectors(s.a, s.b, 0.5);
-          s.c.y -= 0.03 * s.a.distanceTo(s.b);
-          const g = ok ? smooth(clamp((t - wait) / 0.22, 0, 1)) : 0;
-          s.head = g;
-          s.pulse = (this.t * 0.9) % 1.4;
-          return true;
-        },
-      });
-    this.look = {
-      who,
-      a: make((o) => (this.heart(h.id, o), true), 0.012, 0),
-      b: make((o) => {
-        if (!this.hoop) return false;
-        o.copy(this.hoop);
-        return true;
-      }, 0.009, 0.08),
-    };
-    void dt;
-  }
 
   /** `dt` is the world's time; `real` is everybody else's. */
-  update(world: World, dt: number, real: number, cam: THREE.Vector3): void {
+  update(world: World, dt: number, real: number, cams: readonly THREE.Vector3[]): void {
     this.t += real;
     this.now = world.t;
     // Once she is through the gate she is going after him, and there is nothing left to hold her there.
@@ -757,11 +473,13 @@ export class Gold {
       this.drop(this.bond, false);
       this.bond = null;
     }
-    this.knots(world, real, cam);
-    this.lookers(world, real);
+    this.ties.forEach((t, i) => {
+      t.staged = this.staged;
+      t.update(world, dt, real, cams[i] ?? (cams[0] as THREE.Vector3));
+    });
     this.watched(world);
     this.rose(world);
-    this.floss.eye.copy(cam);
+    this.floss.eye.copy(cams[0] as THREE.Vector3);
     this.floss.near.value.set(this.staged ? 0.5 : 1.7, this.staged ? 1.3 : 4.4);
     this.floss.update(dt > 0 ? Math.max(dt, real * 0.4) : 0);
   }
@@ -772,14 +490,7 @@ export class Gold {
     this.tie.clear();
     this.watching.clear();
     this.sewn.clear();
-    this.look = null;
     this.bond = this.seen = null;
-    for (const t of this.tied) {
-      t.id = null;
-      t.grown = false;
-      t.ring.clear();
-    }
-    for (const s of this.signs.values()) s.e.clear();
-    for (const m of this.marks.values()) m.e.clear();
+    for (const t of this.ties) t.clear();
   }
 }

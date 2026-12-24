@@ -120,7 +120,7 @@ export async function field(q: URLSearchParams): Promise<void> {
     }
   }
   set.hour(country.day, out ? at.x : 0, out ? at.z : 0);
-  for (let i = 0; i < 90; i++) set.update(world, 1 / 60, cam.position, valley.update(world, 1 / 60, cam.position));
+  for (let i = 0; i < 90; i++) set.update(world, 1 / 60, cam.position, valley.update(world, 1 / 60, [cam.position]));
   if (where2 !== null) {
     if (country.speech === null && q.has('changed')) country.speech = { stop: 0, t: 3.2, lines: [], said: 0, long: 6, after: {} as never, changed: true };
     locals.stepped(world);
@@ -130,7 +130,7 @@ export async function field(q: URLSearchParams): Promise<void> {
       for (const s of country.souls) if (s.act !== 'walk') s.st += 1 / 60;
       if (q.has('act')) for (const s of country.souls) if (s.act === 'walk') { s.pos.x += s.vel.x / 60; s.pos.z += s.vel.z / 60; }
       locals.stepped(world);
-      locals.update(world, 1, 1 / 60, night.uWind.value, cam.position);
+      locals.update(world, 1, 1 / 60, night.uWind.value, [cam.position]);
     }
     for (const a of locals.actors.values()) if (a.here) a.show(true, a.body.pos.distanceTo(cam.position));
   }

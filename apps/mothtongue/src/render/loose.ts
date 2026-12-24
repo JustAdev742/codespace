@@ -38,11 +38,12 @@ export class Loose {
   /** A picture has been set up, and nobody wants a label in it. */
   staged = false;
 
-  constructor(body: Body, yarns: Yarns, seam: readonly P3[]) {
+  /** `layer`: whoever may read the label. */
+  constructor(body: Body, yarns: Yarns, seam: readonly P3[], layer: number = GOLD_LAYER) {
     this.body = body;
     this.yarns = yarns;
     this.seam = seam;
-    this.tag.layers.set(GOLD_LAYER);
+    this.tag.layers.set(layer);
     this.tag.visible = false;
   }
 

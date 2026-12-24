@@ -42,6 +42,8 @@ export class Eye {
   pitch = LEVEL;
   dist = BACK;
   fov = FOV;
+  /** How much wider than that somebody with only half a page needs it, in degrees. */
+  more = 0;
   readonly at: Vec3 = { x: 0, y: 0, z: 0 };
   readonly pos: Vec3 = { x: 0, y: 2, z: 5 };
   readonly look: Vec3 = { x: 0, y: 1, z: 0 };
@@ -125,6 +127,12 @@ export class Eye {
   face(yaw: number): void {
     this.yaw = yaw;
     this.hint = null;
+  }
+
+  /** Swings gently round to look at somebody, unless whoever it is would sooner look at something else. */
+  mind(from: Vec3, to: Vec3): void {
+    if (this.idle < 0.35) return;
+    this.hint = { yaw: yawTo(from, to), pull: 2.4, left: 0.9 };
   }
 
   /** Swings gently round until the witness, the hero and the thing behind her are all in the picture. */
@@ -309,7 +317,7 @@ export class Eye {
     if (this.pos.y < floor) this.pos.y = floor;
 
     // Tilted up, as far as it takes to get all of something enormous in, and no further than she can spare.
-    const half = (this.fov * Math.PI) / 360;
+    const half = ((this.fov + this.more) * Math.PI) / 360;
     const flatTo = (q: { x: number; z: number }): number => Math.max(0.8, Math.hypot(q.x - this.pos.x, q.z - this.pos.z));
     let up = 0;
     if (this.tall) {

@@ -81,6 +81,8 @@ export function dye(e: Embroidery, s: Saying | null): void {
   else e.lent.value.w = 0;
 }
 
+const FITTED: ReadonlySet<string> = new Set(['climb', 'hot', 'unseen']);
+
 export class Legend {
   readonly group = new THREE.Group();
   readonly made = new Map<Cut, Made>();
@@ -112,10 +114,13 @@ export class Legend {
   private readonly shadow: Shadow;
   /** Whoever these were sewn for in the first place, if it wasn't her. */
   private readonly like: Legend | null;
+  /** Whether this is somebody else altogether, and not only another of the same. */
+  private readonly other: boolean;
 
-  constructor(made: Puppet, body: Body, layer: number, yarns: Yarns, shadow: Shadow, like: Legend | null = null) {
+  constructor(made: Puppet, body: Body, layer: number, yarns: Yarns, shadow: Shadow, like: Legend | null = null, other = false) {
     this.her = made;
     this.like = like;
+    this.other = other;
     this.shadow = shadow;
     this.body = body;
     this.layer = layer;
@@ -128,7 +133,8 @@ export class Legend {
     const had = this.made.get(what);
     if (had) return had;
     const { her, rest } = this;
-    const lent = this.like?.ready(what);
+    // What is sewn straight on to somebody has to be cut to fit them.
+    const lent = this.other && FITTED.has(what) ? undefined : this.like?.ready(what);
     const cut: Record<Own | 'seam' | 'climb', () => Piece> = {
       goat, bull, king, church, river, seam,
       climb: () => climb(her.skin, rest),
@@ -140,7 +146,7 @@ export class Legend {
     };
     const p = lent?.piece ?? (what in cut ? cut[what as Own | 'seam' | 'climb']() : ends(what.slice(3) as PartId, rest));
     const rig = new Rig(p.joints);
-    const e = new Embroidery(lent?.e ?? p.pattern, rig.skeleton, this.layer, { shadow: what !== 'unseen' && what !== 'river' && what !== 'seam' && what !== 'climb', loose: isOwn(what as ThingId) ? 14 : 0, shade: this.shadow });
+    const e = new Embroidery(lent?.e ?? p.pattern, rig.skeleton, this.layer, { again: this.other, shadow: what !== 'unseen' && what !== 'river' && what !== 'seam' && what !== 'climb', loose: isOwn(what as ThingId) ? 14 : 0, shade: this.shadow });
     if (what === 'hot') e.sheen.value = 0.3;
     this.yarns.watch(e, 1);
     this.group.add(e.group);

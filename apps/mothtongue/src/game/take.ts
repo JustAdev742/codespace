@@ -13,6 +13,8 @@ export interface Take {
   witness: number;
   /** What it is they are about to say, if it is one of those. */
   cry?: CryId;
+  /** Which of them it is a picture of, if it isn't the first. */
+  hero?: number;
   out: ReadonlySet<number>;
   /** Things that have been carried out of it too. */
   gone: readonly string[];

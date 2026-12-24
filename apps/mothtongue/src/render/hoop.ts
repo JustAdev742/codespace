@@ -3,13 +3,12 @@
 
 import * as THREE from 'three';
 import { preview } from '../sim/belief.ts';
+import { eyesOf, other, seesInFriend } from '../sim/friend.ts';
 import { eyeOf } from '../sim/knots.ts';
 import { TOO_FAR } from '../sim/glimpse.ts';
 import type { CryId, Eyes, Hero, World } from '../sim/types.ts';
 import { clamp, flat, smooth } from '../sim/vec.ts';
-import type { Made } from '../sculpt/jobs.ts';
-import type { ThingName } from '../sculpt/things.ts';
-import { Board, HEADS, putFace, sheet, type Sheet } from './draft.ts';
+import { HEADS, putFace, sheet, type Board, type Sheet } from './draft.ts';
 import { GOLD_LAYER } from './set.ts';
 import { LAYER } from './textures.ts';
 import type { Told } from './told.ts';
@@ -297,8 +296,9 @@ export class Hoop {
   private readonly board: Board;
   private readonly pic: THREE.ShaderMaterial;
   readonly at = new V();
-  /** What it shows, and whose eyes it is. */
+  /** What it shows, and of whom, and whose eyes it is. */
   cry: CryId | null = null;
+  about = 0;
   who: Pick<Eyes, 'id' | 'pos'> | null = null;
   /** On the road nobody sees her. They only hear about it, and the picture is of what they would make of it. */
   wonder: (world: World, h: Hero) => { key: string; who: Pick<Eyes, 'id' | 'pos'> | null; auto: boolean } | null = () => null;
@@ -327,10 +327,11 @@ export class Hoop {
 
   readonly wood: THREE.Mesh;
 
-  constructor(wood: THREE.Mesh, made: Record<ThingName, Made>, told: Told) {
+  /** `layer`: whoever it is for. Nobody else can see it. */
+  constructor(wood: THREE.Mesh, board: Board, layer: number) {
     this.wood = wood;
-    this.board = new Board(made, told.body, told.forms);
-    wood.layers.set(GOLD_LAYER);
+    this.board = board;
+    wood.layers.set(layer);
     // It is always held up to the light.
     const bake = wood.geometry.getAttribute('aBake');
     const of = wood.geometry.getAttribute('aSurf');
@@ -338,11 +339,11 @@ export class Hoop {
     wood.castShadow = false;
     this.pic = satin(this.target);
     const disc = new THREE.Mesh(new THREE.CircleGeometry(0.5, 56), this.pic);
-    disc.layers.set(GOLD_LAYER);
+    disc.layers.set(layer);
     disc.position.z = 0.012;
-    this.tag.layers.set(GOLD_LAYER);
+    this.tag.layers.set(layer);
     this.tag.visible = false;
-    this.badge.layers.set(GOLD_LAYER);
+    this.badge.layers.set(layer);
     this.badge.visible = false;
     this.group.add(wood, disc, this.tag, this.badge);
     this.group.visible = false;
@@ -395,9 +396,9 @@ export class Hoop {
     this.badge.visible = true;
   }
 
-  /** It came true: the picture goes to her. */
+  /** It came true: the picture goes to whoever it is a picture of. */
   burst(): void {
-    if (!this.away) this.pop = 1;
+    if (!this.away && this.out > 0.1) this.pop = 1;
   }
 
   get shown(): boolean {
@@ -417,7 +418,7 @@ export class Hoop {
   /** Put away at once, while the thing itself is being looked at. */
   away = false;
 
-  /** True when a new picture has to be taken this frame. */
+  /** True when a new picture has to be taken this frame. `h` is whoever is looking at it, and unless she is on her own the picture isn't of her. */
   update(world: World, h: Hero, main: THREE.PerspectiveCamera, dt: number, boil: number): boolean {
     if (this.away) {
       this.group.visible = false;
@@ -426,13 +427,18 @@ export class Hoop {
       this.fresh = true;
       return false;
     }
-    const seen = !h.tongue ? preview(world, h) : null;
+    const you = other(world, h);
+    const mine = you && h.hoarse === 0 ? seesInFriend(world, h) : null;
+    const seen = you ? mine && { who: eyesOf(h), sight: mine.sight } : !h.tongue ? preview(world, h) : null;
     const free = h.state === 'move' || h.state === 'air' || h.state === 'ring' || h.state === 'dodge';
     let who: Pick<Eyes, 'id' | 'pos'> | null = seen?.who ?? null;
     let cry: CryId | null = seen?.sight.cry ?? null;
-    const said = !seen && free ? this.wonder(world, h) : null;
+    const said = !seen && free && !you ? this.wonder(world, h) : null;
     if (said) who = said.auto || h.held.glimpse ? (said.who ?? { id: -9, pos: h.pos }) : null;
-    else if (h.held.glimpse && !who && !world.country?.open) {
+    else if (you && !who) {
+      // They are only whoever they are, from here.
+      if (h.held.glimpse && !world.country?.open && flat(you.pos, h.pos) < TOO_FAR) who = eyesOf(h);
+    } else if (h.held.glimpse && !who && !world.country?.open) {
       // Nobody could mistake her for anything. This is what a person in a coat looks like.
       cry = null;
       let best: number = TOO_FAR;
@@ -446,6 +452,7 @@ export class Hoop {
     }
     const want = free && who !== null && world.phase !== 'over' && this.pop === 0;
     if (want && who) {
+      this.about = you?.id ?? h.id;
       if (this.cry !== cry || this.who?.id !== who.id || this.tale !== (said?.key ?? null)) {
         this.fresh = true;
         if (this.cry !== cry || said) this.done = Math.min(this.done, SKETCHED);
@@ -476,12 +483,13 @@ export class Hoop {
       return false;
     }
 
-    // Beside her, on whichever side the person looking isn't.
+    // Beside her, on whichever side the person looking isn't; or if she is the one looking, whichever side the one she is looking at isn't.
     const right = new V().setFromMatrixColumn(main.matrixWorld, 0);
     const up = new V().setFromMatrixColumn(main.matrixWorld, 1);
     const back = new V().setFromMatrixColumn(main.matrixWorld, 2);
     if (this.who && this.out < 0.4) {
-      const a = (this.who.pos.x - h.pos.x) * right.x + (this.who.pos.z - h.pos.z) * right.z;
+      const at = you?.pos ?? this.who.pos;
+      const a = (at.x - h.pos.x) * right.x + (at.z - h.pos.z) * right.z;
       this.side = a > 0.6 ? -1 : 1;
     }
     const d = main.position.distanceTo(new V(h.pos.x, h.pos.y + 1.2, h.pos.z));
@@ -498,7 +506,8 @@ export class Hoop {
     const t = performance.now() / 1000;
     const g = this.group;
     g.position.copy(this.at);
-    if (home > 0) g.position.lerp(new V(h.pos.x, h.pos.y + 1.15, h.pos.z), smooth((home - 0.3) / 0.7));
+    const whose = world.heroes[this.about] ?? h;
+    if (home > 0) g.position.lerp(new V(whose.pos.x, whose.pos.y + 1.15, whose.pos.z), smooth((home - 0.3) / 0.7));
     g.position.y += 0.02 * Math.sin(t * 1.7);
     g.quaternion.copy(main.quaternion);
     g.rotateY(-this.side * 0.16 * (1 - b) + 0.04 * Math.sin(t * 1.1));
@@ -590,7 +599,7 @@ export class Hoop {
     putFace(m, 0, told.body, cam, over * broad, over);
     (m.uniforms.uCloth!.value as THREE.Vector3).set(...(GROUND[cry ?? 'none'] ?? NIGHT));
     m.uniforms.uFoot!.value = new V(h.pos.x, world.ground(h.pos.x, h.pos.z), h.pos.z).project(cam).y + 0.03;
-    this.board.draw(r, cam, world, cry, prop, to, line ? new V(h.pos.x, world.ground(h.pos.x, h.pos.z), h.pos.z) : null, goat ? told.legend.as('goat') : null);
+    this.board.draw(r, cam, world, h.id, cry, prop, to, line ? new V(h.pos.x, world.ground(h.pos.x, h.pos.z), h.pos.z) : null, goat ? told.legend.as('goat') : null);
     up();
   }
 
@@ -641,10 +650,11 @@ export class Hoop {
   }
 
   /** What whoever is looking would see just now. */
-  take(r: THREE.WebGLRenderer, world: World, h: Hero, told: Told): void {
+  take(r: THREE.WebGLRenderer, world: World, told: readonly Told[]): void {
     if (!this.who) return;
+    const [h, t] = [world.heroes[this.about], told[this.about]];
     if (this.tale !== null) this.paint(r, this.target, this.pic);
-    else this.draw(r, world, h, told, this.who, this.cry, this.prop, false, this.target, this.pic);
+    else if (h && t) this.draw(r, world, h, t, this.who, this.cry, this.prop, false, this.target, this.pic);
   }
 
   /** Every picture there could be, once, before anybody is looking. */

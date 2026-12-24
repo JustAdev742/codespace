@@ -15,7 +15,7 @@ import type { CryId, Hero, PartId, World } from '../sim/types.ts';
 import { OUT } from '../sim/valley.ts';
 import { yawTo } from '../sim/vec.ts';
 import { HeroActor } from './act.ts';
-import { NOBODY, Press, plain, putFace, silk, type Fronts, type Sheet } from './draft.ts';
+import { NOBODY, Press, dyeOf, plain, putFace, silk, type Dyed, type Fronts, type Sheet } from './draft.ts';
 import type { Embroidery } from './stitch.ts';
 import { SHADE_LAYER } from './set.ts';
 import { Told } from './told.ts';
@@ -56,7 +56,7 @@ export class Likeness {
   /** How fast a thing goes on or comes off, in wholes a second. */
   sews = SEWS;
 
-  constructor(made: Puppet, actor: HeroActor, told: Told) {
+  constructor(made: Puppet, actor: HeroActor, told: Told, who: Dyed = 'hers') {
     const h = makeHero(0, 0, 0, 0);
     const world = bonfire(1);
     Object.assign(world, { people: [], solids: [], props: [], heroes: [h], ground: () => 0, radius: 1e6, phase: 'road' });
@@ -70,7 +70,7 @@ export class Likeness {
     this.told = new Told(made, this.actor.body, SHADE_LAYER, told);
     this.told.staged = true;
     this.she = plain(this.actor.body, 1);
-    (this.she.material as THREE.ShaderMaterial).uniforms.uDyed!.value = 1;
+    (this.she.material as THREE.ShaderMaterial).uniforms.uDyed!.value = dyeOf(who, true);
     this.scene.add(this.she);
     this.cam.layers.set(0);
   }

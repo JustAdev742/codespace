@@ -925,7 +925,7 @@ export class Game {
         this.crier = e.shouter;
         this.learned++;
         if (this.learned === 2) this.tag();
-        if (this.show) this.album.add(this.show, world, e.cry, e.shouter);
+        if (this.show) this.album.add(this.show, world, e.cry, e.shouter, e.hero);
         break;
       case 'say':
         this.words.say(e.who, e.text, e.how, e.who === PYM && isTruth(e.text) ? 'board' : e.how === 'shout' && e.who === this.crier ? 'banner' : 'tape', e.how !== 'sing' ? null : world.first ? homeLine(world.first.home, e.text, (e.with?.length ?? 0) > 0) : lineIn(songOf(world), e.text)?.line, e.with);
@@ -1117,7 +1117,8 @@ export class Game {
     u.uKeep.value = this.stage === 'album' || reel ? album.cloth.near : hung ? title.keep : 0;
     u.uDim.value = Math.max(smooth(this.dim), 0.93 * (film?.dark ?? 0));
     u.uShut.value = smooth(this.shut);
-    u.uLinen.value = Math.max(show?.fx.linen ?? 0, 0.8 * this.linen) * (1 - smooth(this.dim));
+    u.uLinen.value = 0.8 * this.linen * (1 - smooth(this.dim));
+    if (show) [show.stopped.linen, show.stopped.lit] = [0.8 * this.linen, 1 - smooth(this.dim)];
     u.uDrain.value = 0.7 * this.linen;
     const h = night?.hero;
     this.patches.update(dt, {

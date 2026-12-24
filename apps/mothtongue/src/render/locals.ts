@@ -113,7 +113,7 @@ export class Locals {
   }
 
   /** `dt` is how long that was for them. */
-  update(world: World, alpha: number, dt: number, wind: THREE.Vector3, eye: THREE.Vector3): void {
+  update(world: World, alpha: number, dt: number, wind: THREE.Vector3, eyes: readonly THREE.Vector3[]): void {
     const c = world.country;
     const f = world.first;
     // In a field with a wall round it, there is only ever whoever has come over the wall.
@@ -122,7 +122,7 @@ export class Locals {
       const s = souls.find((q) => q.id === id);
       const n = this.now.get(id);
       const w = this.was.get(id);
-      if (!s || !n || !w || s.act === 'gone' || Math.hypot(n.x - eye.x, n.z - eye.z) > (f ? 90 : FAR) || (f && since(f, n.x, n.z) > 2.3)) {
+      if (!s || !n || !w || s.act === 'gone' || eyes.every((eye) => Math.hypot(n.x - eye.x, n.z - eye.z) > (f ? 90 : FAR)) || (f && since(f, n.x, n.z) > 2.3)) {
         a.show(false, 99);
         continue;
       }

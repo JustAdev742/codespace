@@ -70,11 +70,11 @@ export class Album {
     this.el.style.cssText = 'position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden;transition:opacity .3s ease';
   }
 
-  /** Keeps what the shouter saw, at the moment they said so. */
-  add(show: Show, world: World, cry: CryId, who: number): void {
+  /** Keeps what the shouter saw, at the moment they said so, of whichever of them it was. */
+  add(show: Show, world: World, cry: CryId, who: number, of = 0): void {
     const p = eyesBy(world, who);
-    const h = world.heroes[0];
-    const told = show.told[0];
+    const h = world.heroes[of];
+    const told = show.told[of];
     if (!p || !h || !told) return;
     const hoop: Hoop = show.hoop;
     const keep = hoop.keep(show.r, world, h, told, cry, p);
@@ -84,7 +84,7 @@ export class Album {
       cam.fov = (2 * Math.atan(Math.tan((cam.fov * Math.PI) / 360) * 1.24) * 180) / Math.PI;
       cam.rotateX(-0.07);
     }
-    this.pages.push({ cry, who, deed: world.record.at(-1), keep, paint: show.truly(cam, who, fingers() ? 512 : 768) });
+    this.pages.push({ cry, who, deed: world.record.at(-1), keep, paint: show.truly(cam, who, fingers() ? 512 : 768, of) });
   }
 
   /** Before there was ever a night: what one person saw, across a river, with the sun in her eyes. */

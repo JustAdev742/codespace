@@ -16,7 +16,8 @@ import { Rumour } from '../render/rumour.ts';
 import { Tellers } from '../render/teller.ts';
 import { HillSet, since } from '../render/hill.ts';
 import { Label } from '../render/label.ts';
-import { FieldSet, GOLD_LAYER, SHADE_LAYER, shadeMat } from '../render/set.ts';
+import { FieldSet, GOLD_LAYER, ONLY, SHADE_LAYER, shadeMat } from '../render/set.ts';
+import { Board } from '../render/draft.ts';
 import { Told } from '../render/told.ts';
 import { ValleySet, makeBank } from '../render/valley.ts';
 import { Hung } from '../render/fireside.ts';
@@ -36,6 +37,7 @@ import { ROOM as INDOORS, SINGING, SQUARE, toTown } from '../sim/valley.ts';
 import { clamp, forward, lerp, smooth, wrap, yawTo, type Vec3 } from '../sim/vec.ts';
 import { Body } from '../render/body.ts';
 import type { Country } from './cast.ts';
+import { AWAY_FOR, Pane, type Worn } from './pane.ts';
 import type { Take } from './take.ts';
 import { SLIGHT, houseClear, rackClear, slightClear, thornClear } from './thorn.ts';
 
@@ -105,8 +107,10 @@ const indoors = (x: number, z: number): boolean => {
 };
 
 const KEY = new THREE.Color('#ffb98a');
-/** A house that has got out of the way stays there this long after it need not, in seconds. */
-const AWAY_FOR = 0.7;
+/** With half a page each, everything is that much smaller: this many times as far off as it is. */
+const HALVED = 1.35;
+/** How much of whatever this is made of has been worn away. */
+const wornOf = (body: Body): Worn => (body.mesh.material as THREE.Material).userData.worn as Worn;
 /** Whoever is having their portrait done, and nobody else, is on this layer. */
 const SITTING = 6;
 /** Whoever has hold of the Tongue before she does. */
@@ -119,17 +123,30 @@ const FIELDS_EDGE = 13;
 export class Show {
   readonly r: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
-  readonly cam = new THREE.PerspectiveCamera(52, 16 / 9, 0.1, 500);
   readonly print: Print;
+  /** The same, for half a page. */
+  private half: Print | null = null;
+  /** All of the page, for one person or for a picture that both of them are looking at. */
+  private readonly whole = new Pane(0, 3 + SLIGHT.length);
+  /** Or half of it each. */
+  private readonly halves: Pane[] = [];
+  /** Whichever there are at the moment. */
+  views: readonly Pane[] = [this.whole];
+  /** The one that is being looked through this minute. */
+  private now: Pane = this.whole;
   readonly set: FieldSet;
   readonly heroes: HeroActor[] = [];
   readonly folk: FolkActor[] = [];
   readonly told: Told[] = [];
   readonly gold: Gold;
-  readonly hoop: Hoop;
+  private readonly board: Board;
+  /** A stitched picture each. */
+  readonly hoops: Hoop[] = [];
   readonly fx: Fx;
-  /** What is hanging off the back of her. */
-  readonly thread: Loose;
+  /** What is hanging off the back of each of them. */
+  readonly threads: Loose[] = [];
+  /** How far everything has closed in from the edges because the whole of it has been stopped, and how much there is left to see it on. */
+  readonly stopped = { linen: 0, lit: 1 };
   /** The whole world is holding its breath behind a cloth, and doesn't need its shadows seen to. */
   still = false;
   /** How far off a cloth is hanging that covers nearly everything, if one is. */
@@ -169,6 +186,42 @@ export class Show {
     this.set.group.traverse((o) => {
       if ((o as THREE.Light).isLight) o.layers.enable(SITTING);
     });
+    const she = this.dress(cast.hero);
+    this.told.push(new Told(cast.hero, she.body, SHADE_LAYER));
+    cast.folk.forEach((p, i) => this.folk.push(new FolkActor(p, paint({ key: 'puppet', figure: 0.75 }), i, SHADE_LAYER)));
+    for (const a of this.folk) this.scene.add(...a.body.parts);
+    this.scene.add(...this.told.map((t) => t.group));
+    const { tracks } = this.set;
+    for (const f of this.folk) f.body.onPlant = (x, y, z, yaw, side) => tracks.step(x, y, z, yaw, side, f.id === BRAM ? 1.3 : 1 + 0.12 * hash(f.id + 3), f.id === BRAM ? 1 : 0.85);
+    // The crowd, and anything only the player can see, stay out of the pictures people have of her.
+    for (const f of this.folk) for (const m of f.body.parts) if (m !== f.body.shade) m.layers.set(GOLD_LAYER);
+    this.gold = new Gold(this.folk, this.heroes);
+    this.board = new Board(cast.things);
+    this.board.add(she.body, (this.told[0] as Told).forms, 'hers');
+    this.whole.hoop = new Hoop(new THREE.Mesh(geometryOf(cast.things.hoop.skin), paint({ key: 'puppet', solid: true })), this.board, ONLY[0]);
+    this.hoops.push(this.whole.hoop);
+    this.fx = new Fx(this.gold.floss, this.heroes, this.folk, cast.hero.seam ?? [], this.set.windows.asleep);
+    this.threads.push(new Loose(she.body, (this.told[0] as Told).yarns, cast.hero.seam ?? []));
+    this.gold.other = (id) => (id < 0 ? this.heroes[-1 - id] : this.locals?.actors.get(id))?.body ?? null;
+    this.tags = new Label(this.gold.floss);
+    this.scene.add(this.gold.group, this.hoop.group, this.fx.group, this.thread.tag, this.tags.mesh, this.word.group);
+    // Whoever mixed the paint has mixed it by now.
+    this.print.uniforms.uStuff.value = night.uStuff.value;
+  }
+
+  /** Looking out of whichever it is. */
+  get cam(): THREE.PerspectiveCamera {
+    return this.now.cam;
+  }
+  get hoop(): Hoop {
+    return this.now.hoop;
+  }
+  get thread(): Loose {
+    return this.threads[0] as Loose;
+  }
+
+  /** Stands somebody up who can be forgotten by anybody except whoever is playing them. */
+  private dress(made: Puppet): HeroActor {
     // Whatever else is forgotten, she isn't. Not by whoever is looking at her.
     const wet = { value: new THREE.Vector2(0, 2) };
     const clay = paint({
@@ -184,33 +237,143 @@ export class Show {
   totalEmissiveRadiance += uRim * soaked * (0.16 * pow(edge, 5.0) + 0.05 * smoothstep(0.55, 0.85, grain.height) * edge);
 }`,
     });
-    const she = new HeroActor(cast.hero, clay, SHADE_LAYER);
+    const n = this.heroes.length;
+    const she = new HeroActor(made, clay, SHADE_LAYER);
     she.wet = wet.value;
     this.heroes.push(she);
-    this.told.push(new Told(cast.hero, she.body, SHADE_LAYER));
-    this.scene.add(...this.told.map((t) => t.group));
-    cast.folk.forEach((p, i) => this.folk.push(new FolkActor(p, paint({ key: 'puppet', figure: 0.75 }), i, SHADE_LAYER)));
-    for (const a of [...this.heroes, ...this.folk]) this.scene.add(...a.body.parts);
+    this.scene.add(...she.body.parts);
     // Everybody leaves tracks. Hers are smaller than most, and nobody's are the size of Bram's.
     const { tracks } = this.set;
     she.body.onPlant = (x, y, z, yaw, side) => {
       tracks.step(x, y, z, yaw, side, 0.94, 1);
-      this.told[0]?.legend.plant(x, y, z);
+      this.told[n]?.legend.plant(x, y, z);
     };
-    for (const f of this.folk) f.body.onPlant = (x, y, z, yaw, side) => tracks.step(x, y, z, yaw, side, f.id === BRAM ? 1.3 : 1 + 0.12 * hash(f.id + 3), f.id === BRAM ? 1 : 0.85);
-    // The crowd, and anything only the player can see, stay out of the pictures people have of her.
-    for (const f of this.folk) for (const m of f.body.parts) if (m !== f.body.shade) m.layers.set(GOLD_LAYER);
-    this.cam.layers.enable(GOLD_LAYER);
-    this.gold = new Gold(this.folk, this.heroes);
-    this.hoop = new Hoop(new THREE.Mesh(geometryOf(cast.things.hoop.skin), paint({ key: 'puppet', solid: true })), cast.things, this.told[0] as Told);
-    this.fx = new Fx(this.gold.floss, this.heroes, this.folk, cast.hero.seam ?? [], this.set.windows.asleep);
-    this.thread = new Loose(she.body, (this.told[0] as Told).yarns, cast.hero.seam ?? []);
-    this.gold.other = (id) => (id < 0 ? this.heroes[-1 - id] : this.locals?.actors.get(id))?.body ?? null;
-    this.tags = new Label(this.gold.floss);
-    this.scene.add(this.gold.group, this.hoop.group, this.fx.group, this.thread.tag, this.tags.mesh, this.word.group);
-    this.gold.warm();
-    // Whoever mixed the paint has mixed it by now.
-    this.print.uniforms.uStuff.value = night.uStuff.value;
+    return she;
+  }
+
+  /** Whether there is anybody made to be the other one. */
+  get able(): boolean {
+    return this.halves.length === 2;
+  }
+
+  /**
+   * Makes somebody for a friend to be, and everything anybody could ever say about them, a piece at a time, so that
+   * whoever is in the middle of a fight feels nothing. Most of it has been sewn once already, and only wants lending.
+   */
+  async join(made: Cast['hero'], town: Country): Promise<void> {
+    if (this.able) return;
+    const { r, print, tellers, hung, gold } = this;
+    const breath = this.breather();
+    const first = this.told[0] as Told;
+    const they = this.dress(made);
+    this.absent(1);
+    await breath();
+    const told = new Told(made, they.body, SHADE_LAYER, first, true);
+    this.told.push(told);
+    this.scene.add(told.group);
+    this.absent(1);
+    await breath();
+    for (const c of CUTS) {
+      told.legend.ready(c);
+      await breath();
+    }
+    this.board.add(they.body, told.forms, 'theirs');
+    gold.another();
+    this.fx.add(they, made.seam ?? []);
+    await breath();
+    const { wood } = this.whole.hoop;
+    const hoop = new Hoop(new THREE.Mesh(wood.geometry, wood.material), this.board, ONLY[1]);
+    hoop.likeness = this.whole.hoop.likeness;
+    this.hoops.push(hoop);
+    const thread = new Loose(they.body, told.yarns, made.seam ?? [], ONLY[1]);
+    this.threads.push(thread);
+    this.scene.add(hoop.group, thread.tag);
+    // Something to eat out of, and something to pour from.
+    const kitchen = paint({ key: 'puppet' });
+    they.lend(geometryOf(town.things.bowl.skin), geometryOf(town.things.spoon.skin), kitchen);
+    const jug = new THREE.Mesh(geometryOf(town.things.flagon.skin), kitchen);
+    jug.matrixAutoUpdate = jug.frustumCulled = jug.visible = false;
+    they.jug = jug;
+    this.scene.add(...they.meal, jug);
+    if (hung) {
+      hung.likenesses[1] = new Likeness(made, they, told, 'theirs');
+      await breath();
+      await hung.ready(r);
+    }
+    if (tellers && this.locals) {
+      tellers.guest('friend', this.locals.guest(made, they.body));
+      tellers.guest('hood', this.locals.guest(this.cast.hero, (this.heroes[0] as HeroActor).body));
+    }
+    await this.hand([told.group, ...they.body.parts, ...they.meal, jug, (gold.ties[1] as (typeof gold.ties)[number]).group, hoop.group], breath);
+    const { width, height } = print.target;
+    const half = (this.half = new Print(r, Math.ceil(width / 2), height, print.samples));
+    // It is one lamp, one eye and one clock, whichever half anybody is looking at.
+    const { uFade, uFadeTo, uDim, uShut, uDrain, uTime, uExposure, uStuff } = print.uniforms;
+    Object.assign(half.uniforms, { uFade, uFadeTo, uDim, uShut, uDrain, uTime, uExposure, uStuff });
+    const [a, b] = [new Pane(0, this.whole.clearFor.length), new Pane(1, this.whole.clearFor.length)];
+    a.hoop = this.whole.hoop;
+    b.hoop = hoop;
+    this.halves.push(a, b);
+    for (const p of this.halves) {
+      p.cam.aspect = width / 2 / height;
+      p.cam.updateProjectionMatrix();
+    }
+  }
+
+  /** Half the page each, or all of it for both. */
+  split(on: boolean): void {
+    const two = on && this.able;
+    if (two === this.views.length > 1) return;
+    this.views = two ? this.halves : [this.whole];
+    this.now = this.views[0] as Pane;
+    for (const v of this.views) v.settled = false;
+    if (!two) for (const a of this.heroes) if (a.body.far) a.body.far.visible = false;
+  }
+
+  /** Asks the same thing of each half of the picture in turn; or once, if it is all one. */
+  each<T>(ask: (i: number, of: number) => T): T[] {
+    const was = this.now;
+    const out = this.views.map((v, i) => {
+      this.now = v;
+      return ask(i, this.views.length);
+    });
+    this.now = was;
+    return out;
+  }
+
+  /** Whatever half of it somebody is looking at. */
+  private paneOf(hero: number): Pane {
+    return this.views[hero] ?? (this.views[0] as Pane);
+  }
+
+  /** Everything that is there or not there depending on who is looking. */
+  private *fading(): Generator<Worn> {
+    const { thorn, scythes, house } = this.set;
+    yield thorn;
+    yield scythes;
+    yield house;
+    yield* this.slight;
+    for (const f of this.folk) yield wornOf(f.body);
+    for (const a of this.locals?.actors.values() ?? []) yield wornOf(a.body);
+    for (const t of this.told) {
+      const church = t.legend.made.get('church');
+      if (church) yield church.e.away;
+    }
+  }
+
+  /** They have gone home, or haven't come yet. */
+  private absent(i: number): void {
+    const a = this.heroes[i];
+    if (!a) return;
+    a.body.show(false, 0);
+    for (const m of a.meal) m.visible = false;
+    if (a.jug) a.jug.visible = false;
+    const told = this.told[i];
+    if (told) told.group.visible = false;
+    const thread = this.threads[i];
+    if (thread) thread.tag.visible = false;
+    const hoop = this.hoops[i];
+    if (hoop) hoop.group.visible = false;
   }
 
   /** The river the field has. */
@@ -222,8 +385,14 @@ export class Show {
   resize(w: number, h: number): void {
     this.small = clamp(860 / h, 1, 1.7);
     this.print.resize(w, h);
-    this.cam.aspect = w / h;
-    this.cam.updateProjectionMatrix();
+    if (this.half) {
+      this.half.samples = this.print.samples;
+      this.half.resize(Math.ceil(w / 2), h);
+    }
+    for (const p of [this.whole, ...this.halves]) {
+      p.cam.aspect = p === this.whole ? w / h : w / 2 / h;
+      p.cam.updateProjectionMatrix();
+    }
   }
 
   /** Has everything there will ever be drawn once, while nobody is looking, so that none of it has to be got ready in the middle of a fight. */
@@ -466,7 +635,7 @@ export class Show {
       back.push(() => (o.visible = was));
     };
     for (const t of this.told) hide(t.group);
-    for (const g of [this.gold.group, this.hoop.group, this.fx.group]) hide(g);
+    for (const g of [this.gold.group, ...this.hoops.map((o) => o.group), this.fx.group]) hide(g);
     // Nobody can see themselves: not from up on a wall, nor from inside a hat.
     const own = who < 0 ? null : this.locals?.actors.get(who);
     if (own) for (const m of [...own.body.parts, own.thing]) hide(m);
@@ -597,7 +766,8 @@ export class Show {
     this.gold.event(world, e);
     this.fx.event(world, e);
     this.rumour?.event(world, e);
-    if (e.type === 'cry') this.hoop.burst();
+    // Two people may have been holding a picture of it: hers goes to her, and so does the one her friend was looking at.
+    if (e.type === 'cry') for (const o of this.hoops) if (o.about === e.hero) o.burst();
     // Whatever is said to it, it swings.
     if (e.type === 'spun') this.hung?.jog(1);
     if (e.type === 'unsaid') this.hung?.jog(0.55);
@@ -700,7 +870,7 @@ export class Show {
     }
     // And along the thread between the last of them and her, when that is all there is in it.
     const him = this.staged && (world.phase === 'word' || world.phase === 'after') ? this.folk[this.staged.witness] : undefined;
-    const she = this.heroes[0];
+    const she = this.heroes[this.staged?.hero ?? 0];
     if (him && she)
       for (let i = 1; i < 9; i++) {
         const v = him.body.joint(BONE.eyeL, this.spot2).lerp(she.body.joint(BONE.chest, this.spot), i / 9).project(this.cam);
@@ -874,14 +1044,15 @@ export class Show {
 
   /** Moves the whole picture over to the right, by a share of its width. */
   slide(by: number): void {
-    const c = this.cam;
+    const c = this.whole.cam;
     if (by > 0.0005) c.setViewOffset(1000 * c.aspect, 1000, -by * 1000 * c.aspect, 0, 1000 * c.aspect, 1000);
     else if (c.view?.enabled) c.clearViewOffset();
   }
 
-  /** Puts the camera where the eye is. */
-  look(eye: Shot): void {
-    const c = this.cam;
+  /** Puts the camera where the eye is; or one of them, if there are two. */
+  look(eye: Shot, i = 0): void {
+    const p = this.paneOf(i);
+    const c = p.cam;
     c.position.set(eye.pos.x, eye.pos.y, eye.pos.z);
     c.lookAt(eye.look.x, eye.look.y, eye.look.z);
     if (Math.abs(c.fov - eye.fov) > 0.01) {
@@ -889,9 +1060,23 @@ export class Show {
       c.updateProjectionMatrix();
     }
     c.updateMatrixWorld(true);
-    this.print.uniforms.uFocus.value = eye.focus;
-    this.print.uniforms.uDeep.value = eye.deep ?? 1;
-    this.print.uniforms.uNearly.value = eye.soft ?? eye.focus * 0.36;
+    p.focus = eye.focus;
+    p.deep = eye.deep ?? 1;
+    p.soft = eye.soft ?? eye.focus * 0.36;
+    if (p === this.whole) this.lens(this.print, p);
+  }
+
+  /** What is sharp in it. */
+  private lens(print: Print, p: Pane): void {
+    print.uniforms.uFocus.value = p.focus;
+    print.uniforms.uDeep.value = p.deep;
+    print.uniforms.uNearly.value = p.soft;
+  }
+
+  /** How much of somebody there isn't, for being too close to look at. */
+  private backed(p: Pane, at: Vec3): number {
+    const near = p.cam.position.distanceTo(this.spot.set(at.x, at.y + 1.2, at.z));
+    return this.staged ? 0 : 0.9 * smooth(clamp((1.7 - near) / 0.7, 0, 1));
   }
 
   /** Poses everybody. `dt` is real time; the world's own pace is applied where it belongs. */
@@ -901,6 +1086,10 @@ export class Show {
     this.print.uniforms.uTime.value = night.uTime.value;
     const slow = dt * world.pace;
     const at = { x: 0, y: 0, z: 0 };
+    const { views } = this;
+    const two = views.length > 1;
+    const eyes = views.map((v) => v.cam.position);
+    this.now = views[0] as Pane;
     this.wind.copy(night.uWind.value);
     Body.lens.copy(this.cam.position);
     world.heroes.forEach((h, i) => {
@@ -928,62 +1117,44 @@ export class Show {
       }
       a.update(world, h, at, yaw, dt, this.wind, world.first ? (this.locals?.actors.get(MARL)?.body ?? null) : null);
       // Backed right up against something: she thins out too, rather than fill the picture with coat.
-      const near = this.cam.position.distanceTo(this.spot.set(at.x, at.y + 1.2, at.z));
-      a.thin = this.staged ? 0 : 0.9 * smooth(clamp((1.7 - near) / 0.7, 0, 1));
-      (a.body.mesh.material as THREE.Material).userData.worn.value = a.thin;
+      const mine = this.paneOf(i);
+      a.thin = mine.thin[i] = this.backed(mine, at);
+      wornOf(a.body).value = a.thin;
       const told = this.told[i];
       if (told) {
+        const { cam } = mine;
         told.view = this.staged?.yaw ?? h.view;
-        told.from = yawTo(this.cam.position, at);
+        told.from = yawTo(cam.position, at);
         told.staged = this.staged !== null;
-        told.back = Math.hypot(this.cam.position.x - at.x, this.cam.position.z - at.z);
-        told.lens = this.cam.position;
+        told.back = Math.hypot(cam.position.x - at.x, cam.position.z - at.z);
+        told.lens = cam.position;
+        told.group.visible = true;
         if (i === 0) {
           if (world.first) {
             const mouth = this.heroes[0]?.body.point(BONE.head, 0, 1.49, 0.15, this.spot);
             if (mouth) this.word.update(world, dt, mouth, this.ahead.set(Math.sin(h.yaw), 0, Math.cos(h.yaw)), this.cam);
           }
           this.tags.update(this.staged || this.turning || this.posing ? null : (world.first?.tag ?? null), dt, this.cam, world.heroes[0]?.pos ?? null);
-          this.thread.staged = this.staged !== null || this.turning;
-          this.thread.update(world, h, dt, this.cam, this.pulled);
+        }
+        const thread = this.threads[i];
+        if (thread) {
+          thread.staged = this.staged !== null || this.turning;
+          thread.update(world, h, dt, cam, this.pulled);
         }
         told.update(world, h, slow, dt);
         a.body.mesh.visible = a.body.shade.visible = told.hidden < 0.5;
         // There is less of her to see if nobody has ever seen her, and nothing at all to stand in the light.
         const { thin } = told.legend;
-        if (thin > 0) (a.body.mesh.material as THREE.Material).userData.worn.value = Math.max(a.thin, thin);
+        if (thin > 0) wornOf(a.body).value = Math.max(a.thin, thin);
         if (told.shadow.gone) a.body.shade.visible = false;
-        const l = this.set.herLight;
-        l.position.copy(told.light.pos);
-        l.color.copy(told.light.color);
-        l.intensity = told.light.power * (world.country?.open || world.first ? 19 : 13);
-        // Somebody who is on fire doesn't need a lamp held for her. Everybody else is lit by her, and her face by the odd one out.
-        const glows = this.staged !== null && !this.folk[this.staged.witness] && told.light.power > 0.25;
-        this.burning = glows ? told.light.power : 0;
-        // Off to one side, somebody is holding a lamp for her face to be seen by.
-        const posed = this.staged !== null || this.posing;
-        this.lamp += ((posed ? 1 : 0) - this.lamp) * (posed ? 1 : 1 - Math.exp(-dt * 3));
-        if (this.lamp > 0.01 && !glows) {
-          const k = this.lamp / (1 + told.light.power * 3);
-          const stand = this.staged?.lamp;
-          if (stand) l.position.set(stand.x, stand.y, stand.z);
-          else {
-            this.spot.subVectors(this.cam.position, l.position).setY(0).normalize();
-            l.position.addScaledVector(this.spot, 1.5 * this.lamp).y += 0.55 * k;
-          }
-          l.color.lerp(KEY, k);
-          // With the fire behind her she is a black shape with a burning edge, until somebody says what of.
-          const unsaid = this.staged?.cry === 'fire' && h.cry?.id !== 'fire';
-          this.lit += ((unsaid ? 0.22 : 1) - this.lit) * (unsaid ? 1 : 1 - Math.exp(-dt * 9));
-          l.intensity = Math.max(l.intensity, (stand ? 3.3 : 5.5) * this.lamp * this.lit);
-        }
       }
     });
+    for (let i = world.heroes.length; i < this.heroes.length; i++) this.absent(i);
+    this.kindle(world, dt);
     for (const f of this.folk) {
       const p = world.people.find((q) => q.id === f.id);
       const t = this.folkTrack[f.id];
-      const eye = this.cam.position;
-      const here = p !== undefined && t !== undefined && p.state !== 'gone' && !(world.country?.open && Math.hypot(t.x - eye.x, t.z - eye.z) > OUT_OF_SIGHT);
+      const here = p !== undefined && t !== undefined && p.state !== 'gone' && !(world.country?.open && eyes.every((eye) => Math.hypot(t.x - eye.x, t.z - eye.z) > OUT_OF_SIGHT));
       if (!here) {
         f.body.show(false, 0);
         continue;
@@ -997,22 +1168,25 @@ export class Show {
       f.audience = sat ? this.cam.position : null;
       f.swapped = sat !== null && sat.who[0] < sat.she[0];
       f.update(world, p, at, t.pyaw + wrap(t.yaw - t.pyaw) * alpha, slow, this.wind);
-      this.wear(f.body, f.id, this.cam.position, dt);
     }
     this.friendly = world.first !== null || (world.country?.open ?? false);
-    if (this.locals) {
-      this.locals.update(world, alpha, slow, this.wind, this.cam.position);
-      for (const [id, a] of this.locals.actors) if (a.here) this.wear(a.body, id, this.cam.position, dt);
-    }
+    this.locals?.update(world, alpha, slow, this.wind, eyes);
     this.round(world, dt);
-    this.prune(world, dt);
-    this.settled = true;
+    for (const v of views) {
+      if (two) v.lend(this.fading());
+      for (const f of this.folk) if (f.body.shade.visible) this.wear(v, f.body, f.id, dt);
+      for (const [id, a] of this.locals?.actors ?? []) if (a.here) this.wear(v, a.body, id, dt);
+      this.prune(v, world, dt);
+      v.settled = true;
+      if (two) v.keep(this.fading());
+    }
     this.country(world, dt);
     if (this.rumour) {
       this.rumour.staged = this.staged !== null;
       this.rumour.update(world, dt, this.cam);
     }
     const him = this.staged && this.folk[this.staged.witness];
+    const subject = this.heroes[this.staged?.hero ?? 0];
     if (him) {
       // And another for his. It is the lamp from the brazier: nobody will miss it for a second.
       const l = this.set.brazierLight;
@@ -1020,16 +1194,15 @@ export class Show {
       this.spot.subVectors(this.cam.position, l.position).setY(0).normalize();
       l.position.addScaledVector(this.spot, 1.2);
       this.spot.set(this.spot.z, 0, -this.spot.x);
-      const her = this.heroes[0]?.body.pos;
+      const her = subject?.body.pos;
       const side = her ? Math.sign((her.x - l.position.x) * this.spot.x + (her.z - l.position.z) * this.spot.z) : 1;
       l.position.addScaledVector(this.spot, 0.9 * side).y += 0.35;
       l.intensity = 4.2;
     }
-    const h = world.heroes[0];
     const stood = this.staged?.lamp;
     if (this.burning > 0 && this.staged && !him) {
       const l = this.set.brazierLight;
-      const her = (this.heroes[0] as HeroActor).body;
+      const her = (subject as HeroActor).body;
       if (stood) l.position.set(stood.x, stood.y, stood.z);
       else {
         her.joint(BONE.head, l.position);
@@ -1039,16 +1212,59 @@ export class Show {
       l.color.copy(KEY);
       l.intensity = 2.6;
     }
-    this.hoop.away = this.staged !== null || this.turning;
-    this.due = (h ? this.hoop.update(world, h, this.cam, dt, Math.floor(night.uTime.value * 12)) : false) || this.due;
-    this.gold.hoop = this.hoop.shown ? this.hoop.at : null;
+    this.hoops.forEach((hoop, i) => {
+      const h = world.heroes[i];
+      // With somebody else to look at, whoever isn't being looked over the shoulder of has nothing in her hand.
+      hoop.away = this.staged !== null || this.turning || (!two && world.heroes.length > 1);
+      if (h && hoop.update(world, h, this.paneOf(i).cam, dt, Math.floor(night.uTime.value * 12))) this.due[i] = true;
+      const ties = this.gold.ties[i];
+      if (ties) ties.hoop = h && hoop.shown ? hoop.at : null;
+    });
     this.fx.rings.hidden = this.staged !== null;
     this.fx.update(world, slow, dt, this.cam.position);
+    if (!two) this.unpick(this.now);
+    this.gold.update(world, slow, dt, eyes);
+  }
+
+  /** So much thread, and no more, on everybody; and most of it on whoever is nearest. */
+  private unpick(p: Pane): void {
     // A long lens brings a thing nearer.
-    const lens = Math.tan((this.cam.fov * Math.PI) / 360) / Math.tan((50 * Math.PI) / 360);
-    this.told.forEach((t, i) => t.seen(this.cam.position.distanceTo((this.heroes[i] as HeroActor).body.pos) * lens * this.small));
-    this.gold.update(world, slow, dt, this.cam.position);
-    this.print.uniforms.uLinen.value = this.fx.linen;
+    const lens = Math.tan((p.cam.fov * Math.PI) / 360) / Math.tan((50 * Math.PI) / 360);
+    const small = this.small * (this.views.length > 1 ? HALVED : 1);
+    this.told.forEach((t, i) => t.group.visible && t.seen(p.cam.position.distanceTo((this.heroes[i] as HeroActor).body.pos) * lens * small));
+  }
+
+  /** The light there is from her, or the lamp that somebody is holding up for her; and there is only one of it, so if there are two of them the brighter has it. */
+  private kindle(world: World, dt: number): void {
+    const { staged } = this;
+    const [one, other] = this.told;
+    const i = staged ? (staged.hero ?? 0) : world.heroes.length > 1 && one && other && other.light.power > one.light.power ? 1 : 0;
+    const [h, told] = [world.heroes[i], this.told[i]];
+    if (!h || !told) return;
+    if (world.heroes.length > 1) told.shine();
+    const l = this.set.herLight;
+    l.position.copy(told.light.pos);
+    l.color.copy(told.light.color);
+    l.intensity = told.light.power * (world.country?.open || world.first ? 19 : 13);
+    // Somebody who is on fire doesn't need a lamp held for her. Everybody else is lit by her, and her face by the odd one out.
+    const glows = staged !== null && !this.folk[staged.witness] && told.light.power > 0.25;
+    this.burning = glows ? told.light.power : 0;
+    // Off to one side, somebody is holding a lamp for her face to be seen by.
+    const posed = staged !== null || this.posing;
+    this.lamp += ((posed ? 1 : 0) - this.lamp) * (posed ? 1 : 1 - Math.exp(-dt * 3));
+    if (this.lamp <= 0.01 || glows) return;
+    const k = this.lamp / (1 + told.light.power * 3);
+    const stand = staged?.lamp;
+    if (stand) l.position.set(stand.x, stand.y, stand.z);
+    else {
+      this.spot.subVectors(this.paneOf(i).cam.position, l.position).setY(0).normalize();
+      l.position.addScaledVector(this.spot, 1.5 * this.lamp).y += 0.55 * k;
+    }
+    l.color.lerp(KEY, k);
+    // With the fire behind her she is a black shape with a burning edge, until somebody says what of.
+    const unsaid = staged?.cry === 'fire' && h.cry?.id !== 'fire';
+    this.lit += ((unsaid ? 0.22 : 1) - this.lit) * (unsaid ? 1 : 1 - Math.exp(-dt * 9));
+    l.intensity = Math.max(l.intensity, (stand ? 3.3 : 5.5) * this.lamp * this.lit);
   }
 
   /** Everybody's turn to talk, and what comes of it. */
@@ -1090,81 +1306,82 @@ export class Show {
       }
     }
     if (valley) valley.group.visible = true;
-    const lent = valley?.update(world, dt, cam.position) ?? null;
+    const lent = valley?.update(world, dt, this.views.map((v) => v.cam.position)) ?? null;
+    set.also = this.views[1]?.cam.position ?? null;
     set.update(world, dt, cam.position, lent);
     set.windows.near(valley?.town.visible ?? false);
     set.farBridge.visible = !valley?.bridge.visible;
     const h = world.heroes[0];
     if (!world.country?.open || !h) return;
-    // The lamp in the sky goes with her, once she is out of the field.
-    const off = Math.hypot(h.pos.x, h.pos.z);
-    const k = smooth((off - FIELDS_EDGE) / 9);
     // Somebody has arranged this one: her in the light, and what the light makes of her on the wall.
-    if (this.staged && world.phase === 'gate') set.hour(world.country.day, h.pos.x, h.pos.z, 11.5, SQUARE + 5.5);
-    else set.hour(world.country.day, h.pos.x * k, h.pos.z * k);
+    const it = (this.staged && world.heroes[this.staged.hero ?? 0]) || h;
+    if (this.staged && world.phase === 'gate') return set.hour(world.country.day, it.pos.x, it.pos.z, 11.5, SQUARE + 5.5);
+    // The lamp in the sky goes with her, once she is out of the field; and halfway between them, if there are two.
+    const he = world.heroes[1] ?? h;
+    const [x, z] = [(h.pos.x + he.pos.x) / 2, (h.pos.z + he.pos.z) / 2];
+    const k = smooth((Math.hypot(x, z) - FIELDS_EDGE) / 9);
+    set.hour(world.country.day, x * k, z * k);
   }
 
   /** And so do the thorn, the scythes and the house, all of each of them at once or not at all. */
-  private prune(world: World, dt: number): void {
-    const h = world.heroes[0];
+  private prune(p: Pane, world: World, dt: number): void {
+    const h = world.heroes[p.who];
     const { thorn, scythes, house } = this.set;
     if (this.staged || !h) {
       thorn.value = this.staged?.gone.includes('thorn') ? 1 : 0;
       scythes.value = house.value = 0;
       for (const w of this.slight) w.value = 0;
-      this.swallowed = 0;
-      this.clearFor.fill(AWAY_FOR);
+      p.swallowed = 0;
+      p.clearFor.fill(AWAY_FOR);
       return;
     }
-    const eye = this.cam.position;
-    const fade = (i: number, w: { value: number }, clear: number): void => {
+    const eye = p.cam.position;
+    const fade = (i: number, w: Worn, clear: number): void => {
       const inTheWay = clear < (w.value > 0.5 ? 0.45 : 0.15);
-      this.clearFor[i] = inTheWay || !this.settled ? 0 : (this.clearFor[i] as number) + dt;
+      const been = (p.clearFor[i] = inTheWay || !p.settled ? 0 : (p.clearFor[i] as number) + dt);
       // Gone at once, but it comes back only when it has been out of the way for a while: a house that winks is worse than no house.
-      const want = inTheWay || (this.settled && w.value > 0.5 && (this.clearFor[i] as number) < AWAY_FOR) ? 1 : 0;
-      w.value = this.settled ? clamp(w.value + Math.sign(want - w.value) * dt * 9, 0, 1) : want;
+      const want = inTheWay || (p.settled && w.value > 0.5 && been < AWAY_FOR) ? 1 : 0;
+      w.value = p.settled ? clamp(w.value + Math.sign(want - w.value) * dt * 9, 0, 1) : want;
     };
-    SLIGHT.forEach((s, i) => {
-      const w = this.slight[i] as { value: number };
-      fade(3 + i, w, slightClear(i, eye, h.pos));
-      night.uGone.value[i]?.set(s.x, s.z, s.wide, w.value);
-    });
+    SLIGHT.forEach((_, i) => fade(3 + i, this.slight[i] as Worn, slightClear(i, eye, h.pos)));
+    this.gone();
     fade(0, thorn, thornClear(eye, h.pos));
     // Once they are all over the ground they are in nobody's way.
     fade(1, scythes, world.solids.some((s) => s.id === 'scythes') ? rackClear(eye, h.pos) : 9);
-    const t = this.told[0];
-    const big = t?.towering;
-    fade(2, house, houseClear(eye, h.pos, big ?? null, t?.landing));
+    // Whichever of them it is that is as big as a house, whose own camera can hardly help it.
+    const big = this.told.find((q) => q.group.visible && q.towering);
+    fade(2, house, houseClear(eye, h.pos, big?.towering ?? null, big?.landing));
     // And nobody wants to know what is under a giant's coat.
-    const skirts = t && big ? Math.hypot(t.giantNow.x - eye.x, t.giantNow.z - eye.z) - big.high * 0.2 : 9;
-    this.swallowed = clamp(this.swallowed + (skirts < (this.swallowed > 0.5 ? 0.9 : 0.5) ? 8 : -6) * dt, 0, 1);
-    night.uVast.value = 1.05 + 7 * smooth(this.swallowed);
-    t?.legend.clear(eye, dt, !this.settled);
+    const skirts = big?.towering ? Math.hypot(big.giantNow.x - eye.x, big.giantNow.z - eye.z) - big.towering.high * 0.2 : 9;
+    p.swallowed = clamp(p.swallowed + (skirts < (p.swallowed > 0.5 ? 0.9 : 0.5) ? 8 : -6) * dt, 0, 1);
+    night.uVast.value = 1.05 + 7 * smooth(p.swallowed);
+    for (const t of this.told) if (t.group.visible) t.legend.clear(eye, dt, !p.settled);
   }
 
-  /** How far we have been walked into by a giant. */
-  private swallowed = 0;
-  /** How long each of them has been out of the way. */
-  private readonly clearFor = Array.from({ length: 3 + SLIGHT.length }, () => AWAY_FOR);
   /** How much of each sheaf has been taken away. */
-  private readonly slight = SLIGHT.map(() => ({ value: 0 }));
+  private readonly slight: Worn[] = SLIGHT.map(() => ({ value: 0 }));
+  /** Tells whatever has been taken away with it. */
+  private gone(): void {
+    SLIGHT.forEach((s, i) => night.uGone.value[i]?.set(s.x, s.z, s.wide, (this.slight[i] as Worn).value));
+  }
 
   /** Somebody standing between the camera and her gets holes in them. */
-  private wear(body: Body, who: number, from: THREE.Vector3, dt: number): void {
+  private wear(p: Pane, body: Body, who: number, dt: number): void {
+    const from = p.cam.position;
     const at = body.pos;
-    const to = night.uSeen.value;
+    const to = p.her;
     const dx = to.x - from.x;
     const dz = to.z - from.z;
     const len = Math.hypot(dx, dz);
     const t = ((at.x - from.x) * dx + (at.z - from.z) * dz) / len;
     const off = Math.abs((at.x - from.x) * dz - (at.z - from.z) * dx) / len;
     const near = Math.hypot(at.x - from.x, at.z - from.z);
-    const w = (body.mesh.material as THREE.Material).userData.worn as { value: number };
+    const w = wornOf(body);
     if (this.staged) {
       // Whoever was asked to step out of it has. And anybody who has wandered across the front of it since is not there either.
       const across = near < (w.value > 0.5 ? 1.3 : 1.05) || (t > 0 && t < len - 1.1 && off < (w.value > 0.5 ? 0.62 : 0.45));
       const want = this.staged.out.has(who) || (across && who !== this.staged.witness) ? 1 : 0;
-      w.value = this.settled ? clamp(w.value + Math.sign(want - w.value) * dt * 5, 0, 1) : want;
+      w.value = p.settled ? clamp(w.value + Math.sign(want - w.value) * dt * 5, 0, 1) : want;
       return;
     }
     // All there or all gone, and quickly: a man half worn away is not a thing anybody should have to look at.
@@ -1172,7 +1389,7 @@ export class Show {
     const gone = w.value > 0.5;
     const between = this.friendly ? t > 0 && t < len - (gone ? 0.35 : 0.55) && off < (gone ? 0.72 : 0.5) : t > 0 && t < len - (gone ? 1.9 : 2.3) && off < (gone ? 0.9 : 0.62);
     const want = near < (gone ? 1.8 : 1.5) || between ? 1 : 0;
-    w.value = this.settled ? clamp(w.value + Math.sign(want - w.value) * dt * 4.5, 0, 1) : want;
+    w.value = p.settled ? clamp(w.value + Math.sign(want - w.value) * dt * 4.5, 0, 1) : want;
   }
 
   /** Out of the field, and among people who only want to talk. */
@@ -1196,59 +1413,106 @@ export class Show {
     night.uMist.value = take?.haze ?? 1;
     this.print.uniforms.uExposure.value = take?.light ?? 1;
     this.gold.staged = take !== null;
-    this.settled = false;
+    for (const p of [this.whole, ...this.halves]) p.settled = false;
   }
 
-  /** Whether everybody who ought to be out of the way already is. */
-  private settled = true;
-
-  /** The stitched picture wants taking again. */
-  private due = false;
+  /** Whose stitched picture wants taking again, and whose was taken last. */
+  private readonly due = [false, false];
+  private took = 1;
 
   private readonly spot = new THREE.Vector3();
   private readonly ahead = new THREE.Vector3();
 
   draw(world: World): void {
-    this.r.info.reset();
-    const h = world.heroes[0];
-    const told = this.told[0];
-    if (this.due && h && told) {
-      this.hoop.take(this.r, world, h, told);
-      this.due = false;
-    } else if (!this.hung?.draw(this.r)) this.rumour?.draw(this.r);
+    const { r, views } = this;
+    const two = views.length > 1;
+    r.info.reset();
+    // Only one small picture at a time, turn and turn about.
+    const next = [1 - this.took, this.took].find((i) => this.due[i]);
+    if (next !== undefined) {
+      this.hoops[next]?.take(r, world, this.told);
+      this.due[next] = false;
+      this.took = next;
+    } else if (!this.hung?.draw(r)) this.rumour?.draw(r);
     // One a frame, before anybody has anything to say.
-    const next = this.folk.find((f) => f.body.shade.visible && !this.portraits[f.id]);
-    if (next) this.sit(next.id, next.body);
+    const sitter = this.folk.find((f) => f.body.shade.visible && !this.portraits[f.id]);
+    if (sitter) this.sit(sitter.id, sitter.body);
     else if (this.locals)
       for (const [id, a] of this.locals.actors)
         if (a.here && !this.portraits[id]) {
           this.sit(id, a.body);
           break;
         }
-    const c = this.cam;
+    const page = r.getSize(new THREE.Vector2());
+    views.forEach((v, i) => {
+      this.now = v;
+      if (two) this.turn(v);
+      const print = (two && this.half) || this.print;
+      this.ready(v, print);
+      if (i === 0) {
+        this.set.shade(night.uTime.value, this.still, this.day(world));
+        this.set.tracks.flush(r, performance.now() / 1000);
+      }
+      r.setRenderTarget(print.target);
+      r.clear();
+      // Nobody has moved since the first of them was drawn.
+      this.scene.matrixWorldAutoUpdate = i === 0;
+      r.render(this.scene, v.cam);
+      this.scene.matrixWorldAutoUpdate = true;
+      this.stats.calls = r.info.render.calls;
+      this.stats.triangles = r.info.render.triangles;
+      if (!two) return print.print(v.cam);
+      r.setScissorTest(true);
+      print.print(v.cam, new THREE.Vector4((i * page.x) / 2, 0, page.x / 2, page.y));
+      r.setScissorTest(false);
+    });
+    if (two) r.setViewport(0, 0, page.x, page.y);
+    this.now = views[0] as Pane;
+  }
+
+  /** The same instant, for whoever is looking out of this one. */
+  private turn(v: Pane): void {
+    v.lend(this.fading());
+    this.gone();
+    night.uVast.value = 1.05 + 7 * smooth(v.swallowed);
+    this.set.face(v.cam.position);
+    this.heroes.forEach((a, i) => {
+      const told = this.told[i];
+      if (!told?.group.visible) return;
+      const { thin } = told.legend;
+      v.thin[i] = this.backed(v, a.body.pos);
+      wornOf(a.body).value = Math.max(v.thin[i] as number, thin);
+      // Whoever it is whose back this is has every stitch of her there. The other one is only somebody she knows.
+      const here = told.hidden < 0.5;
+      a.body.show(here, i === v.who ? 0 : v.cam.position.distanceTo(a.body.pos) * this.small * HALVED);
+      if (told.shadow.gone) a.body.shade.visible = false;
+    });
+    this.fx.face(v.cam.position, v.thin);
+    this.unpick(v);
+  }
+
+  /** Everything that depends on where the picture is being taken from, just before it is. */
+  private ready(v: Pane, print: Print): void {
+    const c = v.cam;
+    const two = this.views.length > 1;
     // Nothing comes between the camera and her: whatever tries has a hole worn in it.
-    const chest = this.heroes[0]?.body.joint(BONE.chest, this.spot);
-    // Not when it has been set up: then there is nothing in the way, and it would only wear holes in the scenery.
-    if (chest) night.uSeen.value.set(chest.x, chest.y, chest.z, this.staged ? 0 : 1);
-    const { at } = this.hoop;
+    const chest = this.heroes[this.staged?.hero ?? v.who]?.body.joint(BONE.chest, this.spot);
+    if (chest) {
+      v.her.copy(chest);
+      // Not when it has been set up: then there is nothing in the way, and it would only wear holes in the scenery.
+      night.uSeen.value.set(chest.x, chest.y, chest.z, this.staged ? 0 : 1);
+    }
+    const { at } = v.hoop;
     if (this.front > 0) {
       const p = c.getWorldDirection(this.spot).multiplyScalar(this.front).add(c.position);
       night.uPeep.value.set(p.x, p.y, p.z, this.front * 2);
-    } else night.uPeep.value.set(at.x, at.y, at.z, this.hoop.reach);
-    night.uPixel.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / this.print.target.height;
-    for (const f of this.folk) {
-      if (!f.body.shade.visible) continue;
-      f.body.show(true, f.body.pos.distanceTo(c.position) * this.small, (f.body.mesh.material as THREE.Material).userData.worn.value > 0.98);
-    }
+    } else night.uPeep.value.set(at.x, at.y, at.z, v.hoop.reach);
+    night.uPixel.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / print.target.height;
+    const small = this.small * (two ? HALVED : 1);
+    for (const f of this.folk) if (f.body.shade.visible) f.body.show(true, f.body.pos.distanceTo(c.position) * small, wornOf(f.body).value > 0.98);
     // In a picture that has been arranged, whoever isn't near it isn't in focus either.
-    if (this.locals) for (const a of this.locals.actors.values()) if (a.here) a.show(true, a.body.pos.distanceTo(c.position) * this.small * (this.staged ? 1.25 : 1));
-    this.set.shade(night.uTime.value, this.still, this.day(world));
-    this.set.tracks.flush(this.r, performance.now() / 1000);
-    this.r.setRenderTarget(this.print.target);
-    this.r.clear();
-    this.r.render(this.scene, c);
-    this.stats.calls = this.r.info.render.calls;
-    this.stats.triangles = this.r.info.render.triangles;
-    this.print.print(c);
+    if (this.locals) for (const a of this.locals.actors.values()) if (a.here) a.show(true, a.body.pos.distanceTo(c.position) * small * (this.staged ? 1.25 : 1));
+    if (two) this.lens(print, v);
+    print.uniforms.uLinen.value = Math.max(this.fx.linen[this.staged?.hero ?? v.who] ?? 0, this.stopped.linen) * this.stopped.lit;
   }
 }

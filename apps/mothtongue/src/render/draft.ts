@@ -119,7 +119,10 @@ void main() {
   // Her face is ruled off from her hood, or between them they are somebody with a beard.
   bool face = k == 8.0;
   // Told, and not only seen, she is dressed in what there is to tell anybody in: madder, and gold round the middle, and an indigo hood.
-  if (uDyed > 0.5) k = k == 1.0 ? 3.0 : k == 3.0 ? 4.0 : k == 2.0 ? 7.0 : k;
+  // Whoever she goes about with came in a grey coat, which is nothing to see on a dark night; and to be told of, that goes in indigo, under a gold hat.
+  if (uDyed > 2.5) k = k == 0.0 || k == 10.0 ? 7.0 : k == 1.0 || k == 6.0 ? 4.0 : k;
+  else if (uDyed > 1.5) k = k == 0.0 ? 10.0 : k;
+  else if (uDyed > 0.5) k = k == 1.0 ? 3.0 : k == 3.0 ? 4.0 : k == 2.0 ? 7.0 : k;
   k = hushed(k);
   gl_FragColor = vec4((k * 16.0 + 8.0) / 255.0, (face ? 9.0 : uId) / 16.0, 0.0, 1.0);
 }`;
@@ -419,6 +422,11 @@ export function plain(body: Body, id: number): THREE.SkinnedMesh {
   return m;
 }
 
+/** Hers, or the other one's. */
+export type Dyed = 'hers' | 'theirs';
+/** Which of the dyes a coat goes in: told of, or only seen. */
+export const dyeOf = (who: Dyed, told: boolean): number => (who === 'theirs' ? 2 : 0) + (told ? 1 : 0);
+
 /** How many people anybody would put a face on, in one picture. */
 export const HEADS = 3;
 /** Where nobody has a face. */
@@ -526,9 +534,18 @@ export class Press {
 /** Which drawing each real thing goes in. */
 type Real = 'bonfire' | 'brazier' | 'moon' | 'thorn' | 'lantern' | 'scythes' | 'scarecrow';
 
+/** Somebody to be drawn, and everything they could be taken for. */
+interface Sitter {
+  /** What somebody sees is the coat she has on. What they keep is what they'll say it was. */
+  she: THREE.SkinnedMesh;
+  /** Which of them it is, for the dyer. */
+  who: Dyed;
+  told: Map<CryId, THREE.Mesh[]>;
+}
+
 export class Board {
   private readonly scene = new THREE.Scene();
-  private readonly told = new Map<CryId, THREE.Mesh[]>();
+  private readonly sitters: Sitter[] = [];
   /** Anything else that somebody took it for. */
   private readonly odd = new Map<Embroidery, THREE.Mesh>();
   private readonly real = {} as Record<Real, THREE.Object3D>;
@@ -538,16 +555,15 @@ export class Board {
   private readonly press: Press;
   private readonly pixel = { value: 0.002 };
   private turn = 0;
-  /** What somebody sees is the coat she has on. What they keep is what they'll say it was. */
-  private readonly she: THREE.SkinnedMesh;
 
-  constructor(made: Record<ThingName, Made>, body: Body, said: Readonly<Record<CryId, readonly Embroidery[]>>, n = 512) {
+  /** Somebody else who might be taken for something. */
+  add(body: Body, said: Readonly<Record<CryId, readonly Embroidery[]>>, who: Dyed): void {
     const { scene } = this;
-    scene.matrixWorldAutoUpdate = true;
-    this.she = plain(body, 1);
-    scene.add(this.she);
+    const she = plain(body, 1);
+    const told = new Map<CryId, THREE.Mesh[]>();
+    scene.add(she);
     for (const [cry, list] of Object.entries(said) as [CryId, readonly Embroidery[]][])
-      this.told.set(
+      told.set(
         cry,
         // The shadow between a giant's boots and hers is for people who were there.
         list.slice(0, cry === 'giant' ? 1 : list.length).map((e) => {
@@ -556,7 +572,12 @@ export class Board {
           return m;
         }),
       );
+    this.sitters.push({ she, who, told });
+  }
 
+  constructor(made: Record<ThingName, Made>, n = 512) {
+    const { scene } = this;
+    scene.matrixWorldAutoUpdate = true;
     const solids = solidsOfField();
     const at = (o: THREE.Object3D, x: number, z: number, yaw = 0): THREE.Object3D => {
       o.position.set(x, ground(x, z), z);
@@ -611,26 +632,29 @@ export class Board {
     await this.press.ready(r, this.scene, cam);
   }
 
-  /** Draws it on to `to`, as seen by `cam`: her dressed as `cry`, and what it was that made them think so. */
-  draw(r: THREE.WebGLRenderer, cam: THREE.PerspectiveCamera, world: World, cry: CryId | null, prop: string | null, to: Sheet, line: THREE.Vector3 | null = null, instead: Embroidery | null = null): void {
+  /** Draws it on to `to`, as seen by `cam`: whichever of them it is `of` dressed as `cry`, and what it was that made them think so. */
+  draw(r: THREE.WebGLRenderer, cam: THREE.PerspectiveCamera, world: World, of: number, cry: CryId | null, prop: string | null, to: Sheet, line: THREE.Vector3 | null = null, instead: Embroidery | null = null): void {
     if (instead && !this.odd.has(instead)) {
       const m = silk(instead, 2, this.pixel);
       this.odd.set(instead, m);
       this.scene.add(m);
     }
     for (const [e, m] of this.odd) m.visible = e === instead;
-    for (const [id, list] of this.told)
-      for (const m of list) {
-        m.visible = id === cry && !instead;
-        if (m.visible) (m.userData.skeleton as THREE.Skeleton).update();
-      }
+    this.sitters.forEach((s, i) => {
+      s.she.visible = i === of;
+      for (const [id, list] of s.told)
+        for (const m of list) {
+          m.visible = i === of && id === cry && !instead;
+          if (m.visible) (m.userData.skeleton as THREE.Skeleton).update();
+        }
+    });
     const on = (id: string): boolean => world.props.find((p) => p.id === id)?.on ?? true;
     for (const [id, o] of Object.entries(this.real) as [Real, THREE.Object3D][]) {
       const crows = id === 'scarecrow';
       // If it is nothing in particular, then everything there is to choose from.
       o.visible = cry === null ? !crows && on(id) : crows ? cry === 'crows' : id === (prop ?? '') && on(id);
     }
-    (this.she.material as THREE.ShaderMaterial).uniforms.uDyed!.value = line ? 1 : 0;
+    for (const s of this.sitters) (s.she.material as THREE.ShaderMaterial).uniforms.uDyed!.value = dyeOf(s.who, line !== null);
     this.wain.visible = cry === 'wings' || cry === null;
     // Where everybody stands on one line, a lamp that was nearer than she was stands on it too.
     const lamp = this.real.lantern.position;

@@ -1,6 +1,6 @@
 // One night in one field, in real time: hands in, sixtieths of a second through the rules, pictures out.
 
-import type { Input } from '../input/input.ts';
+import type { Hands, Input } from '../input/input.ts';
 import { preview } from '../sim/belief.ts';
 import { evening } from '../sim/country.ts';
 import { eyesBy } from '../sim/eyes.ts';
@@ -23,6 +23,9 @@ export interface Listener {
 /** How long somebody else's picture takes to become hers again, when she walks out of it. */
 const HANDS_OVER = 1.35;
 
+/** How much wider a picture has to be when it is only half a page across, in degrees. */
+const HALF_A_PAGE = 9;
+
 /** Part of the way from one picture to another. */
 function between(a: Shot, b: Shot, k: number): Shot {
   const mix = (p: Vec3, q: Vec3): Vec3 => ({ x: lerp(p.x, q.x, k), y: lerp(p.y, q.y, k), z: lerp(p.z, q.z, k) });
@@ -32,9 +35,14 @@ function between(a: Shot, b: Shot, k: number): Shot {
 
 export class Night {
   world: World;
-  eye: Eye;
+  /** One for everybody who is playing. */
+  eyes: Eye[] = [];
   readonly show: Show;
   readonly input: Input;
+  /** Whoever else has sat down. */
+  friend: Hands | null = null;
+  /** Both of them are looking at the same thing, whether or not anybody arranged it. */
+  together = false;
   /** Anybody else who wants to hear about it: subtitles, sound, the album. */
   readonly listeners: Listener[] = [];
   /** Called once a frame, when everybody is where they are going to be. */
@@ -65,12 +73,31 @@ export class Night {
     this.show = show;
     this.input = input;
     this.world = evening(seed);
-    this.eye = new Eye(this.hero.view);
+    this.open();
     this.show.begin(this.world);
   }
 
   get hero(): Hero {
     return this.world.heroes[0] as Hero;
+  }
+  get eye(): Eye {
+    return this.eyes[0] as Eye;
+  }
+
+  /** Everybody opens their eyes, looking whichever way they are facing. */
+  private open(): void {
+    this.eyes = this.world.heroes.map((h) => new Eye(h.view));
+  }
+
+  /** Whoever has just sat down opens theirs; or whoever has gone shuts them. */
+  joined(): void {
+    const { heroes } = this.world;
+    this.eyes.length = Math.min(this.eyes.length, heroes.length);
+    for (const h of heroes.slice(this.eyes.length)) this.eyes.push(new Eye(h.view));
+  }
+
+  private handsOf(n: number): Hands | null {
+    return n === 0 ? this.input : this.friend;
   }
 
   again(seed: number, waiting = false): void {
@@ -91,14 +118,19 @@ export class Night {
     this.ear.again();
     this.paused = false;
     this.hands = true;
-    this.eye = new Eye(this.hero.view);
+    this.together = false;
+    this.open();
     this.left = 0;
     this.show.begin(this.world);
   }
 
   private hear(e: SimEvent): void {
-    const { world, eye, show, input } = this;
-    const h = this.hero;
+    const { world, show } = this;
+    // Whoever it happened to feels it, and nobody else does.
+    const n = 'hero' in e && typeof e.hero === 'number' ? e.hero : 0;
+    const h = world.heroes[n] ?? this.hero;
+    const eye = this.eyes[n] ?? this.eye;
+    const input = { thump: (a: number, b: number, ms: number): void => this.handsOf(n)?.thump(a, b, ms) };
     show.event(world, e);
     for (const l of this.listeners) l.event(world, e);
     switch (e.type) {
@@ -116,6 +148,12 @@ export class Night {
         if (this.cut) this.cut.shout();
         else if (w) eye.frame(world, h, w.pos, e.cry);
         input.thump(0.5, 0.8, 260);
+        // Whoever said it wants to see what they have done.
+        const by = world.heroes[-1 - e.shouter];
+        if (by) {
+          this.eyes[by.id]?.mind(by.pos, h.pos);
+          this.handsOf(by.id)?.thump(0.25, 0.5, 180);
+        }
         break;
       }
       case 'fizzle':
@@ -217,8 +255,8 @@ export class Night {
     }
   }
 
-  private beat(i: Intent): void {
-    step(this.world, [i]);
+  private beat(all: readonly Intent[]): void {
+    step(this.world, all);
     this.show.stepped(this.world);
     // Things that happen may ask for more things to happen; those can wait for the next step.
     const now = this.world.events.splice(0);
@@ -253,53 +291,77 @@ export class Night {
   /** A sixtieth of a second with somebody else's hands on her, and nobody looking. */
   push(i: Intent): void {
     const { world, eye, show } = this;
-    this.beat(i);
+    this.beat([i, ...world.heroes.slice(1).map((h) => idle(h.view))]);
     eye.tall = show.told[0]?.towering ?? null;
     eye.update(world, this.hero, this.hero.pos, DT);
     show.look(eye);
     show.animate(world, DT, 1);
   }
 
+  /** What the one of them sees who has only half the page to see it on. */
+  private halfOf(n: number): Shot {
+    const eye = this.eyes[n] as Eye;
+    return { pos: eye.pos, look: eye.look, fov: eye.fov + eye.more, focus: eye.focus, deep: eye.deep, soft: eye.soft };
+  }
+
   /** `real` seconds have gone by since the last picture. */
   frame(real: number, draw = true): void {
-    const { world, eye, show, input } = this;
+    const { world, eye, show } = this;
     const dt = Math.min(0.1, real);
     const h = this.hero;
     if (!this.paused) {
-      const look = input.turned(dt);
-      const i = this.hands ? input.intent(eye.heading) : idle(eye.heading);
-      const about = Math.hypot(i.mx, i.my) > 0.3 || i.jump || i.dodge || Math.abs(look.x) + Math.abs(look.y) > 0.6 * dt;
-      if (this.cut && (!this.cut.update(dt, this.hands && (about || i.strike)) || world.phase === 'word')) this.cut = null;
-      this.last.update(world, h, dt, this.hands && about, show.cam.aspect, eye.pos);
-      this.arrival.update(world, h, dt, show.cam.aspect);
+      if (this.eyes.length !== world.heroes.length) this.joined();
+      const { aspect } = show.cam;
+      const looks: { x: number; y: number }[] = [];
+      const all = this.eyes.map((e, n): Intent => {
+        const by = this.handsOf(n);
+        looks[n] = by?.turned(dt) ?? { x: 0, y: 0 };
+        return this.hands && by ? by.intent(e.heading) : idle(e.heading);
+      });
+      const about = all.some((i, n) => Math.hypot(i.mx, i.my) > 0.3 || i.jump || i.dodge || Math.abs(looks[n]!.x) + Math.abs(looks[n]!.y) > 0.6 * dt);
+      if (this.cut && (!this.cut.update(dt, this.hands && (about || all.some((i) => i.strike))) || world.phase === 'word')) this.cut = null;
+      this.last.update(world, h, dt, this.hands && about, aspect, eye.pos);
+      this.arrival.update(world, h, dt, aspect);
       this.evening.sun = show.sun;
-      this.evening.update(world, h, dt, this.hands && about, show.cam.aspect);
-      this.company.update(world, h, dt, false, show.cam.aspect);
+      this.evening.update(world, h, dt, this.hands && about, aspect);
+      this.company.update(world, h, dt, false, aspect);
       if (this.evening.then !== null) eye.face(this.evening.then);
       if (this.evening.cuts) this.given = null;
-      // Nobody turns a camera they aren't looking through.
-      if (this.hands && !this.staged) eye.turn(look.x, look.y);
-      // When they get it back it will be looking the way the picture was, so that away is still away.
-      if (this.last.take) eye.face(this.last.take.yaw);
-      eye.helps = this.hands ? input.helped : 0;
+      this.eyes.forEach((e, n) => {
+        // Nobody turns a camera they aren't looking through.
+        const look = looks[n] as { x: number; y: number };
+        if (this.hands && !this.staged) e.turn(look.x, look.y);
+        // When they get it back it will be looking the way the picture was, so that away is still away.
+        if (this.last.take) e.face(this.last.take.yaw);
+        e.helps = this.hands ? (this.handsOf(n)?.helped ?? 0) : 0;
+      });
       this.left += dt;
       let n = 0;
       while (this.left >= DT) {
         this.left -= DT;
-        this.beat(i);
+        this.beat(all);
         n++;
       }
-      if (n > 0) input.spent();
+      if (n > 0) for (const k of world.heroes.keys()) this.handsOf(k)?.spent();
+      if (this.eyes.length !== world.heroes.length) this.joined();
       const a = this.left / DT;
-      show.heroAt(0, a, this.at);
-      eye.tall = show.told[0]?.towering ?? null;
-      eye.aspect = show.cam.aspect;
-      eye.update(world, h, this.at, dt);
+      const two = world.heroes.length > 1 && !this.staged && !this.together && show.able;
+      show.split(two);
+      this.eyes.forEach((e, k) => {
+        show.heroAt(k, a, this.at);
+        e.tall = show.told[k]?.towering ?? null;
+        e.aspect = show.cam.aspect;
+        e.more = two ? HALF_A_PAGE : 0;
+        e.update(world, world.heroes[k] as Hero, this.at, dt);
+      });
       const shot = this.shot?.(eye, dt);
-      this.ear.update(world, h, dt, (this.hands && about) || this.staged !== null, show.cam.aspect, eye);
+      this.ear.update(world, h, dt, (this.hands && about) || this.staged !== null || world.heroes.length > 1, show.cam.aspect, eye);
       show.stage(this.staged, world);
       if (show.rumour) show.rumour.between = this.ear.shot && this.ear.stop !== null ? { stop: this.ear.stop, at: this.ear.disc, size: this.ear.size } : null;
-      show.look(this.view((this.cut?.on ? this.cut.shot() : null) ?? this.last.shot() ?? this.arrival.shot() ?? this.evening.take ?? this.company.take ?? shot ?? null, dt));
+      if (two) {
+        this.given = null;
+        for (const k of this.eyes.keys()) show.look(this.halfOf(k), k);
+      } else show.look(this.view((this.cut?.on ? this.cut.shot() : null) ?? this.last.shot() ?? this.arrival.shot() ?? this.evening.take ?? this.company.take ?? shot ?? null, dt));
       show.animate(world, dt, a);
       for (const f of this.after) f(dt);
     }

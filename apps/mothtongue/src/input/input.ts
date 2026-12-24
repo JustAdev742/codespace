@@ -8,6 +8,20 @@ export type Act = 'forward' | 'back' | 'left' | 'right' | 'lookLeft' | 'lookRigh
 export type Nav = 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'pause';
 export type Device = 'keys' | 'pad' | 'touch';
 
+/** What anybody has to have to be somebody. */
+export interface Hands {
+  /** How much the camera ought to help them. */
+  helped: number;
+  /** How far they have turned it since this was last asked. */
+  turned(dt: number): { x: number; y: number };
+  /** What they are trying to do, looking that way. */
+  intent(view: number): Intent;
+  /** Everything they tapped has been seen. */
+  spent(): void;
+  /** Something they ought to be able to feel. */
+  thump(strong: number, weak: number, ms: number): void;
+}
+
 /** Physical keys, so that they sit under the same fingers on every layout. */
 export const KEYS: Record<Act, readonly string[]> = {
   forward: ['KeyW'],
@@ -57,7 +71,7 @@ function stick(x: number, y: number): { x: number; y: number } {
   return { x: x * k, y: y * k };
 }
 
-export class Input {
+export class Input implements Hands {
   device: Device = 'keys';
   /** How much the camera ought to help: 0 for somebody with a hand on a mouse, 1 with a stick or with keys alone, and more for a thumb that has everything else to do as well. */
   helped = 1;

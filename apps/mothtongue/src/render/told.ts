@@ -162,9 +162,9 @@ export class Told {
   /** Nobody is wearing it. It is only for drawing, and gives off no light. */
   private readonly paper: boolean;
 
-  /** `like`: whoever is really wearing all this, if this is only somebody to draw it from. */
-  constructor(made: Puppet, body: Body, layer: number, like: Told | null = null) {
-    this.paper = like !== null;
+  /** `like`: whoever is really wearing all this, if this is only somebody to draw it from; or, if they are `real`, whoever it was sewn for first. */
+  constructor(made: Puppet, body: Body, layer: number, like: Told | null = null, real = false) {
+    this.paper = like !== null && !real;
     this.body = body;
     this.shadow.wear(body.shade);
     body.shade.frustumCulled = false;
@@ -180,7 +180,7 @@ export class Told {
     this.big = new Rig(made.rest.joint);
     this.path = new Rig(Array.from({ length: STRIP }, (): P3 => [0, 0, 0]));
     const make = (id: CryId, i: number, p: () => Pattern, s: THREE.Skeleton, loose: number, shadow = true, vast = false): Embroidery => {
-      const e = new Embroidery(like?.forms[id][i] ?? p(), s, layer, { shadow, vast, loose, shade: vast ? undefined : this.shadow });
+      const e = new Embroidery((real && vast ? null : like?.forms[id][i]) ?? p(), s, layer, { shadow, vast, loose, again: real, shade: vast ? undefined : this.shadow });
       this.yarns.watch(e, vast ? 2.6 : 1);
       this.group.add(e.group);
       return e;
@@ -198,7 +198,7 @@ export class Told {
     // And moonlight on red silk is pink.
     (this.forms.fire[0] as Embroidery).sheen.value = 0.25;
     for (const e of this.forms.crows) e.ash.value = 1;
-    this.legend = new Legend(made, body, layer, this.yarns, this.shadow, like?.legend);
+    this.legend = new Legend(made, body, layer, this.yarns, this.shadow, like?.legend, real);
     this.group.add(this.legend.group);
     // Only the player is there to see it go.
     this.yarns.mesh.layers.set(1);
@@ -340,11 +340,7 @@ export class Told {
       this.light.color.set('#ff7a30');
       this.light.power = this.legend.heat * 0.42;
     }
-    if (!this.paper) {
-      const { pos } = this.light;
-      her.uHer.value.set(pos.x, pos.y, pos.z, this.light.power * 0.55);
-      her.uHerColor.value.copy(this.light.color);
-    }
+    if (!this.paper) this.shine();
 
     const { might } = this;
     if (this.out('fire')) this.burn(h, dt, might.fire, this.from, world.ground(h.pos.x, h.pos.z), this.swell.fire);
@@ -355,6 +351,13 @@ export class Told {
     if (this.out('giant')) this.loom(world, h, dt, might.giant);
     else this.giantHere = false;
     this.yarns.update(dt, world.ground, this.puller);
+  }
+
+  /** Whatever is sewn is lit by her. There is only one light to do it with, so if there are two of them it goes to the brighter. */
+  shine(): void {
+    const { pos } = this.light;
+    her.uHer.value.set(pos.x, pos.y, pos.z, this.light.power * 0.55);
+    her.uHerColor.value.copy(this.light.color);
   }
 
   /** How far off whoever is looking at her is, as it seems to them. There is only so much thread, and if she is wearing three things it has to go round. */

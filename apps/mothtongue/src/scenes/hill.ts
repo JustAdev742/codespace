@@ -96,7 +96,7 @@ export async function hill(q: URLSearchParams): Promise<void> {
       if (!q.has('still')) step(world, [mind.play(world)]);
       world.events.length = 0;
       locals.stepped(world);
-      locals.update(world, 1, 1 / 60, night.uWind.value, cam.position);
+      locals.update(world, 1, 1 / 60, night.uWind.value, [cam.position]);
     }
     for (const a of locals.actors.values()) if (a.here) a.show(true, a.body.pos.distanceTo(cam.position));
   }

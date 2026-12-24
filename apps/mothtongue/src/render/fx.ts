@@ -176,9 +176,9 @@ export class Fx {
   private readonly flights: { t: number; take: number; wait: number; size: number; seed: number; legs: THREE.Vector3[] }[] = [];
   private flown = 0;
   private trail = 0;
-  /** 0 to 1: how near she is to coming apart. For the edges of the picture. */
-  linen = 0;
-  private flinch = 0;
+  /** 0 to 1: how near each of them is to coming apart. For the edges of the picture. */
+  readonly linen = [0, 0];
+  private readonly flinch = [0, 0];
 
   constructor(floss: Floss, heroes: HeroActor[], folk: FolkActor[], points: readonly P3[], windows: readonly THREE.Vector3[]) {
     this.windows = windows;
@@ -211,16 +211,45 @@ export class Fx {
     };
     make('giant', THREAD.giant, 0.4, 2);
     make('wings', THREAD.wings, 0.3, 2, true);
-    for (const h of heroes) {
-      this.strokes.push(new Stroke());
-      const s = new Embroidery(seam(points), h.body.mesh.skeleton, GOLD_LAYER, { shadow: false });
-      s.shade.visible = false;
-      s.fly.value = 0.7;
-      s.free.value = 1;
-      this.seams.push(s);
-      this.group.add(s.group);
+    for (const h of heroes) this.add(h, points);
+  }
+
+  /** Somebody else who can be hit, and hit back. `points`: where their coat laces up. */
+  add(h: HeroActor, points: readonly P3[]): void {
+    const stroke = new Stroke();
+    this.strokes.push(stroke);
+    const s = new Embroidery(seam(points), h.body.mesh.skeleton, GOLD_LAYER, { shadow: false });
+    s.shade.visible = false;
+    s.fly.value = 0.7;
+    s.free.value = 1;
+    this.seams.push(s);
+    this.group.add(s.group, stroke.mesh);
+  }
+
+  /** The same instant, for somebody who is standing somewhere else. `thin`: how much of each of them there isn't, from there. */
+  face(eye: THREE.Vector3, thin: readonly number[]): void {
+    this.puffs.update(0, eye);
+    for (const w of this.waves) if (w.b) this.fan(w, w.b, eye);
+    this.seams.forEach((s, i) => {
+      if (s.cover > 0) s.group.visible = (this.heroes[i]?.body.shade.visible ?? false) && (thin[i] ?? 0) < 0.45;
+    });
+  }
+
+  /** Every tongue of it, turned to whoever is looking. */
+  private fan(w: (typeof this.waves)[number], b: Blow, cam: THREE.Vector3): void {
+    const at = new V();
+    const front = clamp((w.t - 0.09) * 15, 0, b.reach);
+    for (let i = 0; i < FRONT; i++) {
+      const a = b.yaw + b.spread * 0.94 * ((i / (FRONT - 1)) * 2 - 1) + 0.05 * Math.sin(w.t * 9 + i);
+      const r = 0.5 + front * (0.8 + 0.22 * hash(i + b.id));
+      const u = smooth(clamp(w.t / 0.26, 0, 1));
+      const s = w.k * (0.35 + 0.85 * u) * (0.85 + 0.4 * hash(i * 3 + b.id)) * (1 + 0.09 * Math.sin(w.t * 26 + i * 2));
+      const x = b.x + Math.sin(a) * r;
+      const z = b.z + Math.cos(a) * r;
+      // They are the same from both sides, so they may as well be seen.
+      w.rig.at(i).makeRotationY(Math.atan2(cam.x - x, cam.z - z)).scale(at.set(s, s * (1.08 - 0.3 * clamp((w.t - 0.5) / 0.6, 0, 1)), s)).setPosition(x, Math.max(ground(x, z), b.y - 0.4), z);
     }
-    this.group.add(...this.strokes.map((s) => s.mesh));
+    w.e.seen(Math.hypot(b.x + Math.sin(b.yaw) * front - cam.x, b.y - cam.y, b.z + Math.cos(b.yaw) * front - cam.z), 8);
   }
 
   private hide(e: Embroidery): Embroidery {
@@ -351,7 +380,7 @@ export class Fx {
         break;
       case 'hurt':
         if (hero) {
-          this.flinch = 1;
+          this.flinch[hero.id] = 1;
           for (let i = 0; i < 9; i++) {
             const a = hash(i + hero.pos.x) * 6.28;
             P.tuft(hero.pos.x, hero.pos.y + 0.9 + 0.4 * hash(i + 3), hero.pos.z, { v: [Math.sin(a) * 2.4, 1 + hash(i) * 1.4, Math.cos(a) * 2.4], size: 0.08 + 0.06 * hash(i + 1), life: 0.6, color: i % 3 ? 'oat' : 'linen', lighter: 1.2, fall: 2.6, drag: 2 });
@@ -479,19 +508,8 @@ export class Fx {
       w.t += dt;
       const b = w.b;
       if (!b) continue;
-      const front = clamp((w.t - 0.09) * 15, 0, b.reach);
-      for (let i = 0; i < FRONT; i++) {
-        const a = b.yaw + b.spread * 0.94 * ((i / (FRONT - 1)) * 2 - 1) + 0.05 * Math.sin(w.t * 9 + i);
-        const r = 0.5 + front * (0.8 + 0.22 * hash(i + b.id));
-        const u = smooth(clamp(w.t / 0.26, 0, 1));
-        const s = w.k * (0.35 + 0.85 * u) * (0.85 + 0.4 * hash(i * 3 + b.id)) * (1 + 0.09 * Math.sin(w.t * 26 + i * 2));
-        const x = b.x + Math.sin(a) * r;
-        const z = b.z + Math.cos(a) * r;
-        // They are the same from both sides, so they may as well be seen.
-        w.rig.at(i).makeRotationY(Math.atan2(cam.x - x, cam.z - z)).scale(at.set(s, s * (1.08 - 0.3 * clamp((w.t - 0.5) / 0.6, 0, 1)), s)).setPosition(x, Math.max(ground(x, z), b.y - 0.4), z);
-      }
       w.e.update(dt, w.t < 0.46 ? 1 : 0, 12, 2.9, 1.7);
-      w.e.seen(Math.hypot(b.x + Math.sin(b.yaw) * front - cam.x, b.y - cam.y, b.z + Math.cos(b.yaw) * front - cam.z), 8);
+      this.fan(w, b, cam);
       if (w.t > 0.6 && !w.e.group.visible) w.b = null;
     }
     for (const list of this.ripples.values())
@@ -506,7 +524,13 @@ export class Fx {
     this.heroes.forEach((a, i) => {
       const h = world.heroes[i] as Hero | undefined;
       const stroke = this.strokes[i];
-      if (!h || !stroke) return;
+      if (!stroke) return;
+      if (!h) {
+        // They have gone home.
+        stroke.clear();
+        this.seams[i]?.clear();
+        return;
+      }
       stroke.update(Math.max(dt, real * 0.5), a.swinging > 0 && h.freeze <= 0, a.neck, a.tip);
       const s = this.seams[i];
       if (s) {
@@ -524,12 +548,14 @@ export class Fx {
           }
       }
     });
-    const h = world.heroes[0];
-    this.flinch = Math.max(0, this.flinch - real * 2.2);
-    const thin = h ? ([1.25, 0.56, 0.27, 0.08, 0, 0][h.stitches] ?? 0) : 0;
-    // Once it is all over it draws back off her again, to let them be seen deciding what happened.
-    const want = world.ending === 'dead' ? (world.phaseT < 0.3 ? 1.35 : 0.2 * (1 - clamp((world.phaseT - WAKE.home) / 2, 0, 1))) : h && (h.state === 'down' || h.stitches === 0) ? 1.35 : thin;
-    this.linen += (want + 0.35 * this.flinch - this.linen) * (1 - Math.exp(-real * (want > this.linen ? 7 : 2.4)));
+    this.linen.forEach((was, i) => {
+      const h = world.heroes[i];
+      const flinch = (this.flinch[i] = Math.max(0, (this.flinch[i] as number) - real * 2.2));
+      const thin = h ? ([1.25, 0.56, 0.27, 0.08, 0, 0][h.stitches] ?? 0) : 0;
+      // Once it is all over it draws back off her again, to let them be seen deciding what happened.
+      const want = world.ending === 'dead' ? (world.phaseT < 0.3 ? 1.35 : 0.2 * (1 - clamp((world.phaseT - WAKE.home) / 2, 0, 1))) : h && (h.state === 'down' || h.stitches === 0) ? 1.35 : thin;
+      this.linen[i] = was + (want + 0.35 * flinch - was) * (1 - Math.exp(-real * (want > was ? 7 : 2.4)));
+    });
 
     const own = this.moths.own;
     this.flights.forEach((f, slot) => {
@@ -579,6 +605,7 @@ export class Fx {
     for (const l of this.ripples.values()) for (const o of l) o.e.clear();
     for (const s of this.strokes) s.clear();
     for (const s of this.seams) s.clear();
-    this.linen = 0;
+    this.linen.fill(0);
+    this.flinch.fill(0);
   }
 }

@@ -410,13 +410,13 @@ export class ValleySet {
   }
 
   /** What is on the road and in the town this instant; and what it wants the lights for, if she is there. */
-  update(world: World, dt: number, eye: THREE.Vector3): Lent | null {
+  update(world: World, dt: number, eyes: readonly THREE.Vector3[]): Lent | null {
     const c = world.country;
-    const near = (x: number, z: number, d: number): boolean => Math.hypot(eye.x - x, eye.z - z) < d;
+    const near = (x: number, z: number, d: number): boolean => eyes.some((eye) => Math.hypot(eye.x - x, eye.z - z) < d);
     const open = c !== null && c.open;
     this.town.visible = this.square.visible = near(this.town.position.x, this.town.position.z, 46);
     // Nobody in the middle of a field can see over the wall as far as the grass on the other side of it.
-    const abroad = open || Math.hypot(eye.x, eye.z) > 13;
+    const abroad = open || eyes.some((eye) => Math.hypot(eye.x, eye.z) > 13);
     // Or make out a blade of it from the far side of a town.
     for (const v of this.verge) {
       const b = v.boundingSphere as THREE.Sphere;
@@ -454,8 +454,9 @@ export class ValleySet {
     this.glows.instanceMatrix.needsUpdate = true;
     if (this.glows.instanceColor) this.glows.instanceColor.needsUpdate = true;
     this.moving(world, dt, t);
-    const her = world.heroes[0]?.pos;
-    if (!open || !her) return null;
+    const [she, he] = world.heroes;
+    if (!open || !she) return null;
+    const her = he ? { x: (she.pos.x + he.pos.x) / 2, z: (she.pos.z + he.pos.z) / 2 } : she.pos;
 
     // Whichever two lights matter most to her are the ones that are lit; nobody is looking at the others.
     const from = Math.hypot(her.x, her.z);

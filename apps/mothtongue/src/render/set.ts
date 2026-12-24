@@ -24,6 +24,8 @@ import { BRIDGE, HOUSES, POPLARS, Windows } from './town.ts';
 export const SHADE_LAYER = 2;
 /** Things only the player can see: not in anybody's picture of her. */
 export const GOLD_LAYER = 1;
+/** And things that only one of two people playing can see. */
+export const ONLY = [7, 8] as const;
 
 export interface Put {
   made: Made;
@@ -628,7 +630,8 @@ export class FieldSet {
     }
     if (lent) this.lend(lent, list);
     else this.home();
-    this.flames.set(lent && !lent.field ? lent.flames : list, eye);
+    this.lit = lent && !lent.field ? lent.flames : list;
+    this.flames.set(this.lit, eye);
     this.windows.update(dt);
     if (lent && !lent.field) return;
 
@@ -693,6 +696,19 @@ export class FieldSet {
     night.uTall.value.set(3, 2.14);
   }
 
+  /** Every flame there is, just now. */
+  private lit: Tongue[] = [];
+
+  /** The same instant, for somebody who is standing somewhere else. */
+  face(eye: THREE.Vector3): void {
+    this.lane.look(eye);
+    this.flames.set(this.lit, eye);
+    this.crowsFrom(eye, night.uTime.value);
+  }
+
+  /** Where the other one is looking from, when there are two of them. */
+  also: THREE.Vector3 | null = null;
+
   /** Crows give a camera a wide berth, and keep out of its way to her. */
   private part(p: THREE.Vector3, eye: THREE.Vector3, her: { x: number; y: number; z: number }, dt: number): void {
     const to = new THREE.Vector3(her.x - eye.x, her.y + 1.1 - eye.y, her.z - eye.z);
@@ -714,7 +730,11 @@ export class FieldSet {
   }
 
   private flock(world: World, dt: number, t: number, eye: THREE.Vector3): void {
-    const her = world.heroes[0]?.pos;
+    const [her, his] = [world.heroes[0]?.pos, this.also && world.heroes[1]?.pos];
+    const keepOff = (p: THREE.Vector3): void => {
+      if (her) this.part(p, eye, her, dt);
+      if (his && this.also) this.part(p, this.also, his, dt);
+    };
     const roosting = world.props.find((p) => p.id === 'crows');
     const back = roosting ? roosting.back : 0;
     // They go up at once and come down in their own time; and not at all while somebody is being let go.
@@ -735,7 +755,7 @@ export class FieldSet {
         const gap = want.sub(c.pos);
         const speed = Math.min(8.5, gap.length() * 1.8) * (0.3 + 0.7 * c.air);
         c.pos.addScaledVector(gap.normalize(), Math.min(speed * dt, 0.6));
-        if (her) this.part(c.pos, eye, her, dt);
+        keepOff(c.pos);
       } else if (c.air > 0) {
         const gap = want.copy(c.home).sub(c.pos);
         const d = gap.length();
@@ -745,7 +765,7 @@ export class FieldSet {
         } else {
           c.pos.addScaledVector(gap.normalize(), Math.min(d, Math.max(0.5, Math.min(6.5, d * 1.7)) * dt));
           if (d < 0.8) c.air = Math.max(0.25, c.air - dt * 0.9);
-          else if (her) this.part(c.pos, eye, her, dt);
+          else keepOff(c.pos);
         }
       }
       const v = c.pos.clone().sub(before);
