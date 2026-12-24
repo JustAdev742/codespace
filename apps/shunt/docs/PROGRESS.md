@@ -20,7 +20,7 @@ Start here, then read [DECISIONS.md](DECISIONS.md), [`scorecard.json`](../scorec
 |---|---|---|
 | Validation and unit tests | `./dev.sh test` | 201 tests with 918 measurements, all passed (24 December 2026, Xeon at 2.3 GHz, 4 threads) |
 | Address and undefined-behaviour checks | `./dev.sh asan` | the same 201 tests with fewer random runs, all passed |
-| 10,000 random runs: drops, rollovers, kerbs, pile-ups, random inputs | `./dev.sh robust 10000` | no faults (nothing infinite, no explosion, no energy off by more than 2 %) in 45,982 car seconds; 7,851 runs with bent or broken parts; energy books off by at most +1.2 % and -0.9 % |
+| 10,000 random runs: drops, rollovers, kerbs, pile-ups, random inputs | `./dev.sh robust 10000` | no faults (nothing infinite, no explosion, no energy off by more than 2 %) in 45,982 car seconds; 7,849 runs with bent or broken parts; energy books off by at most +1.2 % and -0.9 % |
 | The same crash on x64 (clang and gcc), WebAssembly and ARM64 (emulated) | `./dev.sh hashes` | 360 of 360 hashes equal on all four |
 | npm package in node, a page and a worker, the quick start in an empty folder, and a drive through the playground, also with two thumbs on five sizes of screen | `./dev.sh web-test` | all passed, in Chromium 159 |
 | Unreal, Unity and Godot adapters | `./dev.sh unreal`, `unity`, `godot` | all parts passed: Godot 4.8 in the engine, Unity and Unreal against stand-ins (below) |
@@ -50,7 +50,8 @@ Start here, then read [DECISIONS.md](DECISIONS.md), [`scorecard.json`](../scorec
 - **Tracks**: the carrier takes a fifth longer from 0 to 35 mph than the M113 it is compared with, and it resists tight turns 10 to 25 % more than the formula says. A track that comes off is gone for the physics; the playground shows it falling.
 - Structures wake up where the load says so. A blow that only just wakes something can be seen as a small jump in the energy books, never in the picture.
 - **Wrecks**: above about 80 km/h into a wall the cabin gives way and its sheets tear in ragged strips. At 130 km/h the coupe can end up standing on its nose against the wall. A mesh that
-  folds costs more to bend: up to 34 ms in the worst frame of a crash on a processor slowed down four times (23 ms before), and less than before in a typical one.
+  folds costs more to bend. With this machine's processor slowed down four times, the scripts of the worst frame of a crash took 34 to 57 ms in repeated runs (20 to 23 ms before), a typical one
+  4 to 18 ms (8 to 10 ms before).
 - Trees and buildings of the playground are simple.
 
 ## Next
