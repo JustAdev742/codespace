@@ -1,8 +1,8 @@
 import {
-  BufferAttribute, DataTexture, FloatType, InstancedBufferGeometry, Mesh, NearestFilter, RGBAFormat,
+  BackSide, BufferAttribute, DataTexture, FloatType, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, NearestFilter, RGBAFormat,
 } from 'three/webgpu';
-import type { Matrix4 } from 'three/webgpu';
-import { Fn, attribute, float, instanceIndex, int, ivec2, normalLocal, positionLocal, select, textureLoad, varying, vec3, vec4 } from 'three/tsl';
+import type { BufferGeometry, Matrix4 } from 'three/webgpu';
+import { Fn, attribute, cameraPosition, float, instanceIndex, int, ivec2, normalLocal, positionLocal, select, smoothstep, textureLoad, varying, vec3, vec4 } from 'three/tsl';
 import type { Rgb } from './palette.ts';
 import type { PaperMesh } from './paperMesh.ts';
 import { paperMaterial } from './paper.ts';
@@ -10,6 +10,24 @@ import type { Node, PaperOptions, PaperWorld } from './paper.ts';
 
 /** Colour slots a rig vertex can point at instead of using its own tone. */
 export const SLOTS = 6;
+
+/** Normals shared by all faces that meet in a point, so that a skin pushed outwards stays closed. */
+function soften(g: BufferGeometry): BufferAttribute {
+  const p = g.getAttribute('position'), n = g.getAttribute('normal'), part = g.getAttribute('part'), sums = new Map<string, [number, number, number]>();
+  const key = (i: number): string => `${part.getX(i)} ${Math.round(p.getX(i) * 500)} ${Math.round(p.getY(i) * 500)} ${Math.round(p.getZ(i) * 500)}`;
+  for (let i = 0; i < p.count; i++) {
+    let s = sums.get(key(i));
+    if (!s) sums.set(key(i), (s = [0, 0, 0]));
+    s[0] += n.getX(i); s[1] += n.getY(i); s[2] += n.getZ(i);
+  }
+  const out = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const s = sums.get(key(i))!, l = Math.hypot(...s);
+    // Both sides of a thin sheet cancel out: it keeps its own.
+    out.set(l > 0.2 ? [s[0] / l, s[1] / l, s[2] / l] : [n.getX(i), n.getY(i), n.getZ(i)], i * 3);
+  }
+  return new BufferAttribute(out, 3);
+}
 
 /**
  * Draws any number of jointed figures in one call. Origami needs no skinning: every part is rigid,
@@ -35,6 +53,7 @@ export class RigBatch {
     this.texture.needsUpdate = true;
 
     const source = shape.build({ parts: true });
+    source.setAttribute('soft', soften(source));
     const g = new InstancedBufferGeometry();
     for (const name of Object.keys(source.attributes)) g.setAttribute(name, source.getAttribute(name) as BufferAttribute);
     g.instanceCount = 0;
@@ -71,6 +90,31 @@ export class RigBatch {
     this.mesh.name = 'rig';
   }
 
+  /**
+   * A cut-out edge: a second, slightly larger skin seen only where it sticks out behind the figure. It is as good
+   * as nothing close up and grows with distance, so that it stays about a pixel and a half wide on the screen.
+   */
+  outline(colour: Rgb): Mesh {
+    const row = int(instanceIndex as Node) as Node, part = int(attribute('part', 'float') as Node) as Node;
+    const fetch = (x: Node): Node => textureLoad(this.texture, ivec2(x, row)) as Node;
+    const m = new MeshBasicNodeMaterial({ side: BackSide });
+    m.positionNode = Fn(() => {
+      const first = part.mul(3), a = fetch(first).toVar(), b = fetch(first.add(1)).toVar(), c = fetch(first.add(2)).toVar();
+      const p = vec4(positionLocal as Node, 1).toVar(), n = (attribute('soft', 'vec3') as Node).toVar();
+      const at = vec3(a.dot(p), b.dot(p), c.dot(p)).toVar(), out = vec3(a.xyz.dot(n), b.xyz.dot(n), c.xyz.dot(n)).toVar();
+      const off = at.sub(cameraPosition).toVar(), far = off.length().toVar();
+      const wide = smoothstep(6, 17, far).mul(far.min(80)).mul(0.0014).mul(float(1).sub(smoothstep(170, 300, far))).mul(fetch(int(this.parts * 3 + SLOTS)).w).toVar();
+      // Set back a little, or thin sheets would show the skin of their own other side. Without any width there is no skin at all.
+      const skin = at.add(out.div(out.length().max(1e-4)).mul(wide)).add(off.div(far).mul(wide.mul(2).add(0.02)));
+      return select(wide.greaterThan(0.002) as Node, skin, vec3(0, -9000, 0));
+    })();
+    m.colorNode = vec3(colour[0] ** 2.2, colour[1] ** 2.2, colour[2] ** 2.2);
+    const mesh = new Mesh(this.geometry, m);
+    mesh.frustumCulled = false;
+    mesh.name = 'edge';
+    return mesh;
+  }
+
   setPart(i: number, part: number, m: Matrix4): void {
     const o = i * this.stride + part * 12, e = m.elements, d = this.data;
     d[o] = e[0]!; d[o + 1] = e[4]!; d[o + 2] = e[8]!; d[o + 3] = e[12]!;
@@ -90,10 +134,12 @@ export class RigBatch {
     this.data[o] = c[0] ** 2.2; this.data[o + 1] = c[1] ** 2.2; this.data[o + 2] = c[2] ** 2.2;
   }
 
-  setMisc(i: number, fade: number, flash: number, gloss = 0): void {
+  setMisc(i: number, fade: number, flash: number, gloss = 0, edge = 0): void {
     const o = i * this.stride + (this.parts * 3 + SLOTS) * 4;
-    this.data[o] = fade; this.data[o + 1] = flash; this.data[o + 2] = gloss;
+    this.data[o] = fade; this.data[o + 1] = flash; this.data[o + 2] = gloss; this.data[o + 3] = edge;
   }
+
+  get count(): number { return this.geometry.instanceCount; }
 
   commit(count: number): void {
     this.geometry.instanceCount = count;

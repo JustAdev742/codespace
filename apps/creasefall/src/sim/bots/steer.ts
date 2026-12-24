@@ -1,12 +1,14 @@
 import { BALANCE, DT } from '../../config/balance.ts';
 import { clamp, wrapAngle, yawOf } from '../../core/math.ts';
 import type { Fighter } from '../fighter.ts';
-import { SLOPE } from '../pieceShapes.ts';
+import { refoldTarget } from '../folding.ts';
+import { COLUMNS, PANEL, SLOPE } from '../pieceShapes.ts';
 import type { Sim } from '../sim.ts';
 import { Button } from '../types.ts';
 import type { InputCommand } from '../types.ts';
 import type { Mind } from './mind.ts';
 import { Nav } from './nav.ts';
+import type { Point } from './nav.ts';
 
 /** Turns the view towards a heading, no faster than this bot can. */
 export function look(f: Fighter, cmd: InputCommand, m: Mind, yaw: number, pitch: number, share = 1): number {
@@ -28,31 +30,54 @@ export function push(f: Fighter, cmd: InputCommand, x: number, z: number, share 
 
 export function setGoalPath(m: Mind): void { m.path.length = 0; m.local.length = 0; m.pathTick = m.localTick = -999; m.stuck = 0; }
 
+/** The whole way as points: down from where it stands, across the land, and up to where it is going. */
+function plan(sim: Sim, f: Fighter, x: number, z: number, y: number | undefined): Point[] | null {
+  const nav = Nav.of(sim.level), p = f.pos;
+  let down = p.y > nav.floor(p.x, p.z) + 2 ? nav.climb(p.x, p.y, p.z) ?? [] : [], up = y !== undefined && y > nav.floor(x, z) + 2 ? nav.climb(x, y, z) ?? [] : [];
+  const end: Point = up.length > 0 ? { x, z, y: y! } : { x, z };
+  if (down.length > 0 && nav.house(p.x, p.z) === nav.house(x, z) && up.length > 0) {
+    // Inside one house only the floors in between count.
+    const same = Math.min(down.length, up.length);
+    down = down.slice(same); up = up.slice(same);
+    return [...down.reverse(), ...up, end];
+  }
+  down.reverse();
+  const from = down[down.length - 1] ?? p, to = up[0] ?? end;
+  let across: Point[] = [to];
+  if (Math.hypot(to.x - from.x, to.z - from.z) >= 26) {
+    if (!sim.mayPlan('route')) return null;
+    across = nav.route(sim.ink, sim.fire, from.x, from.z, to.x, to.z, f.inInk);
+    // A way that ends with a bridge still has the last few steps after it.
+    if (across[across.length - 1]!.y !== undefined) across.push(to); else across[across.length - 1] = to;
+  }
+  return up.length > 0 ? [...down, ...across, ...up.slice(1), end] : [...down, ...across];
+}
+
 /**
- * Walks towards a place: a rough way over the whole map, a fine one through the next few metres.
- * Returns the distance left. `free` leaves the view alone, for walking while aiming.
+ * Walks towards a place: a rough way over the whole map, a fine one through the next few metres, and stairs
+ * if it lies on another floor. Returns the distance left. `free` leaves the view alone, for walking while aiming.
  */
-export function walk(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, x: number, z: number, free = false): number {
+export function walk(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, x: number, z: number, free = false, y?: number): number {
   const nav = Nav.of(sim.level), { tick } = sim, p = f.pos;
   const left = Math.hypot(x - p.x, z - p.z);
-  if (left < 0.35) return left;
+  if (left < 0.35 && (y === undefined || Math.abs(y - p.y) < 1.6)) return left;
 
   // The long way, now and then, or when the goal has moved.
   const end = m.path[m.path.length - 1];
-  if (!end || Math.hypot(end.x - x, end.z - z) > 3 || tick - m.pathTick > 900) {
-    if (tick - m.pathTick > 20) {
-      m.path = left < 26 ? [{ x, z }] : nav.route(sim.ink, p.x, p.z, x, z);
-      m.path[m.path.length - 1] = { x, z };
-      m.pathTick = tick; m.local.length = 0; m.localTick = -999;
-    }
+  if ((!end || Math.hypot(end.x - x, end.z - z) > 3 || Math.abs((y ?? -99) - m.pathY) > 1.6 || tick - m.pathTick > 900) && tick - m.pathTick > 20) {
+    const way = plan(sim, f, x, z, y);
+    if (way) { m.path = way; m.pathY = y ?? -99; m.pathTick = tick; m.local.length = 0; m.localTick = -999; }
   }
-  while (m.path.length > 1 && Math.hypot(m.path[0]!.x - p.x, m.path[0]!.z - p.z) < 3.4) { m.path.shift(); m.local.length = 0; m.localTick = -999; }
+  while (m.path.length > 1 && Math.hypot(m.path[0]!.x - p.x, m.path[0]!.z - p.z) < (m.path[0]!.y !== undefined || m.path[1]!.y !== undefined ? 0.6 : 3.4)) { m.path.shift(); m.local.length = 0; m.localTick = -999; }
   const next = m.path[0] ?? { x, z };
+  // Fell off the stairs, or was pushed: from the start again.
+  if (next.y !== undefined && tick - m.pathTick > 60 && p.y < next.y - 3.6) { m.path.length = 0; m.pathTick = tick - 10; }
 
   // The short way round whatever stands close by.
-  if (m.local.length === 0 ? tick - m.localTick > 24 : tick - m.localTick > 150) {
-    m.localTick = tick;
-    m.local = nav.clear(sim.ink, p.x, p.z, next.x, next.z) ? [{ x: next.x, z: next.z }] : nav.local(sim.ink, p.x, p.z, next.x, next.z);
+  if (next.y !== undefined) { if (m.local.length === 0) { m.local = [{ x: next.x, z: next.z }]; m.localTick = tick; } }
+  else if (m.local.length === 0 ? tick - m.localTick > 24 : tick - m.localTick > 150) {
+    if (nav.clear(sim.ink, p.x, p.z, next.x, next.z, sim.fire)) { m.local = [{ x: next.x, z: next.z }]; m.localTick = tick; }
+    else if (sim.mayPlan('local')) { m.local = nav.local(sim.ink, sim.fire, p.x, p.z, next.x, next.z); m.localTick = tick; }
   }
   while (m.local.length > 0 && Math.hypot(m.local[0]!.x - p.x, m.local[0]!.z - p.z) < 0.55) m.local.shift();
   const to = m.local[0] ?? next, dx = to.x - p.x, dz = to.z - p.z;
@@ -64,8 +89,78 @@ export function walk(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, x: number
     push(f, cmd, dx, dz, off > 1.2 ? 0.5 : 1);
     if (off < 0.6 && left > 5) cmd.buttons |= Button.Sprint;
   }
-  unstick(sim, f, cmd, m);
+  // Up onto a floor that is too high to step on to.
+  if (f.grounded && tick % 12 === f.id % 12) {
+    const l = Math.hypot(dx, dz) || 1, rise = nav.floor(p.x + dx / l, p.z + dz / l) - p.y;
+    if (rise > 0.5 && rise < 2.2 && !nav.solid(p.x + dx / l, p.z + dz / l)) cmd.buttons |= Button.Jump;
+  }
+  if (!breach(sim, f, cmd, m, dx, dz)) unstick(sim, f, cmd, m);
   return left;
+}
+
+/** Something somebody folded stands in the way: through its door, or cut one, or shoot it down. Returns whether it is busy with that. */
+function breach(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, dx: number, dz: number): boolean {
+  const { tick } = sim, p = f.pos, { pieces } = sim.folds;
+  if (pieces.size === 0) return false;
+  if (m.breach < tick) {
+    // After a try that came to nothing, other ways out get a turn.
+    if ((tick + f.id) % 12 !== 0 || tick - m.breach < 100) return false;
+    const l = Math.hypot(dx, dz) || 1, hit = sim.physics.castRay({ x: p.x, y: p.y + 0.9, z: p.z }, { x: dx / l, y: 0, z: dz / l }, 1.5);
+    if (!hit || hit.piece < 0 || Math.abs(hit.normal.y) >= 0.5) return false;
+    // A wall that would not give the last time is left for one of the others.
+    const others = m.breach > 0 && m.wall === hit.piece ? [...sim.folds.near(p.x, p.z, 3.5)].filter((w) => w.kind === PANEL && w.id !== hit.piece && Math.abs(w.y - p.y) < 2) : [];
+    m.wall = others.length > 0 ? others[m.rng.int(others.length)]!.id : hit.piece;
+    m.breach = tick + 160;
+    m.wallSide = 0;
+  }
+  const w = pieces.get(m.wall);
+  if (!w || w.fallAt >= 0) { m.breach = -999; return false; }
+  cmd.moveX = cmd.moveY = 0;
+  if (f.folding >= 0) cmd.piece = -2;
+  const shoot = (): void => { if (f.weapon && f.weapon.mag > 0) cmd.buttons |= Button.Fire; else m.breach = Math.min(m.breach, tick + 20); };
+  if (w.kind !== PANEL) {
+    // Slopes and domes are cut wherever it stands.
+    if (look(f, cmd, m, yawOf(w.x - p.x, w.z - p.z), -0.34) < 0.12) { if (w.cut === 0 && tick - m.cutTick > 30) refold(sim, f, cmd, m, w.id); else shoot(); }
+    if (w.cut > 0) push(f, cmd, dx, dz);
+    return true;
+  }
+  // Seen from the wall itself: `along` runs with it, `off` away from it.
+  const yaw = (w.dir * Math.PI) / 2, c = Math.cos(yaw), s = Math.sin(yaw), along = (p.x - w.x) * c - (p.z - w.z) * s, off = (p.x - w.x) * s + (p.z - w.z) * c;
+  if (m.wallSide === 0) m.wallSide = off < 0 ? -1 : 1;
+  // Through, or gone somewhere else.
+  if (off * m.wallSide < -0.7 || Math.abs(off) > 4.5) { m.breach = -999; m.local.length = 0; m.localTick = -999; return false; }
+  const doors = COLUMNS.map(([a, b]) => (a + b) / 2), open = w.cut >= 1 && w.cut <= 3;
+  const door = open ? doors[w.cut - 1]! : doors.reduce((q, x) => (Math.abs(x - along) < Math.abs(q - along) ? x : q));
+  const at = (u: number, v: number): [number, number] => [w.x + u * c + v * s - p.x, w.z - u * s + v * c - p.z];
+  if (open) {
+    // In front of the door first, then straight through it.
+    const [gx, gz] = Math.abs(along - door) > 0.22 && off * m.wallSide > 0.3 ? at(door, m.wallSide * Math.max(0.75, off * m.wallSide * 0.8)) : at(door, -m.wallSide * 1.4);
+    look(f, cmd, m, yawOf(gx, gz), 0, 0.8);
+    push(f, cmd, gx, gz, 0.8);
+    // A second wall right behind the door: that one is next.
+    if ((tick + f.id) % 15 === 0) {
+      const gl = Math.hypot(gx, gz) || 1, more = sim.physics.castRay({ x: p.x, y: p.y + 0.9, z: p.z }, { x: gx / gl, y: 0, z: gz / gl }, 1.2);
+      if (more && more.piece >= 0 && more.piece !== w.id && pieces.get(more.piece)?.kind === PANEL) { m.wall = more.piece; m.wallSide = 0; m.breach = tick + 160; }
+    }
+    return true;
+  }
+  const [hx, hz] = at(door, 0), flat = Math.hypot(hx, hz);
+  if (off * m.wallSide > 3) push(f, cmd, hx, hz);
+  if (look(f, cmd, m, yawOf(hx, hz), Math.atan2(w.y + 0.7 - p.y - f.eye, flat)) > 0.1) return true;
+  // Anything but a door is folded shut first; a second look then cuts one.
+  if (tick - m.cutTick > 24 && !refold(sim, f, cmd, m, w.id)) shoot();
+  return true;
+}
+
+/** Presses the button that cuts, if the piece it means is the one it would cut. Somebody else's has to be held for a moment. */
+function refold(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, id: number): boolean {
+  const t = refoldTarget(sim, f);
+  if (!t) return false;
+  // Something nearer turned up: that one first.
+  if (t.piece.id !== id) { m.wall = t.piece.id; m.wallSide = 0; }
+  cmd.buttons |= Button.Refold;
+  if (t.piece.owner === f.id) m.cutTick = sim.tick;
+  return true;
 }
 
 /** Notices that it is getting nowhere, and tries something else each time. */
@@ -81,6 +176,8 @@ function unstick(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind): void {
   const beat = tick - m.last.tick;
   // A hop clears a kerb, and a hop at a ledge climbs it.
   if (beat === 4 && m.stuck % 2 === 1) cmd.buttons |= Button.Jump;
+  // Wedged in a crack: every way out starts with a hop.
+  if (f.motion === 'air' && f.airTime < 0.3 && Math.abs(f.vel.y) < 1 && beat % 12 < 3) cmd.buttons |= Button.Jump;
   if (m.stuck >= 2 && beat < 22) push(f, cmd, Math.cos(f.yaw + m.id2 * 0.6) * m.side, -Math.sin(f.yaw + m.id2 * 0.6) * m.side);
   if (m.stuck === 2 && beat === 0) { m.side = -m.side; m.local.length = 0; m.localTick = -999; }
   // Still here? Then this way is no way: somewhere open first, and from there again.

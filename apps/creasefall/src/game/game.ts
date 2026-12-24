@@ -267,7 +267,7 @@ export class Game {
   /** The title screen looks over the lagoon while a handful of others play a match of their own. */
   private toTitle(): void {
     this.input.stop();
-    this.enter('island', new MatchMode({ bots: BALANCE.match.bots, difficulty: 'even', watch: true }));
+    this.enter('island', new MatchMode({ bots: BALANCE.match.extras, difficulty: 'even', watch: true }));
     this.world.letters?.stand();
     this.setState('title');
     this.menus.open('title');
@@ -320,6 +320,7 @@ export class Game {
     const next = this.player.alive ? this.player : by && by.alive && by !== this.player ? by : match.field.find((f) => f.alive) ?? this.player;
     if (next === this.watched) return;
     this.watched = next;
+    if (this.match) this.match.watching = next?.id ?? -1;
     this.camera.snap();
     this.camera.sweepFrom(this.view.camera, this.calm ? 0.05 : 1.2);
   }
@@ -361,7 +362,7 @@ export class Game {
   private present(ev: SimEvent): void {
     const { sim, player } = this;
     this.fighters.handle(ev, sim);
-    this.vfx.handle(ev, sim, this.fighters);
+    this.vfx.handle(ev, sim, this.fighters, this.view.camera.position);
     this.folds.handle(ev, sim, this.player);
     if (this.state === 'title') return;
     soundFor(ev, sim, this.audio, this.watched?.id ?? player.id, this.yard?.drill.streak ?? 0);

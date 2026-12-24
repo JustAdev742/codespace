@@ -84,7 +84,22 @@ export class Vfx {
     this.scraps.step(0.001, calm); this.puffs.step(0.001, calm); this.marks.step(0.001); this.streaks.step(0.001); this.streaks.flush();
   }
 
-  handle(ev: SimEvent, sim: Sim, fighters: Fighters): void {
+  /** With a hundred fighters most of what happens is too far off to see, and would push what is near out of the pools. */
+  private hidden(ev: SimEvent, sim: Sim, eye: Vec3): boolean {
+    let reach = 130;
+    switch (ev.type) {
+      case 'step': case 'jump': case 'land': case 'mantle': case 'reload': reach = 55; break;
+      case 'shot': case 'glide': case 'launch': reach = 340; break;
+      case 'explosion': case 'pieceGone': case 'out': reach = 420; break;
+      case 'damage': case 'impact': case 'splash': reach = 200; break;
+    }
+    const e = ev as { at?: Vec3; point?: Vec3; fighter?: number; target?: number };
+    const at = e.at ?? e.point ?? sim.fighters[e.fighter ?? (typeof e.target === 'number' ? e.target : -1)]?.pos;
+    return at !== undefined && (at.x - eye.x) ** 2 + (at.y - eye.y) ** 2 + (at.z - eye.z) ** 2 > reach * reach;
+  }
+
+  handle(ev: SimEvent, sim: Sim, fighters: Fighters, eye: Vec3): void {
+    if (this.hidden(ev, sim, eye)) return;
     const { scraps, puffs, streaks, marks } = this;
     switch (ev.type) {
       case 'shot': {
@@ -377,6 +392,8 @@ export class Vfx {
     if (dust) this.slideDust = 0;
     for (const f of sim.fighters) {
       if (!f.here) continue;
+      const off = Math.hypot(f.pos.x - eye.x, f.pos.z - eye.z);
+      if (off > 150) { this.tips.delete(f.id); continue; }
       if (f.ribbon) this.ribbon(fighters, f);
       if (f.motion === 'slide' && f.grounded && dust) {
         puffs.add({ x: f.pos.x + r1() * 0.2, y: f.pos.y + 0.05, z: f.pos.z + r1() * 0.2 }, f.vel.x * 0.25 + r1(), 0.7, f.vel.z * 0.25 + r1(), STUFF[f.surface][0]!, { from: 0.06, to: 0.27, life: 0.42 });

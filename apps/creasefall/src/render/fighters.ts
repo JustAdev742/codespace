@@ -1,4 +1,4 @@
-import { Group, Matrix4 } from 'three/webgpu';
+import { Frustum, Group, Matrix4, Sphere } from 'three/webgpu';
 import type { Camera, Vector3 } from 'three/webgpu';
 import { WEAPON_ORDER } from '../config/balance.ts';
 import type { WeaponId } from '../config/balance.ts';
@@ -18,7 +18,11 @@ import type { P3 } from './paperMesh.ts';
 import { RigBatch } from './rig.ts';
 import { GUNS, GUN_PARTS, Gun, STOCKS } from './weaponModels.ts';
 
-const m0 = new Matrix4(), m1 = new Matrix4();
+const m0 = new Matrix4(), m1 = new Matrix4(), view = new Frustum(), ball = new Sphere();
+/** Beyond this a standing figure is smaller than four pixels, and a plane in the air than six. */
+const SEEN = 420, SEEN_FLYING = 760;
+/** This close somebody out of view may still throw a shadow into it. */
+const CLOSE = 45;
 
 /** What the local player's view adds on top of the last simulated tick. */
 export interface LocalView { id: number; yaw: number; pitch: number; hidden: number }
@@ -65,7 +69,7 @@ export class Fighters {
 
   constructor(world: PaperWorld, capacity: number) {
     this.bodies = new RigBatch(world, fighterShape(), PART_COUNT, capacity);
-    this.group.add(this.bodies.mesh);
+    this.group.add(this.bodies.mesh, this.bodies.outline(PAPER.milk));
     this.sheets = new RigBatch(world, sheetShape(), 2, capacity, { creaseWidth: 0.003, uvScale: 3 });
     this.group.add(this.sheets.mesh);
     this.fans = new RigBatch(world, fanShape(), 1, 24, { double: true, creaseWidth: 0.003, uvScale: 3 });
@@ -110,9 +114,13 @@ export class Fighters {
     }
   }
 
+  /** Bodies drawn in the last frame. */
+  get shown(): number { return this.bodies.count; }
+
   update(sim: Sim, alpha: number, dt: number, camera: Camera, local: LocalView, loose: readonly LooseWeapon[] = []): void {
     const counts: Record<WeaponId, number> = { band: 0, stapler: 0, punch: 0, compass: 0, wax: 0 };
     let i = 0, papers = 0, fans = 0;
+    view.setFromProjectionMatrix(m0.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     for (const f of sim.fighters) {
       if (f.away && f.id !== local.id) continue;
       const p = this.pose;
@@ -126,6 +134,10 @@ export class Fighters {
         p.pitch = lerp(f.prevPitch, f.pitch, alpha);
       }
       const near = Math.hypot(camera.position.x - p.x, camera.position.y - p.y - f.eye, camera.position.z - p.z);
+      if (!mine && near > CLOSE) {
+        ball.center.set(p.x, p.y + 1, p.z); ball.radius = f.motion === 'glide' ? 3 : 1.6;
+        if (near > (f.flight || f.motion === 'glide' ? SEEN_FLYING : SEEN) || !view.intersectsSphere(ball)) { this.anim(f.id).rest(f, p.x, p.y, p.z); continue; }
+      }
       p.fade = mine ? Math.min(1 - local.hidden, smoothstep(0.42, 0.95, near) * 0.94 + 0.06) : 1;
       const w = f.weapon;
       const batch = w ? this.guns[w.id] : null;

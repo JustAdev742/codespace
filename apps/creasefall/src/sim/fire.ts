@@ -90,11 +90,14 @@ export class Fire {
 
   dryOut(x: number, z: number, radius: number): void { this.each(x, z, radius, (i) => { this.driedTick[i] = this.sim.tick; }); }
 
-  /** Calls back for every square whose middle lies within a circle. */
   /** Dry grass that could still be lit here, and grass on fire here. */
   fuelAt(x: number, z: number): boolean { const i = this.cellAt(x, z); return i >= 0 && this.dry[i] === 1 && this.state[i] === FRESH && !this.wetCell(i); }
   burnsAt(x: number, z: number): boolean { const i = this.cellAt(x, z); return i >= 0 && this.state[i] === BURNING; }
 
+  /** Whether anything burns in the few metres around, by a quick look. */
+  burnsNear(x: number, z: number): boolean { return this.burnsAt(x, z) || this.burnsAt(x + 3, z + 1) || this.burnsAt(x - 3, z - 1) || this.burnsAt(x - 1, z + 3) || this.burnsAt(x + 1, z - 3); }
+
+  /** Calls back for every square whose middle lies within a circle. */
   each(x: number, z: number, radius: number, go: (i: number, d: number) => void): void {
     const c0 = Math.max(0, Math.floor((x - radius - this.x0) / C)), c1 = Math.min(this.cols - 1, Math.floor((x + radius - this.x0) / C));
     const r0 = Math.max(0, Math.floor((z - radius - this.z0) / C)), r1 = Math.min(this.rows - 1, Math.floor((z + radius - this.z0) / C));
@@ -222,6 +225,34 @@ export class Fire {
     this.each(at.x, at.z, 5, (i) => { if (this.state[i] === BURNING) sum += share(this.ground[i]!) * 0.2; });
     for (const p of this.pieces) if (Math.hypot(p.x - at.x, p.z - at.z) < 5) sum += share(p.y) * 0.4;
     return clamp01(sum);
+  }
+
+  /** Smoke at a point, 0-1. It climbs from a flame and leans with the wind, as it does on screen. */
+  private smokeAt(x: number, y: number, z: number): number {
+    const { wind } = this.sim, i = this.cellAt(x, z), g = i < 0 ? 0 : this.ground[i]!, h = y - g;
+    let thick = 0;
+    if (h > 0 && h < F.smokeHeight && this.burning.length > 0) {
+      const t = h / F.smokeRise, sx = x - wind.x * t, sz = z - wind.z * t;
+      for (let n = 0; n < 5; n++) if (this.burnsAt(sx + [0, C, -C, 0, 0][n]!, sz + [0, 0, 0, C, -C][n]!)) thick += n === 0 ? 0.7 : 0.3;
+    }
+    for (const p of this.pieces) {
+      const t = (y - p.y) / F.smokeRise;
+      if (t > -0.3 && t * F.smokeRise < F.smokeHeight && Math.hypot(x - p.x - wind.x * t, z - p.z - wind.z * t) < 2.4) thick += 0.6;
+    }
+    return Math.min(1, thick) * clamp01(1.25 - h / F.smokeHeight);
+  }
+
+  /** Whether there is so much smoke between two points that nobody could make somebody out through it. */
+  hides(a: Vec3, b: Vec3): boolean {
+    if (this.burning.length + this.pieces.size < 3) return false;
+    const l = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z), n = Math.ceil(l / 1.5);
+    let sum = 0;
+    for (let i = 1; i < n; i++) {
+      const t = i / n;
+      sum += this.smokeAt(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t) * (l / n);
+      if (sum > F.smokeBlocks) return true;
+    }
+    return false;
   }
 
   // ------------------------------------------------------------- spreading

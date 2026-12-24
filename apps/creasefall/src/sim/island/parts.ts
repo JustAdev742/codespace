@@ -1,5 +1,5 @@
 import type { LevelBuilder, Opening } from '../builder.ts';
-import type { PieceLook } from '../types.ts';
+import type { HousePlan, PieceLook } from '../types.ts';
 
 /** Height of one storey. The folding grid uses the same, so pieces line up with floors. */
 export const STOREY = 3.2;
@@ -33,6 +33,8 @@ export function house(b: LevelBuilder, o: House): void {
   const { w, d } = o, storeys = o.storeys ?? 1, look = o.wall ?? 'wall', tint = o.tint ?? 0, x = w / 2, z = d / 2, roof = o.roof ?? 'pitch';
   const deep = o.deep ?? 1.2;
   b.box('floor', 0, -deep, 0, w + 0.5, deep, d + 0.5, { tint });
+  const plan: HousePlan = { ...b.point(0, 0, 0), ry: b.yaw, w, d, stairs: [] };
+  b.houses.push(plan);
   const stairs = (n: number): boolean => n < storeys - 1 || (o.up === true && roof !== 'pitch');
   for (let n = 0; n < storeys; n++) {
     const y = n * STOREY, h = STOREY, wide = w >= 8.5;
@@ -49,6 +51,7 @@ export function house(b: LevelBuilder, o: House): void {
     if (stairs(n)) {
       const run = 4.7, wide2 = 1.6, sx = side * (x - WALL - wide2 / 2), z0 = Math.min(z - WALL - 0.9, run - z + WALL + 2.2), z1 = z0 - run;
       b.wedge('floor', sx, y, z0 - run / 2, wide2, STOREY, run, { tint: 1 });
+      plan.stairs[n] = { side: b.point(sx - side * 1.5, y, z0 + 0.42), foot: b.point(sx, y, z0 + 0.42), top: b.point(sx - side * 0.2, y + STOREY, z1 - 0.7) };
       // The floor above leaves the stairs open.
       const inner = side * (x - WALL - wide2 - 0.1), far = -side * x;
       const slab = (x0: number, x1: number, za: number, zb: number): void => { if (Math.abs(zb - za) > 0.05) b.box(last ? (roof === 'pleat' ? 'pleat' : 'floor') : 'floor', (x0 + x1) / 2, top, (za + zb) / 2, Math.abs(x1 - x0), 0.2, Math.abs(zb - za), { tint }); };

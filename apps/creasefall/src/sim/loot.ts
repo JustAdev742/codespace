@@ -71,7 +71,8 @@ export class Loot {
         const w = this.rollWeapon(place, LOOT.floor);
         this.put(w, at.x, at.y, at.z);
         this.put({ kind: 'refill', weapon: w.weapon!, amount: LOOT.refill[w.weapon!] }, at.x + 0.75, at.y, at.z + 0.3);
-      } else this.put(this.rollThing(place), at.x, at.y, at.z);
+        if (rng.next() < LOOT.extra) this.put(this.rollThing(place), at.x - 0.7, at.y, at.z + 0.35);
+      } else { this.put(this.rollThing(place), at.x, at.y, at.z); this.put(this.rollThing(place), at.x + 0.7, at.y, at.z + 0.3); }
     }
   }
 

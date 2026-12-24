@@ -101,6 +101,7 @@ export function buildIsland(): Level {
 
   lighthouse(b); harbor(b); theIndex(b); orchard(b); marsh(b); lanternRow(b); quarry(b); corrugate(b); roost(b);
 
+  const bridges: NonNullable<Level['bridges']> = BRIDGES.map((r) => ({ a: { x: r.a[0], y: Math.max(0.9, heightAt(...r.a)) + 0.12, z: r.a[1] }, b: { x: r.b[0], y: Math.max(0.9, heightAt(...r.b)) + 0.12, z: r.b[1] } }));
   for (const r of BRIDGES) {
     const [ax, az] = r.a, [bx, bz] = r.b, y0 = Math.max(0.9, heightAt(ax, az)) + 0.12, y1 = Math.max(0.9, heightAt(bx, bz)) + 0.12;
     b.at((ax + bx) / 2, 0, (az + bz) / 2, Math.atan2(bx - ax, bz - az), () => deck(b, Math.hypot(bx - ax, bz - az), r.width, y0, y1, 1.6));
@@ -164,7 +165,7 @@ export function buildIsland(): Level {
   const surfaceAt = (x: number, z: number): Surface => (islandDry(x, z, heightAt(x, z)) ? 'grass' : 'paper');
   return {
     name: 'The Archipelago', inkLevel: 0, foldBase: 0,
-    terrain, pieces: b.pieces, props: b.props, spots: b.spots, warm: b.warm,
+    terrain, pieces: b.pieces, props: b.props, spots: b.spots, warm: b.warm, houses: b.houses, bridges,
     spawn: { x: LIGHTHOUSE.x, y: LIGHTHOUSE.cap, z: LIGHTHOUSE.z, yaw: 0 },
     surfaceAt, heightAt, dryAt: (x, z) => islandDry(x, z, heightAt(x, z)), bounds,
   };

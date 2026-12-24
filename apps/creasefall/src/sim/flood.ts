@@ -98,10 +98,15 @@ export class Flood {
     sim.emit({ type: 'flood', phase: Math.min(this.phase, F.phases.length - 1), stage: this.stage, seconds: this.left });
   }
 
+  /** Height the ink reaches at a place, from each phase on. */
+  after(phase: number, x: number, z: number): number {
+    const n = this.lines[phase];
+    return n ? n.base + leanAt(n.lean, Math.hypot(x - this.hill.x, z - this.hill.z)) : Infinity;
+  }
+
   /** Height the ink will reach at a place once the coming phase is done. */
   nextAt(x: number, z: number): number {
-    const n = this.next;
-    return n ? n.base + leanAt(n.lean, Math.hypot(x - this.hill.x, z - this.hill.z)) : Infinity;
+    return this.stage === 'sink' ? Infinity : this.after(this.phase, x, z);
   }
 }
 

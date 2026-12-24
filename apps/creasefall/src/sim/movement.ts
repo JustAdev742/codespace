@@ -3,6 +3,7 @@ import {
   approach, clamp, clamp01, copy, damp, forwardOf, lerp, rightOf, vec, wrapAngle, yawOf,
 } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
+import { Nav } from './bots/nav.ts';
 import type { Fighter } from './fighter.ts';
 import type { BodyShape, MoveResult } from './physics.ts';
 import type { Sim } from './sim.ts';
@@ -202,6 +203,24 @@ function stepSlide(f: Fighter, crouchHeld: boolean): void {
   }
 }
 
+/**
+ * One step over open ground far from every player, without asking the physics engine: same speed, same height, a tenth
+ * of the work. Returns false as soon as there is anything around that would need a closer look.
+ */
+function stride(sim: Sim, f: Fighter, dx: number, dz: number): boolean {
+  if (f.motion !== 'ground' || f.inInk) return false;
+  const { level } = sim, nav = Nav.of(level), p = f.pos, x = p.x + dx, z = p.z + dz;
+  if (!nav.bare(x, z) || Math.abs(p.y - level.heightAt(p.x, p.z)) > 0.2) return false;
+  const y = level.heightAt(x, z);
+  if (Math.abs(y - p.y) > 0.3 || y < sim.ink.at(x, z) + 0.05) return false;
+  for (const _ of sim.folds.near(x, z, 2.5)) return false;
+  p.x = x; p.y = y; p.z = z;
+  f.airTime = 0;
+  const cell = sim.fire.cellAt(x, z);
+  f.surface = cell >= 0 && sim.fire.dry[cell] ? 'grass' : 'paper';
+  return true;
+}
+
 function integrate(sim: Sim, f: Fighter): void {
   const v = f.vel;
   const p = f.pos;
@@ -213,6 +232,15 @@ function integrate(sim: Sim, f: Fighter): void {
 
   // Standing still costs nothing, apart from a regular look at whether the floor is still there.
   if (wasGrounded && dx === 0 && dz === 0 && !f.inInk && (sim.tick + f.id) % 4 !== 0) return;
+
+  if (f.far && wasGrounded && stride(sim, f, dx, dz)) return;
+  if (f.flight && !wasGrounded && f.brain.kind === 'bot' && Nav.of(sim.level).open(p.x, p.y, p.z)) {
+    // Between the lamp and the roofs there is nothing to bump into.
+    p.x += dx; p.y += dy; p.z += dz;
+    f.airTime += DT;
+    f.peakFall = Math.max(f.peakFall, -v.y);
+    return;
+  }
 
   const r = sim.physics.move(shape, p, dx, dy, dz, moved);
   let mx = r.dx, mz = r.dz;
@@ -294,7 +322,7 @@ function integrate(sim: Sim, f: Fighter): void {
       f.jumpedFromGround = false;
     }
     // Caught between two steep things with nothing to stand on: that counts as standing, or nobody could ever leave.
-    f.wedged = !wasGrounded && dy < -0.02 && Math.hypot(p.x - f.prevPos.x, p.y - f.prevPos.y, p.z - f.prevPos.z) < 0.004 ? f.wedged + DT : 0;
+    f.wedged = !wasGrounded && dy < 0 && Math.hypot(p.x - f.prevPos.x, p.y - f.prevPos.y, p.z - f.prevPos.z) < 0.004 ? f.wedged + DT : 0;
     if (f.wedged > 0.12) { f.wedged = 0; f.grounded = true; f.airTime = 0; f.jumpedFromGround = false; f.peakFall = 0; f.sinceLand = 9; v.y = 0; if (f.motion === 'air') f.motion = 'ground'; f.flight = false; return; }
     f.grounded = false;
     f.airTime += DT;

@@ -123,6 +123,8 @@ export class Fighter {
 
   /** Not in the world yet: waiting in the lamp, or a decoy that is still a folded sheet. */
   away = false;
+  /** Too far from every player for anybody to tell whether it is worked out in full. */
+  far = false;
   /** Thrown from the lighthouse and not down yet: the plane is faster and does not run out. */
   flight = false;
   /** Laminate sleeves and tubes of paste, and what is being used right now. */

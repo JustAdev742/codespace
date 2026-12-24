@@ -1,4 +1,4 @@
-import { BALANCE, DT } from '../config/balance.ts';
+import { BALANCE, DT, TEMPERS } from '../config/balance.ts';
 import type { Difficulty, PlaceId } from '../config/balance.ts';
 import { TAU, clamp01, yawOf } from '../core/math.ts';
 import { Rng } from '../core/rng.ts';
@@ -46,7 +46,7 @@ export class MatchMode implements Mode {
     if (this.options.watch) { player.alive = false; player.away = true; } else this.field.push(player);
     const names = castNames(rng, bots), tempers = castTempers(rng, bots);
     for (let n = 0; n < bots; n++) {
-      const drop = this.dropFor(sim, rng);
+      const drop = this.dropFor(sim, rng, TEMPERS[tempers[n]!].crowds);
       const mind = makeMind(rng.int(0x7fffffff), tempers[n]!, difficulty, drop, Math.round(rng.range(G.earliest + 0.3, 6) / DT));
       this.field.push(sim.spawn(names[n]!, { kind: 'bot', mind }, spawn.x, spawn.y, spawn.z, yawOf(drop.x - spawn.x, drop.z - spawn.z) + rng.signed() * 0.25));
     }
@@ -68,9 +68,9 @@ export class MatchMode implements Mode {
 
   private readonly near = new Map<string, Point[]>();
   /** Somewhere open next to loot: mostly at a landmark, sometimes at one of the stops between. */
-  private dropFor(sim: Sim, rng: Rng): Point {
+  private dropFor(sim: Sim, rng: Rng, crowds: number): Point {
     const nav = Nav.of(sim.level), spots = sim.level.spots ?? [];
-    const at = rng.next() < 0.74 ? LANDMARKS[rng.int(LANDMARKS.length)]! : { ...SITES[rng.int(SITES.length)]!, radius: 22 };
+    const at = rng.next() < crowds ? LANDMARKS[rng.int(LANDMARKS.length)]! : { ...SITES[rng.int(SITES.length)]!, radius: 22 };
     let near = this.near.get(`${at.x},${at.z}`);
     if (!near) this.near.set(`${at.x},${at.z}`, (near = spots.filter((s) => Math.hypot(s.x - at.x, s.z - at.z) < at.radius && s.y < sim.level.heightAt(s.x, s.z) + 1.8)));
     for (let n = 0; n < 40; n++) {
@@ -162,6 +162,17 @@ export class MatchMode implements Mode {
       sim.folds.remove(p, 'cleared', -1);
       extra--;
     }
+  }
+
+  get crowd(): number { return this.left / this.field.length; }
+
+  /** Whom the screen follows once the player is out, or -1. The rest of the island is worked out around them. */
+  watching = -1;
+  far(sim: Sim, f: Fighter, was: boolean): boolean {
+    const near = this.watching >= 0 ? sim.fighters[this.watching]! : this.options.watch ? null : this.player;
+    if (!near) return true;
+    if (near === f) return false;
+    return Math.hypot(f.pos.x - near.pos.x, f.pos.z - near.pos.z) > (was ? BALANCE.bots.near : BALANCE.bots.far);
   }
 
   /** How tense things are, 0-1, for the music. */

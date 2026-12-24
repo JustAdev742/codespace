@@ -176,6 +176,16 @@ export class FighterAnim {
   /** Folds back up from a flat sheet at a new place. */
   onRefold(): void { this.downK = 1; this.started = false; }
 
+  /** Nobody can see this one now. Keeps the places that effects start from, and forgets the pose. */
+  rest(f: Fighter, x: number, y: number, z: number): void {
+    this.started = false;
+    this.glideK = f.motion === 'glide' ? 1 : 0;
+    this.downK = f.alive ? 0 : 1;
+    const c = Math.cos(f.yaw), s = Math.sin(f.yaw);
+    this.muzzle.set(x - s * 0.8 + c * 0.2, y + 1.3, z - c * 0.8 - s * 0.2);
+    this.chest.set(x, y + 1.1, z); this.head.set(x, y + 1.6, z); this.eject.copy(this.chest); this.tipL.copy(this.chest); this.tipR.copy(this.chest);
+  }
+
   // ------------------------------------------------------------ pose
 
   update(f: Fighter, view: ViewPose, wind: Vec3, dt: number, body: RigBatch, index: number, gun: RigBatch | null, gunIndex: number, sheet: RigBatch | null, sheetIndex: number): void {
@@ -473,7 +483,7 @@ export class FighterAnim {
     this.posePlane(f, view, body, index, dt);
     this.poseSheet(f, view, body, index, hipH);
     this.poseScarf(wind, dt, body, index, down);
-    body.setMisc(index, view.fade, this.flash * 0.5);
+    body.setMisc(index, view.fade, this.flash * 0.5, 0, f.alive && view.fade === 1 ? 1 : 0);
     gun?.setMisc(gunIndex, view.fade, this.flash * 0.25, w ? (w.rarity === 4 ? 0.75 : w.rarity === 3 ? 0.12 : 0) : 0);
   }
 

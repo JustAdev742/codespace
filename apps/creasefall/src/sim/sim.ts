@@ -84,6 +84,10 @@ export interface Mode {
   readonly flood?: Flood | null;
   /** Sheets one piece costs this fighter where they stand. The usual price if left out. */
   foldCost?(f: Fighter): number;
+  /** Whether a fighter is too far from every player to be worked out in full. Never, if left out. */
+  far?(sim: Sim, f: Fighter, was: boolean): boolean;
+  /** Share of the field that is still in it. */
+  readonly crowd?: number;
   /** Told about every hit that landed. */
   hurt?(target: Fighter, source: Fighter | null, amount: number): void;
 }
@@ -149,6 +153,16 @@ export class Sim {
     return f;
   }
 
+  /** Searches made in this tick. They cost far more than anything else a bot does, so they take turns. */
+  private readonly planned = { tick: -1, route: 0, local: 0, cover: 0 };
+  mayPlan(what: 'route' | 'local' | 'cover'): boolean {
+    const p = this.planned;
+    if (p.tick !== this.tick) { p.tick = this.tick; p.route = p.local = p.cover = 0; }
+    if (p[what] >= BALANCE.bots.plans[what]) return false;
+    p[what]++;
+    return true;
+  }
+
   /** What could be heard during the last half second, for ears that belong to nobody at the screen. */
   readonly noises: Noise[] = [];
 
@@ -178,6 +192,7 @@ export class Sim {
       f.prevShoulderT = f.shoulderT;
       f.sinceHurt += DT;
       f.sinceShoved += DT;
+      if ((this.tick + f.id) % 20 === 0) f.far = this.mode.far?.(this, f, f.far) ?? false;
       const given = commands.get(f.id);
       if (given) Object.assign(f.command, given); else think(this, f, f.command);
     }

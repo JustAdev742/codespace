@@ -1,4 +1,4 @@
-import type { PieceLook, Prop, PropKind, Spot, StaticPiece, Surface, Terrain, Warm } from './types.ts';
+import type { HousePlan, PieceLook, Prop, PropKind, Spot, StaticPiece, Surface, Terrain, Warm } from './types.ts';
 
 const SURFACE_OF: Record<PieceLook, Surface> = {
   panel: 'paper', card: 'card', stack: 'paper', envelope: 'paper', ruler: 'card', foil: 'foil',
@@ -22,6 +22,7 @@ export class LevelBuilder {
   readonly props: Prop[] = [];
   readonly spots: Spot[] = [];
   readonly warm: Warm[] = [];
+  readonly houses: HousePlan[] = [];
   /** Where the next pieces go: everything inside `at` is placed and turned as one. */
   private frame = { x: 0, y: 0, z: 0, ry: 0, c: 1, s: 0 };
 
@@ -50,6 +51,12 @@ export class LevelBuilder {
   loot(x: number, y: number, z: number, envelope = false, yaw = 0): void {
     const [wx, wz] = this.world(x, z);
     this.spots.push({ x: wx, y: this.frame.y + y, z: wz, yaw: this.frame.ry + yaw, envelope });
+  }
+
+  /** A local point in the world, height included. */
+  point(x: number, y: number, z: number): { x: number; y: number; z: number } {
+    const [wx, wz] = this.world(x, z);
+    return { x: wx, y: this.frame.y + y, z: wz };
   }
 
   heat(x: number, y: number, z: number, radius: number, height: number): void {

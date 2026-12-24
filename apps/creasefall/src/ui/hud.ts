@@ -103,6 +103,7 @@ export class Hud {
   private readonly live: HTMLElement;
   private slipHold = 0;
   private slipMode = '';
+  private leftWas = Infinity;
   private lastMag = -1;
   private low2 = 0;
   private readonly map: MapSheet;
@@ -270,7 +271,7 @@ export class Hud {
     this.feed.replaceChildren(); this.finds.replaceChildren();
     this.meterHold = this.whyHold = this.low2 = 0;
     this.place = null; this.placeFor = this.dryIn = 0; this.dryAt = null;
-    this.lastMag = -1;
+    this.lastMag = -1; this.leftWas = Infinity;
   }
 
   /** A line that is added to a short list and leaves again by itself. */
@@ -319,7 +320,12 @@ export class Hud {
       case 'out': {
         const who = sim.fighters[ev.fighter]!, by = ev.by >= 0 && ev.by !== ev.fighter ? sim.fighters[ev.by]! : null, mine = ev.by === me && ev.fighter !== me;
         const how = ev.cause in WEAPONS ? WEAPONS[ev.cause as WeaponId].name : ev.cause === 'ink' ? 'the ink' : ev.cause === 'fire' ? 'fire' : 'a fall';
-        this.line(this.feed, mine || ev.fighter === me ? 'mine' : '', 4, ...(by ? [h('b', {}, by.name), ' unfolded ', h('b', {}, who.name), `, ${how}`] : [h('b', {}, who.name), ` lost to ${ev.cause in WEAPONS ? 'their own shot' : how}`]));
+        const { marks, newsLeft, newsReach } = BALANCE.match, self = sim.fighters[me]!.pos, off = Math.hypot(who.pos.x - self.x, who.pos.z - self.z);
+        // With a hundred in the match, most of it is somebody else's story.
+        if (mine || ev.fighter === me || ev.left <= newsLeft || off < newsReach) this.line(this.feed, mine || ev.fighter === me ? 'mine' : '', 4, ...(by ? [h('b', {}, by.name), ' unfolded ', h('b', {}, who.name), `, ${how}`] : [h('b', {}, who.name), ` lost to ${ev.cause in WEAPONS ? 'their own shot' : how}`]));
+        const mark = marks.find((n) => ev.left <= n && this.leftWas > n);
+        this.leftWas = ev.left;
+        if (!mine && mark !== undefined && sim.fighters[me]!.alive && ev.fighter !== me) this.note('Still standing', String(ev.left), ev.left <= 10 ? 'Every sound counts now' : 'You are one of them', 2.6);
         if (mine && ev.left > 1) this.note('You unfolded', who.name, `${ev.left - 1} ${ev.left === 2 ? 'other' : 'others'} left`, 2.4);
         break;
       }

@@ -81,8 +81,18 @@ export interface Spot { x: number; y: number; z: number; yaw: number; envelope: 
 /** A column of warm air that lifts planes. */
 export interface Warm { x: number; y: number; z: number; radius: number; height: number }
 
+/** A house with floors one can stand on, for finding the way inside it. Stair `n` leads from storey n to the next. */
+export interface HousePlan {
+  x: number; y: number; z: number; ry: number; w: number; d: number;
+  /** Beside the foot of the stairs, at the foot, and past the top. */
+  stairs: Array<{ side: Vec3; foot: Vec3; top: Vec3 } | null>;
+}
+
 export interface Level {
   name: string;
+  houses?: HousePlan[];
+  /** Both ends of every bridge deck, for bots: between them the way is a straight line. */
+  bridges?: ReadonlyArray<{ a: Vec3; b: Vec3 }>;
   props?: Prop[];
   spots?: Spot[];
   warm?: Warm[];
@@ -134,6 +144,7 @@ export type SimEvent =
   | { type: 'equip'; fighter: number; weapon: WeaponId; duration: number }
   | { type: 'refold'; fighter: number }
   | { type: 'splash'; fighter: number }
+  | { type: 'panic'; fighter: number; kind: string }
   | { type: 'interact'; fighter: number; target: string }
   | { type: 'drill'; phase: 'start' | 'end'; score: number; hits: number; shots: number }
   | { type: 'course'; phase: 'start' | 'gate' | 'end' | 'cancel'; gate: number; time: number }

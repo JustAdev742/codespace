@@ -1,9 +1,10 @@
 import { BALANCE, DT, STOCKS, TEMPERS, WEAPONS } from '../../config/balance.ts';
 import type { WeaponId } from '../../config/balance.ts';
 import { DEG, TAU, clamp, clamp01, lerp, wrapAngle, yawOf } from '../../core/math.ts';
+import type { Vec3 } from '../../core/math.ts';
 import type { Fighter, WeaponState } from '../fighter.ts';
 import { refoldTarget } from '../folding.ts';
-import { PANEL } from '../pieceShapes.ts';
+import { PANEL, SLOPE } from '../pieceShapes.ts';
 import type { Sim } from '../sim.ts';
 import { Button } from '../types.ts';
 import type { InputCommand } from '../types.ts';
@@ -41,7 +42,7 @@ function chooseWeapon(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, d: numbe
     // Close up, a loaded weapon beats a better empty one.
     if (w.mag <= 0) s *= d < 16 ? 0.3 : 0.75;
     // Wax is for paper and dry grass, not for one's own feet.
-    if (w.id === 'wax') s *= d < 8 ? 0.1 : waxHelps(sim, foe) ? 1.9 : 0.8;
+    if (w.id === 'wax') s *= d < 8 ? 0.1 : m.burnUntil > sim.tick ? 9 : fireFavours(sim, f, foe) ? 1.9 : 0.8;
     if (i === f.active) now = s;
     if (s > bestS) { bestS = s; best = i; }
   });
@@ -54,11 +55,29 @@ function waxHelps(sim: Sim, c: Contact): boolean {
   return sim.fire.fuelAt(c.x, c.z);
 }
 
+/** Whether a fire lit over there would do more harm to them than to the one who lights it. */
+function fireFavours(sim: Sim, f: Fighter, c: Contact): boolean {
+  if (!waxHelps(sim, c)) return false;
+  const dx = c.x - f.pos.x, dz = c.z - f.pos.z, l = Math.hypot(dx, dz) || 1, along = (sim.wind.x * dx + sim.wind.z * dz) / l;
+  return along > -1 || l > 26 || !sim.fire.fuelAt(f.pos.x, f.pos.z);
+}
+
+/** Somebody sits behind card or in straw where bullets do not reach: smoke them out. */
+function burnThem(sim: Sim, f: Fighter, m: Mind, c: Contact, d: number): void {
+  if (m.burnUntil > sim.tick || d < 10 || d > 44 || m.rng.next() > B.smokesOut * m.skill.judgement) return;
+  if (!f.slots.some((w) => w?.id === 'wax' && rounds(f, w) > 0) || !fireFavours(sim, f, c)) return;
+  // Not through one's own wall.
+  const eye = { x: f.pos.x, y: f.pos.y + f.eye, z: f.pos.z }, dir = normalized(c.x - eye.x, c.y + 0.6 - eye.y, c.z - eye.z), hit = sim.physics.castRay(eye, dir, d);
+  if (hit && hit.t < Math.min(8, d * 0.6)) return;
+  m.burnUntil = sim.tick + 3.2 / DT;
+}
+const normalized = (x: number, y: number, z: number): Vec3 => { const l = Math.hypot(x, y, z) || 1; return { x: x / l, y: y / l, z: z / l }; };
+
 /** How much is going wrong, 0-1. */
 export function stress(sim: Sim, f: Fighter, m: Mind): number {
   const hurt = f.sinceHurt < 1.2 ? 0.45 : 0, weak = clamp01(1 - (f.health + f.laminate) / 110) * 0.4;
   const crowd = m.contacts.filter((c) => c.visible || sim.tick - c.heard < 60).length > 1 ? 0.2 : 0;
-  return Math.min(1, hurt + weak + crowd + (f.alight > 0 ? 0.3 : 0));
+  return Math.min(1, hurt + weak + crowd + (f.alight > 0 ? 0.3 : 0) + (1 - m.nerve) * 0.35);
 }
 
 /** Aim error in radians for this moment, before chance: grows with distance, speed and stress, shrinks while tracking. */
@@ -76,7 +95,10 @@ export function fight(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, c: Conta
   const w = f.weapon;
   if (tick % 15 === f.id % 15) chooseWeapon(sim, f, cmd, m, d, c);
 
+  if (tick < m.rampUntil && climbTowards(f, cmd, m, dx, dz, flat)) return;
   aim(sim, f, cmd, m, c, tx, tz, d);
+  if (!c.visible && age < 6 && tick % 10 === f.id % 10) burnThem(sim, f, m, c, d);
+  if (tick < m.burnUntil && !c.visible) return;
 
   // ---- feet
   const strain = stress(sim, f, m), ux = dx / (flat || 1), uz = dz / (flat || 1);
@@ -87,7 +109,7 @@ export function fight(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, c: Conta
   if (!c.visible && age > 0.7) {
     // Out of sight. The bold go and look, some of them from the side.
     if (m.flank && tick < m.flank.until) { if (walk(sim, f, cmd, m, m.flank.x, m.flank.z, flat < 18) < 2) m.flank = null; }
-    else if (T.bold > m.rng.next() * 0.2 + 0.3) walk(sim, f, cmd, m, c.x, c.z, flat < 18);
+    else if (T.bold > m.rng.next() * 0.2 + 0.3) walk(sim, f, cmd, m, c.x, c.z, flat < 18, c.y > Nav.of(sim.level).floor(c.x, c.z) + 1.8 ? c.y : undefined);
     return;
   }
   const ideal = w ? HOME[w.id][1] * (m.temper === 'hunter' ? 0.8 : 1.1) : 30;
@@ -101,7 +123,23 @@ export function fight(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, c: Conta
   else if (d > 30 && m.id2 > 0.2 && strain < 0.3) cmd.buttons |= Button.Crouch;
 
   gadgets(sim, f, cmd, m, c, d, weak);
+  // They stand higher, or a builder wants to: fold a way up while there is paper for it.
+  if (tick >= m.rampNext && c.visible && f.grounded && flat > 9 && flat < 34 && m.nerve > 0.45) {
+    m.rampNext = tick + m.rng.range(3, 6) / DT;
+    const higher = c.y - p.y > 2 ? 1 : m.temper === 'builder' ? 0.35 : 0;
+    if (f.sheets[f.stock]! >= BALANCE.fold.cost * 6 && m.rng.next() < higher * T.ramps * (0.5 + m.skill.judgement * 0.5)) m.rampUntil = tick + m.rng.range(1, 1.9) / DT;
+  }
   foldCover(sim, f, cmd, m, c, d, T.folds);
+}
+
+/** Runs at them with the fold button held down, one slope after the other. */
+function climbTowards(f: Fighter, cmd: InputCommand, m: Mind, dx: number, dz: number, flat: number): boolean {
+  if (flat < 7 || f.sheets[f.stock]! < BALANCE.fold.cost || f.sinceHurt < 0.2) { m.rampUntil = 0; cmd.piece = -2; return false; }
+  look(f, cmd, m, yawOf(dx, dz), 0.12, 1.2);
+  cmd.moveY = 1;
+  cmd.piece = SLOPE;
+  cmd.buttons |= Button.Place | Button.Sprint;
+  return true;
 }
 
 function aim(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, c: Contact, tx: number, tz: number, d: number): void {
@@ -111,7 +149,7 @@ function aim(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, c: Contact, tx: n
   m.track = c.visible ? m.track + DT : Math.max(0, m.track - DT * 2);
   // The hand drifts, and is corrected a few times a second.
   if (tick >= m.err.next) {
-    const e = aimError(m, d, across, Math.hypot(f.vel.x, f.vel.z), strain, m.track), a = m.rng.range(0, TAU), r = Math.sqrt(m.rng.next()) * e;
+    const e = aimError(m, d, across, Math.hypot(f.vel.x, f.vel.z), strain, m.track) * (spec?.scoped ? lerp(1, B.scope, f.ads) : 1), a = m.rng.range(0, TAU), r = Math.sqrt(m.rng.next()) * e;
     m.err.toYaw = Math.cos(a) * r; m.err.toPitch = Math.sin(a) * r * 0.7;
     m.err.next = tick + m.rng.range(0.16, 0.5) / DT;
   }
@@ -122,13 +160,13 @@ function aim(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, c: Contact, tx: n
   if (spec?.projectile) { const t = d / spec.projectile.speed; lead = t * m.skill.judgement; drop = 0.5 * spec.projectile.gravity * t * t - 0.7; }
   const px = dx + c.vx * lead, pz = dz + c.vz * lead, dist = Math.hypot(px, pz) || 1;
   const side = lerp(C.hipSide, C.adsSide, f.ads) * f.shoulderT, up = lerp(C.hipUp, C.adsUp, f.ads);
-  const eye = f.pos.y + f.eye, high = c.y + (foe.alive ? foe.height : 1.7) * (m.skill.judgement > 0.75 && d < 40 ? 0.72 : 0.6) + drop;
+  const eye = f.pos.y + f.eye, high = c.y + (foe.alive ? foe.height : 1.7) * (tick < m.burnUntil ? 0.15 : m.skill.judgement > 0.75 && d < 40 ? 0.72 : 0.6) + drop;
   const wantYaw = yawOf(px, pz) + Math.asin(clamp(side / Math.max(dist, 1.2), -0.5, 0.5)) + m.err.yaw, wantPitch = Math.atan2(high - eye - up, dist) + m.err.pitch;
   // Finding somebody is quick; staying on them is limited by the hand.
   const off = look(f, cmd, m, wantYaw, wantPitch, Math.abs(wrapAngle(wantYaw - f.yaw)) > 0.6 ? 1.3 : 1);
   if (!w || !spec) return;
 
-  const sure = c.visible && (tick - c.since) * DT >= m.skill.reaction;
+  const burns = tick < m.burnUntil && w.id === 'wax', sure = burns || (c.visible && (tick - c.since) * DT >= m.skill.reaction);
   if (w.mag <= 0 || (w.mag < spec.magazine * 0.35 && !c.visible && m.skill.judgement > 0.5)) { cmd.buttons |= Button.Reload; }
   if (d > 13 || spec.scoped) cmd.buttons |= sure || spec.scoped ? Button.Aim : 0;
   if (!sure || d > HOME[w.id][2] * 1.3 || f.reloadLeft > 0) return;
@@ -136,17 +174,18 @@ function aim(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, c: Contact, tx: n
   const size = Math.atan2(0.45, d), loose = size + (w.id === 'punch' ? 3 : spec.scoped ? 0.2 : 1.6 + strain * 2) * DEG;
   if (m.pause > 0 || off > loose || (spec.scoped && f.ads < 0.97) || (w.id === 'wax' && d < 7)) return;
   cmd.buttons |= Button.Fire;
+  if (burns) { m.burnUntil = 0; m.pause = 0.8; return; }
   if (f.sinceShot < DT * 1.5 && --m.burst <= 0) {
     // Short bursts far off, long ones close up. Under stress people hold the trigger.
-    m.burst = Math.round(m.rng.range(3, 7) * (d < 16 ? 3 : 1) * (1 + strain));
-    m.pause = d < 12 ? 0.05 : m.rng.range(0.14, 0.45) * (1.3 - m.skill.judgement * 0.5);
+    m.burst = Math.round(m.rng.range(3, 7) * (d < 16 ? 2 : 1) * (1 + strain));
+    m.pause = m.rng.range(0.14, 0.45) * (d < 12 ? 0.8 : 1) * (1.5 - m.skill.judgement * 0.7);
   }
 }
 
 /** Gets behind something. Returns whether there was anything to get behind. */
 export function hide(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, c: Contact): boolean {
   const { tick } = sim, p = f.pos;
-  if (tick - m.coverTick > 80) {
+  if (tick - m.coverTick > 80 && sim.mayPlan('cover')) {
     m.coverTick = tick;
     m.cover = m.rng.next() < 0.25 + m.skill.judgement * 0.8 ? findCover(sim, f, m, c) : null;
   }
@@ -180,6 +219,8 @@ function gadgets(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, c: Contact, d
   let want = -1;
   // The fan: off a ledge, into ink or flames, or just out of arm's reach.
   if (fan >= 0 && d < 7 && c.visible && m.rng.next() < (edge ? 0.7 : 0.25) * m.skill.judgement) want = fan;
+  // Flames between the two of them: send them over.
+  if (want < 0 && fan >= 0 && d > 6 && d < 26 && c.visible && flamesAhead(sim, f, c) && m.rng.next() < 0.6 * m.skill.judgement) want = fan;
   if (want < 0 && copy >= 0 && weak && m.rng.next() < 0.5 * m.skill.judgement) want = copy;
   if (want >= 0) useGadget(f, cmd, want);
 }
@@ -188,6 +229,13 @@ function gadgets(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, c: Contact, d
 export function useGadget(f: Fighter, cmd: InputCommand, want: number): void {
   if (want === f.gadget) cmd.buttons |= Button.Gadget;
   else if (!(f.prevButtons & Button.GadgetNext)) cmd.buttons |= Button.GadgetNext;
+}
+
+function flamesAhead(sim: Sim, f: Fighter, c: Contact): boolean {
+  if (sim.fire.burning.length === 0) return false;
+  const l = Math.hypot(c.x - f.pos.x, c.z - f.pos.z) || 1, ux = (c.x - f.pos.x) / l, uz = (c.z - f.pos.z) / l;
+  for (const r of [4, 6, 8]) if (sim.fire.burnsAt(f.pos.x + ux * r, f.pos.z + uz * r)) return true;
+  return false;
 }
 
 function nearDanger(sim: Sim, c: Contact): boolean {
@@ -209,7 +257,7 @@ function foldCover(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, c: Contact,
     const t = refoldTarget(sim, f);
     if (t && t.cut > 0 && t.piece.owner === f.id && f.reloadLeft <= 0) cmd.buttons |= Button.Refold;
   }
-  if (sim.tick < m.foldAt || f.sinceHurt > 0.35 || d < 5 || !f.grounded) return;
+  if (f.inInk || sim.tick < m.foldAt || f.sinceHurt > 0.35 || d < 5 || !f.grounded) return;
   m.foldAt = sim.tick + m.rng.range(1.2, 3.5) / DT;
   if (m.rng.next() > chance) return;
   const stock = ([1, 0, 2] as const).find((s) => f.sheets[s] >= BALANCE.fold.cost);

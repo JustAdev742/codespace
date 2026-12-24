@@ -222,12 +222,15 @@ export const OUTFITS = {
   sparrer: outfit(PAPER.slate, shade(PAPER.dusk, 0.92), PAPER.butter),
 } as const;
 
+/** Dyed sheets: colours that grow nowhere on the island, so that nobody blends into straw, clay or card. */
+const DYE = { teal: [0.16, 0.45, 0.47], pine: [0.2, 0.36, 0.3], plum: [0.42, 0.22, 0.33], wine: [0.5, 0.14, 0.17], navy: [0.13, 0.21, 0.37], sky: [0.5, 0.68, 0.79] } satisfies Record<string, Rgb>;
+
 /** What the others wear. Nobody else is white, so you can always tell yourself apart. */
 const FOLK: readonly FighterColours[] = [
-  outfit(PAPER.slate, PAPER.dusk, PAPER.butter), outfit(PAPER.brick, PAPER.umber, PAPER.milk), outfit(PAPER.kraft, PAPER.slate, PAPER.butter),
-  outfit(PAPER.butter, PAPER.umber, PAPER.brick), outfit(PAPER.dusk, PAPER.ink, PAPER.coral), outfit(PAPER.umber, PAPER.kraft, PAPER.mist),
-  outfit(PAPER.coral, PAPER.slate, PAPER.milk), outfit(PAPER.mist, PAPER.dusk, PAPER.brick), outfit(PAPER.foil, PAPER.slate, PAPER.coral),
-  outfit(shade(PAPER.brick, 0.72), PAPER.dusk, PAPER.butter), outfit(shade(PAPER.dusk, 0.78), PAPER.oat, PAPER.salmon), outfit(PAPER.salmon, PAPER.brick, PAPER.slate),
+  outfit(PAPER.slate, PAPER.dusk, PAPER.butter), outfit(DYE.wine, PAPER.ink, PAPER.milk), outfit(DYE.teal, PAPER.slate, PAPER.butter),
+  outfit(DYE.navy, PAPER.butter, PAPER.brick), outfit(PAPER.dusk, PAPER.ink, PAPER.coral), outfit(DYE.pine, PAPER.oat, PAPER.mist),
+  outfit(DYE.plum, PAPER.slate, PAPER.salmon), outfit(PAPER.mist, DYE.navy, PAPER.brick), outfit(PAPER.foil, PAPER.slate, PAPER.coral),
+  outfit(DYE.sky, DYE.navy, PAPER.butter), outfit(shade(PAPER.dusk, 0.72), DYE.wine, PAPER.salmon), outfit(PAPER.ink, DYE.teal, PAPER.coral),
 ];
 
 /** Colours of a fighter, by who is behind it. A decoy wears what its owner wears. */

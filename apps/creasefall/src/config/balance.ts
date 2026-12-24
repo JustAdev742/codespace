@@ -275,6 +275,10 @@ export const BALANCE = {
     /** Hot air under a plane: how high it reaches and how fast it lifts at most. */
     updraft: 6.5,
     updraftHeight: 20,
+    /** Smoke climbs this fast and this high, and this many metres of the thickest hide a body. */
+    smokeRise: 3.2,
+    smokeHeight: 9,
+    smokeBlocks: 4.5,
   },
 
   wet: {
@@ -401,13 +405,20 @@ export const BALANCE = {
     gadgets: 2,
     /** Sheets in one bundle, of card, foil and vellum. */
     bundle: [60, 40, 40],
-    startSheets: [30, 0, 0],
+    startSheets: [50, 0, 0],
     /** What a defeated fighter still held is scattered in a circle this wide. */
     spill: 1.7,
   },
 
   match: {
-    bots: 10,
+    bots: 99,
+    /** The field that plays behind the title screen. */
+    extras: 24,
+    /** News of others is shown from this close, and of everybody once this few are left. */
+    newsReach: 170,
+    newsLeft: 12,
+    /** Counts worth a word on the way. */
+    marks: [50, 25, 10, 5],
     /** Seconds the last one standing has to enjoy it before the result comes up. */
     victory: 3.2,
     defeat: 1.6,
@@ -426,7 +437,7 @@ export const BALANCE = {
   flood: {
     /** Seconds the next line is known before the ink moves, how long it then rises, and what it costs per second. */
     phases: [
-      { hold: 88, rise: 48, dry: 0.66, lean: 0.12, damage: 4 },
+      { hold: 118, rise: 50, dry: 0.66, lean: 0.12, damage: 4 },
       { hold: 72, rise: 42, dry: 0.42, lean: 0.32, damage: 5 },
       { hold: 64, rise: 38, dry: 0.23, lean: 0.58, damage: 7 },
       { hold: 56, rise: 34, dry: 0.1, lean: 0.84, damage: 9 },
@@ -465,11 +476,35 @@ export const BALANCE = {
     remembers: 9,
     /** Aim error in degrees at 30 m on a still target, before distance, speed and stress. */
     distanceGain: 0.55,
-    speedGain: 0.11,
+    speedGain: 0.15,
     stressGain: 0.75,
     /** The error shrinks to this share while a target is tracked for `settle` seconds. */
-    settled: 0.42,
-    settle: 1.7,
+    settled: 0.5,
+    settle: 2.2,
+    /** Seconds after landing during which looking for a weapon and armour matters more than anybody far off. */
+    unpack: 45,
+    /** Will to start a fight with somebody close, before distance, strength and temperament. */
+    appetite: 0.34,
+    /** What is left of that will once hardly anybody is. */
+    wary: 0.22,
+    /** Further than this from every player, minds look up half as often and walking on open ground skips the physics engine. */
+    far: 150,
+    near: 135,
+    /**
+     * Nerve runs from 1 to 0. Every point of damage takes some of it, burning and several attackers take it by the second,
+     * and it comes back with time. Below `breaks` a bot may lose its head for a moment.
+     */
+    nerve: { heals: 0.1, hit: 0.0105, burning: 0.3, crowd: 0.16, breaks: 0.22, chance: 0.7, lasts: [1.1, 2.6], rest: 14 },
+    /** Chance per look, six a second, to burn somebody out from behind card with the wax cannon. */
+    smokesOut: 0.15,
+    /** Share of the aim error that is left when looking through a scope. */
+    scope: 0.55,
+    /** Heat from flames close by that makes a bot leave, before it burns itself. */
+    heat: 0.5,
+    /** Seconds spent looking round from a high place. */
+    watch: [4, 9],
+    /** Long ways, short ways and searches for cover that may be worked out in one tick, all bots together. */
+    plans: { route: 1, local: 3, cover: 2 },
   },
 
   yard: {
@@ -754,13 +789,14 @@ export const PLACES: Readonly<Record<PlaceId, PlaceSpec>> = {
 };
 
 export const LOOT = {
-  /** What lies in the open: a weapon this often, otherwise something else. */
-  weaponShare: 0.58,
+  /** What lies in the open: a weapon and its refill this often, sometimes with something extra, otherwise two other things. */
+  weaponShare: 0.52,
+  extra: 0.4,
   weapons: { band: 30, stapler: 27, punch: 22, compass: 10, wax: 9 } as Readonly<Record<WeaponId, number>>,
   /** Chances of Newsprint, Kraft, Linen, Washi and Gilt, on the floor and in envelopes. */
   floor: [46, 30, 16, 6, 2],
   envelope: [8, 26, 36, 21, 9],
-  things: { refill: 22, sheets: 26, sleeve: 22, paste: 15, fan: 5, blotter: 4, decoy: 3, ribbon: 5 },
+  things: { refill: 16, sheets: 24, sleeve: 34, paste: 15, fan: 5, blotter: 4, decoy: 3, ribbon: 5 },
   /** Rounds in one refill, and what comes with a weapon. */
   refill: { band: 40, stapler: 56, punch: 10, compass: 6, wax: 4 } as Readonly<Record<WeaponId, number>>,
   /** The most rounds of each kind a fighter carries. */
@@ -784,15 +820,16 @@ export interface SkillSpec {
 
 /** Reaction stays within 250-600 ms at every level. */
 export const SKILLS: Readonly<Record<Difficulty, SkillSpec>> = {
-  gentle: { name: 'Gentle', note: 'They miss a lot and think twice.', reaction: [0.46, 0.6], errorDeg: [3.4, 5.2], turn: 5, judgement: 0.4 },
-  even: { name: 'Even', note: 'A fair fight for most players.', reaction: [0.34, 0.54], errorDeg: [2.1, 3.6], turn: 6.5, judgement: 0.66 },
-  sharp: { name: 'Sharp', note: 'Quick, steady and hard to fool.', reaction: [0.25, 0.4], errorDeg: [1.2, 2.2], turn: 8.5, judgement: 0.88 },
+  gentle: { name: 'Gentle', note: 'They miss a lot and think twice.', reaction: [0.46, 0.6], errorDeg: [6, 9], turn: 5, judgement: 0.4 },
+  even: { name: 'Even', note: 'A fair fight for most players.', reaction: [0.34, 0.54], errorDeg: [4, 6.4], turn: 6.5, judgement: 0.66 },
+  sharp: { name: 'Sharp', note: 'Quick, steady and hard to fool.', reaction: [0.25, 0.4], errorDeg: [2.3, 3.9], turn: 8.5, judgement: 0.88 },
 };
 
 export type Temper = 'hunter' | 'builder' | 'scavenger' | 'survivor';
 export interface TemperSpec {
-  /** Share of the field. */
+  /** Share of the field, and how often it lands at one of the eight landmarks, where the most is and the most go. */
   share: number;
+  crowds: number;
   /** Will to start a fight, and health plus laminate below which it breaks one off. */
   bold: number;
   quits: number;
@@ -802,10 +839,15 @@ export interface TemperSpec {
   /** How far it goes out of its way for loot, and how early it leaves for dry land. */
   greed: number;
   early: number;
+  /** How well it keeps its nerve, and how often it climbs somewhere high to look round first. */
+  steady: number;
+  scouts: number;
+  /** Chance to fold a way up towards somebody who stands higher. */
+  ramps: number;
 }
 export const TEMPERS: Readonly<Record<Temper, TemperSpec>> = {
-  hunter: { share: 0.27, bold: 1, quits: 45, folds: 0.35, flanks: 0.6, greed: 0.7, early: 0.6 },
-  builder: { share: 0.24, bold: 0.62, quits: 60, folds: 0.95, flanks: 0.2, greed: 1, early: 1 },
-  scavenger: { share: 0.27, bold: 0.42, quits: 80, folds: 0.45, flanks: 0.3, greed: 1.7, early: 0.9 },
-  survivor: { share: 0.22, bold: 0.18, quits: 110, folds: 0.6, flanks: 0.1, greed: 0.9, early: 1.6 },
+  hunter: { share: 0.27, crowds: 0.75, bold: 1, quits: 45, folds: 0.35, flanks: 0.6, greed: 0.7, early: 0.6, steady: 1.2, scouts: 0.3, ramps: 0.5 },
+  builder: { share: 0.24, crowds: 0.55, bold: 0.62, quits: 60, folds: 0.95, flanks: 0.2, greed: 1, early: 1, steady: 1, scouts: 0.2, ramps: 0.9 },
+  scavenger: { share: 0.27, crowds: 0.6, bold: 0.42, quits: 80, folds: 0.45, flanks: 0.3, greed: 1.7, early: 0.9, steady: 0.85, scouts: 0.1, ramps: 0.15 },
+  survivor: { share: 0.22, crowds: 0.25, bold: 0.18, quits: 110, folds: 0.6, flanks: 0.1, greed: 0.9, early: 1.6, steady: 0.75, scouts: 0.45, ramps: 0.1 },
 };

@@ -35,8 +35,10 @@ export function noiseOf(sim: Sim, e: SimEvent): void {
 }
 
 const dir = vec();
-/** Whether an eye can see a point. Vellum is see-through for everybody. */
-export function sees(sim: Sim, from: Vec3, to: Vec3): boolean {
+/** Whether an eye can see a point. Vellum is see-through for everybody, smoke for nobody. */
+export function sees(sim: Sim, from: Vec3, to: Vec3): boolean { return clear(sim, from, to) && !sim.fire.hides(from, to); }
+
+function clear(sim: Sim, from: Vec3, to: Vec3): boolean {
   const o = { x: from.x, y: from.y, z: from.z };
   for (let n = 0; n < 4; n++) {
     dir.x = to.x - o.x; dir.y = to.y - o.y; dir.z = to.z - o.z;
@@ -54,15 +56,15 @@ export function sees(sim: Sim, from: Vec3, to: Vec3): boolean {
 /** How quickly somebody is noticed, per second. 0 outside the view. */
 export function noticing(d: number, off: number, speed: number, crouched: boolean, shooting: boolean): number {
   if (d > B.sight || off > B.viewDeg * DEG) return 0;
-  const near = clamp01(1 - d / B.sight), centre = off < B.focusDeg * DEG ? 1 : 0.45;
-  return (0.6 + 9 * near * near) * centre * (0.7 + Math.min(1, speed / 6) * 0.6) * (crouched ? 0.55 : 1) * (shooting ? 3 : 1);
+  const near = clamp01(1 - d / B.sight), centre = off < B.focusDeg * DEG ? 1 : 0.35;
+  return (0.25 + 9 * near ** 3) * centre * (0.7 + Math.min(1, speed / 6) * 0.6) * (crouched ? 0.55 : 1) * (shooting ? 3 : 1);
 }
 
 export const contactOf = (m: Mind, id: number): Contact | undefined => m.contacts.find((c) => c.id === id);
 
 export function meet(m: Mind, id: number, tick: number): Contact {
   let c = contactOf(m, id);
-  if (!c) { c = { id, x: 0, y: 0, z: 0, vx: 0, vz: 0, visible: false, since: tick, seen: -9999, heard: -9999, notice: 0 }; m.contacts.push(c); }
+  if (!c) { c = { id, x: 0, y: 0, z: 0, vx: 0, vz: 0, visible: false, since: tick, seen: -9999, heard: -9999, notice: 0, engage: false, settled: -1 }; m.contacts.push(c); }
   return c;
 }
 
@@ -79,20 +81,32 @@ export function sense(sim: Sim, f: Fighter, m: Mind, gap: number): void {
     close.push({ o, d, off: d < 1.5 ? 0 : Math.abs(wrapAngle(yawOf(dx, dz) - f.yaw)) });
   }
   close.sort((a, b) => a.d - b.d);
-  const seenNow = new Set<number>();
+  const seenNow = new Set<number>(), glimpsed = new Set<number>();
   for (const { o, d, off } of close.slice(0, 7)) {
     const rate = noticing(d, off, Math.hypot(o.vel.x, o.vel.z), o.crouched, o.sinceShot < 0.4);
     if (rate === 0) continue;
     const chest = { x: o.pos.x, y: chestY(o), z: o.pos.z }, head = { x: o.pos.x, y: headY(o), z: o.pos.z };
     if (!sees(sim, eye, chest) && !sees(sim, eye, head)) continue;
+    // A stranger is only a movement at the edge of the eye until enough looks have added up.
+    if (!contactOf(m, o.id)) {
+      const sum = (m.glimpses.get(o.id) ?? 0) + rate * gap;
+      m.glimpses.set(o.id, sum); glimpsed.add(o.id);
+      if (sum < 1) continue;
+      meet(m, o.id, tick).notice = 1;
+    }
     const c = meet(m, o.id, tick), was = c.visible;
-    // Somebody known is found again at once; a stranger takes a moment.
+    // Somebody known is found again at once.
     c.notice = Math.min(1, c.notice + rate * gap * (tick - Math.max(c.seen, c.heard) < 180 ? 2.5 : 1));
     if (c.notice < 1 && !was) continue;
     seenNow.add(o.id);
     if (!was) c.since = tick;
     c.visible = true; c.seen = tick;
     c.x = o.pos.x; c.y = o.pos.y; c.z = o.pos.z; c.vx = o.vel.x; c.vz = o.vel.z;
+  }
+
+  for (const [id, sum] of m.glimpses) {
+    if (contactOf(m, id)) m.glimpses.delete(id);
+    else if (!glimpsed.has(id)) { if (sum - gap * 0.35 <= 0) m.glimpses.delete(id); else m.glimpses.set(id, sum - gap * 0.35); }
   }
 
   // Ears: everything since the last listen, each only as far as it carries.
@@ -102,6 +116,7 @@ export function sense(sim: Sim, f: Fighter, m: Mind, gap: number): void {
     if (!who || (who.brain.kind === 'decoy' && who.brain.owner === f.id)) continue;
     const d = Math.hypot(n.x - f.pos.x, n.y - f.pos.y, n.z - f.pos.z);
     if (d > n.reach) continue;
+    if (n.loud && !seenNow.has(n.by)) m.loud = { x: n.x + m.rng.signed() * d * 0.12, z: n.z + m.rng.signed() * d * 0.12, tick };
     const c = meet(m, n.by, tick);
     c.heard = tick;
     if (seenNow.has(n.by)) continue;
