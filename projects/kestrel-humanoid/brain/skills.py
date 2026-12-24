@@ -161,6 +161,7 @@ class World(A.Arena):
             ctrl[act] = self.body.act()
             return ctrl
         e.whole = whole
+        e.min_height = 0.2                       # a deep squat is not a fall (lying down is)
 
     def drive(self, arms, cmd):
         """Whole body: cmd is a walking speed, or None to leave the body to what it was last told (a mark, a reach, a

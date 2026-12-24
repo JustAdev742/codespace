@@ -17,7 +17,7 @@ def run(job, seed=1):
     h = HS.House(seed=seed, walker=False, vacuum=False)
     h.reset()
     log = []
-    bot = HB.HouseBot(h, log=lambda *a: (log.append(" ".join(map(str, a))), print(" ".join(map(str, a)), flush=True)), seed=seed)
+    bot = HB.make_bot(h, log=lambda *a: (log.append(" ".join(map(str, a))), print(" ".join(map(str, a)), flush=True)), seed=seed)
     W = h.world
     rng = random.Random(seed)
     h.place_robot(7.0, 5.9, 0.0)

@@ -70,7 +70,7 @@ def setup(task, seed):
     import housebot as HB
     h = HS.House(seed=seed, walker=False, vacuum=False)
     h.reset()
-    bot = HB.HouseBot(h, log=lambda *a: None, seed=seed)
+    bot = HB.make_bot(h, log=lambda *a: None, seed=seed)
     rng = random.Random(seed)
     if task == "bathroom":
         h.world.soil(["bath", "basin"], 6, rng)        # (the toilet: reachable with the long brush, but not reliably yet)

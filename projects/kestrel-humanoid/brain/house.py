@@ -1036,6 +1036,11 @@ class House(SK.World):
         self.wall_full = (mv.geom_size[self.walls_v].copy(), mv.geom_pos[self.walls_v].copy())
         root = m.body_rootid[self.pelvis]
         self.robot_bodies = {k for k in range(m.nbody) if m.body_rootid[k] == root and k != 0}
+        if self.body is not None:              # handles go inside the G1's hand (its closed rubber hand is one solid shape):
+            for b in self.obj_body.values():   # they touch everything but the robot
+                for g in range(m.body_geomadr[b] + 1, m.body_geomadr[b] + m.body_geomnum[b]):
+                    if m.geom_contype[g]:
+                        m.geom_contype[g] = 4
         self.holding = None
         self.walker_on, self.vacuum_on = walker, vacuum
         self.walk_path = [(3.0, 4.3), (3.0, 5.9), (12.0, 5.9), (8.4, 4.6), (4.6, 4.4)]

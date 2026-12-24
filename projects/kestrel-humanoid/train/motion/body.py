@@ -43,6 +43,7 @@ class Body:
         self.m, self.d, self.qa, self.va, self.floor_z = m, d, np.asarray(qpos_adr), np.asarray(qvel_adr), floor_z
         self.zero = np.zeros(29) if zero is None else np.asarray(zero, float)
         self.leg_gain = 0.8
+        self.guard = None                           # the safety supervisor: a walking speed in, the allowed one out
         self.poser = Poser()
         self.bricks = bricks or B.Bricks()
         self.sonic = sonic or S.Sonic()
@@ -72,6 +73,7 @@ class Body:
         self.arms = {}                              # side -> dict(goal=7 angles, w=0..1, on=bool): arms held as told
         self.trim = np.zeros(29)
         self.hands, self.fix, self.kw, self.tries, self.halting = {}, {}, {}, 0, False
+        self.limp = False                           # after a fall: the motors just hold where they are
         self.k = 0
         return p
 
@@ -114,6 +116,7 @@ class Body:
         then keep correcting by where the hands really are. Returns the pose it will take and how far the hands will
         miss because the body cannot get there."""
         kw["feet"] = kw.get("feet") or self.planted()
+        self.take_arms()
         self.hands = {s: np.asarray(p, float) for s, p in (("left", left), ("right", right)) if p is not None}
         self.fix = {s: np.zeros(3) for s in self.hands}
         self.kw = kw
@@ -133,6 +136,19 @@ class Body:
         """How far the hands really are from where they were told to be (m)."""
         off = self.kw.get("offset", HAND)
         return max(float(np.linalg.norm(p - self.hand(s, off)[0])) for s, p in self.hands.items()) if self.hands else 0.0
+
+    def track(self, side, point, rot=None, secs=0.2):
+        """While reaching: move that hand's goal a little (steering a stream, rubbing, following something). Call it
+        every secs or so."""
+        self.hands[side] = np.asarray(point, float)
+        if rot is not None:
+            self.kw[side + "_rot"] = rot
+        e = self.hands[side] - self.hand(side, self.kw.get("offset", HAND))[0]
+        self.fix[side] = np.clip(self.fix[side] + 0.25 * np.clip(e, -0.03, 0.03), -0.15, 0.15)
+        q, miss = self._reach_pose()
+        self.play([(secs, q)], smooth=False)
+        self.mode, self.wait = "reach", secs + 0.3
+        return miss
 
     def _servo(self):
         """Every 0.3 s: aim beside the point by what the hand misses it."""
@@ -190,13 +206,26 @@ class Body:
         f = self.poser.feet(self.poser.standing(x, y, yaw))
         return {k: (np.array([p[0], p[1], self.floor_z(p[0], p[1])]), yaw) for k, (p, _) in zip(("left", "right"), f)}
 
-    def play(self, keys):
-        """Put keyframes [(seconds, pose), ...] on the timeline, one after another."""
+    def follow(self, track, lead=0.5):
+        """Do a whole movement (poses at 50 Hz, heights above this floor), from here: it is moved to where the robot
+        stands and faces, eased into over `lead` s."""
+        track = np.asarray(track, float).copy()
+        x, y, yaw = self.where()
+        track = B.move(track, track[0, :2].copy(), yaw - float(B.yaw_of(track[0, 3:7])), (x, y))
+        self.take_arms()
+        self.play([(lead, track[0])])
+        self.stream.line = np.concatenate([self.stream.line, track])
+        self.mode = "pose"
+        return lead + len(track) * DT
+
+    def play(self, keys, smooth=True):
+        """Put keyframes [(seconds, pose), ...] on the timeline, one after another; smooth: coming to rest at each."""
         s = self.stream
         a, new = s.now.copy(), []
         for secs, g in keys:
             n = max(2, int(round(secs * S.RATE)))
-            w = ease(np.arange(1, n + 1) / n)[:, None]
+            w = np.arange(1, n + 1)[:, None] / n
+            w = ease(w) if smooth else w
             x = a * (1 - w) + g * w
             x[:, 3:7] = B.slerp(np.repeat(a[None, 3:7], n, 0), np.repeat(g[None, 3:7], n, 0), w)
             new.append(x)
@@ -217,9 +246,21 @@ class Body:
     def hold_arm(self, side, angles):
         """Keep an arm at these 7 angles whatever the body does (carrying); None gives it back to the movement."""
         a = self.arms.setdefault(side, dict(goal=self.stream.now[7:][self.arm(side)].copy(), w=0.0, on=False))
+        if angles is not None and a["w"] <= 0:
+            a["goal"] = self.stream.now[7:][self.arm(side)].copy()
         a["on"] = angles is not None
         if angles is not None:
             a["to"] = np.asarray(angles, float)
+
+    def take_arms(self):
+        """Arms held as told go over to the movement, from exactly where they are."""
+        st = self.stream
+        for side, a in self.arms.items():
+            if a["w"] > 0:
+                w = ease(a["w"])
+                line = st.line[:, 7:][:, self.arm(side)]        # (a view)
+                line[:] = line * (1 - w) + a["goal"] * w
+                a["w"], a["on"] = 0.0, False
 
     @staticmethod
     def arm(side):
@@ -263,6 +304,9 @@ class Body:
             if (off < self.tol[0] and abs(turn) < self.tol[1]) or self.tries >= 3:
                 self.mode = "still"
                 return
+            if self.guard is not None and not np.any(self.guard((0.2, 0.0, 0.0))):
+                self.wait = 0.3                     # someone is too close: wait
+                return
             if off < 0.25 and abs(turn) < 0.5:      # near: place the feet
                 f = self.feet_for(*self.goal_mark)
                 c, s = math.cos(yaw), math.sin(yaw)
@@ -299,10 +343,14 @@ class Body:
 
     def act(self):
         """Joint targets (29, the simulation's own zero) for the next 20 ms."""
+        if self.limp:
+            return self.d.qpos[self.qa].copy()
         self.wait -= DT
         if self.mode == "mark":
             self.since += DT
             self._to_mark()
+            if self.guard is not None and self.mode == "mark" and not self.halting:
+                self.cmd = np.array(self.guard(self.cmd), float)
         if self.mode == "walk" or (self.mode == "mark" and not self.halting):
             yaw = self.where()[2]
             c, s = math.cos(yaw), math.sin(yaw)

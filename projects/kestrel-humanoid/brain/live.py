@@ -118,7 +118,7 @@ class Live:
         _rng = _r.Random(self.a.seed)                      # a lived-in house: some grime and dust about
         h.world.soil(["bath", "basin", "toilet", "dining table"], 6, _rng)
         h.set_dirt(h.dirt_points(_rng.choice(["living room", "dining room", "bedroom"]), 30, _rng))
-        self.bot = bot = HB.HouseBot(h, log=lambda line: None if "KESTREL:" in line else self.push("log", line.strip()),
+        self.bot = bot = HB.make_bot(h, log=lambda line: None if "KESTREL:" in line else self.push("log", line.strip()),
                                      seed=self.a.seed)
         bot.on_say = lambda line: self.push("robot", line)
         self.lex = Lexicon(h)

@@ -141,6 +141,9 @@ class HouseBot:
                 raise Interrupted(why)
             if self.sup.latched and self.sup.reason == "fall":      # fallen: motors hold, limp, until reset
                 house.stiff(False)
+                if house.body is not None:
+                    house.body.limp = True
+                    return step0()
                 return step0(legs=house.legs_now(), arms=house.arms_now())
             fell = step0(*a, **kw)
             self.k += 1
@@ -349,7 +352,7 @@ class HouseBot:
         self.blocked = [b for b in getattr(self, "blocked", []) if h.t - b[3] < 40.0]
         occ = h.occ_now(extra=[b[:3] for b in self.blocked])
         from scipy.ndimage import distance_transform_edt
-        clr = distance_transform_edt(~occ) * HS.GRID
+        self._clr = clr = distance_transform_edt(~occ) * HS.GRID
         ny, nx = occ.shape
         cost = 1.0 + 3.0 * np.clip((0.65 - clr) / 0.35, 0, 1)
         soft = clr < HS.ROBOT_R
@@ -415,6 +418,17 @@ class HouseBot:
         pts[-1] = tuple(goal)
         return pts
 
+    def clear_line(self, a, b, r=0.27):
+        """Is the straight way from a to b as clear (r on both sides) as its two ends are? From the last plan's map."""
+        clr = self._clr
+
+        def at(p):
+            return clr[min(clr.shape[0] - 1, max(0, int((p[1] - HS.MAP_Y[0]) / HS.GRID))),
+                       min(clr.shape[1] - 1, max(0, int((p[0] - HS.MAP_X[0]) / HS.GRID)))]
+        need = min(r, at(a), at(b)) - 0.01
+        n = max(2, int(math.dist(a, b) / 0.05))
+        return all(at((a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)) >= need for k in range(1, n))
+
     def goto(self, goal, face=None, stop=0.2, speed=0.7, max_s=120.0, target_person=None):
         """Walk to a floor point along a planned path; re-plan as things move. True on arrival."""
         h = self.h
@@ -434,7 +448,7 @@ class HouseBot:
                 break
             # the last few tens of cm: shuffle onto the spot (sideways too). Walking only forward and turning, a goal
             # beside the robot next to a worktop was never reached: it turned into the counter, backed off, and again
-            if dgoal < 0.4 and target_person is None and shuffles < 2 and not any(
+            if dgoal < 0.4 and target_person is None and shuffles < 2 and self.clear_line((x, y), goal) and not any(
                     h.in_box((x, y), fl["box"]) for fl in getattr(h.b, "flights", [])):
                 shuffles += 1
                 self.align(goal, face if face is not None else yaw, tol=max(0.04, min(0.07, stop / 2)), max_s=10.0)
@@ -451,11 +465,12 @@ class HouseBot:
                 if p2 is not None:
                     path = p2
                 last_plan = h.t
-            # pursuit: the first path point at least 0.5 m away
+            # pursuit: the first path point at least 0.5 m away, or the last one in a clear straight line
             dd = [math.hypot(px - x, py - y) for px, py in path]
             i = int(np.argmin(dd))
             j = i
-            while j < len(path) - 1 and math.hypot(path[j][0] - x, path[j][1] - y) < 0.5:
+            while j < len(path) - 1 and math.hypot(path[j][0] - x, path[j][1] - y) < 0.5 and (
+                    j < i + 2 or self.clear_line((x, y), path[j + 1])):     # never cut a corner over something
                 j += 1
             tx, ty = path[j]
             fl = self.flight_ahead(path, i)
@@ -1276,28 +1291,13 @@ class HouseBot:
         hook = h.hook_world()
         if "sprays" in props or "flips" in props:
             if "flips" in props:                            # slide under, then lift
-                low_hook = hook + [0, 0, -0.01]                 # (deeper pressed light things off the top)
-                high_hook = hook + [0, 0, 0.08]
-                for tgt, secs in ((low_hook, 0.6), (high_hook, 0.8)):
-                    sh, el, _ = h.ik_right(tgt)
-                    kf = [(0.0, h.arms_now()), (secs, [0.0, sh, -0.2, el])]
-                    for k in range(int((secs + 0.2) / E.DT)):
-                        self.arms = list(SK.keyframes(kf, k * E.DT))
-                        self.hold_step(anchor)
+                self._lift_under(hook, anchor)
                 result = W.use(tool, xy, z_top)
             else:
                 result = W.use(tool, xy, z_top)
         else:                                               # rub it back and forth along the arm's swing
-            fwd = np.array([math.cos(yaw), math.sin(yaw), 0.0])
-            pts = [hook + 0.07 * fwd + [0, 0, -0.008], hook - 0.07 * fwd + [0, 0, -0.008]]
-            sols = [h.ik_right(p)[:2] for p in pts]
             before = W.grime.copy()
-            for k in range(int(5.0 / E.DT)):
-                ph = (k * E.DT / 0.5) % 2.0                     # 0.5 s each way
-                a, b = (sols[0], sols[1]) if ph < 1.0 else (sols[1], sols[0])
-                f = ph % 1.0
-                self.arms = [0.0, a[0] + (b[0] - a[0]) * f, -0.2, a[1] + (b[1] - a[1]) * f]
-                self.hold_step(anchor)
+            self._rub(hook, np.array([math.cos(yaw), math.sin(yaw), 0.0]), anchor)
             gone = int(((before > 0.08) & (W.grime <= 0.08)).sum())
             less = float((before - W.grime).clip(0).sum())
             result = (f"rubbed it back and forth for 5 s: {gone} patch(es) came clean" if gone else
@@ -1305,6 +1305,45 @@ class HouseBot:
                       "rubbed it back and forth for 5 s: nothing changed")
         self.retract()
         return True, result
+
+    def _lift_under(self, hook, anchor):
+        """Slide what it holds under something and lift (deeper pressed light things off the top)."""
+        h = self.h
+        for tgt, secs in ((hook + [0, 0, -0.01], 0.6), (hook + [0, 0, 0.08], 0.8)):
+            sh, el, _ = h.ik_right(tgt)
+            kf = [(0.0, h.arms_now()), (secs, [0.0, sh, -0.2, el])]
+            for k in range(int((secs + 0.2) / E.DT)):
+                self.arms = list(SK.keyframes(kf, k * E.DT))
+                self.hold_step(anchor)
+
+    def _rub(self, hook, fwd, anchor, secs=5.0):
+        """Rub back and forth, 7 cm each way."""
+        sols = [self.h.ik_right(p)[:2] for p in (hook + 0.07 * fwd + [0, 0, -0.008], hook - 0.07 * fwd + [0, 0, -0.008])]
+        for k in range(int(secs / E.DT)):
+            ph = (k * E.DT / 0.5) % 2.0                     # 0.5 s each way
+            a, b = (sols[0], sols[1]) if ph < 1.0 else (sols[1], sols[0])
+            f = ph % 1.0
+            self.arms = [0.0, a[0] + (b[0] - a[0]) * f, -0.2, a[1] + (b[1] - a[1]) * f]
+            self.hold_step(anchor)
+
+    def _swing(self, goal, secs):
+        """The arms to these angles, over secs."""
+        kf = [(0.0, self.h.arms_now()), (secs, goal)]
+        for k in range(int((secs + 0.1) / E.DT)):
+            self.arms = list(SK.keyframes(kf, k * E.DT))
+            self.step()
+        self.arms = list(goal)
+
+    def to_carry(self):
+        """Hold the load where it can be walked with."""
+        self._swing(CARRY_ARMS, 1.2)
+
+    def hold_out(self):
+        """Offer what it holds to someone in front of it."""
+        self._swing([0.0, -1.3, -0.2, -0.2], 1.2)
+
+    def arms_down(self):
+        self._swing(REST_ARMS, 1.2)
 
     def back_off(self, dist, max_s=5.0):
         x0, y0, yaw = self.h.robot_pose()
@@ -1503,16 +1542,13 @@ class HouseBot:
         name = HS.OBJECTS[obj][5][0]
         if not self.go(person):
             return False
-        hold = [(0.0, h.arms_now()), (1.2, [0.0, -1.3, -0.2, -0.2])]
-        for k in range(int(1.3 / E.DT)):
-            self.arms = list(SK.keyframes(hold, k * E.DT))
-            self.step()
+        self.hold_out()
         self.say("handover", obj=name)
         self.stand_still(1.5)
         px, py = h.person_xy(person)
         x, y, _ = h.robot_pose()
         if math.hypot(px - x, py - y) > 2.3:
-            self.arms = list(CARRY_ARMS)
+            self.to_carry()
             self.say("cant", why=f"I couldn't get close enough to hand over the {name}")
             return False
         self.release()                                          # the person takes it
@@ -1521,11 +1557,7 @@ class HouseBot:
         h.set_obj(obj, fx, fy, h.floor_z(fx, fy))
         who = "You take" if person == "you" else f"{person.capitalize()} takes"
         self.log(f"  [{h.t:6.1f} s] ({who} the {name}.)")
-        back = [(0.0, h.arms_now()), (1.2, REST_ARMS)]
-        for k in range(int(1.3 / E.DT)):
-            self.arms = list(SK.keyframes(back, k * E.DT))
-            self.step()
-        self.arms = list(REST_ARMS)
+        self.arms_down()
         self.memory[obj] = dict(xyz=h.obj_pos(obj), t=h.t, room=h.room_of(fx, fy))
         return True
 
@@ -1993,11 +2025,7 @@ class HouseBot:
         got = int((~h.dirt_on & (h.dirt_xy[:, 0] < 1e5)).sum())
         total = int((h.dirt_xy[:, 0] < 1e5).sum())
         self.log(f"  [{h.t:6.1f} s] (vacuumed the {room}: {got} of {total} specks of dust)")
-        self.arms = list(CARRY_ARMS)
-        kf = [(0.0, h.arms_now()), (1.0, CARRY_ARMS)]
-        for kk in range(int(1.1 / E.DT)):
-            self.arms = list(SK.keyframes(kf, kk * E.DT))
-            self.step()
+        self.to_carry()
         # back to its corner: head down on the floor, let go
         self.goto(tuple(dock + np.array([-0.55, -0.2])), stop=0.3, speed=0.5)
         self.vac_pose()
@@ -2090,6 +2118,14 @@ class HouseBot:
         self.stand_still(0.6)
         self.say("reset")
         return held
+
+
+def make_bot(house, **kw):
+    """The robot's mind and skills for the body this house was made with."""
+    if house.body is not None:
+        from wholebot import WholeBot
+        return WholeBot(house, **kw)
+    return HouseBot(house, **kw)
 
 
 SK_MARK = 0.40      # the sit mark: this far in front of the chair centre (as trained)

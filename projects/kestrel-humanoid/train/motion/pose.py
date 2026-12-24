@@ -105,7 +105,7 @@ class Poser:
 
     # ------------------------------------------------------------------------------------------- the solver
     def solve(self, start, feet=None, left=None, right=None, left_rot=None, right_rot=None, height=None, lean=None,
-              face=None, com=True, offset=HAND, like=None, iters=40, freeze=(), hand_w=30.0, rot_w=4.0):
+              face=None, com=True, offset=HAND, like=None, iters=40, freeze=(), hand_w=30.0, rot_w=4.0, post_w=0.35, tall_w=0.8, up_w=1.0):
         """start: pose to begin from. feet: [(sole xyz, yaw)] (default: where start has them). left/right: world points
         for the hand points; *_rot: rotation matrices for the hands. height: pelvis height above the soles; lean: torso
         pitch (rad, forward); face: torso heading. com: True for the weight over the middle of the feet, a floor point to
@@ -122,8 +122,9 @@ class Poser:
         reg[self.va[S.WAIST]] = 0.08
         jp, jr = np.zeros((3, nv)), np.zeros((3, nv))
         hold = self.va[list(freeze)] if len(freeze) else None
-        for _ in range(iters):
+        for it in range(iters):
             self.fk(p)
+            firm = hand_w * (1 if it < 0.5 * iters else 4)     # first a good pose, then exactly there
             rows, errs = [], []
 
             def add(J, e, w):
@@ -142,7 +143,7 @@ class Poser:
                     mj.mj_jac(m, d, jp, jr, pt, self.body[side])
                     e = np.asarray(tgt) - pt
                     n = np.linalg.norm(e)
-                    add(jp.copy(), e * min(1.0, 0.12 / max(n, 1e-9)), hand_w)
+                    add(jp.copy(), e * min(1.0, 0.12 / max(n, 1e-9)), firm)
                 if rot is not None:
                     mj.mj_jac(m, d, jp, jr, x, self.body[side])
                     add(jr.copy(), np.clip(rot_err(rot, R), -0.4, 0.4), rot_w)
@@ -156,15 +157,15 @@ class Poser:
             if height is not None:
                 add(jp[2:3].copy(), np.clip(ground + height - x[2], -0.08, 0.08), 12.0)
             else:                                     # as tall as the rest allows
-                add(jp[2:3].copy(), np.clip(ground + self.stand[2] - x[2], -0.08, 0.08), 0.8)
-            add(jr.copy(), np.clip(rot_err(Rz(yaw), R), -0.3, 0.3), 1.0)
+                add(jp[2:3].copy(), np.clip(ground + self.stand[2] - x[2], -0.08, 0.08), tall_w)
+            add(jr.copy(), np.clip(rot_err(Rz(yaw), R), -0.3, 0.3), up_w)
             xt, Rt = self.frame("torso")
             mj.mj_jacBody(m, d, jp, jr, self.body["torso"])
             want = Rz(yaw if face is None else face) @ Ry(lean or 0.0)
-            add(jr.copy(), np.clip(rot_err(want, Rt), -0.3, 0.3), 1.0 if lean is None and face is None else 8.0)
+            add(jr.copy(), np.clip(rot_err(want, Rt), -0.3, 0.3), up_w if lean is None and face is None else 8.0)
             post = np.zeros((29, nv))
             post[np.arange(29), self.va] = 1.0
-            add(post, like - p[7:], 0.35)
+            add(post, like - p[7:], post_w)
             J, e = np.concatenate(rows), np.concatenate(errs)
             H = J.T @ J + np.diag(reg)
             g = J.T @ e
@@ -176,7 +177,7 @@ class Poser:
             q = d.qpos.copy()
             mj.mj_integratePos(m, q, dv, 1.0)
             p[:7], p[7:] = q[:7], np.clip(q[self.qa], self.lo, self.hi)
-            if np.abs(dv).max() < 2e-4:
+            if np.abs(dv).max() < 2e-4 and firm > hand_w:
                 break
         return p
 

@@ -65,7 +65,7 @@ def setup(seed, walker=True, vacuum=True):
     h.reset()
     import collections
     trail = collections.deque(maxlen=6)            # the robot's last few log lines: where a failed trial went wrong
-    bot = HB.HouseBot(h, log=lambda *a: trail.append(f"{h.t:.0f}s {' '.join(map(str, a))}"[:140]), seed=seed)
+    bot = HB.make_bot(h, log=lambda *a: trail.append(f"{h.t:.0f}s {' '.join(map(str, a))}"[:140]), seed=seed)
     bot.trail = trail
     m = h.e.m
     import mujoco
