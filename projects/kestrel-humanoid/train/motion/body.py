@@ -16,11 +16,12 @@ from __future__ import annotations
 
 import math
 
+import mujoco
 import numpy as np
 
 from . import bricks as B
 from . import sonic as S
-from .pose import HAND, Poser
+from .pose import HAND, Poser, rot_err
 
 DT = 1.0 / S.RATE
 # walking: 30 walks of 5 s at 0.35 to 0.9 m/s over loose boards with a shove every second. A new plan every 0.3 s, taking
@@ -29,7 +30,16 @@ REPLAN = 0.5                                        # s between walking plans
 LEASH = 0.30                                        # m the walking mark may run ahead of the robot
 LENGTH = 9                                          # tokens per walking plan (0.97 s)
 REAL = 0.3                                          # how much of the real joint angles goes into where a plan starts
+SEAT = 0.09                                         # pelvis height above the seat it aims for when sitting (it rests 13 cm above)
 LEGS, UPPER = np.arange(12), np.arange(12, 29)                           # waist and arms
+# Working arms. SONIC's gains leave the arms soft (a shoulder at 14 N m/rad: a kettle pulls it 20 degrees down), which is
+# right for swinging them and wrong for pouring. While a hand has something to do its motors are stiffened (Unitree's own
+# arm teleoperation uses 80 to 300 and 40 at the wrist) and the torque that carries the arm and what it holds is added up
+# front. Tipping a 1.4 kg jug 110 degrees over a still lip, hand 0.65 to 1.15 m up: damping 3 with a correction of 5/s
+# rang (8 cm off on average, 15 cm before it even began); these stay 2 to 4 cm off while moving and 1 cm at rest.
+ARM_KP = np.array([120.0] * 4 + [60.0] * 3)
+ARM_KD = np.array([8.0] * 4 + [4.0] * 3)
+CORR = 3.0                                          # 1/s: how fast the arm takes out what the hand is off by
 
 
 def ease(x):
@@ -43,6 +53,8 @@ class Body:
         self.m, self.d, self.qa, self.va, self.floor_z = m, d, np.asarray(qpos_adr), np.asarray(qvel_adr), floor_z
         self.zero = np.zeros(29) if zero is None else np.asarray(zero, float)
         self.leg_gain = 0.8
+        self.load = lambda side: None               # what that hand carries: (kg, where its middle is), or None
+        self.act_id = None                          # the 29 position actuators, to stiffen the arms (else they stay soft)
         self.guard = None                           # the safety supervisor: a walking speed in, the allowed one out
         self.poser = Poser()
         self.bricks = bricks or B.Bricks()
@@ -73,6 +85,9 @@ class Body:
         self.arms = {}                              # side -> dict(goal=7 angles, w=0..1, on=bool): arms held as told
         self.trim = np.zeros(29)
         self.hands, self.fix, self.kw, self.tries, self.halting = {}, {}, {}, 0, False
+        self.corr = {"left": np.zeros(7), "right": np.zeros(7)}     # what the arm adds to bring the hand home
+        self.stiff = {"left": 0.0, "right": 0.0}    # 0 SONIC's own soft arm .. 1 a working arm
+        self.seated = False
         self.limp = False                           # after a fall: the motors just hold where they are
         self.k = 0
         return p
@@ -125,10 +140,17 @@ class Body:
         self.mode, self.wait = "reach", secs + 0.2
         return q, miss
 
-    def _reach_pose(self):
+    def _reach_pose(self, **more):
         g = np.array([0, 0, self.ground()])
         goals = {s: p + self.fix[s] - g for s, p in self.hands.items()}
-        q = self.poser.solve(self.stream.line[-1], **goals, **self.kw)
+        kw = {**self.kw, **more}
+        if kw.get("com", True) is True:             # what the hands hold weighs too: lean away from it
+            mid = np.mean([f[0][:2] for f in kw["feet"]], axis=0)
+            for s in ("left", "right"):
+                load = self.load(s)
+                if load is not None:
+                    kw["com"] = mid - load[0] / 35.0 * (np.asarray(load[1])[:2] - mid)
+        q = self.poser.solve(self.stream.line[-1], **goals, **kw)
         off = self.kw.get("offset", HAND)
         return q, max([self.poser.miss(q, s, p, off) for s, p in goals.items()] or [0.0])
 
@@ -143,15 +165,21 @@ class Body:
         self.hands[side] = np.asarray(point, float)
         if rot is not None:
             self.kw[side + "_rot"] = rot
-        e = self.hands[side] - self.hand(side, self.kw.get("offset", HAND))[0]
-        self.fix[side] = np.clip(self.fix[side] + 0.25 * np.clip(e, -0.03, 0.03), -0.15, 0.15)
-        q, miss = self._reach_pose()
+        if self.act_id is None:
+            e = self.hands[side] - self.hand(side, self.kw.get("offset", HAND))[0]
+            self.fix[side] = np.clip(self.fix[side] + 0.25 * np.clip(e, -0.03, 0.03), -0.15, 0.15)
+        q, miss = self._reach_pose(freeze=range(15), iters=15)      # the arm alone, if it can: the body stands quiet
+        if miss > 0.015:
+            q, miss = self._reach_pose()
         self.play([(secs, q)], smooth=False)
         self.mode, self.wait = "reach", secs + 0.3
         return miss
 
     def _servo(self):
         """Every 0.3 s: aim beside the point by what the hand misses it."""
+        if self.act_id is not None:                 # a working arm does this itself, every 20 ms (_work_arms): two
+            self.wait = 1.0                         # correctors chasing each other swing the hand
+            return
         off = self.kw.get("offset", HAND)
         worst = 0.0
         for s, p in self.hands.items():
@@ -217,6 +245,37 @@ class Body:
         self.stream.line = np.concatenate([self.stream.line, track])
         self.mode = "pose"
         return lead + len(track) * DT
+
+    def sit_on(self, x, y, top):
+        """Down onto a seat (its height `top` in the world) with the pelvis over (x, y) and the feet where they are:
+        hips back and torso forward with the weight over the feet, down the last bit onto the seat, then upright."""
+        P, f = self.poser, self.planted()
+        mid = 0.5 * (f[0][0][:2] + f[1][0][:2])
+        hip = np.array([x, y, top - self.ground() + SEAT])
+        ahead = (mid - hip[:2]) / max(np.linalg.norm(mid - hip[:2]), 1e-6)
+        self.stream.anchor(self.pose())
+        self.take_arms()
+        k1 = P.solve(self.stream.now, feet=f, height=0.5 * (P.stand[2] + hip[2]) + 0.02, lean=0.5, com=mid - 0.01 * ahead, iters=60)
+        k2 = P.solve(k1, feet=f, hip=hip + [*(0.03 * ahead), 0.03], lean=0.75, com=False, iters=60)
+        k3 = P.solve(k2, feet=f, hip=hip, lean=0.4, com=False, iters=60)
+        k4 = P.solve(k3, feet=f, hip=hip, lean=0.05, com=False, iters=60)
+        self.play([(1.2, k1), (0.9, k2), (0.5, k3), (0.9, k4)])
+        self.mode, self.seated = "pose", True
+        return 3.5
+
+    def stand_from_seat(self):
+        """Torso forward until the weight is over the feet, then up."""
+        P, f = self.poser, self.planted()
+        mid = 0.5 * (f[0][0][:2] + f[1][0][:2])
+        p = self.pose()
+        self.stream.anchor(p)
+        self.take_arms()
+        k1 = P.solve(self.stream.now, feet=f, hip=p[:3], lean=0.9, com=False, iters=60)
+        k2 = P.solve(k1, feet=f, height=p[2] + 0.04, lean=0.7, com=mid, iters=60)
+        k3 = P.solve(P.standing(*mid, 0.5 * (f[0][1] + f[1][1])), feet=f, iters=60)
+        self.play([(0.8, k1), (0.5, k2), (1.1, k3)])
+        self.mode, self.seated = "pose", False
+        return 2.4
 
     def play(self, keys, smooth=True):
         """Put keyframes [(seconds, pose), ...] on the timeline, one after another; smooth: coming to rest at each."""
@@ -379,16 +438,56 @@ class Body:
             self.trim[UPPER] *= 1 - DT / 0.5
             self.trim[LEGS] *= 1 - DT / 0.3
         else:
-            self.trim[LEGS] = np.clip(self.trim[LEGS] + self.leg_gain * DT * (rq[0] - q)[LEGS], -0.5, 0.5)
+            self.trim[LEGS] = 0.95 * self.trim[LEGS] if self.seated else np.clip(self.trim[LEGS] + self.leg_gain * DT * (rq[0] - q)[LEGS], -0.5, 0.5)
             self.trim[UPPER] = np.clip(self.trim[UPPER] + 2.0 * DT * (rq[0] - q)[UPPER], -0.6, 0.6)
         for side, a in self.arms.items():           # an arm held as told is held as firmly while walking
             if a["on"]:
                 i = self.arm(side)
                 self.trim[i] = np.clip(self.trim[i] + (2.0 * DT * (rq[0] - q) + DT / 0.5 * self.trim)[i], -0.6, 0.6)
         out = self.sonic.act(q, d.qvel[self.va], d.qpos[3:7], d.qvel[3:6], rq, rdq, rquat) + self.trim
+        self._work_arms(out, rq[0], rdq[0], q)
         self.stream.step()
         self.k += 1
         return out - self.zero
+
+    def _work_arms(self, out, rq, rdq, q):
+        """Stiffen the arms that have something to do, and write their targets into out."""
+        if self.act_id is None:
+            return
+        m, d = self.m, self.d
+        P = self.poser
+        for side in ("left", "right"):
+            load = self.load(side)
+            busy = load is not None or (self.mode == "reach" and side in self.hands) or self.arms.get(side, {}).get("on", False)
+            w = self.stiff[side] = float(np.clip(self.stiff[side] + (DT if busy else -DT) / 0.4, 0.0, 1.0))
+            i = self.arm(side)
+            kp, kd = (1 - w) * S.KP[i] + w * ARM_KP, (1 - w) * S.KD[i] + w * ARM_KD
+            a = self.act_id[i]
+            m.actuator_gainprm[a, 0], m.actuator_biasprm[a, 1], m.actuator_biasprm[a, 2] = kp, -kp, -kd
+            if w <= 0.0:
+                continue
+            if self.mode == "reach" and side in self.hands:
+                # the plan says where the hand should be in the room at this moment; the arm brings it there from where
+                # the body really is, so a swaying hip or a bent knee does not move the hand
+                off = self.kw.get("offset", HAND)
+                wp, wR = P.hand(np.concatenate([self.stream.now[:7], rq]), side, off)
+                hp, hR = P.hand(self.pose(), side, off)
+                jp, jr = np.zeros((3, P.m.nv)), np.zeros((3, P.m.nv))
+                mujoco.mj_jac(P.m, P.d, jp, jr, hp, P.body[side])
+                J = np.concatenate([jp[:, P.va[i]], 0.2 * jr[:, P.va[i]]])
+                e = np.concatenate([np.clip(wp - hp, -0.06, 0.06), 0.2 * np.clip(rot_err(wR, hR), -0.4, 0.4)])
+                step = np.linalg.solve(J.T @ J + 0.0025 * np.eye(7), J.T @ e)
+                self.corr[side] = np.clip(self.corr[side] + CORR * DT * step, -1.0, 1.0)
+            else:
+                self.corr[side] *= 1 - DT / 0.5
+            tau = d.qfrc_bias[self.va[i]].copy()                    # what the arm's own weight and swing ask for
+            if load is not None:
+                jac = np.zeros((3, m.nv))
+                mujoco.mj_jac(m, d, jac, None, np.asarray(load[1], float), self.hand_body[side])
+                tau += jac[2, self.va[i]] * load[0] * 9.81
+                j = np.arange(12, 15)                               # and the waist carries it too
+                out[j] += w * np.clip(jac[2, self.va[j]] * load[0] * 9.81 / S.KP[j], -0.5, 0.5)
+            out[i] = (1 - w) * out[i] + w * (np.clip(rq[i] + self.corr[side], P.lo[i], P.hi[i]) + (tau + kd * rdq[i]) / kp)
 
     # ------------------------------------------------------------------------------------------- how it went
     @property

@@ -31,6 +31,7 @@ import math
 import numpy as np
 
 N = 140                      # drops in flight at most
+LIDDED = {"kettle", "can"}   # closed on top: water leaves by tipping, not by sloshing over the rim
 DROP_L = 0.003               # litres per drop
 G = 9.81
 MAX_FLOW = 0.6               # litres per second at most out of one container (a full pot tipped right over)
@@ -129,7 +130,7 @@ class Liquid:
         d = h.e.d[0]
         b = h.obj_body[n]
         R = d.xmat[b].reshape(3, 3)
-        sx, sy = self.slosh[n][:2] if n in self.slosh else (0.0, 0.0)
+        sx, sy = self.slosh[n][:2] if n in self.slosh and n not in LIDDED else (0.0, 0.0)     # a lid keeps waves in
         ns = np.array([-sx, -sy, 1.0])                         # the water surface's normal (world): sloshing tips it
         ns /= np.linalg.norm(ns)
         down = R.T @ -ns                                       # "down" for the water, in the container's frame

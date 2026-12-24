@@ -19,11 +19,14 @@ import env as E
 import house as HS
 import housebot as HB
 import objects3d as O3
+import pouring as PO
 import skills as SK
 from motion import sonic as S
 from motion.bricks import yaw_of
 
 HOOK = np.array(SK.HOOK)
+LIP_UP = 0.035                                      # pouring: the container's lip this far above the opening
+LITRES_A_DROP = PO.DROP_L
 OTHERS = np.delete(np.arange(29), S.R_ARM)
 
 
@@ -42,6 +45,8 @@ class WholeBot(HB.HouseBot):
     def __init__(self, house, **kw):
         self._arms = None
         self.b = house.body
+        self.b.load = self._load
+        self._took = 0.0
         super().__init__(house, **kw)
         self.b.guard = self._guard
 
@@ -116,10 +121,27 @@ class WholeBot(HB.HouseBot):
         c, s = math.cos(down), math.sin(down)
         return Rz(to) @ np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
 
+    def firm(self, obj):
+        """Does the hand keep it level (a mug by its side handle, anything with water in it) or does it hang?"""
+        return obj in O3.FIRM or obj in HS.WATER_CAP
+
+    def _load(self, side):
+        """What a hand carries, as its wrist feels it: (kg, where its middle is), taken up over 0.3 s."""
+        h = self.h
+        if side != "right" or h.holding is None:
+            return None
+        b = h.obj_body[h.holding]
+        return float(h.e.m.body_mass[b]) * min(1.0, (h.t - self._took) / 0.3), h.e.d[0].xipos[b]
+
+    def _attach(self, obj):
+        super()._attach(obj)
+        self._took = self.h.t
+        self.h.e.m.eq_data[self.h.obj_eq[obj], 10] = 1.0 if self.firm(obj) else 0.05
+
     def level(self):
         """The hand's rotation that has the load upright, turned as it is now (None: it hangs, or there is none)."""
         h, obj = self.h, self.h.holding
-        if obj is None or obj not in O3.FIRM:
+        if obj is None or not self.firm(obj):
             return None
         d = h.e.d[0]
         Ro = d.xmat[h.obj_body[obj]].reshape(3, 3)
@@ -207,8 +229,7 @@ class WholeBot(HB.HouseBot):
         """Hold the hand there (from the body, above the floor) from now on, also while walking."""
         b, h = self.b, self.h
         R = self.level()
-        if R is not None:
-            R = Rz(-h.robot_pose()[2]) @ R
+        R = np.array([[0.95, 0, 0.31], [0, 1, 0], [-0.31, 0, 0.95]]) if R is None else Rz(-h.robot_pose()[2]) @ R
         q = b.poser.solve(b.poser.stand, right=np.array([ahead, -right, up]), right_rot=R, offset=HOOK, freeze=OTHERS)
         if b.mode == "reach":                       # stand up with it first
             x, y, yaw = h.robot_pose()
@@ -270,14 +291,22 @@ class WholeBot(HB.HouseBot):
         self.to_carry()
 
     # ================================================================== where to stand
-    def spot_for(self, xy, up, off=(0.0, 0.0), prefer=None):
+    def spot_for(self, xy, up, off=(0.0, 0.0), prefer=None, cost=None):
         """Where to stand to have the hand at xy + off (off in the robot's own frame), `up` above the floor:
         ((x, y), yaw) or None."""
         low = up < 0.55
         best = None
+        for room in (0.22, 0.17):                       # as far from the furniture as the arm allows
+            st = self._spot_for(xy, off, prefer, low, room, cost)
+            if st is not None:
+                return st
+        return None
+
+    def _spot_for(self, xy, off, prefer, low, room, cost=None):
+        best = None
         for fwd, right in (((0.42, 0.10), (0.36, 0.12), (0.48, 0.08), (0.30, 0.14)) if low else
-                           ((0.50, 0.12), (0.44, 0.14), (0.56, 0.10), (0.38, 0.16))):
-            st = self.stand_point(xy, fwd - off[0], right + off[1], low=low, prefer_yaw=prefer, min_clear=0.22)
+                           ((0.50, 0.12), (0.44, 0.14), (0.56, 0.10), (0.38, 0.16), (0.60, 0.06))):
+            st = self.stand_point(xy, fwd - off[0], right + off[1], low=low, prefer_yaw=prefer, min_clear=room, cost=cost)
             if st is None:
                 continue
             if prefer is None or abs(HB.wrap(st[1] - prefer)) < 0.6:
@@ -456,44 +485,81 @@ class WholeBot(HB.HouseBot):
         return True
 
     # ================================================================== working over things
-    def hold_over(self, xy, z_top, secs=2.0, clear=0.06, near_ok=0.10, need=0.75):
-        """Hold what it carries over a point, its bottom just above z_top. True if it was held there, steady, for most
-        of secs."""
+    def hold_over(self, xy, z_top, secs=2.0, clear=0.06, near_ok=0.10, need=0.75, beside=0.0, bottom=None, cost=None):
+        """Hold what it carries over a point, its bottom just above z_top - or `beside` it on the right, its bottom at
+        height `bottom` (a number, or worked out from the way it faces). True if it was held there, steady, for most of secs."""
         h, obj = self.h, self.h.holding
         if obj is None:
             return False
         half_h = HS.OBJECTS[obj][1][-1]
+        low = bottom if callable(bottom) else lambda yaw: z_top + clear if bottom is None else bottom
         off = Rz(-h.robot_pose()[2]) @ self.load_offset()
-        hook_z = z_top + clear + half_h + off[2]
-        st = self.spot_for(xy, hook_z - h.floor_z(*xy), off)
+        st = self.spot_for(xy, z_top + half_h + off[2] - h.floor_z(*xy), off - [0, beside, 0], cost=cost)
         if st is None:
             self.say("cant", why="there's nowhere to stand to reach it")
             return False
+        bottom = low(st[1])
+        hook_z = bottom + half_h + off[2]
         if not self._step_up(st, hook_z + 0.05):
             return False
-        now = self.load_offset()
-        goal = np.array([xy[0] + now[0], xy[1] + now[1], hook_z])
+        yaw = h.robot_pose()[2]
+        c = np.array([xy[0] + beside * math.sin(yaw), xy[1] - beside * math.cos(yaw), bottom + half_h])
+        goal = c + self.load_offset()
         miss = self.bring(goal, hover=0.05)
-        if miss > 0.10:
-            self.say("cant", why="I can't reach over it")
-            return False
         for _ in range(3):                              # a hanging load swings, and hangs a little beside its handle
-            e = np.array([*xy, z_top + clear + half_h]) - h.obj_pos(obj)
+            e = c - h.obj_pos(obj)
             if np.linalg.norm(e) < 0.02:
                 break
             goal = goal + np.clip(e, -0.05, 0.05)
-            self.hand_to(goal, 0.6, settle=0.5)
+            miss = self.hand_to(goal, 0.6, settle=0.5)
+        if math.dist(h.obj_pos(obj)[:2], c[:2]) > max(0.12, near_ok):
+            self.log(f"  [{h.t:6.1f} s] (the hand stays {miss:.2f} m short, {hook_z - h.floor_z(*xy):.2f} m up)")
+            self.say("cant", why="I can't reach over it")
+            return False
         held, away = 0.0, 0.0
-        n = int(secs / E.DT)
-        for k in range(n):
+        for k in range(int(secs / E.DT)):
             self.step()
             p = h.obj_pos(obj)
-            away = max(away, math.dist(p[:2], xy))
-            held += E.DT * (math.dist(p[:2], xy) < near_ok and p[2] - half_h > z_top - 0.01)
+            away = max(away, math.dist(p[:2], c[:2]))
+            held += E.DT * (math.dist(p[:2], c[:2]) < near_ok and p[2] > c[2] - clear - 0.01)
         if held < need * secs:
             self.log(f"  [{h.t:6.1f} s] (held over the target {held:.1f} of {secs:.1f} s; up to {away:.2f} m off, "
-                     f"bottom {p[2] - half_h - z_top:+.2f} m above it)")
+                     f"{p[2] - c[2]:+.2f} m high)")
         return held >= need * secs
+
+    def pour(self, dst, litres=None):
+        """Pour what it holds into dst (an object, or plant number dst), as people do: bring the container beside it,
+        its lip just above the opening, and tip it over that lip by turning the wrist (tip). Water is real drops
+        (pouring.py): what misses is spilled."""
+        h = self.h
+        src = h.holding
+        o = HS.OBJECTS[src]
+        if isinstance(dst, int):
+            xy = h.b.plants[dst]
+            z_top, r_dst, base, label = h.floor_z(*xy) + 0.36, 0.13, h.floor_z(*xy), f"plant {dst + 1}"
+        else:
+            p, q = h.obj_pos(dst), HS.OBJECTS[dst]
+            xy = (p[0], p[1])
+            z_top, r_dst, base, label = p[2] + q[1][-1], q[1][0], p[2] - q[1][-1], q[5][0]
+        beside = o[1][0] + r_dst + 0.02
+        lip_up = 0.12 if isinstance(dst, int) else LIP_UP       # a pot of earth is wide: no need to stoop to it
+        flat = max(base + 0.025, z_top + lip_up - 2 * o[1][-1])
+
+        def bottom(yaw):
+            """How low the container can hang beside the opening when facing this way: over whatever stands there."""
+            c, z = (xy[0] + beside * math.sin(yaw), xy[1] - beside * math.cos(yaw)), flat
+            for n in HS.OBJECTS:
+                q = h.obj_pos(n)
+                if n not in (src, dst) and abs(q[2] - base) < 0.4 and math.dist(q[:2], c) < o[1][0] + max(HS.OBJECTS[n][1][:2]) + 0.03:
+                    z = max(z, min(z_top + lip_up, q[2] + HS.OBJECTS[n][1][-1] + 0.02))
+            return z
+        ok = self.hold_over(xy, z_top, secs=0.6, near_ok=0.12, need=0.5, beside=beside, bottom=bottom,
+                            cost=lambda yaw: 15.0 * (bottom(yaw) - flat))
+        res = self.tip(src, dst, xy, z_top, litres, r_dst=r_dst, lip_up=lip_up) if ok else False
+        self.retract()
+        if not res:
+            self.say("cant", why=f"I couldn't pour into the {label}")
+        return res
 
     def _lift_under(self, hook, anchor):
         self.hand_to(hook + [0, 0, -0.01], 0.6)
@@ -507,13 +573,14 @@ class WholeBot(HB.HouseBot):
             self.b.track("right", hook + 0.07 * math.sin(ph) * fwd + [0, 0, -0.008], rot, 0.1)
             self.run(0.1)
 
-    def tip(self, src, dst, xy, z_top, litres=None, max_s=18.0):
-        """Pour: turn the wrist (roll the forearm, as people do) so the side towards the body's middle goes down, keep
-        the lip where it is while it turns, watch where the stream lands and steer it in; then turn it back. True if the
-        water (or food) went in."""
+    def tip(self, src, dst, xy, z_top, litres=None, max_s=25.0, r_dst=0.045, lip_up=LIP_UP):
+        """Tip the held container over its lip: the wrist rolls towards the body's middle while the hand moves so that
+        the lip stays just above the opening (coming in over it as the container's side leans out of the way), watch
+        where the stream lands and steer it in, and turn it back when enough is in. True if the water (or food) went
+        in."""
         h, liq = self.h, self.h.liquid
         m, d = h.e.m, h.e.d[0]
-        eq, b = h.obj_eq[src], h.obj_body[src]
+        eq = h.obj_eq[src]
         has_water = h.water.get(src, 0.0) >= 0.01
         if litres is None:
             litres = 0.2 if isinstance(dst, int) else 0.25
@@ -524,63 +591,68 @@ class WholeBot(HB.HouseBot):
         fwd = np.array([math.cos(yaw), math.sin(yaw), 0.0])
         left = np.array([-fwd[1], fwd[0], 0.0])
         R0 = d.xmat[h.hand].reshape(3, 3).copy()
-        goal = h.hook_world().copy()
         ts0 = float(m.eq_data[eq, 10])
         m.eq_data[eq, 10] = 1.0                             # the fingers close on the handle: no swinging in the hand
         liq.take()
         got = miss = phi = q_s = 0.0
-        food, t0 = None, h.t
+        food, t0, fix = None, h.t, np.zeros(2)
         LOOK = 0.12
-        # lip over the opening before it starts: aim where the stream will land
+        L = liq.geometry(src, toward=left)[0].copy()
         liq.aim_z, liq.cross = z_top, []
-        count = lambda: liq.take()                          # noqa: E731
+        in_air = lambda: liq.flying() * LITRES_A_DROP      # noqa: E731
         try:
             while h.t - t0 < max_s:
-                into, sp = count()
+                into, sp = liq.take()
                 got += into.get(dst, 0.0)
                 miss += sum(sp.values()) + sum(v for k, v in into.items() if k != dst)
-                if has_water and (got + 0.6 * liq.flying() * 0.0 >= litres - 1e-6 or h.water.get(src, 0.0) < 0.004):
+                if has_water and (got + 0.8 * in_air() >= litres - 1e-6 or h.water.get(src, 0.0) < 0.004):
                     break
                 lip, out, tilt, spill, _ = liq.geometry(src, toward=left)
                 q, _, _ = liq.flow(src)
                 q_s += (q - q_s) * 0.5
-                rate = 0.0
                 if not has_water:
                     if tilt >= math.radians(55) and food is None:
                         food = h.world.pour(src, dst, water=False)
                     if food is not None and h.t - t0 > 1.0:
                         break
-                    rate = math.radians(40)
+                    rate = math.radians(30)
+                elif spill - tilt < math.radians(12) and math.dist(lip[:2], L[:2]) > 0.035 and q < 0.02:
+                    rate = 0.0                          # wait for the lip to be over the opening before anything runs
                 elif q_s < 0.02:
-                    rate = math.radians(40 if spill - tilt > math.radians(12) else 8)
+                    rate = math.radians(30 if spill - tilt > math.radians(12) else 10)
                 elif q_s < 0.06:
-                    rate = math.radians(5)
-                elif q_s > 0.14:
-                    rate = -math.radians(10)
-                dphi = float(np.clip(phi + rate * LOOK, 0.0, math.radians(125))) - phi
+                    rate = math.radians(6)
+                else:
+                    rate = -math.radians(10) if q_s > 0.14 else 0.0
+                dphi = float(np.clip(phi + rate * LOOK, 0.0, math.radians(130))) - phi
                 phi += dphi
-                # turning moves the lip about the hand: move the hand the other way, so the lip stays
-                goal -= np.cross(-fwd, lip - h.hook_world()) * dphi
-                seen = np.mean(liq.cross, axis=0) if len(liq.cross) >= 3 else liq.landing(lip, out, max(q, 0.05), z_top) \
-                    if q_s < 0.02 else None
+                if not isinstance(dst, int):                # where the opening is now
+                    xy = h.obj_pos(dst)[:2]
+                xy = np.asarray(xy, float)
+                if len(liq.cross) >= 3:                     # where the stream really went since the last look
+                    fix += np.clip(0.3 * (xy - np.mean(liq.cross, axis=0)), -0.012, 0.012)
                 liq.cross = []
-                if seen is not None:
-                    e = np.asarray(xy[:2]) - seen
-                    goal[:2] += np.clip(0.35 * e, -0.02, 0.02)
-                goal[2] += np.clip(z_top + 0.035 - lip[2], -0.01, 0.01)          # the lip just above the opening
-                if getattr(self, "debug", False) and int((h.t - t0) / LOOK) % 5 == 0:
+                fall = liq.landing(lip, out, max(q, 0.04), z_top) - lip[:2]
+                # upright, the container's side is under its lip: it may only come over the opening as it leans
+                clear = max(0.0, r_dst + 0.012 - lip_up * math.tan(min(tilt, 1.4)))
+                want = xy - fall + fix
+                over = float((want - xy) @ left[:2])        # how far left of the opening's middle the lip would be
+                want = want + left[:2] * (min(over, -clear) - over)
+                L += np.clip(np.array([*want, z_top + lip_up]) - L, -0.014, 0.014)
+                goal = L - about(-fwd, dphi) @ (lip - h.hook_world())
+                if getattr(self, "debug", False) and round((h.t - t0) / LOOK) % 6 == 0:
                     self.log(f"  (pour t={h.t - t0:.1f}: wrist {math.degrees(phi):.0f}, tilt {math.degrees(tilt):.0f} of "
-                             f"{math.degrees(spill):.0f}, q {q:.2f}, lands {None if seen is None else np.round(seen - xy[:2], 3)}, "
-                             f"lip {lip[2] - z_top:+.3f} up, in {got:.2f}, missed {miss:.2f})")
+                             f"{math.degrees(spill):.0f}, q {q:.2f}, lip {np.round(100 * (lip - [*xy, z_top])).astype(int)} cm, "
+                             f"in {got:.2f}, missed {miss:.2f}; {self._wrist(R0, fwd)})")
                 self.b.track("right", goal, about(-fwd, phi) @ R0, LOOK)
                 self.run(LOOK)
+            hold = h.hook_world() + [0, 0, 0.02]
             n = max(2, int(phi / math.radians(12)))
-            for k in range(n):                              # turn it back
-                a = phi * (1 - (k + 1) / n)
-                self.b.track("right", goal + [0, 0, 0.02], about(-fwd, a) @ R0, 0.1)
+            for k in range(n):                              # turn it back, up and off to the side
+                self.b.track("right", hold - 0.06 * left * (k + 1) / n, about(-fwd, phi * (1 - (k + 1) / n)) @ R0, 0.1)
                 self.run(0.1)
             self.run(0.6)
-            into, sp = count()
+            into, sp = liq.take()
             got += into.get(dst, 0.0)
             miss += sum(sp.values()) + sum(v for k, v in into.items() if k != dst)
         finally:
@@ -597,6 +669,14 @@ class WholeBot(HB.HouseBot):
             return dst in h.watered
         h.poured(src, dst, "; ".join(what) or None)
         return (got >= 0.6 * litres) if has_water else bool(food)
+
+    def _wrist(self, R0, fwd):
+        """How far the hand is rolled: planned, real, and the load (for the log)."""
+        b, h = self.b, self.h
+        roll = lambda R: math.degrees(math.atan2(*[-(np.cross(fwd, [0, 0, 1]) @ (R @ R0.T)[:, 2]), (R @ R0.T)[2, 2]]))   # noqa: E731
+        return (f"rolled {roll(b.poser.hand(b.stream.line[-1])[1]):.0f} planned, "
+                f"{roll(h.e.d[0].xmat[h.hand].reshape(3, 3)):.0f} real, joints "
+                f"{np.round((b.stream.now[7:] - b.pose()[7:])[S.R_ARM], 2)}")
 
     def press(self, name):
         """Press a switch or button with the hand."""

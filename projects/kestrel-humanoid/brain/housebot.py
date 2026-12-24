@@ -608,11 +608,12 @@ class HouseBot:
         x, y, _ = h.robot_pose()
         return math.dist((x, y), xy) < 2.5 * tol
 
-    def stand_point(self, target_xy, fwd, right, min_clear=0.17, low=False, prefer_yaw=None):
+    def stand_point(self, target_xy, fwd, right, min_clear=0.17, low=False, prefer_yaw=None, cost=None):
         """Where to stand (and which way to face) so that target_xy is fwd ahead and right to the right: the reachable,
         clear candidate with the shortest walk. low: a crouching reach - same floor level as the target, and both feet
         on the same level if at all possible (one foot on a rug's edge tipped crouches over). prefer_yaw: face this way
-        if at all possible (a handle at the side of a mug is taken from its side, so the forearm doesn't hit the mug)."""
+        if at all possible (a handle at the side of a mug is taken from its side, so the forearm doesn't hit the mug). cost(yaw): what facing
+        that way costs, in metres of walking."""
         h = self.h
         x, y, _ = h.robot_pose()
         best = None
@@ -636,6 +637,8 @@ class HouseBot:
             if any(math.dist((sx, sy), h.person_xy(n)) < 1.4 for n in h.b.people):
                 continue                                  # never work right next to someone
             score = math.hypot(sx - x, sy - y) - 2.0 * min(clr[j, i], 0.5)
+            if cost is not None:
+                score += cost(yaw)
             if prefer_yaw is not None:
                 score += 4.0 * abs(wrap(yaw - prefer_yaw))
             if low:                                       # feet (and toes, heels) all on one level

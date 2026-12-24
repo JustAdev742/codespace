@@ -155,6 +155,8 @@ class World(A.Arena):
         S.Sonic.tune(m, va, act)
         zero = np.array([math.pi / 2 if j.endswith("_elbow") else 0.0 for j in joints])     # 0 = straight in the house
         self.body = Body(m, e.d[0], qa, va, floor_z=self.floor_under, zero=zero)
+        self.body.act_id = act
+        self.body.hand_body = {s: m.jnt_bodyid[m.joint(named[f"{s}_wrist_yaw_joint"]).id] for s in ("left", "right")}
         ctrl = np.zeros(m.nu)
 
         def whole():
@@ -182,7 +184,7 @@ class World(A.Arena):
         e = self.e
         if arms is not None:
             e.arm_target[0] = arms
-        e.cmd[0] = cmd
+        e.cmd[0] = cmd if cmd is not None else 0.0
         e.cmd_t[:] = 0
         e.push_t[:] = 10 ** 6
         if self.body is not None:
@@ -473,6 +475,15 @@ class World(A.Arena):
     def sit(self):
         """Back to the chair: knees forward and torso leaning, centre of mass over the feet, down to the seat; then let
         the weight go back onto the seat and sit up. Poses come from solve_pose (feet flat, centre of mass placed)."""
+        if self.body is not None:
+            f = self.body.planted(True)
+            x, y = 0.5 * (f[0][0][:2] + f[1][0][:2])
+            yaw = self.robot_pose()[2]
+            secs = self.body.sit_on(x - 0.27 * math.cos(yaw), y - 0.27 * math.sin(yaw), self.floor_under(x, y) + SEAT_TOP)
+            for _ in range(int((secs + 0.6) / E.DT)):
+                if self.step(cmd=None):
+                    return False
+            return self.pelvis_z() < SEAT_TOP + 0.25 and self.upright() > 0.8
         if not self.settle():                 # first plant the feet; the crouch starts from where that leaves them
             return False
         z = KM.SIT_Z                          # this body's seated hip height (KESTREL 0.47 m)
@@ -530,6 +541,13 @@ class World(A.Arena):
 
     def stand_up(self):
         """The learned stand-up (train/runs/standup2, train.py --task standup) when it exists, else the planned one."""
+        if self.body is not None:
+            self.stand_note = "whole body"
+            secs = self.body.stand_from_seat()
+            for _ in range(int((secs + 1.0) / E.DT)):
+                if self.step(cmd=None):
+                    return False
+            return self.pelvis_z() > KM.STAND_HIP - 0.05 and self.upright() > 0.95
         names = ("standup7", "standup6", "standup5", "standup4", "standup3", "standup2")
         if KM.VARIANT == "h2x":                                # the learned stand-ups were trained on KESTREL's body
             names = ()
