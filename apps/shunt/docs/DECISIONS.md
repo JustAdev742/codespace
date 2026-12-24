@@ -43,9 +43,10 @@ per effect drifted by about 5 % in hard cornering; this closes to 0.1 % or bette
 - Crush time is measured to 98 % of the crush. The last 2 % are a creep below 1 m/s whose end is not well defined.
 - Barrier: the time compared with the published time of zero velocity is the moment at which 2 % of the speed are left, no longer the moment of the
   deepest crush. The crest of the crush is flat: for some cars the cell creeps on by a few millimetres for another 80 ms.
-- Barrier, pickup: restitution down to 0.03 (first 0.08, then 0.06). The generated ladder frame springs back less than real ones (measured 0.05,
-  real pickups 0.11 to 0.18; the other three cars 0.11 to 0.17, real ones 0.15 to 0.25; reference-data.md section 1). This is a weakness, not a
-  better reading of the source. It got worse when the frames were repaired (section 37): two members without stiffness had acted as springs.
+- Barrier, pickup: restitution was allowed down to 0.03 for a while, because the generated ladder frame sprang back too little. With springback of folded
+  members (section 51) it is back at its first limit of 0.08.
+- `world.balls_and_drums_are_struck_like_crates` happens 30 m above the ground now. On the ground the road takes up to 5 % of the momentum through the car's nose,
+  which is right and has nothing to do with the contact that is tested. Its limits went from 4 % to 2 %.
 - Random runs (`robust`): the energy books may be off by +2 % and -5 % of the energy turned over, with at least 20 kJ in the denominator. The crash
   tests with one car keep 2 % both ways and are within 0.3 %.
 
@@ -372,3 +373,66 @@ its moving bodies and reads poses and meshes from arrays.
 Unreal and Unity could not be installed here. Their adapters are compiled against small stand-ins of the engine's own headers, written from the public
 documentation, and Unity's also against the reference assemblies that Unity publishes on NuGet (`UnityEngine.Modules` 2021.3). That finds typing mistakes, wrong signatures as documented, and errors in the logic
 that runs outside the engine. It does not prove that they build in the engine, and every page about them says so. The Godot extension runs in a real Godot built from source.
+
+## 49. Soft ground is a bed of cells that stay pressed
+First version: sinkage from a formula per wheel, with a rolling resistance added for it. It kept no ruts, and a second wheel in the same track met fresh soil. Now the
+ground is a store of cells of 1/16 m that know how far they were pressed. A rib of the tire looks along 16 rays of its arc for soil in its way, and the soil in front of the axle pushes
+back by itself. Consequences:
+- Rolling resistance, multi-pass effect and the hold of a rut's walls come out of one model. Sinkage, resistance and thrust are within 2 to 17 % of Wong's formulas for a rigid wheel.
+- The shear curve `1 - exp(-j/K)` is a straight line that ends at 1.5 K, so that the implicit step has a linear spring to work with.
+- Heaping (at most 15 cm) and digging (at most 80 cm) are estimates; no source gives them for a car's wheel. Soft surfaces have a depth, because a car that spins its wheels in a real mud
+  pit ends on firm ground, not below its axles.
+- Where soft and hard ground lie level, soft wins. A mud field that is drawn into a road would otherwise never be felt.
+- Marks are laid down by the world, after all cars have moved, on one thread and in the order of the cars. That keeps the result free of the number of threads. The store has a fixed size; when it is
+  full the oldest marks go. It is part of the snapshot.
+- It costs: 17 to 22 ms per simulated second in mud, against 5 on asphalt.
+- The interface moved to version 4: surfaces got a depth, worlds a size for the store of ruts.
+
+## 50. All power that slips heats the tread
+The heat of a tire used to come from a share of the slip power, and wear from sliding distance. Now all power that is lost to slip goes into the tread's surface (from where it passes on to
+the carcass and the road), and the volume of rubber worn off is that energy times 6 x 10^-12 m^3/J, a value measured on asphalt by Persson and others
+(arXiv:2411.07332). That wear grows faster above 100 C is an estimate.
+
+## 51. Metal gets stronger, folds and springs back
+The first frames were perfectly plastic. Their hinges ran away: once one had yielded, it took all further bending. Now:
+- **Hardening** of 25 %, half of it after 0.02 rad or 4 % of stretch, which is what the yield and tensile strengths of car body steels (EN 10346) leave. It is isotropic: one number per hinge.
+- **Bending of boxes** falls to about half after a few degrees (Kecman 1983), against the hardening.
+- **Springback**: a folded member gives back part of the last bit of travel. The form is derived from the elastic energy in the folds; its size is three times that, fitted once to the
+  rebound of the cars in the NCAP tests, for all cars together.
+- **Pillars and roof rails** are built bowed by a few millimetres and made of 500 MPa steel. Straight ones carried a roof load until they buckled all at once. The roof test follows FMVSS 216a. Our cars
+  hold 6.2 to 6.9 times their weight; the IIHS measured 3.9 to 6.4 in recent cars, so ours are at the strong end.
+- **Hinges, latches and mounts** stretch before they tear, and sheets of metal between the members can fold.
+
+## 52. Contacts remember from which side they came
+A plate of 3 cm is thinner than the distance a node may be pressed into a wall. A node in the middle of it could be pushed out on the far side. Every contact therefore keeps the direction it
+began with until it ends. Skin points carry a depth of sheet metal behind them for the same reason.
+
+## 53. Members meet edges
+Skin and nodes only feel surfaces. A pole of 12 cm slipped in between them, and the car drove on. Three ways were considered: more skin points (four times as many for a pole of 5 cm, paid for in every crash),
+casting the obstacle's edges against the skin's triangles, and testing the frame's members against the obstacle's edges. The last one is cheap, since only few edges lie around a car, and it puts the force where a
+real car takes it, on rails, sills and pillars. Together with points against faces it covers both ways in which bars and polyhedra meet (Gregorius, GDC 2013).
+It is left out where more than 512 triangles lie around the car: ground that fine has no narrow obstacles that the points would miss.
+
+## 54. The power unit is as wide as a real one
+With the engine as one ball in the middle, a pole beside it pushed it aside and came on to the seats (1.4 to 1.8 m deep at 50 km/h). An engine with its gearbox or its exhaust and alternator is 0.6 m wide or more. It is two
+lumps side by side now, and a third behind them for a gearbox in the tunnel. It touches the members around it, not only their ends, and meets radiator and bulkhead as an upright wall does, not as a ball that slips over them. How
+far it stands from the bulkhead (6 to 10 cm) and at which force sheet metal between them folds (80 kN) are estimates.
+A flat contact has to push at the centres of the two parts and to give the turning moment to the body that carries the direction. Pushing at a common point, as with balls, pumped energy into parts that spin; one of 50 random
+runs caught it.
+The result was compared with tests of the US road administration on rigid poles (VALIDATION.md, Crash). The nose still gives way 15 to 30 % further than there.
+
+## 55. What a motorcycle showed
+The bike weaved in every corner above 60 km/h. Its steering head was held by 10 kN m/rad; frames of sports bikes reach 85 to 100, because the engine is part of them (Sharp, Evangelou and Limebeer 2004). With that value the weave
+was gone, without any damping being added. The rider holds on firmly and leans with the machine; an upper body that moves on its own would damp the weave further and is left out.
+
+## 56. Motion ratios are computed
+Springs, dampers and anti-roll bars were matched to the wheel with a guessed ratio per kind of suspension. The generator now takes the links, bushes and struts of the finished corner as springs, gives the hub a
+small push and reads how far the damper moves, so a ride frequency in a vehicle file is the one the car has (`suspension.rides_at_the_frequency_it_is_given`).
+
+## 57. Couplings tear at their strength
+A coupling that was solved exactly could carry any force for one step before it was found to be broken. A truck stopped by its trailer felt a blow of several times what a kingpin holds. The force is now capped at the strength
+while it tears. It can be uncoupled from either vehicle.
+
+## 58. Snapshots continue at any moment
+A snapshot taken in the middle of a crash continued a little differently, because a few numbers that a step leaves for the next (depths of contacts between a car's own parts, the long steps of distant cars) were not in it. They are
+now, and a test restores at every stage of a crash and compares hashes.

@@ -21,7 +21,7 @@ npm install
 npm run dev
 ```
 
-Then open the address it prints: a proving ground with nine vehicles, thirteen places, slow motion, replay, telemetry, live tuning, and the same car beside
+Then open the address it prints: a proving ground with nine vehicles, fourteen places, slow motion, replay, telemetry, live tuning, and the same car beside
 itself as nodes and beams.
 
 ## Put a car in your game
@@ -30,7 +30,7 @@ itself as nodes and beams.
 |---|---|---|
 | Browser: three.js, Babylon.js or your own renderer | [Quick start](docs/quickstart-browser.md) | Tested in Chromium, on the page and in a worker |
 | Unreal Engine 5.4 or later | [Quick start](docs/quickstart-unreal.md) | **Not yet compiled in engine**; compiled and driven against stand-ins for Unreal's classes |
-| Unity 2021.3 or later | [Quick start](docs/quickstart-unity.md) | **Not yet run in engine**; compiled against Unity's reference assemblies and driven against stand-ins |
+| Unity 2021.3 or later | [Quick start](docs/quickstart-unity.md) | **Not yet compiled in engine**; compiled against Unity's reference assemblies and driven against stand-ins |
 | Godot 4.3 or later | [Quick start](docs/quickstart-godot.md) | Tested in the editor and in a headless game on Linux |
 | Anything else | [`shunt.h`](core/include/shunt/shunt.h) | The C interface that all of the above use |
 
@@ -53,7 +53,7 @@ captures of it.
   on a hill all come out of it. Tread and carcass temperatures, wear, pressure, punctures, tires that leave the rim, twelve surfaces and your own, soft ground that keeps
   its ruts.
 - **Suspension** from hardpoints: double wishbone, MacPherson strut, multilink, trailing arm, torsion beam, solid axle on links or leaf springs, forks. Bushings,
-  anti-roll bars, bump stops, separate bump and rebound curves, a steering rack that gives, torque for a force-feedback wheel.
+  anti-roll bars, bump stops, separate bump and rebound curves, a steering rack that gives way, torque for a force-feedback wheel.
 - **Drivetrain** solved together with the wheels: combustion engines with turbochargers, heat and over-rev damage, electric motors, hybrids; manual, automatic,
   dual-clutch and CVT; open, clutch-type, helical, viscous, locked and active differentials; brake heat and fade. ABS, traction and stability control read
   sensors and move actuators, nothing else.

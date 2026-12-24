@@ -17,6 +17,9 @@ npm run audit      # headless design + a11y audit
 Setup, MCP enablement, and the list of local deviations from upstream are in
 [`CLAUDE.md`](CLAUDE.md).
 
+Two applications live here as well: [Ghost Typer](apps/ghost-typer) and
+[Shunt](apps/shunt), a vehicle physics engine for games.
+
 ## Use it in any repository
 
 The skills here are project skills: they exist only on branches of this repository. To have

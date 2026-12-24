@@ -68,7 +68,8 @@ func _process(_delta: float) -> void:
 | hear about it | signals `impact`, `panel_torn_off`, `wheel_lost`, `tire_flat` |
 | read it | `get_state()`, `get_wheels()` (slip, load, temperatures, contact points), `get_damage()` |
 | repair or move it | `repair()` (needs free space around it), `place(transform, speed)` |
-| tow | `hitch(trailer)`, `unhitch()` |
+| cut a tire | `cut_tire(wheel)`, for spike strips and shots |
+| tow | `hitch(trailer)`, `unhitch()` on either of the two |
 | set the aids | `abs_assist`, `traction_assist`, `stability_assist`, `steering_assist`, `countersteer_assist`, `auto_gears` |
 
 **The world.** A node of the type **ShuntWorld** appears by itself with the first car. Add one yourself to change its settings: the default surface, the
@@ -76,7 +77,11 @@ layers that count as ground, the distances for less detail, the step rate. It al
 `get_step_milliseconds()`, which says what the physics cost in this frame.
 
 **Surfaces.** Put a body, or a node above it, into the group `shunt_mud` (or `gravel`, `dirt`, `sand`, `grass`, `snow`, `ice`, `wet_asphalt`,
-`concrete`, `metal`, `rumble`). Tires sink into soft ground and leave ruts in the physics when it is a height map.
+`concrete`, `metal`, `rumble`). `ShuntWorld.set_surface()` changes their values or adds one of your own.
+
+**Soft ground.** Tires sink into mud, sand and snow, push it ahead and leave ruts that the next wheel follows. Add a **ShuntSoftGround** for a patch that also shows them: set
+its size, surface and material. For ground of your own, `ShuntWorld.read_ruts()` gives the depths to draw, `get_rut_depth()` the one at a place, and `clear_ruts()` makes all even again. A car on soft
+ground costs three to four times as much as on asphalt.
 
 **Many cars.** Cars further than 60 m from the camera are simulated in less detail, and beyond 150 m in still less. Steps run on Godot's worker
 threads.

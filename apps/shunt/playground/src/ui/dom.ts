@@ -9,5 +9,4 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = 
 export function sharp(width: number, height: number, label: string): { el: HTMLCanvasElement; c: CanvasRenderingContext2D } {
   const el = h('canvas', { role: 'img', 'aria-label': label }), d = Math.min(2, devicePixelRatio || 1); el.width = width * d; el.height = height * d; const c = el.getContext('2d')!; c.scale(d, d); return { el, c };
 }
-export const wheelNames = ['FL', 'FR', 'RL', 'RR'];
 export const wheelColours = ['#338ced', '#e76624', '#00a888', '#d28e05'];

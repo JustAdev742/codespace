@@ -57,14 +57,20 @@ Without own meshes the car is drawn from its file.
 | hear about it | events *On Impact*, *On Panel Torn Off*, *On Wheel Lost*, *On Tire Flat* |
 | read it | *Get State*, *Get Wheels* (slip, load, temperatures, contact points), *Get Damage* |
 | repair or move it | *Repair*, *Place* |
-| tow | *Hitch*, *Unhitch* |
+| cut a tire | *Cut Tire*, for spike strips and shots |
+| tow | *Hitch*, *Unhitch* on either of the two |
 | set the aids | *Assists*: ABS, traction and stability control, steering help |
 | go back in time | *Save State* and *Restore State* of the *Shunt World Subsystem* |
 | add ground while playing | *Add Ground* of the same subsystem |
+| make wind | *Set Air* of the same subsystem |
 
 **Surfaces.** Give a component the tag `Shunt.Mud` (or `Gravel`, `Dirt`, `Sand`, `Grass`, `Snow`, `Ice`, `WetAsphalt`, `Concrete`, `Metal`, `Rumble`), or
 assign surfaces to the surface types of your physical materials under *Project Settings, Plugins, Shunt*. Landscapes use the physical materials
-of their layers. On soft ground, tires leave ruts in a landscape.
+of their layers. *Set Surface* of the subsystem changes the values of a surface.
+
+**Soft ground.** Tires sink into mud, sand and snow, push it ahead and leave ruts that the next wheel follows. Place a **Shunt Soft Ground** actor for a patch that also shows them:
+set its size, surface and material. For a landscape, *Read Ruts* gives the depths to draw, *Get Rut Depth* the one at a place, and *Clear Ruts* makes all even again. A car on soft ground costs three
+to four times as much as on asphalt.
 
 **Many cars.** Cars further than 60 m from the camera are simulated in less detail, and beyond 150 m in still less; both distances are in the same
 settings. Steps run on Unreal's task threads.

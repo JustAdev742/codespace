@@ -138,7 +138,20 @@ const { impulse, angularImpulse } = crate.takeImpulse();         // after it: ad
 
 **Hills and other ground.** `world.addMesh()` takes any triangles, and `world.addHeightfield()` a grid of heights. Both take a `surface`, or one for each triangle or
 cell: asphalt, asphalt-wet, concrete, gravel, dirt, mud, sand, grass, snow, ice, metal, rumble. The front of a triangle is where its corners
-run counter-clockwise, as in three.js.
+run counter-clockwise, as in three.js. `world.setSurface('clay', { cohesion: 9000 }, 'mud')` makes a surface of your own from another one.
+
+**Mud, sand and snow.** Tires sink in, push the soil ahead and leave ruts that the next wheel follows. To draw them, keep a texture up to date and lower your ground by it, or darken it:
+
+<!-- check: ruts -->
+```js
+const ruts = world.rutMap({ corner: { x: 0, y: 0, z: 40 }, nx: 60, ny: 40 });                // 60 m x 40 m
+const texture = new THREE.DataTexture(ruts.depth, ruts.width, ruts.height, THREE.RedFormat, THREE.FloatType);
+function afterStep() { if (ruts.update()) texture.needsUpdate = true; }
+```
+
+`world.rutDepth(point)` is the depth at a place and `world.clearRuts()` makes all even again. A car on soft ground costs three to four times as much as on asphalt.
+
+**And more.** `car.cutTire(0)` for spike strips, `world.setAir(wind)`, `car.tow(trailer)` and `uncouple()` on either of the two, `world.save()` and `world.restore()`.
 
 ## Your own car model
 

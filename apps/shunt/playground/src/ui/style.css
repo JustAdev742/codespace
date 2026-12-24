@@ -53,7 +53,7 @@ kbd { font: inherit; font-weight: 600; font-size: .82em; color: var(--ink-2); bo
 /* ---- side panels ---- */
 .panel { background: var(--panel); border-radius: 11px; padding: 14px 16px; pointer-events: auto; }
 .panel h2 { margin: 0 0 8px; font-size: 1.18rem; font-weight: 700; }
-.telemetry { left: 22px; top: 92px; width: 318px; }
+.telemetry { left: 22px; top: 92px; width: 318px; max-height: calc(100vh - 114px); overflow-y: auto; }
 .telemetry .legend { display: flex; gap: 13px; font-weight: 500; color: var(--ink-2); font-size: .95rem; margin-bottom: 2px; }
 .telemetry .legend i { display: inline-block; width: 13px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: 4px; }
 .telemetry figure { margin: 9px 0 0; position: relative; }

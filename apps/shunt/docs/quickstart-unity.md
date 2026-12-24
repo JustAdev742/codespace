@@ -81,15 +81,21 @@ public class Driver : MonoBehaviour
 | hear about it | `onImpact`, `onPanelTornOff`, `onWheelLost`, `onTireFlat` |
 | read it | `Speed`, `EngineRpm`, `Gear`, ... `GetWheel(i)` (slip, load, temperatures, contact), `GetDamage()` |
 | repair or move it | `Repair()` (needs free space around it), `Place(position, rotation, speed)` |
-| tow | `Hitch(trailer)`, `Unhitch()` |
+| cut a tire | `CutTire(wheel)`, for spike strips and shots |
+| tow | `Hitch(trailer)`, `Unhitch()` on either of the two |
 | set the aids | `assists`: ABS, traction and stability control, steering help |
 | go back in time | `ShuntWorld.Instance.SaveState()` and `RestoreState(state)` |
 | add ground while playing | `ShuntWorld.Instance.AddGround(gameObject)`; colliders that are destroyed are noticed |
+| make wind | `ShuntWorld.Instance.SetWind(wind)` |
 
 Vehicles move in `Update`, after your scripts. Move cameras in `LateUpdate`.
 
 **Surfaces.** Put a *Shunt Surface* on an object: it holds for its colliders and those below it. For terrains, list their layers in the *Shunt World* (*GameObject,
-Shunt, World*).
+Shunt, World*). `SetSurface()` of the world changes the values of a surface.
+
+**Soft ground.** Tires sink into mud, sand and snow, push it ahead and leave ruts that the next wheel follows. *GameObject, Shunt, Soft Ground* makes a patch that also shows them: set its size, surface and
+material. For ground of your own, `ReadRuts()` gives the depths to draw, `RutDepth()` the one at a place, and `ClearRuts()` makes all even again. A car on soft ground costs three to four times as much as
+on asphalt.
 
 **Many cars.** Cars further than 60 m from the main camera are simulated in less detail, and beyond 150 m in still less; both distances are in the *Shunt
 World*, and so is the number of threads.

@@ -135,6 +135,44 @@ Model: force per unit width = A + B x crush. Source: arXiv physics/0511127, Tabl
 
 ---
 
+### 1.4 Rigid poles of 305 mm [S]
+
+Tests of the Federal Outdoor Impact Laboratory (FOIL) of the US Federal Highway Administration. The reports are scans; the values were read from their tables and figures.
+
+[Crush Characteristics of the 1997 Geo Metro, FHWA-RD-01-047](https://rosap.ntl.bts.gov/view/dot/58224/dot_58224_DS1.pdf): 820 kg, 35 km/h, frontal, pole beside the middle of the car:
+
+| Pole at | 470 mm left | 230 mm left | middle | 230 mm right | 470 mm right |
+|---|---|---|---|---|---|
+| Peak force on the pole | 170 kN | 268 kN | 245 kN | 194 kN | 152 kN |
+
+Crush 0.52 to 0.62 m in all five (figure 14). The force stays between 30 and 100 kN for the first 0.4 m and rises after that. Broadside at 34.2 km/h, 1060 mm behind the front axle: 102 kN;
+the car wrapped round the pole.
+
+[Dynamic Evaluation of the New FOIL Instrumented Rigid Pole, tests 96F008 to 96F015](https://rosap.ntl.bts.gov/view/dot/40883/dot_40883_DS1.pdf), table 6, all in the middle:
+
+| Car | Mass | Speed | Crush | Peak force |
+|---|---|---|---|---|
+| Volkswagen Rabbit | 907 kg | 14.8 m/s | 0.75-0.85 m | 393 kN |
+| Ford Festiva | 816 and 820 kg | 10.1 and 10.3 m/s | 0.49-0.54 m | 190 and 150 kN |
+| Ford F-150 | 1941 kg | 12.4 m/s | 0.79-0.89 m | 673 kN |
+| Chevrolet C2500 | 2051 kg | 13.3 m/s | 0.80-0.92 m | 864 kN |
+
+The report notes little or no rebound for the pickups, and that the engines were pushed into the bulkhead.
+
+### 1.5 Roof strength [S]
+
+A plate is pushed on one side of the roof for 127 mm. FMVSS 216a asks for 3.0 times the car's weight, the [IIHS](https://www.iihs.org/ratings/about-our-tests/roof-strength) for 4.0 to call it good.
+
+| Car | Strength / weight |
+|---|---|
+| [Mazda 3, 2014](https://www.iihs.org/ratings/vehicle/mazda/3-4-door-sedan/2014) | 6.36 |
+| [Honda Civic, 2014](https://www.iihs.org/ratings/vehicle/honda/civic-4-door-sedan/2014) | 5.85 |
+| [Tesla Model 3](https://www.iihs.org/ratings/vehicle/tesla/model-3/2019) | 5.85 |
+| [Volkswagen Golf, 2014](https://www.iihs.org/ratings/vehicle/volkswagen/golf-4-door-hatchback/2014) | 5.25 |
+| [Subaru Impreza, 2014](https://www.iihs.org/ratings/vehicle/subaru/impreza-4-door-sedan/2014) | 5.20 |
+| [Tesla Model Y](https://www.iihs.org/ratings/vehicle/tesla/model-y/2021) | 4.42 |
+| [Toyota Tundra, 2013](https://www.iihs.org/ratings/vehicle/toyota/tundra-crew-cab-pickup/2013) | 3.94 |
+
 ## 2. Road performance
 
 ### 2.1 Instrumented tests, Car and Driver [S]

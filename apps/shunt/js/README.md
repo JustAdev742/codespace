@@ -17,7 +17,7 @@ function frame(dt) { input.poll(car.controls); world.step(dt); view.update(); re
 
 | Import | What it is |
 |---|---|
-| `shunt-physics` | the world, vehicles, bodies, ray casts, meshes that bend |
+| `shunt-physics` | the world, vehicles, trailers, bodies, ray casts, meshes that bend, ruts in soft ground |
 | `shunt-physics/worker` | the same world in a Web Worker |
 | `shunt-physics/three`, `shunt-physics/babylon` | `CarView`: draws a car, generated or your own model |
 | `shunt-physics/input` | keyboard, gamepad and steering wheel |

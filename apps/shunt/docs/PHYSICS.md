@@ -37,16 +37,27 @@ Dynamics*, ch. 11).
 - **Friction** falls with pressure (load sensitivity), with sliding speed, and off the best temperature, and depends on the surface.
 - **Heat**: tread surface per rib, carcass, and the air inside. Sliding heats the surface, flexing the carcass; road and air cool. The gas law turns the
   temperature of the air into pressure, and pressure into stiffness and patch length.
-- **Water**: the tread needs time to press the film aside, so on wet roads the front of the patch carries less the faster the car goes.
-- **Wear** follows the work done by sliding. **Rolling resistance** falls with pressure and temperature (ISO 28580 scaling). A **puncture** lets the air out;
+- **Water** takes grip away with the square of the speed over the speed at which the tire floats, which follows from its pressure (Horne's formula) and the depth of
+  the film. It is a factor on the friction; the film itself is not simulated.
+- **Wear** is the volume of rubber rubbed off by the energy lost to sliding (Persson and others, arXiv:2411.07332), faster on a hot tread. **Rolling resistance** falls with
+  pressure (to the power -0.45, as in the SAE J2452 fit) and temperature. A **puncture** lets the air out;
   without it the tire runs on its carcass and then on its rim, and comes off its bead in hard corners.
 
 ## Soft ground
 
-`tire.cpp`, `world.cpp`. Mud, sand and deep snow carry a wheel by Bekker's pressure-sinkage relation in Wong's form, `p = (kc/b + kphi) z^n`, and resist
-shear after Mohr-Coulomb and Janosi-Hanamoto, `tau = (c + p tan phi)(1 - exp(-j/K))`. A wheel therefore pushes a wave of soil in front of it, digs itself in when
-it spins, and leaves a **rut** in the heightfield that the next wheel follows. Values and sources per surface are in
-[VALIDATION.md](VALIDATION.md#surfaces); change them or add your own with `sh_world_set_surface`.
+`soil.cpp`, `tire.cpp`, `world.cpp`. Mud, sand and deep snow carry a wheel by Bekker's pressure-sinkage relation in Wong's form, `p = (kc/b + kphi) z^n`, and resist
+shear after Mohr-Coulomb, `c + p tan phi`, reached over a few millimetres to centimetres of slip (the curve of Janosi and Hanamoto, replaced by a straight line that ends
+at 1.5 K).
+
+- Every rib of a tire looks at 16 places along its arc for soil in its way, and sinks until the soil under it carries it. The part in front of the axle pushes
+  back: that is the rolling resistance of soft ground, and nothing is added for it.
+- The ground is a bed of cells of 1/16 m. A cell that has been pressed down stays down, so the second wheel in a **rut** rolls more easily, and the walls of a deep rut push
+  a wheel sideways.
+- A spinning wheel digs itself in, a braked one pushes a heap ahead of it. How much of the slip goes into digging, and how much of the soil heaps up, are estimates.
+- Each soft surface has a depth, with firm ground below it: 35 cm of mud, 12 cm of snow, sand without a bottom.
+
+Values and sources per surface are in [VALIDATION.md](VALIDATION.md#surfaces); change them or add your own with `sh_world_set_surface`. A car on soft ground costs three
+to four times as much as one on asphalt.
 
 ## Suspension and steering
 
@@ -54,9 +65,10 @@ it spins, and leaves a **rut** in the heightfield that the next wheel follows. V
 of the step, acting between the frame and a wheel carrier or between two carriers.
 
 - **Kinds**: double wishbone, MacPherson strut, multilink, trailing arm, torsion beam, solid axle on links or on leaf springs, a kart's stub axles in the frame
-  itself, a motorcycle's fork and swingarm. Toe, camber, roll centre, anti-dive and scrub radius follow from the geometry and are not entered anywhere.
+  itself, a motorcycle's fork and swingarm. How toe and camber change with travel, the roll centre, anti-dive and scrub radius follow from the geometry; only the toe and
+  camber at rest are entered.
 - **Compliance** sits in every bushing. Bump and rebound damping have separate curves with a knee; bump stops are progressive.
-- **Steering** goes through a rack with its own stiffness, so the wheel feels the aligning torque. That torque, without any assistance, is
+- **Steering** goes through a rack with its own stiffness (on independent front suspensions), so the wheel feels the aligning torque. That torque, without any assistance, is
   `steering_torque` in the vehicle's state, ready for a force-feedback wheel.
 - **Damage**: a part loaded beyond its strength bends and keeps its new length, which gives the wheel toe and camber it did not have, and breaks when it has
   bent too far. A carrier without connections leaves as a body of its own, with its spring, brake and shaft.
@@ -68,31 +80,37 @@ damper that holds up to a certain torque and slips beyond it. All of them and th
 
 - **Gearboxes**: manual, automatic with torque converter and lock-up, dual-clutch, CVT, direct (electric). **Differentials**: open, clutch-type, helical, viscous,
   locked, active. **Drive**: front, rear, all. Shafts wind up under load.
-- **Brakes** are couplings with friction. Discs heat up by the work they do and fade; ABS, traction and stability control read wheel speeds, yaw rate and steering
-  and command pressure and throttle. They never touch a tire force.
+- **Brakes** are couplings with friction. Discs heat up by the work they do and fade; ABS, traction and stability control read wheel speeds, yaw rate, steering and the
+  car's speed and sideslip (exact ones, where a real car estimates them) and command pressure and throttle. They never touch a tire force.
+- An **active** differential is a clutch whose lock follows the difference in wheel speed.
 - Brake reaction goes into the wheel carrier and engine torque into its mounts, so the car dives, squats and rocks.
 
 ## Engines and motors
 
-`powertrain.cpp`. Torque map over speed, friction and pumping losses, inertia, idle control, stall, rev limiter. Turbocharger with a rotor that has to
-spin up. The coolant heats up, thermostat and fan work, and it boils off when the radiator has a hole in it. Too
-many revs and too much heat damage the engine. Electric motors have a torque limit, a power limit and field weakening, and charge the battery when they brake;
-hybrids have both.
+`powertrain.cpp`. Torque map over speed, friction and pumping losses, inertia, idle control, stall, rev limiter. Turbocharger whose boost
+follows the throttle with a lag, slower at low revs. The coolant heats up, thermostat and fan work, and it boils off when the radiator has a hole in it. Too
+many revs and too much heat damage the engine. Electric motors have a torque limit, a power limit and field weakening, and charge the battery when they slow the car
+with the throttle released (the brake pedal works the discs); hybrids have both.
 
 ## Structure and damage
 
 `structure.cpp`, `crash.cpp`, `frame.cpp`, `frame_heavy.cpp`. The generated structure of a car is about 50 to 110 nodes with mass and rotary inertia, joined by
 **frame elements** that carry axial force, shear, bending in two planes and torsion with their exact beam stiffness. One element stands for a whole rail, sill
-or pillar.
+or pillar; long ones are divided into two or three. A kart or a motorcycle has 12 nodes, a buggy 26.
 
 - **Yielding** is limited by the interaction surface `(N/N0)^2 + (T/T0)^2 + (My/M0y)^2 + (Mz/M0z)^2 <= 1` at each end, integrated with a closest-point return (Simo
-  & Hughes, *Computational Inelasticity*, 1998), with hardening. The surface moves with the flow, so metal bent back yields earlier.
+  & Hughes, *Computational Inelasticity*, 1998). The metal gets up to a quarter stronger in all directions as it flows (isotropic hardening).
+- **Springback**: a crushed rail gives back part of its last deformation. **Pillars** are built slightly bowed, as real ones are, so a roof gives way sideways.
 - **Folding**: thin-walled sections in compression fold at the mean force of Wierzbicki and Abramowicz (*J. Appl. Mech.* 50, 1983) after a higher first peak; a
   bending hinge softens as the section collapses (Kecman, *Int. J. Mech. Sci.* 25, 1983).
-- **Fracture** when the plastic strain used up reaches what the steel can take. Welds and bolts have their own limits. Doors, bonnet, boot, bumpers and glass hang
-  on hinges and latches that let go; what comes off goes on as a body.
-- **Panels** are triangles of skin between nodes. They dent and crease with the nodes, press back when they are pushed, and tear along edges that are stretched too far.
-- **Undamaged**, the whole structure is one rigid body with six natural vibrations on top (`flex.cpp`), found once per vehicle type. Waking it hands their motion to
+- **Fracture** when a member has been stretched or its hinge turned as far as the steel can take. Welds and bolts have their own limits of force. Doors, bonnet, boot, bumpers and glass hang
+  on hinges and latches that let go; what comes off goes on as a body. The windscreen is bonded in and cracks without falling out.
+- **The power unit** is two lumps side by side, as wide as engine and gearbox are (with the gearbox behind them in the tunnel where it lies along the car), on
+  mounts that can tear. It meets the members around it, folds the radiator flat and is pushed against the bulkhead.
+- **Panels** are triangles of skin between nodes. They dent and crease with the nodes and press back when they are pushed. Where an edge is stretched too far the drawn
+  sheet tears; the strength of the sheet is in braces between the nodes, which break on their own account.
+- **Undamaged**, the whole structure is one rigid body with six natural vibrations on top (`flex.cpp`), found once per vehicle type (at the full level of detail; none
+  at the others). Waking it hands their motion to
   the nodes, so momentum and energy stay the same to rounding. When it has stopped deforming it settles back in its new shape.
 - **Bookkeeping**: every joule of work done against yielding, folding, tearing, friction and damping is added up as the integrator applied it. Read the totals with
   `sh_vehicle_get_energy`; the crash tests check that they add up.
@@ -100,9 +118,10 @@ or pillar.
 
 ## Contact
 
-`contact.cpp`, `world.cpp`. The core keeps its own copy of the world: triangle meshes, heightfields and moving boxes, spheres and cylinders of the host. The skin and the nodes of a car
-touch it, touch other cars, and touch the car itself. A contact is a spring whose force is the change of its energy divided by the distance moved
-(a discrete gradient, Gonzalez 1996), so it gives back what went into it, with Coulomb friction on top. Every contact is swept over the step, so nothing
+`contact.cpp`, `edges.cpp`, `world.cpp`. The core keeps its own copy of the world: triangle meshes, heightfields and moving boxes, spheres and cylinders of the host. The skin and the
+nodes of a car touch its surfaces, and the members between the nodes touch its edges, so a pole or the corner of a house goes in between two rails and not through them. Cars
+touch each other with skin and members, and themselves with nodes and wheels, and the engine with the members around it. A contact is a spring whose force is the change of its energy divided by the distance moved
+(in the implicit step a discrete gradient, Gonzalez 1996), so it gives back what went into it, with Coulomb friction on top. Every contact is swept over the step, so nothing
 passes through a wall at 400 km/h. Hard ground gives way under a sharp corner of steel by a small amount and keeps that energy.
 
 A moving body of the host has mass and inertia. The core moves it within a step, and returns the impulse it received for your physics engine to apply.
@@ -124,13 +143,13 @@ downforce.
 ## Between the player and the car
 
 `driver.cpp`. Two layers that never change a force. **Input shaping** turns keys, sticks and wheels into steering that a person could do: a key press aims at the
-slip angle of the best grip, and the wheel returns by itself and countersteers. **Assists** (ABS, traction and stability control, automatic gears and clutch, steering help)
-have a strength from 0 to 1 each.
+slip angle of the best grip, and the wheel returns by itself and countersteers. **Assists** (ABS, traction and stability control, steering help) have a
+strength from 0 to 1 each; automatic gears, clutch and reverse are on or off.
 
 ## Detail levels and sleep
 
-Level 0 steps every step, levels 1 and 2 step a calm car every second or fourth step, with the same model. A car that crashes, slides or comes near another takes every step at
-any level. A car at rest sleeps until something touches it. None of this changes its state when it switches.
+Level 0 steps every step, levels 1 and 2 step a calm car every second or fourth step, with the same model. A car that crashes, is bent, spins faster than 3 rad/s, stands on soft ground, or comes
+near another car, a kerb or a loose object takes every step at any level. A car at rest sleeps until something touches it. None of this changes its state when it switches.
 
 ## Determinism
 
@@ -142,8 +161,12 @@ relative to a car is float.
 
 - The tread has 24 cells, and the belt is one rigid part on springs.
 - Soil neither flows sideways nor dries, and only heightfields keep ruts, meshes do not.
-- Panels have no bending stiffness of their own between nodes. Folds finer than a node are drawn on, not simulated.
+- Panels have no bending stiffness of their own between nodes. Folds finer than a node, and tears in the sheet, are drawn on, not simulated.
+- In a pole crash the nose gives way 15 to 30 % further than in the published tests (VALIDATION.md).
 - There is no fuel gauge: engines never run dry (batteries do), and batteries have no temperature. The oil is not simulated.
 - The car in front does not gain from a close follower, and lift does not change with ride height.
-- Host bodies are boxes, spheres and cylinders, not arbitrary meshes.
+- Host bodies are boxes, spheres and cylinders (the round ones with twelve sides), not arbitrary meshes.
+- Members meet edges of the world only where fewer than 512 triangles lie around the car, and only members of the body itself, not those of parts that have come off.
+- The bumps of a rough surface are left out where the ground is soft.
+- A trailer's brakes follow the tractor's without delay, and there is no overrun brake. A rider leans with the motorcycle, not away from it.
 - Tracked vehicles are not supported.
