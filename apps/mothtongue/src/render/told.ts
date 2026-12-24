@@ -17,7 +17,7 @@ import { looms, out as clearOut, sideOf } from '../game/loom.ts';
 import { clamp, forward, lerp, smooth, wrap, yawTo } from '../sim/vec.ts';
 import type { Body } from './body.ts';
 import { ARM, ARMS, FLOCK, LICKS, PERCHES, STRIP, WING, antlers, arms, crowCloak, crowRuff, flames, giant, strip, wings } from './forms.ts';
-import { Legend, SEWS, dye, mightOfSize } from './legend.ts';
+import { Legend, SEWS, dye, mightOfSize, swellOf } from './legend.ts';
 import { Shadow } from './shadow.ts';
 import { hash, noise3 } from './noise.ts';
 import { night } from './paint.ts';
@@ -100,6 +100,8 @@ export class Told {
   readonly legend: Legend;
   /** How strong each of them is, whoever is saying it; and how long it has been out. */
   private readonly might: Record<CryId, number> = { fire: 0, wings: 0, horns: 0, giant: 0, arms: 0, crows: 0 };
+  /** What people have made of it since: how many times bigger, or smaller, than when it was only shouted. */
+  private readonly swell: Record<CryId, number> = { fire: 1, wings: 1, horns: 1, giant: 1, arms: 1, crows: 1 };
   private readonly age: Record<CryId, number> = { fire: 0, wings: 0, horns: 0, giant: 0, arms: 0, crows: 0 };
   private readonly blaze: Rig;
   private readonly wing: Rig;
@@ -291,6 +293,9 @@ export class Told {
       const s = has(h, id as ThingId);
       const known = s ? (s.size === 1 ? 0.78 : 1) : 0;
       if (known > 0) this.might[id] = mightOfSize(s?.size ?? 2);
+      // It can grow while it is on her, and is seen to. Shouted as well as told, it is whichever is the bigger.
+      const big = Math.max(mine > 0 ? 1 : 0, s ? swellOf(s.size) : 0) || this.swell[id];
+      this.swell[id] = was ? this.swell[id] + (big - this.swell[id]) * (1 - Math.exp(-dt * 6)) : big;
       if (mine > 0) this.might[id] = Math.max(cried, known > 0 ? this.might[id] : 0);
       const dusk = this.legend.dusk(id as ThingId);
       for (const e of list) {
@@ -326,7 +331,7 @@ export class Told {
     }
 
     const { might } = this;
-    if (this.out('fire')) this.burn(h, dt, might.fire, this.from, world.ground(h.pos.x, h.pos.z));
+    if (this.out('fire')) this.burn(h, dt, might.fire, this.from, world.ground(h.pos.x, h.pos.z), this.swell.fire);
     if (this.out('horns')) this.horns(might.horns);
     if (this.out('wings')) this.spread(h, real, might.wings);
     if (this.out('arms')) this.many(h, dt, might.arms);
@@ -360,6 +365,10 @@ export class Told {
     const back = Math.abs(turned) > Math.PI / 2 ? Math.PI : 0;
     undo.push(this.body.face(to + back + clamp(wrap(turned - back), -0.35, 0.35)));
     for (const r of [this.blaze, this.wing, this.arm, this.bird, this.horn, this.big, this.path]) undo.push(r.hold());
+    // As big as they would shout it, whatever else has been said about her.
+    const grown = { ...this.swell };
+    for (const id of Object.keys(grown) as CryId[]) this.swell[id] = 1;
+    undo.push(() => Object.assign(this.swell, grown));
     if (cry === 'fire') this.burn(null, 0, 0.9, yawTo(eye, h.pos), h.pos.y);
     if (cry === 'horns') this.horns(0.9);
     if (cry === 'crows') this.portrait(h, eye);
@@ -402,7 +411,7 @@ export class Told {
   }
 
   /** Every tongue stands where it caught, but goes the way flames go: up, and back from where she is running. `view` is which way whoever it is is looking. */
-  private burn(h: Hero | null, dt: number, k: number, view: number, ground: number): void {
+  private burn(h: Hero | null, dt: number, k: number, view: number, ground: number, big = 1): void {
     if (h) {
       const to = new V(h.vel.x * -0.13, 0, h.vel.z * -0.13).addScaledVector(night.uWind.value, 0.12);
       this.lean.lerp(to, 1 - Math.exp(-dt * 6));
@@ -417,7 +426,7 @@ export class Told {
     const roll = new Q();
     const s = new V();
     const on = new M();
-    const wide = 0.84 + 0.18 * k;
+    const wide = (0.84 + 0.18 * k) * lerp(1, big, 0.62);
     LICKS.forEach((l, i) => {
       const [x, y, z] = l.at;
       if (l.on !== null) p.set(x, y, z).applyMatrix4(this.on(l.on, on));
@@ -441,10 +450,10 @@ export class Told {
       if (l.loose) {
         // Up, getting smaller, and then another one.
         const go = h ? (this.clock * rate * 0.5 + hash(i * 7 + 2)) % 1 : 0.3;
-        p.addScaledVector(up, (0.95 * go - 0.35) * (0.7 + 0.5 * k));
-        const size = Math.sin(Math.min(1, go * 3.2) * 1.5708) * (1 - go) ** 0.7;
+        p.addScaledVector(up, (0.95 * go - 0.35) * (0.7 + 0.5 * k) + (big - 1) * 1.6);
+        const size = Math.sin(Math.min(1, go * 3.2) * 1.5708) * (1 - go) ** 0.7 * big;
         s.set(size, size * 1.15, size);
-      } else s.set(wide, (0.62 + 0.4 * k) * (0.86 + 0.28 * jump), wide);
+      } else s.set(wide, (0.62 + 0.4 * k) * (0.86 + 0.28 * jump) * big, wide);
       this.blaze.at(i).compose(p, tilt.multiply(face).multiply(roll), s);
     });
   }
@@ -514,7 +523,7 @@ export class Told {
     const back = this.on(BONE.chest, new M());
     this.wing.at(0).copy(back);
     const [a, b, c] = WING.joints;
-    const s = 0.82 + 0.34 * k;
+    const s = (0.82 + 0.34 * k) * this.swell.wings;
     const e = new THREE.Euler(0, 0, 0, 'ZYX');
     for (const m of [1, -1]) {
       const o = m > 0 ? 1 : 4;
@@ -530,7 +539,7 @@ export class Told {
     const back = this.on(BONE.chest, new M());
     const turn = new Q().setFromRotationMatrix(back);
     const t = this.clock;
-    const base = 1.08 + 0.3 * k;
+    const base = (1.08 + 0.3 * k) * this.swell.arms;
     const x = new V();
     const z = new V();
     for (let i = 0; i < ARMS; i++) {
@@ -608,6 +617,9 @@ export class Told {
     const out = new V();
     const m = new M();
     const f = forward(h.aim);
+    // Some people have a few crows. Some people have all of them.
+    const grown = this.swell.crows;
+    const many = h.cry?.id === 'crows' ? FLOCK : Math.round(clamp(8 + (grown - 0.66) * 17, 8, FLOCK));
     this.flock.forEach((b, i) => {
       const perch = PERCHES[i];
       let open = 0;
@@ -620,7 +632,7 @@ export class Told {
       } else {
         // The rest climb away over her head, round and round, as if she were the bottom of a tree of them. None of
         // them as low as her shoulders, or there would be nobody in the middle of it to look at.
-        const k = (i - PERCHES.length) / (FLOCK - PERCHES.length);
+        const k = (i - PERCHES.length) / Math.max(1, many - PERCHES.length);
         const up = (k + t * 0.045) % 1;
         const w = up * 11 + t * 1.9 + hash(i) * 0.3;
         const r = lerp(0.95, 2.0, up) + 0.12 * Math.sin(t * 1.3 + i * 2.1);
@@ -669,7 +681,8 @@ export class Told {
       u.crossVectors(z, x);
       m.makeBasis(x, u, z);
       b.q.slerp(new Q().setFromRotationMatrix(m), 1 - Math.exp(-dt * 20));
-      b.big += ((burst ? 0.74 : 1) - b.big) * (1 - Math.exp(-dt * 14));
+      const full = i < many ? lerp(1, grown, perch ? 0.4 : 0.75) : 0;
+      b.big += ((burst ? 0.74 : 1) * full - b.big) * (1 - Math.exp(-dt * 14));
       const size = ((perch ? 1.06 : 1.0) + 0.2 * hash(i + 31)) * b.big;
       const body = this.bird.at(i * 3).compose(b.p, b.q, new V(size, size, size));
       b.flap += dt * lerp(4, perch ? 46 : 30, b.air);

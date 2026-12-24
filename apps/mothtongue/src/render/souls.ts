@@ -351,15 +351,15 @@ export class SoulActor {
       case 'loaf': {
         // Under one arm, and then the end of it is gone.
         const bite = hump((t * 0.31 + this.seed * 0.1) % 1, 0.1, 0.45) * (1 - out);
-        q.shaft(lerp(-0.1, -0.02, bite), lerp(0.76, 1.06, bite) + low, lerp(0.34, 0.3, bite) + 0.2 * out, 0.14, 1, 0, 'none');
-        q.handL(0.16, lerp(0.76, 1.05, bite) + low, lerp(0.36, 0.34, bite) + 0.2 * out, 0.7);
-        q.handR(-0.24, lerp(0.76, 1.05, bite) + low, lerp(0.36, 0.34, bite) + 0.2 * out, 0.7);
+        q.shaft(lerp(-0.1, -0.02, bite), lerp(0.75, 1.04, bite) + low, lerp(0.38, 0.32, bite) + 0.2 * out, 0.14, 1, 0, 'none');
+        q.handL(0.13, lerp(0.75, 1.04, bite) + low, lerp(0.4, 0.34, bite) + 0.2 * out, 0.7);
+        q.handR(-0.27, lerp(0.75, 1.04, bite) + low, lerp(0.4, 0.34, bite) + 0.2 * out, 0.7);
         break;
       }
       case 'baby':
         q.shaft(0.02, 0.84 + low + 0.04 * out, lerp(0.22, 0.44, out), 0, 1, 0, 'none');
-        q.handL(0.2, 0.8 + low + 0.04 * out, lerp(0.32, 0.54, out), 0.5);
-        q.handR(-0.2, 0.76 + low + 0.04 * out, lerp(0.34, 0.56, out), 0.5);
+        q.handL(0.15, 0.83 + low + 0.04 * out, lerp(0.36, 0.58, out), 0.5);
+        q.handR(-0.17, 0.8 + low + 0.04 * out, lerp(0.38, 0.6, out), 0.5);
         break;
       default:
         // At arm's length, in one hand.
@@ -525,8 +525,8 @@ export class SoulActor {
         q.hips(0, drop - 0.015, -0.05 * k, -0.05 * k);
         q.spine(me.stoop - 0.16 * k + 0.004 * wag(a, 40));
         q.head(lookPitch, lookYaw, 0.06 * n(6, 0.3));
-        wide = 1;
-        gape = child ? 0.34 : 0.22;
+        wide = 2;
+        gape = child ? 0.36 : 0.27;
         brow = 1;
         break;
       }
@@ -601,8 +601,8 @@ export class SoulActor {
         }
         q.hips(0, (bite && s.has ? 0 : 0.05 * hop * Math.min(1.4, jig)) - 0.02, 0, 0);
         q.head(bite ? 0.1 : -0.12, bite ? 0.2 * n(4, 0.6) : lookYaw, 0.1 * n(5, 0.8));
-        wide = 0.5;
-        gape = bite && s.has ? 0.14 + 0.14 * Math.sin(t * 11) : 0.3;
+        wide = 1.5;
+        gape = bite && s.has ? 0.14 + 0.14 * Math.sin(t * 11) : 0.36 + 0.08 * Math.sin(t * 5.1 + this.seed);
         brow = 0.8;
         break;
       }

@@ -3,10 +3,10 @@
 import * as THREE from 'three';
 import { FIELD, PLACE, ROAD } from '../sim/bonfire.ts';
 import { WATER, landY, offRiver, riverAt, riverHalf } from '../sim/lie.ts';
-import { BRIDGE, beside, inTown, treadY } from '../sim/valley.ts';
+import { BRIDGE, beside, inTown } from '../sim/valley.ts';
 import { clamp, lerp, offWay, smooth } from '../sim/vec.ts';
-import { cakeY } from './bank.ts';
-import { countryAt, underBridge } from './lane.ts';
+import { EDGE, cakeY, laneY } from './bank.ts';
+import { countryAt, shoreAt } from './lane.ts';
 import { fbm3, hash, noise3 } from './noise.ts';
 import { AIR, AIRS, RINGS, SKIES, SKY_IN, night, paint } from './paint.ts';
 import { mixTint, tint } from './palette.ts';
@@ -38,6 +38,17 @@ const SHADOWS: readonly (readonly [number, number, number, number])[] = [
   [PLACE.brazier.x, PLACE.brazier.z, 0.55, 0.5],
 ];
 
+const WETMUD = mixTint('earthDark', 'earth', 0.5);
+
+/** How long the side of a slice may be here. Nobody looks at the back of a hill as hard as at the edge of a river. */
+function finenessAt(x: number, z: number): number {
+  if (z > -40 || x > 20 || x < -125) return 99;
+  const shore = Math.abs(offRiver(x, z) - riverHalf(x) - 0.4);
+  if (shore > 9) return 99;
+  const away = Math.max(0, Math.min(offWay(ROAD, x, z).d, Math.hypot(x + 78, z + 84)) - 14);
+  return 0.85 + shore * 0.42 + away * 0.07;
+}
+
 /** The ground, cut like a cake. */
 export function makeLand(): THREE.Mesh[] {
   const around = 176;
@@ -53,57 +64,60 @@ export function makeLand(): THREE.Mesh[] {
   const surf: number[] = [];
   const bake: number[] = [];
   const e = 0.12;
+  const point = (x: number, z: number): number => {
+    const rad = Math.hypot(x, z);
+    const dent = rad < 30 ? noise3(x * 1.3, 7, z * 1.3) * 0.012 : 0;
+    const y = cakeY(x, z);
+    const s = Math.max(e, rad * 0.012);
+    const nx = landY(x - s, z) - landY(x + s, z);
+    const nz = landY(x, z - s) - landY(x, z + s);
+    const l = Math.hypot(nx, 2 * s, nz);
+    pos.push(x, y + dent, z);
+    nor.push(nx / l, (2 * s) / l, nz / l);
+    let bare = rad < 24 ? wornAt(x, z) : 0;
+    let wet = 0;
+    let c: [number, number, number];
+    let shade = 1;
+    if (rad < 26) {
+      const edge = smooth((rad - 14.2) / 3.4);
+      const row = 0.5 + 0.5 * Math.cos(((x * 0.83 + z * 0.56) / 0.54) * Math.PI * 2);
+      const corn = mixTint('stubbleDark', 'stubble', clamp(0.32 + row * 0.35 + fbm3(x * 0.6, 1, z * 0.6, 3) * 0.7, 0, 1));
+      const grass = mixTint('mossDark', 'moss', clamp(0.5 + fbm3(x * 0.5, 9, z * 0.5, 3) * 1.4, 0, 1));
+      const mud = mixTint('earthDark', 'earth', clamp(0.5 + fbm3(x * 0.8, 3, z * 0.8, 3) * 1.2, 0, 1));
+      c = [0, 0, 0];
+      const g2 = clamp(edge + fbm3(x * 0.3, 5, z * 0.3, 2) * 0.55, 0, 1);
+      for (let k = 0; k < 3; k++) {
+        const field = lerp((corn[k] as number) * 0.72, (grass[k] as number) * 0.92, g2);
+        c[k] = lerp(field, (mud[k] as number) * 1.05, smooth((bare - 0.25) / 0.5));
+      }
+      for (const [sx, sz, size, deep] of SHADOWS) shade = Math.min(shade, 1 - deep * smooth(1.25 - Math.hypot(x - sx, z - sz) / (size * 1.5)));
+    } else {
+      const land = landY(x, z);
+      c = countryAt(x, z, land);
+      // Out of the river there is mud before there is grass.
+      const mud = shoreAt(x, z, land);
+      if (mud > 0) {
+        c = c.map((k, i) => lerp(k, (WETMUD[i] as number) * 0.55, mud)) as [number, number, number];
+        bare = mud;
+        wet = mud;
+      }
+    }
+    col.push(...c);
+    surf.push(bare, 0.92, lerp(lerp(0.96, 0.66, smooth((bare - 0.35) / 0.5)), 0.4, wet), lerp(0.85, 0.05, smooth((bare - 0.3) / 0.4)));
+    bake.push(shade, 0);
+    return pos.length / 3 - 1;
+  };
   radii.forEach((rad, j) => {
     for (let i = 0; i <= around; i++) {
       const a = ((i + (j % 2) * 0.5) / around) * Math.PI * 2;
-      const x = Math.sin(a) * rad;
-      const z = Math.cos(a) * rad;
-      const dent = rad < 30 ? noise3(x * 1.3, 7, z * 1.3) * 0.012 : 0;
-      const y = cakeY(x, z);
-      const s = Math.max(e, rad * 0.012);
-      const nx = landY(x - s, z) - landY(x + s, z);
-      const nz = landY(x, z - s) - landY(x, z + s);
-      const l = Math.hypot(nx, 2 * s, nz);
-      pos.push(x, y + dent, z);
-      nor.push(nx / l, (2 * s) / l, nz / l);
-      const bare = rad < 24 ? wornAt(x, z) : 0;
-      let c: [number, number, number];
-      let shade = 1;
-      if (rad < 26) {
-        const edge = smooth((rad - 14.2) / 3.4);
-        const row = 0.5 + 0.5 * Math.cos(((x * 0.83 + z * 0.56) / 0.54) * Math.PI * 2);
-        const corn = mixTint('stubbleDark', 'stubble', clamp(0.32 + row * 0.35 + fbm3(x * 0.6, 1, z * 0.6, 3) * 0.7, 0, 1));
-        const grass = mixTint('mossDark', 'moss', clamp(0.5 + fbm3(x * 0.5, 9, z * 0.5, 3) * 1.4, 0, 1));
-        const mud = mixTint('earthDark', 'earth', clamp(0.5 + fbm3(x * 0.8, 3, z * 0.8, 3) * 1.2, 0, 1));
-        c = [0, 0, 0];
-        const g2 = clamp(edge + fbm3(x * 0.3, 5, z * 0.3, 2) * 0.55, 0, 1);
-        for (let k = 0; k < 3; k++) {
-          const field = lerp((corn[k] as number) * 0.72, (grass[k] as number) * 0.92, g2);
-          c[k] = lerp(field, (mud[k] as number) * 1.05, smooth((bare - 0.25) / 0.5));
-        }
-        for (const [sx, sz, size, deep] of SHADOWS) shade = Math.min(shade, 1 - deep * smooth(1.25 - Math.hypot(x - sx, z - sz) / (size * 1.5)));
-      } else {
-        c = countryAt(x, z, landY(x, z));
-      }
-      col.push(...c);
-      surf.push(bare, rad < 26 ? 0.92 : 0.92 / (1 + (rad - 26) * 0.045), lerp(0.96, 0.66, smooth((bare - 0.35) / 0.5)), lerp(0.85, 0.05, smooth((bare - 0.3) / 0.4)));
-      bake.push(shade, 0);
+      point(Math.sin(a) * rad, Math.cos(a) * rad);
     }
   });
   const n = around + 1;
-  const shared = {
-    position: new THREE.Float32BufferAttribute(pos, 3),
-    normal: new THREE.Float32BufferAttribute(nor, 3),
-    color: new THREE.Float32BufferAttribute(col, 3),
-    aSurf: new THREE.Float32BufferAttribute(surf, 4),
-    aBake: new THREE.Float32BufferAttribute(bake, 2),
-  };
   const mat = paint({ ground: 'land', bump: 1.15, key: 'land', uniforms: { uMud: { value: new THREE.Vector3(...mixTint('earthDark', 'earth', 0.62)) } } });
   const cuts = 8;
-  return Array.from({ length: cuts }, (_, s) => {
+  const cake = Array.from({ length: cuts }, (_, s) => {
     const idx: number[] = [];
-    const box = new THREE.Box3();
-    const v = new THREE.Vector3();
     for (let j = 0; j < radii.length - 1; j++)
       for (let i = (s * around) / cuts; i < ((s + 1) * around) / cuts; i++) {
         const a = j * n + i;
@@ -112,8 +126,52 @@ export function makeLand(): THREE.Mesh[] {
         const d = c + 1;
         if (j % 2 === 0) idx.push(a, c, b, b, c, d);
         else idx.push(a, c, d, a, d, b);
-        box.expandByPoint(v.fromArray(pos, a * 3)).expandByPoint(v.fromArray(pos, d * 3));
       }
+    return idx;
+  });
+  // Where the river comes near the road the slices are cut again, and again, or it would have a bank like a broken plate.
+  for (let k = 0; k < 3; k++) {
+    const halves = new Map<number, number>();
+    const half = (a: number, b: number): number => {
+      const key = Math.min(a, b) * 4194304 + Math.max(a, b);
+      let m = halves.get(key);
+      if (m === undefined) {
+        const [ax, az, bx, bz] = [pos[a * 3]!, pos[a * 3 + 2]!, pos[b * 3]!, pos[b * 3 + 2]!];
+        const [x, z] = [(ax + bx) / 2, (az + bz) / 2];
+        m = Math.hypot(ax - bx, az - bz) > finenessAt(x, z) ? point(x, z) : -1;
+        halves.set(key, m);
+      }
+      return m;
+    };
+    cake.forEach((idx, s) => {
+      const out: number[] = [];
+      for (let t = 0; t < idx.length; t += 3) {
+        const [a, b, c] = [idx[t]!, idx[t + 1]!, idx[t + 2]!];
+        const [p, q, r] = [half(a, b), half(b, c), half(c, a)];
+        // Whichever of its sides were cut, so that the next one along can be cut in the same places.
+        if (p >= 0 && q >= 0 && r >= 0) out.push(a, p, r, p, b, q, r, q, c, p, q, r);
+        else if (p >= 0 && q >= 0) out.push(p, b, q, a, p, q, a, q, c);
+        else if (q >= 0 && r >= 0) out.push(q, c, r, b, q, r, b, r, a);
+        else if (r >= 0 && p >= 0) out.push(r, a, p, c, r, p, c, p, b);
+        else if (p >= 0) out.push(a, p, c, p, b, c);
+        else if (q >= 0) out.push(b, q, a, q, c, a);
+        else if (r >= 0) out.push(c, r, b, r, a, b);
+        else out.push(a, b, c);
+      }
+      cake[s] = out;
+    });
+  }
+  const shared = {
+    position: new THREE.Float32BufferAttribute(pos, 3),
+    normal: new THREE.Float32BufferAttribute(nor, 3),
+    color: new THREE.Float32BufferAttribute(col, 3),
+    aSurf: new THREE.Float32BufferAttribute(surf, 4),
+    aBake: new THREE.Float32BufferAttribute(bake, 2),
+  };
+  return cake.map((idx) => {
+    const box = new THREE.Box3();
+    const v = new THREE.Vector3();
+    for (const a of idx) box.expandByPoint(v.fromArray(pos, a * 3));
     const g = new THREE.BufferGeometry();
     for (const [k, a] of Object.entries(shared)) g.setAttribute(k, a);
     g.setIndex(idx);
@@ -442,14 +500,16 @@ export function makeVerge(): THREE.Mesh[] {
     // Clumps, with bare places between them.
     if (noise3(at * 0.6, side * 3, off * 0.5) < -0.12) continue;
     const p = beside(at, off);
-    const y = Math.min(treadY(p.x, p.z), underBridge(p.x, p.z, off));
+    const y = laneY(p.x, p.z, at, off, 99);
     if (y < WATER + 0.08) continue;
     turf.push({ x: p.x, y, z: p.z, s: 0.5 + 0.6 * hash(i + 2300) ** 2 + 0.3 * k, a: i });
   }
   for (let i = 0; i < 2600 && reed.length < 230; i++) {
-    const p = beside(12 + 49 * hash(i + 3000), -15 + 30 * hash(i + 3100));
+    const [at, off] = [12 + 49 * hash(i + 3000), -15 + 30 * hash(i + 3100)];
+    const p = beside(at, off);
     const edge = offRiver(p.x, p.z) - riverHalf(p.x);
-    const y = Math.max(Math.min(treadY(p.x, p.z), underBridge(p.x, p.z, 9)), WATER - 0.32);
+    // As near as it can be to where the ground really is.
+    const y = Math.max(Math.abs(off) < EDGE ? laneY(p.x, p.z, at, off, 99) : landY(p.x, p.z), WATER - 0.32);
     if (edge < -0.9 || edge > 1.0 || y > WATER + 0.45 || Math.hypot(p.x - BRIDGE.x, p.z - BRIDGE.z) < 5) continue;
     // Not under the road, or they come up through it.
     if (offWay(ROAD, p.x, p.z).d < 3) continue;

@@ -7,8 +7,9 @@
 import { noise3 } from '../render/noise.ts';
 import { ARCH, BENCH, DOCK, DOOR, GATE, PORT, ROOM, SQUARE, STEPS, YARD, quayAt } from '../sim/valley.ts';
 import { WATER } from '../sim/lie.ts';
+import { clamp } from '../sim/vec.ts';
 import type { Skinned } from './mesh.ts';
-import { DARK, GREY, OAK, UP, beam, casement, chimney, coping, crate, faceOf, lime, masonry, panel, planks, quad, roof, span, tinted, type Face } from './mason.ts';
+import { DARK, GREY, OAK, RIVER, UP, beam, casement, chimney, coping, crate, faceOf, lime, masonry, panel, planks, quad, roof, span, tinted, type Face } from './mason.ts';
 import type { P3, Skin } from './shape.ts';
 import { felted, metal, rock, straws, timber } from './skins.ts';
 import { straw } from './straw.ts';
@@ -541,17 +542,32 @@ export const quay: Thin = (into, plain) => {
     coping(into, f, s0, s1, 0.0, { wide: 0.62, thick: 0.1, seed: 11 + seed, long: 0.85, off: -0.22 });
   }
   // The bite: two long arms, and the end of it.
-  const arms: [Face, number, number][] = [
-    [faceOf(-10.2, d.v0, d.u1, d.v0), 0, 3],
-    [faceOf(d.u1, d.v1, -10.2, d.v1), 0, 4],
-    [faceOf(d.u1, d.v0, d.u1, d.v1), 0, 5],
-    // The outsides of the arms, and their ends.
-    [faceOf(quayAt(d.v0) + 0.2, d.v0 - 0.5, -10.2, d.v0 - 0.5), 0, 6],
-    [faceOf(-10.2, d.v1 + 0.5, quayAt(d.v1) + 0.2, d.v1 + 0.5), 0, 7],
-    [faceOf(-10.2, d.v0 - 0.5, -10.2, d.v0), 0, 8],
-    [faceOf(-10.2, d.v1, -10.2, d.v1 + 0.5), 0, 9],
+  const nose = 0.36;
+  const arms: [Face, number, number, number][] = [
+    [faceOf(-10.2, d.v0, d.u1, d.v0), nose, 0, 3],
+    [faceOf(d.u1, d.v1, -10.2, d.v1), 0, nose, 4],
+    [faceOf(d.u1, d.v0, d.u1, d.v1), 0, 0, 5],
+    // The outsides of the arms.
+    [faceOf(quayAt(d.v0) + 0.2, d.v0 - 0.5, -10.2, d.v0 - 0.5), 0, nose, 6],
+    [faceOf(-10.2, d.v1 + 0.5, quayAt(d.v1) + 0.2, d.v1 + 0.5), nose, 0, 7],
   ];
-  for (const [g, s0, seed] of arms) masonry(into, g, { s0, s1: g.long, y0: bed, y1: 0, size: 1.15, seed: 200 + seed, green: 0.2, tide: WET + 0.3 });
+  // And their ends, which are what gets hit: one big stone on top of another, right across.
+  for (const [v, seed] of [[d.v0 - 0.5, 8], [d.v1, 9]] as const) {
+    const g = faceOf(-10.2, v, -10.2, v + 0.5);
+    crate(into, -10.16, -10.2 + nose + 0.1, bed, -0.06, v + 0.04, v + 0.46, rock('stoneDark', 0.5), 0.5);
+    for (let y = bed, i = 0; y < -0.1; i++) {
+      const h = Math.min(span(seed * 31 + i, 0.27, 0.36), Math.max(0.2, -0.04 - y));
+      const wet = y + h / 2 < WET + 0.3 ? 0.55 : 1;
+      cobble(into, g.at(0.25, y + h / 2, -nose / 2 + 0.03), [0.31, (h / 2) * 1.32, nose / 2 + 0.05], tinted(RIVER, span(seed * 7 + i, 0.72, 1.12) * wet, span(seed + i * 3, -0.06, 0.08)), {
+        turn: [span(seed + i, -0.03, 0.03), g.yaw + span(seed + i * 5, -0.05, 0.05), span(seed + i * 9, -0.04, 0.04)],
+        seed: seed * 50 + i,
+        sides: ['front', 'left', 'right'],
+        moss: { skin: felted('moss', 0.6), at: (p) => 1.4 * noise3(p[0] * 1.9 + seed, p[1] * 2.4, p[2] * 1.9) - 0.2 + (p[1] < WET + 0.8 ? 0.5 : 0) },
+      });
+      y += h;
+    }
+  }
+  for (const [g, s0, off, seed] of arms) masonry(into, g, { s0, s1: g.long - off, y0: bed, y1: 0, size: 1.15, seed: 200 + seed, green: 0.2, tide: WET + 0.3, trim: true });
   coping(into, faceOf(-10.24, d.v0 - 0.24, d.u1, d.v0 - 0.24), 0, d.u1 + 10.24, 0.0, { wide: 0.58, thick: 0.1, seed: 21, long: 0.8 });
   coping(into, faceOf(-10.24, d.v1 + 0.24, d.u1, d.v1 + 0.24), 0, d.u1 + 10.24, 0.0, { wide: 0.58, thick: 0.1, seed: 22, long: 0.8 });
   coping(into, faceOf(d.u1 + 0.22, d.v0 + d.landing, d.u1 + 0.22, d.v1), 0, d.v1 - d.v0 - d.landing, 0.0, { wide: 0.5, thick: 0.1, seed: 23, long: 0.7 });
@@ -562,11 +578,13 @@ export const quay: Thin = (into, plain) => {
   for (let k = 0; k < n; k++) {
     const y = low + ((k + 1) / n) * -low;
     const u = u0 + ((k + 0.5) / n) * (u1 - u0);
+    // Packed underneath with whatever was left over, so that there is no looking through it.
+    crate(into, u - (u1 - u0) / n / 2 - 0.02, u1, bed, y - 0.13, d.v0, inner, rock('stoneDark', 0.55), 0.55);
     // Each of them has a dip in the middle from four hundred years of herring.
-    for (let i = 0; i < 2; i++) cobble(into, [u + 0.02, y - 0.14, d.v0 + 0.34 + i * 0.66], [(u1 - u0) / n / 2 + 0.09, 0.15, 0.36], tinted(rock('stone', 0.85), span(k * 3 + i, 0.75, 1.15) * (y < WET + 0.7 ? 0.62 : 1)), { sides: ['top', 'left'], seed: k + i * 7, turn: [0, span(k + i, -0.03, 0.03), span(k * 2 + i, -0.02, 0.02)], fine: true });
+    for (let i = 0; i < 2; i++) cobble(into, [u + 0.02, y - 0.14, d.v0 + 0.34 + i * 0.66], [(u1 - u0) / n / 2 + 0.09, 0.15, 0.36], tinted(rock('stone', 0.85), span(k * 3 + i, 0.75, 1.15) * (y < WET + 0.7 ? 0.62 : 1)), { sides: ['top', 'left', 'front', 'back', 'right'], seed: k + i * 7, turn: [0, span(k + i, -0.03, 0.03), span(k * 2 + i, -0.02, 0.02)], fine: true });
   }
   const side = faceOf(-9.4, inner, u0, inner);
-  masonry(into, side, { s0: 0, s1: side.long, y0: bed, y1: low + 0.3, top: (s) => (-9.4 + s > d.slip ? low + 0.32 : low + 0.32 - (d.slip + 9.4 - s) * 0.9), size: 1, seed: 211, crown: true, green: 0.25, tide: WET + 0.4 });
+  masonry(into, side, { s0: 0, s1: side.long, y0: bed, y1: low + 0.3, top: (s) => (-9.4 + s > d.slip ? low + 0.32 : low + 0.32 - (d.slip + 9.4 - s) * 0.9), size: 1, seed: 211, crown: true, ends: ['back', 'left', 'right'], green: 0.25, tide: WET + 0.4 });
   const stair = faceOf(u0, inner + 0.12, u1, inner + 0.12);
   masonry(into, stair, { s0: 0, s1: u1 - u0, y0: bed, y1: 0.12, size: 1, seed: 212, green: 0.15, tide: WET + 0.4 });
   masonry(into, faceOf(u1, inner - 0.06, u0, inner - 0.06), { s0: 0, s1: u1 - u0, y0: low, y1: 0.12, size: 0.95, seed: 213, green: 0.05 });
@@ -592,6 +610,7 @@ export const landing: Thin = (into, plain) => {
   if (plain) return;
   const d = DOCK;
   const low = d.floor - SQUARE;
+  crate(into, d.slip - 0.1, STEPS.u0 + 0.1, WET - 0.65, low - 0.14, d.v0, d.v0 + d.landing, rock('stoneDark', 0.5), 0.55);
   for (let i = 0; i < 10; i++) {
     const u = -8.95 + (i % 5) * 0.56 + 0.2;
     const y = u > d.slip ? low : low + ((WATER + 0 - d.floor) * (d.slip - u)) / 0.75;
@@ -672,15 +691,29 @@ export const breadBoat: Thin = (into, plain) => {
       }
     }
   if (plain) return;
-  quad(into, [[-long * 0.86, -0.12, 0.42], [long * 0.86, -0.12, 0.42], [long * 0.86, -0.12, -0.42], [-long * 0.86, -0.12, -0.42]], UP, { ...inside, way: [1, 0, 0] }, { shade: 0.5 });
+  // Boards to stand on, which are above the river, because the river can't tell the inside of a boat from the outside.
+  const deck = 0.075;
+  const edge = (t: number, m: number): P3 => {
+    const u = (deck + 0.3) / (sheer(t) + 0.3);
+    return [t * long * (0.9 + 0.1 * u), deck, m * (wide(t) * (0.45 + 0.55 * u ** 0.6) + 0.004)];
+  };
+  for (let j = 0; j < n; j++) {
+    const [a, b] = [-1 + (2 * j) / n, -1 + (2 * (j + 1)) / n];
+    quad(into, [edge(a, 1), edge(b, 1), edge(b, -1), edge(a, -1)], UP, { ...inside, way: [1, 0, 0] }, { tone: span(j + 71, 0.82, 1.12), shade: 0.62 });
+  }
   for (const m of [-1, 1]) pole(into, (u) => { const t = -1 + 2 * u; return [t * long, sheer(t), m * wide(t)]; }, () => 0.035, tinted(OAK, 1.1), 0, { sides: 6, steps: 18, seed: m });
   for (const m of [-1, 1]) board(into, [m * long * 0.97, -0.25, 0], [m * long * 1.05, sheer(1) + 0.16, 0], [1, 0, 0], 0.11, 0.09, OAK, { seed: m, steps: 4 });
   for (const x of [-1.05, 1.2]) board(into, [x, 0.24, -0.7], [x, 0.24, 0.7], [1, 0, 0], 0.24, 0.05, GREY, { seed: x, steps: 3 });
   // Loaves, in rows, under a cloth that doesn't cover them.
-  const crust = { ...rock('ginger', 0.72), layer: 'clay' as const, rough: 0.8 };
-  for (let i = 0; i < 24; i++) {
-    const [x, z] = [-0.72 + (i % 6) * 0.3 + span(i, -0.03, 0.03), -0.42 + Math.floor(i / 6) * 0.27];
-    const y = 0.02 + (i % 4 === 1 ? 0.16 : 0.04) + span(i + 30, 0, 0.05);
-    pole(into, through([[x, y - 0.06, z], [x, y + 0.02, z], [x, y + 0.1, z]]), (u) => 0.145 * Math.sqrt(Math.max(0.04, 1 - (u * 1.1 - 0.35) ** 2 * 1.6)), tinted(crust, span(i + 60, 0.75, 1.25)), 0, { sides: 9, steps: 5, seed: i });
-  }
+  const crust = { ...rock('goldDeep', 0.86), layer: 'clay' as const, rough: 0.8, fuzz: 0.2 };
+  const flour = { ...rock('oatPale', 0.95), layer: 'clay' as const, rough: 0.95 };
+  const loaf = (x: number, y: number, z: number, turn: number, i: number): void => {
+    const [cx, cz] = [Math.cos(turn), -Math.sin(turn)];
+    const at = (a: number, up: number, b: number): P3 => [x + a * cx - b * cz, y + up, z + a * cz + b * cx];
+    pole(into, (u) => at(-0.17 + 0.34 * u, 0.075, 0), (u) => 0.088 * Math.sin(clamp(u, 0, 1) * Math.PI) ** 0.42 + 0.003, tinted(crust, span(i + 60, 0.68, 1.12)), 0, { sides: 9, steps: 8, seed: i });
+    for (const a of [-0.085, 0, 0.085]) pole(into, through([at(a - 0.035, 0.143, 0.05), at(a, 0.169, 0), at(a + 0.035, 0.148, -0.045)]), (u) => 0.013 * Math.sin(clamp(u, 0, 1) * Math.PI) ** 0.5 + 0.001, flour, 0, { sides: 4, steps: 4 });
+  };
+  // As many as go in side by side, and then the ones there wasn't room for.
+  for (let i = 0; i < 15; i++) loaf(-0.62 + Math.floor(i / 3) * 0.36, deck, -0.38 + (i % 3) * 0.38 + span(i, -0.02, 0.02), span(i + 9, -0.16, 0.16), i);
+  for (let i = 0; i < 6; i++) loaf(-0.44 + Math.floor(i / 2) * 0.38 + span(i + 5, -0.03, 0.03), deck + 0.135, -0.19 + (i % 2) * 0.38, 1.57 + span(i + 3, -0.3, 0.3), i + 20);
 };

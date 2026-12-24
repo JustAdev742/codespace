@@ -223,6 +223,21 @@ export const LANE = { long: 118, wide: 4.4 } as const;
 /** What has been trodden into the ground, in the field, along the road, or in a street with stones on it. */
 const TRODDEN = {
   land: /* glsl */ `
+Grain flatAt(vec4 t) {
+  Grain g;
+  g.slope = vec3(t.x * 2.0 - 1.0, 0.0, t.y * 2.0 - 1.0);
+  g.height = t.z;
+  g.hollow = t.w;
+  return g;
+}
+/** The felt of the hills, in a coarser and a coarser stitch the further off they are, like a cloth made by somebody who knew where people would stand. */
+Grain groundAt(vec2 p, float scale, float far) {
+  float level = min(log2(max(far, 14.0) / 14.0) * 0.5, 2.999);
+  float s = scale * exp2(-2.0 * floor(level));
+  vec2 gx = dFdx(p) * s;
+  vec2 gy = dFdy(p) * s;
+  return flatAt(mix(textureGrad(uStuff, vec3(p * s, 0.0), gx, gy), textureGrad(uStuff, vec3(p * s * 0.25, 0.0), gx * 0.25, gy * 0.25), smoothstep(0.3, 1.0, fract(level))));
+}
 uniform sampler2D uMarks;
 const float SPREAD = 18.5;
 const float DOT = 0.021;
@@ -457,7 +472,11 @@ ${
           o.ground === 'sett'
             ? STREET
             : o.ground
-            ? /* glsl */ `Grain grain = grainAt(vRest * vSurf.x, restN, 0.0);
+            ? /* glsl */ `${
+                o.ground === 'land'
+                  ? `Grain grain = groundAt(vRest.xz, vSurf.x, distance(vSpot.xyz, cameraPosition));`
+                  : `Grain grain = grainAt(vRest * vSurf.x, restN, 0.0);`
+              }
 vec4 mark = marksHere();
 float level = mark.g;
 float damp = 0.0;
@@ -467,7 +486,7 @@ float bare0 = 0.5;
 grain.slope *= 1.0 - 0.9 * min(uDay, 1.0) * smoothstep(5.0, 34.0, distance(vSpot.xyz, cameraPosition));
 {
   // Trodden earth shows through wherever the wool has worn away.
-  Grain bare = grainAt(vRest * vSurf.x * 0.8, restN, ${LAYER.earth.toFixed(1)});
+  Grain bare = ${o.ground === 'land' ? `flatAt(texture(uStuff, vec3(vRest.xz * vSurf.x * 0.8, ${LAYER.earth.toFixed(1)})))` : `grainAt(vRest * vSurf.x * 0.8, restN, ${LAYER.earth.toFixed(1)})`};
   float w = smoothstep(0.38, 0.62, max(vBare, mark.a) + (bare.height - grain.height) * 0.45);
   grain.slope = mix(grain.slope, bare.slope * 1.25, w);
   grain.height = mix(grain.height, bare.height, w);
@@ -513,7 +532,11 @@ ${o.loose ? '  float gone = carriedOff(vSpot.xyz);\n  if (gone >= 0.0) way = max
 }`
 }
 // Nobody mixes the same colour twice.
-float mixed = texture(uStuff, vec3(vRest.xz * 0.31 * min(vSurf.x, 3.0) + vRest.y * vec2(0.17, 0.29) * min(vSurf.x, 3.0), ${LAYER.brush.toFixed(1)})).z;
+${
+  o.ground === 'land'
+    ? `float mixed = mix(texture(uStuff, vec3(vRest.xz * 0.285, ${LAYER.brush.toFixed(1)})).z, texture(uStuff, vec3(vRest.xz * 0.052 + 0.3, ${LAYER.brush.toFixed(1)})).z, smoothstep(16.0, 70.0, distance(vSpot.xyz, cameraPosition)));`
+    : `float mixed = texture(uStuff, vec3(vRest.xz * 0.31 * min(vSurf.x, 3.0) + vRest.y * vec2(0.17, 0.29) * min(vSurf.x, 3.0), ${LAYER.brush.toFixed(1)})).z;`
+}
 diffuseColor.rgb *= (0.66 + 0.62 * grain.hollow) * (0.8 + 0.42 * mixed);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(1.02, 1.0, 0.95), uDrain);`,
       )

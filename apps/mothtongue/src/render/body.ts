@@ -817,9 +817,9 @@ export class Body {
         short = lerp(short, lerp(1, s, over), lap);
       } else if (!front && lap > 0.002 && this.seat > 0) {
         // Out over the back of whatever it is, and down behind.
-        const [out, wide] = this.bench ? [1.02, 0.16] : [0.1, -0.06];
+        const [out, wide] = this.bench ? [0.5, 0.05] : [0.1, -0.06];
         (Q[b] as THREE.Quaternion).slerp(q2.setFromEuler(euler.set(out, 0, i === 2 ? wide : -wide, 'XYZ')), lap * 0.94);
-        if (this.bench) short = lerp(short, 0.62, lap);
+        if (this.bench) short = lerp(short, 0.55, lap);
       }
       this.tall[i] = short;
     }

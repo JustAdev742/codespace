@@ -4,9 +4,10 @@
 
 import * as THREE from 'three';
 import { ROAD } from '../sim/place.ts';
-import { WATER, offRiver, riverHalf } from '../sim/lie.ts';
-import { BRIDGE, MILES, treadY } from '../sim/valley.ts';
+import { WATER } from '../sim/lie.ts';
+import { MILES, treadY } from '../sim/valley.ts';
 import { clamp, lerp, offWay, smooth, wrap } from '../sim/vec.ts';
+import { EDGE, WHEEL, edgeAt, laneY } from './bank.ts';
 import { fbm3, hash, noise3 } from './noise.ts';
 import { LANE, paint } from './paint.ts';
 import { mixTint, tint, type Tint } from './palette.ts';
@@ -37,6 +38,9 @@ export function countryAt(x: number, z: number, y: number): [number, number, num
   for (let k = 0; k < 3; k++) c[k] = lerp(c[k] as number, reed[k] as number, low * 0.7);
   return c;
 }
+
+/** How much of the ground here is river mud, by how far above the water it is. */
+export const shoreAt = (x: number, z: number, y: number): number => (y > WATER + 1.2 ? 0 : smooth((WATER + 0.42 - y + fbm3(x * 0.8, 3, z * 0.8, 3) * 0.3) / 0.4));
 
 // ---------------------------------------------------------------- where it goes
 
@@ -92,13 +96,10 @@ const [TOP, END] = [69.4, 77.9];
 
 // ---------------------------------------------------------------- what it looks like
 
-const HALF = [0, 0.28, 0.52, 0.72, 0.92, 1.18, 1.5, 1.9, 2.4, 3.0, 3.7, 4.5, 5.4, 6.4, 7.5, 8.7, 10, 11.4];
+const HALF = [0, 0.28, 0.52, 0.72, 0.92, 1.18, 1.5, 1.9, 2.4, 3.0, 3.7, 4.5, 5.4, 6.4, 7.5, 8.7, 10, EDGE];
 const ACROSS = [...HALF.slice(1).reverse().map((v) => -v), ...HALF];
-/** Where a wheel goes, and has been going for four hundred years. */
-export const WHEEL = 0.72;
-
 /** The road and what it runs through, at a place so far off the middle of it. */
-function coat(x: number, z: number, y: number, off: number, miles: number): { color: [number, number, number]; bare: number; rough: number; fuzz: number; shade: number } {
+export function coat(x: number, z: number, y: number, off: number): { color: [number, number, number]; bare: number; rough: number; fuzz: number; shade: number } {
   const o = Math.abs(off);
   const m = fbm3(x * 0.8, 3, z * 0.8, 3);
   const slow = fbm3(x * 0.21, 6, z * 0.21, 3);
@@ -112,7 +113,7 @@ function coat(x: number, z: number, y: number, off: number, miles: number): { co
   const verge = mixTint('mossDark', 'moss', clamp(0.42 + m * 0.9 + slow * 0.8, 0, 1));
   const far = countryAt(x, z, y);
   const wild = smooth((o - 3.2 - slow * 1.6) / 4.2);
-  const wet = smooth((WATER + 0.55 - y + m * 0.3) / 0.5);
+  const wet = shoreAt(x, z, y);
   const c: [number, number, number] = [0, 0, 0];
   for (let k = 0; k < 3; k++) {
     const road = lerp(mud[k] as number, dry[k] as number, clamp(0.35 + slow * 1.4 - rut, 0, 1)) * (1.12 - rut * 0.4);
@@ -121,7 +122,6 @@ function coat(x: number, z: number, y: number, off: number, miles: number): { co
   }
   // Out of the river there is mud before there is grass.
   const bare = Math.max(clamp(1 - g - smooth((o - 1.4) / 0.8), 0, 1), wet);
-  void miles;
   return { color: c, bare, rough: lerp(0.94, lerp(0.8, 0.42, Math.max(rut * 0.8, wet)), bare), fuzz: lerp(0.8, 0.06, bare), shade: 1 - 0.22 * rut * (1 - g) };
 }
 
@@ -130,10 +130,6 @@ export interface Lane {
   /** Draws the near parts properly and the rest of it well enough. */
   look(eye: { x: number; z: number }): void;
 }
-
-/** Under the bridge there is a river, and the road has nothing to do with that. */
-export const underBridge = (x: number, z: number, off: number): number =>
-  Math.abs(off) > BRIDGE.half + 0.2 && Math.hypot(x - BRIDGE.x, z - BRIDGE.z) < 19 ? WATER + (offRiver(x, z) - riverHalf(x) - 0.2) * 0.75 : 99;
 
 /** A strip of it from one joint to another, in lengths, each of them made twice. */
 function strip(from: number, to: number, mat: THREE.Material, lengths: number, edge: (miles: number) => number): { near: THREE.Mesh; far: THREE.Mesh; mid: { x: number; z: number } }[] {
@@ -152,30 +148,22 @@ function strip(from: number, to: number, mat: THREE.Material, lengths: number, e
   const surf: number[] = [];
   const bake: number[] = [];
   const lane: number[] = [];
-  const high = (x: number, z: number, o: number, lim: number): number => {
-    const rut = Math.max(0, 1 - Math.abs(o - WHEEL) / 0.28);
-    const crown = Math.max(0, 1 - o / 0.5);
-    const rough = o > 1.6 ? smooth((o - 1.6) / 2.4) * noise3(x * 0.9, 4, z * 0.9) * 0.05 : 0;
-    // The edges of it are tucked in.
-    const y = treadY(x, z) + noise3(x * 1.7, 7, z * 1.7) * 0.012 - rut * 0.026 + crown * 0.03 + rough - 0.55 * smooth((o - lim + 1.9) / 1.9);
-    return Math.min(y, underBridge(x, z, o));
-  };
   for (let j = 0; j <= n; j++) {
     const miles = start + (long * j) / n;
-    const s = stationAt(jointOf(miles));
+    const joint = jointOf(miles);
+    const s = stationAt(joint);
     const [sx, sz] = [-Math.cos(s.yaw), Math.sin(s.yaw)];
     for (const a of ACROSS) {
       const off = clamp(a, -Math.min(s.hill, edge(miles)), Math.min(s.river, edge(miles)));
       const [x, z] = [s.x + sx * off, s.z + sz * off];
-      const o = Math.abs(off);
-      const y = high(x, z, o, edge(miles));
+      const y = laneY(x, z, joint, off, edge(miles));
       pos.push(x, y, z);
       const e = 0.14;
       // How it tips is worked out from the lie of it, not from the ruts: those are drawn.
       const [nx, nz] = [treadY(x - e, z) - treadY(x + e, z), treadY(x, z - e) - treadY(x, z + e)];
       const l = Math.hypot(nx, 2 * e, nz);
       nor.push(nx / l, (2 * e) / l, nz / l);
-      const c = coat(x, z, y, off, miles);
+      const c = coat(x, z, y, off);
       col.push(...c.color);
       surf.push(c.bare, 0.92, c.rough, c.fuzz);
       bake.push(c.shade, 0);
@@ -224,9 +212,8 @@ function strip(from: number, to: number, mat: THREE.Material, lengths: number, e
 /** The whole of it. */
 export function makeLane(): Lane {
   const mat = paint({ ground: 'lane', bump: 1.15, key: 'lane', uniforms: { uMud: { value: new THREE.Vector3(...mixTint('earthDark', 'earth', 0.62)) } } });
-  const wall = MILES[61] as number;
   const parts = [
-    ...strip(OUTSIDE, TOWN_GATE, mat, 8, (miles) => lerp(HALF.at(-1) as number, 7.5, smooth((miles - wall + 9) / 9))),
+    ...strip(OUTSIDE, TOWN_GATE, mat, 8, edgeAt),
     ...strip(TOP, END, mat, 1, () => 3.4),
   ];
   const group = new THREE.Group();

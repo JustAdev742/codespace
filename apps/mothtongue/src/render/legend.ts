@@ -57,6 +57,8 @@ const THIN = [0, 0.42, 0.6, 0.72, 0.8] as const;
 const STAYS = 2.7;
 
 export const mightOfSize = (s: Size): number => [0, 0.2, 0.5, 0.8, 1.05][s] as number;
+/** And how big it is, beside the one they would shout about: she can have a sparrow's wings, or a barn door's. */
+export const swellOf = (s: Size): number => [0, 0.66, 0.97, 1.16, 1.38][s] as number;
 
 interface Made {
   e: Embroidery;
@@ -249,7 +251,7 @@ export class Legend {
       z.normalize();
       x.crossVectors(UP, z).normalize();
       y.crossVectors(z, x);
-      const fat = 0.8 + 0.22 * (s?.size ?? 2) * (s ? 1 : 0.5);
+      const fat = 0.92 + 0.13 * (s?.size ?? 2) * (s ? 1 : 0.5);
       at.makeBasis(x, y, z).scale(new V(fat, fat, (l * Math.max(0.02, into - out)) / SEAM)).setPosition(a);
     });
     if (s) dye(m.e, s);
@@ -288,7 +290,7 @@ export class Legend {
       }
       if (on >= 0) {
         const r = piece.root[i] as P3;
-        const s = m.big;
+        const s = piece.fits[i] ? 1 : m.big;
         this.on(on, to)
           .multiply(base.makeTranslation(r[0], r[1], r[2]))
           .multiply(base.makeScale(s, s, s))

@@ -147,7 +147,7 @@ const MAKE: Record<Held, Thin> = {
     turned(into, [0, -0.38, 0], 0.25, (u) => 0.098 + 0.03 * u, timber('timberPale', 0.85), plain, { sides: 13, open: 0.35 });
     if (!plain) {
       for (const y of [-0.33, -0.18]) cord(into, loop([0, y, 0], [0.108 + 0.03 * ((y + 0.38) / 0.25), 0, 0], [0, 0, 0.108 + 0.03 * ((y + 0.38) / 0.25)], 0, 1), 0.008, metal('ironWorn', 0.9), B, { turns: 0, strands: 1, steps: 18, sides: 4 });
-      coin(into, [0, -0.128, 0], [0, 1, 0], 0.118, glass('indigoPale', 0.9), B, 16);
+      coin(into, [0, -0.12, 0], [0, 1, 0], 0.122, glass('indigoPale', 0.9), B, 16);
     }
   },
 
@@ -186,8 +186,18 @@ const MAKE: Record<Held, Thin> = {
       const r = 0.03 + 0.068 * Math.sin(Math.min(1, k * 2.3 * 0.86 + 0.14) * Math.PI) ** 0.6 + 0.003;
       return [-0.2 + k * 0.9 + 0.018 * Math.sin(t), 0.02 + 0.027 * k + r * Math.cos(t), 0.09 + r * Math.sin(t)];
     }, 0.0075, wool('indigoPale', 0.95), B, { turns: 0, strands: 1, steps: 16, sides: 4 });
-    pole(into, (u) => [0.115 + 0.06 * u, 0.075 + 0.03 * u, 0.115 + 0.055 * u], (u) => 0.058 * Math.sin(Math.min(1, 0.32 + u * 0.68) * Math.PI) ** 0.5 + 0.002, flesh('skinRuddy', 1.25), B, { sides: 12, steps: 9 });
-    coin(into, [0.182, 0.107, 0.174], [0.62, 0.3, 0.62], 0.012, flesh('skinRuddy', 1.05), B, 8);
+    // A bonnet, and inside it a face that has been told about something and does not care for it.
+    pole(into, (u) => [0.175 - 0.012 * u, 0.082 + 0.004 * u, 0.05 + 0.072 * u], (u) => 0.066 * Math.sin(Math.min(1, 0.06 + u * 0.66) * Math.PI) ** 0.55 + 0.002, wool('oatPale', 1.05), B, { sides: 14, steps: 9 });
+    cord(into, loop([0.166, 0.085, 0.128], [0.051, 0, 0.006], [0, 0.053, 0], 0, 1), 0.0085, wool('madderBright', 0.95), B, { turns: 9, strands: 2, steps: 26, sides: 4 });
+    pole(into, (u) => [0.166, 0.033 + 0.1 * u, 0.112], (u) => 0.049 * Math.sin(Math.min(1, Math.max(0, u)) * Math.PI) ** 0.5 + 0.001, flesh('skinPale', 1.12), B, { sides: 16, steps: 10 });
+    const ink = leather('timber', 0.5);
+    const cheek = flesh('skinRuddy', 1.25);
+    for (const s of [-1, 1]) {
+      cord(into, through([[0.166 + s * 0.028, 0.09, 0.149], [0.166 + s * 0.019, 0.086, 0.157], [0.166 + s * 0.009, 0.091, 0.159]]), 0.0026, ink, B, { turns: 0, strands: 1, steps: 6, sides: 4 });
+      coin(into, [0.166 + s * 0.027, 0.074, 0.151], [s * 0.5, -0.1, 0.86], 0.009, cheek, B, 8);
+    }
+    pole(into, (u) => [0.166, 0.072 + 0.017 * u, 0.163], (u) => 0.0085 * Math.sin(Math.min(1, Math.max(0, u)) * Math.PI) ** 0.5 + 0.0005, cheek, B, { sides: 8, steps: 5 });
+    cord(into, through([[0.154, 0.064, 0.153], [0.166, 0.068, 0.157], [0.178, 0.064, 0.153]]), 0.0026, ink, B, { turns: 0, strands: 1, steps: 6, sides: 4 });
   },
 };
 

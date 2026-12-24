@@ -22,9 +22,11 @@ export interface Piece {
   give: readonly number[];
   /** Where it gets bigger from, for those that are fast to her. */
   root: readonly P3[];
+  /** Those that have to go on fitting her, however big the rest of it gets. */
+  fits: readonly boolean[];
 }
 
-type Joint = readonly [at: P3, on: number, tip?: P3 | null, give?: number, root?: P3];
+type Joint = readonly [at: P3, on: number, tip?: P3 | null, give?: number, root?: P3, fits?: boolean];
 
 const piece = (pattern: Pattern, joints: readonly Joint[]): Piece => ({
   pattern,
@@ -33,6 +35,7 @@ const piece = (pattern: Pattern, joints: readonly Joint[]): Piece => ({
   tip: joints.map((j) => j[2] ?? null),
   give: joints.map((j) => j[3] ?? 0),
   root: joints.map((j) => j[4] ?? j[0]),
+  fits: joints.map((j) => j[5] ?? false),
 });
 const mine = (i: number): number => -1 - i;
 const both = [1, -1] as const;
@@ -174,29 +177,29 @@ function ears(o: Pattern, pts: readonly P3[], wide: number, out: Rgb, lining: Rg
 /** It was on her shoulders. It was only for a minute. */
 export function goat(): Piece {
   const o = fresh();
-  const horn = mixTint('timberPale', 'oatPale', 0.5, 1.1);
-  const dark = mixTint('bark', 'timberPale', 0.35, 0.95);
-  const tip = tint('goldPale', 1.1);
-  const red = tint('madderBright', 1.0);
+  const horn = mixTint('timberPale', 'bark', 0.42, 0.95);
+  const crest = mixTint('timberPale', 'raffiaDark', 0.35, 0.95);
+  const dark = mixTint('bark', 'timberPale', 0.22, 0.95);
   for (const m of both) {
-    const path = through(([[0.052, 1.62, 0.05], [0.082, 1.83, 0.075], [0.132, 2.02, 0.025], [0.192, 2.15, -0.13], [0.24, 2.15, -0.31], [0.275, 2.04, -0.46]] as const).map(([x, y, z]): P3 => [m * x, y, z]));
+    // Up, and apart, and back, like the blade of a scythe: thick as her wrist where they start and nothing at all at the end.
+    const path = through(([[0.046, 1.63, -0.014], [0.088, 1.86, 0.03], [0.148, 2.04, -0.01], [0.21, 2.17, -0.125], [0.265, 2.235, -0.29], [0.305, 2.235, -0.46]] as const).map(([x, y, z]): P3 => [m * x, y, z]));
     const length = lengthOf(path);
     const root = m > 0 ? 1 : 3;
-    // Ridged all the way up, a ring for every year.
-    const ring = (v: number): number => Math.abs(Math.sin(v ** 0.82 * 19));
+    // Ridged most of the way up, a ring for every year.
+    const ring = (v: number): number => Math.abs(Math.sin(v ** 0.78 * 27));
     tube(o, {
       path,
       length,
-      radius: (v) => mix(0.063, 0.012, v ** 0.92) * (0.86 + 0.24 * ring(v)),
+      radius: (v) => mix(0.074, 0.0065, v ** 0.8) * (1 + (0.24 * ring(v) - 0.14) * sat(4 - v * 4.4)),
       gap: 0.0112,
-      len: 0.034,
-      color: (a, v) => (v > 0.92 ? tip : ring(v) < 0.3 ? dark : Math.sin(a + v * 9) > 0.93 ? red : horn),
+      len: 0.032,
+      color: (_, v) => (v > 0.88 ? dark : ring(v) < 0.42 ? dark : ring(v) > 0.86 ? crest : horn),
       glow: 0.2,
-      cloth: tint('madderDeep', 0.32),
+      cloth: tint('bark', 0.42),
       ord: (v) => mix(0.02, 0.96, v),
       hold: (v) => between(v, root, root + 1, 0.42, 0.62),
-      sides: 7,
-      steps: 30,
+      sides: 9,
+      steps: 36,
       gilt: 0.11,
     });
   }
@@ -219,11 +222,12 @@ export function goat(): Piece {
     });
   }
   return piece(o, [
-    [HEAD, BONE.head],
-    [[0.06, 1.7, 0.05], mine(0), [0.17, 2.1, -0.06], 0.1],
-    [[0.17, 2.1, -0.06], mine(1), [0.275, 2.04, -0.46], 0.16],
-    [[-0.06, 1.7, 0.05], mine(0), [-0.17, 2.1, -0.06], 0.1],
-    [[-0.17, 2.1, -0.06], mine(3), [-0.275, 2.04, -0.46], 0.16],
+    // Out of the top of her head, whatever size: not off it.
+    [HEAD, BONE.head, null, 0, [0, 1.68, 0]],
+    [[0.06, 1.7, 0.02], mine(0), [0.18, 2.11, -0.05], 0.1],
+    [[0.18, 2.11, -0.05], mine(1), [0.305, 2.235, -0.46], 0.16],
+    [[-0.06, 1.7, 0.02], mine(0), [-0.18, 2.11, -0.05], 0.1],
+    [[-0.18, 2.11, -0.05], mine(3), [-0.305, 2.235, -0.46], 0.16],
     [[0.13, 1.6, 0.03], mine(0), [0.42, 1.41, 0.05], 0.75],
     [[-0.13, 1.6, 0.03], mine(0), [-0.42, 1.41, 0.05], 0.75],
     [[0, 1.432, 0.152], BONE.jaw, [0, 1.23, 0.18], 0.8],
@@ -802,7 +806,7 @@ export function church(): Piece {
     [[0, 2.24, mz], mine(1), [0, 2.53, mz], 0.2],
     [[0, 2.53, mz], mine(2), [0, 2.95, mz], 0.26],
     [[0, FLOOR + 0.99, mz], mine(0), [0, FLOOR + 0.8, mz], 0.7],
-    [back, BONE.chest, null, 0, [0, 1.2, 0]],
+    [back, BONE.chest, null, 0, [0, 1.2, 0], true],
   ]);
 }
 
@@ -1014,12 +1018,12 @@ export function hooves(joints: readonly P3[]): Piece {
     const [ankle, shin] = [joints[m > 0 ? BONE.footL : BONE.footR] as P3, joints[m > 0 ? BONE.shinL : BONE.shinR] as P3];
     const [foot, leg] = m > 0 ? [0, 1] : [2, 3];
     const at = (x: number, y: number, z: number): P3 => [ankle[0] + x, y, z];
-    const c = 0.03;
-    tube(o, { path: (v) => at(0, 0.002 + 0.03 * v, c), length: 0.03, radius: () => 0.126, gap: 0.0115, len: 0.02, color: () => gold, glow: 0.42, cloth: tint('goldDeep', 0.5), ord: () => 0.03, hold: () => ({ a: foot }), sides: 18, steps: 1, gilt: 0.03 });
+    const c = 0.034;
+    tube(o, { path: (v) => at(0, 0.002 + 0.03 * v, c), length: 0.03, radius: () => 0.137, gap: 0.0115, len: 0.02, color: () => gold, glow: 0.42, cloth: tint('goldDeep', 0.5), ord: () => 0.03, hold: () => ({ a: foot }), sides: 18, steps: 1, gilt: 0.03 });
     tube(o, {
-      path: (v) => at(0, 0.026 + 0.12 * v, c - 0.02 * v),
-      length: 0.12,
-      radius: (v) => mix(0.119, 0.083, v),
+      path: (v) => at(0, 0.022 + 0.15 * v, c),
+      length: 0.145,
+      radius: (v) => mix(0.131, 0.086, v ** 0.9),
       gap: 0.0118,
       len: 0.046,
       color: (a) => (Math.sin(a * 2 + 0.5) > 0.86 ? shine : horn),
@@ -1037,10 +1041,11 @@ export function hooves(joints: readonly P3[]): Piece {
         const a = ((i + row * 0.5) / 15) * Math.PI * 2;
         const back = 0.5 - 0.5 * Math.cos(a);
         const d: P3 = [Math.sin(a), 0, Math.cos(a)];
-        const top = at(0, 0.265 - row * 0.05, 0.002);
-        const l = 0.115 + 0.15 * back + 0.03 * hash(i * 3 + row);
+        const top = at(0, 0.292 - row * 0.05, 0.002);
+        // Short in front, where there is a hoof to be proud of, and down to the ground behind.
+        const l = 0.092 + 0.2 * back + 0.024 * hash(i * 3 + row);
         leaf(o, {
-          ...spineOf([add(top, d, 0.074), add(add(top, d, 0.128), [0, -l * 0.42, 0]), add(add(top, d, 0.166 + 0.03 * back), [0, -l * 0.94, 0])], add(d, [0, 0.35, 0])),
+          ...spineOf([add(top, d, 0.074), add(add(top, d, 0.116), [0, -l * 0.42, 0]), add(add(top, d, 0.128 + 0.068 * back), [0, -l * 0.94, 0])], add(d, [0, 0.35, 0])),
           wide: (v) => 0.026 * Math.sin(Math.PI * (0.22 + 0.76 * v)) ** 0.8 + 0.002,
           cup: -0.2,
           gap: 0.0092,
@@ -1049,14 +1054,14 @@ export function hooves(joints: readonly P3[]): Piece {
           glow: () => 0.2,
           cloth: tint('bark', 0.6),
           ord: (v) => 0.3 + 0.1 * row + 0.2 * v,
-          hold: () => ({ a: foot, b: leg, w: 0.3 }),
+          hold: () => ({ a: foot }),
           flutter: (v) => 0.022 * v * v,
           faces: 1,
           steps: 3,
         });
       }
     list.push([ankle, m > 0 ? BONE.footL : BONE.footR, null, 0, [ankle[0], 0, ankle[2]]]);
-    list.push([shin, m > 0 ? BONE.shinL : BONE.shinR, null, 0, [ankle[0], 0, ankle[2]]]);
+    list.push([shin, m > 0 ? BONE.shinL : BONE.shinR, null, 0, [ankle[0], 0, ankle[2]], true]);
   }
   // Nobody has the feet without the other end as well: up and out of the back of her coat, and down nearly to the ground.
   const tail: readonly P3[] = [[0, 0.98, -0.2], [0, 1.09, -0.33], [0, 0.97, -0.47], [0, 0.68, -0.53], [0, 0.3, -0.5]];
@@ -1197,12 +1202,14 @@ export function seam(): Piece {
   const plies = [mixTint('madder', 'madderBright', 0.7, 1.15), tint('madderBright', 1.25), tint('gold', 1.3)];
   for (let i = 0; i < SEAMS; i++)
     tube(o, {
-      path: (v) => [0, 0.085 * Math.sin(Math.PI * v) ** 0.6 - 0.05, v * SEAM],
+      // Up out of the ground, along, and straight back down into it.
+      path: (v) => [0, 0.062 * Math.min(1, 7 * Math.sin(Math.PI * v)) - 0.036, v * SEAM],
       length: SEAM,
-      radius: (v) => 0.044 * Math.sin(Math.PI * (0.04 + 0.92 * v)) ** 0.3,
-      gap: 0.0175,
-      len: 0.11,
-      spiral: 15,
+      radius: () => 0.021,
+      gap: 0.0115,
+      len: 0.13,
+      up: [0, 1, 0],
+      spiral: 26,
       color: (a) => plies[Math.floor((((a / (Math.PI * 2)) % 1) + 1) * 3) % 3] as Rgb,
       glow: 0.24,
       cloth: tint('madderDeep', 0.4),

@@ -10,12 +10,13 @@ import { geometryOf } from '../sculpt/workshop.ts';
 import { WATER } from '../sim/lie.ts';
 import { lampAt, type Lamp } from '../sim/country.ts';
 import { DUCHESS, NIGHT_POST, STOPS, type SoulKey } from '../sim/souls.ts';
+import { ROAD } from '../sim/place.ts';
 import type { World } from '../sim/types.ts';
 import type { Vec3 } from '../sim/vec.ts';
 import { ARCH, BARRELS, BRIDGE, CREELS, CROWMAN, DOCK, DOOR, GATE, LINE, MOORINGS, PORT, ROOM, SIGNPOST, SQUARE, STRAW_CART, TRESTLE, WELL, beside, inTown, quayAt, toTown, townYaw, treadY } from '../sim/valley.ts';
-import { clamp, lerp, smooth } from '../sim/vec.ts';
-import { BANK, bankY, outside } from './bank.ts';
-import { countryAt } from './lane.ts';
+import { clamp, forward, lerp, offWay, smooth } from '../sim/vec.ts';
+import { BANK, bankEdge, bankY, laneY, outside } from './bank.ts';
+import { coat, shoreAt, countryAt } from './lane.ts';
 import { fbm3, noise3 } from './noise.ts';
 import { pile } from './fire.ts';
 import { makeVerge } from './land.ts';
@@ -41,8 +42,8 @@ export function makeBank(): THREE.Mesh {
       const [u, v] = [u0 + i * cell, v0 + j * cell];
       const p = inTown(u, v);
       // Tucked in all round, under the country it was cut out of.
-      const edge = Math.min(i, n - i, j, m - j) * cell;
-      const y = bankY(u, v) - 0.9 * smooth(1 - edge / 1.6);
+      const edge = Math.min(u - bankEdge(v), Math.min(n - i, j, m - j) * cell);
+      const y = bankY(u, v) - 0.9 * smooth(1 - edge / 1.6) - 3 * smooth(-edge);
       pos.push(p.x, SQUARE + y, p.z);
       const e = 0.4;
       const [a, b] = [bankY(u - e, v) - bankY(u + e, v), bankY(u, v - e) - bankY(u, v + e)];
@@ -50,14 +51,21 @@ export function makeBank(): THREE.Mesh {
       nor.push(g.x, g.y, g.z);
       const steep = clamp((1 - g.y) * 2.2, 0, 1);
       const rough = fbm3(p.x * 0.5, 3, p.z * 0.5, 3);
-      const far = countryAt(p.x, p.z, SQUARE + y);
+      const far = countryAt(p.x, p.z, SQUARE + bankY(u, v));
       const near = mixTint('mossDark', 'moss', clamp(0.45 + rough, 0, 1));
       const soil = tint('earth', 0.85);
+      // On the road side of the wall it is the same grass as the road runs through, in the same light.
+      const before = smooth((v - GATE.v - 0.2) / 0.6);
       const wild = smooth((outside(u, v) - 7) / 9);
+      // As high as it would be if it weren't tucked in, or there is a line round it where the colour changes.
+      const lie = SQUARE + bankY(u, v);
+      const road = coat(p.x, p.z, lie, offWay(ROAD, p.x, p.z).d);
       const raw = clamp(steep * 0.8 + rough * 1.6 - 0.45, 0, 1) * (1 - wild);
-      for (let k = 0; k < 3; k++) col.push(lerp(lerp(near[k] as number, far[k] as number, wild), soil[k] as number, raw * 0.8));
-      surf.push(raw, 0.92, lerp(0.95, 0.88, raw), lerp(0.85, 0.1, raw));
-      bake.push(clamp(0.6 + outside(u, v) * 0.16, 0.45, 1), 0);
+      // Down at the water it is mud, whoever's hill it is.
+      const mud = shoreAt(p.x, p.z, lie) * (1 - before);
+      for (let k = 0; k < 3; k++) col.push(lerp(lerp(lerp(lerp(near[k] as number, far[k] as number, wild), soil[k] as number, raw * 0.8), road.color[k] as number, before), (soil[k] as number) * 0.45, mud));
+      surf.push(Math.max(lerp(raw, road.bare, before), mud), 0.92, lerp(lerp(lerp(0.95, 0.88, raw), road.rough, before), 0.42, mud), lerp(lerp(lerp(0.85, 0.1, raw), road.fuzz, before), 0.06, mud));
+      bake.push(lerp(clamp(0.6 + outside(u, v) * 0.16, 0.45, 1), 1, before), 0);
       if (i > 0 && j > 0) {
         const q = j * (n + 1) + i;
         idx.push(q - n - 2, q - 1, q - n - 1, q - n - 1, q - 1, q);
@@ -127,7 +135,8 @@ function makeSquare(): THREE.Mesh {
   const quayside = (v: number): number => quayAt(v) + 0.05;
   patch(quayside, 10.8, -7.7, DOCK.v0 - 0.05);
   patch(() => DOCK.u1 + 0.1, 10.8, DOCK.v0 - 0.05, DOCK.v1 + 0.05);
-  patch(quayside, 10.8, DOCK.v1 + 0.05, GATE.v + 0.55);
+  patch(quayside, 10.8, DOCK.v1 + 0.05, GATE.v);
+  patch(() => -ARCH.half - 0.25, ARCH.half + 0.25, GATE.v, GATE.v + 0.55);
   // And the start of the lane, up the side of the inn.
   patch((v) => quayAt(v) + 0.6, -3.0, -9.2, -7.7);
   return ground(pos, nor, col, surf, bake, idx, paint({ ground: 'sett', bump: 1, key: 'sett', uniforms: { uMud: flat } }));
@@ -257,6 +266,7 @@ export class ValleySet {
 }`,
     });
     this.washing = stand('washing', la.u, LINE.high, la.v, Math.atan2(-(lb.v - la.v), lb.u - la.u), flying);
+    this.washing.rotation.order = 'YXZ';
     const c = at(STRAW_CART);
     this.cart = stand('handcart', c.u, 0, c.v, 0.5);
     this.straw = lone('hay', paint({ ...charred(this.strawChar), key: 'hay', loose: true }));
@@ -268,8 +278,11 @@ export class ValleySet {
     this.spilt.visible = false;
 
     // The road.
-    const road = (i: number, off: number): { x: number; z: number; yaw: number } => beside(i, off);
-    const by = (name: ThingName, p: { x: number; z: number }, yaw = 0, size = 1): Put => ({ made: made[name], x: p.x, y: treadY(p.x, p.z), z: p.z, yaw, size });
+    const road = (i: number, off: number): { x: number; z: number; yaw: number; ground: number } => {
+      const p = beside(i, off);
+      return { ...p, ground: laneY(p.x, p.z, i, off, 99) };
+    };
+    const by = (name: ThingName, p: { x: number; z: number; ground?: number }, yaw = 0, size = 1): Put => ({ made: made[name], x: p.x, y: p.ground ?? treadY(p.x, p.z), z: p.z, yaw, size });
     const seat = (key: SoulKey, name: ThingName, size = 1): Put => {
       const p = NIGHT_POST[key] as { x: number; z: number };
       return by(name, p, p.x, size);
@@ -293,7 +306,7 @@ export class ValleySet {
       });
     stretch([by('lamplow', lamp[0]!), seat('mump', 'stump'), { ...by('sheep', DUCHESS, DUCHESS.yaw), y: treadY(DUCHESS.x, DUCHESS.z) - 0.085 }, by('pedlar', cart, cart.yaw + Math.PI + 0.25), by('lampcart', lamp[1]!, cart.yaw + 0.6), seat('comfit', 'keg', 1.04), ...stakes(3, 8, 4.6)]);
     stretch([by('jars', lamp[2]!, 0.8), seat('odo', 'stump', 0.55), by('hearthring', lamp[3]!), seat('marrow', 'keg'), seat('sculley', 'stump', 0.92), by('keelup', boat, boat.yaw), by('creel', road(35.1, -4.9), 0.5, 0.9), ...stakes(21, 33, 4.9)]);
-    stretch([by('tollhut', hut, hut.yaw - Math.PI / 2), by('lamphigh', lamp[5]!, 2.2), seat('tunnock', 'stump', 1.08), by('mooring', road(41.2, 7.2), 1), ...stakes(50.6, 55.6, -3.4)]);
+    stretch([by('tollhut', hut, hut.yaw - Math.PI / 2), by('lamphigh', lamp[5]!, 2.2), seat('tunnock', 'stump', 1.08), by('mooring', road(35.2, 4.3), 1), ...stakes(50.6, 55.6, -3.4)]);
     // Everything on the ground has its own foot in it. The bridge has its foot in the water.
     const bridge = lone('stonebridge');
     bridge.position.set(BRIDGE.x, WATER, BRIDGE.z);
@@ -387,6 +400,9 @@ export class ValleySet {
     const hearth = inTown(ROOM.u1 - 0.55, -0.95);
     const warm = 1 - smooth((Math.hypot(hearth.x - her.x, hearth.z - her.z) - 7) / 5);
     if (warm > 0) add({ x: hearth.x, y: SQUARE + 0.62, z: hearth.z }, 15 * warm * flick(7), 9, 0.7, FIRELIGHT);
+    // Somebody's hay.
+    const hay = c.town.cart;
+    if (hay.how === 'burning') add({ x: STRAW_CART.x, y: SQUARE + 1.45, z: STRAW_CART.z }, 34 * Math.sin(clamp(hay.t / 5, 0, 1) * Math.PI) ** 0.5 * flick(11), 15, 1.3, FIRELIGHT);
     all.sort((a, b) => b.w - a.w);
     const { fire, small, lamp } = this.lent;
     [fire, small].forEach((l, i) => {
@@ -419,8 +435,8 @@ export class ValleySet {
     this.port.position.y = WATER + PORT.stuck - SQUARE + w.port.up * PORT.rise;
     const b = w.boat;
     const deep = b.sunk ? 0.34 : 0;
-    this.boat.position.set(b.u, WATER - SQUARE - deep + (b.aground ? -0.05 : 0.025 * Math.sin(t * 1.1)), b.v);
-    this.boat.rotation.set(b.aground ? 0.12 : 0.02 * Math.sin(t * 0.9), 0, b.aground ? 0.05 : 0.015 * Math.sin(t * 1.4));
+    this.boat.position.set(b.u, WATER - SQUARE - deep + (b.aground ? -0.02 : 0.025 * Math.sin(t * 1.1)), b.v);
+    this.boat.rotation.set(b.aground ? 0.1 : 0.02 * Math.sin(t * 0.9), 0, b.aground ? 0.03 : 0.015 * Math.sin(t * 1.4));
     const d = w.door;
     const wide = d.at === 'shut' || d.at === 'stuck' ? 0 : 1;
     this.doorTo = approach(this.doorTo, wide, dt * 4);
@@ -438,8 +454,8 @@ export class ValleySet {
     const l = w.line;
     const la = toTown(LINE.a.x, LINE.a.z);
     const fallen = l.up ? 0 : smooth(l.t / 0.55);
-    this.washing.position.set(la.u, lerp(LINE.high, 0.16, fallen), la.v);
-    this.washing.scale.set(1, lerp(1, 0.16, fallen), lerp(1, 5, fallen));
+    this.washing.position.set(la.u, lerp(LINE.high, 0.045, fallen), la.v);
+    this.washing.rotation.x = -1.52 * fallen;
     this.washing.visible = l.on === null || l.t < 0.3;
     // Straw doesn't mind what happens to it.
     const s = w.cart;
@@ -454,7 +470,8 @@ export class ValleySet {
       const p = this.cart.position;
       const at = inTown(p.x, p.z);
       const k = Math.sin(Math.min(1, burnt) * Math.PI) ** 0.5;
-      if (k > 0.05) this.lent.flames.push(...pile(at.x, SQUARE + 0.86, at.z, 0.42, 1.3 * k, 8, 4));
+      const along = forward(townYaw(0.5));
+      if (k > 0.05) for (const m of [-1, 1]) this.lent.flames.push(...pile(at.x + along.x * 0.42 * m, SQUARE + 0.72, at.z + along.z * 0.42 * m, 0.4, (1.12 + 0.24 * m) * k, 6, 4 + m));
     }
   }
   private doorTo = 1;

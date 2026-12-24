@@ -9,7 +9,8 @@ import { HOME, STOPS } from '../sim/souls.ts';
 import { jointAt } from '../sim/country.ts';
 import { MILES, milesAt, treadY } from '../sim/valley.ts';
 import { bend, offWay, rightOf, wrap } from '../sim/vec.ts';
-import { WHEEL, stationAt, unroll } from './lane.ts';
+import { WHEEL } from './bank.ts';
+import { stationAt, unroll } from './lane.ts';
 import { hash } from './noise.ts';
 import { LANE, PLASHES, night } from './paint.ts';
 

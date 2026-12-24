@@ -69,9 +69,9 @@ export class Face {
     return this.talk > 0;
   }
 
-  /** `wide` 0 relaxed, 1 all the way open; `gape` is how far the jaw hangs when nobody is speaking. */
+  /** `wide` 0 relaxed, 1 open, 2 as wide as they go; `gape` is how far the jaw hangs when nobody is speaking. */
   apply(p: Pose, dt: number, wide: number, gape: number, brow: number): void {
-    this.blink -= dt * (1 - wide * 0.75);
+    this.blink -= dt * Math.max(0.12, 1 - wide * 0.75);
     if (this.blink <= 0) {
       this.shut = 0.11;
       this.blink = 1.6 + hash(this.seed + Math.floor(performanceBeat)) * 3.6;

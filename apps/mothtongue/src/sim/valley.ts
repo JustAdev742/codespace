@@ -142,7 +142,7 @@ const WIDE: readonly (readonly [number, number, number])[] = [
   [0, 1.05, 1.05], [2, 1.7, 1.7], [4, 4.5, 4], [9, 6, 5], [17, 5.4, 5.6], [22, 5, 5.6], [27, 5.4, 6], [31, 5.4, 4.2], [35, 6.6, 3.6], [38, 5.2, 3.2], [41, 3.6, 2.4], [42.7, 1.7, 1.55],
   [43.3, 1.45, 1.45], [52.6, 1.45, 1.45], [53.4, 1.9, 2.1], [56, 3.2, 3.6], [59, 2.6, 2.4], [60.6, 1.5, 1.5], [62, 1.5, 1.5],
 ];
-function wideAt(i: number, river: boolean): number {
+export function wideAt(i: number, river: boolean): number {
   for (let k = 1; k < WIDE.length; k++) {
     const a = WIDE[k - 1] as readonly [number, number, number];
     const b = WIDE[k] as readonly [number, number, number];

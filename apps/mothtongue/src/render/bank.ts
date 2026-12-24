@@ -2,13 +2,16 @@
 // far the country has been let down so that the road and the streets can be laid on top.
 
 import { ROAD } from '../sim/place.ts';
-import { landY } from '../sim/lie.ts';
-import { DOCK, GATE, SQUARE, inDock, inTown, quayAt, toTown, treadY } from '../sim/valley.ts';
+import { WATER, landY } from '../sim/lie.ts';
+import { ARCH, DOCK, GATE, MILES, SQUARE, beside, inTown, quayAt, toTown, treadY, wideAt } from '../sim/valley.ts';
 import { clamp, lerp, offWay, smooth } from '../sim/vec.ts';
 import { noise3 } from './noise.ts';
 
 /** The part of the hill that is made separately, and finer, in the town's own measure. */
 export const BANK = { u0: -19, u1: 29, v0: -36, v1: 13 } as const;
+
+/** Where it stops on the river side: in the middle of the river, where nobody will see it do it. */
+export const bankEdge = (v: number): number => lerp(-14, BANK.u0, smooth((-13 - v) / 11));
 
 /** How far outside the part that was dug out of the hill somewhere is. Less than nothing, and it is in it. */
 export function outside(u: number, v: number): number {
@@ -26,7 +29,10 @@ function slopeY(u: number, v: number): number {
   const o = outside(u, v);
   const w = offWay(ROAD, x, z);
   // Before the gate it is whatever the road runs through.
-  if (v > GATE.v + 0.4) return lerp(treadY(x, z) - SQUARE - 0.5 * (1 - smooth((w.d - 5) / 1.6)), Math.min(land, 0.2 + o * 1.05), smooth((u - 10) / 2.5));
+  if (v > GATE.v + 0.4) {
+    const at = roadside(x, z);
+    return lerp(treadY(x, z) - fallAt(x, z, at.i, at.off) - SQUARE - 0.5 * (1 - smooth((w.d - 5) / 1.6)), Math.min(land, 0.2 + o * 1.05), smooth((u - 10) / 2.5));
+  }
   const rough = noise3(u * 0.35, 3, v * 0.35) * 0.5;
   let y = o > 0 ? Math.min(land, o * (1.02 + rough * 0.4)) : -0.4;
   // The lane goes up past the side of the inn.
@@ -36,9 +42,53 @@ function slopeY(u: number, v: number): number {
     y = w.d < 3.1 ? lane - 0.42 * (1 - smooth((w.d - 2.3) / 0.8)) : Math.min(land, lerp(lane, y, smooth((w.d - 3.1) / 1.6)));
     if (u > -3.3) y = Math.min(y, lane + 0.1);
   }
-  if (u < quayAt(v) && v > -8) y = Math.min(y, DOCK.bed - SQUARE);
-  if (inDock(u, v)) y = DOCK.bed - SQUARE - 0.4;
+  // Let go a good way in from the edge of the quay, or it leans out through the stones of it.
+  if (u < quayAt(v) + 0.75 && v > -8 && v < GATE.v - 0.6) y = Math.min(y, DOCK.bed - SQUARE);
+  else if (u < quayAt(v) && v > -8) y = Math.min(y, DOCK.bed - SQUARE);
+  // And well clear of the walls of it, or a corner of the hill comes through between the stones.
+  if (u > DOCK.u0 - 1 && u < DOCK.u1 + 0.9 && v > DOCK.v0 - 0.9 && v < DOCK.v1 + 0.9) y = DOCK.bed - SQUARE - 0.4;
   return y;
+}
+
+/** Where a wheel goes, and has been going for four hundred years. */
+export const WHEEL = 0.72;
+
+/** How far to either side the road is drawn: less, near the wall of the town. */
+export const EDGE = 11.4;
+export const edgeAt = (miles: number): number => lerp(EDGE, 7.5, smooth((miles - (MILES[61] as number) + 9) / 9));
+
+/** Where somewhere is, as the road sees it: which joint it is nearest to, and how far off to one side. Over nought is the river's. */
+export function roadside(x: number, z: number): { i: number; off: number } {
+  const w = offWay(ROAD, x, z);
+  const p = beside(Math.min(w.i, 61.99));
+  return { i: w.i, off: (x - p.x) * -Math.cos(p.yaw) + (z - p.z) * Math.sin(p.yaw) > 0 ? w.d : -w.d };
+}
+
+/** Past where anybody can walk, if there is a river there, the edge of the road goes down into it like any other bank: this far. */
+function fallAt(x: number, z: number, i: number, off: number): number {
+  // As far as the wall of the town.
+  if (i > 63) return 0;
+  let from = wideAt(Math.min(i, 61.99), off > 0) + 0.3;
+  // There is a hut on this side of the bridge, and an old woman beside it.
+  if (off < 0 && i < 45) from = Math.max(from, lerp(5.8, 0, smooth((i - 43.1) / 1.9)));
+  const over = Math.abs(off) - from;
+  if (over <= 0) return 0;
+  // On the bridge it goes down a good deal quicker.
+  return smooth((WATER + 0.5 - landY(x, z)) / 0.9) * over * lerp(0.62, 9, smooth((i - 42.6) / 0.6) * smooth((53.3 - i) / 0.6));
+}
+
+/** How high the road is drawn at one of its joints, so far off the middle of it, where it is so wide altogether. */
+export function laneY(x: number, z: number, i: number, off: number, lim: number): number {
+  const o = Math.abs(off);
+  const rut = Math.max(0, 1 - Math.abs(o - WHEEL) / 0.28);
+  const crown = Math.max(0, 1 - o / 0.5);
+  const rough = o > 1.6 ? smooth((o - 1.6) / 2.4) * noise3(x * 0.9, 4, z * 0.9) * 0.05 : 0;
+  // The edges of it are tucked in.
+  const y = treadY(x, z) + noise3(x * 1.7, 7, z * 1.7) * 0.012 - rut * 0.026 + crown * 0.03 + rough - 0.55 * smooth((o - lim + 1.9) / 1.9) - fallAt(x, z, i, off);
+  // It comes in through the gate, and not under the wall on either side of it.
+  const t = toTown(x, z);
+  const under = Math.abs(t.u) > ARCH.half + 0.3 && Math.abs(t.u) < 13 && t.v > -8 ? 0.7 * smooth((GATE.v + 0.75 - t.v) / 0.5) : 0;
+  return y - under;
 }
 
 export interface Plot {
@@ -101,10 +151,11 @@ export function cakeY(x: number, z: number): number {
   const land = landY(x, z);
   if (x > 8 || z > -10) return land;
   const { u, v } = toTown(x, z);
-  const inside = Math.min(u - BANK.u0, BANK.u1 - u, v - BANK.v0, BANK.v1 - v);
+  const inside = Math.min(u - bankEdge(v), BANK.u1 - u, v - BANK.v0, BANK.v1 - v);
   if (inside > 0) return lerp(land, Math.min(land, SQUARE + bankY(u, v)) - 2.4, smooth(inside / 3.2));
   const w = offWay(ROAD, x, z);
   const along = w.i > 0.4 && w.i < 78 ? smooth((w.i - 0.8) / 1.4) : 0;
   const down = along * smooth((11 - w.d) / 3.4);
-  return down > 0 ? lerp(land, treadY(x, z) - 0.9, down) : land;
+  // The road goes over the river. The country doesn't.
+  return down > 0 ? lerp(land, Math.min(land, treadY(x, z) - 0.9), down) : land;
 }

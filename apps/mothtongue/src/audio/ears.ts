@@ -722,6 +722,8 @@ export class Ears {
       if (stage === 'play' && band.scene === 'title') {
         if (world.phase === 'fight') band.fight(now);
         else if (world.phase === 'last') band.last(now);
+        // Anywhere past that, it is somebody else's tune by now.
+        else if (world.phase !== 'cornered' && !world.waiting) band.hush(now);
       }
       // He has gone, and taken the tune with him. She has whatever she can remember of it.
       if (stage === 'play' && band.scene === 'off' && world.phase === 'road' && world.country && world.phaseT > 3) band.road(now + 1.2);
