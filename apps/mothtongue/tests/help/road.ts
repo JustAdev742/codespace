@@ -1,34 +1,13 @@
 import { Walker } from '../../src/player/walker.ts';
-import { downRoad, evening } from '../../src/sim/country.ts';
-import { rout, standing } from '../../src/sim/harm.ts';
+import { downRoad } from '../../src/sim/country.ts';
 import { ROAD } from '../../src/sim/place.ts';
 import { step } from '../../src/sim/step.ts';
-import type { CryId, Deed, Hero, Intent, Person, SimEvent, World } from '../../src/sim/types.ts';
+import type { Hero, Intent, SimEvent, World } from '../../src/sim/types.ts';
 import { milesAt } from '../../src/sim/valley.ts';
 import { offWay, yawTo } from '../../src/sim/vec.ts';
 import { still } from './play.ts';
 
-const PROP: Record<CryId, string> = { fire: 'bonfire', wings: 'moon', horns: 'thorn', giant: 'lantern', arms: 'scythes', crows: 'crows' };
-
-/** A night that has already been won: these Cries, each believed by so many, and one man left who fell for all of them. */
-export function won(seed: number, cries: readonly (readonly [CryId, number])[]): World {
-  const w = evening(seed);
-  w.nextBlow = Infinity;
-  w.wind.next = Infinity;
-  const h = w.heroes[0] as Hero;
-  for (const p of w.people) rout(w, p, h);
-  play(w, 3);
-  const last = standing(w)[0] as Person;
-  cries.forEach(([cry, believed], i) => {
-    const who = w.people[(seed + i) % 12] as Person;
-    last.spent.push(cry);
-    w.record.push({ at: w.t + i, hero: 0, cry, part: 'back', prop: PROP[cry], witness: who.id, witnessName: who.name, heroPos: { ...h.pos, x: h.pos.x + i }, eye: { ...who.pos }, believed, routed: 1 } as Deed);
-  });
-  h.pos.x = last.pos.x + 2;
-  h.pos.z = last.pos.z;
-  last.nerve = 0;
-  return w;
-}
+export { won } from '../../src/sim/later.ts';
 
 /** Somebody with the controls in their hands and the whole world going on round them. */
 export function play(w: World, seconds: number, hands: (h: Hero) => Partial<Intent> | null = () => ({})): SimEvent[] {

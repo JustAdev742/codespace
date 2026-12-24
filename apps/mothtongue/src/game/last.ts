@@ -381,6 +381,11 @@ export class Last {
       }
       return;
     }
+    if (world.country?.open) {
+      // Out at the gate. From here it is her own two feet, and whoever is playing sees where she puts them.
+      if (this.take) this.to('theirs', null);
+      return;
+    }
     if ((world.phase !== 'after' && world.phase !== 'over') || world.ending === 'dead') return;
     if (this.part === 'her') {
       // She can't have moved since, but he may have slid a good way. If it isn't the same picture any more, there is another.

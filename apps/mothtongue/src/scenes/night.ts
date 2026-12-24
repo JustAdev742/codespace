@@ -3,10 +3,10 @@
 
 import * as THREE from 'three';
 import { makeCast } from '../game/cast.ts';
+import { nameOf } from '../game/names.ts';
 import { Night } from '../game/night.ts';
 import { Show } from '../game/show.ts';
 import { Input } from '../input/input.ts';
-import { HERALD, RECRUITS } from '../sim/folk.ts';
 import type { CryId } from '../sim/types.ts';
 import { Captions } from '../ui/captions.ts';
 import { tape } from '../ui/sewn.ts';
@@ -23,7 +23,7 @@ export async function nightScene(q: URLSearchParams): Promise<void> {
   const input = new Input(r.domElement);
   const night = new Night(show, input, Number(q.get('seed') ?? 3));
   input.live = true;
-  const words = new Captions((id) => (id < 0 ? 'Her' : ([...RECRUITS, HERALD][id]?.name ?? '')));
+  const words = new Captions(nameOf);
   document.body.append(words.el);
   let shouter = -1;
   night.listeners.push({

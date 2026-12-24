@@ -6,7 +6,11 @@ import { over } from '../sim/solids.ts';
 import { WAKE } from '../sim/step.ts';
 import type { CryId, Hero, World } from '../sim/types.ts';
 import { blocked } from '../sim/glimpse.ts';
+import { WATER } from '../sim/lie.ts';
+import { PLACE } from '../sim/place.ts';
+import { ARCH, GATE, ROOM, SQUARE, toTown } from '../sim/valley.ts';
 import { clamp, flat, forward, lerp, rightOf, smooth, wrap, yawTo, type Vec3 } from '../sim/vec.ts';
+import { about } from './floor.ts';
 import { looms, sideOf } from './loom.ts';
 
 const BACK = 5;
@@ -90,6 +94,10 @@ export class Eye {
   private rise = 0.36;
   /** How near the bonfire it will go: nearer when she does. */
   private hot = 1.5;
+  /** She has gone in at the cottage door, and somebody else is looking after the pictures. */
+  private indoors = false;
+  /** Once she is out on the road it comes down from wherever the story had it, unless the player has other ideas. */
+  private lower: number | null = null;
 
   constructor(yaw: number) {
     this.yaw = this.was = yaw;
@@ -107,6 +115,7 @@ export class Eye {
     }
     this.yaw = wrap(this.yaw - dx);
     this.pitch = clamp(this.pitch + dy, -0.32, 0.95);
+    if (this.lower !== null) this.lower = Math.max(0, this.lower - Math.abs(dy) * 12);
   }
 
   /** Put round to look this way while nobody is looking through it. */
@@ -198,6 +207,12 @@ export class Eye {
       if (this.hint.left <= 0) this.hint = null;
     }
 
+    if (world.country?.open) {
+      this.lower ??= 1;
+      this.pitch += (LEVEL - this.pitch) * (1 - Math.exp(-dt * 1.5 * this.lower));
+      if (Math.abs(this.pitch - LEVEL) < 0.01) this.lower = 0;
+    }
+
     const pace = Math.hypot(h.vel.x, h.vel.z);
     if (this.helps && !this.hint && this.idle > 0.9 && pace > 2 && h.state !== 'dodge') {
       const d = wrap(Math.atan2(h.vel.x, h.vel.z) - this.yaw);
@@ -242,6 +257,8 @@ export class Eye {
     this.fov += (fov - this.fov) * k(3);
 
     this.hot = clamp(Math.hypot(this.at.x, this.at.z) - 0.9, 1.25, 1.9);
+    const { u, v } = toTown(this.at.x, this.at.z);
+    this.indoors = u > ROOM.u0 && u < ROOM.u1 && v > ROOM.v0 && v < ROOM.v1;
     // With a wall or a fire at its back it steps to whichever side has room, rather than be squeezed.
     this.aside = s ? 0 : this.sidestep(world, h);
     // Leaning on the corner of something it stays there, however fast it is being turned into it.
@@ -285,7 +302,7 @@ export class Eye {
     this.pos.x = this.look.x + bx * this.dist;
     this.pos.y = this.look.y + by * this.dist;
     this.pos.z = this.look.z + bz * this.dist;
-    const floor = world.ground(this.pos.x, this.pos.z) + 0.32;
+    const floor = Math.max(world.ground(this.pos.x, this.pos.z), WATER) + 0.32;
     if (this.pos.y < floor) this.pos.y = floor;
 
     // Tilted up, as far as it takes to get all of something enormous in, and no further than she can spare.
@@ -403,6 +420,7 @@ export class Eye {
   /** Where the story would like to be watched from, once there is nobody left to fight. */
   private story(world: World, h: Hero, last: Vec3 | null, dt: number): { yaw: number; view: number; pitch: number; dist: number; side: number; fov: number; tilt: number; tale: number; focus: number } | null {
     const lost = world.ending === 'dead';
+    if (world.country?.open) return null;
     if ((!last && !lost) || (world.phase !== 'word' && world.phase !== 'after' && world.phase !== 'over')) return null;
     if (lost || !last) return this.wake(world, h, dt);
     const d = flat(last, h.pos);
@@ -492,13 +510,24 @@ export class Eye {
     return clear > most - step ? most : Math.max(0.9, clear - 0.1);
   }
 
+  /** What there is overhead in the town, which feet know nothing about: the room over the gate, and the roof of the cottage. */
+  private under(x: number, y: number, z: number): boolean {
+    const { u, v } = toTown(x, z);
+    const up = y - SQUARE;
+    if (Math.abs(v - GATE.v) < 1 && Math.abs(u) < 2.8 && up > ARCH.high - 0.35 && up < 7) return true;
+    return !this.indoors && up < 4.7 && u > ROOM.u0 - 0.8 && u < ROOM.u1 + 0.8 && v > ROOM.v0 - 0.8 && v < ROOM.v1 + 0.8;
+  }
+
   /** Whether the camera could be here. A wagon or a house it can look through, thanks to the moths, but not from the middle of. */
   private solid(world: World, x: number, y: number, z: number, room = 0.24): typeof NOTHING | typeof WAGON | typeof WALL {
-    if (y < world.ground(x, z) + 0.28) return WALL;
+    const abroad = world.country?.open === true;
+    const ground = abroad ? about(world.ground, x, z) : world.ground(x, z);
+    if (y < ground + 0.28) return WALL;
+    if (abroad && (y < WATER + 0.3 || this.under(x, y, z))) return WALL;
     // Round the outside runs a wall, and the fire is nowhere to put a camera.
     const d = Math.hypot(x, z);
     // Once the fighting is over it can go by a hand's breadth above.
-    if (d > world.radius - 0.1 && d < world.radius + 1.6 && y < world.ground(x, z) + (this.round === null ? 1.75 : 1.5)) return WALL;
+    if (d > world.radius - 0.1 && d < world.radius + 1.6 && y < ground + (this.round === null ? 1.75 : 1.5) && !(abroad && Math.hypot(x - PLACE.gate.x, z - PLACE.gate.z) < 1.7)) return WALL;
     if (d < this.hot && y < 3.6) return WALL;
     let what: typeof NOTHING | typeof WAGON = NOTHING;
     for (const s of world.solids) {

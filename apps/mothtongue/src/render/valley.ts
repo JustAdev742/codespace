@@ -26,7 +26,7 @@ import { CHAR, merge, pair, type Lent, type Put } from './set.ts';
 const flat = { value: new THREE.Vector3(...mixTint('earthDark', 'earth', 0.62)) };
 
 /** Fields, a hedge or two, and a great many nettles. */
-function makeBank(): THREE.Mesh {
+export function makeBank(): THREE.Mesh {
   const { u0, u1, v0, v1 } = BANK;
   const cell = 0.5;
   const [n, m] = [Math.round((u1 - u0) / cell), Math.round((v1 - v0) / cell)];
@@ -186,6 +186,8 @@ export class ValleySet {
     field: true,
   };
   private gate = 0;
+  private readonly verge: THREE.Object3D[];
+  private readonly square: THREE.Object3D;
 
   constructor(made: Things) {
     const t = this.town;
@@ -301,8 +303,9 @@ export class ValleySet {
     const f = hut.yaw - Math.PI / 2;
     this.pane.position.set(hut.x + Math.sin(f) * 0.885, treadY(hut.x, hut.z) + 1.72, hut.z + Math.cos(f) * 0.885);
     this.pane.rotation.y = f;
-    this.group.add(this.glows, this.pane, ...makeVerge());
-    this.group.add(t, makeBank(), makeSquare());
+    this.verge = makeVerge();
+    this.square = makeSquare();
+    this.group.add(this.glows, this.pane, ...this.verge, t, this.square);
   }
 
   /** The gate: nought is shut and one is as far back as it goes. */
@@ -324,7 +327,10 @@ export class ValleySet {
     const c = world.country;
     const near = (x: number, z: number, d: number): boolean => Math.hypot(eye.x - x, eye.z - z) < d;
     const open = c !== null && c.open;
-    this.town.visible = near(this.town.position.x, this.town.position.z, 46);
+    this.town.visible = this.square.visible = near(this.town.position.x, this.town.position.z, 46);
+    // Nobody in the middle of a field can see over the wall as far as the grass on the other side of it.
+    const abroad = open || Math.hypot(eye.x, eye.z) > 13;
+    for (const v of this.verge) v.visible = abroad;
     this.bridge.visible = near(BRIDGE.x, BRIDGE.z, 44);
     for (const s of this.stretches) s.mesh.visible = near(s.x, s.z, s.r + 26);
     if (!c) return null;

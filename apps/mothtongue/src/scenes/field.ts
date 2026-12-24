@@ -8,7 +8,7 @@ import { night } from '../render/paint.ts';
 import { Print } from '../render/post.ts';
 import { Locals } from '../render/locals.ts';
 import { FieldSet, GOLD_LAYER, SHADE_LAYER } from '../render/set.ts';
-import { ValleySet } from '../render/valley.ts';
+import { ValleySet, makeBank } from '../render/valley.ts';
 import type { Made } from '../sculpt/jobs.ts';
 import { THINGS, type ThingName } from '../sculpt/things.ts';
 import { isPuppet, sculptAll } from '../sculpt/workshop.ts';
@@ -31,7 +31,7 @@ export async function field(q: URLSearchParams): Promise<void> {
   const scene = new THREE.Scene();
   scene.add(set.group);
   const valley = new ValleySet(Object.fromEntries(THINGS.map((n, i) => [n, made[i]])) as Record<ThingName, Made>);
-  scene.add(valley.group);
+  scene.add(valley.group, makeBank());
   const three = (s: string): [number, number, number] => s.split(',').map(Number) as [number, number, number];
   const where = (name: string, road: string, town: string, d: string): THREE.Vector3 => {
     const on = q.get(road);

@@ -896,6 +896,9 @@ const ALL = {
 
 export type ThingName = keyof typeof ALL;
 export const THINGS = Object.keys(ALL) as ThingName[];
+/** What is in the field, which is wanted first, and what isn't wanted until she has left it. */
+export const NEAR = THINGS.slice(0, THINGS.indexOf('townwall'));
+export const FAR = THINGS.slice(NEAR.length);
 
 const BOX = { min: [-5, -0.4, -2.4] as P3, max: [5, 6.6, 2.4] as P3 };
 

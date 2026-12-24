@@ -7,16 +7,22 @@ import { Print } from '../render/post.ts';
 import { Fx } from '../render/fx.ts';
 import { Gold } from '../render/gold.ts';
 import { Hoop } from '../render/hoop.ts';
+import { Locals } from '../render/locals.ts';
 import { hash } from '../render/noise.ts';
 import { FieldSet, GOLD_LAYER, SHADE_LAYER } from '../render/set.ts';
 import { Told } from '../render/told.ts';
+import { ValleySet, makeBank } from '../render/valley.ts';
 import type { Made, Puppet } from '../sculpt/jobs.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
 import { BONE } from '../sculpt/rig.ts';
 import type { ThingName } from '../sculpt/things.ts';
 import { BRAM } from '../sim/folk.ts';
+import { THE_INN } from '../sim/town.ts';
 import type { CryId, SimEvent, World } from '../sim/types.ts';
+import { SINGING, SQUARE } from '../sim/valley.ts';
 import { clamp, lerp, smooth, wrap, yawTo } from '../sim/vec.ts';
+import type { Body } from '../render/body.ts';
+import type { Country } from './cast.ts';
 import type { Take } from './take.ts';
 import { SLIGHT, houseClear, rackClear, slightClear, thornClear } from './thorn.ts';
 
@@ -84,6 +90,10 @@ const KEY = new THREE.Color('#ffb98a');
 const AWAY_FOR = 0.7;
 /** Whoever is having their portrait done, and nobody else, is on this layer. */
 const SITTING = 6;
+/** Nobody can see what anybody is doing in the field from further down the road than this. */
+const OUT_OF_SIGHT = 47;
+/** Until she is this far from the middle of the field, the moon has the whole of the field to do. */
+const FIELDS_EDGE = 13;
 
 export class Show {
   readonly r: THREE.WebGLRenderer;
@@ -97,6 +107,9 @@ export class Show {
   readonly gold: Gold;
   readonly hoop: Hoop;
   readonly fx: Fx;
+  /** Everything past the field gate, once there is anything there. */
+  valley: ValleySet | null = null;
+  locals: Locals | null = null;
   private readonly heroTrack: Track[] = [];
   private readonly folkTrack: Track[] = [];
   /** Draw calls and triangles in the last picture, shadows and all. */
@@ -114,7 +127,7 @@ export class Show {
     this.cam.aspect = w / h;
     this.cam.updateProjectionMatrix();
     this.set = new FieldSet(cast.things);
-    this.scene.add(this.set.group);
+    this.scene.add(this.set.group, makeBank());
     this.set.group.traverse((o) => {
       if ((o as THREE.Light).isLight) o.layers.enable(SITTING);
     });
@@ -189,6 +202,66 @@ export class Show {
     for (const f of back) f();
   }
 
+  /**
+   * Puts up the road and the town and everybody in them, a piece at a time, so that somebody in the middle of a
+   * fight feels nothing. All of it is handed to the graphics card here, or it would be on the way in at the gate.
+   */
+  async settle(made: Country): Promise<void> {
+    const { r, cam, print } = this;
+    const breath = (): Promise<void> => new Promise((go) => setTimeout(go, 4));
+    const valley = new ValleySet(made.things);
+    await breath();
+    const locals = new Locals(made.things, GOLD_LAYER, SHADE_LAYER);
+    for (const [key, puppet] of made.souls) {
+      locals.add(key, puppet);
+      await breath();
+    }
+    const { tracks } = this.set;
+    locals.onPlant = (x, y, z, yaw, side, child) => tracks.step(x, y, z, yaw, side, child ? 0.68 : 1.04, 0.85);
+    for (const g of [valley.group, locals.group]) {
+      r.setRenderTarget(print.target);
+      const ready = r.compileAsync(g, cam, this.scene);
+      r.setRenderTarget(null);
+      await ready.catch(() => undefined);
+    }
+    // One small corner of each of them, on something the size of a stamp.
+    const stamp = new THREE.WebGLRenderTarget(1, 1);
+    const plain = new THREE.MeshBasicMaterial();
+    const one = new THREE.Scene();
+    const seen = new Set<THREE.BufferGeometry>();
+    const all: THREE.BufferGeometry[] = [];
+    for (const g of [valley.group, locals.group])
+      g.traverse((o) => {
+        const geo = (o as THREE.Mesh).geometry;
+        if (!geo || seen.has(geo) || (geo as THREE.InstancedBufferGeometry).isInstancedBufferGeometry) return;
+        seen.add(geo);
+        all.push(geo);
+      });
+    for (const geo of all) {
+      const { start, count } = geo.drawRange;
+      geo.setDrawRange(0, 3);
+      const m = new THREE.Mesh(geo, plain);
+      m.frustumCulled = false;
+      one.add(m);
+      const auto = r.shadowMap.autoUpdate;
+      r.shadowMap.autoUpdate = false;
+      r.setRenderTarget(stamp);
+      r.render(one, cam);
+      r.setRenderTarget(null);
+      r.shadowMap.autoUpdate = auto;
+      one.remove(m);
+      geo.setDrawRange(start, count);
+      await breath();
+    }
+    stamp.dispose();
+    plain.dispose();
+    valley.again();
+    locals.begin();
+    this.scene.add(valley.group, locals.group);
+    this.valley = valley;
+    this.locals = locals;
+  }
+
   /** A new night. */
   begin(world: World): void {
     this.heroTrack.length = 0;
@@ -202,6 +275,9 @@ export class Show {
     this.fx.clear();
     for (const t of this.told) t.yarns.clear();
     this.set.again();
+    this.set.hour(world.country?.day ?? 0);
+    this.valley?.again();
+    this.locals?.begin();
     this.set.tracks.begin(world);
   }
 
@@ -217,6 +293,7 @@ export class Show {
       if (t) follow(t, p.pos, p.yaw);
       else this.folkTrack[p.id] = track(p.pos, p.yaw);
     }
+    if (world.country?.open) this.locals?.stepped(world);
   }
 
   event(world: World, e: SimEvent): void {
@@ -229,7 +306,7 @@ export class Show {
     if (e.type === 'say') {
       const loud = e.how === 'shout' ? 1 : e.how === 'mutter' ? 0.25 : 0.55;
       if (e.how === 'hero') this.heroes[-1 - e.who]?.face.say(e.text, loud);
-      else this.folk[e.who]?.face.say(e.text, loud);
+      else (this.folk[e.who] ?? this.locals?.actors.get(e.who))?.face.say(e.text, loud);
     } else if (e.type === 'pose') {
       const a = this.heroes[e.hero];
       if (a) a.aimFor = e.cry;
@@ -247,20 +324,26 @@ export class Show {
 
   /** Where the top of somebody's head is in the picture, as fractions of it, how wide it is, where the words come out if that can be seen, and how far away. Heroes are −1, −2. */
   headOf(who: number): { x: number; y: number; r: number; mouth: { x: number; y: number } | null; far: number; behind: boolean } | null {
-    const a = who < 0 ? this.heroes[-1 - who] : this.folk[who];
-    if (!a) return null;
-    const p = a.body.joint(BONE.head, this.spot2);
-    if (p.lengthSq() < 1e-9) return null;
-    const e = a.body.boneMatrix(BONE.head).elements;
-    const front = this.spot3.set(e[8], e[9], e[10]).normalize();
-    const from = this.spot.subVectors(this.cam.position, p).normalize();
+    const p = this.spot2;
     let mouth: { x: number; y: number } | null = null;
-    // In profile will do.
-    if (front.dot(from) > -0.3) {
-      const m = a.body.joint(BONE.jaw, new THREE.Vector3()).addScaledVector(front, 0.15).project(this.cam);
-      if (m.z < 1) mouth = { x: m.x * 0.5 + 0.5, y: 0.5 - m.y * 0.5 };
+    if (who === THE_INN) {
+      // A whole house has no mouth to speak of. It comes out over the top of the door.
+      p.set(SINGING.x, SQUARE + 2.3, SINGING.z);
+    } else {
+      const body = this.bodyOf(who);
+      if (!body) return null;
+      body.joint(BONE.head, p);
+      if (p.lengthSq() < 1e-9) return null;
+      const e = body.boneMatrix(BONE.head).elements;
+      const front = this.spot3.set(e[8], e[9], e[10]).normalize();
+      const from = this.spot.subVectors(this.cam.position, p).normalize();
+      // In profile will do.
+      if (front.dot(from) > -0.3) {
+        const m = body.joint(BONE.jaw, new THREE.Vector3()).addScaledVector(front, 0.15).project(this.cam);
+        if (m.z < 1) mouth = { x: m.x * 0.5 + 0.5, y: 0.5 - m.y * 0.5 };
+      }
+      p.y += 0.36;
     }
-    p.y += 0.36;
     const v = p.applyMatrix4(this.cam.matrixWorldInverse);
     const far = -v.z;
     const side = v.x;
@@ -269,6 +352,15 @@ export class Show {
     p.applyMatrix4(this.cam.projectionMatrix);
     // Half a head in the picture is not somebody anybody could be looking at.
     return { x: p.x * 0.5 + 0.5, y: 0.5 - p.y * 0.5, r, mouth, far, behind: Math.abs(p.x) > 0.985 || p.y < -1 };
+  }
+
+  /** Whoever that is, if they are anywhere they could be seen. */
+  private bodyOf(who: number): Body | null {
+    if (who < 0) return this.heroes[-1 - who]?.body ?? null;
+    const f = this.folk[who];
+    if (f) return f.body.shade.visible ? f.body : null;
+    const a = this.locals?.actors.get(who);
+    return a?.here ? a.body : null;
   }
 
   /** Where the ends of everybody's forks and crooks are in the picture. Words laid across one look like a placard on a stick. */
@@ -295,17 +387,17 @@ export class Show {
   }
 
   /** Each of them sits for it once, while nobody is watching. */
-  private sit(f: FolkActor): void {
+  private sit(who: number, body: Body): void {
     const { r, set } = this;
-    const head = f.body.boneMatrix(BONE.head);
+    const head = body.boneMatrix(BONE.head);
     const e = head.elements;
     // However their head happens to be tilted, that is the way up it is.
     const front = new THREE.Vector3(e[8], e[9], e[10]).normalize();
     const up = new THREE.Vector3(e[4], e[5], e[6]).normalize();
     const side = new THREE.Vector3().crossVectors(up, front).normalize();
-    const at = f.body.joint(BONE.head, new THREE.Vector3()).addScaledVector(up, 0.2);
+    const at = body.joint(BONE.head, new THREE.Vector3()).addScaledVector(up, 0.2);
     // From whichever side his rake isn't.
-    if (f.body.joint(BONE.weapon, new THREE.Vector3()).sub(at).dot(side) > 0) side.negate();
+    if (body.joint(BONE.weapon, new THREE.Vector3()).sub(at).dot(side) > 0) side.negate();
     const cam = new THREE.PerspectiveCamera(14.5, 1, 0.1, 20);
     cam.position.copy(at).addScaledVector(front, 2.05).addScaledVector(side, 0.75);
     cam.position.addScaledVector(up, 0.08);
@@ -322,7 +414,7 @@ export class Show {
     lamps[1].intensity = 2.4;
     const n = 192;
     const to = new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType });
-    const { mesh } = f.body;
+    const { mesh } = body;
     const shown = mesh.visible;
     mesh.visible = true;
     mesh.layers.enable(SITTING);
@@ -368,7 +460,7 @@ export class Show {
         img.data[o + 3] = 255 * Math.min(1, THREE.DataUtils.fromHalfFloat(px[i + 3] as number));
       }
     c.putImageData(img, 0, 0);
-    this.portraits[f.id] = el;
+    this.portraits[who] = el;
   }
 
   /** Where the hoop hangs in the picture: across, down, and how far it and its label reach, all in heights of the picture. */
@@ -487,7 +579,8 @@ export class Show {
     for (const f of this.folk) {
       const p = world.people.find((q) => q.id === f.id);
       const t = this.folkTrack[f.id];
-      const here = p !== undefined && t !== undefined && p.state !== 'gone';
+      const eye = this.cam.position;
+      const here = p !== undefined && t !== undefined && p.state !== 'gone' && !(world.country?.open && Math.hypot(t.x - eye.x, t.z - eye.z) > OUT_OF_SIGHT);
       if (!here) {
         f.body.show(false, 0);
         continue;
@@ -501,11 +594,15 @@ export class Show {
       f.audience = sat ? this.cam.position : null;
       f.swapped = sat !== null && sat.who[0] < sat.she[0];
       f.update(world, p, at, t.pyaw + wrap(t.yaw - t.pyaw) * alpha, slow, this.wind);
-      this.wear(f, this.cam.position, dt);
+      this.wear(f.body, f.id, this.cam.position, dt);
+    }
+    if (this.locals) {
+      this.locals.update(world, alpha, slow, this.wind, this.cam.position);
+      for (const [id, a] of this.locals.actors) if (a.here) this.wear(a.body, id, this.cam.position, dt);
     }
     this.prune(world, dt);
     this.settled = true;
-    this.set.update(world, dt, this.cam.position);
+    this.country(world, dt);
     const him = this.staged && this.folk[this.staged.witness];
     if (him) {
       // And another for his. It is the lamp from the brazier: nobody will miss it for a second.
@@ -530,6 +627,21 @@ export class Show {
     this.told.forEach((t, i) => t.seen(this.cam.position.distanceTo((this.heroes[i] as HeroActor).body.pos) * lens * this.small));
     this.gold.update(world, slow, dt, this.cam.position);
     this.print.uniforms.uLinen.value = this.fx.linen;
+  }
+
+  /** The road, the town, and what time it is there. */
+  private country(world: World, dt: number): void {
+    const { set, valley, cam } = this;
+    const lent = valley?.update(world, dt, cam.position) ?? null;
+    set.update(world, dt, cam.position, lent);
+    set.windows.near(valley?.town.visible ?? false);
+    set.farBridge.visible = !valley?.bridge.visible;
+    const h = world.heroes[0];
+    if (!world.country?.open || !h) return;
+    // The lamp in the sky goes with her, once she is out of the field.
+    const off = Math.hypot(h.pos.x, h.pos.z);
+    const k = smooth((off - FIELDS_EDGE) / 9);
+    set.hour(world.country.day, h.pos.x * k, h.pos.z * k);
   }
 
   /** And so do the thorn, the scythes and the house, all of each of them at once or not at all. */
@@ -577,8 +689,8 @@ export class Show {
   private readonly slight = SLIGHT.map(() => ({ value: 0 }));
 
   /** Somebody standing between the camera and her gets holes in them. */
-  private wear(f: FolkActor, from: THREE.Vector3, dt: number): void {
-    const at = f.body.pos;
+  private wear(body: Body, who: number, from: THREE.Vector3, dt: number): void {
+    const at = body.pos;
     const to = night.uSeen.value;
     const dx = to.x - from.x;
     const dz = to.z - from.z;
@@ -586,9 +698,9 @@ export class Show {
     const t = ((at.x - from.x) * dx + (at.z - from.z) * dz) / len;
     const off = Math.abs((at.x - from.x) * dz - (at.z - from.z) * dx) / len;
     const near = Math.hypot(at.x - from.x, at.z - from.z);
-    const w = (f.body.mesh.material as THREE.Material).userData.worn as { value: number };
+    const w = (body.mesh.material as THREE.Material).userData.worn as { value: number };
     if (this.staged) {
-      w.value = this.staged.out.has(f.id) ? 1 : 0;
+      w.value = this.staged.out.has(who) ? 1 : 0;
       return;
     }
     // All there or all gone, and quickly: a man half worn away is not a thing anybody should have to look at.
@@ -635,7 +747,13 @@ export class Show {
     }
     // One a frame, before anybody has anything to say.
     const next = this.folk.find((f) => f.body.shade.visible && !this.portraits[f.id]);
-    if (next) this.sit(next);
+    if (next) this.sit(next.id, next.body);
+    else if (this.locals)
+      for (const [id, a] of this.locals.actors)
+        if (a.here && !this.portraits[id]) {
+          this.sit(id, a.body);
+          break;
+        }
     const c = this.cam;
     // Nothing comes between the camera and her: whatever tries has a hole worn in it.
     const chest = this.heroes[0]?.body.joint(BONE.chest, this.spot);
@@ -648,6 +766,7 @@ export class Show {
       if (!f.body.shade.visible) continue;
       f.body.show(true, f.body.pos.distanceTo(c.position) * this.small, (f.body.mesh.material as THREE.Material).userData.worn.value > 0.98);
     }
+    if (this.locals) for (const a of this.locals.actors.values()) if (a.here) a.show(true, a.body.pos.distanceTo(c.position) * this.small);
     this.set.shade(night.uTime.value);
     this.set.tracks.flush(this.r, performance.now() / 1000);
     this.r.setRenderTarget(this.print.target);

@@ -71,6 +71,8 @@ const NAMES: Record<SoulKey, string> = {
   sallow: 'Old Sallow',
 };
 export const SOUL_KEYS = Object.keys(NAMES) as SoulKey[];
+/** What anybody calls them, by their number. */
+export const soulName = (id: number): string | undefined => NAMES[SOUL_KEYS[id - FIRST_SOUL] as SoulKey];
 export const CHILDREN: ReadonlySet<SoulKey> = new Set<SoulKey>(['tib', 'odo', 'wick']);
 
 // ---------------------------------------------------------------- the six who tell it

@@ -1,0 +1,179 @@
+// The other test player: the one for after the fight. It walks down a road by lamplight, listens or meddles or
+// doesn't bother, goes in at a gate, and tries to get its breakfast. It has a stick, some buttons and a pair of eyes.
+
+import { downRoad, lampAt } from '../sim/country.ts';
+import { ROAD } from '../sim/place.ts';
+import { idle } from '../sim/step.ts';
+import { STOPS, milesOf, type Stop } from '../sim/souls.ts';
+import { strongest } from '../sim/sayings.ts';
+import type { ThingId } from '../sim/tale.ts';
+import { SEAT } from '../sim/town.ts';
+import type { Hero, Intent, World } from '../sim/types.ts';
+import { DOCK, DOOR, PORT, inTown, milesAt, toTown } from '../sim/valley.ts';
+import { flat, offWay, wrap, yawTo } from '../sim/vec.ts';
+import { Walker } from './walker.ts';
+
+/**
+ * What sort of person it is. One listens to every telling, one runs all the way, one puts out every light it comes
+ * to, one rings at everybody who opens their mouth, and one tries to swat the thing out of the air.
+ */
+export type Manner = 'listen' | 'run' | 'douse' | 'ring' | 'swat';
+
+const PORT_AT = inTown(PORT.u, (PORT.v0 + PORT.v1) / 2);
+const LANDING = inTown(DOCK.u0 + 2.4, DOCK.v0 + 0.62);
+const STEP = inTown(DOOR.u - 0.9, DOOR.v);
+/** Things that go over the water-gate, and not up to it. */
+const OVER: readonly ThingId[] = ['wings', 'strides'];
+
+export class Wayfarer {
+  readonly manner: Manner;
+  private readonly legs = new Walker();
+  private n = 0;
+  private done = new Set<string>();
+  private waited = 0;
+
+  constructor(manner: Manner = 'listen') {
+    this.manner = manner;
+  }
+
+  /** What it is up to, for whoever is watching it. */
+  doing = '';
+
+  play(w: World): Intent {
+    this.n++;
+    const h = w.heroes[0] as Hero;
+    const i = { ...idle(h.view), ...(this.think(w, h) ?? {}) };
+    return i;
+  }
+
+  private think(w: World, h: Hero): Partial<Intent> | null {
+    if (w.phase === 'road' && this.miles(w, h) < 88) return this.road(w, h);
+    if (w.phase === 'road') {
+      this.doing = 'going in';
+      const { there: _, ...hands } = this.legs.go(w, h, inTown(0, 3.6), 0.4);
+      return { ...hands, view: this.ahead(h, inTown(0, 0)) };
+    }
+    if (w.phase === 'town') return this.town(w, h);
+    this.doing = w.phase;
+    return null;
+  }
+
+  private miles(w: World, h: Hero): number {
+    return Math.hypot(h.pos.x, h.pos.z) < w.radius - 0.4 ? 0 : milesAt(offWay(ROAD, h.pos.x, h.pos.z).i);
+  }
+
+  /** Turns to look that way, no faster than a hand would. */
+  private ahead(h: Hero, to: { x: number; z: number }): number {
+    const d = wrap(yawTo(h.pos, to) - h.view);
+    return h.view + Math.max(-0.045, Math.min(0.045, d * 0.12));
+  }
+  /** Holds the stick that way, whichever way it is looking. */
+  private toward(h: Hero, to: { x: number; z: number }, view: number, hard = 1): Partial<Intent> {
+    const a = wrap(yawTo(h.pos, to) - view);
+    return { mx: -Math.sin(a) * hard, my: Math.cos(a) * hard, view };
+  }
+  private tap(every: number): boolean {
+    return this.n % every < 4;
+  }
+
+  private road(w: World, h: Hero): Partial<Intent> {
+    const c = w.country as NonNullable<World['country']>;
+    const m = this.miles(w, h);
+    const to = m <= 0 ? downRoad(1.6) : downRoad(m + 2.6);
+    this.doing = 'walking';
+    const walk = (hard = 1): Partial<Intent> => this.toward(h, to, this.ahead(h, downRoad(Math.max(3, m + 6))), hard);
+    if (this.manner === 'run') return walk();
+    const near = (i: number): number => flat(h.pos, lampAt(i));
+    if (this.manner === 'swat' && c.moth && c.moth.mode === 'fly' && flat(c.moth.pos, h.pos) < 7) {
+      this.doing = 'swatting';
+      return { ...this.toward(h, c.moth.pos, h.view), strike: flat(c.moth.pos, h.pos) < 2.4 && this.tap(24) };
+    }
+    if (this.manner === 'douse') {
+      const i = c.lamps.findIndex((l, k) => l.lit && !this.done.has(`lamp${k}`) && milesOf(STOPS[k] as Stop) > m - 3 && near(k) < 7);
+      if (i >= 0) {
+        this.doing = 'putting it out';
+        const at = lampAt(i);
+        const view = this.ahead(h, at);
+        return { ...this.toward(h, at, view, near(i) > 1.5 ? 1 : 0.2), strike: near(i) < 2 && this.tap(40) };
+      }
+    }
+    const s = c.speech;
+    if (s && !s.changed) {
+      const stop = STOPS[s.stop] as Stop;
+      const d = flat(h.pos, downRoad(milesOf(stop), stop.off));
+      if (d < 7.4) {
+        this.doing = 'listening';
+        if (this.manner === 'ring' && d < 6 && s.t > 0.4) return { view: this.ahead(h, downRoad(milesOf(stop), stop.off)), ring: this.tap(100) };
+        // Somebody who wants to hear stops, and looks at whoever is talking.
+        return { view: this.ahead(h, downRoad(milesOf(stop), stop.off)) };
+      }
+    }
+    return walk();
+  }
+
+  /** Down to the water, or out over it; then up to a small door. */
+  private town(w: World, h: Hero): Partial<Intent> | null {
+    const c = w.country as NonNullable<World['country']>;
+    const t = c.town;
+    if (t.becoming && t.becoming.done === 0) return null;
+    if (h.said.length === 0) {
+      // Nobody knows her yet. She has a look at the well.
+      this.doing = 'being nobody';
+      const { there, ...hands } = this.legs.go(w, h, inTown(-0.4, 0.6), 0.5);
+      return there ? { view: this.ahead(h, inTown(0, 6)) } : hands;
+    }
+    if (!t.port.how && this.waited < 60 * 40) {
+      this.waited++;
+      return this.bread(w, h);
+    }
+    if (t.port.how && t.fed === null) {
+      this.doing = 'watching it come in';
+      return { view: this.ahead(h, PORT_AT) };
+    }
+    return this.home(w, h);
+  }
+
+  private bread(w: World, h: Hero): Partial<Intent> {
+    const things = strongest(h.said).map((s) => s.thing);
+    const top = things[0] as ThingId;
+    const over = OVER.includes(top);
+    this.doing = 'after the bread';
+    if (over || this.done.has('landing')) {
+      const { u } = toTown(h.pos.x, h.pos.z);
+      if (over && !this.done.has('landing')) {
+        const { there, ...hands } = this.legs.go(w, h, inTown(-3.4, -3.4), 0.4);
+        if (there) this.done.add('landing');
+        return { ...hands, view: this.ahead(h, inTown(-12, 0.4)) };
+      }
+      const view = this.ahead(h, over || top === 'river' ? inTown(-12.6, 0.4) : PORT_AT);
+      if (over || top === 'river') return { ...this.toward(h, inTown(-12.6, 0.4), view), jump: over && u < -7.4 };
+      return { ...this.toward(h, PORT_AT, view, 0.2), strike: this.tap(60), dodge: top === 'crows' && this.tap(90), ring: top === 'king' && this.n % 120 > 60 };
+    }
+    const { there, ...hands } = this.legs.go(w, h, LANDING, 0.4);
+    if (there) this.done.add('landing');
+    return hands;
+  }
+
+  private home(w: World, h: Hero): Partial<Intent> {
+    const t = (w.country as NonNullable<World['country']>).town;
+    if (h.state === 'wedged') {
+      this.doing = 'heaving';
+      return { view: this.ahead(h, inTown(DOOR.u + 1, DOOR.v)), strike: this.tap(44) };
+    }
+    if (t.door.how) {
+      // It is all over with the door. There is somewhere to sit.
+      this.doing = 'having a sit down';
+      if (t.porridge.mode === 'no' || t.porridge.mode === 'coming') return { view: this.ahead(h, inTown(DOOR.u, DOOR.v)) };
+      const { there: _, ...hands } = this.legs.go(w, h, SEAT, 0.1);
+      return hands;
+    }
+    this.doing = 'going home';
+    if (!this.done.has('step')) {
+      const { there, ...hands } = this.legs.go(w, h, STEP, 0.4, true);
+      if (there) this.done.add('step');
+      return { ...hands, view: this.ahead(h, inTown(DOOR.u + 2, DOOR.v)) };
+    }
+    const door = inTown(DOOR.u + 1.2, DOOR.v);
+    return this.toward(h, door, this.ahead(h, door));
+  }
+}

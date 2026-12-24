@@ -9,7 +9,6 @@ import { Print } from '../render/post.ts';
 import { GOLD_LAYER } from '../render/set.ts';
 import { mixed } from '../render/stuff.ts';
 import { Title } from '../render/title.ts';
-import { HERALD, RECRUITS } from '../sim/folk.ts';
 import { PYM, isTruth } from '../sim/lines.ts';
 import type { SimEvent, World } from '../sim/types.ts';
 import { AWAY, START, ground } from '../sim/bonfire.ts';
@@ -23,9 +22,10 @@ import { LINEN, PALE, badge, bare, clapper, tape, weave } from '../ui/sewn.ts';
 import { keepSettings, readSettings, type Settings } from '../ui/settings.ts';
 import { Album } from './album.ts';
 import { FOV, type Eye } from './camera.ts';
-import { makeCast } from './cast.ts';
+import { makeCast, makeCountry } from './cast.ts';
+import { nameOf } from './names.ts';
 import { Night } from './night.ts';
-import { Show, type Shot } from './show.ts';
+import { Show, type Cast, type Shot } from './show.ts';
 import type { Take } from './take.ts';
 
 /** How long it takes the camera to come round behind her when the night begins. */
@@ -103,6 +103,10 @@ export class Game {
   private dim = 0;
   private shut = 0;
   private turning: (() => void) | null = null;
+  /** Whether it was being held shut, a moment ago, until there was somewhere to go. */
+  private waited = false;
+  /** When the rest of the country is finished. */
+  private abroad: Promise<void> = Promise.resolve();
   private closed = 0;
   private t = 0;
   private opened = 9;
@@ -147,7 +151,7 @@ export class Game {
     this.input.spot = spot;
     this.patches = new Patches(this.input.glass);
     this.lie();
-    this.words = new Captions((id) => (id < 0 ? 'Her' : ([...RECRUITS, HERALD][id]?.name ?? '')));
+    this.words = new Captions(nameOf);
     this.words.portrait = (id) => this.show?.portrait(id) ?? null;
     sheet.append(h1, c, this.words.el, this.album.el, this.patches.el, this.motto, this.menu.el);
     const { w, h } = this.pixels();
@@ -249,6 +253,33 @@ export class Game {
     show.scene.add(this.title.group);
     await show.warm(night.world);
     this.toTitle();
+    this.abroad = this.beyond(cast, show);
+  }
+
+  /** Somewhere further on, with no title and no waiting for the rest of the world to be made on the way there. */
+  async skipTo(world: World): Promise<void> {
+    await this.abroad;
+    const { night } = this;
+    if (!night) return;
+    this.words.clear();
+    night.enter(world);
+    this.sound.again();
+    this.hold();
+    this.fade = this.linen = this.dim = 0;
+    this.title.done = 0;
+    if (this.show) this.show.posing = this.show.turning = false;
+    this.opened = 9;
+    this.to('play');
+  }
+
+  /** While somebody is busy in the field, everything on the other side of the gate is made, by as many hands as can be spared. */
+  private async beyond(cast: Cast, show: Show): Promise<void> {
+    await show.settle(await makeCountry(cast, (navigator.hardwareConcurrency || 4) > 5 ? 3 : 2));
+  }
+
+  /** She has got to the gate before anybody has finished what is on the other side of it. */
+  private get early(): boolean {
+    return this.stage === 'play' && this.night?.world.country?.open === true && !this.show?.valley;
   }
 
   /** The opening picture, with the title hung over it. */
@@ -533,7 +564,15 @@ export class Game {
         this.turning = null;
         then();
       }
-    } else this.shut = Math.max(0, this.shut - dt / 0.8);
+    } else if (this.early) {
+      this.shut = Math.min(1, this.shut + dt / 0.34);
+      if (this.shut >= 1 && night) night.paused = true;
+    } else {
+      // Nobody will know how nearly it wasn't there.
+      if (this.waited && night && stage === 'play') night.paused = false;
+      this.shut = Math.max(0, this.shut - dt / 0.8);
+    }
+    this.waited = this.early;
     if (stage === 'album' && album.finished && !this.menu.isOpen && !this.turning)
       this.menu.open({
         name: 'What they said',

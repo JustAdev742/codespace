@@ -1,10 +1,11 @@
 // One night in one field, in real time: hands in, sixtieths of a second through the rules, pictures out.
 
 import type { Input } from '../input/input.ts';
-import { bonfire } from '../sim/bonfire.ts';
 import { preview } from '../sim/belief.ts';
+import { evening } from '../sim/country.ts';
 import { idle, step } from '../sim/step.ts';
 import { DT, type Hero, type Intent, type SimEvent, type World } from '../sim/types.ts';
+import { lerp, smooth, type Vec3 } from '../sim/vec.ts';
 import { Eye } from './camera.ts';
 import { Last } from './last.ts';
 import type { Shot, Show } from './show.ts';
@@ -12,6 +13,16 @@ import { Cut, compose, type Take } from './take.ts';
 
 export interface Listener {
   event(world: World, e: SimEvent): void;
+}
+
+/** How long somebody else's picture takes to become hers again, when she walks out of it. */
+const HANDS_OVER = 1.35;
+
+/** Part of the way from one picture to another. */
+function between(a: Shot, b: Shot, k: number): Shot {
+  const mix = (p: Vec3, q: Vec3): Vec3 => ({ x: lerp(p.x, q.x, k), y: lerp(p.y, q.y, k), z: lerp(p.z, q.z, k) });
+  const soft = (s: Shot): number => s.soft ?? s.focus * 0.36;
+  return { pos: mix(a.pos, b.pos), look: mix(a.look, b.look), fov: lerp(a.fov, b.fov, k), focus: lerp(a.focus, b.focus, k), deep: lerp(a.deep ?? 1, b.deep ?? 1, k), soft: lerp(soft(a), soft(b), k) };
 }
 
 export class Night {
@@ -32,13 +43,15 @@ export class Night {
   readonly last = new Last();
   /** While this is true nobody's hands are on her. */
   hands = true;
+  /** The last picture that was somebody else's idea, and how long ago it stopped being. */
+  private given: { shot: Shot; t: number } | null = null;
   private left = 0;
   private readonly at = { x: 0, y: 0, z: 0 };
 
   constructor(show: Show, input: Input, seed: number) {
     this.show = show;
     this.input = input;
-    this.world = bonfire(seed);
+    this.world = evening(seed);
     this.eye = new Eye(this.hero.view);
     this.show.begin(this.world);
   }
@@ -48,9 +61,15 @@ export class Night {
   }
 
   again(seed: number, waiting = false): void {
-    this.world = bonfire(seed);
+    this.enter(evening(seed), waiting);
+  }
+
+  /** Whatever sort of evening it is. */
+  enter(world: World, waiting = false): void {
+    this.world = world;
     this.world.waiting = waiting;
     this.shot = null;
+    this.given = null;
     this.cut = null;
     this.last.again();
     this.paused = false;
@@ -108,6 +127,40 @@ export class Night {
       case 'land':
         if (e.speed > 9) eye.jolt(0.35);
         break;
+      case 'swat':
+        eye.jolt(0.12);
+        input.thump(0.2, 0.35, 60);
+        break;
+      case 'lamp':
+        if (e.hers) input.thump(0.15, 0.3, 50);
+        break;
+      case 'shade':
+        // It is felt before it is seen, by anybody holding anything that can shake.
+        input.thump(0.12, 0.5, 900);
+        break;
+      case 'become':
+        eye.jolt(e.n === 0 ? 0.42 : 0.3);
+        input.thump(1, 0.8, 340);
+        break;
+      case 'heave':
+        eye.jolt(0.26);
+        input.thump(0.6, 0.35, 110);
+        break;
+      case 'door':
+        eye.jolt(e.act === 'free' || e.act === 'off' ? 0.6 : e.act === 'jam' ? 0.42 : 0.18);
+        input.thump(e.act === 'shut' ? 0.2 : 0.9, 0.5, 200);
+        break;
+      case 'port':
+        input.thump(0.5, 0.7, 900);
+        break;
+      case 'mishap':
+        eye.jolt(e.what === 'landing' || e.what === 'floor' ? 0.55 : 0.16);
+        input.thump(0.45, 0.4, 120);
+        break;
+      case 'thump':
+        eye.jolt(0.22);
+        input.thump(0.4, 0.2, 70);
+        break;
       default:
     }
   }
@@ -123,6 +176,21 @@ export class Night {
   /** Whichever of those there is. */
   get staged(): Take | null {
     return this.cut?.on ? this.cut.take : this.last.take;
+  }
+
+  /** What to look at: whatever somebody has arranged, and otherwise what the player is looking at. She walks out of a picture on the road; she doesn't blink out of it. */
+  private view(theirs: Shot | null, dt: number): Shot {
+    const { eye } = this;
+    if (theirs || !this.world.country?.open) {
+      this.given = theirs && { shot: theirs, t: 0 };
+      return theirs ?? eye;
+    }
+    if (!this.given) return eye;
+    this.given.t += dt;
+    const k = smooth(this.given.t / HANDS_OVER);
+    if (k < 1) return between(this.given.shot, eye, k);
+    this.given = null;
+    return eye;
   }
 
   /** A sixtieth of a second with somebody else's hands on her, and nobody looking. */
@@ -166,7 +234,7 @@ export class Night {
       eye.update(world, h, this.at, dt);
       const shot = this.shot?.(eye, dt);
       show.stage(this.staged, world);
-      show.look((this.cut?.on ? this.cut.shot() : null) ?? this.last.shot() ?? shot ?? eye);
+      show.look(this.view((this.cut?.on ? this.cut.shot() : null) ?? this.last.shot() ?? shot ?? null, dt));
       show.animate(world, dt, a);
       for (const f of this.after) f(dt);
     }
