@@ -1,37 +1,60 @@
 # Progress
 
-Read this first, then `docs/DECISIONS.md`, `scorecard.json` and `git log`. Run `./dev.sh test` before changing anything.
+Start here, then read [DECISIONS.md](DECISIONS.md), [`scorecard.json`](../scorecard.json) and `git log`. Run `./dev.sh test` before you change anything.
 
 ## Done
-- **Stage 1, foundations.** One-command build and test (`./dev.sh build | test | web | hashes`), the
-  node-beam baseline (`baseline/`), test harness, deterministic math and SIMD layer.
-- **Stage 2, drivable.** Brush tires, hardpoint suspension, implicit driveline, driver aids, vehicle
-  files, C interface, npm package, procedural car bodies, and the playground (`playground/`):
-  proving ground, five vehicles, chase and trackside cameras, effects, synthesised sound,
-  telemetry, force overlay, tuning, slow motion and exact replay.
 
-- **Stage 3, solver bake-off.** Three structural solvers on the same tube, rail and frame
-  (`docs/bakeoff.md`); a linearly implicit co-rotational frame solver with a direct solve won.
-- **Stage 4, crashable (nearly done).** Generated frame of 65 to 69 nodes per car, plasticity, folding,
-  fracture, skin contact, self-contact, car against car, panels and wheels that come off, damage that
-  changes driving (toe, shafts, radiator, tires), deforming mesh in the playground, sleep.
-- **Baseline car** (`baseline/car.cpp`): 458 nodes, 2494 beams, 2000 Hz; `bench/whole.cpp` compares it.
+| Stage | State |
+|---|---|
+| 1 Foundations | One command for each job (`./dev.sh`), test harness, deterministic mathematics, node-beam baseline as a part, a frame and a whole car, benchmark |
+| 2 Drivable | Tires, suspension, driveline, driver's aids, vehicle files, C interface, npm package, playground |
+| 3 Bake-off | Three structural solvers on the same parts ([bakeoff.md](bakeoff.md)); one kept, the others deleted |
+| 4 Crashable | Folding, fracture, sheet metal, glass, panels and wheels that come off, contact with the world, other cars and itself, damage that changes driving |
+| 5 Depth | Heat, wear, pressure, soft ground, all drivetrains and suspensions of the brief, truck, bus, trailers, motorcycle, slipstream |
+| 6 Scale | Three levels of detail, threads, sleep, traffic; playground with replay, tuning, telemetry, overlays and the baseline side by side |
+| 7 Adapters | Browser (three.js, Babylon.js, worker), Unreal, Unity, Godot, a quick start for each |
 
-## Next
-- Stage 4 rest: flex modes for the undamaged body, host forces through the C interface.
-- `./dev.sh bench` and `scorecard.json`, then make driving and the tail of a crash cheaper.
-- Stage 5: motorcycle, truck and trailer, remaining powertrains and suspensions, soft ground checks.
-- Stage 6: detail levels, thread tests, 10,000-run robustness test, showcase polish.
-- Stage 7: Unreal, Unity, Godot, quick starts.
+## Checked how
+
+| Check | Command | Last result |
+|---|---|---|
+| Validation and unit tests | `./dev.sh test` | @TEST@ |
+| Address and undefined-behaviour checks | `./dev.sh asan` | @ASAN@ |
+| 10,000 random runs: drops, rollovers, kerbs, pile-ups, random inputs | `./dev.sh robust 10000` | @ROBUST@ |
+| The same crash on x64 (clang and gcc), WebAssembly and ARM64 (emulated) | `./dev.sh hashes` | @HASH@ |
+| npm package in node, a page, a worker, and the quick start in an empty folder | `./dev.sh web-test` | @WEB@ |
+| Unreal, Unity and Godot adapters | `./dev.sh unreal`, `unity`, `godot` | @ADAPT@ |
+| Scorecard | `./dev.sh bench` | see `scorecard.json` |
+
+## Not tested
+
+- **Unreal and Unity**: neither is installed here. Their code compiles and runs against stand-ins (Unreal) and reference assemblies and stand-ins (Unity), but no editor has
+  opened it. The Windows library for Unity is cross-compiled and has not been run. There is no macOS library for Unity or Godot.
+- **ARM64** ran under an emulator (qemu), not on a phone or a Mac.
+- **Steering wheels and force feedback**: the mapping and the torque exist, but no wheel was at hand. Gamepads were tested with made-up input only.
+- **Browsers** other than Chromium, and graphics on a real graphics card: every picture was drawn by a software renderer, so the frame rate of the playground is unknown.
+- **BeamNG.drive** was not measured. `baselines/beamng/` takes captures.
+- **Sound** was judged by its spectrum, not by ear.
 
 ## Known problems
-- Crash cost is not yet 5x below the baseline (measured about 1x before optimisation, see scorecard).
-- Loose wheels that topple make or lose up to about 1 % of the crash energy.
-- The kart's brakes and gearing are not tuned (100-0 km/h is far too long).
-- Trees look like toys up close.
-- Steering wheels: the mapping is written but no wheel was available to test it.
-- Soil and wet-road parameters still need their sources in `docs/VALIDATION.md`.
 
-## How to check driving without hands
-`playground/lap.html` runs a keyboard autopilot (key taps only, 180 ms reaction time) around the
-handling course and reports laps, excursions and spins.
+- **Crash cost.** The first second of a crash costs about as much as the baseline's, not a fifth of it. Folding metal needs the same 2000 substeps a second here; there are
+  far fewer elements, but everything around them (tires, contact, books, waking and sleeping) costs as much as they do.
+- **Driving at 400 Hz** costs about a quarter of the baseline. It is five times cheaper and more at 200 Hz, where its errors are still no larger than the baseline's.
+- The pickup springs back too little after a barrier, and trucks, buses, buggies, karts and motorcycles have no published barrier test to be held against.
+- The motorcycle needs about a seventh more distance to stop than the sports bike it is compared with, and its frame is stiffer than a real one.
+- Structures wake up where the load says so. A blow that only just wakes something can be seen as a small jump in the energy books, never in the picture.
+- Trees and buildings of the playground are simple.
+
+## Next
+
+1. Open the Unreal and Unity adapters in their engines and fix what the real compilers and editors say.
+2. Make crashes cheaper: longer substeps for members that have come to rest, and one pass over all bodies instead of one per kind of force.
+3. Ruts and tracks for tracked vehicles; the driveline already takes any number of wheels.
+4. Real captures from BeamNG.drive next to ours.
+
+## How to find your way
+
+`./dev.sh` without arguments lists its commands. Physics starts at `core/src/step.cpp` (one step of a car) and `core/src/impact.cpp` (a step of a crash). `core/src/generate.cpp` turns a
+vehicle file into a model, `core/src/framekit.cpp`, `frame.cpp` and `body.cpp` make structure and skin. A single random run is repeated with
+`SHUNT_SEED=<n> ./build/native/shunt_tests robust.random`. The playground takes `?drive&car=hatch&place=course` and, for scripts, `?manualclock` with `window.game`.

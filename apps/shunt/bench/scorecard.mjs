@@ -66,12 +66,14 @@ async function whole(run) {
 }
 
 // ---- cars in a frame ----------------------------------------------------------------------------------------------------
-function carsNative() {
+function carsNative(equal) {                                         // equal: the rate at which the engine is as close to its own fine result as the baseline
   const out = {};
-  for (const t of [1, threads]) { const best = {}; for (let i = 0; i < Math.max(2, rounds / 2); ++i) for (const s of ['engine', 'baseline', 'light']) best[s] = Math.max(best[s] || 0, alone('cars', s, RATE[s], t).cars); out[`${t} thread${t > 1 ? 's' : ''}`] = { ...best, ratio: round(best.engine / best.baseline), ratioToLight: round(best.engine / best.light) }; say(`  cars, ${t} threads: ${JSON.stringify(best)}`); }
+  for (const t of [1, threads]) { const best = {}; for (let i = 0; i < Math.max(2, rounds / 2); ++i) for (const s of ['engine', 'baseline', 'light']) best[s] = Math.max(best[s] || 0, alone('cars', s, RATE[s], t).cars);
+    if (equal) for (let i = 0; i < Math.max(2, rounds / 2); ++i) best.engineAtEqualError = Math.max(best.engineAtEqualError || 0, alone('cars', 'engine', equal, t).cars);
+    out[`${t} thread${t > 1 ? 's' : ''}`] = { ...best, ratio: round(best.engine / best.baseline), ...(equal ? { ratioAtEqualError: round(best.engineAtEqualError / best.baseline) } : {}), ratioToLight: round(best.engine / best.light) }; say(`  cars, ${t} threads: ${JSON.stringify(best)}`); }
   return out;
 }
-async function inBrowser() {
+async function inBrowser(equal) {
   if (!existsSync(join(root, 'build/web/shunt_bench.mjs'))) return { missing: 'build/web/shunt_bench.mjs, run ./dev.sh web first' };
   let chromium; try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { return { missing: 'playwright' }; }
   const type = { '.html': 'text/html', '.mjs': 'text/javascript', '.wasm': 'application/wasm' };
@@ -83,7 +85,8 @@ async function inBrowser() {
     for (let i = 0; i < Math.max(2, rounds / 2); ++i) for (const s of ['engine', 'baseline']) {
       cars[s] = Math.max(cars[s] || 0, (await run('cars', s, RATE[s], 1)).cars); drive[s] = Math.min(drive[s] || 1e9, (await run('drive', s, RATE[s], 1)).msPerSecond); crash[s] = Math.min(crash[s] || 1e9, (await run('crash', s, RATE[s], KMH, 2)).msFirstSecond);
     }
-    const out = { browser: `Chromium ${b.version()}, WebAssembly SIMD, one thread`, cars: { ...cars, ratio: round(cars.engine / cars.baseline) }, driving: { ...drive, ratio: round(drive.baseline / drive.engine) }, crash: { ...crash, ratio: round(crash.baseline / crash.engine) } }; say(`  browser: ${JSON.stringify(out)}`); return out;
+    if (equal) for (let i = 0; i < Math.max(2, rounds / 2); ++i) { cars.engineAtEqualError = Math.max(cars.engineAtEqualError || 0, (await run('cars', 'engine', equal, 1)).cars); drive.engineAtEqualError = Math.min(drive.engineAtEqualError || 1e9, (await run('drive', 'engine', equal, 1)).msPerSecond); }
+    const out = { browser: `Chromium ${b.version()}, WebAssembly SIMD, one thread`, cars: { ...cars, ratio: round(cars.engine / cars.baseline), ...(equal ? { ratioAtEqualError: round(cars.engineAtEqualError / cars.baseline) } : {}) }, driving: { ...drive, ratio: round(drive.baseline / drive.engine), ...(equal ? { ratioAtEqualError: round(drive.baseline / drive.engineAtEqualError) } : {}) }, crash: { ...crash, ratio: round(crash.baseline / crash.engine) } }; say(`  browser: ${JSON.stringify(out)}`); return out;
   } finally { await b.close(); server.close(); }
 }
 
@@ -93,15 +96,14 @@ say('parts'); const P = await parts();
 say('driving'); const D = await whole('drive');
 say('crash'); const C = await whole('crash');
 say('step size'); const [se, sb] = await parallel([['stable', 'engine'], ['stable', 'baseline']]);
-say('cars'); const N = carsNative(); const W = browser ? await inBrowser() : { missing: 'left out with --no-browser' };
-const A = alone('author');
-
 const E = `engine at ${RATE.engine} Hz`, B = `baseline at ${RATE.baseline} Hz`, L = `light at ${RATE.light} Hz`;
 const worst = (e) => Math.max(...Object.values(e.errorAgainst8xFiner));
 // Equal error: the lowest rate at which every result of the engine is at least as close to its own result at an 8 times finer step as
 // that of the baseline is to its own.
 const asGood = (e, b) => Object.keys(e.errorAgainst8xFiner).every((k) => e.errorAgainst8xFiner[k] <= b.errorAgainst8xFiner[k]);
 const equalRate = (runs, key) => { const hz = Object.keys(runs).filter((k) => k.startsWith('engine') && asGood(runs[k], runs[B])).map((k) => parseInt(k.split(' ')[2])).sort((a, b) => a - b)[0]; return hz ? { engineHz: hz, ratio: round(runs[B][key] / runs[`engine at ${hz} Hz`][key]) } : 'the engine does not reach the errors of the baseline at any rate that was tried'; };
+const equal = equalRate(D, 'msPerSecond').engineHz; say('cars'); const N = carsNative(equal); const W = browser ? await inBrowser(equal) : { missing: 'left out with --no-browser' };
+const A = alone('author');
 // What baselines/beamng/README.md describes, next to our own number for the same scenario.
 const beamng = captures.map((file) => {
   const c = JSON.parse(readFileSync(join(root, 'baselines/beamng', file), 'utf8'));
@@ -120,10 +122,20 @@ const card = {
     drivingCost: target(equalRate(D, 'msPerSecond').ratio ?? round(D[B].msPerSecond / D[E].msPerSecond), 5, { atEqualError: equalRate(D, 'msPerSecond'), atDefaultRates: round(D[B].msPerSecond / D[E].msPerSecond), againstLightBaseline: round(D[L].msPerSecond / D[E].msPerSecond), largestError: { engine: worst(D[E]), baseline: worst(D[B]) } }),
     crashCost: target(round(C[B].msFirstSecond / C[E].msFirstSecond), 5, { atEqualError: equalRate(C, 'msFirstSecond'), againstLightBaseline: round(C[L].msFirstSecond / C[E].msFirstSecond), at200Hz: round(C[B].msFirstSecond / C['engine at 200 Hz'].msFirstSecond), worstFrameMs: { engine: C[E].msWorstFrame, baseline: C[B].msWorstFrame }, largestError: { engine: worst(C[E]), baseline: worst(C[B]) }, limit: 'Folding members are stepped in explicit substeps of 0.5 ms, with 12 degrees of freedom, hardening and fracture each, and skin, tires and driveline go on beside them.' }),
     stepSize: { target: 'stable at 400 Hz or lower, counting every substep, where the baseline needs 2000 Hz', measured: steps, met: se.lowestHz <= 400 && Object.values(P).every((v) => v.engine.lowestStableHz <= 400) ? 'for driving and for structures that only bend; not while members fold in a crash, which takes 2000 Hz substeps' : false },
-    carCount: target(N['1 thread'].ratio, 5, { native: N, browser: W.cars || W }),
+    carCount: target(N['1 thread'].ratio, 5, { note: `At the default ${RATE.engine} Hz.${equal ? ` At ${equal} Hz, where the errors of driving are no larger than the baseline's, it is ${N['1 thread'].ratioAtEqualError}x native${W.cars ? ` and ${W.cars.ratioAtEqualError}x in the browser` : ''}.` : ''}`, native: N, browser: W.cars || W }),
     authoring: target(round(A.baseline / A.engine), 5, { valuesToWrite: { engine: A.engine, baseline: A.baseline } }),
   },
   ...(beamng.length ? { beamng } : {}), parts: P, driving: D, crash: C, browser: W, baselineCar: { nodes: A.baselineNodes, beams: A.baselineBeams, light: { nodes: A.lightNodes, beams: A.lightBeams } },
 };
 writeFileSync(join(root, 'scorecard.json'), JSON.stringify(card, null, 2) + '\n');
+{ // The table in README.md.
+  const q = card.ratios, x = (v) => (v > 0 ? `${round(v, 2)}x` : 'not measured'), file = join(root, 'README.md'), one = N['1 thread'], eq = q.drivingCost.atEqualError.engineHz, rows = [
+    ['CPU time to drive, at equal error', '5x', eq ? `**${x(q.drivingCost.measured)}** at ${eq} Hz` : 'not reached', `${x(q.drivingCost.atDefaultRates)} at the default ${RATE.engine} Hz, which is more accurate than the baseline`],
+    ['CPU time of the first second of a crash', '5x', `**${x(q.crashCost.measured)}**`, `worst frame ${C[E].msWorstFrame} ms against ${C[B].msWorstFrame} ms; ${x(q.crashCost.at200Hz)} at 200 Hz. Missed: folding metal takes 2000 substeps a second here as well`],
+    ['Step rate that stays stable', '400 Hz', `**${se.lowestHz} Hz** driving`, `the baseline needs ${sb.lowestHz} Hz. Not met while members fold, see above`],
+    ['Cars in a 60 fps frame, full detail', '5x', `**${x(one.ratio)}**`, `${one.engine} against ${one.baseline} on one thread, ${W.cars ? `${x(W.cars.ratio)} in the browser` : 'browser not measured'}, at ${RATE.engine} Hz${eq ? `; ${x(one.ratioAtEqualError)}${W.cars ? ` and ${x(W.cars.ratioAtEqualError)}` : ''} at ${eq} Hz` : ''}`],
+    ['Values to write for a car', '5x fewer', `**${x(q.authoring.measured)}**`, `${A.engine} against ${A.baseline}`]];
+  const text = `${rows.reduce((s, r) => `${s}| ${r.join(' | ')} |\n`, '| | Target | Measured | |\n|---|---|---|---|\n')}\nMeasured ${card.date} on ${card.hardware.cpu}, ${threads} logical CPUs, one thread unless it says otherwise.\n`;
+  if (!quick && existsSync(file)) writeFileSync(file, readFileSync(file, 'utf8').replace(/(<!-- scorecard -->\n)[^]*?(<!-- end -->)/, (_, a, b) => a + text + b));
+}
 const r = card.ratios; console.log(`\n${card.hardware.cpu}, ${threads} logical CPUs; ${card.commit}\n1 driving cost   ${r.drivingCost.measured}x   (target 5x) at equal error, engine at ${r.drivingCost.atEqualError.engineHz ?? '?'} Hz; ${r.drivingCost.atDefaultRates}x at ${RATE.engine} Hz\n2 crash cost     ${r.crashCost.measured}x   (target 5x), worst frame ${r.crashCost.worstFrameMs.engine} ms against ${r.crashCost.worstFrameMs.baseline} ms\n3 step size      driving stable from ${se.lowestHz} Hz, baseline from ${sb.lowestHz} Hz; crash substeps at 2000 Hz\n4 car count      ${r.carCount.measured}x on one thread, ${N[`${threads} threads`].ratio}x on ${threads}, ${W.cars ? W.cars.ratio + 'x in the browser' : 'browser not measured'}\n5 authoring      ${r.authoring.measured}x   (${A.engine} values against ${A.baseline})\nBeamNG.drive itself was not measured.\nwritten to scorecard.json`);
