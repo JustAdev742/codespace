@@ -218,11 +218,41 @@ class RobotAgent:
                     "input_schema": {"type": "object", "properties": props, "required": list(req) or list(props),
                                      "additionalProperties": False}}
         S = {"type": "string"}
+        N = {"type": "number"}
+        whole = getattr(self.bot, "b", None) is not None        # one controller for the whole body (the G1)
+        hand = {"type": "array", "items": N, "minItems": 3, "maxItems": 3,
+                "description": "[ahead, left, up]: metres in front of and to the left of your body's middle (right: "
+                               "negative), and above the floor"}
+        body_tools = [
+            t("move_body", "Do any movement described in words with your whole body (e.g. 'wave hello with both hands', "
+                           "'stretch both arms up', 'squat down and stand up', 'dance happily'): a motion model trained on "
+                           "hours of human motion makes it, so it can be anything, and it differs a little each time. You "
+                           "may step about while doing it. Hands must be free, with room for your arms.",
+              {"text": S, "seconds": N}),
+            t("whole_body", "Make up a movement yourself, as key poses your whole body goes through one after another, feet "
+                            "planted. For anything no other tool does: wipe, sweep, push, hold something out with both hands, "
+                            "bend to look under something, bow, exercise. A key pose gives only what matters: left and right "
+                            "(where that hand goes), height of the hips above the floor (0.79 standing, 0.45 deep crouch), "
+                            "lean (degrees forward), turn (degrees the chest turns left), seconds to get there. What you "
+                            "leave out goes back to standing. Arms are about 0.55 m long from shoulders 1.05 m up; leaning "
+                            "and crouching reach further. You stay in the last pose; stand_tall ends it. What you hold "
+                            "moves with your right hand. Tells you if a hand could not get there.",
+              {"poses": {"type": "array", "minItems": 1, "items": {
+                  "type": "object", "additionalProperties": False, "required": ["seconds"],
+                  "properties": {"seconds": N, "left": hand, "right": hand, "height": N, "lean": N, "turn": N}}}}),
+        ] if whole else [
+            t("move_body", "Do any movement of your arms described in words (e.g. 'wave hello with both hands', 'stretch "
+                           "both arms up', 'celebrate', 'beckon someone over'): a motion model trained on hours of human "
+                           "motion makes it, so it can be anything, and it differs a little each time. Your arms only "
+                           "swing forward/back and bend at the elbow, so you show a simplified version. Hand must be free.",
+              {"text": S, "seconds": N}),
+        ]
         return [
             t("look", "Look: turn on the spot by `turn_deg` first (0 to look where you face) and get fresh pictures.",
               {"turn_deg": {"type": "number"}}),
             t("go_to", "Walk to a place: a room, furniture, a chair, a container, a person ('you' is the person "
-                       "talking). Stairs are climbed automatically.", {"place": {"type": "string", "enum": places}}),
+                       "talking). " + ("Doorsteps are fine; whole flights of stairs are beyond you." if whole else
+                                       "Stairs are climbed automatically."), {"place": {"type": "string", "enum": places}}),
             t("pick_up", "Find the object (searching likely rooms if needed), walk to it, hook its handle, lift it.",
               {"object": {"type": "string", "enum": objs}}),
             t("put", "Put what you hold on furniture, into a container (sink, bin, toy box, hamper), on the floor "
@@ -241,11 +271,7 @@ class RobotAgent:
             t("sit", "Sit on a chair.", {"chair": {"type": "string", "enum": sorted(h.b.chairs)}}),
             t("stand", "Stand up from sitting.", {}),
             t("say", "Say something out loud.", {"text": S}),
-            t("move_body", "Do any movement of your arms described in words (e.g. 'wave hello with both hands', 'stretch "
-                           "both arms up', 'celebrate', 'beckon someone over'): a motion model trained on hours of human "
-                           "motion makes it, so it can be anything, and it differs a little each time. Your arms only "
-                           "swing forward/back and bend at the elbow, so you show a simplified version. Hand must be free.",
-              {"text": S, "seconds": {"type": "number"}}),
+            *body_tools,
             t("gesture", "An arm gesture.", {"name": {"type": "string", "enum": ["wave", "point", "explain", "shrug", "welcome", "refuse"]}}),
             t("walk_to", "Walk to a point on the floor (x, y in metres, the coordinates in your state line), e.g. "
                          "along lanes across a room. Your arms keep the pose they have.",
@@ -253,7 +279,10 @@ class RobotAgent:
             t("shuffle", "A small body move onto a mark relative to where you stand: forward and left in metres "
                          "(each -0.6..0.6), and a turn in degrees (left positive).",
               {"forward": {"type": "number"}, "left": {"type": "number"}, "turn_deg": {"type": "number"}}),
-            t("move_hand", "Move your hook to a point: `ahead` metres in front of your body's centre and `up` metres "
+            t("move_hand", "Move your right hand to a point 0.2 m to the right of your body's middle: `ahead` metres in front "
+                           "and `up` metres above the floor (your body leans and crouches to help). Anything you hold moves "
+                           "with it. Returns how close it got. For other points or both hands: whole_body." if whole else
+                           "Move your hook to a point: `ahead` metres in front of your body's centre and `up` metres "
                            "above the floor you stand on (your shoulder is about 0.95 m up, the arm about 0.55 m long; "
                            "the arm swings in a plane 0.2 m to the right of your centre, so the point is in that "
                            "plane). Anything you hold moves with it. Returns how close the hook got.",
@@ -290,15 +319,22 @@ class RobotAgent:
         starter = "\n".join(f"- {n}: {d}" for n, (d, _) in STARTER.items())
         rooms = "; ".join(f"{n} ({b['box'][0]:.1f}, {b['box'][1]:.1f}, {b['box'][2]:.1f}, {b['box'][3]:.1f})"
                           for n, b in h.b.rooms.items() if n != "garden")
+        whole = getattr(self.bot, "b", None) is not None
+        body = """Your body: about 1.3 m tall, 35 kg, with legs, a waist and two full arms that all work together, so you can lean,
+crouch, twist and reach with either hand while you keep your balance. Your right hand holds things by their handle
+(every object here has one) or their rim; your left hand has no grip of its own: it can touch, push, steady and
+gesture. Heavy loads (over about 3 kg) may not come up, and you can't reach the back of a deep worktop. You step over
+doorsteps and into the sunken lounge, but whole flights of stairs are beyond you for now: say so rather than try.""" if whole else \
+            """Your body: you walk (stairs too), have one hook hand on the right arm that holds things by their handle (every object
+here has one), and a left arm for balance. Your right arm swings in a plane beside your body: the low-level skills
+line you up for it. You are small: heavy loads (over about 1.4 kg) may not come up, and you can't reach the back of a
+deep worktop."""
         return f"""You are the mind of {KM.BODY_NAME}, a small humanoid robot in a house (a physics simulation of one).
 You see through its head camera and a camera following it, and you act through tools. Every step you get both
 pictures and a state line. Decide what to do from what you see; after each action you see the result. Keep spoken
 lines short (say), and use them sparingly.
 
-Your body: you walk (stairs too), have one hook hand on the right arm that holds things by their handle (every object
-here has one), and a left arm for balance. Your right arm swings in a plane beside your body: the low-level skills
-line you up for it. You are small: heavy loads (over about 1.4 kg) may not come up, and you can't reach the back of a
-deep worktop. You cannot run, jump, climb onto furniture, or open closed doors. Your body and arms are solid: they
+{body} You cannot run, jump, climb onto furniture, or open closed doors. Your body and arms are solid: they
 bump into furniture and can knock things over. The state line's "close to your body" lists what is within 0.6 m of
 your sides, with the gap: leave room for your arm to swing before reaching, and shuffle away from something that is
 in the way.
@@ -313,7 +349,7 @@ hotter), food cooks with heat and time and burns if left, grime comes off when s
 it (cleaner spray helps), and a tool does what it is for only when used on the right thing.
 
 Two kinds of tools. Errand tools do a whole common action (go_to, pick_up, put, press, fill, pour, sit). Body tools
-are the parts those are made of (walk_to, shuffle, move_hand, grip, let_go, crouch, stand_tall, look), and use
+are the parts those are made of (walk_to, shuffle, move_hand, {'whole_body, ' if whole else ''}grip, let_go, crouch, stand_tall, look), and use
 and inspect work with tools and see how things are going: use them to
 do things no errand tool covers, or when an errand tool keeps failing - for example, hold something in a new pose
 while walking lanes, sweep the hook over a surface, or line up by hand for a handle the errand tool misses.
@@ -398,8 +434,14 @@ Your memory (from earlier tasks):
         elif name == "say":
             bot.say(inp["text"])
         elif name == "move_body":
-            from express import express
+            if getattr(bot, "b", None) is not None:
+                from moves import described as express
+            else:
+                from express import express
             ok, note = express(bot, inp["text"], float(inp.get("seconds") or 4.0))
+        elif name == "whole_body":
+            from moves import composed
+            ok, note = composed(bot, inp["poses"])
         elif name == "gesture":
             if not bot.seated:
                 h.gesture({"wave": "triumph"}.get(inp["name"], inp["name"]))

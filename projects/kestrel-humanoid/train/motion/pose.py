@@ -175,6 +175,14 @@ class Poser:
                 H[hold], H[:, hold], g[hold] = 0, 0, 0
                 H[hold, hold] = 1.0
             dv = np.linalg.solve(H, g)
+            for _ in range(3):                        # a joint at its limit stays there and the others do the work
+                j = p[7:]
+                stop = self.va[((j <= self.lo + 1e-6) & (dv[self.va] < 0)) | ((j >= self.hi - 1e-6) & (dv[self.va] > 0))]
+                if np.abs(dv[stop]).max(initial=0.0) < 1e-9:
+                    break
+                H[stop], H[:, stop], g[stop] = 0, 0, 0
+                H[stop, stop] = 1.0
+                dv = np.linalg.solve(H, g)
             dv *= min(1.0, 0.35 / max(np.abs(dv).max(), 1e-9))
             q = d.qpos.copy()
             mj.mj_integratePos(m, q, dv, 1.0)
