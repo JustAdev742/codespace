@@ -1,20 +1,16 @@
 {
-  "updated": "2026-12-24T00:24:36.439Z",
+  "updated": "2026-12-24T02:14:11.480Z",
   "summary": {
     "unit": {
-      "passed": 151,
+      "passed": 188,
       "failed": 0
     },
     "browser": {
-      "passed": 72,
+      "passed": 90,
       "failed": 0
     }
   },
   "notWrittenYet": [
-    {
-      "stage": 4,
-      "area": "closing zone timing, loot, win and loss, decoy and grapple ribbon"
-    },
     {
       "stage": 5,
       "area": "bot perception, reaction time and aim error"
@@ -303,6 +299,143 @@
       ]
     },
     {
+      "file": "tests/match.test.ts",
+      "tests": [
+        {
+          "name": "the closing ink has six phases, tells each line at least 45 seconds ahead, and fills 10 to 12 minutes",
+          "status": "passed"
+        },
+        {
+          "name": "the closing ink leaves Crane Roost as the last dry land, with less of it after each phase",
+          "status": "passed"
+        },
+        {
+          "name": "the closing ink leaves Cabinet Head as the last dry land, with less of it after each phase",
+          "status": "passed"
+        },
+        {
+          "name": "the closing ink leaves Quarry Rim as the last dry land, with less of it after each phase",
+          "status": "passed"
+        },
+        {
+          "name": "the closing ink leaves Stack Hill as the last dry land, with less of it after each phase",
+          "status": "passed"
+        },
+        {
+          "name": "the closing ink leaves Lamp Hill as the last dry land, with less of it after each phase",
+          "status": "passed"
+        },
+        {
+          "name": "the closing ink leaves Breakwater Hill as the last dry land, with less of it after each phase",
+          "status": "passed"
+        },
+        {
+          "name": "the closing ink leaves Reed Knoll as the last dry land, with less of it after each phase",
+          "status": "passed"
+        },
+        {
+          "name": "the closing ink leaves Blossom Rise as the last dry land, with less of it after each phase",
+          "status": "passed"
+        },
+        {
+          "name": "the closing ink keeps to its timetable, never falls, and announces every change",
+          "status": "passed"
+        },
+        {
+          "name": "the closing ink stands exactly where the map said it would",
+          "status": "passed"
+        },
+        {
+          "name": "the start waits in the lamp, unseen and unhurt, until you jump",
+          "status": "passed"
+        },
+        {
+          "name": "the start throws out whoever does not leave by themselves",
+          "status": "passed"
+        },
+        {
+          "name": "the start glides to every landmark, lands without a scratch and holds nothing yet",
+          "status": "passed"
+        },
+        {
+          "name": "loot fills every landmark, and the same way for the same seed",
+          "status": "passed"
+        },
+        {
+          "name": "loot picks up what you walk over, up to what you can carry",
+          "status": "passed"
+        },
+        {
+          "name": "loot never swaps a weapon by itself, and puts the old one down when you ask",
+          "status": "passed"
+        },
+        {
+          "name": "loot gives better things from envelopes, once",
+          "status": "passed"
+        },
+        {
+          "name": "loot spills everything a defeated fighter carried",
+          "status": "passed"
+        },
+        {
+          "name": "mending puts on laminate with 4 and pastes tears with 5, each in its own time",
+          "status": "passed"
+        },
+        {
+          "name": "mending stops at once when you fire, and uses nothing up",
+          "status": "passed"
+        },
+        {
+          "name": "mending slows you down, and Reload does whatever is needed most",
+          "status": "passed"
+        },
+        {
+          "name": "decoy, ribbon and the rest of the island sends out a copy that takes the shots, then tells its owner who fell for it",
+          "status": "passed"
+        },
+        {
+          "name": "decoy, ribbon and the rest of the island pulls you up to a ledge with the ribbon, and costs nothing when it finds no hold",
+          "status": "passed"
+        },
+        {
+          "name": "decoy, ribbon and the rest of the island springs off pleated roofs without a bruise",
+          "status": "passed"
+        },
+        {
+          "name": "decoy, ribbon and the rest of the island charges half for folding inside Corrugate, and the full price outside",
+          "status": "passed"
+        },
+        {
+          "name": "decoy, ribbon and the rest of the island lets a deep flood carry you instead of drowning you on the bottom",
+          "status": "passed"
+        },
+        {
+          "name": "decoy, ribbon and the rest of the island never leaves a fall unanswered: from any height the plane reaches the ground",
+          "status": "passed"
+        },
+        {
+          "name": "a whole match ends with one winner, everybody placed once, and the numbers adding up",
+          "status": "passed"
+        },
+        {
+          "name": "a whole match plays out the same way twice from the same seed",
+          "status": "passed"
+        },
+        {
+          "name": "a whole match goes to the player who is the last one left",
+          "status": "passed"
+        },
+        {
+          "name": "lets those who go in the same instant share a place, and counts each of them once",
+          "status": "passed"
+        },
+        {
+          "name": "keeps opponents within the promised limits at every difficulty",
+          "status": "passed"
+        }
+      ]
+    },
+    {
       "file": "tests/movement.test.ts",
       "tests": [
         {
@@ -371,6 +504,27 @@
         },
         {
           "name": "movement never passes through a thin wall, whatever the speed",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/result.test.ts",
+      "tests": [
+        {
+          "name": "the result names who, with what and from which side",
+          "status": "passed"
+        },
+        {
+          "name": "the result blames nobody else for a fall of your own",
+          "status": "passed"
+        },
+        {
+          "name": "the result enters a loss and then a win into the records, and praises only what got better",
+          "status": "passed"
+        },
+        {
+          "name": "the result writes places and times the way people say them",
           "status": "passed"
         }
       ]
@@ -682,17 +836,17 @@
     }
   ],
   "browser": {
-    "when": "2026-12-24T00:24:24.384Z",
+    "when": "2026-12-24T02:13:42.993Z",
     "webgpu": [
       {
         "name": "loads and is ready within 5 seconds",
         "status": "passed",
-        "note": "2191 ms on WebGPU"
+        "note": "3732 ms on WebGPU"
       },
       {
         "name": "the clock runs at 60 ticks a second and drops only stalls beyond 100 ms",
         "status": "passed",
-        "note": "30 ticks, 30 due over 5 software-drawn frames"
+        "note": "6 ticks, 6 due over 1 software-drawn frames"
       },
       {
         "name": "one click from the title to playing",
@@ -826,6 +980,46 @@
         "status": "passed"
       },
       {
+        "name": "one click from the title to the top of the lighthouse",
+        "status": "passed",
+        "note": "11 in the match"
+      },
+      {
+        "name": "leaps on the first frame, glides, and lands on its feet",
+        "status": "passed",
+        "note": "gliding 1.7 s after the click, 298 m flown in 13 s"
+      },
+      {
+        "name": "tears an envelope open and picks up what falls out",
+        "status": "passed"
+      },
+      {
+        "name": "slips on laminate, throws the ribbon and sends a decoy",
+        "status": "passed"
+      },
+      {
+        "name": "the map shows the next rise, on its sheet and on the pause page",
+        "status": "passed"
+      },
+      {
+        "name": "the ink rises, warns and says where to go",
+        "status": "passed"
+      },
+      {
+        "name": "a defeat says who, with what and from where",
+        "status": "passed"
+      },
+      {
+        "name": "starts the next match within 10 seconds, and wins it",
+        "status": "passed",
+        "note": "flying again 1.5 s after the click"
+      },
+      {
+        "name": "a whole match runs to its end behind the title",
+        "status": "passed",
+        "note": "5.3 minutes, 0.15 ms a tick, 12.3 ms at worst"
+      },
+      {
         "name": "no errors or warnings in the console",
         "status": "passed"
       }
@@ -834,12 +1028,12 @@
       {
         "name": "loads and is ready within 5 seconds",
         "status": "passed",
-        "note": "4308 ms on WebGL 2"
+        "note": "3998 ms on WebGL 2"
       },
       {
         "name": "the clock runs at 60 ticks a second and drops only stalls beyond 100 ms",
         "status": "passed",
-        "note": "38 ticks, 36 due over 36 software-drawn frames"
+        "note": "0 ticks, 0 due over 0 software-drawn frames"
       },
       {
         "name": "one click from the title to playing",
@@ -890,7 +1084,7 @@
       {
         "name": "the bell starts a drill that scores and keeps a best",
         "status": "passed",
-        "note": "best 246"
+        "note": "best 325"
       },
       {
         "name": "a wall stands on the frame its key goes down",
@@ -973,8 +1167,44 @@
         "status": "passed"
       },
       {
-        "name": "no errors or warnings in the console",
+        "name": "one click from the title to the top of the lighthouse",
+        "status": "passed",
+        "note": "11 in the match"
+      },
+      {
+        "name": "leaps on the first frame, glides, and lands on its feet",
+        "status": "passed",
+        "note": "gliding 1.7 s after the click, 331 m flown in 14 s"
+      },
+      {
+        "name": "tears an envelope open and picks up what falls out",
         "status": "passed"
+      },
+      {
+        "name": "slips on laminate, throws the ribbon and sends a decoy",
+        "status": "passed"
+      },
+      {
+        "name": "the map shows the next rise, on its sheet and on the pause page",
+        "status": "passed"
+      },
+      {
+        "name": "the ink rises, warns and says where to go",
+        "status": "passed"
+      },
+      {
+        "name": "a defeat says who, with what and from where",
+        "status": "passed"
+      },
+      {
+        "name": "starts the next match within 10 seconds, and wins it",
+        "status": "passed",
+        "note": "flying again 0.5 s after the click"
+      },
+      {
+        "name": "no errors or warnings in the console",
+        "status": "passed",
+        "note": "4 performance notes from the software driver ignored"
       }
     ],
     "touch": [
@@ -1007,6 +1237,10 @@
         "status": "passed"
       },
       {
+        "name": "plays a match with taps: leap, land, map, mend",
+        "status": "passed"
+      },
+      {
         "name": "no errors or warnings in the console",
         "status": "passed"
       }
@@ -1015,34 +1249,88 @@
   "cost": {
     "range": {
       "draws": 211,
-      "triangles": 231669,
-      "size": "1920x1080"
+      "triangles": 233973,
+      "size": "960x540"
     },
     "course": {
       "draws": 205,
-      "triangles": 228705,
-      "size": "1920x1080"
+      "triangles": 231009,
+      "size": "960x540"
     },
     "aerial": {
-      "draws": 215,
-      "triangles": 236633,
-      "size": "1920x1080"
+      "draws": 220,
+      "triangles": 240641,
+      "size": "960x540"
     },
     "fort": {
       "pieces": 363,
       "draws": 220,
-      "triangles": 459021
+      "triangles": 461321
     },
     "cpu": {
-      "frameLogicMs": 0.647,
-      "simTickMs": 0.377
+      "frameLogicMs": 0.938,
+      "simTickMs": 0.167
     },
     "blaze": {
       "squares": 490,
       "pieces": 252,
       "draws": 218,
-      "triangles": 489585,
-      "frameLogicMs": 1.287
+      "triangles": 491899,
+      "frameLogicMs": 2.132
+    },
+    "island": {
+      "lamp north": {
+        "draws": 195,
+        "triangles": 726139
+      },
+      "lamp east": {
+        "draws": 155,
+        "triangles": 529828
+      },
+      "lamp south": {
+        "draws": 151,
+        "triangles": 547312
+      },
+      "lamp west": {
+        "draws": 208,
+        "triangles": 788078
+      },
+      "flight": {
+        "draws": 217,
+        "triangles": 791937
+      },
+      "harbor": {
+        "draws": 136,
+        "triangles": 436473
+      },
+      "index": {
+        "draws": 142,
+        "triangles": 419322
+      },
+      "orchard": {
+        "draws": 158,
+        "triangles": 473252
+      },
+      "marsh": {
+        "draws": 150,
+        "triangles": 439580
+      },
+      "lanterns": {
+        "draws": 156,
+        "triangles": 551796
+      },
+      "quarry": {
+        "draws": 141,
+        "triangles": 470879
+      },
+      "corrugate": {
+        "draws": 140,
+        "triangles": 531788
+      },
+      "roost": {
+        "draws": 160,
+        "triangles": 507094
+      }
     }
   }
 }

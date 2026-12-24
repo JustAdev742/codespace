@@ -61,13 +61,14 @@ export class MapSheet {
     this.close();
     this.painted = '';
     this.drawn = 99;
-    if (this.level === level) return;
-    this.level = level;
-    for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) this.heights[j * CELLS + i] = level.heightAt((i + 0.5) * PER - EXTENT, (j + 0.5) * PER - EXTENT);
     this.engrave(level);
   }
 
-  private engrave(level: Level): void {
+  /** Draws the land itself, once. */
+  engrave(level: Level): void {
+    if (this.level === level) return;
+    this.level = level;
+    for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) this.heights[j * CELLS + i] = level.heightAt((i + 0.5) * PER - EXTENT, (j + 0.5) * PER - EXTENT);
     const land = document.createElement('canvas'), g = this.print.getContext('2d')!, step = (EXTENT * 2) / LAND;
     land.width = land.height = LAND;
     const lg = land.getContext('2d')!, img = lg.createImageData(LAND, LAND), px = img.data;

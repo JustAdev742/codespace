@@ -66,11 +66,13 @@ export class MatchMode implements Mode {
     this.flood.start(sim);
   }
 
+  private readonly near = new Map<string, Point[]>();
   /** Somewhere open next to loot: mostly at a landmark, sometimes at one of the stops between. */
   private dropFor(sim: Sim, rng: Rng): Point {
     const nav = Nav.of(sim.level), spots = sim.level.spots ?? [];
     const at = rng.next() < 0.74 ? LANDMARKS[rng.int(LANDMARKS.length)]! : { ...SITES[rng.int(SITES.length)]!, radius: 22 };
-    const near = spots.filter((s) => Math.hypot(s.x - at.x, s.z - at.z) < at.radius && s.y < sim.level.heightAt(s.x, s.z) + 1.8);
+    let near = this.near.get(`${at.x},${at.z}`);
+    if (!near) this.near.set(`${at.x},${at.z}`, (near = spots.filter((s) => Math.hypot(s.x - at.x, s.z - at.z) < at.radius && s.y < sim.level.heightAt(s.x, s.z) + 1.8)));
     for (let n = 0; n < 40; n++) {
       const s = near.length > 0 ? near[rng.int(near.length)]! : at, a = rng.range(0, TAU), r = rng.range(1, 9), x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r;
       if (!nav.solid(x, z) && nav.floor(x, z) > 0.6) return { x, z };

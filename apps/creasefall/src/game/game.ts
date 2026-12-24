@@ -26,7 +26,8 @@ import { MatchMode } from '../sim/matchMode.ts';
 import { initPhysics } from '../sim/physics.ts';
 import { Sim } from '../sim/sim.ts';
 import { emptyCommand } from '../sim/types.ts';
-import type { InputCommand, PieceKind, SimEvent } from '../sim/types.ts';
+import { Nav } from '../sim/bots/nav.ts';
+import type { InputCommand, Level, PieceKind, SimEvent } from '../sim/types.ts';
 import { crosshairPoint } from '../sim/weapons.ts';
 import { YardMode } from '../sim/yardMode.ts';
 import { h } from '../ui/dom.ts';
@@ -76,6 +77,7 @@ export class Game {
   private field!: FieldProps;
   private world!: World;
   private readonly worlds = new Map<Setting, World>();
+  private island!: Level;
   private flames!: Flames;
   /** Where the sheet in hand would go, and what refolding would cut. Worked out once a frame for the ghost and the HUD. */
   private ghost: FoldTarget | null = null;
@@ -132,7 +134,12 @@ export class Game {
   }
 
   async load(): Promise<void> {
-    await Promise.all([this.view.init(), initPhysics(), document.fonts.load('20px "Creasefall Fold"')]);
+    const parts = Promise.all([this.view.init(), initPhysics(), document.fonts.load('20px "Creasefall Fold"')]);
+    // The browser fetches and compiles those on other threads. The island is folded meanwhile.
+    await new Promise((done) => setTimeout(done));
+    this.island = levelFor('island');
+    Nav.of(this.island);
+    await parts;
     const { scene, paper } = this.view;
     this.flames = new Flames(paper, 1800);
     this.fighters = new Fighters(paper, 110);
@@ -168,6 +175,8 @@ export class Game {
     await this.warm();
     this.last = performance.now();
     this.view.renderer.setAnimationLoop(() => this.frame());
+    // The title does not show the map, so it is drawn once the menu is up.
+    setTimeout(() => this.map.engrave(this.island), 400);
   }
 
   /** Draws one of everything out of sight, so the first shot does not wait for a shader. */
@@ -231,7 +240,7 @@ export class Game {
   private enter(setting: Setting, mode: MatchMode | YardMode): void {
     this.sim?.physics.dispose();
     let world = this.worlds.get(setting);
-    const level = world?.level ?? levelFor(setting), { paper, scene } = this.view;
+    const level = world?.level ?? (setting === 'island' ? this.island : levelFor(setting)), { paper, scene } = this.view;
     this.match = mode instanceof MatchMode ? mode : null;
     this.yard = mode instanceof YardMode ? mode : null;
     this.sim = new Sim((Math.random() * 1e9) | 0, level, mode);
@@ -251,7 +260,7 @@ export class Game {
     this.commands.clear();
     this.fighters.clear(); this.vfx.clear(); this.folds.clear(); this.flames.clear(); this.field.clear();
     this.hud.clear();
-    if (this.match) this.map.begin(level);
+    if (this.match && !this.match.options.watch) this.map.begin(level);
     this.sim.drain();
   }
 

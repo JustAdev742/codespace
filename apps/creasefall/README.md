@@ -5,10 +5,9 @@ textures, lettering, interface, sounds and music. There are no downloaded images
 
 **Play it now:** https://creasefall.onrender.com, on a computer or on a phone held sideways.
 
-**Where it stands:** stages 0 to 3 of 8 are finished. What you can play today is the Proof Yard, a practice island
-with the full movement set, all five weapons, folding (building, cutting openings, damage and collapse), fire that
-spreads, ink that soaks, wind that turns, a fan and a blotter to work them with, a scored target drill, a timed course
-and a timed climb. The main island, the match with its closing ink and the 99 bots are not in the game yet. [PROGRESS.md](PROGRESS.md) has the detail.
+**Where it stands:** stages 0 to 4 of 8 are finished. You can play a full match: leap from the lighthouse, glide to one
+of eight landmarks, scavenge, fold cover, and outlast ten opponents while the ink closes in. There is also a practice yard with
+every weapon, fire, ink, wind, a scored target drill and two timed runs. The 99 opponents come next. [PROGRESS.md](PROGRESS.md) has the detail.
 
 ## Play
 
@@ -23,7 +22,7 @@ npm install
 npm run dev
 ```
 
-Then open the address it prints and choose **Enter the Proof Yard**. The game teaches its controls as you go.
+Then open the address it prints and choose **Launch a match**, or **Practice yard** to try things out first. The game teaches its controls as you go.
 
 | Action | Keyboard and mouse | Gamepad |
 |---|---|---|
@@ -32,14 +31,16 @@ Then open the address it prints and choose **Enter the Proof Yard**. The game te
 | Sprint | Left Shift | Left stick press |
 | Crouch, slide out of a sprint | C | B / Circle |
 | Fire, aim | Left mouse, right mouse | RT / R2, LT / L2 |
-| Reload, use | R, E | X / Square, Y / Triangle |
+| Reload, use, open, swap a weapon | R, E | X / Square, Y / Triangle |
 | Fold a panel, slope, bridge, dome | Q, V, X, G (hold to keep folding) | D-pad left, up, right, down |
 | Cut a door, window or gap, or shut it | F | View / Share |
 | Change paper: card, foil, vellum | B | X / Square while folding |
-| Swing the fan, lay down the blotter | Z | Right stick press |
-| Swap between them | H | Y / Triangle when there is nothing to use |
+| Use a gadget: fan, blotter, decoy, ribbon | Z | Right stick press |
+| Swap gadgets | H | Y / Triangle when there is nothing to use |
 | Swap shoulder | T | |
-| Weapons | 1 to 5, wheel | LB, RB |
+| Weapons | 1 to 3, wheel | LB, RB |
+| Put on a sleeve, paste tears | 4, 5 | X / Square when there is nothing to reload |
+| Map | M or Tab | On the pause page |
 | Performance overlay | F3 | |
 
 Every one of these can be changed under Settings, Controls.

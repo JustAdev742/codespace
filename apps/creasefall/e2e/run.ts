@@ -88,7 +88,8 @@ const INIT = (): void => {
   navigator.getGamepads = () => ((globalThis as unknown as { fakePad: { on: boolean } }).fakePad.on ? [pad] : []) as unknown as Array<Gamepad | null>;
 };
 
-async function journey(s: Session, backend: string, query: string): Promise<void> {
+/** Loading is timed with nothing else running, or it would mostly measure the other browser. */
+async function load(s: Session, backend: string, query: string): Promise<void> {
   const { page } = s;
   await s.check('loads and is ready within 5 seconds', async () => {
     await s.page.goto(`http://localhost:${PORT}/?${query}`);
@@ -98,6 +99,10 @@ async function journey(s: Session, backend: string, query: string): Promise<void
     expect(r.at < 5000, `took ${r.at.toFixed(0)} ms`);
     return `${r.at.toFixed(0)} ms on ${r.backend}`;
   });
+}
+
+async function journey(s: Session, query: string): Promise<void> {
+  const { page } = s;
   await s.check('the clock runs at 60 ticks a second and drops only stalls beyond 100 ms', async () => {
     const r = await page.evaluate(async () => {
       const g = creasefall, view = g.view as { render(): void }, draw = view.render.bind(view), k0 = g.sim.tick;
@@ -806,10 +811,14 @@ try {
   let touch: Session | null = null;
   if (only !== 'measure') {
     touch = await make(browsers[1]!, 'touch', true);
-    const phone = thumbs(touch);
-    if (only === 'touch') await phone;
-    else if (only === 'island') await Promise.all([phone, gpu.open('q=low&fixed').then(() => island(gpu))]);
-    else await Promise.all([journey(gpu, 'WebGPU', 'q=low&fixed'), phone.then(() => journey(gl, 'WebGL 2', 'webgl&q=low&fixed'))]);
+    if (only === 'touch') await thumbs(touch);
+    else if (only === 'island') await Promise.all([thumbs(touch), gpu.open('q=low&fixed').then(() => island(gpu))]);
+    else {
+      await load(gl, 'WebGL 2', 'webgl&q=low&fixed');
+      await gl.page.goto('about:blank');
+      await load(gpu, 'WebGPU', 'q=low&fixed');
+      await Promise.all([journey(gpu, 'q=low&fixed'), thumbs(touch).then(() => gl.open('webgl&q=low&fixed')).then(() => journey(gl, 'webgl&q=low&fixed'))]);
+    }
     failed = [...gpu.results, ...gl.results, ...touch!.results].filter((r) => !r.ok).length;
   }
   const save = (part: string, data: object): void => writeFileSync(`${OUT}report-${part}.json`, JSON.stringify({ when: new Date().toISOString(), ...data }, null, 2));

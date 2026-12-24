@@ -22,6 +22,12 @@ const FAR = 50;
 const v0 = new Vector3(), v1 = new Vector3(), v2 = new Vector3();
 const e1 = new Vector3(), e2 = new Vector3(), n = new Vector3();
 
+function bytes(list: readonly number[]): Uint8Array {
+  const out = new Uint8ClampedArray(list.length);
+  for (let i = 0; i < list.length; i++) out[i] = list[i]! * 255;
+  return new Uint8Array(out.buffer);
+}
+
 /**
  * Builds flat-shaded triangle soup that knows where its folds are. Every vertex carries its distance
  * to each edge of its triangle in metres, so the paper shader can draw crease lines of a constant
@@ -198,8 +204,8 @@ export class PaperMesh {
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(new Float32Array(this.position), 3));
     g.setAttribute('normal', new BufferAttribute(new Float32Array(this.normal), 3));
-    g.setAttribute('tone', new BufferAttribute(new Uint8Array(this.tone.map((c) => Math.round(Math.min(1, Math.max(0, c)) * 255))), 4, true));
-    g.setAttribute('fibre', new BufferAttribute(new Uint8Array(this.trait.map((c) => Math.round(Math.min(1, Math.max(0, c)) * 255))), 4, true));
+    g.setAttribute('tone', new BufferAttribute(bytes(this.tone), 4, true));
+    g.setAttribute('fibre', new BufferAttribute(bytes(this.trait), 4, true));
     g.setAttribute('edge', new BufferAttribute(new Float32Array(this.edge), 3));
     g.setAttribute('uv', new BufferAttribute(new Float32Array(this.uv), 2));
     if (options.parts) g.setAttribute('part', new BufferAttribute(new Float32Array(this.part), 1));

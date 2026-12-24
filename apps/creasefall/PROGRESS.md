@@ -1,6 +1,6 @@
 # Creasefall: progress
 
-Plan: eight stages, each finished to a playable standard before the next one starts. Stages 0 to 3 are done.
+Plan: eight stages, each finished to a playable standard before the next one starts. Stages 0 to 4 are done.
 Play the current build at https://creasefall.onrender.com.
 
 | Stage | What | State |
@@ -9,12 +9,28 @@ Play the current build at https://creasefall.onrender.com.
 | 1 | Test yard: movement, camera, five weapons, hit feedback | Done |
 | 2 | Folding, refolding, damage, collapse. Also touch controls and hosting, added on request | Done |
 | 3 | Fire, ink and wind acting on everything, with the fan and the blotter | Done |
-| 4 | Island, loot, launch, closing zone, a full match with 10 simple bots | Next |
-| 5 | Real bot behaviour, then 99 of them | Not started |
-| 6 | Art, animation, audio, menus, replay, cosmetics | Not started, though the yard already has its final look, menus and sound |
+| 4 | Island, loot, launch, closing zone, a full match with 10 simple bots | Done |
+| 5 | Real bot behaviour, then 99 of them | Next |
+| 6 | Art, animation, audio, menus, replay, cosmetics | Not started, though the look, menus and sound of what exists are meant to stay |
 | 7 | Performance, balance, polish | Not started |
 
 ## What works now
+
+- **The island:** about 1 km across, five islands joined by bridges, with eight landmarks that differ in outline, layout,
+  loot and in one rule of their own: Pleat Harbor (pleated roofs throw you up), The Index (drawers to climb through a
+  canyon), Origami Orchard (all of it burns), Blotter Marsh (pads that drink the ink), Lantern Row (warm air lifts planes),
+  Staple Quarry (floods early), Corrugate (folding costs half) and Crane Roost (wind against the slope lifts planes, and everybody sees you).
+  Between them lie smaller stops, bridges, woods and rocks.
+- **A match:** one click from the title to the top of the lighthouse, a leap, a glide to wherever you look, then the last
+  one folded wins. The result says who, what, from where and what they had left, or how you won, and one button starts the next.
+  After a defeat the camera follows whoever is left.
+- **Loot:** five rarities, refills, sheets, laminate sleeves, paste and gadgets lie about, and envelopes hold better things.
+  Each landmark leans towards its own kind. Whoever goes down spills what they carried.
+- **Mending:** a sleeve adds laminate and paste heals, each in its own time. Shooting stops it and uses nothing up.
+- **The closing ink:** six phases towards one of eight hills. The map hatches what goes under next, at least 46 seconds
+  ahead, and the ink ends up exactly on that line.
+- **Map:** a printed chart, small in the corner and large on M, with the hatching, the last hill, your way to dry ground and whoever a decoy gave away.
+- **Paper decoy and grapple ribbon:** the copy runs on, takes shots and tells you who fell for it. The ribbon pulls you to a ledge within 34 m.
 
 - **Movement:** walk, sprint, slide, crouch, mantle, jump with 100 ms coyote time and a 120 ms buffer, and the
   paper-plane glide with a limited charge.
@@ -50,14 +66,16 @@ Taken on this build with `npm run test:browser`. The build machine has no graphi
 
 | Target | Result |
 |---|---|
-| 60 fps at 1080p on a mid-range laptop | **Not measured.** Software drawing manages 1 to 14 fps at 640x360, which says nothing about a real card. Needs a run on a real laptop: press F3 in the game. |
-| Work per frame on the processor | 0.65 ms for simulation, animation and interface together with 363 pieces standing, and 1.3 to 4.2 ms with 490 squares of straw and over 130 pieces on fire at once, of a 16.7 ms budget. Software drawing competes for the same processor, so a real machine should do better. |
-| One simulation tick, 8 fighters | 0.05 to 0.06 ms on its own, with 43 or 363 pieces standing |
-| Under 300 draw calls | 205 to 215 at 1080p, high quality. 220 with 363 folded pieces in view, 218 with all of it and the whole field on fire. |
-| Triangles | 229,000 to 237,000, and 490,000 in the largest fire |
-| Playable within 5 seconds of loading | 2.0 to 2.3 s on WebGPU and 3.9 to 4.2 s on WebGL 2 at high quality, served from the same machine and drawn in software. Download is about 2 MB compressed, 1.67 MB of it the Rapier physics engine, so a slow connection adds its own time. |
+| 60 fps at 1080p on a mid-range laptop | **Not measured.** Software drawing manages a few frames a second, which says nothing about a real card. Needs a run on a real laptop: press F3 in the game. |
+| Work per frame on the processor | 0.94 ms for simulation, animation and interface together with 363 pieces standing, and 2.1 ms with 490 squares of straw on fire, of a 16.7 ms budget |
+| One simulation tick with ten bots on the island | 0.15 to 0.18 ms on average, 12 to 15 ms at worst. The worst ones are to be spread out in stage 5. |
+| Under 300 draw calls | Island: 151 to 208 from the lamp, 217 in flight, 136 to 160 at the landmarks. Yard: 205 to 220. All at high quality. |
+| Triangles | 419,000 to 792,000 on the island |
+| Playable within 5 seconds of loading | 3.0 to 3.7 s on WebGPU and 4.0 to 4.8 s on WebGL 2, served from the same machine and drawn in software. Download is about 2 MB compressed, so a slow connection adds its own time. |
+| Title to gliding within 15 seconds | 1.7 s after the click |
+| The next match within 10 seconds | In the air 0.5 to 1.5 s after the click |
+| Ten bots, a whole match | 5 to 9 minutes; the ink allows 10.3 |
 | Press to action | The same frame: a new press runs a simulation tick at once |
-| Title to full control | 1.3 s |
 | Time to defeat a full target at ideal range, perfect aim | Stapler 1.07 s, Band Repeater 1.33 s, Compass 1.67 s, Hole Punch 2.0 s, Wax Cannon 2.7 s |
 
 ## Decisions
@@ -74,6 +92,19 @@ Taken on this build with `npm run test:browser`. The build machine has no graphi
   cannot answer on the next tick with the exact speeds wanted here.
 - A plane press made too close to the ground is remembered and opens the plane once there is room. Before this, a
   quick double tap off a ledge did nothing.
+
+**The match**
+- The launch is a leap from the lamp, not a ride. It is over in seconds, it is the same height for everybody, and where you
+  land depends on how you fly.
+- The ink rises to a line that leans towards the last hill, so far land goes first even when it is high. Each phase takes a
+  fixed share of the dry land, which gives every hill the same pace.
+- Weapons are never swapped by themselves. Everything else is picked up by walking over it.
+- Whoever goes down in the same instant shares the place and is counted once. If the last two go together, nobody wins.
+- Bots use the buttons a player has: every one of their actions is an input command.
+- Opponents learn of each other only through a contact list, filled by a view check against walls and by the same sounds the
+  player hears.
+- The land and buildings cast shadows through merged copies that are never drawn themselves. That took the view from the
+  lamp from 332 draw calls to 208 without changing the picture.
 
 **Fire, ink and wind**
 - One rule set, applied to everything alike. Every flame gives heat to its neighbours each tenth of a second, multiplied by
@@ -113,7 +144,7 @@ Taken on this build with `npm run test:browser`. The build machine has no graphi
 - A piece may lift or push a body a little to make room. If it cannot, it refuses and says so.
 - Folding behind a wall you already have goes to the square you stand in first, not to the far side.
 - The dashed outline of a cut hides while you run and fold, where it was only in the way. The key still works.
-- Sheets have no limit in the yard. The cost of 10 a piece and the limit of 500 are in place for the island.
+- Sheets have no limit in the yard. On the island a piece costs 10 and you can carry 500 of each paper.
 
 **Balance**
 - The Hole Punch needs three shots at one a second, which is exactly two seconds. That is the top of the range asked
@@ -135,6 +166,17 @@ Taken on this build with `npm run test:browser`. The build machine has no graphi
 - The hosted copy is a static site on Render. Its automatic deploys do not notice pushes to this branch, so each
   release is started by hand and then checked in a browser.
 - `tests.json` is written from real results by `scripts/record-tests.ts` and is not edited by hand.
+
+## Fixed at the end of stage 4
+
+The three weakest things found by playing it and looking at the screenshots:
+1. The camera flew through the lighthouse on the way up. It now goes round it.
+2. The map was blank the first time it was opened, and the hatching was made of blocks. It is now drawn as fine printed lines.
+3. The title word was lost against the land, and lay under the menu on phones. The view, its colour and its size changed.
+
+Also fixed: two fighters who went down in the same instant were counted twice, the view from high up went over the draw call
+limit (332, now 208), WebGL 2 took 5.1 s to load (the island is now folded while the browser prepares the graphics), and one
+lesson could not be completed if you were quick.
 
 ## Fixed at the end of stage 3
 
@@ -180,11 +222,11 @@ tap off a ledge did not open it.
 - Gamepad support is tested with a simulated pad, not a physical one.
 - Nobody has listened to the sound yet. Checks confirm that all 75 sounds are generated without errors, not that they
   sound good.
-- Smoke hides things from people but not yet from the sparring partner. Bot sight in stage 5 has to be blocked by it.
+- Smoke hides things from people but not yet from bots. That comes with stage 5.
+- A match against ten bots is over in 5 to 9 minutes, because ten are not many. The ink itself allows 10.3 minutes. This is to be judged with 99.
 - The brief's 5-second defeat replay belongs to stage 6. The defeat card is there now, the replay is not.
 
-## Next: stage 4
+## Next: stage 5
 
-The island with its eight landmarks, loot in five rarities, the launch from the lighthouse, ink that floods in over six
-phases to one of eight hills, and a full match against ten simple bots with a win and a loss. The paper decoy and the grapple
-ribbon arrive with the loot. Tests for zone timing, loot and the end of a match written alongside.
+Bots that scout, flank, build, panic, retreat and make mistakes, that use fire and wind on purpose, and 99 of them, with a
+cheaper simulation far away. Tests for perception, reaction time and aim error written alongside.
