@@ -34,14 +34,16 @@ TEST(file, describes_every_vehicle_completely) {
 
 TEST(file, overrides_reach_the_model) {
   CarRig a("sedan"), b(with("sedan", R"({ "tires": { "front": { "grip": 1.3 } },
-    "suspension": { "front": { "lowerArmFront": { "inner": [0.05, 0.40, 0.21] }, "lowerArmRear": { "strength": 90000 }, "lowerArmRear:right": { "strength": 10000 } }, "rear": { "spring": { "stiffness": 40000 }, "antiRollBar": { "stiffness": 0 } } },
-    "engine": { "inertia": 0.3 }, "brakes": { "rear": { "torque": 900 } }, "aero": { "dragArea": 0.5 },
+    "suspension": { "front": { "lowerArmFront": { "inner": [0.05, 0.40, 0.21] }, "lowerArmRear": { "strength": 90000 }, "lowerArmRear:right": { "strength": 10000 } }, "rear": { "spring": { "stiffness": 40000 }, "antiRollBar": { "stiffness": 0, "link": [-2.70, 0.55, 0.25] } } },
+    "engine": { "inertia": 0.3 }, "brakes": { "rear": { "torque": 900, "heatCapacity": 7000 } }, "aero": { "dragArea": 0.5 },
     "frame": { "strength": 1.5, "nodes": { "engine": { "mass": 222 }, "dash": { "at": [-0.5, 0, 0.5] } }, "members": { "roofFront-frontPillarBase": { "strength": 2 }, "rearPillarBase-roofRear": { "remove": true } },
                "add": [ { "from": "sillFront", "to": "roofMiddle", "tube": 0.045, "wall": 0.0025 }, { "from": "tunnel", "to": "roofFront", "tube": 0.04, "wall": 0.002 } ] } })"));
   CHECK(a.ok && b.ok); if (!b.ok) { std::printf("%s\n", b.error.c_str()); return; }
   CHECK(b.m.tires[0].mu == 1.3f && b.m.tires[1].mu == a.m.tires[1].mu);
   int arms = 0; for (auto& l : b.m.links) { if (!std::strcmp(l.part.name, "lowerArmFront") && l.part.axle == 0) { ++arms; CHECK(l.a.r.x == 0.05f && l.a.r.y == 0.40f * l.part.side); } if (!std::strcmp(l.part.name, "lowerArmRear") && l.part.axle == 0) CHECK(l.yield == (l.part.side > 0 ? 9e4f : 1e4f)); } CHECK(arms == 2);
   CHECK(b.m.pt.engine.J == 0.3f && b.m.aero.cdA == 0.5f); for (auto& w : b.m.wheels) if (w.axle == 1) CHECK(w.brakeMax == 900);
+  for (int i = 0; i < 4; ++i) CHECK(i < 2 ? b.m.power.disc[i] == a.m.power.disc[i] : b.m.power.disc[i] == 7000);
+  for (auto& l : b.m.arbs) if (l.axle == 1) for (const Attach* e : {&l.bL, &l.bR}) CHECK(len((e->body < 0 ? e->r : e->r + b.m.carriers[e->body].x) - v3{-2.70f, e == &l.bL ? 0.55f : -0.55f, 0.25f}) < 1e-6f);
   auto node = [](CarRig& r, const char* n, int side) { for (int i = 0; i < r.m.frame.nodes.n; ++i) if (!std::strcmp(r.m.frame.nodes[i].name, n) && r.m.frame.nodes[i].number == 0 && r.m.frame.nodes[i].x.y * side >= 0) return i; return -1; };
   auto beam = [&](CarRig& r, const char* p, const char* q, int side) -> const BeamDef* { const int i = node(r, p, side), j = node(r, q, side); for (auto& d : r.m.frame.beams) if ((d.a == i && d.b == j) || (d.a == j && d.b == i)) return &d; return nullptr; };
   METRIC("mass of the engine", b.m.frame.nodes[b.m.engineNode].m, 219, 225, "kg"); METRIC("total", b.m.totalMass - a.m.totalMass, -0.01, 0.01, "kg"); CHECK(len(b.m.frame.nodes[node(b, "dash", 1)].x - v3{-0.5f, 0, 0.5f}) < 1e-6f);

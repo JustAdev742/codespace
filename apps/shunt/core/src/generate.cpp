@@ -381,11 +381,7 @@ struct Builder {
     }
   }
   // Discs and drums weigh about 1.5 % of a car and 1 % of a loaded truck, shared out by torque; iron takes 500 J/(kg K).
-  void brakeHeat() {
-    float heat[kMaxWheels] = {}, all = 0; for (int i = 0; i < s.axles; ++i) all += gross[i]; const float perKg = 500 * 0.015f * fpow(maxf(all / kGravity, 50.0f) / 1500, -0.15f);
-    for (int i = 0; i < m.wheels.n; ++i) heat[i] = perKg * m.wheels[i].brakeMax / (s.decel * kGravity * m.tires[m.wheels[i].tire].R0);
-    m.power.setBrakes(heat);
-  }
+  float heatPerKg() const { float all = 0; for (int i = 0; i < s.axles; ++i) all += gross[i]; return 500 * 0.015f * fpow(maxf(all / kGravity, 50.0f) / 1500, -0.15f); }      // [J/(kg K)]
 };
 }  // namespace
 
@@ -403,7 +399,7 @@ bool generateModel(const Spec& s, Model& m, ErrorList& e) {
   b.chassis();
   if (m.mass < 0.25f * s.mass) e.add("mass: %g kg leaves only %g kg for the body after wheels and axles; raise mass or use smaller tires", s.mass, m.mass);
   if (e.count) return false;
-  b.drivetrain(); b.brakes(); o.brakes(); b.brakeHeat();
+  b.drivetrain(); b.brakes(); float heat[kMaxWheels] = {}; o.brakes(b.heatPerKg(), heat); m.power.setBrakes(heat);
   if (!generateFrame(s, m, e)) return false;
   o.end(); if (e.count) return false;
   findModes(m);

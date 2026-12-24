@@ -1801,6 +1801,28 @@
      "minimum": 0,
      "maximum": 10000000
     },
+    "bar": {
+     "description": "Left end of the bar itself, on the body; the right end mirrors it. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
+    "link": {
+     "description": "Where the left drop link holds on to the wheel or its arm; the right one mirrors it. [m]",
+     "type": "array",
+     "items": {
+      "type": "number",
+      "minimum": -30,
+      "maximum": 30
+     },
+     "minItems": 3,
+     "maxItems": 3
+    },
     "comment": {}
    },
    "patternProperties": {
@@ -2088,6 +2110,12 @@
      "type": "number",
      "minimum": 0,
      "maximum": 100000
+    },
+    "heatCapacity": {
+     "description": "Of the disc or drum of one wheel: less gets hot and fades sooner. [J/K per wheel]",
+     "type": "number",
+     "minimum": 0,
+     "maximum": 10000000
     },
     "comment": {}
    },

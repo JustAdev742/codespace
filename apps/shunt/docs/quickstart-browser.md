@@ -120,6 +120,20 @@ Put `"$schema": "./node_modules/shunt-physics/schema/vehicle.schema.json"` on it
 throws a `VehicleFileError` that names the field and what to do. The other files in `node_modules/shunt-physics/vehicles` include
 a truck with a trailer, a bus, a buggy, a kart and a motorcycle.
 
+**Change what was generated.** `world.describe(carFile)` returns your file with everything that was made from it, by name, under `"overrides"`: suspension
+joints, springs, bushings, driveline, brakes, tires, air, and every node and member of the frame. Copy the lines you want to change into your file and leave out the rest:
+
+```json
+"overrides": {
+  "suspension": { "front": { "lowerArmFront": { "inner": [0.05, 0.40, 0.21] }, "spring": { "bumpTravel": 0.05 } } },
+  "brakes": { "rear": { "torque": 900 } },
+  "frame": { "strength": 1.2, "nodes": { "engine": { "mass": 190 } } }
+}
+```
+
+Values are in SI units there, positions are `[forward, left, up]` from the ground under the middle of the front axle, and the right side mirrors the left unless you
+add `"name:right"`. Two things are not in the file: the look of the body, for which you bring [your own model](#your-own-car-model), and the driver's aids, which you set on the car.
+
 **Read what the car does.** After `world.step()` the car has its `position`, `rotation`, `speed` [m/s], `engineSpeed` [rad/s], `gear`,
 `contactForce` and `contactPoint` (for sparks and sound), and for each of `car.wheels` the `load`, `slipRatio`, `slipAngle`, `slidePower` (for
 smoke), `treadTemp`, `flat` and more. `car.damage()` lists what is loose, broken or torn off.

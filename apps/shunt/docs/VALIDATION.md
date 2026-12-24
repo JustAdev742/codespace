@@ -9,7 +9,7 @@ node tools/validation.mjs     # fills the tables below
 ```
 
 <!-- run -->
-Measured 2026-12-24 on the tree at or just after commit bdb2667, Intel(R) Xeon(R) Processor @ 2.10GHz, 4 logical CPUs, Linux x64.
+Measured 2026-12-24 on the tree at or just after commit 1efc417, Intel(R) Xeon(R) Processor @ 2.10GHz, 4 logical CPUs, Linux x64.
 <!-- end -->
 
 How to read it: **Allowed** is the range a test enforces; outside it, the test run fails. *Reported only* means that there is no reference to hold the
@@ -119,42 +119,42 @@ formulas that would balance by construction; section 4 of DECISIONS.md explains 
 | `structure.momentum_and_energy_across_waking_and_settling` | energy change on waking | 1.8 × 10^-8 | 0 to 1.0 × 10^-5 |
 | `structure.momentum_and_energy_across_waking_and_settling` | momentum drift in 0.5 s | 1.8 × 10^-5 | 0 to 1.0 × 10^-4 |
 | `structure.momentum_and_energy_across_waking_and_settling` | spin drift in 0.5 s | 1.3 × 10^-4 | 0 to 0.001 |
-| `structure.momentum_and_energy_across_waking_and_settling` | time until settled | 0.12 s | 0 to 1.2 |
+| `structure.momentum_and_energy_across_waking_and_settling` | time until settled | 0.08 s | 0 to 1.2 |
 | `structure.momentum_and_energy_across_waking_and_settling` | momentum change overall | 1.8 × 10^-5 | 0 to 2.0 × 10^-4 |
 | `structure.momentum_and_energy_across_waking_and_settling` | spin change overall | 1.3 × 10^-4 | 0 to 0.002 |
-| `structure.momentum_and_energy_across_waking_and_settling` | energy lost by settling | 1.8 × 10^-4 | 0 to 0.02 |
+| `structure.momentum_and_energy_across_waking_and_settling` | energy lost by settling | 1.9 × 10^-5 | 0 to 0.02 |
 | `flex.waking_keeps_momentum_and_energy` | momentum change | 4.5 × 10^-4 N s | 0 to 0.1 |
 | `flex.waking_keeps_momentum_and_energy` | angular momentum change | 0.00559 N m s | 0 to 0.3 |
 | `flex.waking_keeps_momentum_and_energy` | energy in the vibrations | 24 J | at least 1 |
 | `flex.waking_keeps_momentum_and_energy` | energy that the rigid rest cannot hold, booked | 12.1 J | reported only |
 | `flex.waking_keeps_momentum_and_energy` | energy not accounted for | 0.00194 J | 0 to 0.3 |
-| `crash.energy_rear` | rear | -0.0761 % | -2 to 2 |
-| `crash.energy_head_on` | head-on | -0.23 % | -2 to 2 |
-| `crash.energy_offset` | offset | -0.178 % | -2 to 2 |
-| `crash.energy_side` | side | -0.187 % | -2 to 2 |
+| `crash.energy_rear` | rear | -0.076 % | -2 to 2 |
+| `crash.energy_head_on` | head-on | -0.217 % | -2 to 2 |
+| `crash.energy_offset` | offset | -0.177 % | -2 to 2 |
+| `crash.energy_side` | side | -0.188 % | -2 to 2 |
 | `crash.barrier_fast` | energy unaccounted for | 0.34 % | -2 to 2 |
 | `crash.barrier_fast` | crush | 1.26 m | reported only |
 | `crash.barrier_fast` | peak | 90.3 g | reported only |
-| `trailer.crash_caravan` | energy unaccounted for | -0.13 % | -2 to 2 |
+| `trailer.crash_caravan` | energy unaccounted for | -0.132 % | -2 to 2 |
 | `trailer.crash_caravan` | peak force in the coupling | 107 kN | reported only |
 | `trailer.crash_caravan` | still coupled | 1 | reported only |
-| `trailer.crash_caravan` | speed left | 0.87 km/h | reported only |
-| `trailer.crash_semi` | energy unaccounted for | -0.0119 % | -2 to 2 |
+| `trailer.crash_caravan` | speed left | 0.763 km/h | reported only |
+| `trailer.crash_semi` | energy unaccounted for | -0.0112 % | -2 to 2 |
 | `trailer.crash_semi` | peak force in the coupling | 450 kN | reported only |
 | `trailer.crash_semi` | still coupled | 0 | reported only |
-| `trailer.crash_semi` | speed left | 3.47 km/h | reported only |
-| `damage.aftermath_hatch_pickup` | still moving with | 155 kJ | reported only |
-| `damage.aftermath_hatch_pickup` | the crash itself: energy unaccounted for | -0.209 % | -2 to 2 |
-| `damage.aftermath_hatch_pickup` | what follows: energy made or lost | 0.00713 % of the energy before the crash | -1.5 to 1.5 |
-| `damage.aftermath_hatch_sedan` | still moving with | 777 kJ | reported only |
-| `damage.aftermath_hatch_sedan` | the crash itself: energy unaccounted for | -0.0718 % | -2 to 2 |
-| `damage.aftermath_hatch_sedan` | what follows: energy made or lost | 0.0323 % of the energy before the crash | -1.5 to 1.5 |
-| `damage.aftermath_hatch_hatch` | still moving with | 341 kJ | reported only |
-| `damage.aftermath_hatch_hatch` | the crash itself: energy unaccounted for | -0.132 % | -2 to 2 |
-| `damage.aftermath_hatch_hatch` | what follows: energy made or lost | 0.0213 % of the energy before the crash | -1.5 to 1.5 |
-| `damage.aftermath_hatch_kart` | still moving with | 665 kJ | reported only |
-| `damage.aftermath_hatch_kart` | the crash itself: energy unaccounted for | -0.0118 % | -2 to 2 |
-| `damage.aftermath_hatch_kart` | what follows: energy made or lost | -0.00367 % of the energy before the crash | -1.5 to 1.5 |
+| `trailer.crash_semi` | speed left | 4.07 km/h | reported only |
+| `damage.aftermath_hatch_pickup` | still moving with | 148 kJ | reported only |
+| `damage.aftermath_hatch_pickup` | the crash itself: energy unaccounted for | -0.205 % | -2 to 2 |
+| `damage.aftermath_hatch_pickup` | what follows: energy made or lost | 0.00284 % of the energy before the crash | -1.5 to 1.5 |
+| `damage.aftermath_hatch_sedan` | still moving with | 778 kJ | reported only |
+| `damage.aftermath_hatch_sedan` | the crash itself: energy unaccounted for | -0.081 % | -2 to 2 |
+| `damage.aftermath_hatch_sedan` | what follows: energy made or lost | 0.051 % of the energy before the crash | -1.5 to 1.5 |
+| `damage.aftermath_hatch_hatch` | still moving with | 352 kJ | reported only |
+| `damage.aftermath_hatch_hatch` | the crash itself: energy unaccounted for | -0.119 % | -2 to 2 |
+| `damage.aftermath_hatch_hatch` | what follows: energy made or lost | 0.137 % of the energy before the crash | -1.5 to 1.5 |
+| `damage.aftermath_hatch_kart` | still moving with | 663 kJ | reported only |
+| `damage.aftermath_hatch_kart` | the crash itself: energy unaccounted for | -0.0124 % | -2 to 2 |
+| `damage.aftermath_hatch_kart` | what follows: energy made or lost | -9.5 × 10^-4 % of the energy before the crash | -1.5 to 1.5 |
 | `damage.loose_axle_keeps_its_energy` | energy drift over 20 s | 0.00815 % | 0 to 0.1 |
 | `damage.loose_axle_keeps_its_energy` | energy drift over 20 s | 0.0325 % | 0 to 0.1 |
 | `capi.energy_books_balance_while_driving` | driving balance | 4.8 × 10^-5 of engine work | 0 to 0.02 |
@@ -167,8 +167,8 @@ formulas that would balance by construction; section 4 of DECISIONS.md explains 
 <!-- table: crash.momentum_* trailer.coupling_keeps_momentum -->
 | Test | Quantity | Measured | Allowed |
 |---|---|---|---|
-| `crash.momentum_head_on` | momentum gained | 7.2 × 10^-6 % | 0 to 0.1 |
-| `crash.momentum_side` | momentum gained | 4.0 × 10^-5 % | 0 to 0.1 |
+| `crash.momentum_head_on` | momentum gained | 1.6 × 10^-5 % | 0 to 0.1 |
+| `crash.momentum_side` | momentum gained | 3.4 × 10^-5 % | 0 to 0.1 |
 | `trailer.coupling_keeps_momentum` | momentum gained | 6.8 × 10^-5 % | 0 to 0.1 |
 | `trailer.coupling_keeps_momentum` | energy unaccounted for | 0.00255 % | -1 to 1 |
 | `trailer.coupling_keeps_momentum` | momentum gained | 2.1 × 10^-5 % | 0 to 0.1 |
@@ -184,6 +184,9 @@ control off; `clearance` is the distance to the nearest cone, so it must be abov
 <!-- table: handling.* -->
 | Test | Quantity | Measured | Allowed |
 |---|---|---|---|
+| `handling.double_lane_change_sedan` | sedan clearance | 0.0904 m | 0 to 0.6 |
+| `handling.double_lane_change_sedan` | sedan rear slip | 1.86 deg | 0.2 to 9 |
+| `handling.double_lane_change_sedan` | sedan lateral | 0.689 g | 0.3 to 1.05 |
 | `handling.double_lane_change_hatch` | hatch clearance | 0.103 m | 0 to 0.6 |
 | `handling.double_lane_change_hatch` | hatch rear slip | 1.63 deg | 0.2 to 9 |
 | `handling.double_lane_change_hatch` | hatch lateral | 0.709 g | 0.3 to 1.05 |
@@ -220,9 +223,6 @@ control off; `clearance` is the distance to the nearest cone, so it must be abov
 | `handling.double_lane_change_pickup` | pickup clearance | 0.0992 m | 0 to 0.6 |
 | `handling.double_lane_change_pickup` | pickup rear slip | 1.97 deg | 0.2 to 9 |
 | `handling.double_lane_change_pickup` | pickup lateral | 0.67 g | 0.3 to 1.05 |
-| `handling.double_lane_change_sedan` | sedan clearance | 0.0904 m | 0 to 0.6 |
-| `handling.double_lane_change_sedan` | sedan rear slip | 1.86 deg | 0.2 to 9 |
-| `handling.double_lane_change_sedan` | sedan lateral | 0.689 g | 0.3 to 1.05 |
 <!-- end -->
 
 ## Road performance
@@ -243,6 +243,9 @@ control off; `clearance` is the distance to the nearest cone, so it must be abov
 <!-- table: road.* fleet.road_* -->
 | Test | Quantity | Measured | Allowed |
 |---|---|---|---|
+| `road.test_sedan` | sedan 0-100 | 6.96 s | 6.2 to 8.2 |
+| `road.test_sedan` | sedan 100-0 | 40.4 m | 35 to 42.0 |
+| `road.test_sedan` | sedan skidpad | 0.90 g | 0.80 to 0.94 |
 | `road.test_hatch` | hatch 0-100 | 5.56 s | 5 to 6.6 |
 | `road.test_hatch` | hatch 100-0 | 36.7 m | 33.0 to 39.0 |
 | `road.test_hatch` | hatch skidpad | 0.98 g | 0.90 to 1.03 |
@@ -252,9 +255,18 @@ control off; `clearance` is the distance to the nearest cone, so it must be abov
 | `road.test_pickup` | pickup 0-100 | 5.18 s | 5 to 7 |
 | `road.test_pickup` | pickup 100-0 | 44.2 m | 39 to 47.0 |
 | `road.test_pickup` | pickup skidpad | 0.84 g | 0.72 to 0.86 |
-| `road.test_sedan` | sedan 0-100 | 6.96 s | 6.2 to 8.2 |
-| `road.test_sedan` | sedan 100-0 | 40.4 m | 35 to 42.0 |
-| `road.test_sedan` | sedan skidpad | 0.90 g | 0.80 to 0.94 |
+| `fleet.road_kart` | wheel loads / weight | 1.0000 | 0.9990 to 1.0010 |
+| `fleet.road_kart` | lean at rest | 0.0186 deg | 0 to 0.5 |
+| `fleet.road_kart` | bobbing at 80 km/h on flat ground | 0.0357 mm/s | 0 to 25 |
+| `fleet.road_kart` | 0-100 km/h | 4.57 s | 3 to 5.5 |
+| `fleet.road_kart` | 100-0 km/h | 31 m | 24 to 40 |
+| `fleet.road_kart` | lean after braking | 0.0675 deg | 0 to 5 |
+| `fleet.road_bus` | wheel loads / weight | 0.9999 | 0.9990 to 1.0010 |
+| `fleet.road_bus` | lean at rest | 0.00338 deg | 0 to 0.5 |
+| `fleet.road_bus` | bobbing at 80 km/h on flat ground | 0.176 mm/s | 0 to 25 |
+| `fleet.road_bus` | 0-60 km/h | 13.3 s | 9 to 20 |
+| `fleet.road_bus` | 97-0 km/h | 52.5 m | 40 to 85.3 |
+| `fleet.road_bus` | lean after braking | 0.148 deg | 0 to 5 |
 | `fleet.road_bike` | wheel loads / weight | 1.0000 | 0.9990 to 1.0010 |
 | `fleet.road_bike` | lean at rest | 1.6 × 10^-6 deg | 0 to 0.5 |
 | `fleet.road_bike` | bobbing at 80 km/h on flat ground | 0.0952 mm/s | 0 to 25 |
@@ -273,18 +285,6 @@ control off; `clearance` is the distance to the nearest cone, so it must be abov
 | `fleet.road_truck` | 0-60 km/h | 6.99 s | 4 to 9 |
 | `fleet.road_truck` | 97-0 km/h | 50.6 m | 40 to 71.6 |
 | `fleet.road_truck` | lean after braking | 0.00363 deg | 0 to 5 |
-| `fleet.road_kart` | wheel loads / weight | 1.0000 | 0.9990 to 1.0010 |
-| `fleet.road_kart` | lean at rest | 0.0186 deg | 0 to 0.5 |
-| `fleet.road_kart` | bobbing at 80 km/h on flat ground | 0.0357 mm/s | 0 to 25 |
-| `fleet.road_kart` | 0-100 km/h | 4.57 s | 3 to 5.5 |
-| `fleet.road_kart` | 100-0 km/h | 31 m | 24 to 40 |
-| `fleet.road_kart` | lean after braking | 0.0675 deg | 0 to 5 |
-| `fleet.road_bus` | wheel loads / weight | 0.9999 | 0.9990 to 1.0010 |
-| `fleet.road_bus` | lean at rest | 0.00338 deg | 0 to 0.5 |
-| `fleet.road_bus` | bobbing at 80 km/h on flat ground | 0.176 mm/s | 0 to 25 |
-| `fleet.road_bus` | 0-60 km/h | 13.3 s | 9 to 20 |
-| `fleet.road_bus` | 97-0 km/h | 52.5 m | 40 to 85.3 |
-| `fleet.road_bus` | lean after braking | 0.148 deg | 0 to 5 |
 <!-- end -->
 
 Weak spots: the motorcycle stops about 14 % later than the BMW, and the kart is slower and corners with far less grip than racing karts on soft slicks
@@ -370,6 +370,10 @@ The others have no published barrier test that could be found. They have to fold
 <!-- table: fleet.barrier_* -->
 | Test | Quantity | Measured | Allowed |
 |---|---|---|---|
+| `fleet.barrier_kart` | crush | 0.242 m | 0.15 to 0.6 |
+| `fleet.barrier_kart` | peak deceleration, CFC60 | 117 g | 10 to 130 |
+| `fleet.barrier_kart` | restitution | 0.179 | 0 to 0.35 |
+| `fleet.barrier_kart` | energy unaccounted for | -0.023 % | -2 to 2 |
 | `fleet.barrier_truck` | crush | 0.559 m | 0.4 to 1.1 |
 | `fleet.barrier_truck` | peak deceleration, CFC60 | 53.5 g | 10 to 60 |
 | `fleet.barrier_truck` | restitution | 0.241 | 0 to 0.35 |
@@ -381,15 +385,11 @@ The others have no published barrier test that could be found. They have to fold
 | `fleet.barrier_bus` | crush | 1.42 m | 0.6 to 1.8 |
 | `fleet.barrier_bus` | peak deceleration, CFC60 | 25.8 g | 10 to 60 |
 | `fleet.barrier_bus` | restitution | 0.152 | 0 to 0.35 |
-| `fleet.barrier_bus` | energy unaccounted for | 0.0422 % | -2 to 2 |
+| `fleet.barrier_bus` | energy unaccounted for | 0.0421 % | -2 to 2 |
 | `fleet.barrier_buggy` | crush | 0.415 m | 0.3 to 0.8 |
 | `fleet.barrier_buggy` | peak deceleration, CFC60 | 60.1 g | 10 to 80 |
-| `fleet.barrier_buggy` | restitution | 0.198 | 0 to 0.35 |
-| `fleet.barrier_buggy` | energy unaccounted for | -0.0403 % | -2 to 2 |
-| `fleet.barrier_kart` | crush | 0.242 m | 0.15 to 0.6 |
-| `fleet.barrier_kart` | peak deceleration, CFC60 | 117 g | 10 to 130 |
-| `fleet.barrier_kart` | restitution | 0.183 | 0 to 0.35 |
-| `fleet.barrier_kart` | energy unaccounted for | -0.022 % | -2 to 2 |
+| `fleet.barrier_buggy` | restitution | 0.191 | 0 to 0.35 |
+| `fleet.barrier_buggy` | energy unaccounted for | -0.0439 % | -2 to 2 |
 <!-- end -->
 
 ### Poles
@@ -404,25 +404,25 @@ force compares well for the small car and is lower for the pickup.
 | `crash.pole_small_car` | hatch, pole 0.00 m off the middle: crush | 0.658 m | 0.45 to 0.83 |
 | `crash.pole_small_car` | peak force on the pole | 316 kN | reported only |
 | `crash.pole_small_car` | peak force / weight | 24.9 | 10 to 45 |
-| `crash.pole_small_car` | rebound | 0.316 | 0 to 0.4 |
-| `crash.pole_small_car` | energy unaccounted for | -0.547 % | -2 to 2 |
-| `crash.pole_small_car` | hatch, pole 0.23 m off the middle: crush | 0.716 m | 0.45 to 0.83 |
-| `crash.pole_small_car` | peak force on the pole | 442 kN | reported only |
-| `crash.pole_small_car` | peak force / weight | 34.9 | 10 to 45 |
-| `crash.pole_small_car` | rebound | 0.265 | 0 to 0.4 |
-| `crash.pole_small_car` | energy unaccounted for | -0.819 % | -2 to 2 |
+| `crash.pole_small_car` | rebound | 0.309 | 0 to 0.4 |
+| `crash.pole_small_car` | energy unaccounted for | -0.543 % | -2 to 2 |
+| `crash.pole_small_car` | hatch, pole 0.23 m off the middle: crush | 0.718 m | 0.45 to 0.83 |
+| `crash.pole_small_car` | peak force on the pole | 421 kN | reported only |
+| `crash.pole_small_car` | peak force / weight | 33.2 | 10 to 45 |
+| `crash.pole_small_car` | rebound | 0.257 | 0 to 0.4 |
+| `crash.pole_small_car` | energy unaccounted for | -0.778 % | -2 to 2 |
 | `crash.pole_small_car` | hatch, pole 0.47 m off the middle: crush | 0.591 m | 0.45 to 0.83 |
 | `crash.pole_small_car` | peak force on the pole | 233 kN | reported only |
 | `crash.pole_small_car` | peak force / weight | 18.4 | 10 to 45 |
-| `crash.pole_small_car` | rebound | 0.147 | 0 to 0.4 |
-| `crash.pole_small_car` | energy unaccounted for | -0.164 % | -2 to 2 |
+| `crash.pole_small_car` | rebound | 0.141 | 0 to 0.4 |
+| `crash.pole_small_car` | energy unaccounted for | -0.156 % | -2 to 2 |
 | `crash.pole_pickup` | pickup, pole 0.00 m off the middle: crush | 1.05 m | 0.7 to 1.2 |
-| `crash.pole_pickup` | peak force on the pole | 556 kN | reported only |
-| `crash.pole_pickup` | peak force / weight | 28.1 | 10 to 45 |
-| `crash.pole_pickup` | rebound | 0.199 | 0 to 0.4 |
-| `crash.pole_pickup` | energy unaccounted for | -0.605 % | -2 to 2 |
+| `crash.pole_pickup` | peak force on the pole | 469 kN | reported only |
+| `crash.pole_pickup` | peak force / weight | 23.7 | 10 to 45 |
+| `crash.pole_pickup` | rebound | 0.202 | 0 to 0.4 |
+| `crash.pole_pickup` | energy unaccounted for | -0.596 % | -2 to 2 |
 | `world.thin_plates_and_poles_stop_a_car` | plate: how far the nose gave way | 1.36 m | 0.8 to 3.2 |
-| `world.thin_plates_and_poles_stop_a_car` | pole: how far the nose gave way | 1.05 m | 0.4 to 1.4 |
+| `world.thin_plates_and_poles_stop_a_car` | pole: how far the nose gave way | 1.06 m | 0.4 to 1.4 |
 <!-- end -->
 
 ### Roofs
@@ -433,18 +433,18 @@ of that and beyond it.
 <!-- table: roof.* -->
 | Test | Quantity | Measured | Allowed |
 |---|---|---|---|
+| `roof.sedan` | strength / weight within 127 mm | 6.1 | 3 to 7 |
+| `roof.sedan` | reached after | 73 mm | reported only |
+| `roof.sedan` | work of the plate not found in the books | 7.5 × 10^-6 | 0 to 0.02 |
 | `roof.hatch` | strength / weight within 127 mm | 6.14 | 3 to 7 |
-| `roof.hatch` | reached after | 90.2 mm | reported only |
-| `roof.hatch` | work of the plate not found in the books | 1.7 × 10^-5 | 0 to 0.02 |
+| `roof.hatch` | reached after | 90 mm | reported only |
+| `roof.hatch` | work of the plate not found in the books | 2.1 × 10^-5 | 0 to 0.02 |
 | `roof.coupe` | strength / weight within 127 mm | 6.19 | 3 to 7 |
-| `roof.coupe` | reached after | 71.5 mm | reported only |
-| `roof.coupe` | work of the plate not found in the books | 9.0 × 10^-5 | 0 to 0.02 |
+| `roof.coupe` | reached after | 71.7 mm | reported only |
+| `roof.coupe` | work of the plate not found in the books | 1.1 × 10^-4 | 0 to 0.02 |
 | `roof.pickup` | strength / weight within 127 mm | 6.14 | 3 to 7 |
 | `roof.pickup` | reached after | 118 mm | reported only |
-| `roof.pickup` | work of the plate not found in the books | 6.7 × 10^-5 | 0 to 0.02 |
-| `roof.sedan` | strength / weight within 127 mm | 6.12 | 3 to 7 |
-| `roof.sedan` | reached after | 73 mm | reported only |
-| `roof.sedan` | work of the plate not found in the books | 6.5 × 10^-6 | 0 to 0.02 |
+| `roof.pickup` | work of the plate not found in the books | 1.3 × 10^-4 | 0 to 0.02 |
 <!-- end -->
 
 ### No tunnelling at 400 km/h
@@ -452,12 +452,12 @@ of that and beyond it.
 Against a wall without thickness, no node and no wheel may end up behind it. For two cars at 400 km/h closing speed the test asks how much of the
 closing speed is left.
 
-<!-- table: crash.wall_400_* crash.closing_400_* -->
+<!-- table: crash.wall_400_* crash.closing_400_* crash.the_ground_stands_still_for_every_contact -->
 | Test | Quantity | Measured | Allowed |
 |---|---|---|---|
 | `crash.wall_400_hatch` | nodes behind the wall | 0 | 0 |
 | `crash.wall_400_hatch` | wheels behind the wall | 0 | 0 |
-| `crash.wall_400_hatch` | energy unaccounted for | -0.0931 % | -2 to 2 |
+| `crash.wall_400_hatch` | energy unaccounted for | -0.0937 % | -2 to 2 |
 | `crash.wall_400_hatch` | crush | 1.74 m | reported only |
 | `crash.wall_400_pickup` | nodes behind the wall | 0 | 0 |
 | `crash.wall_400_pickup` | wheels behind the wall | 0 | 0 |
@@ -475,10 +475,15 @@ closing speed is left.
 | `crash.wall_400_kart` | wheels behind the wall | 0 | 0 |
 | `crash.wall_400_kart` | energy unaccounted for | -0.0614 % | -2 to 2 |
 | `crash.wall_400_kart` | crush | 1.21 m | reported only |
-| `crash.closing_400_sedan` | closing speed left | 12.5 % | -10 to 25 |
+| `crash.closing_400_sedan` | closing speed left | 12.3 % | -10 to 25 |
 | `crash.closing_400_sedan` | energy unaccounted for | -0.139 % | -2 to 2 |
 | `crash.closing_400_pickup` | closing speed left | 31.5 % | -10 to 50 |
-| `crash.closing_400_pickup` | energy unaccounted for | -0.038 % | -2 to 2 |
+| `crash.closing_400_pickup` | energy unaccounted for | -0.0375 % | -2 to 2 |
+| `crash.the_ground_stands_still_for_every_contact` | speed of the ground under skin | 1.9 × 10^-6 m/s | 0 to 2.0 × 10^-4 |
+| `crash.the_ground_stands_still_for_every_contact` | speed of the ground under nodes | 0 m/s | 0 to 2.0 × 10^-4 |
+| `crash.the_ground_stands_still_for_every_contact` | speed of the ground under members on edges | 4.8 × 10^-6 m/s | 0 to 2.0 × 10^-4 |
+| `crash.the_ground_stands_still_for_every_contact` | speed of the ground under wheels | 0 m/s | 0 to 2.0 × 10^-4 |
+| `crash.the_ground_stands_still_for_every_contact` | energy unaccounted for | -0.233 % | -2 to 2 |
 <!-- end -->
 
 ## Damage that changes the driving
@@ -487,9 +492,9 @@ closing speed is left.
 | Test | Quantity | Measured | Allowed |
 |---|---|---|---|
 | `damage.tie_rod_bends_toe` | left toe before | 0.0082 deg | reported only |
-| `damage.tie_rod_bends_toe` | left toe after | 0.979 deg | reported only |
-| `damage.tie_rod_bends_toe` | toe changed by | 0.971 deg | 0.3 to 60 |
-| `damage.tie_rod_bends_toe` | the other wheel by | 0.0445 deg | 0 to 5 |
+| `damage.tie_rod_bends_toe` | left toe after | 0.946 deg | reported only |
+| `damage.tie_rod_bends_toe` | toe changed by | 0.938 deg | 0.3 to 60 |
+| `damage.tie_rod_bends_toe` | the other wheel by | 0.0724 deg | 0 to 5 |
 | `damage.broken_shaft_drives_nothing` | speed without driveshafts | 4.4 × 10^-4 m/s | -0.05 to 0.05 |
 | `damage.broken_shaft_drives_nothing` | speed with them | 4.95 m/s | reported only |
 | `damage.holed_radiator_overheats` | coolant, sound | 84.8 C | reported only |
@@ -502,14 +507,14 @@ closing speed is left.
 | `damage.barrier_breaks_the_front_only` | rear doors | 0 | 0 |
 | `damage.barrier_breaks_the_front_only` | drag area against new | 1.72 | 1.05 to 2.5 |
 | `damage.torn_off_parts_come_to_rest` | panels torn off | 7 | 1 to 20 |
-| `damage.torn_off_parts_come_to_rest` | fastest part after 20 s | 0.00379 m/s | 0 to 0.05 |
-| `damage.torn_off_parts_come_to_rest` | lowest part | -4.3 × 10^-5 m | -0.05 to 0.5 |
+| `damage.torn_off_parts_come_to_rest` | fastest part after 20 s | 0.0176 m/s | 0 to 0.05 |
+| `damage.torn_off_parts_come_to_rest` | lowest part | -6.8 × 10^-5 m | -0.05 to 0.5 |
 | `damage.scattered_parts_stay_on_fine_ground` | cells of | 2 m | reported only |
-| `damage.scattered_parts_stay_on_fine_ground` | lowest part of the cars | 0.013 m | -0.06 to 0.5 |
-| `damage.scattered_parts_stay_on_fine_ground` | farthest part from its car | 145 m | 10 to 150 |
+| `damage.scattered_parts_stay_on_fine_ground` | lowest part of the cars | 0.0119 m | -0.06 to 0.5 |
+| `damage.scattered_parts_stay_on_fine_ground` | farthest part from its car | 144 m | 10 to 150 |
 | `damage.scattered_parts_stay_on_fine_ground` | cells of | 0.4 m | reported only |
-| `damage.scattered_parts_stay_on_fine_ground` | lowest part of the cars | -1.2 × 10^-4 m | -0.06 to 0.5 |
-| `damage.scattered_parts_stay_on_fine_ground` | farthest part from its car | 147 m | 10 to 150 |
+| `damage.scattered_parts_stay_on_fine_ground` | lowest part of the cars | 0.0204 m | -0.06 to 0.5 |
+| `damage.scattered_parts_stay_on_fine_ground` | farthest part from its car | 145 m | 10 to 150 |
 | `damage.mesh_follows` | undamaged: largest shift of a vertex | 0.0198 mm | 0 to 0.5 |
 | `damage.mesh_follows` | nose pushed back | 0.381 m | 0.25 to 0.85 |
 | `damage.mesh_follows` | tail moved | 0.0102 m | 0 to 0.03 |
@@ -524,6 +529,11 @@ compared with measured stiffness, relaxation length and peak friction (reference
 <!-- table: tire.* -->
 | Test | Quantity | Measured | Allowed |
 |---|---|---|---|
+| `tire.load_sensitivity` | peak drop 2 to 6 kN | 0.0827 fraction | 0.03 to 0.25 |
+| `tire.load_is_the_slope_of_the_stored_energy` | flat ground: load | 6.5 × 10^-4 % | 0 to 1 |
+| `tire.load_is_the_slope_of_the_stored_energy` | flat ground: moment / (load x radius) | 0.00707 % | 0 to 1 |
+| `tire.load_is_the_slope_of_the_stored_energy` | probed ground: load | 6.53 % | 0 to 8 |
+| `tire.load_is_the_slope_of_the_stored_energy` | probed ground: moment / (load x radius) | 4.42 % | 0 to 6 |
 | `tire.combined_slip_comes_out_of_the_patch` | combined force limit | 0.997 F/Fz | 0.8 to 1.15 |
 | `tire.combined_slip_comes_out_of_the_patch` | lateral left at 20% braking slip | 0.34 | 0.1 to 0.6 |
 | `tire.combined_slip_comes_out_of_the_patch` | slide direction error | 0 deg | 0 to 6 |
@@ -560,11 +570,6 @@ compared with measured stiffness, relaxation length and peak friction (reference
 | `tire.stiffness_and_peak_are_in_the_published_range` | sliding over peak | 0.897 | 0.7 to 0.95 |
 | `tire.stiffness_and_peak_are_in_the_published_range` | width of the 90% grip band | 19.5 deg | 6 to 30 |
 | `tire.steady_force_does_not_depend_on_the_step` | steady force 100 to 3200Hz | 0.216 % | 0 to 0.5 |
-| `tire.load_sensitivity` | peak drop 2 to 6 kN | 0.0827 fraction | 0.03 to 0.25 |
-| `tire.load_is_the_slope_of_the_stored_energy` | flat ground: load | 6.5 × 10^-4 % | 0 to 1 |
-| `tire.load_is_the_slope_of_the_stored_energy` | flat ground: moment / (load x radius) | 0.00707 % | 0 to 1 |
-| `tire.load_is_the_slope_of_the_stored_energy` | probed ground: load | 6.53 % | 0 to 8 |
-| `tire.load_is_the_slope_of_the_stored_energy` | probed ground: moment / (load x radius) | 4.42 % | 0 to 6 |
 <!-- end -->
 
 ### Heat, brakes and electronics
@@ -579,11 +584,6 @@ Bounds are what physics asks for (all energy of the stops is in the discs, tires
 | `brakes.repeated_stops_heat_the_discs_until_they_fade` | front discs after ten stops | 619 C | 450 to 900 |
 | `brakes.repeated_stops_heat_the_discs_until_they_fade` | deceleration of the tenth stop / of the first | 0.809 | 0.4 to 0.93 |
 | `brakes.repeated_stops_heat_the_discs_until_they_fade` | cooled by two minutes of driving | 0.635 | 0.3 to 0.8 |
-| `assists.traction_control_limits_the_spin_and_stability_control_the_slide` | mean wheelspin in the wet without | 6.94 m/s | 3 to 40 |
-| `assists.traction_control_limits_the_spin_and_stability_control_the_slide` | with / without | 0.202 | 0 to 0.35 |
-| `assists.traction_control_limits_the_spin_and_stability_control_the_slide` | distance after 4 s with / without | 1.19 | 1 to 2.5 |
-| `assists.traction_control_limits_the_spin_and_stability_control_the_slide` | largest slide without stability control | 134 deg | 25 to 180 |
-| `assists.traction_control_limits_the_spin_and_stability_control_the_slide` | with | 7.21 deg | 0 to 12 |
 | `assists.abs_keeps_the_wheels_turning_and_the_car_steerable` | dry | 0 | reported only |
 | `assists.abs_keeps_the_wheels_turning_and_the_car_steerable` | time the wheels stood still with ABS | 0 s | 0 to 0.05 |
 | `assists.abs_keeps_the_wheels_turning_and_the_car_steerable` | time they stood still without | 1.86 s | 0.5 to 20 |
@@ -594,6 +594,11 @@ Bounds are what physics asks for (all energy of the stops is in the discs, tires
 | `assists.abs_keeps_the_wheels_turning_and_the_car_steerable` | time they stood still without | 3.83 s | 0.5 to 20 |
 | `assists.abs_keeps_the_wheels_turning_and_the_car_steerable` | moved aside with ABS | 17.7 m | 2 to 40 |
 | `assists.abs_keeps_the_wheels_turning_and_the_car_steerable` | moved aside without / with | 0.00867 | 0 to 0.5 |
+| `assists.traction_control_limits_the_spin_and_stability_control_the_slide` | mean wheelspin in the wet without | 6.94 m/s | 3 to 40 |
+| `assists.traction_control_limits_the_spin_and_stability_control_the_slide` | with / without | 0.202 | 0 to 0.35 |
+| `assists.traction_control_limits_the_spin_and_stability_control_the_slide` | distance after 4 s with / without | 1.19 | 1 to 2.5 |
+| `assists.traction_control_limits_the_spin_and_stability_control_the_slide` | largest slide without stability control | 134 deg | 25 to 180 |
+| `assists.traction_control_limits_the_spin_and_stability_control_the_slide` | with | 7.21 deg | 0 to 12 |
 <!-- end -->
 
 ### Soft ground
@@ -603,6 +608,18 @@ First a wheel without tread and carcass, which has to become the rigid wheel of 
 <!-- table: soil.* -->
 | Test | Quantity | Measured | Allowed |
 |---|---|---|---|
+| `soil.less_air_sinks_less` | rut at 0.8 bar / at 2.3 bar | 0.86 | 0.2 to 0.9 |
+| `soil.less_air_sinks_less` | resistance at 0.8 bar / at 2.3 bar | 0.765 | 0.2 to 0.9 |
+| `soil.a_slab_of_mud_may_lie_on_a_road_or_level_with_it` | deepest rut | 80.1 mm | 20 to 160 |
+| `soil.a_slab_of_mud_may_lie_on_a_road_or_level_with_it` | deepest rut | 79.2 mm | 20 to 160 |
+| `soil.a_slab_of_mud_may_lie_on_a_road_or_level_with_it` | deepest rut | 64.9 mm | 20 to 160 |
+| `soil.a_slab_of_mud_may_lie_on_a_road_or_level_with_it` | deepest rut | 80.1 mm | 20 to 160 |
+| `soil.a_slab_of_mud_may_lie_on_a_road_or_level_with_it` | deepest rut | 79.2 mm | 20 to 160 |
+| `soil.a_slab_of_mud_may_lie_on_a_road_or_level_with_it` | deepest rut | 64.9 mm | 20 to 160 |
+| `soil.a_slab_of_mud_may_lie_on_a_road_or_level_with_it` | way it rolls, level / 2 mm up | 1.000 | 0.970 to 1.030 |
+| `soil.a_slab_of_mud_may_lie_on_a_road_or_level_with_it` | way it rolls, level / 5 cm up | 1 | 0.8 to 1.2 |
+| `soil.a_slab_of_mud_may_lie_on_a_road_or_level_with_it` | the other order | 1.0000 | 0.9990 to 1.0010 |
+| `soil.old_ruts_make_room` | a parked car moved | 0.235 mm | 0 to 1 |
 | `soil.traction_follows_the_shear_strength` | thrust in sand at 10 % slip / theory | 0.972 | 0.85 to 1.1 |
 | `soil.traction_follows_the_shear_strength` | thrust in sand at 30 % slip / theory | 1.09 | 0.85 to 1.1 |
 | `soil.traction_follows_the_shear_strength` | thrust in sand at 60 % slip / theory | 1.07 | 0.85 to 1.1 |
@@ -636,19 +653,7 @@ First a wheel without tread and carcass, which has to become the rigid wheel of 
 | `soil.a_car_stands_in_it_and_falls_asleep` | sunk | 61.8 mm | 5 to 250 |
 | `soil.a_car_stands_in_it_and_falls_asleep` | moved in 10 s | 0.0145 mm | 0 to 0.5 |
 | `soil.a_car_stands_in_it_and_falls_asleep` | sunk | 121 mm | 5 to 250 |
-| `soil.ruts_are_part_of_the_state` | snapshot with ruts | 582 KB | reported only |
-| `soil.less_air_sinks_less` | rut at 0.8 bar / at 2.3 bar | 0.86 | 0.2 to 0.9 |
-| `soil.less_air_sinks_less` | resistance at 0.8 bar / at 2.3 bar | 0.765 | 0.2 to 0.9 |
-| `soil.a_slab_of_mud_may_lie_on_a_road_or_level_with_it` | deepest rut | 80.1 mm | 20 to 160 |
-| `soil.a_slab_of_mud_may_lie_on_a_road_or_level_with_it` | deepest rut | 79.2 mm | 20 to 160 |
-| `soil.a_slab_of_mud_may_lie_on_a_road_or_level_with_it` | deepest rut | 64.9 mm | 20 to 160 |
-| `soil.a_slab_of_mud_may_lie_on_a_road_or_level_with_it` | deepest rut | 80.1 mm | 20 to 160 |
-| `soil.a_slab_of_mud_may_lie_on_a_road_or_level_with_it` | deepest rut | 79.2 mm | 20 to 160 |
-| `soil.a_slab_of_mud_may_lie_on_a_road_or_level_with_it` | deepest rut | 64.9 mm | 20 to 160 |
-| `soil.a_slab_of_mud_may_lie_on_a_road_or_level_with_it` | way it rolls, level / 2 mm up | 1.000 | 0.970 to 1.030 |
-| `soil.a_slab_of_mud_may_lie_on_a_road_or_level_with_it` | way it rolls, level / 5 cm up | 1 | 0.8 to 1.2 |
-| `soil.a_slab_of_mud_may_lie_on_a_road_or_level_with_it` | the other order | 1.0000 | 0.9990 to 1.0010 |
-| `soil.old_ruts_make_room` | a parked car moved | 0.235 mm | 0 to 1 |
+| `soil.ruts_are_part_of_the_state` | snapshot with ruts | 586 KB | reported only |
 <!-- end -->
 
 ### Surfaces
@@ -669,6 +674,11 @@ power limit.
 <!-- table: powertrain.* -->
 | Test | Quantity | Measured | Allowed |
 |---|---|---|---|
+| `powertrain.a_turbo_keeps_its_driver_waiting` | 90 % of the torque after, with turbo | 0.707 s | 0.3 to 2 |
+| `powertrain.a_turbo_keeps_its_driver_waiting` | without | 0.0625 s | 0 to 0.3 |
+| `powertrain.a_turbo_keeps_its_driver_waiting` | torque after 3 s | 230 Nm | reported only |
+| `powertrain.a_hybrid_helps_and_recovers` | 0-100 km/h without the motor | 12.7 s | reported only |
+| `powertrain.a_hybrid_helps_and_recovers` | time with / without the motor | 0.524 | 0.5 to 0.85 |
 | `powertrain.differentials_share_the_torque_as_they_should` | open: dry / icy side | 0.979 | reported only |
 | `powertrain.differentials_share_the_torque_as_they_should` | open: speed after 2 s | 0.745 m/s | reported only |
 | `powertrain.differentials_share_the_torque_as_they_should` | clutch: dry / icy side | 9.29 | reported only |
@@ -705,11 +715,6 @@ power limit.
 | `powertrain.electric_drive_gives_back_what_it_can` | deceleration on lifting off | 0.254 g | 0.08 to 0.35 |
 | `powertrain.electric_drive_gives_back_what_it_can` | stands still in the end | -1.8 × 10^-4 m/s | -0.02 to 0.05 |
 | `powertrain.electric_drive_gives_back_what_it_can` | speed on an empty battery | -1.5 × 10^-4 m/s | -0.05 to 0.05 |
-| `powertrain.a_turbo_keeps_its_driver_waiting` | 90 % of the torque after, with turbo | 0.707 s | 0.3 to 2 |
-| `powertrain.a_turbo_keeps_its_driver_waiting` | without | 0.0625 s | 0 to 0.3 |
-| `powertrain.a_turbo_keeps_its_driver_waiting` | torque after 3 s | 230 Nm | reported only |
-| `powertrain.a_hybrid_helps_and_recovers` | 0-100 km/h without the motor | 12.7 s | reported only |
-| `powertrain.a_hybrid_helps_and_recovers` | time with / without the motor | 0.524 | 0.5 to 0.85 |
 <!-- end -->
 
 ## Suspension rates and input
@@ -720,6 +725,8 @@ that weight and centrifugal force ask for.
 <!-- table: suspension.* input.* flex.motorcycle_frame -->
 | Test | Quantity | Measured | Allowed |
 |---|---|---|---|
+| `suspension.anti_roll_bars_carry_their_share` | roll stiffness without bars | 59400 N m/rad | reported only |
+| `suspension.anti_roll_bars_carry_their_share` | what two bars of 20 kN/m add, over k t^2 | 0.932 | 0.85 to 1.15 |
 | `suspension.rides_at_the_frequency_it_is_given` | double-wishbone | 1.42 Hz | 1.33 to 1.50 |
 | `suspension.rides_at_the_frequency_it_is_given` | macpherson | 1.48 Hz | 1.33 to 1.50 |
 | `suspension.rides_at_the_frequency_it_is_given` | multilink | 1.43 Hz | 1.33 to 1.50 |
@@ -730,8 +737,9 @@ that weight and centrifugal force ask for.
 | `suspension.bump_stops_end_the_travel` | compression beyond the free travel | 38.7 mm | 2 to 60 |
 | `suspension.bump_stops_end_the_travel` | largest acceleration | 4.35 g | reported only |
 | `suspension.bump_stops_end_the_travel` | comes to rest | 0.447 mm/s | 0 to 1 |
-| `suspension.anti_roll_bars_carry_their_share` | roll stiffness without bars | 59400 N m/rad | reported only |
-| `suspension.anti_roll_bars_carry_their_share` | what two bars of 20 kN/m add, over k t^2 | 0.932 | 0.85 to 1.15 |
+| `input.a_fallen_bike_stays_down` | lies at | 87.6 deg | 50 to 100 |
+| `input.a_fallen_bike_stays_down` | speed after 8 s of full throttle | 0.00192 m/s | 0 to 1 |
+| `input.a_fallen_bike_stays_down` | set up again, lean | 3.5 × 10^-6 deg | 0 to 2 |
 | `input.a_slide_can_be_caught` | largest slide with help | 15.3 deg | 10 to 35 |
 | `input.a_slide_can_be_caught` | slide left after 4 s with help | 6.1 × 10^-4 deg | 0 to 2 |
 | `input.a_slide_can_be_caught` | largest slide without | 41.5 deg | reported only |
@@ -777,9 +785,6 @@ that weight and centrifugal force ask for.
 | `input.a_rider_leans_as_far_as_the_corner_asks` | 130 km/h, right: lean | 22 deg | 15 to 55 |
 | `input.a_rider_leans_as_far_as_the_corner_asks` | 130 km/h, right: lean over what the corner asks | 1.16 | 1 to 1.25 |
 | `input.a_rider_leans_as_far_as_the_corner_asks` | upright again | 0.00496 deg | 0 to 1 |
-| `input.a_fallen_bike_stays_down` | lies at | 87.8 deg | 50 to 100 |
-| `input.a_fallen_bike_stays_down` | speed after 8 s of full throttle | 0.00582 m/s | 0 to 1 |
-| `input.a_fallen_bike_stays_down` | set up again, lean | 3.5 × 10^-6 deg | 0 to 2 |
 | `flex.motorcycle_frame` | stiffness of the steering head against twist | 84.6 kN m/rad | 30 to 200 |
 | `flex.motorcycle_frame` | lowest vibration | 14.5 Hz | 10 to 60 |
 | `flex.motorcycle_frame` | steady give covered by the modes | 1 | 0.6 to 1 |
@@ -791,16 +796,16 @@ that weight and centrifugal force ask for.
 | Test | Quantity | Measured | Allowed |
 |---|---|---|---|
 | `world.balls_and_drums_are_struck_like_crates` | box: its speed / the car's before | 0.642 | 0.45 to 0.75 |
-| `world.balls_and_drums_are_struck_like_crates` | box: momentum after / before | 1.006 | 0.980 to 1.020 |
-| `world.balls_and_drums_are_struck_like_crates` | ball: its speed / the car's before | 0.536 | 0.45 to 0.75 |
-| `world.balls_and_drums_are_struck_like_crates` | ball: momentum after / before | 1.012 | 0.980 to 1.020 |
+| `world.balls_and_drums_are_struck_like_crates` | box: momentum after / before | 0.999 | 0.980 to 1.020 |
+| `world.balls_and_drums_are_struck_like_crates` | ball: its speed / the car's before | 0.533 | 0.45 to 0.75 |
+| `world.balls_and_drums_are_struck_like_crates` | ball: momentum after / before | 1.015 | 0.980 to 1.020 |
 | `world.balls_and_drums_are_struck_like_crates` | drum: its speed / the car's before | 0.644 | 0.45 to 0.75 |
-| `world.balls_and_drums_are_struck_like_crates` | drum: momentum after / before | 0.997 | 0.980 to 1.020 |
+| `world.balls_and_drums_are_struck_like_crates` | drum: momentum after / before | 0.996 | 0.980 to 1.020 |
 | `world.bodies_come_and_go` | stands at | 1.000 m | 0.970 to 1.010 |
 | `world.bodies_come_and_go` | ray to the slab | 0.4000 m | 0.3990 to 0.4010 |
 | `world.bodies_come_and_go` | ray to the ground | 3.0000 m | 2.9990 to 3.0010 |
-| `world.bodies_come_and_go` | stands at without it | 0.012 m | -0.05 to 0.02 |
-| `world.wind_pushes_the_car` | drag area from the difference | 0.581 m^2 | 0.45 to 0.85 |
+| `world.bodies_come_and_go` | stands at without it | 0.0107 m | -0.05 to 0.02 |
+| `world.wind_pushes_the_car` | drag area from the difference | 0.582 m^2 | 0.45 to 0.85 |
 | `world.wind_pushes_the_car` | side force coefficient x area | 6.06 m^2 | 4 to 6.5 |
 | `world.wind_pushes_the_car` | drift in 10 s | 0.0163 mm | 0 to 1 |
 | `world.a_body_has_the_friction_the_host_gives_it` | what it stands on pushes with / its weight | 1.000 | 0.980 to 1.020 |
@@ -808,7 +813,7 @@ that weight and centrifugal force ask for.
 | `world.a_body_has_the_friction_the_host_gives_it` | what it stands on pushes with / its weight | 1.000 | 0.980 to 1.020 |
 | `world.a_body_has_the_friction_the_host_gives_it` | deceleration / g, friction 0.6 | 0.604 | 0.51 to 0.72 |
 | `world.a_body_has_the_friction_the_host_gives_it` | what it stands on pushes with / its weight | 1.000 | 0.980 to 1.020 |
-| `world.a_body_has_the_friction_the_host_gives_it` | deceleration / g, friction 0.0 | 0.429 | 0.383 to 0.54 |
+| `world.a_body_has_the_friction_the_host_gives_it` | deceleration / g, friction 0.0 | 0.431 | 0.383 to 0.54 |
 | `sim.slipstream` | half a length behind | 0.212 less drag | 0.2 to 0.35 |
 | `sim.slipstream` | one length behind | 0.151 less drag | 0.12 to 0.28 |
 | `sim.slipstream` | ten lengths behind | 0.00859 less drag | 0.002 to 0.08 |
@@ -865,15 +870,6 @@ The sway test follows ISO 9815 (a steering pulse at speed, damping ratio of the 
 <!-- table: detail.* flex.sag_is_kept_once flex.both_solvers_* rest.* -->
 | Test | Quantity | Measured | Allowed |
 |---|---|---|---|
-| `detail.switching_shows_no_jump` | body, always in full | 0.0498 mm | 0 to 0.5 |
-| `detail.switching_shows_no_jump` | body, while switching | 0.392 mm | 0 to 1 |
-| `detail.switching_shows_no_jump` | wheels, always in full | 0.0561 mm | 0 to 0.5 |
-| `detail.switching_shows_no_jump` | wheels, while switching | 0.496 mm | 0 to 1 |
-| `detail.traffic_crashes_in_full` | difference in crush | 3.04 mm | -30 to 30 |
-| `detail.traffic_crashes_in_full` | energy unaccounted for | -0.572 % | -2 to 2 |
-| `detail.pushes_reach_a_car_that_is_ahead` | full: speed / (F t / m) | 1.003 | 0.980 to 1.020 |
-| `detail.pushes_reach_a_car_that_is_ahead` | standard: speed / (F t / m) | 1.003 | 0.980 to 1.020 |
-| `detail.pushes_reach_a_car_that_is_ahead` | traffic: speed / (F t / m) | 1.002 | 0.980 to 1.020 |
 | `detail.levels_drive_alike` | sedan, standard: off after 4 s | 0.273 m of 85 | 0 to 0.5 |
 | `detail.levels_drive_alike` | sedan, standard: heading | -0.0209 deg | -0.5 to 0.5 |
 | `detail.levels_drive_alike` | sedan, traffic: off after 4 s | 0.321 m of 85 | 0 to 0.5 |
@@ -882,29 +878,38 @@ The sway test follows ISO 9815 (a steering pulse at speed, damping ratio of the 
 | `detail.levels_drive_alike` | pickup, standard: heading | 0.0542 deg | -0.5 to 0.5 |
 | `detail.levels_drive_alike` | pickup, traffic: off after 4 s | 0.0454 m of 85 | 0 to 0.5 |
 | `detail.levels_drive_alike` | pickup, traffic: heading | 0.0325 deg | -0.5 to 0.5 |
+| `detail.switching_shows_no_jump` | body, always in full | 0.0498 mm | 0 to 0.5 |
+| `detail.switching_shows_no_jump` | body, while switching | 0.392 mm | 0 to 1 |
+| `detail.switching_shows_no_jump` | wheels, always in full | 0.0561 mm | 0 to 0.5 |
+| `detail.switching_shows_no_jump` | wheels, while switching | 0.496 mm | 0 to 1 |
+| `detail.traffic_crashes_in_full` | difference in crush | 3.04 mm | -30 to 30 |
+| `detail.traffic_crashes_in_full` | energy unaccounted for | -0.573 % | -2 to 2 |
+| `detail.pushes_reach_a_car_that_is_ahead` | full: speed / (F t / m) | 1.003 | 0.980 to 1.020 |
+| `detail.pushes_reach_a_car_that_is_ahead` | standard: speed / (F t / m) | 1.003 | 0.980 to 1.020 |
+| `detail.pushes_reach_a_car_that_is_ahead` | traffic: speed / (F t / m) | 1.002 | 0.980 to 1.020 |
 | `flex.sag_is_kept_once` | sedan moved by | 1.16 mm | 0 to 2 |
 | `flex.sag_is_kept_once` | sedan energy | 1.18 of what it was | 0.7 to 1.4 |
 | `flex.sag_is_kept_once` | pickup moved by | 1.23 mm | 0 to 2 |
 | `flex.sag_is_kept_once` | pickup energy | 1.07 of what it was | 0.7 to 1.4 |
 | `flex.sag_is_kept_once` | truck moved by | 1.03 mm | 0 to 2 |
 | `flex.sag_is_kept_once` | truck energy | 1.03 of what it was | 0.7 to 1.4 |
-| `flex.both_solvers_ride_alike` | sedan pitch left after 1 s | 0.041 of the first | 0 to 0.5 |
-| `flex.both_solvers_ride_alike` | sedan largest difference | 0.45 % | 0 to 2 |
-| `flex.both_solvers_ride_alike` | truck pitch left after 1 s | 0.0431 of the first | 0 to 0.5 |
-| `flex.both_solvers_ride_alike` | truck largest difference | 0.0819 % | 0 to 2 |
 | `flex.both_solvers_drive_alike` | distance after 4 s | 83.4 m | 60 to 120 |
 | `flex.both_solvers_drive_alike` | difference along | 0.0398 m | -0.1 to 0.1 |
 | `flex.both_solvers_drive_alike` | difference across | 0.0144 m | -0.1 to 0.1 |
 | `flex.both_solvers_drive_alike` | difference in heading | 0.0567 deg | -0.3 to 0.3 |
-| `rest.hit_while_asleep` | speed of the struck car, slept over not | 0.992 | 0.960 to 1.040 |
+| `flex.both_solvers_ride_alike` | sedan pitch left after 1 s | 0.041 of the first | 0 to 0.5 |
+| `flex.both_solvers_ride_alike` | sedan largest difference | 0.45 % | 0 to 2 |
+| `flex.both_solvers_ride_alike` | truck pitch left after 1 s | 0.0431 of the first | 0 to 0.5 |
+| `flex.both_solvers_ride_alike` | truck largest difference | 0.0819 % | 0 to 2 |
+| `rest.wakes_when_it_matters` | speed after driving off | 13.3 m/s | 5 to 40 |
+| `rest.hit_while_asleep` | speed of the struck car, slept over not | 1.002 | 0.960 to 1.040 |
 | `rest.hit_while_asleep` | momentum, slept over not | 1.000 | 0.990 to 1.010 |
-| `rest.snapshot_while_asleep` | struck car has moved by | 6.79 m | 0.2 to 50 |
+| `rest.snapshot_while_asleep` | struck car has moved by | 6.68 m | 0.2 to 50 |
 | `rest.parked_car_sleeps_and_stays` | asleep after | 2.44 s | 1 to 8 |
 | `rest.parked_car_sleeps_and_stays` | moved by waking up | 0.0587 mm | 0 to 0.1 |
 | `rest.parked_car_sleeps_and_stays` | moved in 60 s asleep | 0 mm | 0 to 1.0 × 10^-6 |
 | `rest.wrecks_sleep` | both asleep after | 7.3 s | 1 to 12 |
 | `rest.wrecks_sleep` | energy books | -0.244 % | -2 to 2 |
-| `rest.wakes_when_it_matters` | speed after driving off | 13.3 m/s | 5 to 40 |
 <!-- end -->
 
 ## Robustness
@@ -915,43 +920,43 @@ does the first 200, in four parts. The long run is `./dev.sh robust 10000`; its 
 <!-- table: robust.* -->
 | Test | Quantity | Measured | Allowed |
 |---|---|---|---|
+| `robust.random_runs` | runs | 50 | reported only |
+| `robust.random_runs` | runs with bent or broken parts | 41 | reported only |
+| `robust.random_runs` | simulated | 228 car seconds | reported only |
+| `robust.random_runs` | energy unaccounted for, median | 0.0585 % | reported only |
+| `robust.random_runs` | 99th percentile | 0.563 % | reported only |
+| `robust.random_runs` | faults | 0 | 0 |
+| `robust.random_runs` | largest energy gain | 0.196 % | 0 to 2 |
+| `robust.random_runs` | largest energy loss | -0.563 % | -5 to 0 |
+| `robust.random_runs` | wall time | 31.9 s | reported only |
+| `robust.no_car_is_built_of_tiny_members` | shortest member | 95 mm | 70 to 1000 |
 | `robust.more_runs_50` | runs | 50 | reported only |
 | `robust.more_runs_50` | runs with bent or broken parts | 40 | reported only |
 | `robust.more_runs_50` | simulated | 244 car seconds | reported only |
-| `robust.more_runs_50` | energy unaccounted for, median | 0.055 % | reported only |
-| `robust.more_runs_50` | 99th percentile | 0.678 % | reported only |
+| `robust.more_runs_50` | energy unaccounted for, median | 0.0583 % | reported only |
+| `robust.more_runs_50` | 99th percentile | 0.702 % | reported only |
 | `robust.more_runs_50` | faults | 0 | 0 |
-| `robust.more_runs_50` | largest energy gain | 0.348 % | 0 to 2 |
-| `robust.more_runs_50` | largest energy loss | -0.678 % | -5 to 0 |
-| `robust.more_runs_50` | wall time | 19.6 s | reported only |
+| `robust.more_runs_50` | largest energy gain | 0.378 % | 0 to 2 |
+| `robust.more_runs_50` | largest energy loss | -0.702 % | -5 to 0 |
+| `robust.more_runs_50` | wall time | 40.6 s | reported only |
 | `robust.more_runs_100` | runs | 50 | reported only |
 | `robust.more_runs_100` | runs with bent or broken parts | 39 | reported only |
 | `robust.more_runs_100` | simulated | 227 car seconds | reported only |
-| `robust.more_runs_100` | energy unaccounted for, median | 0.0552 % | reported only |
-| `robust.more_runs_100` | 99th percentile | 0.663 % | reported only |
+| `robust.more_runs_100` | energy unaccounted for, median | 0.0548 % | reported only |
+| `robust.more_runs_100` | 99th percentile | 0.664 % | reported only |
 | `robust.more_runs_100` | faults | 0 | 0 |
-| `robust.more_runs_100` | largest energy gain | 0.424 % | 0 to 2 |
-| `robust.more_runs_100` | largest energy loss | -0.663 % | -5 to 0 |
-| `robust.more_runs_100` | wall time | 19.4 s | reported only |
+| `robust.more_runs_100` | largest energy gain | 0.315 % | 0 to 2 |
+| `robust.more_runs_100` | largest energy loss | -0.664 % | -5 to 0 |
+| `robust.more_runs_100` | wall time | 45.2 s | reported only |
 | `robust.more_runs_150` | runs | 50 | reported only |
 | `robust.more_runs_150` | runs with bent or broken parts | 35 | reported only |
 | `robust.more_runs_150` | simulated | 237 car seconds | reported only |
 | `robust.more_runs_150` | energy unaccounted for, median | 0.0341 % | reported only |
-| `robust.more_runs_150` | 99th percentile | 0.585 % | reported only |
+| `robust.more_runs_150` | 99th percentile | 0.372 % | reported only |
 | `robust.more_runs_150` | faults | 0 | 0 |
-| `robust.more_runs_150` | largest energy gain | 0.585 % | 0 to 2 |
+| `robust.more_runs_150` | largest energy gain | 0.334 % | 0 to 2 |
 | `robust.more_runs_150` | largest energy loss | -0.372 % | -5 to 0 |
-| `robust.more_runs_150` | wall time | 16.3 s | reported only |
-| `robust.random_runs` | runs | 50 | reported only |
-| `robust.random_runs` | runs with bent or broken parts | 41 | reported only |
-| `robust.random_runs` | simulated | 228 car seconds | reported only |
-| `robust.random_runs` | energy unaccounted for, median | 0.0589 % | reported only |
-| `robust.random_runs` | 99th percentile | 0.563 % | reported only |
-| `robust.random_runs` | faults | 0 | 0 |
-| `robust.random_runs` | largest energy gain | 0.208 % | 0 to 2 |
-| `robust.random_runs` | largest energy loss | -0.563 % | -5 to 0 |
-| `robust.random_runs` | wall time | 17.7 s | reported only |
-| `robust.no_car_is_built_of_tiny_members` | shortest member | 95 mm | 70 to 1000 |
+| `robust.more_runs_150` | wall time | 35.9 s | reported only |
 <!-- end -->
 
 ## Determinism

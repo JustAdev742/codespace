@@ -92,6 +92,7 @@ threads.
 |---|---|
 | `... cannot be used:` in the output | a mistake in the vehicle file; the next lines name the field |
 | a warning about more than 128 points | a convex shape too fine to turn into triangles: use a simpler one, or a concave one |
+| a body of yours does not feel the car | only bodies on a layer of *Ground Mask* in ShuntWorld are handed over |
 | the car falls through a floor | the floor is not a StaticBody3D, or it is not on a layer of *Ground Mask* in ShuntWorld |
 | the camera shakes at speed | its script runs before the cars move: set its *Process Priority* above 100 |
 | no ShuntVehicle in the list of nodes | there is no library for your system in `addons/shunt/bin`: build it as below |

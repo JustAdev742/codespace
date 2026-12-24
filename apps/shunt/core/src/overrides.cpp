@@ -72,7 +72,10 @@ void Overrides::suspension() {
       r.num("stiffness", l.k, 1e3f, 1e7f, "N/m"); r.num("stiffnessGrowth", l.k2, 0, 1e8f, "N/m^2"); r.num("bumpDamping", l.bumpLow, 0, 1e6f, "N s/m"); r.num("bumpDampingFast", l.bumpHigh, 0, 1e6f, "N s/m"); r.num("reboundDamping", l.rebLow, 0, 1e6f, "N s/m"); r.num("reboundDampingFast", l.rebHigh, 0, 1e6f, "N s/m");
       r.num("kneeSpeed", l.knee, 0.005f, 5, "m/s"); r.num("bumpTravel", l.bumpGap, 0.003f, 1, "m"); r.num("droopTravel", l.droopGap, 0.003f, 1, "m"); r.num("stopStiffness", l.kStop, 1e3f, 1e8f, "N/m"); r.num("strength", l.breakForce, 1e3f, 1e8f, "N");
     });
-    for (auto& l : m.arbs) if (mine(l.part)) part(*d, ax, l.part.name, 0, [&](Reader& r, bool) { r.num("stiffness", l.k, 0, 1e7f, "N/m"); });
+    for (auto& l : m.arbs) if (mine(l.part)) part(*d, ax, l.part.name, 0, [&](Reader& r, bool) {
+      const auto both = [&](const char* k, Attach& left, Attach& right) { if (place(r, k, left.r, origin(left), false)) { v3 p = left.r + origin(left); p.y = -p.y; right.r = p - origin(right); } };
+      r.num("stiffness", l.k, 0, 1e7f, "N/m"); both("bar", l.aL, l.aR); both("link", l.bL, l.bR);      // given for the left side
+    });
     ax.finish();
   }
   g.finish();
@@ -115,11 +118,15 @@ void Overrides::aero() {
   r.num("dragArea", a.cdA, 0, 30, "m^2"); r.num("liftAreaFront", a.clFront, -20, 5, "m^2"); r.num("liftAreaRear", a.clRear, -20, 5, "m^2"); r.num("sideArea", a.csA, 0, 80, "m^2"); r.vec("centre", a.cop, -30, 30, "m"); r.finish();
 }
 
-void Overrides::brakes() {
-  if (!d) return; Reader g(*d, at("brakes"), "overrides", "brakes"); char b[8];
+// `heat` gets the heat capacity of every wheel's discs [J/K]: `perKg` for each kilogram that the torque can stop at the specified rate.
+void Overrides::brakes(float perKg, float* heat) {
+  const auto usual = [&](const WheelDef& w) { return perKg * w.brakeMax / (s.decel * kGravity * m.tires[w.tire].R0); };
+  if (!d) { for (int i = 0; i < m.wheels.n; ++i) heat[i] = usual(m.wheels[i]); return; }
+  Reader g(*d, at("brakes"), "overrides", "brakes"); char b[8];
   for (int i = 0; i < s.axles; ++i) {
-    int k = -1; for (int w = m.wheels.n; w-- > 0;) if (m.wheels[w].axle == i) k = w; const char* nm = axle(i, b); Reader r(*d, g.object(nm), g.path, nm); float t = m.wheels[k].brakeMax, h = m.wheels[k].handbrakeMax, J = m.wheels[k].J;
-    r.num("torque", t, 0, 1e5f, "Nm per wheel"); r.num("handbrakeTorque", h, 0, 1e5f, "Nm per wheel"); r.finish(); (void)J; for (auto& w : m.wheels) if (w.axle == i) { w.brakeMax = t; w.handbrakeMax = h; }
+    int k = -1; for (int w = m.wheels.n; w-- > 0;) if (m.wheels[w].axle == i) k = w; const char* nm = axle(i, b); Reader r(*d, g.object(nm), g.path, nm); float t = m.wheels[k].brakeMax, h = m.wheels[k].handbrakeMax;
+    r.num("torque", t, 0, 1e5f, "Nm per wheel"); r.num("handbrakeTorque", h, 0, 1e5f, "Nm per wheel"); for (auto& w : m.wheels) if (w.axle == i) { w.brakeMax = t; w.handbrakeMax = h; }
+    float c = usual(m.wheels[k]); r.num("heatCapacity", c, 0, 1e7f, "J/K per wheel"); r.finish(); for (int w = 0; w < m.wheels.n; ++w) if (m.wheels[w].axle == i) heat[w] = c;
   }
   g.finish();
 }

@@ -45,7 +45,7 @@ struct FrameKit; struct Overrides {
   const Spec& s; Model& m; Doc* d;
   Overrides(const Spec& s_, Model& m_) : s(s_), m(m_), d(s_.doc) {}
   void begin(); void end();
-  void tires(); void suspension(); void steering(); void drive(PowertrainDef&); void aero(); void brakes(); void frame(FrameKit&);
+  void tires(); void suspension(); void steering(); void drive(PowertrainDef&); void aero(); void brakes(float perKg, float* heat); void frame(FrameKit&);
  private:
   int at(const char* group) const { return d->j.find(d->over, group); }
   const char* axle(int i, char out[8]) const;

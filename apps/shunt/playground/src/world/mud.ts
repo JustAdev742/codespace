@@ -42,11 +42,11 @@ export class Mud {
       float far = .25 * (rut(p + vec2(.17, .17)) + rut(p + vec2(-.17, .17)) + rut(p + vec2(.17, -.17)) + rut(p - vec2(.17, .17))); side = d - far;`
       : 'if (around(p, .004) > .5) discard;'}
       float m = tx(tMid, .16).r, f = tx(tFine, .8).r, grit = tx(tFine, 3.1).r, low = clamp((-.42 - vW.y - .6 * max(d, 0.)) * 2.2, -.25, .35);
-      float wet = smoothstep(.40, .66, tx(tMid, .05).r + low), heap = smoothstep(.004, .05, -d), pressed = smoothstep(.006, .04, d);
+      float wet = smoothstep(.52, .80, tx(tMid, .05).r + low), heap = smoothstep(.004, .05, -d), pressed = smoothstep(.006, .04, d);
       wet = mix(wet, max(wet, .55 + .3 * m), pressed); wet *= 1. - .8 * heap;
       float pool = smoothstep(.055, .085, d + .05 * m) * smoothstep(.80, .97, gBase.y) * smoothstep(.0, .035, side + .02);      // water gathers in the deep ones
       gAlb = mix(vec3(.135, .092, .058), vec3(.075, .052, .034), wet) * (.65 + .6 * f * m * 2.); gAlb = mix(gAlb, vec3(.155, .104, .066) * (.55 + .8 * grit), heap * .8);
-      gAlb *= 1. - .55 * clamp(side * 7., 0., 1.); gAlb = mix(gAlb, vec3(.060, .044, .030), pool); gRough = mix(mix(.88, .27, wet), .05, pool);
+      gAlb *= 1. - .55 * clamp(side * 7., 0., 1.); gAlb = mix(gAlb, vec3(.060, .044, .030), pool); gRough = mix(mix(.92, .44, wet), .05, pool);
       vec3 n1 = tx(nMid, .22).xyz * 2. - 1., n2 = tx(nFine, .9).xyz * 2. - 1., n3 = tx(nFine, 2.7).xyz * 2. - 1.;
       gNrm = normalize(vec3((n1.xy * .8 + n2.xy * .4) * (1. - .55 * wet) * (1. - pressed * .6) + n3.xy * (heap * .9 + pressed * .18), 1.)); gNrm = normalize(mix(gNrm, vec3(0., 0., 1.), pool * .95)); gBase = normalize(mix(gBase, vec3(0., 1., 0.), pool * .9));`;
     const flat = new THREE.Mesh(base, worldMaterial({}, uniforms, look(false), { head })); flat.receiveShadow = true;

@@ -67,6 +67,7 @@ kbd { font: inherit; font-weight: 600; font-size: .82em; color: var(--ink-2); bo
 .tuning label input { grid-column: 1 / -1; }
 .tuning fieldset { border: 0; border-top: 1px solid var(--line); margin: 12px 0 0; padding: 9px 0 0; }
 .tuning legend { float: left; width: 100%; padding: 0; font-weight: 700; }
+.tuning .note { clear: both; margin: 0; color: var(--ink-2); font-size: .92rem; }
 input[type=range] { width: 100%; accent-color: var(--hot); height: 22px; margin: 0; }
 .switch { display: flex !important; justify-content: space-between; align-items: center; min-height: 30px; }
 .switch input { width: 19px; height: 19px; accent-color: var(--hot); }
