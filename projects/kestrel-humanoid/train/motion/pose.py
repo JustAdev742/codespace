@@ -47,6 +47,10 @@ def Rx(a):
     return np.array([[1.0, 0, 0], [0, c, -s], [0, s, c]])
 
 
+KNEE = 0.12                                         # rad, the straightest a knee is planned
+LOOSE = 2.0                                         # what is left of the 15 with which a sole is kept level, in the air
+
+
 class Poser:
     def __init__(self):
         import mujoco
@@ -59,6 +63,8 @@ class Poser:
             left_foot="left_ankle_roll_link", right_foot="right_ankle_roll_link", left="left_wrist_yaw_link",
             right="right_wrist_yaw_link", pelvis="pelvis", torso="torso_link").items()}
         self.lo, self.hi = self.rng[:, 0] + 0.03, self.rng[:, 1] - 0.03
+        self.lo[[3, 9]] = KNEE                      # never quite straight: from there a leg gets longer first when it bends,
+        #                                             so the solver never bent it and swung the hip out instead
         self.stand = self._stand()
 
     # ------------------------------------------------------------------------------------------- forward kinematics
@@ -112,7 +118,7 @@ class Poser:
         for the hand points; *_rot: rotation matrices for the hands. height: pelvis height above the soles; lean: torso
         pitch (rad, forward); face: torso heading. com: True for the weight over the middle of the feet, a floor point to
         put it there, False to let it be. hip: a point for the pelvis (sitting: on the seat). freeze: joint indices to leave as they are.
-        loose: how little it matters (0..1) whether each sole is level from side to side; a foot in the air need not be."""
+        loose: how little it matters (0..1) whether each sole is level; a foot in the air need not be."""
         mj, m, d = self.mj, self.m, self.d
         p = np.array(start, float)
         feet = self.feet(p) if feet is None else feet
@@ -139,7 +145,7 @@ class Poser:
                 mj.mj_jac(m, d, jp, jr, pt, self.body[name])
                 add(jp.copy(), np.clip(feet[k][0] - pt, -0.1, 0.1), 40.0)
                 flat = Rz(feet[k][1]) if len(feet[k]) < 3 else Rz(feet[k][1]) @ Ry(feet[k][2])
-                level = 15.0 * np.eye(3) - 14.0 * loose[k] * np.outer(R[:, 0], R[:, 0])
+                level = 15.0 * np.eye(3) - loose[k] * (15.0 - LOOSE) * (np.eye(3) - np.outer(R[:, 2], R[:, 2]))
                 add(level @ jr, level @ np.clip(rot_err(flat, R), -0.3, 0.3), 1.0)
             for side, tgt, rot in (("left", left, left_rot), ("right", right, right_rot)):
                 x, R = self.frame(side)
