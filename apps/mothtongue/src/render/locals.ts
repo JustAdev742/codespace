@@ -10,6 +10,7 @@ import { idOf, isStray, SOUL_KEYS, type AnyKey, type Soul } from '../sim/souls.t
 import type { World } from '../sim/types.ts';
 import { lerp, wrap } from '../sim/vec.ts';
 import { since } from './hill.ts';
+import type { Body } from './body.ts';
 import { paint } from './paint.ts';
 import { SoulActor } from './souls.ts';
 
@@ -65,6 +66,18 @@ export class Locals {
     a.body.onPlant = (x, y, z, yaw, side) => this.onPlant?.(x, y, z, yaw, side, child);
     this.group.add(...a.body.parts, a.thing);
     this.actors.set(id, a);
+    return a;
+  }
+
+  /** Whether that is anybody there is. */
+  knows(key: AnyKey): boolean {
+    return this.actors.has(idOf(key));
+  }
+
+  /** Somebody who doesn't live anywhere, for somebody to draw: they sit how a child does. */
+  guest(made: Puppet, like: Body): SoulActor {
+    const a = new SoulActor(made, like.mesh.material as THREE.Material, this.hard, 'comfit', this.held, this.shade, { body: like });
+    a.body.sling = like.sling;
     return a;
   }
 

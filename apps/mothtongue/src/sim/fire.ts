@@ -210,7 +210,7 @@ function turnsFor(tales: readonly Tale[], about: number, who: Company): Turn[] {
   const pell: Turn = { teller: who.pell, who: PELL };
   const other = tales.find((t) => t.who !== about);
   if (!other) return [...who.tellers.map(key), pell];
-  return [{ teller: { id: 'friend', habit: 'join', fire: true, story: given(other) }, who: -1 - other.who }, key(who.tellers[about % who.tellers.length] as SoulKey), pell];
+  return [{ teller: { id: other.who === 0 ? 'hood' : 'friend', habit: 'join', fire: true, story: given(other) }, who: -1 - other.who }, key(who.tellers[about % who.tellers.length] as SoulKey), pell];
 }
 
 /** They have all shuffled up. */

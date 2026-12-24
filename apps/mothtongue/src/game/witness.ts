@@ -18,6 +18,7 @@ export const TRUSTED: Record<number, readonly string[]> = {
   [WILF]: ['Wilf, who has a weak chest', 'Wilf, who doesn’t do Thursdays', 'Wilf, from further off than he’ll admit'],
   [SORREL]: ['Sorrel, who doesn’t miss much', 'Sorrel, who nearly saw how it was done', 'Sorrel, who looked twice'],
   [PYM]: ['The Herald, who was never here', 'The Herald, who had a cold', 'The Herald, who has a list'],
+  [idOf('pell')]: ['Pell, from up on the wall', 'Pell, who is eleven', 'Pell, who says it was bigger'],
   [idOf('wherry')]: ['The ferrywoman, with the sun in her eyes', 'The ferrywoman, who had just lost a ferry', 'The ferrywoman, up to her neck in it'],
 };
 

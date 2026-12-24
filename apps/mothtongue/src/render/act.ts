@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import type { Puppet } from '../sculpt/jobs.ts';
 import { BONE } from '../sculpt/rig.ts';
+import { eyesBy } from '../sim/eyes.ts';
 import { HEARTBEAT } from '../sim/first.ts';
 import { RUN } from '../sim/hero.ts';
 import { GATE, TOP } from '../sim/hill.ts';
@@ -1631,9 +1632,9 @@ export class HeroActor {
       }
     }
     const pinned = h.knots.find((k) => k.pinned);
-    if (pinned) who = world.people.find((p) => p.id === pinned.witness) ?? who;
+    const seer = (pinned && eyesBy(world, pinned.witness)) ?? who;
     // Or whoever wants something off her. Some of them she has to look down for.
-    let eyes: { x: number; y: number; z: number } | null = who ? { x: who.pos.x, y: who.pos.y + 1.5, z: who.pos.z } : null;
+    let eyes: { x: number; y: number; z: number } | null = seer ? { x: seer.pos.x, y: seer.pos.y + ('high' in seer && seer.high ? seer.high : 1.5), z: seer.pos.z } : null;
     if (world.first || world.country?.open)
       for (const p of world.first?.souls ?? world.country?.souls ?? []) {
         if (p.act === 'gone' || p.act === 'sleep') continue;

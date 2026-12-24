@@ -13,7 +13,6 @@ import { Rig } from '../render/rig.ts';
 import { GOLD_LAYER } from '../render/set.ts';
 import { Embroidery } from '../render/stitch.ts';
 import { TELLER_WIDE, type Tellers } from '../render/teller.ts';
-import type { SoulKey } from '../sim/souls.ts';
 import type { Detail } from '../sim/tale.ts';
 import type { PartId } from '../sim/types.ts';
 import { FILM, beatAt, changed, type Look, type Pull, type Reel } from '../sim/unravel.ts';
@@ -438,7 +437,7 @@ export class Film {
     const u = reel.undoings[n - 1];
     const i = this.on[0] <= this.on[1] ? 0 : 1;
     this.on[i] = n;
-    if (u) this.tellers.sit(u.telling.teller as SoulKey);
+    if (u) this.tellers.sit(u.telling);
     else this.tellers.crowd(reel.believed.details);
     this.middles[i] = this.tellers.middle;
     this.tellers.update(0.05, false);

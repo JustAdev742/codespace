@@ -164,7 +164,7 @@ describe('with a friend', () => {
       let first = by(a, 'friend', friend(b), two[0]);
       first = by(first, keys[0], plain(keys[0]), one[0]);
       first = by(first, 'pell', plain('pell'), one[1]);
-      let second = by(b, 'friend', friend(a), one[2]);
+      let second = by(b, 'hood', { ...friend(a), id: 'hood' }, one[2]);
       second = by(second, keys[1], plain(keys[1]), two[1]);
       second = by(second, 'pell', plain('pell'), two[2]);
       expect((country(w).tales as Tale[]).map(look)).toEqual([look(first), look(second)]);

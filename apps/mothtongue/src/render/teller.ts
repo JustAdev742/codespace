@@ -8,9 +8,10 @@ import type { ThingName } from '../sculpt/things.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
 import type { Made } from '../sculpt/jobs.ts';
 import { lampAt } from '../sim/country.ts';
+import { hearthOf, LOG, RING } from '../sim/fire.ts';
 import { SAYINGS } from '../sim/sayings.ts';
-import { NIGHT_POST, STOPS, makeSoul, type Post, type Soul, type SoulKey } from '../sim/souls.ts';
-import type { Size, ThingId } from '../sim/tale.ts';
+import { NIGHT_POST, STOPS, makeSoul, type Post, type Soul, type SoulKey, type StrayKey } from '../sim/souls.ts';
+import { HABITS, type Doing, type Size, type Telling, type ThingId } from '../sim/tale.ts';
 import type { World } from '../sim/types.ts';
 import { ARCH, GATE, OUT, SQUARE, beside, inTown, townYaw, treadY } from '../sim/valley.ts';
 import { HEADS, Press, SILK, blaze, flat, plain, putFace, silk, under, type Sheet } from './draft.ts';
@@ -18,6 +19,7 @@ import { GROUND } from './likeness.ts';
 import type { Locals } from './locals.ts';
 import { Rig } from './rig.ts';
 import { GOLD_LAYER } from './set.ts';
+import { habitMark } from './signs.ts';
 import type { SoulActor } from './souls.ts';
 import { Embroidery } from './stitch.ts';
 
@@ -40,6 +42,13 @@ const VIEW: Partial<Record<SoulKey, View>> = {
   tunnock: { turn: 0.4, tall: 2.6, at: -0.1, mark: 0.46 },
 };
 const CROWD_VIEW: View = { turn: 0.6, tall: 2.6, at: 0, mark: 0 };
+/** Anybody at all, with their feet to a fire. */
+const FIRE_VIEW: View = { turn: 0.75, tall: 2.6, at: -0.05, mark: 0.46 };
+/** Somebody who isn't from here: the child, and whichever of the two of them it isn't about. */
+export type Guest = 'friend' | 'hood';
+/** Whoever that was, and whether they were sitting at a fire. */
+export type Teller = Pick<Telling, 'teller' | 'habit' | 'fire'>;
+type Anybody = SoulKey | StrayKey | Guest;
 /** How far off anybody stands to draw them, and how high up their own eyes are: low, so that whatever stands on the ground stands on a line. */
 const FAR = 12;
 const EYE = 0.42;
@@ -98,6 +107,8 @@ interface Stand {
   faces: THREE.Object3D[];
   /** And whatever is never the same twice. */
   flicker: THREE.Object3D[];
+  /** The mark, as it lies in the picture, if it isn't always the same one. */
+  lies?: THREE.Object3D;
 }
 
 /** Whoever happened to be in the square: how far along, how far back, and who. */
@@ -114,7 +125,10 @@ export class Tellers {
   private readonly pieces: ReadonlyMap<ThingName, THREE.BufferGeometry>;
   private readonly locals: Locals;
   private readonly marks: readonly Embroidery[];
-  private readonly stands = new Map<SoulKey | 'crowd', Stand>();
+  private readonly stands = new Map<string, Stand>();
+  /** Whoever has got the Tongue on their back when they tell it. */
+  private readonly guests = new Map<Guest, SoulActor>();
+  private readonly habits = new Map<Doing, Embroidery>();
   private readonly pixel = { value: 0.002 };
   private readonly world: World;
   private readonly wind = new V(0.2, 0, 0.1);
@@ -211,13 +225,82 @@ export class Tellers {
   }
 
   /** `id` keeps the line round one of them from getting lost in the next. */
-  private sitter(scene: THREE.Scene, key: SoulKey, soul: Soul, id: number): Sitter {
-    const actor = this.locals.double(key);
+  private sitter(scene: THREE.Scene, key: Anybody, soul: Soul, id: number): Sitter {
+    const actor = this.guests.get(key as Guest) ?? this.locals.double(key as SoulKey);
     const thing = new THREE.Mesh(undefined, flat(id + 1, -1, { color: true }));
     thing.matrixAutoUpdate = false;
     scene.add(plain(actor.body, id), thing);
     soul.pos.y = treadY(soul.pos.x, soul.pos.z);
     return { actor, soul, thing };
+  }
+
+  /** There is another of them who could be telling it. */
+  guest(name: Guest, actor: SoulActor): void {
+    this.guests.set(name, actor);
+    this.stands.delete(`fire/${name}`);
+  }
+
+  /** The same fire, whoever is sitting at it. */
+  private byTheFire(key: Anybody, habit: Doing): Stand | null {
+    const name = `fire/${key}`;
+    let st = this.stands.get(name);
+    if (!st) {
+      if (!this.guests.has(key as Guest) && !this.locals.knows(key as SoulKey)) return null;
+      const { made } = this;
+      const scene = new THREE.Scene();
+      const f = hearthOf(STOPS);
+      const faces: THREE.Object3D[] = [];
+      const flicker: THREE.Object3D[] = [];
+      const put = (what: ThingName, p: { x: number; z: number }, id: number, yaw = 0): void => {
+        const m = new THREE.Mesh(geometryOf(made[what].skin), flat(id, -1, { color: true, stuff: true }));
+        m.position.set(p.x, treadY(p.x, p.z), p.z);
+        m.rotation.y = yaw;
+        scene.add(m);
+      };
+      const boat = beside(35.7, -5.6);
+      put('keelup', boat, 6, boat.yaw);
+      put('hearthring', f, 4);
+      const [a, r] = RING.first;
+      const seat = f.at(a, r);
+      const yaw = Math.atan2(f.x - seat.x, f.z - seat.z);
+      put('log', seat, 3, yaw + Math.PI / 2);
+      const fire = new THREE.Group();
+      for (const seed of [3, 4]) {
+        const m = new THREE.Mesh(blaze(0.27, 0.78, seed), flat(7, -1, { color: true }));
+        flicker.push(m);
+        fire.add(m);
+      }
+      fire.position.set(f.x, f.y + 0.05, f.z);
+      faces.push(fire);
+      scene.add(fire, under(GROUND));
+      const soul = makeSoul((this.guests.has(key as Guest) ? 'pell' : key) as SoulKey, { ...seat, yaw, seat: LOG }, 'tell');
+      st = { view: FIRE_VIEW, scene, people: [this.sitter(scene, key, soul, 1)], mark: null, rig: new Rig([[0, 0, 0]]), faces, flicker };
+      this.stands.set(name, st);
+    }
+    // One of them may do one thing to it on one night, and something else on the next.
+    const mark = this.sewnMark(habit);
+    if (st.mark !== mark.e) {
+      if (st.lies) st.scene.remove(st.lies);
+      st.mark = mark.e;
+      st.rig = mark.rig;
+      st.lies = mark.flat;
+      st.scene.add(mark.flat);
+    }
+    return st;
+  }
+
+  private readonly rigs = new Map<Doing, { rig: Rig; flat: THREE.Object3D }>();
+  private sewnMark(habit: Doing): { e: Embroidery; rig: Rig; flat: THREE.Object3D } {
+    let e = this.habits.get(habit);
+    let at = this.rigs.get(habit);
+    if (!e || !at) {
+      const rig = new Rig([[0, 0, 0]]);
+      e = new Embroidery(habitMark(habit), rig.skeleton, GOLD_LAYER, { shadow: false });
+      at = { rig, flat: silk(e, 9, this.pixel) };
+      this.habits.set(habit, e);
+      this.rigs.set(habit, at);
+    }
+    return { e, ...at };
   }
 
   /** Nobody is telling it. This is who believes it; and they are doing whatever anybody does who believes that. */
@@ -245,8 +328,10 @@ export class Tellers {
   }
 
   /** Somebody else is going to tell it. */
-  sit(key: SoulKey): void {
-    this.face(this.set(key), 1.35);
+  sit(by: Teller): void {
+    const st = by.fire ? this.byTheFire(by.teller as Anybody, by.habit) : this.set(by.teller as SoulKey);
+    if (st) this.face(st, 1.35);
+    else this.crowd([]);
   }
 
   /** Everybody looks at whoever it is about, who is over there. */
@@ -433,8 +518,9 @@ export class Tellers {
 
   /** Everything any of them will be drawn with, before it is wanted. */
   async ready(r: THREE.WebGLRenderer, press: Press): Promise<void> {
-    for (const s of [null, ...STOPS]) {
-      if (s) this.sit(s.key);
+    const all: (Teller | null)[] = [null, ...STOPS.map((s) => ({ teller: s.key, habit: s.habit })), { teller: 'pell', habit: 'true', fire: true }, ...HABITS.map((habit) => ({ teller: 'marrow', habit, fire: true as const }))];
+    for (const s of all) {
+      if (s) this.sit(s);
       else this.crowd([]);
       this.update(0.05, false);
       await press.ready(r, (this.now as Stand).scene, this.cam);

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { preview } from '../sim/belief.ts';
 import { eyeOf } from '../sim/knots.ts';
 import { TOO_FAR } from '../sim/glimpse.ts';
-import type { CryId, Hero, Person, World } from '../sim/types.ts';
+import type { CryId, Eyes, Hero, World } from '../sim/types.ts';
 import { clamp, flat, smooth } from '../sim/vec.ts';
 import type { Made } from '../sculpt/jobs.ts';
 import type { ThingName } from '../sculpt/things.ts';
@@ -299,9 +299,9 @@ export class Hoop {
   readonly at = new V();
   /** What it shows, and whose eyes it is. */
   cry: CryId | null = null;
-  who: Pick<Person, 'id' | 'pos'> | null = null;
+  who: Pick<Eyes, 'id' | 'pos'> | null = null;
   /** On the road nobody sees her. They only hear about it, and the picture is of what they would make of it. */
-  wonder: (world: World, h: Hero) => { key: string; who: Pick<Person, 'id' | 'pos'> | null; auto: boolean } | null = () => null;
+  wonder: (world: World, h: Hero) => { key: string; who: Pick<Eyes, 'id' | 'pos'> | null; auto: boolean } | null = () => null;
   consider: (world: World, key: string, way: THREE.Vector2, dt: number) => boolean = () => false;
   paint: (r: THREE.WebGLRenderer, to: Sheet, m: THREE.ShaderMaterial) => void = () => undefined;
   private tale: string | null = null;
@@ -365,7 +365,7 @@ export class Hoop {
   }
 
   /** Puts whoever it is on the frame, on the side they are really on. */
-  private pin(who: Pick<Person, 'id' | 'pos'>, right: THREE.Vector3, up: THREE.Vector3, dt: number): void {
+  private pin(who: Pick<Eyes, 'id' | 'pos'>, right: THREE.Vector3, up: THREE.Vector3, dt: number): void {
     let t = this.badges.get(who.id);
     if (!t) {
       const cloth = this.likeness(who.id);
@@ -428,7 +428,7 @@ export class Hoop {
     }
     const seen = !h.tongue ? preview(world, h) : null;
     const free = h.state === 'move' || h.state === 'air' || h.state === 'ring' || h.state === 'dodge';
-    let who: Pick<Person, 'id' | 'pos'> | null = seen?.who ?? null;
+    let who: Pick<Eyes, 'id' | 'pos'> | null = seen?.who ?? null;
     let cry: CryId | null = seen?.sight.cry ?? null;
     const said = !seen && free ? this.wonder(world, h) : null;
     if (said) who = said.auto || h.held.glimpse ? (said.who ?? { id: -9, pos: h.pos }) : null;
@@ -529,7 +529,7 @@ export class Hoop {
   }
 
   /** From the witness's own eyes, and only which way they look is up to whoever is sewing. `line` puts her feet where the Long Cloth has the ground. */
-  private aim(world: World, h: Hero, who: Person, cry: CryId | null, line: boolean, told: Told): void {
+  private aim(world: World, h: Hero, who: Pick<Eyes, 'id' | 'pos' | 'high'>, cry: CryId | null, line: boolean, told: Told): void {
     const e = eyeOf(who);
     const { cam } = this;
     const [m, y] = FRAME[cry ?? 'none'];
@@ -570,7 +570,7 @@ export class Hoop {
   }
 
   /** Takes the picture, with her dressed as what they would take her for. */
-  private draw(r: THREE.WebGLRenderer, world: World, h: Hero, told: Told, who: Person, cry: CryId | null, prop: string | null, line: boolean, to: Sheet, m: THREE.ShaderMaterial, goat = false): void {
+  private draw(r: THREE.WebGLRenderer, world: World, h: Hero, told: Told, who: Pick<Eyes, 'id' | 'pos' | 'high'>, cry: CryId | null, prop: string | null, line: boolean, to: Sheet, m: THREE.ShaderMaterial, goat = false): void {
     const { cam } = this;
     const e = eyeOf(who);
     const up = told.sit(world, h, cry, new V(e.x, e.y, e.z));
@@ -595,7 +595,7 @@ export class Hoop {
   }
 
   /** The moment it came true, seen by the one who said so, to be sewn on the Long Cloth when the night is over. */
-  keep(r: THREE.WebGLRenderer, world: World, h: Hero, told: Told, cry: CryId, who: Person, goat = false): Keepsake {
+  keep(r: THREE.WebGLRenderer, world: World, h: Hero, told: Told, cry: CryId, who: Pick<Eyes, 'id' | 'pos' | 'high'>, goat = false): Keepsake {
     const n = 512;
     const to = sheet(n);
     const m = satin(to);
@@ -644,7 +644,7 @@ export class Hoop {
   take(r: THREE.WebGLRenderer, world: World, h: Hero, told: Told): void {
     if (!this.who) return;
     if (this.tale !== null) this.paint(r, this.target, this.pic);
-    else this.draw(r, world, h, told, this.who as Person, this.cry, this.prop, false, this.target, this.pic);
+    else this.draw(r, world, h, told, this.who, this.cry, this.prop, false, this.target, this.pic);
   }
 
   /** Every picture there could be, once, before anybody is looking. */

@@ -332,7 +332,7 @@ export class SoulActor {
   /** Something they do only here, instead of what they do everywhere. */
   habit: ((a: Now) => void) | null = null;
 
-  constructor(made: Puppet, mat: THREE.Material, hard: THREE.Material, key: AnyKey, things: Partial<Record<Held, THREE.BufferGeometry>>, layer: number, like: SoulActor | null = null) {
+  constructor(made: Puppet, mat: THREE.Material, hard: THREE.Material, key: AnyKey, things: Partial<Record<Held, THREE.BufferGeometry>>, layer: number, like: { body: Body } | null = null) {
     this.key = key;
     this.me = MANNER[key];
     this.seed = [...key].reduce((a, c) => a * 1.7 + c.charCodeAt(0), 3) % 97;

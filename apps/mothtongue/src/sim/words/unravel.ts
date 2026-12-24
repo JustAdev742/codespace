@@ -12,7 +12,7 @@ export const ADDRESS: Partial<Record<SoulKey, readonly [who: string, where: stri
   tunnock: ['Master Tunnock', 'at the town end of the bridge'],
 };
 /** Whoever only turned up. */
-export const PASSING_THROUGH: Record<string, string> = { pell: 'Pell', friend: 'The one with the hat' };
+export const PASSING_THROUGH: Record<string, string> = { pell: 'Pell', friend: 'The one with the hat', hood: 'The one with the hood' };
 /** Wherever they come from, when they told it there. */
 export const ROUND_THE_FIRE = 'at the boatmen’s fire';
 

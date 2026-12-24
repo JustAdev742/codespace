@@ -205,7 +205,7 @@ export class Show {
     this.hoop = new Hoop(new THREE.Mesh(geometryOf(cast.things.hoop.skin), paint({ key: 'puppet', solid: true })), cast.things, this.told[0] as Told);
     this.fx = new Fx(this.gold.floss, this.heroes, this.folk, cast.hero.seam ?? [], this.set.windows.asleep);
     this.thread = new Loose(she.body, (this.told[0] as Told).yarns, cast.hero.seam ?? []);
-    this.gold.other = (id) => this.locals?.actors.get(id)?.body ?? null;
+    this.gold.other = (id) => (id < 0 ? this.heroes[-1 - id] : this.locals?.actors.get(id))?.body ?? null;
     this.tags = new Label(this.gold.floss);
     this.scene.add(this.gold.group, this.hoop.group, this.fx.group, this.thread.tag, this.tags.mesh, this.word.group);
     this.gold.warm();
@@ -457,7 +457,7 @@ export class Show {
   );
 
   /** What was really there, as `who` could see it: painted, and with nothing on it that anybody only said. */
-  truly(cam: THREE.PerspectiveCamera, who: number, n: number): THREE.WebGLRenderTarget {
+  truly(cam: THREE.PerspectiveCamera, who: number, n: number, of = 0): THREE.WebGLRenderTarget {
     const { r, scene } = this;
     const back: (() => void)[] = [];
     const hide = (o: THREE.Object3D): void => {
@@ -467,7 +467,11 @@ export class Show {
     };
     for (const t of this.told) hide(t.group);
     for (const g of [this.gold.group, this.hoop.group, this.fx.group]) hide(g);
-    const she = this.heroes[0]?.body;
+    // Nobody can see themselves: not from up on a wall, nor from inside a hat.
+    const own = who < 0 ? null : this.locals?.actors.get(who);
+    if (own) for (const m of [...own.body.parts, own.thing]) hide(m);
+    const she = this.heroes[of]?.body;
+    if (who < 0 && -1 - who !== of) for (const m of this.heroes[-1 - who]?.body.parts ?? []) hide(m);
     const wear = (m: THREE.Mesh, k: number): void => {
       const w = (m.material as THREE.Material).userData.worn as { value: number };
       const was = w.value;

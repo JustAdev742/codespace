@@ -3,6 +3,7 @@
 import type { Input } from '../input/input.ts';
 import { preview } from '../sim/belief.ts';
 import { evening } from '../sim/country.ts';
+import { eyesBy } from '../sim/eyes.ts';
 import { idle, step } from '../sim/step.ts';
 import { DT, type Hero, type Intent, type SimEvent, type World } from '../sim/types.ts';
 import { lerp, smooth, type Vec3 } from '../sim/vec.ts';
@@ -111,7 +112,7 @@ export class Night {
         break;
       }
       case 'cry': {
-        const w = world.people.find((p) => p.id === e.shouter);
+        const w = eyesBy(world, e.shouter);
         if (this.cut) this.cut.shout();
         else if (w) eye.frame(world, h, w.pos, e.cry);
         input.thump(0.5, 0.8, 260);

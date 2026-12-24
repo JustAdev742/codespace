@@ -5,7 +5,8 @@ import type { Detail } from '../sim/tale.ts';
 import { FEET, type Hoop, type Keepsake, type Span } from '../render/hoop.ts';
 import { LongCloth } from '../render/longcloth.ts';
 import { CRIES } from '../sim/cries.ts';
-import type { CryId, Deed, Person, World } from '../sim/types.ts';
+import { eyesBy } from '../sim/eyes.ts';
+import type { CryId, Deed, Eyes, World } from '../sim/types.ts';
 import { smooth } from '../sim/vec.ts';
 import { wrapLines } from '../ui/font.ts';
 import { capSize, lowTop } from '../ui/menu.ts';
@@ -71,7 +72,7 @@ export class Album {
 
   /** Keeps what the shouter saw, at the moment they said so. */
   add(show: Show, world: World, cry: CryId, who: number): void {
-    const p = world.people.find((q) => q.id === who);
+    const p = eyesBy(world, who);
     const h = world.heroes[0];
     const told = show.told[0];
     if (!p || !h || !told) return;
@@ -92,7 +93,7 @@ export class Album {
     const h = world.heroes[0];
     const told = show.told[0];
     if (!s || !h || !told) return;
-    const p = { id: s.id, name: s.name, pos: s.pos, yaw: s.yaw } as unknown as Person;
+    const p: Eyes = { id: s.id, name: s.name, pos: s.pos, yaw: s.yaw };
     const keep = show.hoop.keep(show.r, world, h, told, cry, p, true);
     this.pages.push({ cry, who, deed: world.record.at(-1), keep, paint: show.truly(show.hoop.cam, who, fingers() ? 512 : 768) });
   }
