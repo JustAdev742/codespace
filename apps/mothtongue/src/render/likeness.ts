@@ -48,13 +48,15 @@ export class Likeness {
   readonly world: World;
   /** Where the end of the thread is, and whether anybody has hold of it. */
   readonly mouth: THREE.IUniform<THREE.Vector4> = { value: new THREE.Vector4(0, 0, 0, 0) };
-  private readonly pixel = { value: 0.002 };
+  readonly pixel = { value: 0.002 };
   private readonly pieces = new Map<Embroidery, Piece>();
   private readonly wind = new V(0.25, 0, 0.1);
   private snap = true;
   private readonly she: THREE.SkinnedMesh;
   /** How much of the world goes in the picture, from bottom to top, where she is. */
   tall = 2.4;
+  /** How fast a thing goes on or comes off, in wholes a second. */
+  sews = SEWS;
 
   constructor(made: Puppet, actor: HeroActor, told: Told) {
     const h = makeHero(0, 0, 0, 0);
@@ -133,7 +135,7 @@ export class Likeness {
       else
         for (const [f, to] of this.goals(p)) {
           if (this.snap) f.value = to;
-          else f.value = to > f.value ? Math.min(to, f.value + SEWS * dt) : Math.max(to, f.value - SEWS * dt);
+          else f.value = to > f.value ? Math.min(to, f.value + this.sews * dt) : Math.max(to, f.value - this.sews * dt);
         }
       p.mesh.visible = p.f.sewn.value > -LENGTH && p.e.group.visible;
       (p.mesh.material.uniforms.uLent as THREE.IUniform).value = p.e.lent.value.w;
@@ -160,18 +162,22 @@ export class Likeness {
     return true;
   }
 
-  /** From in front of her, where the light is, or so far round from that. As much of her as there is, in the round. */
-  look(tall = roomFor(this.h.said), turn = 0): void {
+  /**
+   * From in front of her, where the light is, or so far round from that. As much of her as there is, in the round.
+   * `wide` is how many times as wide as it is high the picture is, and `at` where she comes in it: −1 is the left of it, and 1 the right.
+   */
+  look(tall = roomFor(this.h.said), turn = 0, wide = 1, at = 0): void {
     const { cam, h } = this;
     this.tall = tall;
     const a = Math.atan2(OUT.x, OUT.z) + turn;
     const far = FROM + tall * 1.2;
     cam.position.set(h.pos.x + Math.sin(a) * far, 1.35, h.pos.z + Math.cos(a) * far);
-    cam.aspect = 1;
+    cam.aspect = wide;
     cam.fov = (2 * Math.atan(tall / 2 / far) * 180) / Math.PI;
     // Level, or anybody at the edge of it leans; it is the paper that is moved up.
     cam.lookAt(h.pos.x, 1.35, h.pos.z);
     cam.updateProjectionMatrix();
+    cam.projectionMatrix.elements[8] = -at;
     cam.projectionMatrix.elements[9] = (tall / 2 - GROUND * tall - 1.35) / (tall / 2);
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     cam.updateMatrixWorld(true);
@@ -210,7 +216,20 @@ export class Likeness {
 /** How far off whoever is looking stands, for a picture of no height at all. */
 const FROM = 9;
 /** How far up a picture the ground is. */
-const GROUND = 0.1;
+export const GROUND = 0.1;
+
+/** How high up each of them really goes when she is walking about in it, which somebody has been round with a stick and measured: so much, and so much more for its size. */
+const TOP: Partial<Record<ThingId, readonly [number, number]>> = {
+  goat: [1.7, 0.51], bull: [1.7, 0.5], king: [1.7, 0.5], arms: [2.55, 0.31], fire: [2.67, 0.49], wings: [3.05, 0.68], church: [1.15, 2.04], giant: [0.05, 3.96], crows: [4.9, 0],
+};
+
+/** How high a picture has to be to have all of her in, if there is no end to how wide it is. */
+export function heightFor(said: readonly { thing: ThingId; size: Saying['size'] }[], least = 2.6): number {
+  return said.reduce((tall, s) => {
+    const top = TOP[s.thing];
+    return top ? Math.max(tall, (top[0] + top[1] * scaleOf(s.size)) / 0.875) : tall;
+  }, least);
+}
 
 /** How high a round picture of her has to be to have all of it in. */
 export function roomFor(said: readonly { thing: ThingId; size: Saying['size'] }[]): number {

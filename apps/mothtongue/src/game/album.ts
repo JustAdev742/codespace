@@ -1,6 +1,7 @@
 // The night, sewn on a strip of linen: a picture for everything they said, and who said it.
 
 import type * as THREE from 'three';
+import type { Detail } from '../sim/tale.ts';
 import { FEET, type Hoop, type Keepsake, type Span } from '../render/hoop.ts';
 import { LongCloth } from '../render/longcloth.ts';
 import { CRIES } from '../sim/cries.ts';
@@ -8,8 +9,9 @@ import type { CryId, Deed, World } from '../sim/types.ts';
 import { smooth } from '../sim/vec.ts';
 import { wrapLines } from '../ui/font.ts';
 import { capSize, lowTop } from '../ui/menu.ts';
-import { page } from '../ui/page.ts';
+import { fingers, page } from '../ui/page.ts';
 import { INK, RED, bare, sprig, tape } from '../ui/sewn.ts';
+import type { Kept } from './film.ts';
 import type { Show } from './show.ts';
 import { closing, trusted } from './witness.ts';
 
@@ -25,6 +27,8 @@ interface Page {
   who: number;
   deed: Deed | undefined;
   keep: Keepsake;
+  /** And the same thing, painted: what was there. */
+  paint: THREE.WebGLRenderTarget;
 }
 
 /** Everything about where things go, in pixels. */
@@ -53,6 +57,8 @@ export class Album {
   private last: HTMLElement | null = null;
   private words: { night: number; line: string } | null = null;
   private plan: Plan = { at: [], ends: [], d: 1, mid: 0, high: 1, ground: 0 };
+  /** Things that were seen without anybody saying so. They don't go in it. */
+  private odd: { prop: string; keep: Keepsake | null; paint: THREE.WebGLRenderTarget }[] = [];
   private t = -1;
   private edge = 0;
   private sewn = 0;
@@ -70,15 +76,69 @@ export class Album {
     const told = show.told[0];
     if (!p || !h || !told) return;
     const hoop: Hoop = show.hoop;
-    this.pages.push({ cry, who, deed: world.record.at(-1), keep: hoop.keep(show.r, world, h, told, cry, p) });
+    const keep = hoop.keep(show.r, world, h, told, cry, p);
+    const cam = hoop.cam.clone();
+    if (cry === 'giant') {
+      // The two things that made one of her are at the top and the bottom of it: a light on the ground, and what it did to the wall.
+      cam.fov = (2 * Math.atan(Math.tan((cam.fov * Math.PI) / 360) * 1.24) * 180) / Math.PI;
+      cam.rotateX(-0.07);
+    }
+    this.pages.push({ cry, who, deed: world.record.at(-1), keep, paint: show.truly(cam, who, fingers() ? 512 : 768) });
+  }
+
+  /** If nobody said anything all night, there is still what the last of them saw from where he was lying. */
+  lying(show: Show, world: World, who: number): void {
+    const p = world.people.find((q) => q.id === who);
+    const h = world.heroes[0];
+    const told = show.told[0];
+    if (!p || !h || !told || p.spent.length > 0) return;
+    const down = { ...p, pos: { ...p.pos, y: p.pos.y - 1.05 } };
+    const keep = show.hoop.keep(show.r, world, h, told, 'giant', down);
+    this.odd.push({ prop: 'back', keep, paint: show.truly(show.hoop.cam, who, fingers() ? 512 : 768) });
+  }
+
+  /** And if all of them went home without her, there is what nobody saw. */
+  alone(show: Show, world: World): void {
+    const h = world.heroes[0];
+    if (!h || world.ending !== 'dead') return;
+    const cam = show.hoop.cam.clone();
+    const far = Math.max(0.1, Math.hypot(h.pos.x, h.pos.z));
+    const a = Math.atan2(h.pos.x / far, h.pos.z / far) + 0.3;
+    cam.position.set(h.pos.x + Math.sin(a) * 4.4, h.pos.y + 1.2, h.pos.z + Math.cos(a) * 4.4);
+    cam.lookAt(h.pos.x, h.pos.y + 0.95, h.pos.z);
+    cam.fov = 36;
+    cam.aspect = 1;
+    this.odd.push({ prop: 'up', keep: null, paint: show.truly(cam, -1, fingers() ? 512 : 768) });
+  }
+
+  /** What was sewn when that was first said, and what was there. */
+  find(d: Detail): Kept | null {
+    const { truth } = d;
+    if (truth.deed !== 'bonfire') return null;
+    // He was asleep at the time.
+    if (truth.prop === 'asleep') return { keep: null, paint: null, broad: 1 };
+    const o = this.odd.find((q) => q.prop === truth.prop);
+    if (o) return { keep: o.keep, paint: o.paint.texture, broad: 1 };
+    const p = this.pages.find((q) => q.deed !== undefined && q.deed.at === truth.at && q.deed.prop === truth.prop);
+    return p ? { keep: p.keep, paint: p.paint.texture, broad: p.paint.width / p.paint.height } : null;
+  }
+
+  private static drop(p: Page): void {
+    p.keep.dispose();
+    p.paint.dispose();
   }
 
   clear(): void {
     for (const p of this.pages) {
       this.cloth.on.remove(p.keep.mesh);
-      p.keep.dispose();
+      Album.drop(p);
+    }
+    for (const o of this.odd) {
+      o.keep?.dispose();
+      o.paint.dispose();
     }
     this.pages = [];
+    this.odd = [];
     this.figures = [];
     this.trees = [];
     this.last = null;
@@ -108,7 +168,7 @@ export class Album {
     // Too many to go in a row: keep the ones most people believed.
     if (this.pages.length > MOST) {
       const best = [...this.pages].sort((a, b) => (b.deed?.believed ?? 0) - (a.deed?.believed ?? 0)).slice(0, MOST);
-      for (const p of this.pages) if (!best.includes(p)) p.keep.dispose();
+      for (const p of this.pages) if (!best.includes(p)) Album.drop(p);
       this.pages = this.pages.filter((p) => best.includes(p));
     }
     this.words = { night: world.seed, line: closing(world.ending ?? 'silent', last, world.seed, this.pages.length) };

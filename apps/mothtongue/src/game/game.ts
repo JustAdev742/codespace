@@ -12,7 +12,8 @@ import { Title } from '../render/title.ts';
 import { PYM, isTruth } from '../sim/lines.ts';
 import type { SimEvent, World } from '../sim/types.ts';
 import { AWAY, START, ground } from '../sim/bonfire.ts';
-import { clamp, forward, lerp, rightOf, smooth, wrap } from '../sim/vec.ts';
+import { evening } from '../sim/country.ts';
+import { clamp, forward, lerp, rightOf, smooth, wrap, yawTo } from '../sim/vec.ts';
 import { Captions } from '../ui/captions.ts';
 import { glassCard, handsCard } from '../ui/hands.ts';
 import { Menu, capSize, type Page } from '../ui/menu.ts';
@@ -22,6 +23,7 @@ import { LINEN, PALE, badge, bare, clapper, tape, weave } from '../ui/sewn.ts';
 import { keepSettings, readSettings, type Settings } from '../ui/settings.ts';
 import { Album } from './album.ts';
 import { FOV, type Eye } from './camera.ts';
+import { Film } from './film.ts';
 import { makeCast, makeCountry } from './cast.ts';
 import { nameOf } from './names.ts';
 import { Night } from './night.ts';
@@ -85,6 +87,8 @@ export class Game {
   readonly menu = new Menu();
   readonly words: Captions;
   readonly album = new Album();
+  /** The story of how she got to be what she is, whenever she wants to see it. */
+  film: Film | null = null;
   readonly title = new Title();
   readonly set: Settings = readSettings();
   night: Night | null = null;
@@ -214,6 +218,7 @@ export class Game {
     this.over.aspect = w / h;
     this.over.updateProjectionMatrix();
     this.album.layout();
+    this.film?.layout();
     if (this.motto.childElementCount) this.sewMotto();
   }
 
@@ -262,6 +267,7 @@ export class Game {
     const { night } = this;
     if (!night) return;
     this.words.clear();
+    this.recall(world);
     night.enter(world);
     this.sound.again();
     this.hold();
@@ -275,6 +281,51 @@ export class Game {
   /** While somebody is busy in the field, everything on the other side of the gate is made, by as many hands as can be spared. */
   private async beyond(cast: Cast, show: Show): Promise<void> {
     await show.settle(await makeCountry(cast, (navigator.hardwareConcurrency || 4) > 5 ? 3 : 2));
+    const { rumour, tellers } = show;
+    if (!rumour || !tellers) return;
+    const film = new Film(this.r, rumour.spare, tellers, rumour.moth, (d) => this.album.find(d));
+    await film.ready();
+    show.scene.add(film.cloth.group);
+    this.album.el.after(film.el);
+    this.film = film;
+  }
+
+  /** Somebody who comes in half way through has still got to have been there for the beginning of it. */
+  private recall(world: World): void {
+    const { show } = this;
+    this.album.clear();
+    if (!show) return;
+    for (const d of world.record) {
+      const w = evening(world.seed);
+      const h = w.heroes[0];
+      const who = w.people.find((p) => p.id === d.witness);
+      if (!h || !who) continue;
+      Object.assign(h.pos, d.heroPos);
+      who.pos.x = d.eye.x;
+      who.pos.z = d.eye.z;
+      who.pos.y = w.ground(d.eye.x, d.eye.z);
+      h.yaw = h.view = h.aim = yawTo(h.pos, who.pos);
+      who.yaw = yawTo(who.pos, h.pos);
+      h.state = 'ring';
+      h.st = 1;
+      h.ring = { phase: 'hold', t: 0.5, knot: null, from: { ...h.pos }, to: { ...h.pos }, drift: 0 };
+      show.begin(w);
+      show.event(w, { type: 'pose', hero: 0, cry: d.cry });
+      const back = forward(h.yaw);
+      show.look({ pos: { x: h.pos.x - back.x * 6, y: h.pos.y + 2, z: h.pos.z - back.z * 6 }, look: h.pos, fov: FOV, focus: 6 });
+      for (let i = 0; i < 50; i++) {
+        if (i === 36 && d.cry === 'crows') show.event(w, { type: 'crows', prop: 'crows' });
+        show.stepped(w);
+        show.animate(w, 1 / 30, 1);
+      }
+      show.set.shade(0);
+      show.set.shade(1);
+      show.r.setRenderTarget(this.print.target);
+      show.r.render(show.scene, show.cam);
+      show.r.setRenderTarget(null);
+      w.record.push(d);
+      this.album.add(show, w, d.cry, d.witness);
+    }
   }
 
   /** She has got to the gate before anybody has finished what is on the other side of it. */
@@ -492,6 +543,12 @@ export class Game {
       case 'last':
         this.last = e.who;
         break;
+      case 'released':
+        if (this.show && world.country) this.album.lying(this.show, world, e.who);
+        break;
+      case 'road':
+        if (this.show) this.album.alone(this.show, world);
+        break;
       case 'hit':
         if (world.ending === 'silent') this.words.hush();
         break;
@@ -590,7 +647,7 @@ export class Game {
 
     const whole = this.fade >= 1;
     this.linen += ((stage === 'stopped' ? 1 : 0) - this.linen) * (1 - Math.exp(-dt * 9));
-    this.words.hidden = stage === 'stopped';
+    this.words.hidden = stage === 'stopped' || (this.film?.running ?? false);
     // It moves over to make room for the menu, so that there is still something to look at while you think.
     show?.slide(page.w / page.h > 1.25 ? 0.15 * smooth(this.linen) : 0);
     if (night && show && !whole) night.frame(real, false);
@@ -609,17 +666,20 @@ export class Game {
       title.update(dt, cam, stage === 'play');
     }
     if (this.stage === 'album' && show) album.update(dt, show.cam);
+    const { film } = this;
+    if (film && show && night && !night.paused) film.update(dt, show.cam, stage === 'play' ? (night.hero.pull ?? null) : null);
+    const reel = film?.running ?? false;
 
     u.uFade.value = this.fade;
-    u.uKeep.value = this.stage === 'album' ? album.cloth.near : hung ? title.keep : 0;
-    u.uDim.value = smooth(this.dim);
+    u.uKeep.value = this.stage === 'album' || reel ? album.cloth.near : hung ? title.keep : 0;
+    u.uDim.value = Math.max(smooth(this.dim), 0.72 * (film?.dark ?? 0));
     u.uShut.value = smooth(this.shut);
     u.uLinen.value = Math.max(show?.fx.linen ?? 0, 0.8 * this.linen) * (1 - smooth(this.dim));
     u.uDrain.value = 0.7 * this.linen;
     const h = night?.hero;
     this.patches.update(dt, {
       on: stage === 'play' && this.input.device === 'touch' && (this.opened > 1.5 || this.input.glass.stick.on),
-      away: !night?.hands || night.staged !== null || night.world.phase === 'after' || night.world.phase === 'over',
+      away: !night?.hands || reel || night.staged !== null || night.world.phase === 'after' || night.world.phase === 'over',
       ready: !!show && show.hoop.shown && show.hoop.cry !== null,
       iron: !h?.tongue,
     });

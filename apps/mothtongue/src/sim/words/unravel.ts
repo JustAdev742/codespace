@@ -15,6 +15,12 @@ export const ADDRESS: Partial<Record<SoulKey, readonly [who: string, where: stri
 /** Over whoever they think has come in at the gate. */
 export const AS_THEY_HAVE_IT = 'as * has it';
 
+/** Where somebody was when they saw it. */
+export const FROM_THERE: Record<string, string> = {
+  'the stubble field': 'in the stubble field',
+  'the ferry': 'on the ferry',
+};
+
 /** And what it was. Nobody says these. They are only so. */
 export const IT_WAS: Record<string, string> = {
   bonfire: 'It was a bonfire.',
@@ -31,4 +37,4 @@ export const IT_WAS: Record<string, string> = {
   up: 'You got up when they had gone.',
 };
 
-export const everyFilmLine = (): string[] => [AS_THEY_HAVE_IT, ...Object.values(IT_WAS), ...Object.values(ADDRESS).map(([who, where]) => `${who}, ${where}`)];
+export const everyFilmLine = (): string[] => [AS_THEY_HAVE_IT, ...Object.values(IT_WAS), ...Object.values(FROM_THERE), ...Object.values(ADDRESS).map(([who, where]) => `${who}, ${where}`)];

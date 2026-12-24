@@ -60,6 +60,12 @@ export class Locals {
     return a;
   }
 
+  /** Another of them out of the same clay, for somebody to draw. */
+  double(key: SoulKey): SoulActor {
+    const a = this.actors.get(100 + SOUL_KEYS.indexOf(key)) as SoulActor;
+    return new SoulActor(a.body.made, a.body.mesh.material as THREE.Material, this.hard, key, this.held, this.shade, a);
+  }
+
   begin(): void {
     this.now.clear();
     this.was.clear();

@@ -67,9 +67,12 @@ uniform float uRows;
 uniform float uDone;
 uniform float uLift;
 uniform float uBare;
+uniform float uHem;
 uniform float uFoot;
 uniform float uOver;
 uniform float uBroad;
+// How far to each side of the middle there is any cloth to sew it on.
+uniform vec2 uClip;
 varying vec2 vAt;
 const vec3 SILK[11] = vec3[11](
   vec3(0.011, 0.013, 0.026), vec3(0.4, 0.27, 0.142), vec3(0.107, 0.055, 0.021), vec3(0.25, 0.034, 0.021), vec3(0.58, 0.235, 0.048), vec3(0.66, 0.112, 0.03),
@@ -99,7 +102,7 @@ int reel(vec2 at, out float win, out float any) {
   }
   any = dot(a + b + c, vec4(1.0));
   // On a long cloth nothing is cut off by the edge of a picture. It just hasn't been finished.
-  if (uBare > 0.5) any -= smoothstep(uOver - 0.17, uOver - 0.02, max(abs(at.x) - uOver * (uBroad - 1.0), at.y) + 0.12 * (rand(vec2(floor(at.y * uRows * 0.5), 3.0)) - 0.5));
+  if (uBare > 0.5) any -= smoothstep(uOver - uHem, uOver - 0.12 * uHem, max(abs(at.x) - uOver * (uBroad - 1.0), at.y) + 0.12 * (rand(vec2(floor(at.y * uRows * 0.5), 3.0)) - 0.5));
   win = best - max(next, 1.0 - any);
   return k;
 }
@@ -131,7 +134,7 @@ vec3 satin(vec2 at, vec3 silk, float slant, float seed, float edge, out float or
 }
 void main() {
   float r = length(vAt);
-  if (uBare < 0.5 && r > 1.0) discard;
+  if ((uBare < 0.5 && r > 1.0) || vAt.x < uClip.x || vAt.x > uClip.y) discard;
   // Nobody's hand is perfectly steady.
   vec2 at = vAt + (vec2(soft(vAt * 7.0), soft(vAt * 7.0 + 31.0)) - 0.5) * 0.012;
   float win;
@@ -228,9 +231,12 @@ export const satin = (from: Sheet): THREE.ShaderMaterial =>
       uDone: { value: 0 },
       uLift: { value: 1 },
       uBare: { value: 0 },
+      // How far in from the edge of the paper it stops, if there is no hoop to stop it.
+      uHem: { value: 0.17 },
       uFoot: { value: -0.8 },
       uOver: { value: 1 },
       uBroad: { value: 1 },
+      uClip: { value: new THREE.Vector2(-99, 99) },
     },
   });
 

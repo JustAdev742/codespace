@@ -1,5 +1,8 @@
 // The Long Cloth: a strip of linen with everything that was seen sewn on it in order, and the rest of it still
 // on the roll. It hangs a hand's breadth in front of whoever is looking, and the night goes on behind it.
+//
+// Hung between two rolls it can be wound from one to the other, with a story going by on it; and wherever
+// something on it was never so, its threads can be parted, and what was there is on the other side.
 
 import * as THREE from 'three';
 import { night } from './paint.ts';
@@ -18,6 +21,9 @@ uniform float uSpan;
 uniform float uGround;
 uniform float uRoll;
 uniform float uEdge;
+uniform float uFrom;
+// Where the corn is, and where the paving is, along the cloth: from so far to the left, and from so far to the right.
+uniform vec2 uField;
 float rand(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 /** One thread after another along a line: \`s\` is how far along, \`d\` how far off it. */
 vec2 stitch(float s, float d, float len, float wide, float seed) {
@@ -74,16 +80,25 @@ vec3 linen(vec2 p) {
   lay(c, stitch(p.x + 0.011, p.y - g + 0.0072, 0.021, 0.0033, 12.0), EARTH);
   float col = floor(p.x / 0.0105);
   float r = rand(vec2(col, 21.0));
-  if (r > 0.42) {
-    float tall = 0.011 + 0.021 * rand(vec2(col, 22.0));
+  // Beside a road there is only grass, and not much of it, and in a town there isn't any.
+  bool corn = p.x < uField.x;
+  if (p.x > uField.y) {
+    // Setts, one after another, as anybody would draw them.
+    float s = floor(p.x / 0.031);
+    vec2 to = vec2((fract(p.x / 0.031) - 0.5) * 0.031, p.y - g + 0.0035);
+    float arc = length(to * vec2(1.0, 1.35)) - 0.0118 - 0.0016 * rand(vec2(s, 5.0));
+    lay(c, stitch(atan(to.y, to.x) * 0.0118, arc, 0.0062, 0.0021, s) * step(0.0, to.y), BLUE * 1.4);
+  } else if (r > (corn ? 0.42 : 0.8)) {
+    float tall = (0.011 + 0.021 * rand(vec2(col, 22.0))) * (corn ? 1.0 : 0.7);
     float up = p.y - g - 0.003;
     float lean = (rand(vec2(col, 23.0)) - 0.5) * 0.5;
     float d = (fract(p.x / 0.0105) - 0.5) * 0.0105 - lean * up;
-    lay(c, stitch(clamp(up / tall, 0.0, 0.999), d, 1.0, 0.0017, col) * step(0.0, up) * step(up, tall), r > 0.74 ? MOSS : GOLD);
+    lay(c, stitch(clamp(up / tall, 0.0, 0.999), d, 1.0, 0.0017, col) * step(0.0, up) * step(up, tall), r > 0.74 || !corn ? MOSS : GOLD);
   }
-  // It was never all one piece.
+  // It was never all one piece: somebody has turned the edge of one bit under the next, and gone down it with a needle.
   float j = mod(p.x - 0.31, 2.21);
-  c *= 1.0 - 0.3 * smoothstep(0.0035, 0.0, abs(j)) - 0.12 * smoothstep(0.014, 0.0, abs(j - 0.007));
+  c *= 1.0 - 0.4 * smoothstep(0.003, 0.0, abs(j)) + 0.13 * smoothstep(0.019, 0.017, j) - 0.3 * smoothstep(0.0035, 0.0, abs(j - 0.0185));
+  lay(c, stitch(p.y, j - 0.0125 + 0.0008 * sin(p.y * 31.0), 0.0135, 0.0019, 33.0), EARTH * 2.6);
   return c;
 }`;
 
@@ -100,30 +115,112 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }`;
 
+/** How many places it can be parted in at once: a story never has more in it than that. */
+export const HOLES = 3;
+/** How much further than the edge of a hole its threads have been pushed. */
+const PUSHED = 1.36;
+
 const STRIP = /* glsl */ `
 varying vec2 vP;
+uniform float uShift;
+#ifdef FILM
+// Where the middle of each is, how far across from there, and how far it is open. And how much wider it is than it is high.
+uniform vec4 uHole[${HOLES}];
+uniform float uBroad[${HOLES}];
+uniform sampler2D uPaint0;
+uniform sampler2D uPaint1;
+uniform sampler2D uPaint2;
+#endif
 ${CLOTH}
+#ifdef FILM
+vec3 painted(int i, vec2 uv) { return (i == 0 ? texture2D(uPaint0, uv) : i == 1 ? texture2D(uPaint1, uv) : texture2D(uPaint2, uv)).rgb; }
+/** One loose thread hanging across a hole: \`s\` is how far along it, \`d\` how far off. */
+float strand(float d, float wide) { float soft = fwidth(d) + 1e-5; return smoothstep(wide + soft, wide - soft, abs(d)); }
+#endif
 void main() {
-  if (vP.x > uEdge) discard;
-  float side = sign(vP.y);
-  float over = abs(vP.y) - 0.5 - 0.0032 * sin(vP.x * 9.0 + side) - 0.0022 * sin(vP.x * 23.0 + side * 2.0);
+  if (vP.x > uEdge || vP.x < uFrom) discard;
+  vec2 p = vP;
+  p.x -= uShift;
+  float side = sign(p.y);
+  float over = abs(p.y) - 0.5 - 0.0032 * sin(p.x * 9.0 + side) - 0.0022 * sin(p.x * 23.0 + side * 2.0);
   vec3 c;
-  if (over > 0.0) {
+  bool through = false;
+#ifdef FILM
+  float bunch = 0.0;
+  for (int i = 0; i < ${HOLES}; i++) {
+    vec4 h = uHole[i];
+    if (h.w <= 0.001) continue;
+    vec2 d = (vP - h.xy) / vec2(uBroad[i], 1.0);
+    float r = length(d);
+    float all = h.z * ${PUSHED};
+    if (r >= all) continue;
+    float a = atan(d.y, d.x);
+    float rim = h.z * h.w * (1.0 + 0.022 * sin(a * 5.0 + float(i) * 2.0) + 0.014 * sin(a * 9.0 + 1.0) + 0.008 * sin(a * 23.0));
+    if (r > rim) {
+      // The threads that were here have been pushed out to there, and they are all in each other's way.
+      float k = (r - rim) / (all - rim);
+      vec2 was = d / max(r, 1e-4) * all * pow(k, 0.5) * vec2(uBroad[i], 1.0);
+      p = h.xy + was;
+      p.x -= uShift;
+      bunch = max(bunch, (1.0 - k) * (1.0 - k) * smoothstep(0.0, 0.25, h.w));
+      continue;
+    }
+    through = true;
+    c = painted(i, d / h.z * 0.5 * 0.735 + 0.5);
+    // It is on the other side of something.
+    float in1 = (rim - r) / h.z;
+    float shade = (rim - length(d - vec2(-0.012, 0.016))) / h.z;
+    c *= mix(0.12, 1.0, smoothstep(0.0, 0.13, shade)) * mix(0.5, 1.0, smoothstep(0.0, 0.05, in1));
+    // And not all of them went quietly. One after another they give.
+    for (int j = 0; j < 9; j++) {
+      float n = float(j) + float(i) * 17.0;
+      bool up = j % 2 == 0;
+      vec2 q = up ? d.yx : d;
+      float at = (rand(vec2(n, 1.0)) - 0.5) * 1.7 * h.z;
+      float reach = sqrt(max(0.0, rim * rim - at * at));
+      float gave = 0.34 + 0.6 * rand(vec2(n, 2.0));
+      // How much of it is left, from each end, since it gave.
+      float left = h.w < gave ? 1.0 : mix(0.8, 0.1 + 0.32 * rand(vec2(n, 3.0)), smoothstep(gave, gave + 0.12, h.w));
+      float s = (q.x + reach) / max(1e-4, 2.0 * reach);
+      float from = min(s, 1.0 - s) * 2.0;
+      if (s < 0.0 || s > 1.0 || (h.w >= gave && from > left)) continue;
+      float slack = h.w < gave ? 0.018 * sin(s * 3.14159) * sin(n * 7.0) : 0.055 * from * from / max(0.1, left) * sin(n * 5.0 + s * 3.0) + 0.01 * sin(from * 30.0 + n);
+      float off = q.y - at - slack;
+      float w = 0.0021 * (0.8 + 0.5 * rand(vec2(n, 4.0)));
+      c *= 1.0 - 0.45 * strand(off + (up ? -0.003 : 0.004), w * 1.3);
+      float on = strand(off, w);
+      c = mix(c, vec3(0.6, 0.45, 0.265) * (0.5 + 0.55 * sqrt(max(0.0, 1.0 - pow(off / w, 2.0)))) * (0.86 + 0.14 * sin(s * 420.0)), on);
+    }
+  }
+#endif
+  if (through) {
+  } else if (over > 0.0) {
     // Loose ends, all along where it was cut.
-    float x = vP.x * 190.0;
+    float x = p.x * 190.0;
     float id = floor(x);
     x += over * 190.0 * (rand(vec2(id, side)) - 0.5) * 0.9;
     float len = 0.004 + 0.032 * pow(rand(vec2(floor(x), side + 3.0)), 2.6);
     float d = abs(fract(x) - 0.5) * 2.0;
     if (over > len || d > 0.62) discard;
     c = vec3(0.56, 0.42, 0.25) * (0.42 + 0.6 * sqrt(1.0 - d * d)) * (0.8 + 0.4 * rand(vec2(floor(x), 9.0)));
-  } else c = linen(vP);
+  } else c = linen(p);
+#ifdef FILM
+  if (!through && bunch > 0.0) {
+    // Pushed together like that you can see every one of them.
+    vec2 g = p * 150.0;
+    vec2 f = abs(fract(g) - 0.5) * 2.0;
+    float clear = clamp(1.5 - max(fwidth(g.x), fwidth(g.y)) * 1.4, 0.0, 1.0);
+    float ridge = max(1.0 - f.x * f.x * 1.7, 1.0 - f.y * f.y * 1.7);
+    c *= mix(1.0, mix(0.86, 0.36 + 0.86 * ridge, clear), min(1.0, bunch * 1.5));
+    c *= 1.0 + 0.2 * smoothstep(0.5, 0.9, bunch) - 0.5 * smoothstep(0.93, 1.0, bunch);
+  }
+#endif
   // It has been on a roll for years, and hangs in folds that never quite come out.
   float fold = 1.0 + 0.15 * sin(vP.x * 2.9 + 0.6) + 0.09 * sin(vP.x * 6.7 + 2.0 + vP.y * 1.1) + 0.045 * sin(vP.x * 15.0 - vP.y * 1.6);
   float up = 1.0 + 0.16 * smoothstep(-0.1, 0.5, vP.y) - 0.2 * smoothstep(-0.2, -0.5, vP.y);
-  c *= fold * up;
+  if (!through) c *= fold * up;
   // Where it comes off the roll it is in the roll's shadow.
-  c *= mix(0.42, 1.0, smoothstep(uRoll * 0.6, uRoll * 3.6, uEdge - vP.x));
+  c *= mix(0.42, 1.0, smoothstep(uRoll * 0.6, uRoll * 3.6, min(uEdge - vP.x, vP.x - uFrom)));
   gl_FragColor = vec4(c, 1.0);
 }`;
 
@@ -131,6 +228,7 @@ void main() {
 const ROLL = /* glsl */ `
 varying vec2 vP;
 uniform float uTurn;
+uniform float uAt;
 ${CLOTH}
 void main() {
   float u = vP.x / uRoll;
@@ -140,7 +238,7 @@ void main() {
   if (abs(u) < 1.0 && ay < 0.508 + (vP.y > 0.0 ? 0.0 : 0.2 * uRoll * round)) {
     float a = asin(clamp(u, -1.0, 1.0));
     // The back of the cloth, with everything on it the wrong way round.
-    vec3 c = linen(vec2(uEdge + uTurn - a * uRoll * 1.1, vP.y)) * 0.86;
+    vec3 c = linen(vec2(uAt + uTurn - a * uRoll * 1.1, vP.y)) * 0.86;
     float lit = max(0.0, dot(vec3(u, 0.0, round), normalize(vec3(-0.62, 0.25, 0.74))));
     c *= 0.16 + 1.02 * lit;
     // The turn underneath shows at the edge.
@@ -175,12 +273,15 @@ void main() {
 const DUSK = /* glsl */ `
 varying vec2 vP;
 uniform float uEdge;
+uniform float uFrom;
 void main() {
-  float x = max(0.0, vP.x - uEdge);
+  float x = max(0.0, max(vP.x - uEdge, uFrom - vP.x));
   float y = max(0.0, abs(vP.y + 0.05) - 0.46);
   float d = length(vec2(x, y));
   gl_FragColor = vec4(0.004, 0.005, 0.012, 0.72 * pow(1.0 - smoothstep(0.0, 0.3, d), 1.6));
 }`;
+
+type Sewn = THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
 
 export class LongCloth {
   readonly group = new THREE.Group();
@@ -194,22 +295,27 @@ export class LongCloth {
     uGround: { value: 0 },
     uRoll: { value: 0.06 },
     uEdge: { value: 0 },
-    uTurn: { value: 0 },
+    uFrom: { value: -99 },
     uSag: { value: 0.012 },
+    uShift: { value: 0 },
+    uField: { value: new THREE.Vector2(1e4, 1e4) },
   };
-  private readonly strip: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
-  private readonly dusk: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
-  private readonly roll: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  private readonly strip: Sewn;
+  private readonly dusk: Sewn;
+  /** The one on the right, and if there is one on the left, that one. */
+  private readonly rolls: Sewn[];
   private at = { mid: 0, high: 100, wide: 100 };
 
-  constructor() {
-    const make = (vertex: string, fragment: string, order: number, segments = 1, clear = false): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> => {
+  /** `two`: it is wound from one roll to another, and it can be parted. */
+  constructor(two = false) {
+    const make = (vertex: string, fragment: string, order: number, segments = 1, clear = false, own: Record<string, THREE.IUniform> = {}): Sewn => {
       const m = new THREE.Mesh(
         new THREE.PlaneGeometry(1, 1, segments, 1),
         new THREE.ShaderMaterial({
           vertexShader: vertex,
           fragmentShader: fragment,
-          uniforms: { ...this.shared, uSize: { value: new THREE.Vector2(1, 1) } },
+          uniforms: { ...this.shared, uSize: { value: new THREE.Vector2(1, 1) }, ...own },
+          defines: two ? { FILM: 1 } : {},
           transparent: true,
           depthWrite: !clear,
         }),
@@ -221,8 +327,8 @@ export class LongCloth {
       return m;
     };
     this.dusk = make(FLAT, DUSK, 90, 1, true);
-    this.strip = make(FLAT, STRIP, 91, 48);
-    this.roll = make('varying vec2 vP; uniform vec2 uSize; void main() { vP = position.xy * uSize; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', ROLL, 94);
+    this.strip = make(FLAT, STRIP, 91, 48, false, two ? { uHole: { value: Array.from({ length: HOLES }, () => new THREE.Vector4()) }, uBroad: { value: Array.from({ length: HOLES }, () => 1) }, uPaint0: { value: null }, uPaint1: { value: null }, uPaint2: { value: null } } : {});
+    this.rolls = Array.from({ length: two ? 2 : 1 }, () => make('varying vec2 vP; uniform vec2 uSize; void main() { vP = position.xy * uSize; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', ROLL, 94, 1, false, { uTurn: { value: 0 }, uAt: { value: 0 } }));
     this.group.add(this.on);
     this.group.matrixAutoUpdate = false;
     this.group.visible = false;
@@ -244,8 +350,24 @@ export class LongCloth {
     return { down: s * (1 - u * u), turn: (s * 4 * u) / wide };
   }
 
-  /** Puts it in front of `cam`, unrolled as far as `edge` pixels from the left of the screen. */
-  update(cam: THREE.PerspectiveCamera, edge: number): void {
+  /** How far along it the corn stops, and how far along the paving starts, in pixels of the cloth. */
+  lies(corn: number, setts: number): void {
+    const { high, wide } = this.at;
+    const left = (page.w - wide) / 2;
+    this.shared.uField.value.set((corn - left) / high, (setts - left) / high);
+  }
+
+  /** Parts the threads round a place, so many pixels across from the middle of it to the edge, so far open; and what is behind them. */
+  part(i: number, o: { x: number; y: number; r: number; open: number; broad?: number; paint: THREE.Texture | null }): void {
+    const { uHole, uBroad, [`uPaint${i}`]: paint } = this.strip.material.uniforms as Record<string, THREE.IUniform>;
+    const { mid, high, wide } = this.at;
+    (uHole?.value as THREE.Vector4[])[i]?.set((o.x - (page.w - wide) / 2) / high, (mid - (o.y - this.sag(o.x).down)) / high, o.r / high, o.open);
+    (uBroad?.value as number[])[i] = o.broad ?? 1;
+    if (paint) paint.value = o.paint;
+  }
+
+  /** Puts it in front of `cam`, unrolled as far as `edge` pixels from the left of the screen; or from one roll to the other, and wound along so far. */
+  update(cam: THREE.PerspectiveCamera, edge: number, from = -Infinity, wound = 0): void {
     const unit = (2 * FAR * Math.tan((cam.fov * Math.PI) / 360)) / page.h;
     const { mid, high, wide } = this.at;
     const g = this.group;
@@ -254,12 +376,15 @@ export class LongCloth {
     const left = (page.w - wide) / 2;
     const e = (edge - left) / high;
     // The less there is left on it the thinner it gets.
-    const r = 0.076 - 0.021 * Math.min(1, Math.max(0, edge / page.w));
-    this.shared.uTurn.value += (e - this.shared.uEdge.value) * 0.6;
+    const two = this.rolls.length > 1;
+    const r = two ? 0.052 : 0.076 - 0.021 * Math.min(1, Math.max(0, edge / page.w));
+    const moved = (e - this.shared.uEdge.value) * 0.6;
     this.shared.uEdge.value = e;
+    this.shared.uFrom.value = two ? (from - left) / high : -99;
+    this.shared.uShift.value = wound / high;
     this.shared.uRoll.value = r;
     const y = page.h / 2 - mid;
-    const set = (m: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>, x: number, w: number, tall: number, z: number): void => {
+    const set = (m: Sewn, x: number, w: number, tall: number, z: number): void => {
       m.position.set(x, y, z / unit);
       m.scale.set(w * high, tall * high, 1);
       (m.material.uniforms.uSize!.value as THREE.Vector2).set(w, tall);
@@ -267,7 +392,14 @@ export class LongCloth {
     this.on.position.z = 0.0015 / unit;
     set(this.strip, 0, wide / high, 1.12, 0);
     set(this.dusk, 0, wide / high, 1.7, -0.004);
-    set(this.roll, edge - page.w / 2, r * 2.4, 1.2, 0.003);
-    this.roll.position.y -= this.sag(edge).down;
+    this.rolls.forEach((roll, i) => {
+      const x = i ? from : edge;
+      const u = roll.material.uniforms;
+      // It goes on behind, so whatever is on the front of it goes the other way.
+      (u.uTurn as THREE.IUniform<number>).value = two ? -wound / high - x / high : (u.uTurn as THREE.IUniform<number>).value + moved;
+      (u.uAt as THREE.IUniform<number>).value = (x - left) / high;
+      set(roll, x - page.w / 2, r * 2.4, 1.2, 0.003);
+      roll.position.y -= this.sag(x).down;
+    });
   }
 }

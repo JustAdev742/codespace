@@ -707,10 +707,6 @@ export class FieldSet {
     const up = this.crowsUp > 0 && (done || back > 1.2 || this.crowsUp < 0.25);
     if (this.crowsUp > 0) this.crowsUp = up ? Math.min(1, this.crowsUp) : 0;
     const s = PLACE.scarecrow;
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    const e = new THREE.Euler(0, 0, 0, 'YXZ');
-    const one = new THREE.Vector3(1.25, 1.25, 1.25);
     const want = new THREE.Vector3();
     this.crows.forEach((c, i) => {
       if (c.delay > 0) c.delay -= dt;
@@ -748,6 +744,18 @@ export class FieldSet {
         // A look round, a shuffle.
         if (hash(Math.floor(t * 0.7 + c.phase) + i * 31) > 0.72) c.heading += Math.sin(t * 5 + c.phase) * dt * 1.4;
       }
+    });
+    this.crowsFrom(eye, t);
+  }
+
+  /** Puts them all where they are, for whoever is looking from here. */
+  crowsFrom(eye: THREE.Vector3, t: number): void {
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler(0, 0, 0, 'YXZ');
+    const one = new THREE.Vector3(1.25, 1.25, 1.25);
+    const want = new THREE.Vector3();
+    this.crows.forEach((c, i) => {
       const hop = c.air === 0 ? Math.max(0, Math.sin(t * 1.9 + c.phase * 3) - 0.93) * 0.4 : 0;
       e.set(c.air > 0 ? -0.15 : -0.28 + Math.sin(t * 2 + c.phase) * 0.06, c.heading, c.bank);
       // None of them right across the front of the picture.

@@ -186,6 +186,8 @@ export class ValleySet {
     field: true,
   };
   private gate = 0;
+  /** What each thing that stands by itself is made of, for anybody who wants to draw it. */
+  readonly pieces = new Map<ThingName, THREE.BufferGeometry>();
   private readonly verge: THREE.Object3D[];
   private readonly square: THREE.Object3D;
 
@@ -195,7 +197,11 @@ export class ValleySet {
     t.position.set(o.x, SQUARE, o.z);
     t.rotation.y = townYaw(0);
     const mat = paint({ key: 'still', loose: true });
-    const lone = (name: ThingName, use: THREE.Material = mat): THREE.Mesh => pair(geometryOf(made[name].skin), made[name].shade.index.length ? geometryOf(made[name].shade) : null, use);
+    const lone = (name: ThingName, use: THREE.Material = mat): THREE.Mesh => {
+      const skin = geometryOf(made[name].skin);
+      this.pieces.set(name, skin);
+      return pair(skin, made[name].shade.index.length ? geometryOf(made[name].shade) : null, use);
+    };
     const stand = (name: ThingName, u = 0, y = 0, v = 0, yaw = 0, use?: THREE.Material): THREE.Mesh => {
       const m = lone(name, use);
       m.position.set(u, y, v);

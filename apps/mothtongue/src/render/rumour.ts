@@ -11,7 +11,7 @@ import { HOME, STOPS } from '../sim/souls.ts';
 import { fresh, type Tale } from '../sim/tale.ts';
 import type { Hero, SimEvent, World } from '../sim/types.ts';
 import { treadY } from '../sim/valley.ts';
-import { clamp, flat, lerp, smooth, wrap } from '../sim/vec.ts';
+import { clamp, flat, lerp, smooth } from '../sim/vec.ts';
 import { Press, sheet, type Sheet } from './draft.ts';
 import type { Floss } from './floss.ts';
 import { satin } from './hoop.ts';
@@ -159,7 +159,7 @@ export class Rumour {
   private due = false;
   private readonly floss: Floss;
   private readonly body = new Rig([[0, 0, 0], [0, 0, 0], [0, 0, 0]]);
-  private readonly moth: Embroidery;
+  readonly moth: Embroidery;
   private readonly at = new V();
   private readonly was = new V();
   private readonly laid = new V();
@@ -209,6 +209,16 @@ export class Rumour {
     this.moth = gold(p, this.body);
     this.train.layers.set(GOLD_LAYER);
     this.group.add(this.train);
+  }
+
+  /** Whoever stands in for her beside her on the road, who has nothing else to do in town. */
+  get spare(): Likeness {
+    return this.asking.her;
+  }
+
+  /** What each of them does to a story, in gold, in the order they sit along the road. */
+  get marks(): readonly Embroidery[] {
+    return this.lamps.map((l) => l.mark);
   }
 
   /** Everything it will ever be drawn with, before it is wanted. */
@@ -538,5 +548,3 @@ export class Rumour {
   }
 }
 
-/** The shorter way round. */
-export const nearest = (from: number, to: number): number => from + wrap(to - from);

@@ -12,6 +12,7 @@ import { Locals } from '../render/locals.ts';
 import { hash } from '../render/noise.ts';
 import { Likeness } from '../render/likeness.ts';
 import { Rumour } from '../render/rumour.ts';
+import { Tellers } from '../render/teller.ts';
 import { FieldSet, GOLD_LAYER, SHADE_LAYER } from '../render/set.ts';
 import { Told } from '../render/told.ts';
 import { ValleySet, makeBank } from '../render/valley.ts';
@@ -116,6 +117,8 @@ export class Show {
   locals: Locals | null = null;
   /** And the story, on its way there without her. */
   rumour: Rumour | null = null;
+  /** And everybody who told it, sitting for whoever is going to sew them. */
+  tellers: Tellers | null = null;
   private readonly cast: Cast;
   private readonly heroTrack: Track[] = [];
   private readonly folkTrack: Track[] = [];
@@ -306,6 +309,101 @@ export class Show {
     this.valley = valley;
     this.locals = locals;
     this.rumour = rumour;
+    this.tellers = new Tellers(made.things, valley.pieces, locals, rumour.marks);
+  }
+
+  private readonly blot = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2),
+    new THREE.ShaderMaterial({
+      uniforms: { uFrom: { value: null } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      // One bad dot would be a great deal worse here than in anything that moves.
+      fragmentShader: 'uniform sampler2D uFrom; varying vec2 vUv; void main() { vec3 c = texture2D(uFrom, vUv).rgb; gl_FragColor = vec4(all(lessThan(c, vec3(1e4))) ? clamp(c, 0.0, 40.0) : vec3(0.0), 1.0); }',
+      depthTest: false,
+      depthWrite: false,
+    }),
+  );
+
+  /** What was really there, as `who` could see it: painted, and with nothing on it that anybody only said. */
+  truly(cam: THREE.PerspectiveCamera, who: number, n: number): THREE.WebGLRenderTarget {
+    const { r, scene } = this;
+    const back: (() => void)[] = [];
+    const hide = (o: THREE.Object3D): void => {
+      const was = o.visible;
+      o.visible = false;
+      back.push(() => (o.visible = was));
+    };
+    for (const t of this.told) hide(t.group);
+    for (const g of [this.gold.group, this.hoop.group, this.fx.group]) hide(g);
+    const she = this.heroes[0]?.body;
+    const wear = (m: THREE.Mesh, k: number): void => {
+      const w = (m.material as THREE.Material).userData.worn as { value: number };
+      const was = w.value;
+      w.value = k;
+      back.push(() => (w.value = was));
+    };
+    if (she) {
+      const was = she.mesh.visible;
+      she.mesh.visible = true;
+      back.push(() => (she.mesh.visible = was));
+      wear(she.mesh, 0);
+      const eye = cam.position;
+      const [dx, dz] = [she.pos.x - eye.x, she.pos.z - eye.z];
+      const len = Math.hypot(dx, dz) || 1;
+      for (const f of this.folk) {
+        const [ax, az] = [f.body.pos.x - eye.x, f.body.pos.z - eye.z];
+        const along = (ax * dx + az * dz) / len;
+        const off = Math.abs(ax * dz - az * dx) / len;
+        // Whoever is looking can't see themselves; and nobody was standing in their way, or they wouldn't have said it.
+        const out = f.id === who || Math.hypot(ax, az) < 1.7 || (along > 0 && along < len + 0.6 && off < 0.62);
+        if (out) for (const m of f.body.parts) hide(m);
+        else wear(f.body.mesh, 0);
+      }
+    }
+    // Whatever has been eaten so that whoever is playing could see past it was never in anybody else's way. It is mostly what they were looking at.
+    for (const u of [this.set.thorn, this.set.scythes, this.set.house]) {
+      const was = u.value;
+      u.value = 0;
+      back.push(() => (u.value = was));
+    }
+    for (const v of night.uGone.value) {
+      const was = v.w;
+      v.w = 0;
+      back.push(() => (v.w = was));
+    }
+    this.set.crowsFrom(cam.position, night.uTime.value);
+    const [seen, peep, pixel] = [night.uSeen.value.w, night.uPeep.value.w, night.uPixel.value];
+    night.uSeen.value.w = night.uPeep.value.w = 0;
+    const c = cam.clone();
+    // Everything that was there, and not only what anybody would bother to sew.
+    c.layers.set(0);
+    c.layers.enable(GOLD_LAYER);
+    c.near = 0.25;
+    c.far = 500;
+    c.updateProjectionMatrix();
+    c.updateMatrixWorld(true);
+    const [w, h] = [Math.round(n * c.aspect), n];
+    night.uPixel.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / h;
+    const wet = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 });
+    const dry = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false });
+    const auto = r.shadowMap.autoUpdate;
+    r.shadowMap.autoUpdate = false;
+    r.setRenderTarget(wet);
+    r.clear();
+    r.render(scene, c);
+    this.blot.material.uniforms.uFrom!.value = wet.texture;
+    // It isn't anywhere, so it can't be out of sight.
+    this.blot.frustumCulled = false;
+    r.setRenderTarget(dry);
+    r.render(this.blot, c);
+    r.setRenderTarget(null);
+    r.shadowMap.autoUpdate = auto;
+    wet.dispose();
+    night.uSeen.value.w = seen;
+    night.uPeep.value.w = peep;
+    night.uPixel.value = pixel;
+    for (const f of back.reverse()) f();
+    return dry;
   }
 
   /** A new night. */

@@ -386,6 +386,19 @@ export function plain(body: Body, id: number): THREE.SkinnedMesh {
 }
 
 /** Where things are roughed out in flat colours, and then gone round with a line. */
+/** Nothing at all, from the bottom of a picture up to `ground` of the way up it: whatever stands on a line stops at the line, however deep it is dug in. */
+export function under(ground: number): THREE.Mesh {
+  const g = new THREE.PlaneGeometry(2, 1, 24, 1);
+  const p = g.getAttribute('position') as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) > 0 ? ground * 2 - 1 - 0.012 + 0.006 * Math.sin(p.getX(i) * 9) : -1.1);
+  const m = new THREE.Mesh(
+    g,
+    new THREE.ShaderMaterial({ vertexShader: 'void main() { gl_Position = vec4(position.xy, -0.999, 1.0); }', fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }', side: THREE.DoubleSide }),
+  );
+  m.frustumCulled = false;
+  return m;
+}
+
 export class Press {
   readonly rough: THREE.WebGLRenderTarget;
   private readonly trace: THREE.ShaderMaterial;
@@ -414,6 +427,11 @@ export class Press {
     const all = [r.compileAsync(scene, cam), r.compileAsync(this.page, this.flatCam)];
     r.setRenderTarget(null);
     await Promise.all(all).catch(() => undefined);
+  }
+
+  dispose(): void {
+    this.rough.dispose();
+    this.trace.dispose();
   }
 
   /** `scene`, as `cam` sees it, on to `to`. */
