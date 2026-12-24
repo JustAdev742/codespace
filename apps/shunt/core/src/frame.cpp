@@ -48,12 +48,13 @@ struct Framer : FrameKit {
            {bm, "middlePillar"}, {cb, "rearPillarBase"}, {sf, "sillFront"}, {sb, "sillMiddle"}, {sr, "sillRear"}, {q1, "rearRail1"}, {q2, "rearRail2"}, {q3, "rearRail3"}, {qt, "rearTower"}, {tt, "rearCorner"}, {rb, "rearBumper"}, {rc, "rearBumperMiddle"},
            {f1, "tunnel"}, {f2, "rearSeat"}, {fw, "dash"}, {en, "engine"}, {rad, "radiator"}}); if (gb >= 0) name(gb, across ? "gearbox" : "engine"); if (gx >= 0) name(gx, "gearbox");
 
-    // ---- members
+    // ---- members. The lower cross member of the nose carries the radiator, and folds there when something narrow meets it in the
+    // middle: a member passes what presses on it to its two ends, and bends only there.
     const Sec rail = boxSec(0.120f, 0.070f, 0.0023f * st), railM = boxSec(0.120f, 0.070f, 0.0023f * st), railB = boxSec(0.120f, 0.080f, 0.0018f * st), can = boxSec(0.10f, 0.070f, 0.0020f * st), railR = boxSec(0.10f, 0.06f, 0.0017f * st), sill = boxSec(0.13f, 0.085f, 0.0017f * st), pillar = boxSec(0.070f, 0.055f, 0.0016f * st), roofS = boxSec(0.07f, 0.055f, 0.0013f * st), cross = boxSec(0.08f, 0.06f, 0.0013f * st), upper = boxSec(0.08f, 0.06f, 0.0014f * st), tunnel = boxSec(0.16f, 0.16f, 0.0014f * st), tower = boxSec(0.10f, 0.12f, 0.0014f * st), bbeam = boxSec(0.10f, 0.045f, 0.0020f * st), subframe = boxSec(0.10f, 0.08f, 0.0022f * st), toe = boxSec(0.10f, 0.07f, 0.0015f * st);
     const float mild = 260e6f, hss = 380e6f, dual = 500e6f, uhss = 700e6f;
     beam(fb, fc, bbeam, hss); beam(fc, fb + 1, bbeam, hss); for (int sd = 0; sd < 2; ++sd) { BeamDef& d = beam(fb + sd, r0 + sd, can, 300e6f); d.breakStrain = 0.12f; d.squash = 0.15f; }
     sides(r0, r1, rail, hss); sides(r1, r2, railM, hss); sides(r2, r3, railB, hss); sides(r2, tw, tower, hss, {1, 0, 0}); sides(tw, r3, cross, hss); sides(tw, ab, upper, hss); sides(tw, u0, upper, mild); sides(u0, r0, cross, mild, {1, 0, 0});
-    beam(u0, u0 + 1, upper, mild); beam(r0, r0 + 1, cross, mild); beam(r2, r2 + 1, subframe, hss); beam(r3, fw, toe, uhss); beam(r3 + 1, fw, toe, uhss); beam(fw, f1, tunnel, mild); brace(ab, fw, 0.35f, 0.0009f * st); brace(ab + 1, fw, 0.35f, 0.0009f * st); beam(tw, tw + 1, upper, mild);
+    beam(u0, u0 + 1, upper, mild); beam(r0, rad, cross, mild); beam(rad, r0 + 1, cross, mild); beam(r2, r2 + 1, subframe, hss); beam(r3, fw, toe, uhss); beam(r3 + 1, fw, toe, uhss); beam(fw, f1, tunnel, mild); brace(ab, fw, 0.35f, 0.0009f * st); brace(ab + 1, fw, 0.35f, 0.0009f * st); beam(tw, tw + 1, upper, mild);
     sides(r3, sf, sill, hss); beam(r3, f1, tunnel, mild); beam(r3 + 1, f1, tunnel, mild); sides(ab, sf, sill, hss, {1, 0, 0}); beam(ab, ab + 1, cross, hss); sides(ab, rf, pillar, dual);
     sides(sf, sb, sill, uhss); sides(sb, sr, sill, uhss); sides(sb, bm, pillar, uhss, {1, 0, 0}); sides(bm, bt, pillar, dual, {1, 0, 0}); sides(rf, bt, roofS, dual); sides(bt, rr, roofS, hss);
     beam(rf, rf + 1, roofS, mild); beam(bt, bt + 1, roofS, hss); beam(rr, rr + 1, roofS, mild); sides(rr, cb, pillar, hss); sides(cb, sr, upper, mild); sides(cb, qt, upper, mild); sides(qt, q1, tower, hss, {1, 0, 0}); sides(q1, sr, railR, hss);
@@ -73,7 +74,7 @@ struct Framer : FrameKit {
     int e0 = s.position == 0 ? r2 : s.position == 1 ? q1 : q2, e1 = s.position == 0 ? r3 : s.position == 1 ? sr : q1; float fm = 95.0f * me * std::sqrt(1 / maxf(k, 0.3f));
     const auto bolted = [&](int a, int b) { BeamDef& d = joint(a, b, kWelded, 1.5e8f, 1.5e6f, 6e5f); d.breakStrain = 1; d.breakTurn = 9; }; if (gb >= 0) bolted(en, gb); if (gx >= 0) { bolted(en, gx); bolted(gb, gx); }      // cast housings
     for (int sd = 0; sd < 2; ++sd) for (int q = 0; q < 2; ++q) { BeamDef& d = joint(q && gx >= 0 ? gx : sd && gb >= 0 ? gb : en, (q ? e1 : e0) + sd, kMount, (q ? 4e6f : 6e6f) * st, 3e3f, fm); d.Nt = d.Nc; d.breakStrain = 0.25f; }      // cast arms on brackets of sheet metal
-    for (int sd = 0; sd < 2; ++sd) for (int to : {u0, r0}) { BeamDef& d = joint(rad, to + sd, kMount, 1.5e6f, 200, 14e3f * k); d.Nt = d.Nc = 5e3f * k; }      // brackets of thin sheet, which bend before they tear
+    for (int sd = 0; sd < 2; ++sd) for (int to : {u0}) { BeamDef& d = joint(rad, to + sd, kMount, 1.5e6f, 200, 14e3f * k); d.Nt = d.Nc = 5e3f * k; }      // brackets of thin sheet, which bend before they tear
 
     // ---- bonnet: three rows, hinged at the cowl, latched at the front. Its crown makes it fold upwards.
     const Sec skinB = boxSec(0.022f, 0.30f, 0.0008f); auto cap = [&](float x) { return belt(x) + 0.045f; };

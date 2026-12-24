@@ -61,7 +61,7 @@ void Vehicle::touchBars(const World& w) {
       float u, t; closestOf(p0, p1, R.a, R.a + R.e, u, t); const v3 pa = lerp(p0, p1, u), pb = R.a + R.e * t, d = pa - pb; const float l = len(d), radius = lerpf(ra, rb, u); if (l < 1e-5f) continue;
       const bool out = dot(d, R.n) > 0; if (!out && (u <= 0 || u >= 1 || t <= 0 || t >= 1)) continue;
       const v3 n = d * ((out ? 1 : -1) / l); if (dot(n, R.m1) < -0.05f || dot(n, R.m2) < -0.05f) continue;
-      const Body3 P = bodyOf(a), Q = bodyOf(b); const v3 at = pa - n * radius, v = lerp(P.v + cross(P.w, at - P.p), Q.v + cross(Q.w, at - Q.p), u) - surfaceVelocity(w, S, T, at);      // where it touches, not at its axis: it may spin
+      const Body3 P = bodyOf(a), Q = bodyOf(b); const v3 off = n * -radius, at = pa + off, v = lerp(P.v + cross(P.w, p0 + off - P.p), Q.v + cross(Q.w, p1 + off - Q.p), u) - surfaceVelocity(w, S, T, at);      // where it touches, not at its axis: it may spin
       const float vn = dot(v, n), gap = (out ? l : -l) - radius, before = gap - vn * h;
       if (minf(before, before + vn * dt) >= 0 && before > wk.fling) {                        // not in this step
         if (vn < -kWakeSpeed && before < -vn * kWakeSteps * dt && !(T.body >= 0 && w.bodies[T.body].invMass > 1 / 150.0f)) { rouse(a); rouse(b); }
@@ -85,7 +85,8 @@ void Vehicle::touchBars(const World& w) {
     const int end = q.u <= 0 ? a : q.u >= 1 ? b : -1; bool twice = false; if (end >= 0) { for (int j = 0; j < k && !twice; ++j) { const Bar& o = bars[j]; twice = o.contact >= 0 && ((o.u <= 0 && F.beams[o.beam].a == end) || (o.u >= 1 && F.beams[o.beam].b == end)); } for (int j = 0; j < con.n && !twice; ++j) twice = con[j].kind == kNodeWorld && con[j].id == end; }
     q.contact = -1; if (twice) continue;
     const Body3 P = bodyOf(a), Q = bodyOf(b); Contact* o = newContact(kBarWorld, q.beam, q.n, q.at); if (!o) return;
-    q.contact = (int16_t)(con.n - 1); o->a.add(P.blk, q.at - P.p, 1 - q.u); o->a.add(Q.blk, q.at - Q.p, q.u); o->v0 = q.v; o->tri = q.tri; onBody(*o, w, T); o->pressed = &q.depth; o->x0 = maxf(q.before, -q.depth);
+    // The member carries its load to both ends at the same offset, see impactForces().
+    q.contact = (int16_t)(con.n - 1); if (P.blk == Q.blk) o->a.add(P.blk, q.at - P.p, 1); else { const v3 off = q.at - lerp(barAt[a], barAt[b], q.u); o->a.more(P.blk, barAt[a] + off - P.p, 1 - q.u); o->a.more(Q.blk, barAt[b] + off - Q.p, q.u); } o->v0 = q.v; o->tri = q.tri; onBody(*o, w, T); o->pressed = &q.depth; o->x0 = maxf(q.before, -q.depth);
     o->k = kNodeSpring * strong; o->Fy = kNodeCrush * strong; o->room = crushRoom(a) * (1 - q.u) + crushRoom(b) * q.u; o->hard = kSolid * strong; o->from = o->Fy / o->k; o->asleep = node[a].cluster == 0 && node[b].cluster == 0; o->damp = o->k * (o->asleep ? 0.002f : 0.0006f); o->mu = rubbing(w, T);
   }
 }

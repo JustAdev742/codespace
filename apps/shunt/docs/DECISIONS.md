@@ -457,3 +457,21 @@ while it tears. It can be uncoupled from either vehicle.
 ## 58. Snapshots continue at any moment
 A snapshot taken in the middle of a crash continued a little differently, because a few numbers that a step leaves for the next (depths of contacts between a car's own parts, the long steps of distant cars) were not in it. They are
 now, and a test restores at every stage of a crash and compares hashes.
+
+## 59. What 10,000 random runs found
+
+The 600 runs that go with every change had no fault left; 10,000 had seven. Each was a mistake in the engine, and the seeds are a test of their own now
+(`robust.runs_that_once_failed`).
+
+- **Pushes on the middle of a member** (five of the seven). The force was shared by the two end nodes in proportion, each with its own arm to the point of
+  contact. The sum of forces and moments was right, but each end also got half of a large pair of opposite moments, which bent the member and did work that the depth
+  of the contact knew nothing of: up to 12 kJ came out of contact springs in one crash. Now both ends get the load at the same offset from their centres. The sum is
+  the same, and only what changes the depth does work. The same was wrong between two cars and against edges of the world, and is right there too.
+- With that a cross member no longer folds in its middle, where it has no node. The one that matters, between the front rails, carries the radiator in real cars
+  and does so here now: a pole folds it at the radiator. The hatch's three pole tests gave 0.46 to 0.64 m before and 0.50 to 0.63 m after, measured 0.52 to 0.62 m.
+  Cars sprang back less, because some of the rebound had been that false energy; the factor on the springback of folds (section 51) went from 3 to 4.5 and the four cars are
+  back within the NCAP tests.
+- **A CVT taken out of drive at speed** used its shortest ratio on the way out, and at 230 km/h locked the rear axle and tore it off. It lets go at the ratio that
+  its belt has. Reverse also stays out now until the car has all but stopped, whatever the box: it has no synchroniser, and control units refuse.
+- **A bus on its roof** sank into the road. It had folded in the middle, and the box in which a car looks for the ground was that of the bus from the factory. It
+  follows the skin and the wheels as they are now, and so does the box by which cars find each other.

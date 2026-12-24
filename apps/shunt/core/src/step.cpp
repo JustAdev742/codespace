@@ -160,6 +160,9 @@ void Vehicle::gatherWorld(const World& w) {
   // looks for its own and the body only asks what reaches up to it; and if that is still too much, each point looks for itself.
   lo -= more; hi += more; const v3 g = (skinHi - skinLo) * 0.5f + r + more, mid = B.p + rotate(B.q, (skinHi + skinLo) * 0.5f - s->cl[0].ref);
   const v3 b{absf(f.x) * g.x + absf(l.x) * g.y + absf(u.x) * g.z, absf(f.y) * g.x + absf(l.y) * g.y + absf(u.y) * g.z, absf(f.z) * g.x + absf(l.z) * g.y + absf(u.z) * g.z};
+  // A car that has been folded or crushed reaches elsewhere than one from the factory.
+  lo = vmin(lo, mid - b); hi = vmax(hi, mid + b);
+  for (int i = 0; i < M.wheels.n; ++i) if (partOf(i) < 0) { const float R = M.tires[M.wheels[i].tire].R0; const BodyState& k = carrier[M.wheels[i].carrier]; const v3 p = k.p + rotate(k.q, M.wheels[i].r), a = v3{R, R, R} + more; lo = vmin(lo, p - a); hi = vmax(hi, p + a); }
   if (!around.dense || bodies || !knows(around, mid, b)) {
     if (around.dense) { around.dense = false; around.h = {-1, -1, -1}; }
     look(w, around, (lo + hi) * 0.5f, (hi - lo) * 0.5f, B.v, bodies);

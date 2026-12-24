@@ -161,6 +161,9 @@ TEST(robust, random_runs) {
 TEST(robust, more_runs_50) { robust(50, runs()); }
 TEST(robust, more_runs_100) { robust(100, runs()); }
 TEST(robust, more_runs_150) { robust(150, runs()); }
+// Seeds that once found something: parts of a car pressed against the middle of its own members (contact springs gave energy), a CVT
+// taken out of drive at speed, a bus on its roof.
+TEST(robust, runs_that_once_failed) { for (const int seed : {4736, 5544, 6973, 7573, 8264, 8553, 9504}) robust((uint64_t)seed, 1); }
 
 // A member of a centimetre turns by a right angle when its ends move sideways a centimetre, which no step can follow.
 TEST(robust, no_car_is_built_of_tiny_members) {

@@ -308,6 +308,8 @@ void Powertrain::step(PowertrainState& s, const PowerCommand& cmd, const WheelLo
   if (engine >= 0 && gb.kind != 4) {
     int want = clampf((float)cmd.gear, -1, (float)gb.gears);
     if (gb.kind == 3) want = clampf((float)want, -1, 1);
+    // Reverse does not go in while the car rolls forward at more than a walk: it has no synchroniser, and control units refuse.
+    if (want < 0 && s.target >= 0 && -gb.reverse * s.w[output] > 2 * ed.idle) want = 0;
     if (want != s.target && s.shiftT <= 0) { s.gearPrev = s.gear; s.target = want; s.shiftT = gb.shiftTime; if (gb.kind != 0) { s.cs[cGearB] = s.cs[cGearA]; s.cs[cGearA] = CouplingState{}; } }
     float engage = 1 - clampf(cmd.clutchPedal, 0, 1);
     if (s.shiftT > 0) {
@@ -332,7 +334,7 @@ void Powertrain::step(PowertrainState& s, const PowerCommand& cmd, const WheelLo
       }
     } else { s.gear = s.target; cap[cGearB] = 0; }
     if (s.gear == 0) cap[cGearA] = 0;
-    float rA = ratioOf(s.gear), rB = ratioOf(s.gearPrev);
+    float rA = ratioOf(s.gear), rB = gb.kind == 3 && s.gearPrev > 0 ? s.cvt : ratioOf(s.gearPrev);      // the clutch that lets go still turns at the ratio the belt has
     if (gb.kind == 3 && s.gear > 0) {                          // CVT holds the engine speed the pedal asks for
       float wOut = maxf(s.w[output], 1.0f);
       float wWant = lerpf(ed.idle * 1.35f, ed.redline * 0.92f, thr);

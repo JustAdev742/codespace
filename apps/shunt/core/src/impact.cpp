@@ -452,7 +452,11 @@ void Vehicle::impactForces(float h, HostBody* hosts) {
     if (apart) pressed = 0; if (apart || own.n >= own.cap) continue;
     Contact& c = own.d[own.n++]; c = Contact{}; c.kind = kOwnParts; c.id = (int16_t)i; c.n = q.flat != 0 ? along : d * (1 / maxf(l, 1e-4f)); c.at = (xa + xb) * 0.5f; c.mu = 0.3f;
     const int ba = q.a < 0 ? -1 - q.a : nodeBlk[q.a], bb = nodeBlk[q.b], bc = q.c >= 0 ? nodeBlk[q.c] : -1;
-    if (q.flat == 0) { c.a.add(bb, c.at - ib[bb].p, 1 - t); if (bc >= 0) c.a.add(bc, c.at - ib[bc].p, t); c.a.add(ba, c.at - ib[ba].p, -1); }
+    if (q.flat == 0) {
+      // Between two nodes a member carries its load to both, as if each were met at the same offset from its centre. That gives the
+      // force and the moment of a push at `at`, and only what changes l does work: nodes that turn under the member do not.
+      const v3 off = c.at - xb; c.a.more(bb, place(q.b) + off - ib[bb].p, 1 - t); if (bc >= 0) c.a.more(bc, place(q.c) + off - ib[bc].p, t); c.a.more(ba, c.at - ib[ba].p, -1);
+    }
     else {
       // l = d . along, and along turns with the body: dl/dt = (vb - va - w x d) . along. So the two are pushed at their centres, and the body takes the moment.
       c.a.more(bb, place(q.b) - ib[bb].p, 1 - t); if (bc >= 0) c.a.more(bc, place(q.c) - ib[bc].p, t); c.a.more(ba, xa - ib[ba].p, -1); c.a.more(clBlk[0], d, -1); c.a.more(clBlk[0], {0, 0, 0}, 1);
@@ -587,7 +591,9 @@ void carsForce(const Meeting& g, float h, float moved) {
     if (a.bumps.n >= a.bumps.cap) return;
     CarContact& k = a.bumps.d[a.bumps.n]; k = CarContact{}; k.a = &a; k.b = &b; Contact& c = k.c; c.kind = kFrameCar; c.id = (int16_t)i; c.n = l > 1e-4f ? d * (1 / l) : v3{0, 0, 1};
     c.at = (pa - c.n * ra + pb + c.n * rb) * 0.5f; const v3 at = c.at - g.shift;
-    c.a.add(p.b0, c.at - a.ib[p.b0].p, 1 - s); c.a.add(p.b1, c.at - a.ib[p.b1].p, s); k.other.add(q.b0, at - b.ib[q.b0].p, 1 - t); k.other.add(q.b1, at - b.ib[q.b1].p, t);
+    const v3 oa = c.at - pa, ob = c.at - pb;                                     // as in impactForces(): the same offset from each end of the member
+    if (p.b0 == p.b1) c.a.add(p.b0, c.at - a.ib[p.b0].p, 1); else { c.a.more(p.b0, p.p0 + oa - a.ib[p.b0].p, 1 - s); c.a.more(p.b1, p.p1 + oa - a.ib[p.b1].p, s); }
+    if (q.b0 == q.b1) k.other.add(q.b0, at - b.ib[q.b0].p, 1); else { k.other.more(q.b0, q.p0 + ob - b.ib[q.b0].p, 1 - t); k.other.more(q.b1, q.p1 + ob - b.ib[q.b1].p, t); }
     c.rel = c.a.velocity(a.iu.d) - k.other.velocity(b.iu.d);
     // The spring only holds what was pressed into it: overlap that appears because members turn or wake up inside each other pushes nobody.
     c.x0 = maxf(gap, minf(dot(c.rel, c.n) * h - f.pressed, 0.0f)); if (f.pressed > 0) c.was = f.k > 0 ? f.k : kFrameSpring * strong;

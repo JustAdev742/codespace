@@ -55,9 +55,9 @@ struct FrameKit {
     float cw = 0.5f * (q.h + q.w); d.Nc = minf(52.22f * fpow(cw / q.t, 1 / 3.0f) * sy * q.t * q.t * 0.25f, 0.9f * d.Nt); 
     // A fold is a leaf spring. Its two legs, H = 0.99 c^(2/3) t^(1/3) long (Abramowicz & Jones), are bent by the fully plastic moment of the
     // sheet, s0 t^2 / 4, at both ends, which moves the ends by s0 H^2 / (2 E t) each; and it has taken up 0.73 of its height 2 H.
-    // That is for perfect folds. Those of a car's rails are longer and irregular: with three times as much, whole cars spring back about
+    // That is for perfect folds. Those of a car's rails are longer and irregular: with 4.5 times as much, whole cars spring back about
     // as those in the NCAP tests of reference-data.md do.
-    if (!q.round) d.springs = 3 * sy / E * 0.99f * fpow(cw / q.t, 2 / 3.0f) / 1.46f;
+    if (!q.round) d.springs = 4.5f * sy / E * 0.99f * fpow(cw / q.t, 2 / 3.0f) / 1.46f;
     // A member starts to fold where its plates buckle (von Karman's effective width with Winter's correction, as in EN 1993-1-5).
     auto part = [&](float c2) { const float l = c2 / q.t * std::sqrt(sy / E) / 1.9f; return l > 0.673f ? (1 - 0.22f / l) / l * c2 : c2; }; d.peak = clampf(2 * q.t * (part(q.h) + part(q.w)) * sy / d.Nc, 1.0f, d.Nt / d.Nc);
     if (q.t < 0.001f) d.breakTurn = 9;                                         // sheet this thin can be folded flat without a crack

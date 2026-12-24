@@ -95,3 +95,12 @@ TEST(powertrain, a_centre_clutch_finds_the_grip) {
     r.reset(); r.car.controls.throttle = 0.6f; r.run(1); return r.vel().x; };
   const float front = go("\"fwd\""), all = go("\"awd\""); INFO("front-wheel drive with its front wheels on ice", front, "m/s after 1 s"); METRIC("four-wheel / front-wheel drive", all / front, 2, 30, "");
 }
+
+// Taken out of drive at speed, a CVT lets go at the ratio its belt has, and reverse stays out until the car has all but stopped.
+TEST(powertrain, a_gearbox_taken_out_of_drive_at_speed_lets_go_gently) {
+  for (const char* box : {R"({ "type": "cvt" })", R"({ "type": "automatic" })", R"({ "type": "dual-clutch" })", R"({ "type": "manual" })"}) for (const int to : {0, -1}) {
+    Drive d(car(kPlain, box)); d.car.assists.autoGears = 0; d.car.controls.gear = 4; d.car.place({0, 0, 0}, {}, {35, 0, 0}); d.car.controls.throttle = 0.3f; d.run(1);
+    d.car.controls.throttle = 0; d.car.controls.gear = to; const int rear = d.m.wheels.n - 1; float slowest = 1, most = 0; for (int i = 0; i < 400; ++i) { const float v = d.vel().x; d.step(); slowest = minf(slowest, d.car.s->pt.w[rear] * d.car.s->Re[rear] / v); most = maxf(most, absf(d.vel().x - v) / d.dt / kGravity); }
+    char s[96]; std::snprintf(s, sizeof s, "%s, into %s: slowest driven wheel / road", box, to ? "reverse" : "neutral"); METRIC(s, slowest, 0.97, 1.01, ""); METRIC("strongest braking", most, 0, 0.15, "g"); CHECK(d.car.s->pt.gear == 0);
+  }
+}

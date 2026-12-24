@@ -154,7 +154,10 @@ void Vehicle::placeBox(v3 lo, v3 hi) {
   // Box around the whole car, wheels included.
   const v3 half = (m->boundsHi - m->boundsLo) * 0.5f, c = wk.CP[0].p + R * ((m->boundsHi + m->boundsLo) * 0.5f - s->cl[0].ref), f = wk.fwd, l = wk.left, u = wk.up;
   const v3 e{absf(f.x) * half.x + absf(l.x) * half.y + absf(u.x) * half.z, absf(f.y) * half.x + absf(l.y) * half.y + absf(u.y) * half.z, absf(f.z) * half.x + absf(l.z) * half.y + absf(u.z) * half.z};
-  s->boxLo = vmin(lo, c - e); s->boxHi = vmax(hi, c + e);
+  // and around its skin as it is now, which may have been folded out of that
+  const v3 g = (skinHi - skinLo) * 0.5f, mid = wk.CP[0].p + R * ((skinHi + skinLo) * 0.5f - s->cl[0].ref);
+  const v3 b{absf(f.x) * g.x + absf(l.x) * g.y + absf(u.x) * g.z, absf(f.y) * g.x + absf(l.y) * g.y + absf(u.y) * g.z, absf(f.z) * g.x + absf(l.z) * g.y + absf(u.z) * g.z};
+  s->boxLo = vmin(lo, vmin(c - e, mid - b)); s->boxHi = vmax(hi, vmax(c + e, mid + b));
 }
 
 namespace {
