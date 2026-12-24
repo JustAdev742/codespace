@@ -146,11 +146,12 @@ export class Lessons {
 
   handle(ev: SimEvent | null, f: Fighter, dt = 0): void {
     const l = this.current;
-    if (!l || !this.settings.lessons || this.leave > 0) return;
-    // A later lesson done early counts too.
+    if (!this.settings.lessons) return;
+    // A lesson done before its card is up, or while another is being put away, counts too.
     for (const x of this.list) {
       if (x !== l && ev && !this.records.lessons.includes(x.id) && x.done(ev, f, dt, { t: 0 })) this.records.lessons.push(x.id);
     }
+    if (!l || this.leave > 0) return;
     if (!l.done(ev, f, dt, this.memo)) return;
     this.records.lessons.push(l.id);
     saveRecords(this.records);

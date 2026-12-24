@@ -32,7 +32,7 @@ export function makeYardScene(level: Level, world: PaperWorld, scorch: Scorch): 
     drawPiece(m, p, i);
   });
   const solid = paperMaterial(world, { peep: true });
-  for (const m of chunks.values()) group.add(staticMesh(m, solid, 'pieces'));
+  for (const m of chunks.values()) if (m.count > 0) group.add(staticMesh(m, solid, 'pieces'));
 
   const clear = paperMaterial(world) as ReturnType<typeof paperMaterial> & { transparent: boolean; opacity: number; depthWrite: boolean };
   clear.transparent = true;
@@ -152,7 +152,7 @@ function dress(m: PaperMesh): void {
     m.at(x, y, -6.4, 0, () => m.tube([{ y: -0.2, rx: 0.3 }, { y: 6.9, rx: 0.22 }], 7, (_, i) => shade(PAPER.umber, i % 2 ? 1.05 : 0.95), {}, false));
   }
   m.push(new Matrix4().makeTranslation(0, y + 5.0, -6.4));
-  m.text('Proof Yard', 1.6, PAPER.slate, 0.24, 'centre', PAPER.coral);
+  m.text('Practice Yard', 1.3, PAPER.slate, 0.24, 'centre', PAPER.coral);
   m.pop();
   m.sheet([[-13.4, y + 6.82, -6.4], [13.4, y + 6.82, -6.4], [13.4, y + 6.9, -6.4], [-13.4, y + 6.9, -6.4]], PAPER.slate, PAPER.slate);
   for (const x of [-5.9, -2, 2, 5.9]) {

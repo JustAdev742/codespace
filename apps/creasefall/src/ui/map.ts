@@ -7,6 +7,7 @@ import type { MatchMode } from '../sim/matchMode.ts';
 import type { Sim } from '../sim/sim.ts';
 import type { Level } from '../sim/types.ts';
 import { h } from './dom.ts';
+import { minutes } from './result.ts';
 
 /** Pixels of the printed map across the whole island, and cells of the ink drawn over it. */
 const PRINT = 1080, LAND = 720, CELLS = 360;
@@ -149,7 +150,7 @@ export class MapSheet {
     this.drawn = 0;
     this.picture(this.big, match, sim, f, yaw, EXTENT * 2);
     const s = Math.ceil(match.flood.left);
-    this.note.textContent = match.flood.stage === 'calm' ? `The ink rises in ${s} s.` : match.flood.stage === 'rise' ? `The ink is rising. ${s} s to go.` : 'The last hill is sinking.';
+    this.note.textContent = match.flood.stage === 'calm' ? `The ink rises in ${minutes(s)}.` : match.flood.stage === 'rise' ? `The ink is rising, ${minutes(s)} to go.` : 'The last hill is sinking.';
   }
 
   /** The whole map for a menu page, as it is right now. */
@@ -197,7 +198,7 @@ export class MapSheet {
     if (full) {
       // Names over a paper-coloured halo, so they read on land and ink alike.
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-      const px = Math.max(12 * unit, w * 0.021);
+      const px = Math.max(9.5 * unit, w * 0.021);
       g.font = `${px}px "Creasefall Fold"`;
       for (const l of LANDMARKS) {
         const x = Math.min(w - px * 4.6, Math.max(px * 4.6, X(l.x))), y = Z(l.z) - 26 * s;

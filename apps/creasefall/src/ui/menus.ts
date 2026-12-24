@@ -129,8 +129,8 @@ export class Menus {
   private outcome(r: Result): HTMLElement {
     const list = (facts: ReadonlyArray<readonly [string, string]>, cls: string): HTMLElement => h('dl', { class: cls }, ...facts.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
     return h('main', { class: `result sheet${r.won ? ' won' : ''}` },
-      h('h1', {}, r.won ? 'The last one folded' : `You came ${ordinal(r.place)}`),
-      h('p', { class: 'lead' }, r.won ? `You outlasted all ${r.of - 1} of them.` : `Out of ${r.of}. ${r.skill} opponents.`),
+      h('h1', {}, r.won ? 'The last one folded' : r.place === 1 ? 'Nobody is left' : `You came ${ordinal(r.place)}`),
+      h('p', { class: 'lead' }, r.won ? `You outlasted all ${r.of - 1} of them.` : r.place === 1 ? 'You and the last of the others went in the same instant.' : `Out of ${r.of}. ${r.skill} opponents.`),
       r.won ? null : h('section', { class: 'last-words' }, h('p', { class: 'by' }, 'Unfolded by ', h('strong', {}, r.who)), list(r.facts, 'facts')),
       r.bests.length ? h('p', { class: 'stamp' }, r.bests.join('. ')) : null,
       list(r.stats, 'stats'),

@@ -1,4 +1,4 @@
-import { Group, Matrix4 } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, MeshBasicNodeMaterial } from 'three/webgpu';
 import { BALANCE, PLACES } from '../config/balance.ts';
 import { clamp, clamp01, smoothstep } from '../core/math.ts';
 import { makeNoise2 } from '../core/rng.ts';
@@ -7,7 +7,7 @@ import { CORRUGATE, HARBOR, INDEX, LANDMARKS, LANTERNS, LIGHTHOUSE, QUARRY, ROAD
 import type { PlaceId } from '../config/balance.ts';
 import type { Fire } from '../sim/fire.ts';
 import type { Level } from '../sim/types.ts';
-import { makeGround } from './ground.ts';
+import { makeGround, shadeOnly } from './ground.ts';
 import { PAPER, mixRgb, shade } from './palette.ts';
 import type { Rgb } from './palette.ts';
 import { PaperMesh } from './paperMesh.ts';
@@ -84,7 +84,7 @@ export interface IslandScene { group: Group; grass: GrassField; scorch: Scorch }
 /** The whole archipelago, ready to be drawn. Built once and used for every match. */
 export function makeIslandScene(level: Level, world: PaperWorld, fire: Fire): IslandScene {
   const group = new Group(), tread = treadMap(fire), scorch = new Scorch(fire, tread);
-  group.add(makeGround(level, world, () => 0, scorch, { chunk: CHUNK, colour: soil }));
+  group.add(makeGround(level, world, () => 0, scorch, { chunk: CHUNK, shade: CHUNK * 2, colour: soil }));
 
   const chunks = new Map<string, PaperMesh>(), vellum = new PaperMesh();
   const chunkAt = (x: number, z: number): PaperMesh => {
@@ -112,7 +112,24 @@ export function makeIslandScene(level: Level, world: PaperWorld, fire: Fire): Is
   lamp.at(LIGHTHOUSE.x, cap, LIGHTHOUSE.z, 0, () => lamp.tube([{ y: 0, rx: 5.4 }, { y: 0.5, rx: 4.3 }, { y: 2.5, rx: 0.4 }, { y: 3.3, rx: 0.02 }], 12, (r, i) => shade(PAPER.brick, (i % 2 ? 1.06 : 0.92) - r * 0.02), { thin: 0.2 }, false));
 
   const solid = paperMaterial(world, { peep: true });
-  for (const m of chunks.values()) group.add(staticMesh(m, solid, 'pieces'));
+  const shades = new Map<string, number[][]>();
+  for (const [id, m] of chunks) {
+    if (m.count === 0) continue;
+    const mesh = staticMesh(m, solid, 'pieces'), [x, z] = id.split(',').map((n) => Math.floor(Number(n) / 2)), four = `${x},${z}`;
+    mesh.castShadow = false;
+    group.add(mesh);
+    shades.set(four, [...(shades.get(four) ?? []), m.position]);
+  }
+  // Four squares throw their shadows together, which costs a quarter of the draw calls.
+  const dark = new MeshBasicNodeMaterial();
+  for (const parts of shades.values()) {
+    const geometry = new BufferGeometry(), all = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
+    let at = 0;
+    for (const p of parts) { all.set(p, at); at += p.length; }
+    geometry.setAttribute('position', new BufferAttribute(all, 3));
+    geometry.computeBoundingSphere();
+    group.add(shadeOnly(new Mesh(geometry, dark)));
+  }
   if (vellum.count > 0) {
     const clear = paperMaterial(world) as ReturnType<typeof paperMaterial> & { transparent: boolean; opacity: number; depthWrite: boolean };
     clear.transparent = true;

@@ -211,7 +211,7 @@ export function makePlants(level: Level, world: PaperWorld, scorch: Scorch, shap
     }
     if (squares.size === 0) continue;
     const shape = build(draw), material = plantPaper(world, scorch, o);
-    for (const list of squares.values()) { const patch = new Patch(shape, material, list.length, kind).fill(list, reach); patch.mesh.castShadow = kind !== 'smoke' && kind !== 'reed'; group.add(patch.mesh); }
+    for (const list of squares.values()) { const patch = new Patch(shape, material, list.length, kind).fill(list, reach); if (kind !== 'smoke' && kind !== 'reed') patch.mesh.userData.shade = kind === 'rock' ? 110 : 230; else patch.mesh.castShadow = false; group.add(patch.mesh); }
   }
   return group;
 }

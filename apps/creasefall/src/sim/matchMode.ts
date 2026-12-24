@@ -83,7 +83,12 @@ export class MatchMode implements Mode {
     this.flood.step(sim);
     this.stepCopies(sim);
     const down = this.field.filter((f) => !f.alive && f.tally.place === 0);
-    for (const f of down) this.out(sim, f, down.length);
+    if (down.length > 0) {
+      // Whoever goes in the same instant shares the place.
+      const place = this.left - down.length + 1;
+      this.left -= down.length;
+      for (const f of down) this.out(sim, f, place);
+    }
     if (this.over) { this.sinceOver += DT; return; }
     if (this.left > 1) { if (sim.tick % 60 === 0) this.thinOut(sim); return; }
     // The last two can go down in the same instant; then whoever held out by health would be a coin toss, and nobody wins.
@@ -110,13 +115,12 @@ export class MatchMode implements Mode {
     sim.emit({ type: 'launch', fighter: f.id });
   }
 
-  private out(sim: Sim, f: Fighter, together: number): void {
-    f.tally.place = this.left - together + 1;
+  private out(sim: Sim, f: Fighter, place: number): void {
+    f.tally.place = place;
     f.tally.outAt = sim.tick;
     const by = f.report ? sim.fighters[f.report.by] : undefined;
     if (by && by !== f && by.brain.kind !== 'decoy') by.tally.defeats++;
     sim.loot.spill(f);
-    this.left = this.field.filter((o) => o.alive).length;
     sim.emit({ type: 'out', fighter: f.id, by: f.report?.by ?? -1, cause: f.report?.cause ?? 'fall', place: f.tally.place, left: this.left });
   }
 

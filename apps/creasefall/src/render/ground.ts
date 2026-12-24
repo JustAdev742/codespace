@@ -1,4 +1,5 @@
-import { Mesh, Group } from 'three/webgpu';
+import { Box3, BufferAttribute, BufferGeometry, Group, Mesh, MeshBasicNodeMaterial, Sphere, Vector3 } from 'three/webgpu';
+import type { Side } from 'three/webgpu';
 import { makeNoise2 } from '../core/rng.ts';
 import type { Level } from '../sim/types.ts';
 import { PAPER, mixRgb, shade } from './palette.ts';
@@ -8,11 +9,14 @@ import type { P3 } from './paperMesh.ts';
 import { paperMaterial } from './paper.ts';
 import type { PaperWorld } from './paper.ts';
 import type { Scorch } from './scorch.ts';
+import { SHADE_LAYER } from './view.ts';
 
 /** How one level's ground is coloured and cut up. */
 export interface GroundStyle {
   /** Width of the squares it is drawn in. */
   chunk: number;
+  /** Side of the squares that shadows are cast in. Without it every patch casts its own. */
+  shade?: number;
   /** Colour of one facet from its middle and how level it lies, or null for the yard's own rule. */
   colour?: (x: number, y: number, z: number, level: number, g: number, h: number) => Rgb;
 }
@@ -83,9 +87,40 @@ export function makeGround(level: Level, world: PaperWorld, wear: (x: number, z:
   for (const m of chunks.values()) {
     const mesh = new Mesh(m.build(), material);
     mesh.receiveShadow = true;
-    mesh.castShadow = true;
+    mesh.castShadow = !style.shade;
     mesh.name = 'ground';
     group.add(mesh);
   }
+  if (style.shade) group.add(...shades(level, style.shade, material.side));
   return group;
+}
+
+/** The same land once more in a few large squares that are only ever drawn into the shadow maps. */
+function shades(level: Level, size: number, side: Side): Mesh[] {
+  const { vertices, indices } = level.terrain, squares = new Map<string, number[]>();
+  const position = new BufferAttribute(vertices instanceof Float32Array ? vertices : new Float32Array(vertices), 3), material = new MeshBasicNodeMaterial({ side });
+  for (let t = 0; t < indices.length; t += 3) {
+    const a = indices[t]!, b = indices[t + 1]!, c = indices[t + 2]!;
+    if (Math.max(vertices[a * 3 + 1]!, vertices[b * 3 + 1]!, vertices[c * 3 + 1]!) < -0.5) continue;
+    const id = `${Math.floor(vertices[a * 3]! / size)},${Math.floor(vertices[a * 3 + 2]! / size)}`;
+    const list = squares.get(id);
+    if (list) list.push(a, b, c); else squares.set(id, [a, b, c]);
+  }
+  return [...squares.values()].map((list) => {
+    const geometry = new BufferGeometry(), box = new Box3(), v = new Vector3();
+    geometry.setAttribute('position', position);
+    geometry.setIndex(new BufferAttribute(new Uint32Array(list), 1));
+    for (const i of list) box.expandByPoint(v.fromBufferAttribute(position, i));
+    geometry.boundingBox = box;
+    geometry.boundingSphere = box.getBoundingSphere(new Sphere());
+    return shadeOnly(new Mesh(geometry, material));
+  });
+}
+
+/** Makes a mesh that is never seen and only throws a shadow. */
+export function shadeOnly(mesh: Mesh): Mesh {
+  mesh.layers.set(SHADE_LAYER);
+  mesh.castShadow = true;
+  mesh.name = 'shade';
+  return mesh;
 }

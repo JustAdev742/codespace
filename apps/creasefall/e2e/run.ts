@@ -74,7 +74,7 @@ class Session {
   state = (): Promise<{ x: number; y: number; z: number; motion: string; alive: boolean; mag: number; weapon: string; health: number; state: string; hash: number }> =>
     this.page.evaluate(() => {
       const f = creasefall.player;
-      return { x: f.pos.x, y: f.pos.y, z: f.pos.z, motion: f.motion as string, alive: f.alive, mag: f.weapon!.mag, weapon: f.weapon!.id as string, health: f.health, state: creasefall.state as string, hash: creasefall.sim.tick };
+      return { x: f.pos.x, y: f.pos.y, z: f.pos.z, motion: f.motion as string, alive: f.alive, mag: f.weapon?.mag ?? 0, weapon: (f.weapon?.id ?? 'none') as string, health: f.health, state: creasefall.state as string, hash: creasefall.sim.tick };
     });
 }
 
@@ -456,13 +456,140 @@ async function journey(s: Session, backend: string, query: string): Promise<void
     expect(await page.evaluate(() => creasefall.settings.bindings.jump[0] === 'KeyJ'), 'the changed key was forgotten');
   });
 
+  await page.evaluate(() => localStorage.clear());
+  await s.open(query);
+  await island(s);
+
   await s.check('no errors or warnings in the console', async () => {
     expect(s.errors.length === 0, `${s.errors.length}: ${s.errors[0]}`);
     return s.driverNotes ? `${s.driverNotes} performance notes from the software driver ignored` : '';
   });
 }
 
-/** Counts what a frame costs at full quality and 1080p. Drawing speed is left out: there is no graphics card here. */
+/** One match, from the lamp to the result sheet and into the next. */
+async function island(s: Session): Promise<void> {
+  const { page } = s;
+  /** Stands the player somewhere on the island, on its feet, as if it had just walked there. */
+  const stand = (x: number, z: number, yaw: number): Promise<void> => page.evaluate(([a, b, c]) => {
+    const g = creasefall, f = g.player;
+    f.away = f.flight = false; f.motion = 'air';
+    f.place(a, g.sim.level.heightAt(a, b) + 0.1, b, c); f.pitch = f.prevPitch = 0; g.camera.snap(); g.advance(20);
+  }, [x, z, yaw] as [number, number, number]);
+  const text = async (sel: string): Promise<string> => (await page.textContent(sel)) ?? '';
+
+  await s.check('one click from the title to the top of the lighthouse', async () => {
+    await page.click('text=Launch a match'); await s.advance(100);
+    const r = await page.evaluate(() => ({ state: creasefall.state as string, away: creasefall.player.away, left: creasefall.match!.left, bots: creasefall.match!.options.bots}));
+    expect(r.state === 'playing' && r.away, 'not waiting in the lamp');
+    expect(r.left === r.bots + 1, `${r.left} in the match`);
+    expect(/You leave in/.test(await text('.slip')), 'no countdown');
+    await s.shot('lamp');
+    return `${r.left} in the match`;
+  });
+  await s.check('leaps on the first frame, glides, and lands on its feet', async () => {
+    const at = await page.evaluate(() => creasefall.sim.tick);
+    await page.keyboard.press('Space'); await s.advance(1);
+    expect((await s.state()).motion === 'glide', `motion is ${(await s.state()).motion}`);
+    await s.advance(90); await s.shot('flight');
+    const flown = await page.evaluate(() => { const g = creasefall, f = g.player, x = f.pos.x, z = f.pos.z; let n = 0; while (f.flight && n < 3600) { f.pitch = -0.3; g.advance(5); n += 5; } return { s: n / 60, m: Math.hypot(f.pos.x - x, f.pos.z - z), health: f.health, alive: f.alive }; });
+    expect(flown.alive && flown.health === 100, `landed with ${flown.health} health`);
+    expect(flown.m > 60, `flew ${flown.m.toFixed(0)} m`);
+    return `gliding ${(at / 60).toFixed(1)} s after the click, ${flown.m.toFixed(0)} m flown in ${(flown.s + 1.5).toFixed(0)} s`;
+  });
+  await s.check('tears an envelope open and picks up what falls out', async () => {
+    const e = await page.evaluate(() => {
+      const g = creasefall, H = g.sim.level.heightAt, e = g.sim.loot.envelopes.find((q) => q.openAt < 0 && Math.abs(q.y - H(q.x, q.z)) < 0.5 && H(q.x, q.z) > 6 && g.sim.fighters.every((f) => Math.hypot(f.pos.x - q.x, f.pos.z - q.z) > 40))!;
+      return { id: e.id, x: e.x + Math.sin(e.yaw) * 1.6, z: e.z + Math.cos(e.yaw) * 1.6, yaw: e.yaw };
+    });
+    await stand(e.x, e.z, e.yaw);
+    expect(await text('.prompt-text') === 'Tear it open', `the prompt says ${await text('.prompt-text')}`);
+    await page.keyboard.press('e'); await s.advance(50);
+    await page.keyboard.down('w'); await s.advance(24); await page.keyboard.up('w'); await page.keyboard.down('s'); await s.advance(60); await page.keyboard.up('s');
+    const r = await page.evaluate((id) => { const g = creasefall, f = g.player; return { open: g.sim.loot.envelopes[id]!.openAt >= 0, has: f.slots.filter(Boolean).length + f.sleeves + f.pastes + f.gadgets.length + f.refills.band + f.refills.wax, tally: f.tally.opened }; }, e.id);
+    await s.shot('envelope');
+    expect(r.open && r.tally === 1, 'still sealed');
+    expect(r.has > 0, 'nothing picked up');
+  });
+  await s.check('slips on laminate, throws the ribbon and sends a decoy', async () => {
+    await page.evaluate(() => { const g = creasefall, f = g.player, l = g.sim.loot; f.sleeves = 1; f.laminate = 0; f.gadgets = []; for (const d of [{ kind: 'gadget', gadget: 'ribbon', amount: 3 }, { kind: 'gadget', gadget: 'decoy', amount: 2 }] as const) l.put(d, f.pos.x, f.pos.y + 0.2, f.pos.z); });
+    await s.advance(50);
+    await page.keyboard.press('4'); await s.advance(200);
+    expect(await page.evaluate(() => creasefall.player.laminate) > 0, 'no laminate');
+    // The harbour offices are four floors high.
+    await stand(-228, 262, 2.5);
+    const top = await page.evaluate(() => { const g = creasefall; g.player.pitch = 0.2; for (let i = 0; i < 60; i++) { g.player.yaw = (i / 60) * Math.PI * 2; g.advance(1); const c = g.camera.rig.cam, d = { x: -Math.sin(g.player.yaw) * Math.cos(0.2), y: Math.sin(0.2), z: -Math.cos(g.player.yaw) * Math.cos(0.2) }, hit = g.sim.physics.castRay(c, d, 24); if (hit && hit.t > 9 && hit.point.y > g.player.pos.y + 3) return hit.point.y; } return 0; });
+    expect(top > 0, 'nothing to hold on to near the harbour');
+    if (await page.evaluate(() => creasefall.player.tool!.id !== 'ribbon')) await page.keyboard.press('h');
+    await s.advance(2); const y0 = (await s.state()).y;
+    await page.keyboard.press('z'); await s.advance(30); await s.shot('ribbon');
+    expect((await s.state()).y > y0 + 1, 'the ribbon did not pull');
+    await s.advance(90);
+    await page.keyboard.press('h'); await s.advance(20); await page.keyboard.press('z'); await s.advance(3);
+    expect(await page.evaluate(() => creasefall.sim.fighters.some((f) => f.brain.kind === 'decoy' && f.here)), 'no decoy');
+  });
+  await s.check('the map shows the next rise, on its sheet and on the pause page', async () => {
+    await page.keyboard.press('m'); await s.advance(4);
+    expect(await page.isVisible('.map-sheet'), 'no map');
+    expect(/rises in \d:\d\d/.test(await text('.map-note')), `the note says ${await text('.map-note')}`);
+    await s.shot('map');
+    await page.keyboard.press('m'); await s.advance(1);
+    expect(!(await page.isVisible('.map-sheet')), 'the map stays up');
+    await page.evaluate(() => creasefall.pause()); expect(await page.isVisible('.map-page canvas'), 'no map on the pause page');
+    await page.evaluate(() => creasefall.resume());
+  });
+  await s.check('the ink rises, warns and says where to go', async () => {
+    await stand(-262, 300, 0.7);
+    const before = await page.evaluate(() => { const g = creasefall; g.match!.flood.left = 0.02; g.advance(3); return { level: g.sim.ink.at(-262, 300), stage: g.match!.flood.stage as string }; });
+    expect(before.stage === 'rise', `the stage is ${before.stage}`);
+    expect(/rising/i.test(await text('.board')), 'the clock does not say so');
+    expect(await page.isVisible('.state.under') || await page.isVisible('.state.ink'), 'no warning on low ground');
+    await s.advance(480); await s.shot('rising');
+    const after = await page.evaluate(() => creasefall.sim.ink.at(-262, 300));
+    expect(after > before.level + 0.05, 'the ink did not move');
+  });
+  await s.check('a defeat says who, with what and from where', async () => {
+    await stand(-150, 200, 2.5);
+    const by = await page.evaluate(() => {
+      const g = creasefall, f = g.player, b = g.match!.field.find((q) => q !== f && q.alive)!;
+      b.away = b.flight = false; b.motion = 'air'; b.place(f.pos.x - Math.sin(f.yaw) * 12, g.sim.level.heightAt(f.pos.x - Math.sin(f.yaw) * 12, f.pos.z - Math.cos(f.yaw) * 12) + 0.1, f.pos.z - Math.cos(f.yaw) * 12, 0);
+      g.sim.damage(f, 900, b.id, 'compass', { ...f.pos }, { x: 0, y: 0, z: 1 }, false, 12);
+      return b.name;
+    });
+    await s.advance(150);
+    expect((await s.state()).state === 'result', `the state is ${(await s.state()).state}`);
+    const said = await text('.result');
+    await s.shot('defeat');
+    expect(said.includes(by) && /Compass/.test(said) && /in front, 12 m away/.test(said), said.slice(0, 160));
+  });
+  await s.check('starts the next match within 10 seconds, and wins it', async () => {
+    const t0 = Date.now(), n = await page.evaluate(() => creasefall.records.wins);
+    await page.click('text=Play again'); await s.advance(30); await page.keyboard.press('Space'); await s.advance(2);
+    const took = (Date.now() - t0) / 1000;
+    expect((await s.state()).motion === 'glide', 'not flying');
+    expect(took < 10, `took ${took.toFixed(1)} s`);
+    await page.evaluate(() => { const g = creasefall, f = g.player; for (const b of g.match!.field) if (b !== f) { b.away = false; g.sim.damage(b, 900, f.id, 'band', { ...b.pos }, { x: 0, y: 0, z: 1 }, false, 9); } });
+    await s.advance(230);
+    expect((await s.state()).state === 'result', `the state is ${(await s.state()).state}`);
+    expect(/last one folded/i.test(await text('.result')), await text('.result'));
+    await s.shot('victory');
+    expect(await page.evaluate(() => creasefall.records.wins) === n + 1, 'the win is not recorded');
+    await page.click('text=Back to the title'); await s.advance(3);
+    expect((await s.state()).state === 'title', 'not back at the title');
+    return `flying again ${took.toFixed(1)} s after the click`;
+  });
+  // The rules are the same on both; once is enough for something this long.
+  if (s.label === 'webgpu') await s.check('a whole match runs to its end behind the title', async () => {
+    const r = await page.evaluate(async () => {
+      const g = creasefall, sim = g.sim, m = g.match!, none = new Map(), t0 = performance.now();
+      let n = 0, worst = 0;
+      while (!m.over && n < 60 * 900) { const a = performance.now(); sim.step(none); sim.drain(); worst = Math.max(worst, performance.now() - a); n++; if (n % 3000 === 0) await new Promise((done) => setTimeout(done)); }
+      return { over: m.over, minutes: n / 3600, tick: (performance.now() - t0) / n, worst };
+    });
+    expect(r.over, 'nobody won in 15 minutes');
+    return `${r.minutes.toFixed(1)} minutes, ${r.tick.toFixed(2)} ms a tick, ${r.worst.toFixed(1)} ms at worst`;
+  });
+}
+
 /** Plays on a phone-sized touch screen. Taps are the browser's own; several fingers at once are pointer events. */
 async function thumbs(s: Session): Promise<void> {
   const { page } = s;
@@ -473,11 +600,15 @@ async function thumbs(s: Session): Promise<void> {
     held.get(i)!.dispatchEvent(new PointerEvent(t, { pointerId: i, pointerType: 'touch', clientX: a, clientY: b, bubbles: true, cancelable: true }));
   }, [type, id, x, y] as [string, number, number, number]);
   const tap = async (sel: string): Promise<void> => { const [x, y] = await centre(sel); await page.touchscreen.tap(x, y); await page.waitForTimeout(60); };
+  const tapWord = async (word: string): Promise<void> => {
+    const [x, y] = await page.evaluate((w) => { const r = [...document.querySelectorAll('button')].find((b) => b.textContent!.trim() === w && b.getClientRects().length > 0)!.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] as [number, number]; }, word);
+    await page.touchscreen.tap(x, y); await page.waitForTimeout(60);
+  };
   const view = (): Promise<{ yaw: number; pitch: number; sprint: boolean; crouch: boolean; ads: number }> => page.evaluate(() => { const f = creasefall.player; return { yaw: f.yaw, pitch: f.pitch, sprint: f.sprinting, crouch: f.crouched, ads: f.ads }; });
 
   await s.open('webgl&q=low&fixed');
   await s.check('one tap from the title to playing', async () => {
-    await tap('.card.main'); await s.advance(80);
+    await tapWord('Practice yard'); await s.advance(80);
     expect((await s.state()).state === 'playing', 'not playing');
     expect(await page.isVisible('.tb-fire') && await page.isVisible('.tb-jump'), 'no buttons');
   });
@@ -565,13 +696,32 @@ async function thumbs(s: Session): Promise<void> {
     expect((await s.state()).state === 'paused', 'not paused');
     await tap('.menus nav .card:nth-child(2)'); await page.click('role=tab[name="Touch"]');
     expect(await page.isVisible('#set-touchSensitivity'), 'no touch settings');
+    await page.evaluate(() => { creasefall.menus.back(); });
+  });
+  await s.check('plays a match with taps: leap, land, map, mend', async () => {
+    await tapWord('Leave the yard'); await s.advance(2); await tapWord('Launch a match'); await s.advance(100);
+    expect(await page.evaluate(() => creasefall.player.away), 'not in the lamp');
+    expect(!(await page.isVisible('.tb-fire')) && await page.isVisible('.tb-jump'), 'the lamp shows more than the button to leap');
+    await tap('.tb-jump'); await s.advance(3);
+    expect((await s.state()).motion === 'glide', 'not flying');
+    await s.shot('touch-flight');
+    await page.evaluate(() => { const g = creasefall, f = g.player; f.flight = false; f.motion = 'air'; f.place(-150, g.sim.level.heightAt(-150, 200) + 0.1, 200, 2.5); f.sleeves = 2; f.laminate = 0; g.camera.snap(); });
+    await s.advance(30); await s.shot('touch-island');
+    await tap('.mini'); await s.advance(3); expect(await page.isVisible('.map-sheet'), 'no map');
+    await s.shot('touch-map'); await tap('.map-sheet'); await s.advance(2); expect(!(await page.isVisible('.map-sheet')), 'the map stays up');
+    await tap('[data-slot="3"]'); await s.advance(200);
+    expect(await page.evaluate(() => creasefall.player.laminate) > 0, 'the sleeve did nothing');
   });
   await s.check('no errors or warnings in the console', async () => { expect(s.errors.length === 0, s.errors.join(' | ')); });
 }
 
-async function measure(browser: Browser): Promise<Record<string, unknown>> {
+/**
+ * Counts what a frame costs at full quality. What is drawn depends on the shape of the window and not on its size, so a
+ * quarter of 1080p gives the same counts in a fraction of the time. Drawing speed is left out: there is no graphics card here.
+ */
+async function measureYard(browser: Browser): Promise<Record<string, unknown>> {
   const out: Record<string, unknown> = {};
-  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
   await page.addInitScript(INIT);
   const s = new Session(page, 'measure');
   await s.open('q=high&fixed');
@@ -613,7 +763,32 @@ async function measure(browser: Browser): Promise<Record<string, unknown>> {
     return { squares: fire.burning.length, pieces: fire.pieces.size, draws: v.calls, triangles: v.triangles, frameLogicMs: +((performance.now() - t0) / 120).toFixed(3) };
   });
   await page.screenshot({ path: `${OUT}high-blaze.png` });
+  await page.close();
   return out;
+}
+
+/** The island: from the lamp in four directions, in flight, and on the ground at each landmark. */
+async function measureIsland(browser: Browser): Promise<Record<string, unknown>> {
+  const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+  await page.addInitScript(INIT);
+  const s = new Session(page, 'measure');
+  await s.open('q=high&fixed');
+  await page.evaluate(() => { creasefall.playMatch(); creasefall.advance(110); });
+  const shown: Record<string, unknown> = {};
+  const look = async (name: string, go: (a: readonly number[]) => void, a: readonly number[]): Promise<void> => {
+    await page.evaluate(go, a);
+    shown[name] = await page.evaluate(async () => { await new Promise(requestAnimationFrame); creasefall.advance(0, true); const v = creasefall.view.stats(); return { draws: v.calls, triangles: v.triangles }; });
+  };
+  for (const [n, yaw] of [['lamp north', 0], ['lamp east', -1.57], ['lamp south', 3.14], ['lamp west', 1.57]] as const) await look(n, ([y]) => { creasefall.player.yaw = y!; creasefall.player.pitch = -0.25; creasefall.advance(2); }, [yaw]);
+  await page.screenshot({ path: `${OUT}high-lamp.png` });
+  await look('flight', () => { const g = creasefall, f = g.player; f.yaw = 0.7; f.command.buttons = 0; g.match!.flood.left = 90; for (let i = 0; i < 9 && f.away; i++) g.advance(60); f.pitch = -0.2; g.advance(150); }, []);
+  await page.screenshot({ path: `${OUT}high-flight.png` });
+  for (const [n, ...a] of [['harbor', -240, 250, 2.4], ['index', 222, -222, -0.78], ['orchard', -262, -196, 0.8], ['marsh', -290, 26, 1.57], ['lanterns', 8, 278, 3.1], ['quarry', 322, 22, -1.57], ['corrugate', 240, 236, -2.3], ['roost', -18, -240, 0]] as const) {
+    await look(n, ([x, z, yaw]) => { const g = creasefall, f = g.player; f.away = f.flight = false; f.motion = 'air'; f.health = 100; f.place(x!, g.sim.level.heightAt(x!, z!) + 0.2, z!, yaw!); f.pitch = f.prevPitch = 0; g.camera.snap(); g.advance(20); }, a);
+    if (n === 'index' || n === 'lanterns') await page.screenshot({ path: `${OUT}high-${n}.png` });
+  }
+  await page.close();
+  return shown;
 }
 
 const started = Date.now();
@@ -633,15 +808,18 @@ try {
     touch = await make(browsers[1]!, 'touch', true);
     const phone = thumbs(touch);
     if (only === 'touch') await phone;
+    else if (only === 'island') await Promise.all([phone, gpu.open('q=low&fixed').then(() => island(gpu))]);
     else await Promise.all([journey(gpu, 'WebGPU', 'q=low&fixed'), phone.then(() => journey(gl, 'WebGL 2', 'webgl&q=low&fixed'))]);
     failed = [...gpu.results, ...gl.results, ...touch!.results].filter((r) => !r.ok).length;
   }
-  const cost = only && only !== 'measure' ? null : await measure(browsers[0]!);
-  if (cost) console.log('\ncost at 1920x1080, high quality:', JSON.stringify(cost, null, 1));
   const save = (part: string, data: object): void => writeFileSync(`${OUT}report-${part}.json`, JSON.stringify({ when: new Date().toISOString(), ...data }, null, 2));
   if (!only || only === 'play') save('play', { webgpu: gpu.results, webgl2: gl.results, touch: touch!.results });
-  if (cost) save('measure', { cost });
   if (only !== 'measure') console.log(`\n${gpu.results.length + gl.results.length + touch!.results.length - failed} passed, ${failed} failed, ${Math.round((Date.now() - started) / 1000)} s`);
+  if (!only || only === 'measure') {
+    const [yard, land] = await Promise.all([measureYard(browsers[0]!), measureIsland(browsers[1]!)]), cost = { ...yard, island: land };
+    console.log('\ncost at high quality:', JSON.stringify(cost));
+    save('measure', { cost });
+  }
 } finally {
   await Promise.all(browsers.map((b) => b.close()));
   if (server.pid) try { process.kill(-server.pid); } catch { /* already gone */ }

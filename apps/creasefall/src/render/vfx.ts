@@ -358,7 +358,7 @@ export class Vfx {
   private splash(p: Vec3, k: number, sim: Sim): void {
     const at = { x: p.x, y: inkOver(sim, p.x, p.z) + 0.05, z: p.z };
     const n = Math.round(14 * k);
-    for (let i = 0; i < n; i++) this.puffs.add(at, r1() * 2.4, 2 + Math.random() * 3.4 * k, r1() * 2.4, PAPER.ink, { from: 0.09 * k + 0.03, to: 0.05, life: 0.55, cut: Cut.drop, lift: -16, drift: 0 });
+    for (let i = 0; i < n; i++) this.puffs.add(at, r1() * 2.4, 2 + Math.random() * 3.4 * k, r1() * 2.4, PAPER.ink, { from: 0.05 * k + 0.025, to: 0.03, life: 0.55, cut: Cut.drop, lift: -16, drift: 0 });
     if (k > 0.4) { this.ripples.push({ x: p.x, z: p.z, k, age: 0 }); if (this.ripples.length > 10) this.ripples.shift(); }
   }
 

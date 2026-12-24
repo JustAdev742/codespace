@@ -227,7 +227,7 @@ export function buildYard(): Level {
   ]);
 
   return {
-    name: 'Proof Yard',
+    name: 'Practice yard',
     inkLevel: 0,
     foldBase: GROUND,
     terrain,

@@ -24,6 +24,9 @@ const TIERS: Record<Quality, Tier> = {
   high: { cascades: 3, shadowSize: 2048, shadowFar: 170, samples: 0, ao: true, bloom: true, scale: 1, maxPixels: 2560 * 1440 },
 };
 
+/** Things on this layer are never drawn: they only throw shadows, for a whole region in one go. */
+export const SHADE_LAYER = 1;
+
 export const SUN = new Vector3(0.74, 0.46, 0.34).normalize();
 
 export interface ViewStats { calls: number; triangles: number; backend: string; width: number; height: number; scale: number }
@@ -63,6 +66,8 @@ export class View {
     this.sea = makeSea(this.paper);
     this.scene.add(this.sky, this.sea);
     this.sun.position.copy(SUN).multiplyScalar(120);
+    // The light also sees shapes that only exist to cast shadows.
+    this.sun.shadow.camera.layers.enable(SHADE_LAYER);
     this.scene.add(this.sun, this.sun.target, this.fill);
   }
 
@@ -160,6 +165,14 @@ export class View {
     this.csm?.updateFrustums();
   }
 
+  /** Shifts the picture sideways, in millimetres of a 35 mm frame. */
+  setAside(mm: number): void {
+    if (Math.abs(this.camera.filmOffset - mm) < 0.004) return;
+    this.camera.filmOffset = mm;
+    this.camera.updateProjectionMatrix();
+    this.csm?.updateFrustums();
+  }
+
   /**
    * From high up everything worth a shadow is far off and nothing is near: shadows reach further and the
    * near plane moves out, which also keeps the shoreline from flickering. `height` is over the ground.
@@ -187,10 +200,13 @@ export class View {
     const centre = this.paper.inkCentre.value as { x: number; y: number };
     this.sea.position.set(centre.x, 0, centre.y);
     this.scene.traverse((o) => {
-      const range = o.userData.range as number | undefined;
-      if (range === undefined) return;
+      const range = o.userData.range as number | undefined, shade = o.userData.shade as number | undefined;
+      if (range === undefined && shade === undefined) return;
       const m = o as unknown as { boundingSphere?: Sphere; geometry: { boundingSphere: Sphere } }, s = m.boundingSphere ?? m.geometry.boundingSphere;
-      o.visible = s.radius > 0 && s.center.distanceTo(c) - s.radius < range;
+      const far = s.radius > 0 ? s.center.distanceTo(c) - s.radius : Infinity;
+      if (range !== undefined) o.visible = far < range;
+      // The shadow of a small thing far away is less than a pixel, but costs as much as a near one.
+      if (shade !== undefined) o.castShadow = far < shade;
     });
     this.renderer.info.reset();
     this.pipeline!.render();

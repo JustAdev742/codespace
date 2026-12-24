@@ -345,6 +345,23 @@ describe('a whole match', () => {
   });
 });
 
+it('lets those who go in the same instant share a place, and counts each of them once', () => {
+  const { sim, mode, you } = match({ bots: 4 });
+  run(sim, you, 1);
+  const [, a, b, c, d] = mode.field as [Fighter, Fighter, Fighter, Fighter, Fighter];
+  for (const f of mode.field) f.away = false;
+  for (const f of [a, b, c]) sim.damage(f, 500, you.id, 'wax', f.pos, you.pos, false, 10);
+  const outs = run(sim, you, secs(0.5)).filter((e) => e.type === 'out');
+  expect(outs.map((e) => e.place)).toEqual([3, 3, 3]);
+  expect(outs.map((e) => e.left)).toEqual([2, 2, 2]);
+  expect(you.tally.defeats).toBe(3);
+  sim.damage(you, 500, d.id, 'wax', you.pos, d.pos, false, 10);
+  sim.damage(d, 500, you.id, 'wax', d.pos, you.pos, false, 10);
+  const end = run(sim, you, 3);
+  expect(end.filter((e) => e.type === 'out').map((e) => e.place)).toEqual([1, 1]);
+  expect(end.find((e) => e.type === 'over')).toMatchObject({ winner: -1 });
+});
+
 it('keeps opponents within the promised limits at every difficulty', () => {
   for (const s of Object.values(SKILLS)) {
     expect(s.reaction[0]).toBeGreaterThanOrEqual(0.25);

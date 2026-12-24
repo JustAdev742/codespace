@@ -15,6 +15,7 @@ export interface Page {
   textContent(selector: string): Promise<string | null>;
   isVisible(selector: string): Promise<boolean>;
   addInitScript(fn: () => void): Promise<void>;
+  close(): Promise<void>;
   on(event: string, fn: (x: { type(): string; text(): string; message: string }) => void): void;
   keyboard: { down(k: string): Promise<void>; up(k: string): Promise<void>; press(k: string): Promise<void> };
   touchscreen: { tap(x: number, y: number): Promise<void> };

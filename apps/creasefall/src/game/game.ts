@@ -423,6 +423,7 @@ export class Game {
   }
 
   private quality: Quality = 'medium';
+  private aside = 0;
 
   private draw(alpha: number, dt: number, show: boolean): void {
     const { sim, player: f, view, input } = this;
@@ -439,7 +440,8 @@ export class Game {
       const t = performance.now() / 1000;
       cam.position.copy(title.camera);
       if (!this.calm) { cam.position.y += Math.sin(t * 0.31) * 0.35; cam.position.x += Math.sin(t * 0.23) * 0.9; }
-      cam.lookAt(title.look);
+      // On a wide, low screen the word moves up, clear of the menu.
+      cam.lookAt(title.look.x, title.look.y - clamp((cam.aspect - 1.78) * 13, 0, 7), title.look.z);
       // The word fits the width of the window, whatever its shape.
       view.setFov(clamp((2 * Math.atan(0.86 / cam.aspect)) / DEG, 30, 80));
     } else {
@@ -450,6 +452,9 @@ export class Game {
       const from = Math.hypot(cam.position.x, cam.position.z), clear = 15 * (1 - smoothstep(97, 111, cam.position.y));
       if (this.match && f.away && from < clear) { const k = clear / Math.max(from, 0.01); cam.position.x *= k; cam.position.z *= k; }
     }
+    // Beside the result sheet, whoever is being watched stands clear of it.
+    this.aside = lerp(this.aside, this.state === 'result' ? -5.4 : 0, this.calm ? 1 : 1 - Math.exp(-dt * 4));
+    view.setAside(Math.abs(this.aside) < 0.02 ? 0 : this.aside);
     view.setHeight(cam.position.y - Math.max(0, sim.level.heightAt(cam.position.x, cam.position.z)));
     cam.updateMatrixWorld();
 
