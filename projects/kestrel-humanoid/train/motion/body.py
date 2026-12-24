@@ -57,6 +57,7 @@ class Body:
         self.m, self.d, self.qa, self.va, self.floor_z = m, d, np.asarray(qpos_adr), np.asarray(qvel_adr), floor_z
         self.zero = np.zeros(29) if zero is None else np.asarray(zero, float)
         self.leg_gain = 0.8
+        self.push = 0.8                             # and the standing leg while it lifts the body up a step
         self.lift = 0.6                             # how hard hip and knee are helped to follow while a foot crosses an edge
         self.load = lambda side: None               # what that hand carries: (kg, where its middle is), or None
         self.act_id = None                          # the 29 position actuators, to stiffen the arms (else they stay soft)
@@ -432,7 +433,7 @@ class Body:
         flat[19:] = now[19:]
         st.start(flat)
         level = float(self.d.qpos[2] - flat[2])
-        moved = np.array([0, 0, z[0], 0, 0, 0, z[1], 0, 0, 0, level, 0, 0])
+        moved = np.array([0, 0, z[0], 0, 0, 0, z[1], 0, 0, 0, level, 0, 0, 0])
         st.bent, st.moved = np.repeat(self.pose()[None, 7:19], len(st.line), 0), np.repeat(moved[None], len(st.line), 0)
 
     def _to_mark(self):
@@ -544,10 +545,11 @@ class Body:
         out = self.sonic.act(q, d.qvel[self.va], d.qpos[3:7], d.qvel[3:6], rq, rdq, rquat) + self.trim
         self._work_arms(out, rq[0], rdq[0], q)
         if self.stream.moved is not None:           # a foot going over an edge: the tracker lets it hang toes down (45
+            up = self.stream.moved[self.stream.i, 13]
             for k, w in enumerate(self.stream.moved[self.stream.i, 11:13]):     # degrees, whatever it is shown), which
                 a = 6 * k                                                       # catches the edge. Hold it as planned
                 out[a + 4] += w * (rq[0, a + 4] - out[a + 4])
-                out[[a, a + 3]] += w * self.lift * (rq[0] - q)[[a, a + 3]]
+                out[[a, a + 3]] += (w * self.lift + (1 - w) * up * self.push) * (rq[0] - q)[[a, a + 3]]
         self.stream.step()
         self.k += 1
         return out - self.zero

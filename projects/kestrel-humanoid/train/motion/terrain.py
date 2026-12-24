@@ -21,6 +21,7 @@ LEG = {"left": np.arange(6), "right": np.arange(6, 12)}
 SOLE = np.array([0.035, 0.0, -0.035])
 AHEAD, ASIDE = 0.085, 0.032                         # half the length and width of the sole's contact points
 SAME = 0.012                                        # m: heights closer than this are one level
+RISER = 0.13                                        # m: the most one step goes up or down
 CLEAR = 0.08                                        # m a swinging foot is told to keep over what it crosses (it stays a few cm lower)
 
 
@@ -166,11 +167,13 @@ class Terrain:
                                                   for f in feet.values()])), 0.0) < SAME
         if flat and (was is None or max(np.abs(was[[0, 1, 3, 4, 5, 7, 8, 9]]).max(), np.abs(was[[2, 6]] - was[10]).max()) < 0.004):
             return None, None, {}
-        M = np.zeros((n, 13))                       # left foot dx dy level lift, right foot the same, hips dx dy level,
-        #                                             and how much each foot is crossing an edge (0..1)
+        M = np.zeros((n, 14))                       # left foot dx dy level lift, right foot the same, hips dx dy level,
+        #                                             how much each foot is crossing an edge (0..1), and climbing (0 or 1)
         stand, level_foot = {}, {}
-        for k, side in enumerate(("left", "right")):
-            f = feet[side]
+        ahead = np.concatenate([hip[len(hip) // 3:]] + [self.heights(f["sole"][-n // 2:, 0], f["sole"][-n // 2:, 1]) for f in feet.values()])
+        rising = ahead.max() > (min(real) if real is not None else hip[0]) + SAME and ahead[-1] > ahead.min() - SAME
+        ground, falls = {}, {"left": [], "right": []}
+        for side, f in feet.items():
             s = f["sole"]
             v = np.linalg.norm(np.gradient(s[:, :2], axis=0), axis=1) * S.RATE if n > 2 else np.zeros(n)
             on = (s[:, 2] < 0.035) & (v < 0.45)
@@ -180,34 +183,46 @@ class Terrain:
             for a, b in runs(on):
                 if b - a < 2 and a > 0 and b < n - 1:
                     on[a:b + 1] = False
-            rs = runs(on)
-            falls = []
-            for a, b in rs:
-                c = (a + b) // 2
-                x, y, yaw = s[c, 0], s[c, 1], f["yaw"][c]
-                if a == 0 and real is not None:     # it stands there already
-                    falls.append((a, b, *(was[4 * k:4 * k + 2] if was is not None else (0.0, 0.0)), real[k]))
-                else:
-                    before = falls[-1][4] if falls else (was[4 * k + 2] if was is not None else hip[0])
-                    here = float(self.heights(np.array([x]), np.array([y]))[0])
-                    to = landing.get(side)
-                    # in the air it does not change its mind about which step it is going to
-                    keep = a > 0 and side not in aims and not (falls and falls[0][0] == 0) and to is not None
-                    falls.append((a, b, *self.footfall(x, y, yaw, here < before - SAME, to[2] if keep else None)))
-                    if side not in aims:
-                        aims[side] = (x + falls[-1][2], y + falls[-1][3], falls[-1][4])
-            if not rs or rs[-1][1] < n - 1:         # still in the air at the end of the plan: as if it came down there
-                x, y, yaw = s[-1, 0], s[-1, 1], f["yaw"][-1]
-                falls.append((n - 1, n - 1, *self.footfall(x, y, yaw, False)))
-                if side not in aims:
-                    aims[side] = (x + falls[-1][2], y + falls[-1][3], falls[-1][4])
-            if falls[0][0] > 0:                     # in the air at the start: it goes on from where it was
-                falls.insert(0, (0, 0, *(was[4 * k:4 * k + 3] if was is not None else (0.0, 0.0, hip[0]))))
+            ground[side] = on
+        # the footfalls of both feet in their order: each at most one riser above or below where the other one stands (a
+        # stride on the flat is longer than a tread, and would take two at once)
+        order = [(a, b, side) for side, on in ground.items() for a, b in runs(on)]
+        for side, on in ground.items():             # still in the air at the end of the plan: as if it came down there
+            if not on[-1]:
+                order.append((n - 1, n - 1, side))
+        at = {side: (float(was[4 * k + 2]) if was is not None else float(hip[0])) for k, side in enumerate(feet)}
+        if real is not None:
+            at = {side: (real[k] if ground[side][0] else at[side]) for k, side in enumerate(feet)}
+        for a, b, side in sorted(order):
+            k, f, other = (0, feet["left"], "right") if side == "left" else (1, feet["right"], "left")
+            if a == 0 and real is not None:         # it stands there already
+                falls[side].append((a, b, *(was[4 * k:4 * k + 2] if was is not None else (0.0, 0.0)), real[k]))
+                continue
+            c = (a + b) // 2
+            x, y, yaw = f["sole"][c, 0], f["sole"][c, 1], f["yaw"][c]
+            here = float(self.heights(np.array([x]), np.array([y]))[0])
+            d = self.footfall(x, y, yaw, here < at[other] - SAME)
+            if side in landing and side not in aims and not ground[side][0]:
+                if abs(d[2] - landing[side][2]) > SAME:         # in the air it does not change its mind about where to
+                    d = self.footfall(x, y, yaw, False, landing[side][2])
+            elif abs(d[2] - at[other]) > RISER:
+                z = self.heights(x + np.arange(-30, 31) * 0.01 * np.cos(yaw), y + np.arange(-30, 31) * 0.01 * np.sin(yaw))
+                z = z[np.abs(z - at[other]) <= RISER]
+                if len(z):
+                    d = self.footfall(x, y, yaw, False, float(z.max() if d[2] > at[other] else z.min()))
+            falls[side].append((a, b, *d))
+            at[side] = d[2]
+            if side not in aims:
+                aims[side] = (x + d[0], y + d[1], d[2])
+        for k, side in enumerate(("left", "right")):
+            f, on, s, falls_ = feet[side], ground[side], feet[side]["sole"], falls[side]
+            if falls_[0][0] > 0:                    # in the air at the start: it goes on from where it was
+                falls_.insert(0, (0, 0, *(was[4 * k:4 * k + 3] if was is not None else (0.0, 0.0, hip[0]))))
             t = np.arange(n)
             level_foot[side] = np.zeros(n)
-            for (a, b, dx, dy, z) in falls:
+            for (a, b, dx, dy, z) in falls_:
                 M[a:b + 1, 4 * k:4 * k + 3] = dx, dy, z
-            for (a0, b0, x0, y0, z0), (a1, b1, x1, y1, z1) in zip(falls[:-1], falls[1:]):
+            for (a0, b0, x0, y0, z0), (a1, b1, x1, y1, z1) in zip(falls_[:-1], falls_[1:]):
                 i = t[b0 + 1:a1]
                 if not len(i):
                     continue
@@ -221,7 +236,7 @@ class Terrain:
                 lift = np.maximum(0.0, need - (s[i, 2] + M[i, 4 * k + 2]))
                 if a0 == 0 and b0 == 0 and was is not None:         # part of this step was taken already
                     u = np.maximum(u, 0.3)
-                if abs(z1 - z0) > SAME or np.ptp(need) > 0.5 * CLEAR + SAME:
+                if rising:                          # (going down, toes first is right)
                     level_foot[side][i] = np.minimum(1.0, np.minimum(u / 0.25, (1 - u) / 0.15))
                 if lift.max() > 0:
                     e = np.pad(lift, 3, mode="constant")
@@ -229,7 +244,7 @@ class Terrain:
                     e = np.convolve(e, np.ones(5) / 5, "same")[3:-3]
                     M[i, 4 * k + 3] = np.maximum(e * np.minimum(1.0, 6 * (1 - u)), 0.0)
             near = on.copy()                        # standing, or about to
-            for a, b in rs:
+            for a, b in runs(on):
                 near[max(0, a - 6):b + 1] = True
             stand[side] = near
         L, Q = M[:, 0:4], M[:, 4:8]
@@ -251,7 +266,7 @@ class Terrain:
             over = np.max([over[4 + r:4 + r + n] for r in range(-4, 5)], axis=0)
             level = smooth(level - over, 4)
         M[:, 10] = level
-        M[:, 11], M[:, 12] = level_foot["left"], level_foot["right"]
+        M[:, 11], M[:, 12], M[:, 13] = level_foot["left"], level_foot["right"], float(rising)
         if was is not None:                         # go on from where the last plan had got to
             fade = 1 - ease(np.arange(n) / 12)[:, None]
             M += (was - M[0]) * fade
