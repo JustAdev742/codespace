@@ -14,7 +14,7 @@ import { FRONT, THREAD, flameFront, ripple } from './forms.ts';
 import { landY } from '../sim/lie.ts';
 import { Moths } from './moths.ts';
 import { hash } from './noise.ts';
-import { AIR, night } from './paint.ts';
+import { AIR, AIRS, night } from './paint.ts';
 import { tint, type Tint } from './palette.ts';
 import { Puffs } from './puffs.ts';
 import { Rig } from './rig.ts';
@@ -68,7 +68,7 @@ class Rings {
       g,
       new THREE.ShaderMaterial({
         side: THREE.DoubleSide,
-        uniforms: { uStuff: night.uStuff, uFire: night.uFire, uMoonDir: night.uMoonDir, uAirDark: night.uAirDark, uAirMoon: night.uAirMoon, uPale: { value: new THREE.Vector3(...tint('oatPale', 0.9)) }, ...her },
+        uniforms: { uStuff: night.uStuff, ...AIRS, uPale: { value: new THREE.Vector3(...tint('oatPale', 0.9)) }, ...her },
         vertexShader: /* glsl */ `
 attribute vec4 aRing;
 varying vec3 vAt;

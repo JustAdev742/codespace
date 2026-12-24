@@ -2,7 +2,7 @@
 // Every strand on the field is drawn in one go.
 
 import * as THREE from 'three';
-import { AIR, night } from './paint.ts';
+import { AIR, AIRS, night } from './paint.ts';
 import { SATIN, her, type Rgb } from './stitch.ts';
 
 const V = THREE.Vector3;
@@ -190,7 +190,7 @@ export class Floss {
     this.mesh = new THREE.Mesh(
       g,
       new THREE.ShaderMaterial({
-        uniforms: { uClose: this.near, uTime: night.uTime, uPixel: night.uPixel, uWind: night.uWind, uFire: night.uFire, uMoonDir: night.uMoonDir, uAirDark: night.uAirDark, uAirMoon: night.uAirMoon, ...her },
+        uniforms: { uClose: this.near, uTime: night.uTime, uPixel: night.uPixel, uWind: night.uWind, ...AIRS, ...her },
         vertexShader: VERT,
         fragmentShader: FRAG,
         side: THREE.DoubleSide,
@@ -204,7 +204,7 @@ export class Floss {
     this.needles = new THREE.Mesh(
       n,
       new THREE.ShaderMaterial({
-        uniforms: { uClose: this.near, uFire: night.uFire, uMoonDir: night.uMoonDir, uAirDark: night.uAirDark, uAirMoon: night.uAirMoon, ...her },
+        uniforms: { uClose: this.near, ...AIRS, ...her },
         vertexShader: NEEDLE_VERT,
         fragmentShader: 'varying vec3 vCol; void main() { gl_FragColor = vec4(min(vCol, vec3(6.0)), 1.0); }',
       }),

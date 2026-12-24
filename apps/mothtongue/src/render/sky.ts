@@ -12,7 +12,7 @@ export function makeSky(): THREE.Mesh {
     side: THREE.BackSide,
     depthWrite: false,
     depthTest: true,
-    uniforms: { ...night, uMoonSize: { value: MOON.size } },
+    uniforms: { ...night, uMoonSize: { value: MOON.size }, uMoonAt: { value: MOON_DIR } },
     vertexShader: /* glsl */ `
 varying vec3 vDir;
 void main() {
@@ -25,8 +25,18 @@ void main() {
 precision highp sampler2DArray;
 uniform sampler2DArray uStuff;
 uniform vec3 uMoonDir;
+uniform vec3 uMoonAt;
+uniform vec3 uSunAt;
 uniform vec3 uAirDark;
 uniform vec3 uAirMoon;
+uniform vec3 uHigh;
+uniform vec3 uMid;
+uniform vec3 uLow;
+uniform vec3 uCloud;
+uniform vec3 uLit;
+uniform vec3 uGlint;
+uniform float uLobe;
+uniform float uDay;
 uniform float uMoonSize;
 uniform float uTime;
 uniform float uDrain;
@@ -56,32 +66,35 @@ vec3 flicked(float az, float y, float many, float share, float least, float most
 void main() {
   vec3 d = normalize(vDir);
   float up = clamp(d.y, -0.2, 1.0);
-  float toMoon = acos(clamp(dot(d, uMoonDir), -1.0, 1.0));
+  float toMoon = acos(clamp(dot(d, uMoonAt), -1.0, 1.0));
+  // Whichever of them it is that is lighting things.
+  float toLight = acos(clamp(dot(d, uMoonDir), -1.0, 1.0));
+  float day = smoothstep(0.3, 1.0, uDay);
   // Measured from the moon, and in whole repeats, so that the cloth has no seam in it.
-  float az = atan(d.x * uMoonDir.z - d.z * uMoonDir.x, d.x * uMoonDir.x + d.z * uMoonDir.z);
+  float az = atan(d.x * uMoonAt.z - d.z * uMoonAt.x, d.x * uMoonAt.x + d.z * uMoonAt.z);
   float turn = az / 6.2831853;
   // Strokes follow the curve of the sky.
   float s1 = brush(vec2(turn * 6.0, up * 2.2) + 0.13);
   float s2 = brush(vec2(turn * 16.0, up * 5.3) + 0.57);
   float stroke = s1 * 0.65 + s2 * 0.35;
 
-  vec3 high = vec3(0.0052, 0.0082, 0.024);
-  vec3 mid = vec3(0.0155, 0.026, 0.066);
-  vec3 low = mix(vec3(0.026, 0.040, 0.082), uAirMoon * 0.62, pow(max(0.0, 1.0 - toMoon / 1.5), 2.0));
+  // The colour of a morning is all on one side of it.
+  float near = pow(max(0.0, 1.0 - toLight / mix(1.5, 2.2, day)), 2.0);
+  vec3 low = mix(uLow * mix(vec3(1.0), vec3(0.62, 0.74, 0.98), day * (1.0 - near)), uAirMoon * mix(0.62, 1.05, day), near);
   float h = clamp(up * 1.25 + (stroke - 0.5) * 0.24, 0.0, 1.0);
-  vec3 c = mix(low, mid, smoothstep(0.0, 0.28, h));
-  c = mix(c, high, smoothstep(0.22, 0.85, h));
-  c *= 0.72 + 0.62 * stroke;
+  vec3 c = mix(low, uMid, smoothstep(0.0, 0.28 + 0.1 * day, h));
+  c = mix(c, uHigh, smoothstep(0.22, 0.85, h));
+  c *= mix(0.72 + 0.62 * stroke, 0.84 + 0.34 * stroke, day);
 
   // Long clouds, combed flat, lit from the moon's side.
   float cloud = brush(vec2(turn * 2.0 + uTime * 0.0005, up * 2.4)) * 0.62 + brush(vec2(turn * 6.0 + uTime * 0.0013 + 0.3, up * 6.2 + 0.3)) * 0.38;
   float band = smoothstep(0.02, 0.12, up) * (1.0 - smoothstep(0.24, 0.62, up));
   float cover = smoothstep(0.5, 0.72, cloud) * band;
-  vec3 lit = mix(vec3(0.03, 0.043, 0.085), vec3(0.34, 0.36, 0.42), pow(max(0.0, 1.0 - toMoon / 0.95), 2.4));
+  vec3 lit = mix(uCloud, uLit, pow(max(0.0, 1.0 - toLight / mix(0.95, 2.0, day)), 2.4));
   c = mix(c, lit * (0.7 + 0.6 * s2), cover * 0.72);
 
   // Stars: paint flicked off the end of a brush. Most of it is nearly nothing, and it falls in drifts.
-  float clear = (1.0 - cover) * smoothstep(0.03, 0.2, up) * smoothstep(0.1, 0.6, toMoon);
+  float clear = (1.0 - cover) * smoothstep(0.03, 0.2, up) * smoothstep(0.1, 0.6, toMoon) * smoothstep(0.62, 0.05, uDay);
   if (clear > 0.0) {
     float px = length(fwidth(d)) * 0.7;
     float drift = smoothstep(0.32, 0.72, brush(vec2(turn * 2.0 + 0.4, up * 0.9 + 0.2)));
@@ -90,13 +103,14 @@ void main() {
 
   // Rings of paint round the moon.
   float halo = exp(-toMoon * 5.0) * 0.24 + exp(-toMoon * 17.0) * 0.55;
-  halo *= 0.84 + 0.3 * brush(vec2(atan(d.y - uMoonDir.y, az) * 0.3183, toMoon * 3.4));
-  c += halo * vec3(0.5, 0.55, 0.68);
+  halo *= 0.84 + 0.3 * brush(vec2(atan(d.y - uMoonAt.y, az) * 0.3183, toMoon * 3.4));
+  float still = smoothstep(0.75, 0.25, uDay);
+  c += halo * vec3(0.5, 0.55, 0.68) * still;
 
-  float edge = uMoonSize * (1.0 + 0.007 * sin(atan(d.y - uMoonDir.y, d.x - uMoonDir.x) * 5.0));
+  float edge = uMoonSize * (1.0 + 0.007 * sin(atan(d.y - uMoonAt.y, d.x - uMoonAt.x) * 5.0));
   if (toMoon < edge * 1.06) {
-    vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), uMoonDir));
-    vec3 top = cross(uMoonDir, side);
+    vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), uMoonAt));
+    vec3 top = cross(uMoonAt, side);
     vec2 m = vec2(dot(d, side), dot(d, top)) / uMoonSize;
     vec4 press = texture(uStuff, vec3(m * 0.21 + vec2(0.31, 0.62), ${LAYER.clay.toFixed(1)}));
     float ball = sqrt(max(0.0, 1.0 - dot(m, m) * 0.86));
@@ -105,11 +119,28 @@ void main() {
     face *= 0.66 + 0.5 * press.a + (press.x - 0.5) * 0.8 - (press.y - 0.5) * 0.5;
     face *= 0.62 + 0.5 * smoothstep(0.36, 0.6, maria);
     float in1 = smoothstep(edge * 1.02, edge * 0.985, toMoon);
-    c = mix(c, face * 1.45, in1 * (1.0 - cover * 0.35));
+    c = mix(c, face * 1.45, in1 * (1.0 - cover * 0.35) * (0.16 + 0.84 * still));
+  }
+  if (uDay > 0.55) {
+    // Beaten out of brass, by somebody who only had a hammer.
+    float toSun = acos(clamp(dot(d, uSunAt), -1.0, 1.0));
+    float rise = smoothstep(0.7, 1.0, uDay);
+    vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), uSunAt));
+    vec2 m = vec2(dot(d, side), dot(d, cross(uSunAt, side)));
+    float ray = brush(vec2(atan(m.y, m.x) * 0.955, toSun * 0.9 + 0.2));
+    c += uAirMoon * (exp(-toSun * 3.2) * 0.55 + exp(-toSun * 11.0) * 1.1) * rise * (0.62 + 0.76 * ray);
+    float big = uMoonSize * 1.25;
+    float rim = big * (1.0 + 0.016 * sin(atan(m.y, m.x) * 9.0) + 0.01 * sin(atan(m.y, m.x) * 23.0));
+    if (toSun < rim * 1.1) {
+      vec4 press = texture(uStuff, vec3(m / big * 0.24 + vec2(0.71, 0.22), ${LAYER.clay.toFixed(1)}));
+      float ball = sqrt(max(0.0, 1.0 - dot(m, m) / (big * big) * 0.8));
+      vec3 face = mix(vec3(2.6, 1.15, 0.34), vec3(3.6, 2.3, 1.05), ball) * (0.74 + 0.4 * press.a + (press.y - 0.5) * 0.5);
+      c = mix(c, face, smoothstep(rim * 1.02, rim * 0.97, toSun));
+    }
   }
   c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))), uDrain);
   // The foot of the cloth disappears into the mist.
-  c = mix(c, mix(uAirDark, uAirMoon, pow(clamp(dot(normalize(vec3(d.x, 0.0, d.z)), uMoonDir) * 0.5 + 0.5, 0.0, 1.0), 7.0) * 0.85 + 0.05), smoothstep(0.06, -0.03, d.y));
+  c = mix(c, mix(uAirDark, uAirMoon, pow(clamp(dot(normalize(vec3(d.x, 0.0, d.z)), uMoonDir) * 0.5 + 0.5, 0.0, 1.0), uLobe) * 0.85 + 0.05), smoothstep(0.06, -0.03, d.y));
   gl_FragColor = vec4(c, 1.0);
 }`,
   });

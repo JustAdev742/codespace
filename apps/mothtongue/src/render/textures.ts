@@ -1,11 +1,11 @@
-// The stuff the world is made of: felt, clay with thumbs in it, cloth, wood, stone, straw, knitting.
+// The stuff the world is made of: felt, clay with thumbs in it, cloth, wood, stone, straw, knitting, a street.
 //
 // Every one is drawn here, in code, as a height field that tiles. Red and green hold its slope, blue
 // its height and alpha how much of a hollow it is.
 
 import { hash, tile2, tileFbm } from './noise.ts';
 
-export const LAYER = { felt: 0, clay: 1, weave: 2, wood: 3, stone: 4, straw: 5, knit: 6, brush: 7, earth: 8 } as const;
+export const LAYER = { felt: 0, clay: 1, weave: 2, wood: 3, stone: 4, straw: 5, knit: 6, brush: 7, earth: 8, sett: 9 } as const;
 export type Layer = keyof typeof LAYER;
 
 /** How finely a direction is told apart from the next one, along each side of the chart it is looked up on. */
@@ -234,10 +234,44 @@ function earth(h: Float32Array): void {
   }
 }
 
-/** How steep each material's slopes come out. */
-const DEPTH = [2.4, 2.6, 3.1, 2.5, 2.8, 3.4, 3.4, 1.4, 2.3];
+/** Stones out of the river, set on edge in rows by somebody's grandfather, and walked on ever since. */
+function sett(h: Float32Array): void {
+  const rows = 10;
+  // Each row is its own idea of how wide a stone ought to be, and starts wherever the last one didn't.
+  const lines = Array.from({ length: rows }, (_, j) => {
+    const n = 7 + Math.floor(hash(j + 21000) * 3);
+    const wide = Array.from({ length: n }, (_, i) => 0.7 + 0.75 * hash(j * 40 + i + 21100));
+    const all = wide.reduce((a, b) => a + b, 0);
+    let at = 0;
+    return { from: hash(j + 21050), ends: wide.map((w) => (at += w / all)) };
+  });
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const v = (y / N) * rows + tile2((x / N) * 6, (y / N) * 6, 6, 101) * 0.2;
+      const j = Math.floor(v);
+      const row = lines[((j % rows) + rows) % rows] as (typeof lines)[number];
+      let u = x / N + row.from + tile2((x / N) * 9, (y / N) * 9, 9, 103) * 0.011;
+      u -= Math.floor(u);
+      const i = row.ends.findIndex((e) => u < e);
+      const [a, b] = [i > 0 ? (row.ends[i - 1] as number) : 0, row.ends[Math.max(0, i)] as number];
+      const k = (((j % rows) + rows) % rows) * 40 + i + 21500;
+      const across = ((u - (a + b) / 2) / ((b - a) / 2)) * 1.0;
+      const up = (v - j - 0.5) * 2;
+      // Rounder at the corners than along the sides, and no two of them the same height or quite level.
+      const fat = 0.86 + 0.08 * hash(k + 3);
+      const r = Math.max(0, (Math.abs(across) ** 3 + Math.abs(up) ** 3) ** (1 / 3) / fat + tile2((x / N) * 24, (y / N) * 24, 24, 107) * 0.09);
+      const dome = r < 1 ? (1 - r ** 3.2) ** 0.6 : 0;
+      const lean = across * (hash(k + 5) - 0.5) + up * (hash(k + 7) - 0.5);
+      const grit = tileFbm((x / N) * 26, (y / N) * 26, 26, 3, 109);
+      const mud = 0.13 + tileFbm((x / N) * 14, (y / N) * 14, 14, 3, 113) * 0.22;
+      h[y * N + x] = Math.max(mud, 0.1 + dome * (0.42 + 0.3 * hash(k) + 0.17 * lean + grit * 0.1));
+    }
+}
 
-const DRAW = [felt, clay, weave, wood, stone, straw, knit, brush, earth];
+/** How steep each material's slopes come out. */
+const DEPTH = [2.4, 2.6, 3.1, 2.5, 2.8, 3.4, 3.4, 1.4, 2.3, 2.6];
+
+const DRAW = [felt, clay, weave, wood, stone, straw, knit, brush, earth, sett];
 export const LAYERS = DRAW.length;
 /** How many texels along one side. */
 export const SIDE = N;

@@ -251,6 +251,12 @@ export function solidsOfTown(): Solid[] {
     // The bread, on the wrong side of the gate; and the cottage door, for when it is shut.
     solid('breadboat', BOAT, { yaw: townYaw(Math.PI / 2), hx: 0.78, hz: 2.3, y0: WATER - 1, y1: WATER + 0.62, stand: true }),
     block('cotdoor', ROOM.u0 - 0.28, ROOM.u0 - 0.12, DOOR.v - DOOR.wide / 2, DOOR.v + DOOR.wide / 2, -1, -80),
+    // The legs of the gatehouse stand out from the wall on both sides.
+    ...[-1, 1].map((m) => block(`pier${m}`, m < 0 ? -2.5 : half, m < 0 ? -half : 2.5, v - 0.72, v + 0.72, -3, 5.2)),
+    ...MOORINGS.map(([u, w], i) => solid(`mooring${i}`, inTown(u, w), { r: 0.13, y0: SQUARE - 1, y1: SQUARE + 0.72 })),
+    ...CREELS.map(([u, w], i) => solid(`creel${i}`, inTown(u, w), { r: 0.26, y0: SQUARE - 1, y1: SQUARE + 0.34 })),
+    ...BARRELS.map(([u, w], i) => solid(`barrel${i}`, inTown(u, w), { r: 0.35, y0: SQUARE - 1, y1: SQUARE + 0.88 })),
+    solid('trestle', inTown(TRESTLE.u, TRESTLE.v), { yaw: townYaw(TRESTLE.yaw), hx: 0.62, hz: 1.55, y0: SQUARE - 1, y1: SQUARE + 1.05 }),
     solid('well', WELL, { r: 0.72, y0: SQUARE - 2, y1: SQUARE + 0.95 }),
     solid('linepost', LINE.b, { r: 0.07, y0: SQUARE, y1: SQUARE + 2.3 }),
     solid('crowman', CROWMAN, { r: 0.2, y0: SQUARE, y1: SQUARE + 2.3 }),
@@ -272,6 +278,12 @@ export function solidsOfRoad(): Solid[] {
 
 /** Everywhere anybody stood in the field is still there. */
 export const FIELD_GATE = PLACE.gate;
+
+/** What has been left about on the quay, out of everybody's way: posts to tie a boat to, creels, barrels, and a boat somebody is painting. */
+export const MOORINGS = [[-6.0, 4.5], [-9.15, -3.7], [-9.85, -6.5]] as const;
+export const CREELS = [[-5.2, 3.25], [-4.75, 3.6]] as const;
+export const BARRELS = [[-3.95, 5.72], [-4.72, 5.6]] as const;
+export const TRESTLE = { u: -8.05, v: -5.5, yaw: 0.28 } as const;
 
 /** Where there is something to sit on outside the cottage, and room on it for two. */
 export const BENCH = { u: 5.62, v: 1.78, high: 0.42 } as const;

@@ -16,14 +16,16 @@ import { night, paint } from './paint.ts';
 import { laid, wayOf } from './textures.ts';
 import { MOON_DIR, makeSky } from './sky.ts';
 import { Tracks } from './tracks.ts';
-import { BRIDGE, HOUSES, POPLARS, Windows, makeRoad } from './town.ts';
+import { daybreak } from './day.ts';
+import { makeLane, type Lane } from './lane.ts';
+import { BRIDGE, HOUSES, POPLARS, Windows } from './town.ts';
 
 /** Things that only throw shadows live on this layer. */
 export const SHADE_LAYER = 2;
 /** Things only the player can see: not in anybody's picture of her. */
 export const GOLD_LAYER = 1;
 
-interface Put {
+export interface Put {
   made: Made;
   x: number;
   y: number;
@@ -33,7 +35,26 @@ interface Put {
   tilt?: number;
 }
 
-function merge(list: readonly { b: Baked; p: Put }[]): Baked {
+/** One of the lights, put somewhere else for the time being. */
+export interface Lit {
+  at: THREE.Vector3;
+  color: THREE.Color;
+  power: number;
+  reach: number;
+}
+/** What somewhere else would like the lights for, once the field is behind her. */
+export interface Lent {
+  fire: Lit;
+  small: Lit;
+  lamp: Lit & { to: THREE.Vector3 };
+  /** How tall the first two of them look, lying in a puddle. */
+  tall: readonly [number, number];
+  flames: Tongue[];
+  /** Whether anything in the field is near enough to be worth drawing. */
+  field: boolean;
+}
+
+export function merge(list: readonly { b: Baked; p: Put }[]): Baked {
   let v = 0;
   let n = 0;
   for (const { b } of list) {
@@ -105,7 +126,7 @@ function slices(list: readonly Put[], n: number, mat: THREE.Material, shade = tr
   return [...by.values()].map((l) => pair(geometryOf(merge(l.map((p) => ({ b: p.made.skin, p })))), shade ? geometryOf(merge(l.map((p) => ({ b: p.made.shade, p })))) : null, mat));
 }
 
-const CHAR = {
+export const CHAR = {
   declareFragment: 'uniform float uChar;',
   tint: /* glsl */ `{
   float burnt = smoothstep(0.0, 1.0, uChar * 1.7 - grain.height * 0.7);
@@ -135,8 +156,14 @@ const LAMP = 19;
 
 export class FieldSet {
   readonly group = new THREE.Group();
+  /** Everything that is only in the field, and not in the country round it. */
+  readonly near = new THREE.Group();
+  /** The bridge, as it is from the field. */
+  readonly farBridge: THREE.Object3D;
   readonly wall: THREE.Mesh;
   readonly moon: THREE.DirectionalLight;
+  readonly sky: THREE.HemisphereLight;
+  readonly lane: Lane = makeLane();
   readonly fire: THREE.PointLight;
   readonly lamp: THREE.SpotLight;
   readonly brazierLight: THREE.PointLight;
@@ -180,6 +207,8 @@ export class FieldSet {
 
   constructor(made: Record<ThingName, Made>) {
     const g = this.group;
+    const near = this.near;
+    g.add(near);
     const solids = solidsOfField();
     const find = (id: string): { x: number; z: number; yaw: number } => solids.find((s) => s.id === id) as { x: number; z: number; yaw: number };
     const put = (name: ThingName, x: number, z: number, yaw = 0, more: Partial<Put> = {}): Put => ({ made: made[name], x, y: ground(x, z), z, yaw, ...more });
@@ -216,7 +245,7 @@ export class FieldSet {
     this.house = brick.userData.worn as { value: number };
     this.wall = slices([put('gable', wall.x, wall.z, wall.yaw)], 1, brick)[0] as THREE.Mesh;
     // The logs throw no shadow. They are in the middle of the light, not in front of it.
-    g.add(this.wall, ...slices([put('logs', 0, 0, 0.7)], 1, base, false), ...slices(still, 8, base), ...slices([put('thorn', PLACE.thorn.x, PLACE.thorn.z, THORN_YAW)], 1, tree));
+    near.add(this.wall, ...slices([put('logs', 0, 0, 0.7)], 1, base, false), ...slices(still, 8, base), ...slices([put('thorn', PLACE.thorn.x, PLACE.thorn.z, THORN_YAW)], 1, tree));
 
     const ringR = FIELD + 0.75;
     const walls: Put[] = [];
@@ -236,7 +265,7 @@ export class FieldSet {
       for (const o of list) o.layers.set(GOLD_LAYER);
       return list;
     };
-    g.add(...out(slices(walls, 8, base)));
+    near.add(...out(slices(walls, 8, base)));
 
     // The country beyond.
     const far: Put[] = [];
@@ -254,21 +283,24 @@ export class FieldSet {
     }
     // A town down by the water. Its windows are the only warm thing for miles.
     for (const p of POPLARS) far.push({ made: made.tree1, ...p });
-    far.push({ made: made.bridge, ...BRIDGE });
     // Nothing out there is ever in the way of anything.
-    g.add(...out(slices(far, 10, paint({ key: 'far', solid: true }), false)));
+    const beyond = paint({ key: 'far', solid: true });
+    g.add(...out(slices(far, 10, beyond, false)));
+    this.farBridge = slices([{ made: made.bridge, ...BRIDGE }], 1, beyond, false)[0] as THREE.Object3D;
+    g.add(...out([this.farBridge]));
 
     const clear = (x: number, z: number): boolean => !solids.some((s) => (s.r > 0 ? Math.hypot(x - s.x, z - s.z) < s.r * (s.id === 'boughs' ? 0.4 : 1) + 0.12 : Math.hypot(x - s.x, z - s.z) < Math.min(s.hx, 1.2) + 0.2));
-    g.add(...makeLand(), makeRoad(), makeRiver(), makeSky(), ...out(makeTufts(clear)), ...out([this.windows.mesh, ...this.windows.houses]));
+    g.add(...makeLand(), this.lane.group, makeRiver(), makeSky(), ...out([this.windows.mesh, ...this.windows.houses]));
+    near.add(...out(makeTufts(clear)));
 
     // Hay that can burn.
     this.hay = pair(geometryOf(made.hay.skin), geometryOf(made.hay.shade), paint({ ...CHAR, key: 'hay', loose: true, uniforms: { uChar: this.hayChar } }));
     this.hay.position.set(wainAt.x, ground(wainAt.x, wainAt.z), wainAt.z);
     this.hay.rotation.y = wainAt.yaw;
-    g.add(this.hay);
+    near.add(this.hay);
     const st = [find('stook1'), find('stook2')].map((p, i) => put('stook', p.x, p.z, i * 1.3 + 0.2));
     this.stooks = pair(geometryOf(merge(st.map((p) => ({ b: p.made.skin, p })))), geometryOf(merge(st.map((p) => ({ b: p.made.shade, p })))), paint({ ...CHAR, key: 'hay', loose: true, uniforms: { uChar: this.stookChar } }));
-    g.add(this.stooks);
+    near.add(this.stooks);
 
     this.brazier = pair(geometryOf(made.brazier.skin), geometryOf(made.brazier.shade), base);
     this.brazier.position.set(PLACE.brazier.x, ground(PLACE.brazier.x, PLACE.brazier.z), PLACE.brazier.z);
@@ -278,7 +310,7 @@ export class FieldSet {
     this.lampGlow.position.y = 0.23;
     this.lampGlow.scale.y = 1.5;
     this.lantern.add(this.lampGlow);
-    g.add(this.brazier, this.lantern);
+    near.add(this.brazier, this.lantern);
 
     // Scythes, one bone each.
     const rack = find('scythes');
@@ -292,7 +324,7 @@ export class FieldSet {
     root.position.copy(this.rackAt);
     root.rotation.y = this.rackYaw;
     root.add(...this.rackBones);
-    g.add(root);
+    near.add(root);
     root.updateMatrixWorld(true);
     const skeleton = new THREE.Skeleton(this.rackBones, this.rackBones.map(() => new THREE.Matrix4()));
     this.rack.bind(skeleton, new THREE.Matrix4());
@@ -303,7 +335,7 @@ export class FieldSet {
     rackShade.castShadow = true;
     rackShade.frustumCulled = false;
     rackShade.layers.set(SHADE_LAYER);
-    g.add(this.rack, rackShade);
+    near.add(this.rack, rackShade);
     for (let i = 0; i < 2 + SCYTHES; i++) this.scatter.push({ v: new THREE.Vector3(), w: new THREE.Vector3(), on: false });
 
     // Crows.
@@ -341,7 +373,7 @@ export class FieldSet {
     );
     this.crowMesh.frustumCulled = false;
     this.crowMesh.castShadow = false;
-    g.add(...out([this.crowMesh]));
+    near.add(...out([this.crowMesh]));
     this.roost();
 
     // Lights.
@@ -367,18 +399,38 @@ export class FieldSet {
     this.brazierLight.position.set(PLACE.brazier.x, 1.4, PLACE.brazier.z);
     this.herLight = new THREE.PointLight('#ff9040', 0, 16, 1.5);
     g.add(this.moon, this.moon.target, this.fire, this.lamp, this.lamp.target, this.brazierLight, this.herLight);
-    g.add(new THREE.HemisphereLight('#4c5f9e', '#33241a', 0.62));
+    this.sky = new THREE.HemisphereLight('#4c5f9e', '#33241a', 0.62);
+    g.add(this.sky);
 
     night.uMoonDir.value.copy(MOON_DIR);
     this.bon = bonfire();
     const bed = coals(1.35);
     bed.position.y = ground(0, 0) + 0.035;
-    g.add(bed);
+    near.add(bed);
     g.add(this.flames.mesh, this.flames.solid);
     this.embers = motes({ count: 110, life: 3.4, rise: 1.7, spread: 0.6, size: 0.02, color: new THREE.Color(5.5, 1.5, 0.22) }, new THREE.Vector3(0, 1.3, 0));
     this.smoke = motes({ count: 30, life: 6.5, rise: 1.2, spread: 0.35, size: 1.0, color: new THREE.Color('#252738'), smoke: true }, new THREE.Vector3(0, 2.5, 0));
-    g.add(...out([this.embers, this.smoke]));
+    near.add(...out([this.embers, this.smoke]));
   }
+
+  /** What time it is, and what everybody is standing in front of: the middle of whatever needs a shadow. */
+  hour(day: number, x = 0, z = 0): void {
+    const d = daybreak(day);
+    this.moon.color.copy(d.color);
+    this.moon.intensity = d.power;
+    this.sky.color.copy(d.above);
+    this.sky.groundColor.copy(d.below);
+    this.sky.intensity = d.fill;
+    // It moves a dot at a time, or the edges of all the shadows crawl.
+    const dot = 44 / 2048;
+    const side = this.spot.set(d.dir.z, 0, -d.dir.x).normalize();
+    const [a, b] = [x * side.x + z * side.z, x * side.z - z * side.x];
+    const [sa, sb] = [Math.round(a / dot) * dot, Math.round(b / dot) * dot];
+    this.moon.target.position.set(sa * side.x + sb * side.z, 0, sa * side.z - sb * side.x);
+    this.moon.position.copy(this.moon.target.position).addScaledVector(d.dir, 60);
+    this.moon.target.updateMatrixWorld();
+  }
+  private readonly spot = new THREE.Vector3();
 
   private shadows(l: THREE.DirectionalLight | THREE.PointLight | THREE.SpotLight, size: number, bias: number, normalBias: number): void {
     l.castShadow = true;
@@ -481,8 +533,10 @@ export class FieldSet {
     }
   }
 
-  update(world: World, dt: number, eye: THREE.Vector3): void {
+  update(world: World, dt: number, eye: THREE.Vector3, lent: Lent | null = null): void {
     const t = night.uTime.value;
+    this.lane.look(eye);
+    this.near.visible = lent?.field ?? true;
     const flick = 1 + 0.11 * Math.sin(t * 9.1) + 0.08 * Math.sin(t * 15.7 + 1) + 0.06 * Math.sin(t * 27.3 + 2);
     this.fire.intensity = FIRE * flick;
     this.fire.position.set(Math.sin(t * 7.3) * 0.09, 1.55 + Math.sin(t * 11) * 0.06, Math.cos(t * 6.1) * 0.09);
@@ -547,7 +601,11 @@ export class FieldSet {
         ])
           for (const f of pile(p.x, ground(p.x, p.z) + 0.3, p.z, 0.45, 2 * s, 6, p.x)) if (f.h > 0.1) list.push(f);
     }
-    this.flames.set(list, eye);
+    if (lent) this.lend(lent, list);
+    else this.home();
+    this.flames.set(lent && !lent.field ? lent.flames : list, eye);
+    this.windows.update(dt);
+    if (lent && !lent.field) return;
 
     // Loose scythes fall where they like.
     const m = new THREE.Quaternion();
@@ -572,8 +630,42 @@ export class FieldSet {
       }
     });
 
-    this.windows.update(dt);
     this.flock(world, dt, t, eye);
+  }
+
+  /** The same three lights, somewhere else. */
+  private lend(o: Lent, list: Tongue[]): void {
+    const put = (l: THREE.PointLight | THREE.SpotLight, x: Lit): void => {
+      l.position.copy(x.at);
+      l.color.copy(x.color);
+      l.intensity = x.power;
+      l.distance = x.reach;
+    };
+    if (o.field) list.push(...o.flames);
+    put(this.fire, o.fire);
+    put(this.brazierLight, o.small);
+    put(this.lamp, o.lamp);
+    this.lamp.target.position.copy(o.lamp.to);
+    this.lamp.target.updateMatrixWorld();
+    night.uFire.value.set(o.fire.at.x, o.fire.at.y, o.fire.at.z, o.fire.power / FIRE);
+    night.uSmallFire.value.set(o.small.at.x, o.small.at.y, o.small.at.z, o.small.power / 10);
+    night.uTall.value.set(o.tall[0], o.tall[1]);
+    this.away = true;
+  }
+  private away = false;
+  private home(): void {
+    if (!this.away) return;
+    this.away = false;
+    this.fire.color.set('#ff9d58');
+    this.fire.distance = 44;
+    this.brazierLight.color.set('#ff9d58');
+    this.brazierLight.distance = 13;
+    this.lamp.color.set('#ffbe74');
+    this.lamp.distance = 17;
+    this.lamp.position.set(PLACE.lantern.x, ground(PLACE.lantern.x, PLACE.lantern.z) + 0.3, PLACE.lantern.z);
+    this.lamp.target.position.set(PLACE.gable.x, 1.75, PLACE.gable.z);
+    this.lamp.target.updateMatrixWorld();
+    night.uTall.value.set(3, 2.14);
   }
 
   /** Crows give a camera a wide berth, and keep out of its way to her. */

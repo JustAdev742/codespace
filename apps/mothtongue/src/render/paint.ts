@@ -5,10 +5,11 @@ import * as THREE from 'three';
 import { stuff } from './stuff.ts';
 import { LAYER, WAYS } from './textures.ts';
 
-/** Values every material shares. Change them here and the whole night changes. */
 /** How many feet at once can leave rings on the water. */
 export const PLASHES = 8;
+const rgb = (r: number, g: number, b: number): THREE.Color => new THREE.Color().setRGB(r, g, b);
 
+/** Values every material shares. Change them here and the whole night changes. */
 export const night = {
   uTime: { value: 0 },
   /** Steps eight times a second: the shimmer of wool that somebody has just had their fingers on. */
@@ -35,8 +36,49 @@ export const night = {
   uMarks: { value: null as THREE.Texture | null },
   /** The small fire by the gate, for anything that can see it in a puddle. */
   uSmallFire: { value: new THREE.Vector4(0, 1, 0, 0) },
+  /** How tall each of them is. */
+  uTall: { value: new THREE.Vector2(3, 2.14) },
   /** Where somebody has just put a foot in it, and when. */
   uPlash: { value: Array.from({ length: PLASHES }, () => new THREE.Vector3(0, 0, -99)) },
+  /** Everything that has been written along the road, unrolled. */
+  uLane: { value: null as THREE.Texture | null },
+  // What follows is what a night looks like. `day.ts` knows what a morning does.
+  /** How far on the morning is: nought is the middle of the night, and one is the sun on the wall. */
+  uDay: { value: 0 },
+  /** What finds the edge of everything: the whole of the sky, and the side of it that the light is on. */
+  uRim: { value: rgb(0.2, 0.27, 0.5) },
+  uEdge: { value: rgb(0.4, 0.55, 1) },
+  /** The sky: overhead, half way down, and where it meets the hills. */
+  uHigh: { value: rgb(0.0052, 0.0082, 0.024) },
+  uMid: { value: rgb(0.0155, 0.026, 0.066) },
+  uLow: { value: rgb(0.026, 0.04, 0.082) },
+  /** Clouds, and the side of them that the light is on. */
+  uCloud: { value: rgb(0.03, 0.043, 0.085) },
+  uLit: { value: rgb(0.34, 0.36, 0.42) },
+  /** Where the sun is, or would be. */
+  uSunAt: { value: new THREE.Vector3(0.63, 0.1, 0.77) },
+  /** The moon in a puddle, or whatever else is up there. */
+  uGlint: { value: rgb(1.5, 1.4, 1.15) },
+  /** How thick the mist is, and how close to the light it glows: the higher, the closer. */
+  uMist: { value: 1 },
+  uLobe: { value: 7 },
+  /** What thread has to shine in: the light itself, and what comes down from the sky and up from the ground. */
+  uThread: { value: rgb(0.399, 0.494, 0.817) },
+  uOver: { value: rgb(0.15, 0.18, 0.3) },
+  uUnder: { value: rgb(0.075, 0.066, 0.075) },
+};
+
+/** Everything a shader has to be told before it can see through the air. */
+export const AIRS = {
+  uFire: night.uFire,
+  uMoonDir: night.uMoonDir,
+  uAirDark: night.uAirDark,
+  uAirMoon: night.uAirMoon,
+  uMist: night.uMist,
+  uLobe: night.uLobe,
+  uThread: night.uThread,
+  uOver: night.uOver,
+  uUnder: night.uUnder,
 };
 
 export const AIR = /* glsl */ `
@@ -44,15 +86,21 @@ uniform vec3 uMoonDir;
 uniform vec3 uAirDark;
 uniform vec3 uAirMoon;
 uniform vec4 uFire;
+uniform float uMist;
+uniform float uLobe;
+uniform vec3 uThread;
+uniform vec3 uOver;
+uniform vec3 uUnder;
+/** What colour the mist is, looking this way. */
+vec3 hazeAlong(vec3 dir) { return mix(uAirDark, uAirMoon, pow(clamp(dot(dir, uMoonDir) * 0.5 + 0.5, 0.0, 1.0), uLobe) * 0.85 + 0.05); }
 vec3 throughAir(vec3 c, vec3 p, vec3 eye) {
   vec3 d = p - eye;
   float len = length(d);
   vec3 dir = d / max(len, 1e-3);
   // Mist lies in the low ground and thins out above it.
   float low = exp(-max(p.y + 3.0, 0.0) * 0.16);
-  float f = 1.0 - exp(-max(len - 6.0, 0.0) * (0.0026 + 0.0105 * low));
-  float m = pow(clamp(dot(dir, uMoonDir) * 0.5 + 0.5, 0.0, 1.0), 7.0);
-  vec3 haze = mix(uAirDark, uAirMoon, m * 0.85 + 0.05);
+  float f = 1.0 - exp(-max(len - 6.0, 0.0) * (0.0026 + 0.0105 * low) * uMist);
+  vec3 haze = hazeAlong(dir);
   // Smoke near the fire catches its light.
   float warm = uFire.w * exp(-dot(p.xz - uFire.xz, p.xz - uFire.xz) * 0.006) * 0.05;
   return mix(c, haze + vec3(1.0, 0.45, 0.16) * warm, f);
@@ -154,7 +202,7 @@ Grain grainAlong(vec3 p, vec3 n, float laid) {
 `;
 
 /** Rings on the water, running out from every foot that goes in it. */
-const RINGS = /* glsl */ `
+export const RINGS = /* glsl */ `
 uniform vec3 uPlash[${PLASHES}];
 vec2 ringsAt(vec2 p) {
   vec2 sum = vec2(0.0);
@@ -169,27 +217,97 @@ vec2 ringsAt(vec2 p) {
   return sum;
 }`;
 
-/** What has been trodden into the ground and what has run down into it, and what can be seen in that. */
-const WRITTEN = /* glsl */ `
+/** How long and how wide the unrolled picture of the road is, in metres. */
+export const LANE = { long: 118, wide: 4.4 } as const;
+
+/** What has been trodden into the ground, in the field, along the road, or in a street with stones on it. */
+const TRODDEN = {
+  land: /* glsl */ `
 uniform sampler2D uMarks;
-uniform vec4 uSmallFire;
-uniform vec3 uMud;
 const float SPREAD = 18.5;
 const float DOT = 0.021;
 vec4 marksAt(vec2 p) { return texture2D(uMarks, p / (2.0 * SPREAD) + 0.5); }
 float dentAt(vec2 p) { vec4 m = marksAt(p); return m.b * 0.02 - m.r * 0.034; }
-/** A fire standing on the ground, as somebody would see it who was looking out of the puddle. */
+vec4 marksHere() { return max(abs(vSpot.x), abs(vSpot.z)) < SPREAD - 0.05 ? marksAt(vSpot.xz) : vec4(0.0); }
+vec2 tiltHere() { return vec2(dentAt(vSpot.xz + vec2(DOT, 0.0)) - dentAt(vSpot.xz - vec2(DOT, 0.0)), dentAt(vSpot.xz + vec2(0.0, DOT)) - dentAt(vSpot.xz - vec2(0.0, DOT))) / (2.0 * DOT); }
+`,
+  lane: /* glsl */ `
+uniform sampler2D uLane;
+varying vec4 vLane;
+const float DOT = 0.026;
+const vec2 ROLL = vec2(${LANE.long.toFixed(1)}, ${LANE.wide.toFixed(1)});
+float dentAt(vec2 p) { vec4 m = texture2D(uLane, p); return m.b * 0.02 - m.r * 0.034; }
+vec4 marksHere() { return abs(vLane.y - 0.5) < 0.495 && vLane.x > 0.0 && vLane.x < 1.0 ? texture2D(uLane, vLane.xy) : vec4(0.0); }
+vec2 tiltHere() {
+  vec2 a = vec2(DOT / ROLL.x, 0.0);
+  vec2 b = vec2(0.0, DOT / ROLL.y);
+  vec2 g = vec2(dentAt(vLane.xy + a) - dentAt(vLane.xy - a), dentAt(vLane.xy + b) - dentAt(vLane.xy - b)) / (2.0 * DOT);
+  vec2 way = normalize(vLane.zw);
+  return way * g.x + vec2(-way.y, way.x) * g.y;
+}
+`,
+  sett: '',
+} as const;
+
+/** What anybody would see who was looking up out of the water. It has to come after `AIR`. */
+export const SKY_IN = /* glsl */ `
+uniform vec4 uSmallFire;
+uniform vec2 uTall;
+uniform float uDay;
+uniform vec3 uLow;
+uniform vec3 uMid;
+uniform vec3 uHigh;
+uniform vec3 uGlint;
+/** The sky, the other way up. */
+vec3 skyIn(vec3 d) {
+  float moonward = saturate(dot(d, uMoonDir) * 0.5 + 0.5);
+  vec3 up = mix(uAirDark * 1.6 + vec3(0.006, 0.01, 0.026), uAirMoon * 0.9, pow(moonward, 7.0) * 0.85 + 0.1);
+  float h = saturate(d.y * 1.25);
+  vec3 light = mix(mix(uLow, uMid, smoothstep(0.0, 0.28, h)), uHigh, smoothstep(0.22, 0.85, h)) + uAirMoon * 0.8 * pow(moonward, uLobe * 1.6);
+  up = mix(up, light, smoothstep(0.0, 0.45, uDay));
+  return up + uGlint * smoothstep(0.99955, 0.9998, dot(d, uMoonDir)) + uAirMoon * 0.8 * pow(moonward, 220.0);
+}/** A fire standing on the ground, as somebody would see it who was looking out of the puddle. */
 vec3 fireAlong(vec3 p, vec3 d, vec4 fire, float high) {
   vec2 to = fire.xz - p.xz;
   float t = dot(to, d.xz) / max(dot(d.xz, d.xz), 1e-4);
   if (t < 0.0 || fire.w < 0.01) return vec3(0.0);
-  float y = (p.y + d.y * t) / high;
+  // How high it is says where its foot is.
+  float y = (p.y + d.y * t - fire.y) / high + 0.467;
   float lick = 0.16 * sin(y * 9.0 - uTime * 11.0) + 0.1 * sin(y * 21.0 - uTime * 17.0 + 1.0);
   float off = abs(length(to - d.xz * t) * sign(to.x * d.z - to.y * d.x) + lick * high * 0.3 * y) / (high * 0.34);
   float wide = clamp(1.0 - y, 0.0, 1.0);
   float f = smoothstep(wide, wide * 0.35, off) * step(0.0, y) * smoothstep(1.0, 0.85, y);
   return mix(vec3(2.6, 1.15, 0.26), vec3(1.7, 0.36, 0.04), clamp(y * 1.1 + off * 0.5, 0.0, 1.0)) * f * fire.w;
 }`;
+
+/** And what any of the above needs to be told. */
+export const SKIES = { uSmallFire: night.uSmallFire, uDay: night.uDay, uLow: night.uLow, uMid: night.uMid, uHigh: night.uHigh, uGlint: night.uGlint, uTall: night.uTall };
+
+/** A street: stones, the mud between them, and rain that hasn't made up its mind which way to go. */
+const STREET = /* glsl */ `vec2 inTown = vec2(dot(vSpot.xz, vec2(0.7725, -0.635)), dot(vSpot.xz, vec2(0.635, 0.7725)));
+vec2 cell = inTown * vSurf.x;
+vec4 laidAs = texture(uStuff, vec3(cell, ${LAYER.sett.toFixed(1)}));
+vec2 tip = laidAs.xy * 2.0 - 1.0;
+Grain grain;
+grain.slope = vec3(0.7725 * tip.x + 0.635 * tip.y, 0.0, 0.7725 * tip.y - 0.635 * tip.x);
+grain.height = laidAs.z;
+grain.hollow = laidAs.w;
+vec4 mark = vec4(0.0);
+// Every stone came out of a different bit of the river.
+float own = textureLod(uStuff, vec3(cell, ${LAYER.sett.toFixed(1)}), 4.6).z;
+float kind = textureLod(uStuff, vec3(cell.yx * 0.93 + 0.37, ${LAYER.sett.toFixed(1)}), 5.0).z;
+float dip = texture(uStuff, vec3(inTown * 0.11 + 0.21, ${LAYER.brush.toFixed(1)})).z;
+float joint = smoothstep(0.42, 0.22, laidAs.z);
+diffuseColor.rgb *= 0.42 + 1.35 * own;
+diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.16, 0.97, 0.74), smoothstep(0.42, 0.5, kind));
+diffuseColor.rgb = mix(diffuseColor.rgb, uMud * (0.55 + 0.5 * dip), joint * 0.9);
+float damp = smoothstep(0.1, 0.62, vBare + (dip - 0.5) * 1.3 + (0.45 - laidAs.z) * 0.4);
+float level = vBare * 0.8 + (dip - 0.5) * 0.9 + (0.47 - laidAs.z) * 0.4 - 0.06;
+float pool = smoothstep(0.5, 0.56, level);
+float bare0 = 0.5;
+grain.slope *= 1.0 - 0.55 * pool;
+diffuseColor.rgb *= 1.0 - 0.34 * damp;
+`;
 
 export interface PaintOptions {
   /** How strongly the grain stands up. */
@@ -206,8 +324,11 @@ export interface PaintOptions {
   tint?: string;
   declareFragment?: string;
   key?: string;
-  /** For the land: `aSurf.x` says how bare the ground is instead of naming a layer. */
-  ground?: boolean;
+  /**
+   * For the land: `aSurf.x` says how bare the ground is instead of naming a layer. For the road, `aLane` says where
+   * along it and across it this is, and which way it is going. For a street, `aSurf.x` says how wet it is.
+   */
+  ground?: 'land' | 'lane' | 'sett';
   /** Never has a hole worn in it, whatever it is in front of. */
   solid?: boolean;
   /** Never has a hole worn in it by whatever is behind it: it is all there, or `worn` says that it isn't. */
@@ -241,14 +362,12 @@ export function paint(o: PaintOptions = {}): THREE.MeshStandardMaterial {
         /* glsl */ `#include <common>
 attribute vec4 aSurf;
 attribute vec2 aBake;
-${o.ground ? 'varying float vBare;' : 'flat varying float vLayer;'}
+${o.ground ? 'varying float vBare;' : 'flat varying float vLayer;\nvarying vec3 vRest;\nvarying vec3 vAx;\nvarying vec3 vAy;'}
+${o.ground === 'lane' ? 'attribute vec4 aLane;\nvarying vec4 vLane;' : ''}
 // Taken where the triangle really is, not in the middle of the dot: at the very edge of something those are
 // two different places, and off the end of a fold there is no such colour.
 centroid varying vec4 vSurf;
-varying vec3 vRest;
 varying vec3 vRestN;
-varying vec3 vAx;
-varying vec3 vAy;
 centroid varying vec4 vSpot;
 uniform float uTime;
 uniform float uBoil;
@@ -270,10 +389,16 @@ vec3 restOffset = vec3(0.0);
   turned = mat3(normalize(im3[0]), normalize(im3[1]), normalize(im3[2])) * turned;
   restOffset = instanceMatrix[3].xyz * 0.73;
 #endif
-vAx = normalMatrix * turned[0];
+${
+  // The ground stays where it is, so where it is will do.
+  o.ground
+    ? ''
+    : `vAx = normalMatrix * turned[0];
 vAy = normalMatrix * turned[1];
-vRest = position + restOffset + vec3(sin(uBoil * 12.9898), sin(uBoil * 78.233), sin(uBoil * 37.719)) * uBoilAmount;
+vRest = position + restOffset + vec3(sin(uBoil * 12.9898), sin(uBoil * 78.233), sin(uBoil * 37.719)) * uBoilAmount;`
+}
 vRestN = normal;
+${o.ground === 'lane' ? 'vLane = aLane;' : ''}
 ${o.ground ? 'vBare' : 'vLayer'} = aSurf.x;
 vSurf = vec4(aSurf.yzw, aBake.x);`,
       )
@@ -304,21 +429,20 @@ vSpot = vec4((modelMatrix * seenAt).xyz, aBake.y);`,
       .replace(
         '#include <common>',
         /* glsl */ `#include <common>
-${o.ground ? 'varying float vBare;' : 'flat varying float vLayer;'}
+${o.ground ? 'varying float vBare;\n#define vRest vSpot.xyz\n#define vAx viewMatrix[0].xyz\n#define vAy viewMatrix[1].xyz' : 'flat varying float vLayer;\nvarying vec3 vRest;\nvarying vec3 vAx;\nvarying vec3 vAy;'}
 centroid varying vec4 vSurf;
-varying vec3 vRest;
 varying vec3 vRestN;
-varying vec3 vAx;
-varying vec3 vAy;
 centroid varying vec4 vSpot;
 uniform float uTime;
+uniform vec3 uRim;
+uniform vec3 uEdge;
 uniform float uBump;
 uniform float uWorn;
 uniform float uFigure;
 uniform float uDrain;
 ${TRIPLANAR}
 ${AIR}
-${o.ground ? WRITTEN + RINGS : TUNNEL}
+${o.ground ? `${TRODDEN[o.ground]}uniform vec3 uMud;${SKY_IN}${RINGS}` : TUNNEL}
 ${o.declareFragment ?? ''}`,
       )
       .replace('#include <lights_physical_pars_fragment>', lit)
@@ -330,12 +454,17 @@ ${o.declareFragment ?? ''}`,
         /* glsl */ `diffuseColor.rgb *= clamp(vColor.rgb, 0.0, 1.6);
 vec3 restN = vRestN / max(length(vRestN), 1e-3);
 ${
-          o.ground
+          o.ground === 'sett'
+            ? STREET
+            : o.ground
             ? /* glsl */ `Grain grain = grainAt(vRest * vSurf.x, restN, 0.0);
-vec4 mark = max(abs(vSpot.x), abs(vSpot.z)) < SPREAD - 0.05 ? marksAt(vSpot.xz) : vec4(0.0);
+vec4 mark = marksHere();
+float level = mark.g;
 float damp = 0.0;
 float pool = 0.0;
 float bare0 = 0.5;
+// A long way off, with the light coming in flat, every stroke of the brush would be a ditch.
+grain.slope *= 1.0 - 0.9 * min(uDay, 1.0) * smoothstep(5.0, 34.0, distance(vSpot.xyz, cameraPosition));
 {
   // Trodden earth shows through wherever the wool has worn away.
   Grain bare = grainAt(vRest * vSurf.x * 0.8, restN, ${LAYER.earth.toFixed(1)});
@@ -347,7 +476,7 @@ float bare0 = 0.5;
   if (mark.r + mark.b + mark.g > 0.004) {
     // Wool springs back. Earth remembers.
     float soft = mix(0.42, 1.0, w);
-    vec2 g = vec2(dentAt(vSpot.xz + vec2(DOT, 0.0)) - dentAt(vSpot.xz - vec2(DOT, 0.0)), dentAt(vSpot.xz + vec2(0.0, DOT)) - dentAt(vSpot.xz - vec2(0.0, DOT))) / (2.0 * DOT);
+    vec2 g = tiltHere();
     // The picture of the field has only so many greys in it. What is nearly flat is flat.
     g *= smoothstep(0.02, 0.09, length(g));
     damp = smoothstep(0.1, 0.42, mark.g + (0.5 - bare.height) * 0.16);
@@ -418,25 +547,24 @@ if (pool > 0.0) {
   d.y = abs(d.y);
   float glance = 0.05 + 0.95 * pow(1.0 - saturate(dot(n, -look)), 3.2);
   float moonward = saturate(dot(d, uMoonDir) * 0.5 + 0.5);
-  vec3 up = mix(uAirDark * 1.6 + vec3(0.006, 0.01, 0.026), uAirMoon * 0.9, pow(moonward, 7.0) * 0.85 + 0.1);
-  up += vec3(1.5, 1.4, 1.15) * smoothstep(0.99955, 0.9998, dot(d, uMoonDir)) + uAirMoon * 0.8 * pow(moonward, 220.0);
-  up += fireAlong(vSpot.xyz, d, uFire, 3.0) + fireAlong(vSpot.xyz, d, uSmallFire, 2.1);
+  vec3 up = skyIn(d);
+  up += fireAlong(vSpot.xyz, d, uFire, uTall.x) + fireAlong(vSpot.xyz, d, uSmallFire, uTall.y);
   // Strokes of paint lying across the way it is looked at, wider the nearer they are, and shivering a little.
   vec2 off = vSpot.xz - cameraPosition.xz;
   float gone = length(off);
   vec2 ahead = off / max(gone, 0.01);
   vec2 lie = vec2(dot(vSpot.xz, vec2(-ahead.y, ahead.x)) * 0.16, log(max(gone, 0.3)) * 1.55 + uTime * 0.004) + rung * 0.4;
   float stroke = texture(uStuff, vec3(lie, ${LAYER.brush.toFixed(1)})).z * 0.6 + texture(uStuff, vec3(lie * vec2(2.3, 2.9) + 0.37, ${LAYER.brush.toFixed(1)})).z * 0.4;
-  up *= 0.42 + 1.5 * smoothstep(0.28, 0.78, stroke);
+  up *= mix(0.42 + 1.5 * smoothstep(0.28, 0.78, stroke), 0.44 + 0.24 * smoothstep(0.28, 0.78, stroke), saturate(uDay * 1.4 - 0.2));
   // The odd star has come down to have a look at itself.
   vec2 cell = floor(vSpot.xz * 3.1);
   float which = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
   vec2 at = fract(vSpot.xz * 3.1) - 0.3 - 0.4 * fract(which * vec2(91.7, 57.3)) + rung;
-  up += vec3(0.8, 0.82, 0.95) * step(which, 0.16) * smoothstep(0.045, 0.018, length(at)) * (0.55 + 0.45 * sin(uTime * 1.3 + which * 80.0));
-  float edge = smoothstep(0.5, 0.62, mark.g);
+  up += vec3(0.8, 0.82, 0.95) * step(which, 0.16) * smoothstep(0.045, 0.018, length(at)) * (0.55 + 0.45 * sin(uTime * 1.3 + which * 80.0)) * saturate(1.0 - uDay * 1.6);
+  float edge = smoothstep(0.5, 0.62, level);
   // Water climbs a little way up whatever holds it, and here and there the light catches in that.
-  float brim = smoothstep(0.5, 0.535, mark.g + (0.5 - bare0) * 0.12) * smoothstep(0.6, 0.55, mark.g + (0.5 - bare0) * 0.12);
-  up += (uAirMoon * (0.12 + 0.7 * pow(moonward, 3.0)) + fireAlong(vSpot.xyz, vec3(d.x, d.y + 0.25, d.z), uFire, 3.4) * 0.5) * brim * smoothstep(0.4, 0.66, bare0 * 0.5 + stroke * 0.5);
+  float brim = smoothstep(0.5, 0.535, level + (0.5 - bare0) * 0.12) * smoothstep(0.6, 0.55, level + (0.5 - bare0) * 0.12);
+  up += (uAirMoon * (0.12 + 0.7 * pow(moonward, 3.0)) + fireAlong(vSpot.xyz, vec3(d.x, d.y + 0.25, d.z), uFire, uTall.x * 1.13) * 0.5) * brim * smoothstep(0.4, 0.66, bare0 * 0.5 + stroke * 0.5);
   diffuseColor.rgb *= 1.0 - 0.7 * pool;
   totalEmissiveRadiance = mix(totalEmissiveRadiance * (1.0 - 0.6 * pool), up * glance, pool * (0.55 + 0.45 * edge));
 }`
@@ -445,11 +573,11 @@ if (pool > 0.0) {
   vec3 seenFrom = normalize(vViewPosition);
   float rim = 1.0 - saturate(dot(normal, seenFrom));
   float lift = 0.5 + 0.5 * dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
-  totalEmissiveRadiance += (diffuseColor.rgb * 0.75 + 0.02) * vec3(0.2, 0.27, 0.5) * rim * rim * (0.35 + lift) * (0.4 + 0.6 * vSurf.w);
+  totalEmissiveRadiance += (diffuseColor.rgb * 0.75 + 0.02) * uRim * rim * rim * (0.35 + lift) * (0.4 + 0.6 * vSurf.w);
 ${
   o.figure
     ? `  float moonward = smoothstep(-0.3, 0.75, dot(normal, (viewMatrix * vec4(normalize(vec3(uMoonDir.x, 0.45, uMoonDir.z)), 0.0)).xyz));
-  totalEmissiveRadiance += (diffuseColor.rgb * 0.42 + 0.05) * vec3(0.4, 0.55, 1.0) * pow(rim, 2.4) * (0.2 + 1.2 * moonward) * (0.3 + 0.7 * vSurf.w) * 1.35;
+  totalEmissiveRadiance += (diffuseColor.rgb * 0.42 + 0.05) * uEdge * pow(rim, 2.4) * (0.2 + 1.2 * moonward) * (0.3 + 0.7 * vSurf.w) * 1.35;
   totalEmissiveRadiance += min(diffuseColor.rgb, vec3(0.3)) * vec3(0.066, 0.074, 0.115) * saturate(dot(normal, seenFrom)) * vSurf.w * uFigure;
   // Whoever it is about has a thin gold edge, wherever the fire is. That is how you find them.
   totalEmissiveRadiance += (diffuseColor.rgb * 0.5 + 0.09) * vec3(1.0, 0.5, 0.15) * pow(rim, 2.6) * (0.55 + 0.9 * lift) * smoothstep(0.8, 1.0, uFigure) * vSurf.w * 1.25;`

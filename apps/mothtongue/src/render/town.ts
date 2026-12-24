@@ -2,14 +2,15 @@
 
 import * as THREE from 'three';
 import { ROAD } from '../sim/bonfire.ts';
-import { clamp, lerp, offWay, smooth } from '../sim/vec.ts';
+import { SQUARE, inTown, townYaw } from '../sim/valley.ts';
+import { PLOTS } from './bank.ts';
 import { WATER, landY, offRiver } from '../sim/lie.ts';
-import { fbm3, hash } from './noise.ts';
+import { smooth } from '../sim/vec.ts';
+import { hash } from './noise.ts';
 import { PANES, houseOf } from '../sculpt/house.ts';
 import { pack } from '../sculpt/jobs.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
-import { AIR, night, paint } from './paint.ts';
-import { mixTint } from './palette.ts';
+import { AIR, AIRS, night, paint } from './paint.ts';
 
 export interface House {
   /** 0 lies along the hill; 1 is tall, with its gable to the river. */
@@ -21,36 +22,8 @@ export interface House {
   size: number;
 }
 
-/** From the town towards the field, and along the hill. */
-const OUT = { x: 0.635, z: 0.772 };
-const ALONG = { x: 0.772, z: -0.635 };
-
-/** Up the far bank in rows, each looking over the roof of the one below at whatever is going on across the water. */
-export const HOUSES: readonly House[] = ((): House[] => {
-  const out: House[] = [];
-  const rows = [
-    [3, -21, 17, 6],
-    [-5, -17, 23, 6],
-    [-13, -22, 16, 5],
-    [-21, -13, 20, 5],
-    [-29, -15, 8, 3],
-  ] as const;
-  rows.forEach(([back, from, to, n], r) => {
-    for (let i = 0; i < n; i++) {
-      const k = r * 10 + i;
-      const s = lerp(from, to, n > 1 ? i / (n - 1) : 0.5) + (hash(k + 230) - 0.5) * 3.4;
-      const b = back + (hash(k + 220) - 0.5) * 3.2;
-      const x = -72 + OUT.x * b + ALONG.x * s;
-      const z = -91 + OUT.z * b + ALONG.z * s;
-      const size = 0.98 + hash(k + 250) * 0.5;
-      if (offWay(ROAD, x, z).d < 3.9 * size) continue;
-      // The tall ones stand at the back and at the ends, where they are in nobody's light.
-      const kind = hash(k + 260) < (r >= 3 ? 0.55 : i === 0 || i === n - 1 ? 0.6 : 0.12) ? 1 : 0;
-      out.push({ kind, x, y: landY(x, z) - 0.25, z, yaw: Math.atan2(OUT.x, OUT.z) + (hash(k + 243) - 0.5) * (kind ? 0.6 : 0.9), size });
-    }
-  });
-  return out;
-})();
+/** The town, as it is from the field. */
+export const HOUSES: readonly House[] = PLOTS.map((p) => ({ ...inTown(p.u, p.v), kind: p.kind, y: SQUARE + p.y - 0.12, yaw: townYaw(p.yaw), size: p.size }));
 
 /** Trees by the road, for counting on the way home. None of them stands where it would hide the town. */
 export const POPLARS: readonly House[] = [
@@ -81,68 +54,6 @@ export const BRIDGE = ((): House => {
   const b = ROAD[at + 1] as { x: number; z: number };
   return { x: p.x, y: WATER - 0.7, z: p.z, yaw: Math.atan2(-(b.z - p.z), b.x - p.x), size: 2 };
 })();
-/** Up and over. The sculpted bridge has the same back. */
-const roadY = (x: number, z: number): number => {
-  const d = Math.hypot(x - BRIDGE.x, z - BRIDGE.z) / 9.4;
-  return Math.max(landY(x, z) + 0.05, d < 1 ? BRIDGE.y + 0.3 + 2.7 * (1 - d * d) : -99);
-};
-
-/** Two ruts with the wet still in them, laid over the country like a strip of old cloth. */
-export function makeRoad(): THREE.Mesh {
-  const across = [-1.5, -1.12, -0.72, -0.45, 0, 0.45, 0.72, 1.12, 1.5];
-  const high = [-0.12, 0.03, -0.035, 0, 0.055, 0, -0.035, 0.03, -0.12];
-  const pos: number[] = [];
-  const col: number[] = [];
-  const surf: number[] = [];
-  const bake: number[] = [];
-  const idx: number[] = [];
-  const n = across.length;
-  ROAD.forEach((p, i) => {
-    const a = ROAD[Math.max(0, i - 1)] as { x: number; z: number };
-    const b = ROAD[Math.min(ROAD.length - 1, i + 1)] as { x: number; z: number };
-    const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
-    const sx = -(b.z - a.z) / l;
-    const sz = (b.x - a.x) / l;
-    across.forEach((o, j) => {
-      const rag = j === 0 || j === n - 1 ? (hash(i * 7 + j) - 0.5) * 0.5 : 0;
-      const w = o * (1 + 0.12 * Math.sin(i * 0.7)) + rag;
-      const x = p.x + sx * w;
-      const z = p.z + sz * w;
-      const rut = Math.max(0, 1 - Math.abs(Math.abs(o) - 0.72) / 0.3);
-      const mid = Math.max(0, 1 - Math.abs(o) / 0.5);
-      const out = clamp((Math.abs(o) - 0.9) / 0.6, 0, 1);
-      pos.push(x, roadY(x, z) + (high[j] as number), z);
-      const m = fbm3(x * 0.8, 3, z * 0.8, 3);
-      const mud = mixTint('earth', 'stubble', clamp(0.35 + m * 1.3 - rut * 0.6, 0, 1));
-      const grass = mixTint('mossDark', 'moss', clamp(0.5 + m, 0, 1));
-      const g = clamp(out + mid * (0.45 + m), 0, 1);
-      for (let k = 0; k < 3; k++) col.push(lerp((mud[k] as number) * (1.1 - rut * 0.45), (grass[k] as number) * 0.9, g));
-      surf.push(1 - g, 0.92, lerp(0.92, 0.34, rut), lerp(0.4, 0.02, rut));
-      bake.push(1 - 0.35 * rut, 0);
-      if (i > 0 && j > 0) {
-        const q = i * n + j;
-        idx.push(q - n - 1, q - n, q - 1, q - 1, q - n, q);
-      }
-    });
-  });
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setAttribute('aSurf', new THREE.Float32BufferAttribute(surf, 4));
-  g.setAttribute('aBake', new THREE.Float32BufferAttribute(bake, 2));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  const nor = g.getAttribute('normal');
-  if (nor.getY(4) < 0) {
-    for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1] as number, idx[i] as number];
-    g.setIndex(idx);
-    g.computeVertexNormals();
-  }
-  const m = new THREE.Mesh(g, paint({ ground: true, bump: 1.15, key: 'land' }));
-  m.receiveShadow = true;
-  return m;
-}
-
 /** How many windows any house has. */
 const EACH = 4;
 const panesOf = (h: House): (typeof PANES)[number] => PANES[h.kind ?? 0] as (typeof PANES)[number];
@@ -189,10 +100,11 @@ export class Windows {
     const mesh = new THREE.InstancedMesh(
       geo,
       new THREE.ShaderMaterial({
-        uniforms: { uTime: night.uTime, uFire: night.uFire, uMoonDir: night.uMoonDir, uAirDark: night.uAirDark, uAirMoon: night.uAirMoon, uWake: this.wake, uBed: this.bed },
+        uniforms: { uTime: night.uTime, uDay: night.uDay, ...AIRS, uWake: this.wake, uBed: this.bed },
         vertexShader: /* glsl */ `
 attribute vec2 aWhen;
 uniform float uTime;
+uniform float uDay;
 varying vec3 vCol;
 varying vec2 vAt;
 varying float vOn;
@@ -206,7 +118,8 @@ void main() {
   vAt = position.xy;
   vec3 lamp = vec3(4.6, 2.4, 0.72) * (0.75 + 0.5 * aWhen.y) * clamp(vOn, 0.0, 2.0);
   // A light carries further through mist than the wall it is in.
-  vCol = throughAir(vec3(0.016, 0.024, 0.05) + lamp * 0.45, p.xyz, cameraPosition) + lamp * 0.55;
+  // In the morning it is only a hole in a white wall.
+  vCol = throughAir(mix(vec3(0.016, 0.024, 0.05), vec3(0.03, 0.032, 0.045), min(uDay, 1.0)) + lamp * 0.45, p.xyz, cameraPosition) + lamp * 0.55;
   gl_Position = projectionMatrix * viewMatrix * p;
 }`,
         fragmentShader: /* glsl */ `
@@ -298,6 +211,30 @@ void main() {
   /** Somebody has told them. */
   hear(): void {
     if (this.wake.value < 0) this.wake.value = 0;
+  }
+
+  /** Three of them can be walked right up to, and have been made again for that. From close to, these are not here. */
+  near(on: boolean): void {
+    if (on === this.close) return;
+    this.close = on;
+    const nought = new THREE.Matrix4().makeScale(0, 0, 0);
+    PLOTS.forEach((p, i) => {
+      if (!p.stand) return;
+      for (let j = 0; j < EACH; j++) this.swap(this.mesh, i * EACH + j, on ? nought : null);
+      this.swap(this.houses[p.kind] as THREE.InstancedMesh, PLOTS.slice(0, i).filter((o) => o.kind === p.kind).length, on ? nought : null);
+    });
+  }
+  private close = false;
+  private readonly kept = new Map<string, THREE.Matrix4>();
+  private swap(mesh: THREE.InstancedMesh, i: number, to: THREE.Matrix4 | null): void {
+    const key = `${mesh.id}/${i}`;
+    if (to) {
+      const was = new THREE.Matrix4();
+      mesh.getMatrixAt(i, was);
+      this.kept.set(key, was);
+    }
+    mesh.setMatrixAt(i, to ?? (this.kept.get(key) as THREE.Matrix4));
+    mesh.instanceMatrix.needsUpdate = true;
   }
 
   /** Nobody has. */

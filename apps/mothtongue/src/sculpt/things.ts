@@ -6,7 +6,9 @@ import { axis, ball, blend, both, drum, egg, limb, lump, over, ring, rough, shap
 import { empty, sculpt, type Skinned } from './mesh.ts';
 import { felted, glass, leather, metal, rock, straws, timber, toned, wool } from './skins.ts';
 import { sheet } from './house.ts';
+import * as clutter from './clutter.ts';
 import { edge, gable, gableWood } from './ruin.ts';
+import { bench, breadBoat, cottage, cottageBack, cottageDoor, cottageRoom, gateLeaf, inn, innSign, landing, portFrame, portLog, portcullis, quay, townWall, yard, yardDoor } from './slub.ts';
 import { RAFFIA, bale, baleEnds, hay, hayEnds, stook, stookEnds, straw } from './straw.ts';
 import { blade, board, cobble, core, feather, pole, through, type Side } from './sweep.ts';
 
@@ -812,6 +814,9 @@ interface Plan {
   room?: { min: P3; max: P3 };
 }
 
+/** Something with no clay in it at all. */
+const drawn = (thin: Plan['thin']): Plan => ({ make: () => [], thin, cell: 0.2, box: 0.4 });
+
 /** Room for a tree to grow in. */
 const GROWN = { min: [-3.4, 0.2, -3.4] as P3, max: [3.4, 6.7, 3.4] as P3 };
 
@@ -841,6 +846,48 @@ const ALL = {
   supper: { make: supper, cell: 0.042, box: 2 },
   barrel: { make: barrel, cell: 0.045, box: 1.2 },
   stone: { make: () => stone(1), cell: 0.045, box: 0.5 },
+  // Slubwater. All of it is made where it stands.
+  townwall: drawn(townWall),
+  leafL: drawn(gateLeaf(1)),
+  leafR: drawn(gateLeaf(-1)),
+  inn: drawn(inn),
+  innsign: drawn(innSign),
+  yard: drawn(yard),
+  yarddoor: drawn(yardDoor),
+  cottage: drawn(cottage),
+  cotback: drawn(cottageBack),
+  cotroom: drawn(cottageRoom),
+  cotdoor: drawn(cottageDoor),
+  bench: drawn(bench),
+  quay: drawn(quay),
+  landing: drawn(landing),
+  port: drawn(portcullis),
+  portframe: drawn(portFrame),
+  portlog: drawn(portLog),
+  breadboat: drawn(breadBoat),
+  well: drawn(clutter.well),
+  signpost: drawn(clutter.signpost),
+  linepost: drawn(clutter.linePost),
+  washing: drawn(clutter.washing),
+  handcart: drawn(clutter.handcart),
+  mooring: drawn(clutter.mooring),
+  creel: drawn(clutter.creel),
+  net: drawn(clutter.netOnRail),
+  trestle: drawn(clutter.trestleBoat),
+  lamplow: drawn(clutter.stump(0.47, 0.17, true)),
+  lamphigh: drawn(clutter.lampPost(1.15)),
+  lampcart: drawn(clutter.lampPost(1.75)),
+  cage: drawn(clutter.cage),
+  stump: drawn(clutter.stump(0.46, 0.2, false)),
+  keg: drawn(clutter.keg),
+  jars: drawn(clutter.jars),
+  hearthring: drawn(clutter.hearthRing),
+  pedlar: drawn(clutter.pedlarCart),
+  tollhut: drawn(clutter.tollHut),
+  keelup: drawn(clutter.keelUp(1.7, 0.62, 0.72, timber('indigo', 0.62), timber('goldDeep', 0.6))),
+  stonebridge: drawn(clutter.stoneBridge),
+  stake: drawn(clutter.stake),
+  spilt: drawn(clutter.spiltStraw),
 } as const satisfies Record<string, Plan>;
 
 export type ThingName = keyof typeof ALL;

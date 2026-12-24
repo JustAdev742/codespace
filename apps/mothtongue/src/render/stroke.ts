@@ -1,7 +1,7 @@
 // The Tongue is really there, so what it leaves in the air is paint: one dry stroke of a wide brush.
 
 import * as THREE from 'three';
-import { AIR, night } from './paint.ts';
+import { AIR, AIRS, night } from './paint.ts';
 import { tint } from './palette.ts';
 import { GOLD_LAYER } from './set.ts';
 import { SATIN, her } from './stitch.ts';
@@ -30,7 +30,7 @@ export class Stroke {
       g,
       new THREE.ShaderMaterial({
         side: THREE.DoubleSide,
-        uniforms: { uStuff: night.uStuff, uFire: night.uFire, uMoonDir: night.uMoonDir, uAirDark: night.uAirDark, uAirMoon: night.uAirMoon, uPale: { value: new THREE.Vector3(...pale) }, uIron: { value: new THREE.Vector3(...iron) }, uSeed: { value: 0 }, ...her },
+        uniforms: { uStuff: night.uStuff, ...AIRS, uPale: { value: new THREE.Vector3(...pale) }, uIron: { value: new THREE.Vector3(...iron) }, uSeed: { value: 0 }, ...her },
         vertexShader: /* glsl */ `
 attribute vec3 aAt;
 varying vec3 vAt;

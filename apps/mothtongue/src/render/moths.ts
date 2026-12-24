@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { landY, riverAt } from '../sim/lie.ts';
 import { hash } from './noise.ts';
-import { AIR, night } from './paint.ts';
+import { AIR, AIRS, night } from './paint.ts';
 import { tint } from './palette.ts';
 import { GOLD_LAYER } from './set.ts';
 
@@ -91,10 +91,7 @@ export function flock(g: THREE.BufferGeometry, from: number, n: number, near: re
         uNear: { value: new THREE.Vector2(...near) },
         uTime: night.uTime,
         uPixel: night.uPixel,
-        uFire: night.uFire,
-        uMoonDir: night.uMoonDir,
-        uAirDark: night.uAirDark,
-        uAirMoon: night.uAirMoon,
+        ...AIRS,
         uPale: { value: new THREE.Vector3(...tint('oatPale', 1.05)) },
       },
       vertexShader: /* glsl */ `

@@ -3,7 +3,7 @@
 // out, and at the other gone wherever the wind, and whoever has stopped believing it, are taking it.
 
 import * as THREE from 'three';
-import { AIR, PARTED, night } from './paint.ts';
+import { AIR, AIRS, PARTED, night } from './paint.ts';
 import { SATIN, her, type Embroidery, type Rgb, type Row } from './stitch.ts';
 
 const V = THREE.Vector3;
@@ -136,7 +136,7 @@ export class Yarns {
     this.mesh = new THREE.Mesh(
       g,
       new THREE.ShaderMaterial({
-        uniforms: { uTime: night.uTime, uPixel: night.uPixel, uDrain: night.uDrain, uSeen: night.uSeen, uFire: night.uFire, uMoonDir: night.uMoonDir, uAirDark: night.uAirDark, uAirMoon: night.uAirMoon, ...her },
+        uniforms: { uTime: night.uTime, uPixel: night.uPixel, uDrain: night.uDrain, uSeen: night.uSeen, ...AIRS, ...her },
         vertexShader: VERT,
         fragmentShader: FRAG,
         side: THREE.DoubleSide,

@@ -1,12 +1,17 @@
 // What has been written on the ground: where the wagon has been, where the wet lies, and where everybody has
-// put their feet tonight. It is one big picture of the field from straight above, and nothing is ever rubbed out.
+// put their feet tonight. It is one big picture of the field from straight above, and one long one of the road
+// unrolled, and nothing is ever rubbed out of either of them.
 
 import * as THREE from 'three';
 import { FIELD, PLACE, ground } from '../sim/bonfire.ts';
 import type { SimEvent, World } from '../sim/types.ts';
-import { bend, offWay, rightOf } from '../sim/vec.ts';
+import { HOME, STOPS } from '../sim/souls.ts';
+import { jointAt } from '../sim/country.ts';
+import { MILES, milesAt, treadY } from '../sim/valley.ts';
+import { bend, offWay, rightOf, wrap } from '../sim/vec.ts';
+import { WHEEL, stationAt, unroll } from './lane.ts';
 import { hash } from './noise.ts';
-import { PLASHES, night } from './paint.ts';
+import { LANE, PLASHES, night } from './paint.ts';
 
 /** Half as wide as the picture of the field is, in metres. */
 export const SPREAD = FIELD + 1;
@@ -73,7 +78,28 @@ function pool([k, t, s, long, wide]: (typeof POOLS)[number]): { x: number; z: nu
   return { x: a.x + r.x * AXLE * s, z: a.z + r.z * AXLE * s, yaw, long, wide };
 }
 
-const STANDING = POOLS.map(pool);
+/** And on the road: how many metres along it, how far to the river's side, how long and how wide. There is one in front of everybody who has a light. */
+const WET_ROAD: readonly (readonly [number, number, number, number])[] = [
+  [5.2, 0.68, 1.5, 0.34],
+  [9.6, -0.72, 1.2, 0.3],
+  ...STOPS.map((s, i): [number, number, number, number] => [milesAt(s.at) + [1.1, 1.5, 0.9, 1.3, 0.2, 1.2][i]!, s.off < 0 ? -0.74 : 0.74, 1.35 + 0.4 * hash(i + 810), 0.42 + 0.14 * hash(i + 815)]),
+  [27.4, 0.05, 1.5, 0.95],
+  [31.2, 0.74, 1.7, 0.33],
+  [41.6, -0.7, 1.4, 0.34],
+  [49.4, 0.7, 2.0, 0.4],
+  [53.0, -0.15, 1.7, 1.05],
+  [57.2, 0.72, 1.5, 0.34],
+  [61.4, -0.72, 1.8, 0.36],
+  [65.8, 0.72, 1.6, 0.35],
+  [87.6, 0.1, 1.5, 1.0],
+  [89.9, -0.7, 1.1, 0.34],
+];
+const onRoad = (miles: number, off: number): { x: number; z: number; yaw: number } => {
+  const s = stationAt(jointAt(miles));
+  return { x: s.x - Math.cos(s.yaw) * off, z: s.z + Math.sin(s.yaw) * off, yaw: s.yaw };
+};
+
+const STANDING = [...POOLS.map(pool), ...WET_ROAD.map(([miles, off, long, wide]) => ({ ...onRoad(miles, off), long, wide }))];
 
 /** Whether this is under water. */
 export const pooled = (x: number, z: number, edge = 0.75): boolean =>
@@ -104,13 +130,14 @@ attribute vec4 iSize;
 varying vec2 vP;
 varying vec2 vW;
 flat varying vec3 vOf;
+uniform vec4 uSheet;
 void main() {
   vP = position.xy * 1.45;
   vec2 f = vec2(sin(iAt.z), cos(iAt.z));
   vec2 w = iAt.xy + f * vP.y * iSize.x + vec2(-f.y, f.x) * vP.x * iSize.y;
   vW = w;
   vOf = vec3(iAt.w, iSize.z, iSize.w);
-  gl_Position = vec4(w / ${SPREAD.toFixed(2)}, 0.0, 1.0);
+  gl_Position = vec4(w * uSheet.xy + uSheet.zw, 0.0, 1.0);
 }`;
 
 /** Red is pressed down, green is wet, blue is pushed up, and alpha is down to the bare earth. */
@@ -168,14 +195,28 @@ void main() {
 
 const MOST = 4000;
 
+/** One of the two pictures. */
+interface Sheet {
+  map: THREE.WebGLRenderTarget;
+  /** What turns metres into the sides of it. */
+  frame: THREE.Vector4;
+  wet: Mark[];
+}
+const sheet = (w: number, h: number, frame: THREE.Vector4): Sheet => ({
+  map: new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 8 }),
+  frame,
+  wet: [],
+});
+
 export class Tracks {
-  private readonly map = new THREE.WebGLRenderTarget(DOTS, DOTS, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 8 });
+  private readonly field = sheet(DOTS, DOTS, new THREE.Vector4(1 / SPREAD, 1 / SPREAD, 0, 0));
+  private readonly road = sheet(DOTS * 2, 160, new THREE.Vector4(2 / LANE.long, 2 / LANE.wide, -1, 0));
+  private readonly frame = { value: this.field.frame };
   private readonly scene = new THREE.Scene();
   private readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly at = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
   private readonly size = new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4);
   private readonly geo = new THREE.InstancedBufferGeometry();
-  private wet: Mark[] = [];
   private wipe = true;
   private wait = 0;
   private drop = 0;
@@ -189,17 +230,20 @@ export class Tracks {
     // Whatever is deepest stays: a footprint in a footprint is still only a footprint.
     const m = new THREE.Mesh(
       geo,
-      new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }),
+      new THREE.ShaderMaterial({ uniforms: { uSheet: this.frame }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }),
     );
     m.frustumCulled = false;
     this.scene.add(m);
-    night.uMarks.value = this.map.texture;
+    night.uMarks.value = this.field.map.texture;
+    night.uLane.value = this.road.map.texture;
   }
 
   /** Before anything has happened tonight: the wagon, the wet, and how everybody got to where they are standing. */
   begin(world: World): void {
-    this.wet = [];
+    this.field.wet = [];
+    this.road.wet = [];
     this.wipe = true;
+    this.roadBefore();
     HAULED.forEach((way, k) => {
       for (let i = 0; i < way.length - 1; i++) {
         const a = way[i] as (typeof way)[number];
@@ -268,7 +312,36 @@ export class Tracks {
   }
 
   private put(m: Mark): void {
-    if (Math.max(Math.abs(m.x), Math.abs(m.z)) < SPREAD) this.wet.push(m);
+    if (Math.max(Math.abs(m.x), Math.abs(m.z)) < SPREAD) this.field.wet.push(m);
+    else if (m.x < 0 && m.z < 0) {
+      const at = unroll(m.x, m.z);
+      if (at) this.road.wet.push({ ...m, x: at.miles, z: at.off, yaw: wrap(m.yaw - at.yaw) + Math.PI / 2 });
+    }
+  }
+
+  /** The road, before tonight: every cart there has ever been, the wet, and whoever went home early. */
+  private roadBefore(): void {
+    const end = HOME - 0.4;
+    let n = 9000;
+    for (let miles = 1.2; miles < end; miles += 0.74) {
+      // Nobody drives straight, but everybody drives where the last one did.
+      const lean = Math.sin(miles * 0.33) * 0.05 + Math.sin(miles * 0.11 + 2) * 0.07;
+      for (const s of [-1, 1]) this.put({ ...onRoad(miles, WHEEL * s + lean), kind: RUT, long: 0.52, wide: 0.105, deep: 0.95, seed: 31 + s });
+      // And now and then one of them pulled over.
+      const over = Math.sin(miles * 0.21 + 1);
+      if (over > 0.55) for (const s of [-1, 1]) this.put({ ...onRoad(miles, WHEEL * s + lean + (over - 0.5) * 0.9), kind: RUT, long: 0.52, wide: 0.08, deep: 0.55, seed: 47 + s });
+    }
+    for (let miles = 1.4; miles < end; miles += 0.43 + 0.2 * hash(n)) {
+      n++;
+      const p = onRoad(miles, (n % 2 ? 1 : -1) * (0.16 + 0.09 * hash(n + 100)));
+      this.put({ ...p, yaw: p.yaw + (hash(n + 200) - 0.5) * 0.35 + (hash(n + 350) < 0.4 ? Math.PI : 0), kind: HOOF, long: 0.075, wide: 0.066, deep: 0.4 + 0.5 * hash(n + 300), seed: n });
+    }
+    for (let i = 0; i < 260; i++) {
+      const p = onRoad(1 + hash(i + 7100) * (end - 1), (hash(i + 7400) - 0.5) * 2.5);
+      if (!pooled(p.x, p.z)) this.boot(p.x, p.z, p.yaw + (i % 3 ? Math.PI : 0) + (hash(i + 7700) - 0.5) * 0.5, i % 2, 0.9 + 0.3 * hash(i + 7800), 0.35 + 0.4 * hash(i + 7900));
+    }
+    WET_ROAD.forEach(([miles, off, long, wide], i) => this.put({ ...onRoad(miles, off), long, wide, kind: POOL, deep: 1, seed: 70 + i * 3.1 }));
+    void MILES;
   }
 
   private boot(x: number, z: number, yaw: number, side: number, size: number, deep: number): void {
@@ -277,7 +350,7 @@ export class Tracks {
 
   /** Somebody has put a foot down. `side` is 0 for the left. */
   step(x: number, y: number, z: number, yaw: number, side: number, size: number, hard: number): void {
-    if (Math.abs(y - ground(x, z)) > 0.16) return;
+    if (Math.abs(y - (Math.hypot(x, z) < FIELD ? ground(x, z) : treadY(x, z))) > 0.16) return;
     // Water closes over it again.
     if (pooled(x, z)) this.plash(x, z);
     else this.boot(x, z, yaw, side, size, hard);
@@ -302,9 +375,15 @@ export class Tracks {
 
   /** Ten times a second is as often as anybody could see. */
   flush(r: THREE.WebGLRenderer, now: number): void {
-    if (!this.wipe && (this.wet.length === 0 || now < this.wait)) return;
+    if (!this.wipe && ((this.field.wet.length === 0 && this.road.wet.length === 0) || now < this.wait)) return;
     this.wait = now + 0.1;
-    const some = this.wet.splice(0, MOST);
+    for (const s of [this.field, this.road]) if (this.wipe || s.wet.length > 0) this.print(r, s);
+    this.wipe = false;
+  }
+
+  private print(r: THREE.WebGLRenderer, onto: Sheet): void {
+    const some = onto.wet.splice(0, MOST);
+    this.frame.value = onto.frame;
     some.forEach((m, i) => {
       this.at.setXYZW(i, m.x, m.z, m.yaw, m.kind);
       this.size.setXYZW(i, m.long, m.wide, m.deep, m.seed);
@@ -319,13 +398,12 @@ export class Tracks {
     const clear = r.getClearAlpha();
     const was = r.getRenderTarget();
     r.autoClear = false;
-    r.setRenderTarget(this.map);
+    r.setRenderTarget(onto.map);
     if (this.wipe) {
       r.setClearAlpha(0);
       r.clear();
       r.setClearAlpha(clear);
     }
-    this.wipe = false;
     r.render(this.scene, this.cam);
     r.setRenderTarget(was);
     r.autoClear = auto;

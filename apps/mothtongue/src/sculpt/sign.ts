@@ -1,0 +1,45 @@
+// Painting words on things. The letters are the ones everything else is sewn with, done with a brush instead.
+
+import { hash } from '../render/noise.ts';
+import { LAYER, laid } from '../render/textures.ts';
+import { glyph, setLine } from '../ui/font.ts';
+import type { Face } from './mason.ts';
+import type { Skinned } from './mesh.ts';
+import type { Skin } from './shape.ts';
+
+/** One line of writing on a face: the middle of it, the line it stands on, how tall a capital is, and how far out the paint is. */
+export function letters(into: Skinned, f: Face, text: string, s: number, y: number, high: number, d: number, skin: Skin, wide: number): void {
+  const line = setLine(text);
+  const k = high / 14;
+  const from = s - (line.width * k) / 2;
+  let n = 0;
+  for (const g of line.glyphs)
+    for (const stroke of glyph(g.ch).strokes) {
+      n++;
+      const base = into.position.length / 3;
+      const last = stroke.length - 1;
+      stroke.forEach((p, i) => {
+        const a = stroke[Math.max(0, i - 1)]!;
+        const b = stroke[Math.min(last, i + 1)]!;
+        const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        // A brush starts fat and runs out of paint.
+        const w = wide * (1.12 - 0.34 * (i / Math.max(1, last))) * (0.9 + 0.2 * hash(n * 7 + i));
+        const [sx, sy] = [(-(b[1] - a[1]) / l) * w, ((b[0] - a[0]) / l) * w];
+        for (const m of [1, -1]) {
+          into.position.push(...f.at(from + (g.x + p[0]) * k + sx * m, y + p[1] * k + sy * m, d));
+          into.normal.push(...f.n);
+          const t = 0.86 + 0.24 * hash(n * 3 + i);
+          into.color.push(skin.color[0] * t, skin.color[1] * t, skin.color[2] * t);
+          into.surf.push(laid(LAYER[skin.layer], skin.way), skin.scale, skin.rough, skin.fuzz);
+          into.bake.push(0.95, 0);
+          into.skinIndex.push(0, 0, 0, 0);
+          into.skinWeight.push(1, 0, 0, 0);
+        }
+      });
+      for (let i = 0; i < last; i++) {
+        const v = base + i * 2;
+        into.index.push(v, v + 1, v + 2, v + 1, v + 3, v + 2);
+        into.index.push(v, v + 2, v + 1, v + 1, v + 2, v + 3);
+      }
+    }
+}

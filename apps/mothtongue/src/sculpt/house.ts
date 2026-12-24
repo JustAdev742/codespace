@@ -50,7 +50,7 @@ const STRAW = straws('stubbleDark', 0.95);
 const BEAM = timber('bark', 0.5);
 const STACK = rock('stoneDark', 1.15);
 
-interface Block {
+export interface Block {
   /** Half its length along the ridge, and half its depth across it. */
   long: number;
   deep: number;
@@ -62,7 +62,7 @@ interface Block {
 }
 
 /** A straw hat for a house: thick, steep, pulled well down, and sunk a little in the middle. */
-function thatch(into: Skinned, o: Block, turn: (p: P3) => P3): void {
+export function thatch(into: Skinned, o: Block, turn: (p: P3) => P3): void {
   const THICK = 0.4;
   const out = 0.42;
   // Up the front, over, and down the back: how far across, how high, and the same on the underside.

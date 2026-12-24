@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import type { P3 } from '../sculpt/shape.ts';
-import { AIR, TUNNEL, night, paint } from './paint.ts';
+import { AIR, AIRS, TUNNEL, night, paint } from './paint.ts';
 import { LAYER } from './textures.ts';
 
 export type Rgb = readonly [number, number, number];
@@ -60,12 +60,12 @@ export const SATIN = /* glsl */ `
 uniform vec4 uHer;
 uniform vec3 uHerColor;
 vec3 satin(vec3 p, vec3 n, vec3 t, vec3 v, vec3 base, float sheen) {
-  vec3 light = mix(vec3(0.075, 0.066, 0.075), vec3(0.15, 0.18, 0.3), n.y * 0.5 + 0.5);
+  vec3 light = mix(uUnder, uOver, n.y * 0.5 + 0.5);
   vec3 shine = vec3(0.0);
-  // Moon.
+  // Moon, or whatever is up there.
   vec3 l = normalize(uMoonDir + vec3(0.0, 0.25, 0.0));
   float d = max(0.0, dot(n, l) * 0.7 + 0.3);
-  vec3 mc = vec3(0.42, 0.52, 0.86) * 0.95;
+  vec3 mc = uThread;
   light += mc * d * d;
   float th = dot(t, normalize(l + v));
   shine += mc * pow(max(0.0, 1.0 - th * th), 46.0) * max(0.0, dot(n, l) + 0.35);
@@ -459,10 +459,7 @@ export class Embroidery {
           uTime: night.uTime,
           uBoil: night.uBoil,
           uWind: night.uWind,
-          uFire: night.uFire,
-          uMoonDir: night.uMoonDir,
-          uAirDark: night.uAirDark,
-          uAirMoon: night.uAirMoon,
+          ...AIRS,
           uDrain: night.uDrain,
           uPixel: night.uPixel,
           uSeen: night.uSeen,

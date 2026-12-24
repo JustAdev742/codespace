@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { hash } from './noise.ts';
-import { AIR, night } from './paint.ts';
+import { AIR, AIRS } from './paint.ts';
 import { mixTint, tint, type Tint } from './palette.ts';
 import { GOLD_LAYER } from './set.ts';
 
@@ -138,7 +138,7 @@ class Dust {
       new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
-        uniforms: { uFire: night.uFire, uMoonDir: night.uMoonDir, uAirDark: night.uAirDark, uAirMoon: night.uAirMoon },
+        uniforms: { ...AIRS },
         vertexShader: /* glsl */ `
 attribute vec4 aOwn;
 varying vec2 vAt;
@@ -277,7 +277,7 @@ class Wool {
         // It is thick enough in the middle to be in focus, or out of it, like anything else.
         transparent: true,
         depthWrite: true,
-        uniforms: { uHairs: { value: teased() }, uFire: night.uFire, uMoonDir: night.uMoonDir, uAirDark: night.uAirDark, uAirMoon: night.uAirMoon },
+        uniforms: { uHairs: { value: teased() }, ...AIRS },
         vertexShader: /* glsl */ `
 attribute vec4 aOwn;
 varying vec2 vAt;

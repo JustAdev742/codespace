@@ -2,11 +2,14 @@
 
 import * as THREE from 'three';
 import { FIELD, PLACE, ROAD } from '../sim/bonfire.ts';
-import { FLOOR, WATER, landY, riverAt, riverHalf } from '../sim/lie.ts';
+import { WATER, landY, offRiver, riverAt, riverHalf } from '../sim/lie.ts';
+import { BRIDGE, beside, inTown, treadY } from '../sim/valley.ts';
 import { clamp, lerp, offWay, smooth } from '../sim/vec.ts';
+import { cakeY } from './bank.ts';
+import { countryAt, underBridge } from './lane.ts';
 import { fbm3, hash, noise3 } from './noise.ts';
-import { night, paint } from './paint.ts';
-import { mixTint, tint, type Tint } from './palette.ts';
+import { AIR, AIRS, RINGS, SKIES, SKY_IN, night, paint } from './paint.ts';
+import { mixTint, tint } from './palette.ts';
 import { LAYER, laid } from './textures.ts';
 import { flattened } from './tracks.ts';
 
@@ -35,15 +38,6 @@ const SHADOWS: readonly (readonly [number, number, number, number])[] = [
   [PLACE.brazier.x, PLACE.brazier.z, 0.55, 0.5],
 ];
 
-const PATCH: readonly (readonly [Tint, number])[] = [
-  ['moss', 0.62],
-  ['sage', 0.58],
-  ['stubble', 0.62],
-  ['mossDark', 0.95],
-  ['stubbleDark', 0.75],
-  ['moss', 0.48],
-];
-
 /** The ground, cut like a cake. */
 export function makeLand(): THREE.Mesh[] {
   const around = 176;
@@ -65,7 +59,7 @@ export function makeLand(): THREE.Mesh[] {
       const x = Math.sin(a) * rad;
       const z = Math.cos(a) * rad;
       const dent = rad < 30 ? noise3(x * 1.3, 7, z * 1.3) * 0.012 : 0;
-      const y = landY(x, z);
+      const y = cakeY(x, z);
       const s = Math.max(e, rad * 0.012);
       const nx = landY(x - s, z) - landY(x + s, z);
       const nz = landY(x, z - s) - landY(x, z + s);
@@ -89,20 +83,7 @@ export function makeLand(): THREE.Mesh[] {
         }
         for (const [sx, sz, size, deep] of SHADOWS) shade = Math.min(shade, 1 - deep * smooth(1.25 - Math.hypot(x - sx, z - sz) / (size * 1.5)));
       } else {
-        // Fields, each its own scrap of cloth, with a dark seam where the hedges are.
-        const u = x * 0.034 + noise3(x * 0.012, 1, z * 0.012) * 0.9;
-        const v = z * 0.041 + noise3(x * 0.012, 8, z * 0.012) * 0.9;
-        const cu = Math.floor(u);
-        const cv = Math.floor(v);
-        const [name, light] = PATCH[Math.floor(hash(cu * 31 + cv * 57 + 7) * PATCH.length)] as (typeof PATCH)[number];
-        c = tint(name, light * (0.85 + 0.3 * hash(cu * 3 + cv * 11)));
-        const seam = Math.min(u - cu, 1 - (u - cu), v - cv, 1 - (v - cv));
-        const hedge = smooth(1 - seam / 0.055);
-        c = [lerp(c[0], 0.022, hedge), lerp(c[1], 0.03, hedge), lerp(c[2], 0.018, hedge)];
-        // Water meadows by the river.
-        const low = smooth((FLOOR + 2.4 - y) / 2.4);
-        const reed = tint('mossDark', 0.85);
-        for (let k = 0; k < 3; k++) c[k] = lerp(c[k] as number, reed[k] as number, low * 0.7);
+        c = countryAt(x, z, landY(x, z));
       }
       col.push(...c);
       surf.push(bare, rad < 26 ? 0.92 : 0.92 / (1 + (rad - 26) * 0.045), lerp(0.96, 0.66, smooth((bare - 0.35) / 0.5)), lerp(0.85, 0.05, smooth((bare - 0.3) / 0.4)));
@@ -117,7 +98,7 @@ export function makeLand(): THREE.Mesh[] {
     aSurf: new THREE.Float32BufferAttribute(surf, 4),
     aBake: new THREE.Float32BufferAttribute(bake, 2),
   };
-  const mat = paint({ ground: true, bump: 1.15, key: 'land', uniforms: { uMud: { value: new THREE.Vector3(...mixTint('earthDark', 'earth', 0.62)) } } });
+  const mat = paint({ ground: 'land', bump: 1.15, key: 'land', uniforms: { uMud: { value: new THREE.Vector3(...mixTint('earthDark', 'earth', 0.62)) } } });
   const cuts = 8;
   return Array.from({ length: cuts }, (_, s) => {
     const idx: number[] = [];
@@ -144,7 +125,7 @@ export function makeLand(): THREE.Mesh[] {
   });
 }
 
-/** The river, which is mostly the moon. */
+/** The river, which is mostly the moon. It comes right in under the quay, and into the bite that was taken out of it for the boats. */
 export function makeRiver(): THREE.Mesh {
   const n = 90;
   const pos: number[] = [];
@@ -162,36 +143,60 @@ export function makeRiver(): THREE.Mesh {
     uv.push(t * 40, 0, t * 40, 1);
     if (i < n) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
   }
+  const last = pos.length / 3;
+  for (const [u, v] of [[-20, 11], [-3.6, 11], [-3.6, -18], [-20, -18]] as const) {
+    const p = inTown(u, v);
+    pos.push(p.x, WATER, p.z);
+    uv.push(0, 0.5);
+  }
+  idx.push(last, last + 1, last + 2, last, last + 2, last + 3);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   const mat = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
-    uniforms: { ...night },
+    uniforms: { uStuff: night.uStuff, uTime: night.uTime, uPlash: night.uPlash, ...AIRS, ...SKIES },
     vertexShader: `varying vec3 vP; varying vec2 vUv; void main() { vUv = uv; vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
 precision highp sampler2DArray;
 uniform sampler2DArray uStuff;
-uniform vec3 uMoonDir;
-uniform vec3 uAirDark;
-uniform vec3 uAirMoon;
 uniform float uTime;
 varying vec3 vP;
 varying vec2 vUv;
+#define saturate(a) clamp(a, 0.0, 1.0)
+${AIR}
+${SKY_IN}
+${RINGS}
 void main() {
   vec3 v = normalize(vP - cameraPosition);
+  float away = distance(vP, cameraPosition);
   vec2 q = vP.xz * 0.035;
   float a = texture(uStuff, vec3(q * vec2(0.6, 2.2) + uTime * vec2(0.004, 0.002), 7.0)).z;
   float b = texture(uStuff, vec3(q * vec2(1.9, 5.0) - uTime * vec2(0.006, 0.0), 7.0)).z;
-  vec3 n = normalize(vec3((a - 0.5) * 0.22 + (b - 0.5) * 0.16, 1.0, (a - 0.5) * 0.3 + (b - 0.5) * 0.24));
+  // From close to there is a great deal more going on in it, and it is all going the same way.
+  float close = smoothstep(46.0, 8.0, away);
+  vec2 r1 = texture(uStuff, vec3(vP.xz * vec2(0.17, 0.34) + uTime * vec2(0.021, 0.008), 7.0)).xy - 0.5;
+  vec2 r2 = texture(uStuff, vec3(vP.zx * vec2(0.62, 0.4) + uTime * vec2(-0.017, 0.043), 7.0)).xy - 0.5;
+  vec2 rip = (r1 * 0.42 + r2.yx * 0.3) * close + ringsAt(vP.xz) * 0.3;
+  vec3 n = normalize(vec3((a - 0.5) * 0.22 + (b - 0.5) * 0.16 + rip.x, 1.0, (a - 0.5) * 0.3 + (b - 0.5) * 0.24 + rip.y));
   vec3 r = reflect(v, n);
   float m = max(0.0, dot(r, uMoonDir));
   float bank = smoothstep(0.0, 0.13, vUv.y) * smoothstep(1.0, 0.87, vUv.y);
   vec3 c = mix(uAirDark * 1.2, uAirMoon * 0.5, 0.25 + 0.75 * pow(m, 5.0)) * (0.7 + 0.5 * a);
-  c += vec3(1.0, 0.92, 0.76) * (smoothstep(0.985, 0.999, m) * 0.85 + pow(m, 60.0) * 0.16) * smoothstep(0.34, 0.66, a * 0.5 + b * 0.5);
-  float f = 1.0 - exp(-length(vP - cameraPosition) * 0.0065);
-  c = mix(c, mix(uAirDark, uAirMoon, pow(clamp(dot(v, uMoonDir) * 0.5 + 0.5, 0.0, 1.0), 7.0) * 0.85 + 0.05), f);
+  float day = smoothstep(0.0, 0.45, uDay);
+  if (day > 0.0) {
+    vec3 up = normalize(vec3(r.x, abs(r.y) + 0.02, r.z));
+    float glance = 0.12 + 0.88 * pow(1.0 - saturate(dot(n, -v)), 2.6);
+    vec3 deep = mix(uAirDark, vec3(0.05, 0.075, 0.07), 0.5) * (0.35 + 0.5 * uDay);
+    c = mix(c, mix(deep, skyIn(up), glance) * (0.8 + 0.4 * a), day);
+  }
+  c += uGlint * vec3(0.667, 0.657, 0.661) * (smoothstep(0.985, 0.999, m) * 0.85 + pow(m, 60.0) * 0.16) * smoothstep(0.34, 0.66, a * 0.5 + b * 0.5);
+  // Whoever has a light on the bank has it in the water as well, in pieces.
+  vec3 low = normalize(vec3(v.x + rip.x * 0.6, abs(v.y), v.z + rip.y * 0.6));
+  c += (fireAlong(vP, low, uFire, uTall.x) + fireAlong(vP, low, uSmallFire, uTall.y)) * 0.75 * smoothstep(0.3, 0.6, a * 0.5 + b * 0.5);
+  float f = 1.0 - exp(-away * 0.0065 * uMist);
+  c = mix(c, hazeAlong(v), f);
   if (bank < 0.35 + (b - 0.5) * 0.5) discard;
   gl_FragColor = vec4(c, 1.0);
 }`,
@@ -200,50 +205,79 @@ void main() {
 }
 
 /** Cut corn in rows and grass by the walls, thousands of each, by slices of the field. */
-export function makeTufts(clear: (x: number, z: number) => boolean): THREE.Mesh[] {
-  // Blades are snipped out of felt: a strip that bends over and comes to a point.
-  const blades = (list: { x: number; z: number; h: number; lean: number; dir: number; w: number }[], c: [number, number, number], tip: [number, number, number]): THREE.BufferGeometry => {
-    const pos: number[] = [];
-    const nor: number[] = [];
-    const col: number[] = [];
-    const surf: number[] = [];
-    const bake: number[] = [];
-    const idx: number[] = [];
-    for (const b of list) {
-      const base = pos.length / 3;
-      const cx = Math.cos(b.dir);
-      const cz = Math.sin(b.dir);
-      for (const [t, w] of [[0, 1], [0.55, 0.82], [1, 0]] as const) {
-        const out = b.lean * t * t;
-        for (const m of w > 0 ? [-1, 1] : [0]) {
-          pos.push(b.x + cx * out - cz * b.w * w * m, b.h * t, b.z + cz * out + cx * b.w * w * m);
-          nor.push(cx * 0.35 - cz * m * 0.45, 0.8, cz * 0.35 + cx * m * 0.45);
-          for (let k = 0; k < 3; k++) col.push(lerp(c[k] as number, tip[k] as number, t));
-          surf.push(0, 2.4, 0.9, 0.5);
-          bake.push(0.42 + 0.58 * t, 0);
-        }
+// Blades are snipped out of felt: a strip that bends over and comes to a point.
+interface Blade {
+  x: number;
+  z: number;
+  h: number;
+  lean: number;
+  dir: number;
+  w: number;
+  /** A velvet knob on the end of it, this long. */
+  knob?: number;
+}
+function blades(list: Blade[], c: [number, number, number], tip: [number, number, number]): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const col: number[] = [];
+  const surf: number[] = [];
+  const bake: number[] = [];
+  const idx: number[] = [];
+  for (const b of list) {
+    const base = pos.length / 3;
+    const cx = Math.cos(b.dir);
+    const cz = Math.sin(b.dir);
+    for (const [t, w] of [[0, 1], [0.55, 0.82], [1, 0]] as const) {
+      const out = b.lean * t * t;
+      for (const m of w > 0 ? [-1, 1] : [0]) {
+        pos.push(b.x + cx * out - cz * b.w * w * m, b.h * t, b.z + cz * out + cx * b.w * w * m);
+        nor.push(cx * 0.35 - cz * m * 0.45, 0.8, cz * 0.35 + cx * m * 0.45);
+        for (let k = 0; k < 3; k++) col.push(lerp(c[k] as number, tip[k] as number, t));
+        surf.push(0, 2.4, 0.9, 0.5);
+        bake.push(0.42 + 0.58 * t, 0);
       }
-      idx.push(base, base + 1, base + 3, base, base + 3, base + 2, base + 2, base + 3, base + 4);
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.setAttribute('aSurf', new THREE.Float32BufferAttribute(surf, 4));
-    g.setAttribute('aBake', new THREE.Float32BufferAttribute(bake, 2));
-    g.setIndex(idx);
-    return g;
-  };
-  const grass = blades(
+    idx.push(base, base + 1, base + 3, base, base + 3, base + 2, base + 2, base + 3, base + 4);
+    if (!b.knob) continue;
+    // Four sides of brown velvet, and nothing inside.
+    const at = pos.length / 3;
+    const brown = tint('moorit', 0.62);
+    const [px, pz] = [b.x + cx * b.lean * 0.82, b.z + cz * b.lean * 0.82];
+    for (const [t, r] of [[0, 0.5], [0.12, 1], [0.88, 1], [1, 0.4]] as const)
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2;
+        pos.push(px + Math.cos(a) * 0.017 * r, b.h * 0.88 + b.knob * t, pz + Math.sin(a) * 0.017 * r);
+        nor.push(Math.cos(a), t === 1 ? 1 : 0.1, Math.sin(a));
+        col.push(...brown);
+        surf.push(0, 3, 0.95, 0.9);
+        bake.push(0.7 + 0.3 * t, 0);
+      }
+    for (let j = 0; j < 3; j++)
+      for (let k = 0; k < 5; k++) {
+        const [q, r] = [at + j * 5 + k, at + j * 5 + ((k + 1) % 5)];
+        idx.push(q, q + 5, r, r, q + 5, r + 5);
+      }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('aSurf', new THREE.Float32BufferAttribute(surf, 4));
+  g.setAttribute('aBake', new THREE.Float32BufferAttribute(bake, 2));
+  g.setIndex(idx);
+  return g;
+}
+
+const grass = (root = tint('mossDark', 0.65), tip = tint('sage', 0.8)): THREE.BufferGeometry =>
+  blades(
     Array.from({ length: 11 }, (_, i) => ({ x: (hash(i + 50) - 0.5) * 0.26, z: (hash(i + 59) - 0.5) * 0.26, h: 0.13 + hash(i + 54) * 0.22, lean: 0.05 + 0.15 * hash(i + 56), dir: i * 2.4, w: 0.013 + 0.007 * hash(i + 44) })),
-    tint('mossDark', 0.65),
-    tint('sage', 0.8),
+    root,
+    tip,
   );
-  const m = new THREE.Matrix4();
-  const qn = new THREE.Quaternion();
-  const up = new THREE.Vector3(0, 1, 0);
-  type Spot = { x: number; z: number; s: number; a: number };
-  const mat = paint({
+
+/** Grass bends. What the reapers left is too short and too dry to. */
+  const leafy = (): THREE.Material =>
+  paint({
         bump: 0.4,
         key: 'tuft',
         side: THREE.DoubleSide,
@@ -258,6 +292,13 @@ export function makeTufts(clear: (x: number, z: number) => boolean): THREE.Mesh[
 }
 #endif`,
   });
+
+export function makeTufts(clear: (x: number, z: number) => boolean): THREE.Mesh[] {
+  const m = new THREE.Matrix4();
+  const qn = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  type Spot = { x: number; z: number; s: number; a: number };
+  const mat = leafy();
   const wedges = (all: Spot[]): Spot[][] => {
     const cuts = 9;
     const by: Spot[][] = Array.from({ length: cuts }, () => []);
@@ -383,5 +424,57 @@ export function makeTufts(clear: (x: number, z: number) => boolean): THREE.Mesh[
   }
   void FIELD;
   const lots = wedges(bits);
-  return [...wedges(rows).map((w, i) => stubble(w, lots[i] as Spot[])), ...fill(grass, banks)];
+  return [...wedges(rows).map((w, i) => stubble(w, lots[i] as Spot[])), ...fill(grass(), banks)];
+}
+
+/** What grows along a road nobody mends: grass where the wheels don't go, and reeds wherever it is wet enough. */
+export function makeVerge(): THREE.Mesh[] {
+  const mat = leafy();
+  type Spot = { x: number; y: number; z: number; s: number; a: number };
+  const turf: Spot[] = [];
+  const reed: Spot[] = [];
+  for (let i = 0; i < 2300; i++) {
+    const at = 1.4 + 58 * hash(i + 2000);
+    const side = hash(i + 2100) < 0.5 ? -1 : 1;
+    const k = hash(i + 2200);
+    const off = side * (1.55 + 5.4 * k * k);
+    if (Math.abs(at - BRIDGE.at) < 5.2) continue;
+    // Clumps, with bare places between them.
+    if (noise3(at * 0.6, side * 3, off * 0.5) < -0.12) continue;
+    const p = beside(at, off);
+    const y = Math.min(treadY(p.x, p.z), underBridge(p.x, p.z, off));
+    if (y < WATER + 0.08) continue;
+    turf.push({ x: p.x, y, z: p.z, s: 0.5 + 0.6 * hash(i + 2300) ** 2 + 0.3 * k, a: i });
+  }
+  for (let i = 0; i < 2600 && reed.length < 230; i++) {
+    const p = beside(12 + 49 * hash(i + 3000), -15 + 30 * hash(i + 3100));
+    const edge = offRiver(p.x, p.z) - riverHalf(p.x);
+    const y = Math.max(Math.min(treadY(p.x, p.z), underBridge(p.x, p.z, 9)), WATER - 0.32);
+    if (edge < -0.9 || edge > 1.0 || y > WATER + 0.45 || Math.hypot(p.x - BRIDGE.x, p.z - BRIDGE.z) < 5) continue;
+    if (noise3(p.x * 0.4, 7, p.z * 0.4) < 0.0) continue;
+    reed.push({ x: p.x, y, z: p.z, s: 0.75 + 0.5 * hash(i + 3200), a: i });
+  }
+  const reeds = blades(
+    Array.from({ length: 9 }, (_, i) => ({ x: (hash(i + 150) - 0.5) * 0.5, z: (hash(i + 159) - 0.5) * 0.5, h: 0.8 + hash(i + 154) * 0.75, lean: 0.08 + 0.2 * hash(i + 156), dir: i * 2.4, w: 0.012 + 0.006 * hash(i + 144), ...(i % 4 === 1 ? { knob: 0.15 } : {}) })),
+    tint('mossDark', 0.55),
+    tint('raffiaDark', 0.72),
+  );
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  const fill = (geo: THREE.BufferGeometry, all: Spot[]): THREE.InstancedMesh[] => {
+    const by = new Map<string, Spot[]>();
+    for (const p of all) {
+      const key = `${Math.floor(p.x / 26)}/${Math.floor(p.z / 26)}`;
+      by.set(key, [...(by.get(key) ?? []), p]);
+    }
+    return [...by.values()].map((spots) => {
+      const mesh = new THREE.InstancedMesh(geo, mat, spots.length);
+      spots.forEach((p, i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, p.y - 0.01, p.z), q.setFromAxisAngle(up, p.a), new THREE.Vector3(p.s, p.s, p.s))));
+      mesh.receiveShadow = true;
+      mesh.computeBoundingSphere();
+      return mesh;
+    });
+  };
+  return [...fill(grass(tint('mossDark', 0.6), tint('moss', 1.05)), turf), ...fill(reeds, reed)];
 }
