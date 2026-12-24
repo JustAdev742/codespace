@@ -292,6 +292,21 @@ class Builder:
                  give='solref="0.03 1" solimp="0.4 0.95 0.007 0.5 2"' if kind == "rug" else None)
         self.floor.append((x0, x1, y0, y1, top))
 
+    def saddle(self, x0, x1, y0, y1, z, high, mat, fr, slope=0.03):
+        """A door threshold across the way in y, `high` above the floor at z: a flat top and a bevel on both sides, as real
+        ones have. (Over a square ledge of 1.5 cm the G1 hooked its toes.)"""
+        self.box(x0, x1, y0 + slope, y1 - slope, z - 0.001, z + high, mat, name=self.nm("thr"), fr=fr, pri=1)
+        a, long, thick = math.atan2(high, slope), math.hypot(high, slope), 0.006
+        for y, k in ((y0, 1), (y1, -1)):                    # the bevels: thin boxes whose upper faces are the slopes
+            up = np.array([0.0, -k * math.sin(a), math.cos(a)])
+            c = np.array([(x0 + x1) / 2, y + k * slope / 2, z + high / 2]) - thick / 2 * up
+            self.geom("box", c, ((x1 - x0) / 2, long / 2, thick / 2), mat, name=self.nm("thr"), fr=fr, pri=1,
+                      euler=(k * a, 0, 0))
+            for i in range(3):                              # the height map has steps of 5 mm instead
+                b = sorted((y + k * slope * i / 3, y + k * slope * (i + 1) / 3))
+                self.floor.append((x0, x1, *b, z + high * (i + 0.5) / 3))
+        self.floor.append((x0, x1, y0 + slope, y1 - slope, z + high))
+
     def body(self, name, pos, yaw, geoms, joint=None, extra=""):
         j = joint or ""
         self.bodies.append(f'<body name="{name}" pos="{f3(pos)}" euler="0 0 {yaw:.4f}">{j}{extra}{"".join(geoms)}</body>')
@@ -771,7 +786,7 @@ def build():
     b.floor_box(10.0, 12.8, 1.85, 3.65, 0.010, "rug_red", 1.0, kind="rug", bottom=0.001)
     b.floor_box(3.6, 12.4, 5.62, 6.18, Z0 + 0.009, "rug_blue", 1.0, kind="rug", bottom=Z0 - 0.001)
     b.floor_box(0.55, 1.35, 7.9, 9.3, Z0 + 0.012, "rug_red", 1.0, kind="rug", bottom=Z0 - 0.001)
-    b.floor_box(6.2, 7.1, 6.54, 6.66, Z0 + 0.015, "white", 0.8, kind="thr", bottom=Z0 - 0.001)
+    b.saddle(6.2, 7.1, 6.54, 6.66, Z0, 0.015, "white", 0.8)
     b.floor_box(6.0, 6.9, 8.4, 8.9, Z0 + 0.01, "white", 1.0, kind="rug", bottom=Z0 - 0.001)          # bath mat
 
     # ---- walls (exterior 0.2 m, interior 0.12 m)
@@ -1566,6 +1581,11 @@ class House(SK.World):
         near = distance_transform_edt(~ex) + distance_transform_edt(~ey)
         self.step_corner = distance_transform_edt(near > 2.0) * GRID
         self.edge_dist = distance_transform_edt(~edge) * GRID
+
+    def read(self, grid, x, y):
+        """One of the maps above at a floor point."""
+        return float(grid[min(grid.shape[0] - 1, max(0, int((y - MAP_Y[0]) / GRID))),
+                          min(grid.shape[1] - 1, max(0, int((x - MAP_X[0]) / GRID)))])
 
     def _raster(self, occ, m, d, g, pad=0.0):
         typ, size = m.geom_type[g], m.geom_size[g]

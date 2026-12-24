@@ -841,7 +841,7 @@ class HouseBot:
             for k in range(24):
                 a = k * math.pi / 12
                 sx, sy = px + r * math.cos(a), py + r * math.sin(a)
-                if h.occupied(sx, sy, 0.35) or abs(h.floor_z(sx, sy) - h.floor_z(px, py)) > 0.05:
+                if h.occupied(sx, sy, 0.35) or abs(h.floor_z(sx, sy) - h.floor_z(px, py)) > 0.05 or h.read(h.edge_dist, sx, sy) < 0.45:
                     continue
                 if any(math.dist((sx, sy), h.person_xy(n)) < 1.5 for n in h.b.people):
                     continue

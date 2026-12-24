@@ -88,31 +88,51 @@ class WholeBot(HB.HouseBot):
         if abs(e) > 0.25:
             return 0.0, 0.0, max(-0.7, min(0.7, 2.0 * e))
         self.stand_still(0.5)
-        self.careful(self._lane(h.robot_pose()[:2], to), to, 0.9)
+        at, to = self._lane(h.robot_pose()[:2], to)
+        x, y, yaw = h.robot_pose()
+        if math.dist((x, y), at) > 0.15 or abs(HB.wrap(to - yaw)) > 0.4:
+            self.align(at, to)                          # further off than a few careful steps: walk there first
+        self.careful(at, to, 0.9)
         self.stepped = h.t
         return 0.0, 0.0, 0.0
 
-    def _lane(self, at, heading):
-        """Where to cross a step: straight ahead if there is elbow room on both sides, else beside it. (A thigh against the
-        cabinet next to the step pushed it over.)"""
-        h = self.h
-        u, n = np.array([math.cos(heading), math.sin(heading)]), np.array([-math.sin(heading), math.cos(heading)])
-        s = np.arange(0.0, 0.9, 0.05)
+    def _square(self, at, heading):
+        """The heading straight across the step ahead of a floor point, or None where it is not one straight edge over the
+        width of the robot. (Near the corner of the sunken lounge it crossed at a slant, with one toe out over the edge.)"""
+        s, k = np.arange(0.0, 1.4, 0.02), np.linspace(-0.2, 0.2, 9)
+        for _ in range(3):
+            u, n = np.array([math.cos(heading), math.sin(heading)]), np.array([-math.sin(heading), math.cos(heading)])
+            p = np.asarray(at, float) + s[None, :, None] * u + k[:, None, None] * n
+            cut = np.abs(np.diff(self.h.level(p[..., 0].ravel(), p[..., 1].ravel()).reshape(len(k), len(s)), axis=1)) > self.STEP
+            if not cut.any(1).all():
+                return None
+            d = s[cut.argmax(1)]
+            a, b = np.polyfit(k, d, 1)
+            heading -= math.atan(a)
+        return heading if np.abs(d - a * k - b).max() < 0.03 else None
 
-        def room(p, grid):
-            j = np.clip(((p[:, 1] - HS.MAP_Y[0]) / HS.GRID).astype(int), 0, grid.shape[0] - 1)
-            i = np.clip(((p[:, 0] - HS.MAP_X[0]) / HS.GRID).astype(int), 0, grid.shape[1] - 1)
-            return float(grid[j, i].min())
-        best = (0.0, np.asarray(at, float))
+    def _lane(self, at, heading):
+        """Where to stand before a step, and which way to cross it: square to it, straight ahead if there is elbow room on
+        both sides, else beside it. (A thigh against the cabinet next to the step pushed it over.)"""
+        h = self.h
+        n = np.array([-math.sin(heading), math.cos(heading)])
+        s = np.arange(0.0, 1.4, 0.05)
+        room = lambda p, grid: min(h.read(grid, *c) for c in p)                                     # noqa: E731
+        best = (0.0, np.asarray(at, float), heading)
         for off in sorted(np.arange(-0.6, 0.61, 0.05), key=abs):
-            p = at + s[:, None] * u + off * n
+            to = self._square(at + off * n, heading)
+            if to is None or abs(HB.wrap(to - heading)) > 1.0:
+                continue
+            u = np.array([math.cos(to), math.sin(to)])
+            p = at + off * n + s[:, None] * u
             edge = np.flatnonzero(np.abs(np.diff(h.level(p[:, 0], p[:, 1]))) > self.STEP)
             if len(edge):
+                here = at + off * n + max(0.0, s[edge[0]] - 0.4) * u
                 p = p[max(0, edge[0] - 3):edge[0] + 9]          # from just before the step to where it ends up
                 free = min(room(p, h.static_dist), 0.5) + min(room(p, h.step_corner), 0.4) - 0.1 * abs(off)
                 if free > best[0] + 0.02:
-                    best = (free, at + off * n)
-        return best[1]
+                    best = (free, here, to)
+        return best[1:]
 
     def careful(self, at, heading, length):
         """Step from level to level along a line, up or down, for as far as they follow each other closely. Between two
@@ -226,7 +246,23 @@ class WholeBot(HB.HouseBot):
     def turn_to(self, face, tol=0.08, max_s=8.0):
         x, y, yaw = self.h.robot_pose()
         if abs(HB.wrap(face - yaw)) > tol:
+            if abs(HB.wrap(face - yaw)) > 0.4:
+                x, y = self._clear_of_edge(x, y)
+                if math.dist((x, y), self.h.robot_pose()[:2]) > 0.1:
+                    self.align((x, y), yaw)
             self.align((x, y), face, tol=0.12, max_s=max_s)
+
+    def _clear_of_edge(self, x, y, room=0.4):
+        """The nearest floor point where it can turn round without a foot coming down on another level."""
+        h, z = self.h, self.h.floor_z(x, y)
+        if h.read(h.edge_dist, x, y) >= room:
+            return x, y
+        for r in np.arange(0.1, 0.61, 0.1):
+            for a in np.arange(16) * math.pi / 8:
+                p = x + r * math.cos(a), y + r * math.sin(a)
+                if h.read(h.edge_dist, *p) >= room and abs(h.floor_z(*p) - z) < 0.03 and not h.occupied(*p, 0.3):
+                    return p
+        return x, y
 
     # ================================================================== the hand
     def palm(self, p):
