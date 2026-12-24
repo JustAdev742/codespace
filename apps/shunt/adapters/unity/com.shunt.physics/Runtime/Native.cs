@@ -13,10 +13,11 @@ namespace Shunt
         const string Library = "shunt";
 #endif
         public const int MaxWheels = 18, Panels = 28;
-        public const uint AbiVersion = 3;
+        public const uint AbiVersion = 4;
         public const int UnityAxes = 4;
 
-        [StructLayout(LayoutKind.Sequential)] public struct WorldDesc { public IntPtr alloc, free, allocUser, run, runUser; public float stepHz; public int maxStepsPerFrame, maxVehicles; }
+        [StructLayout(LayoutKind.Sequential)] public struct WorldDesc { public IntPtr alloc, free, allocUser, run, runUser; public float stepHz; public int maxStepsPerFrame, maxVehicles, rutArea; }
+        [StructLayout(LayoutKind.Sequential)] public struct Surface { public float grip, slide, rolling, roughness, roughnessLength, waterDepth, kc, kphi, n, cohesion, tanPhi, shearK, density, depth; }
         [StructLayout(LayoutKind.Sequential)] public struct Jobs { public IntPtr run, user; }
         [StructLayout(LayoutKind.Sequential)] public struct BodyDesc { public int shape; public fixed float half[3]; public float mass, friction; public int surface; }
 
@@ -95,6 +96,12 @@ namespace Shunt
         [DllImport(Library)] public static extern void sh_world_destroy(IntPtr world);
         [DllImport(Library)] public static extern void sh_world_set_gravity(IntPtr world, float x, float y, float z);
         [DllImport(Library)] public static extern void sh_world_set_air(IntPtr world, float windX, float windY, float windZ, float density, float temperature);
+        [DllImport(Library)] public static extern int sh_world_get_surface(IntPtr world, int id, Surface* values);
+        [DllImport(Library)] public static extern int sh_world_set_surface(IntPtr world, int id, Surface* values);
+        [DllImport(Library)] public static extern int sh_world_get_ruts(IntPtr world, ulong since, int* next, void* tiles, int max);
+        [DllImport(Library)] public static extern int sh_world_read_ruts(IntPtr world, int i, int j, int nx, int ny, float* depths);
+        [DllImport(Library)] public static extern float sh_world_rut_depth(IntPtr world, double x, double y);
+        [DllImport(Library)] public static extern void sh_world_clear_ruts(IntPtr world);
         [DllImport(Library)] public static extern int sh_world_add_mesh(IntPtr world, double* origin, float* vertices, int vertexCount, int* indices, int triangleCount, byte* surfaces, int defaultSurface);
         [DllImport(Library)] public static extern int sh_world_add_heightfield(IntPtr world, double* origin, int nx, int ny, float cell, float* heights, byte* surfaces, int defaultSurface);
         [DllImport(Library)] public static extern int sh_world_remove_mesh(IntPtr world, int mesh);
@@ -104,10 +111,11 @@ namespace Shunt
         [DllImport(Library)] public static extern void sh_world_set_body(IntPtr world, int body, double* position, float* rotation, float* velocity, float* angularVelocity);
         [DllImport(Library)] public static extern void sh_world_take_body_impulse(IntPtr world, int body, float* impulse, float* angularImpulse);
         [DllImport(Library)] public static extern int sh_world_step(IntPtr world, float frameSeconds);
+        [DllImport(Library)] public static extern ulong sh_world_steps(IntPtr world);
         [DllImport(Library)] public static extern ulong sh_world_hash(IntPtr world);
         [DllImport(Library)] public static extern UIntPtr sh_world_snapshot_size(IntPtr world);
         [DllImport(Library)] public static extern void sh_world_save(IntPtr world, void* buffer);
-        [DllImport(Library)] public static extern int sh_world_restore(IntPtr world, void* buffer);
+        [DllImport(Library)] public static extern int sh_world_restore(IntPtr world, void* buffer, UIntPtr size);
 
         [DllImport(Library)] public static extern IntPtr sh_vehicle_type_create(IntPtr world, byte* json, UIntPtr length, byte* errors, UIntPtr errorsSize);
         [DllImport(Library)] public static extern UIntPtr sh_vehicle_describe(IntPtr world, byte* json, UIntPtr length, byte* text, UIntPtr textSize, byte* errors, UIntPtr errorsSize);

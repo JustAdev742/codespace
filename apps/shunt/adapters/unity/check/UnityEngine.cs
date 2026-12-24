@@ -69,7 +69,7 @@ namespace UnityEngine
     public static class Mathf
     {
         public const float PI = MathF.PI, Deg2Rad = PI / 180;
-        public static float Abs(float v) => MathF.Abs(v); public static float Max(float a, float b) => MathF.Max(a, b); public static float Max(params float[] v) => v.Max(); public static float Sin(float v) => MathF.Sin(v); public static float Cos(float v) => MathF.Cos(v); public static float Exp(float v) => MathF.Exp(v);
+        public static float Abs(float v) => MathF.Abs(v); public static float Max(float a, float b) => MathF.Max(a, b); public static float Max(params float[] v) => v.Max(); public static int Max(int a, int b) => Math.Max(a, b); public static int Min(int a, int b) => Math.Min(a, b); public static float Min(float a, float b) => MathF.Min(a, b); public static int FloorToInt(float v) => (int)MathF.Floor(v); public static int CeilToInt(float v) => (int)MathF.Ceiling(v); public static float Sin(float v) => MathF.Sin(v); public static float Cos(float v) => MathF.Cos(v); public static float Exp(float v) => MathF.Exp(v);
         public static int Clamp(int v, int a, int b) => Math.Clamp(v, a, b);
     }
 
@@ -187,7 +187,7 @@ namespace UnityEngine
         public void SetVertices(Vector3[] v) => vertices = (Vector3[])v.Clone();
         public void SetNormals(Vector3[] v) => normals = Same(v);
         public void SetTangents(Vector4[] v) => tangents = Same(v);
-        public void SetUVs(int channel, Vector2[] v) => uv = Same(v);
+        public Vector2[] uv2 = new Vector2[0]; public void SetUVs(int channel, Vector2[] v) { if (channel == 0) uv = Same(v); else uv2 = Same(v); }
         T[] Same<T>(T[] v) => v.Length == vertices.Length ? (T[])v.Clone() : throw new ArgumentException("not one per vertex");
         public void SetTriangles(int[] all, int start, int count, int part, bool bounds = true, int first = 0) { int[] p = all.AsSpan(start, count).ToArray(); if (count % 3 != 0 || p.Any(i => i < 0 || i >= vertices.Length) || (indexFormat == Rendering.IndexFormat.UInt16 && vertices.Length > 65536)) throw new ArgumentException("bad triangles"); parts[part] = p; if (bounds) RecalculateBounds(); }
         public void MarkDynamic() { }
@@ -208,10 +208,10 @@ namespace UnityEngine
         }
     }
     public class MeshFilter : Component { public Mesh sharedMesh; }
-    public class Renderer : Component { public bool enabled = true; public Material[] sharedMaterials = { new Material(Shader.Find("Standard")) }; public Material material { get => sharedMaterials[0]; set => sharedMaterials[0] = value; } }
+    public class Renderer : Component { public bool enabled = true; public Material[] sharedMaterials = { new Material(Shader.Find("Standard")) }; public Material material { get => sharedMaterials[0]; set => sharedMaterials[0] = value; } public Material sharedMaterial { get => sharedMaterials[0]; set => sharedMaterials[0] = value; } }
     public class MeshRenderer : Renderer { }
     public class Shader : Object { public static Shader Find(string name) => name == "Standard" ? new Shader { name = name } : null; }
-    public class Material : Object { public Color color; public int renderQueue; public Material(Shader s) { if (s == null) throw new ArgumentNullException(); } public void SetFloat(string n, float v) { } public void SetInt(string n, int v) { } public void SetOverrideTag(string n, string v) { } public void EnableKeyword(string n) { } }
+    public class Material : Object { public Color color; public int renderQueue; public Material(Shader s) { if (s == null) throw new ArgumentNullException(); } public Material(Material m) { color = m.color; } public void SetFloat(string n, float v) { } public void SetInt(string n, int v) { } public void SetOverrideTag(string n, string v) { } public void EnableKeyword(string n) { } }
 
     public class Rigidbody : Component
     {

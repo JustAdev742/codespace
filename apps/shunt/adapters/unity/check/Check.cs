@@ -57,10 +57,10 @@ static unsafe class Check
         Resources.folder = args[0];
         if (args.Length > 1 && args[1] == "sizes")
         {
-            Console.WriteLine(string.Join(" ", sizeof(Native.WorldDesc), sizeof(Native.BodyDesc), sizeof(Native.VehicleInfo), sizeof(Native.MeshPart), sizeof(Native.Mesh), sizeof(Native.Controls), sizeof(Native.Assists), sizeof(Native.WheelState), sizeof(Native.VehicleState), sizeof(Native.Damage)));
+            Console.WriteLine(string.Join(" ", sizeof(Native.WorldDesc), sizeof(Native.Surface), sizeof(Native.BodyDesc), sizeof(Native.VehicleInfo), sizeof(Native.MeshPart), sizeof(Native.Mesh), sizeof(Native.Controls), sizeof(Native.Assists), sizeof(Native.WheelState), sizeof(Native.VehicleState), sizeof(Native.Damage)));
             return 0;
         }
-        foreach (Action test in new Action[] { Driving, Crash, Pushing, Ground, OwnMesh, Trailers, ProvingGround })
+        foreach (Action test in new Action[] { Driving, Crash, Pushing, Ground, SoftGround, OwnMesh, Trailers, ProvingGround })
         {
             int before = failures;
             Engine.Clear();
@@ -228,6 +228,65 @@ static unsafe class Check
         ShuntWorld.Instance.AddGround(Solid<MeshCollider>(default, m => m.sharedMesh = closed));
         Is(Engine.log.Count == 1 && Engine.log[0].Contains("Read/Write"), "a mesh that cannot be read");
         Engine.log.Clear();
+    }
+
+    static void SoftGround()
+    {
+        part = "soft ground";
+        Floor();
+        ShuntWorld world = ShuntWorld.Instance;
+        ShuntSurfaceValues clay = world.GetSurface(GroundSurface.Mud);
+        Is(clay.density > 1000 && clay.depth > 0.2f && clay.kphi > 0, "values of mud");
+        clay.depth = 0.12f;
+        world.SetSurface(GroundSurface.Own3, clay);
+        Vector3 middle = new Vector3(3.02f, 0, 12.01f);      // between two cells
+        GameObject o = new GameObject("Pit");
+        o.SetActive(false);
+        o.transform.position = middle;
+        ShuntSoftGround pit = o.AddComponent<ShuntSoftGround>();
+        pit.surface = GroundSurface.Own3; pit.size = new Vector2(9, 21);
+        o.SetActive(true);
+        ShuntVehicle v = Car("sedan", new Vector3(3, 0, 0));
+        v.Place(new Vector3(3, 0, 0), Quaternion.identity, 9);
+        int version = world.RutVersion;
+        v.controls.throttle = 0.4f;
+        Engine.Run(1.2f);
+        Is(v.GetWheel(3).surface == GroundSurface.Own3 && world.RutVersion > version, $"on {v.GetWheel(3).surface}, ruts {world.RutVersion}");
+        Vector3 wheel = v.GetWheel(3).position;
+        float deep = world.RutDepth(wheel);
+        Is(deep > 0.02f && deep < 0.15f, $"{deep} m deep under a wheel");
+        // Both ways to read them agree, and the mesh follows.
+        const int across = 200, along = 400;
+        float[] all = new float[across * along];
+        int x0 = -20, z0 = 10, wrong = 0, seen = 0;
+        world.ReadRuts(x0, z0, across, along, all);
+        for (int k = 0; k < along; k += 3) for (int i = 0; i < across; i += 3)
+        {
+            float d = world.RutDepth(new Vector3((x0 + i + 0.5f) / 16, 0, (z0 + k + 0.5f) / 16));
+            if (Mathf.Abs(d - all[k * across + i]) > 1e-5f) ++wrong;
+            if (d != 0) ++seen;
+        }
+        Is(wrong == 0 && seen > 100, $"{wrong} cells wrong, {seen} pressed");
+        float lowest = 0, highest = 0, off = 0; int pieces = 0;
+        foreach (MeshFilter f in pit.GetComponentsInChildren<MeshFilter>())
+        {
+            ++pieces;
+            Is(Fronts(f.sharedMesh) == 1, "faces look up");
+            for (int i = 0; i < f.sharedMesh.vertices.Length; i += 7)
+            {
+                Vector3 p = f.transform.TransformPoint(f.sharedMesh.vertices[i]);
+                lowest = Mathf.Min(lowest, p.y); highest = Mathf.Max(highest, p.y);
+                Is(Mathf.Abs(f.sharedMesh.uv2[i].x + p.y) < 1e-6f, "depth in the second UV set");
+                if ((p - wheel).magnitude < 0.6f && Mathf.Abs(p.x - wheel.x) < 0.04f) off = Mathf.Max(off, Mathf.Abs(world.RutDepth(p) + p.y));
+            }
+        }
+        Is(pieces == 3 * 6 && lowest < -0.02f && highest > 0.004f && off < 0.03f, $"{pieces} pieces from {lowest} to {highest}, off by {off}");
+        byte[] state = world.SaveState();
+        world.ClearRuts();
+        Engine.Run(0.02f);
+        Is(world.RutDepth(new Vector3(wheel.x, 0, wheel.z - 1)) == 0, "ruts are gone");
+        Is(world.RestoreState(state) && Mathf.Abs(world.RutDepth(wheel) - deep) < 1e-6f, "and back");
+        Is(!world.RestoreState(new byte[state.Length / 2]), "half a state is refused");
     }
 
     static void OwnMesh()

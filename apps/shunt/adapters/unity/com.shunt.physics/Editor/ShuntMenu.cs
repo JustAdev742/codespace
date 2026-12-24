@@ -7,6 +7,7 @@ namespace Shunt
     {
         [MenuItem("GameObject/Shunt/Vehicle", false, 10)] static void Vehicle(MenuCommand command) => Make<ShuntVehicle>("Vehicle", command);
         [MenuItem("GameObject/Shunt/Proving Ground", false, 10)] static void ProvingGround(MenuCommand command) => Make<ShuntProvingGround>("Proving Ground", command);
+        [MenuItem("GameObject/Shunt/Soft Ground", false, 10)] static void SoftGround(MenuCommand command) => Make<ShuntSoftGround>("Soft Ground", command);
         [MenuItem("GameObject/Shunt/World", false, 10)] static void World(MenuCommand command) => Make<ShuntWorld>("Shunt World", command);
 
         static void Make<T>(string name, MenuCommand command) where T : Component

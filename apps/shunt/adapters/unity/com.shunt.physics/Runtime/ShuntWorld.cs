@@ -19,6 +19,7 @@ namespace Shunt
         [Tooltip("Threads that help with many vehicles. -1 chooses by the processor.")] public int helperThreads = -1;
         [Tooltip("Colliders on these layers are ground, or bodies that vehicles push.")] public LayerMask collideWith = ~0;
         [Tooltip("What ground without a ShuntSurface is made of.")] public GroundSurface defaultSurface = GroundSurface.Asphalt;
+        [Tooltip("Soft ground that keeps its ruts [square metres]. The oldest are forgotten when there are more.")] public int rutArea = 4096;
         [Tooltip("What the layers of terrains are made of.")] public ShuntTerrainLayer[] terrainLayers = new ShuntTerrainLayer[0];
         [Tooltip("Vehicles further than this from the main camera are simulated in less detail [m].")] public float standardDistance = 60;
         [Tooltip("And those further than this in still less [m].")] public float trafficDistance = 150;
@@ -93,6 +94,7 @@ namespace Shunt
             desc.run = jobs.run; desc.runUser = jobs.user;
             desc.stepHz = stepRate;
             desc.maxVehicles = 256;
+            desc.rutArea = rutArea;
             Core = Native.sh_world_create(&desc);
             float* g = stackalloc float[3];
             ShuntAxes.Vector(Physics.gravity, g);
@@ -150,7 +152,9 @@ namespace Shunt
                 v.BeforeStep(far > trafficDistance ? 2 : far > standardDistance ? 1 : 0);
             }
             SendBodies();
+            ulong before = Native.sh_world_steps(Core);
             Native.sh_world_step(Core, seconds);
+            if (Native.sh_world_get_ruts(Core, before, null, null, 1) > 0) ++RutVersion;
             TakePushes();
             StepMilliseconds = watch.Elapsed.TotalMilliseconds;
             stepped.Clear();
@@ -162,7 +166,33 @@ namespace Shunt
 
         /// <summary>Everything about all vehicles, to go back to with RestoreState while the same vehicles exist: for replays and rollback.</summary>
         public byte[] SaveState() { byte[] state = new byte[(int)Native.sh_world_snapshot_size(Core)]; fixed (byte* p = state) Native.sh_world_save(Core, p); return state; }
-        public bool RestoreState(byte[] state) { if (state.Length != (int)Native.sh_world_snapshot_size(Core)) return false; fixed (byte* p = state) return Native.sh_world_restore(Core, p) == 1; }
+        public bool RestoreState(byte[] state) { ++RutVersion; fixed (byte* p = state) return Native.sh_world_restore(Core, p, (UIntPtr)state.Length) == 1; }
+
+        // ---- what the ground is made of, and what wheels leave in it --------------------------------------------------------------
+
+        /// <summary>The values of a kind of ground, to change some of them and hand them back to SetSurface.</summary>
+        public ShuntSurfaceValues GetSurface(GroundSurface surface) { Begin(); ShuntSurfaceValues v; Native.sh_world_get_surface(Core, (int)surface, (Native.Surface*)&v); return v; }
+        public void SetSurface(GroundSurface surface, ShuntSurfaceValues values) { Begin(); if (Native.sh_world_set_surface(Core, (int)surface, (Native.Surface*)&values) != 1) Debug.LogError($"Shunt: these values for {surface} cannot be used"); }
+
+        public const int RutCellsPerMetre = 16;
+        /// <summary>Changes whenever ruts change.</summary>
+        public int RutVersion { get; private set; }
+        /// <summary>How far the ground lies below where it was made [m], under or over this point. Heaps are below zero.</summary>
+        public float RutDepth(Vector3 at) { double* p = stackalloc double[3]; ShuntAxes.Point(at, p); return Native.sh_world_rut_depth(Core, p[0], p[1]); }
+        public void ClearRuts() { ++RutVersion; Native.sh_world_clear_ruts(Core); }
+
+        /// <summary>
+        /// The same for a rectangle of cells, to draw them or to put them in a texture. Cell (i, k) reaches from i / 16 to (i + 1) / 16 metres along
+        /// the world's x axis and likewise along z; x and z name the first, and depths gets the row along x first.
+        /// </summary>
+        public void ReadRuts(int x, int z, int countX, int countZ, float[] depths)
+        {
+            if (countX < 1 || countZ < 1 || depths.Length < countX * countZ) throw new ArgumentException("depths needs countX * countZ values");
+            if (rutCells.Length < countX * countZ) rutCells = new float[countX * countZ];
+            fixed (float* p = rutCells) Native.sh_world_read_ruts(Core, z, -x - countX, countZ, countX, p);      // the core's x is our z, its y our -x
+            for (int k = 0; k < countZ; ++k) for (int i = 0; i < countX; ++i) depths[k * countX + i] = rutCells[(countX - 1 - i) * countZ + k];
+        }
+        float[] rutCells = new float[0];
 
         // ---- Unity's rigid bodies ----------------------------------------------------------------------------------------------
 

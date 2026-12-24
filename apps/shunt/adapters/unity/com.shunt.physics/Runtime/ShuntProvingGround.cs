@@ -17,10 +17,20 @@ namespace Shunt
         void Awake()
         {
             Color stone = new Color(0.6f, 0.6f, 0.56f), orange = new Color(0.75f, 0.25f, 0.08f);
-            Block(new Vector3(0, -0.5f, 100), new Vector3(400, 1, 500), new Color(0.2f, 0.2f, 0.21f), GroundSurface.Asphalt);
+            // Asphalt all round an opening for the mud pit.
+            Color tar = new Color(0.2f, 0.2f, 0.21f);
+            Block(new Vector3(-117, -0.5f, 100), new Vector3(166, 1, 500), tar, GroundSurface.Asphalt);
+            Block(new Vector3(89, -0.5f, 100), new Vector3(222, 1, 500), tar, GroundSurface.Asphalt);
+            Block(new Vector3(-28, -0.5f, -60), new Vector3(12, 1, 180), tar, GroundSurface.Asphalt);
+            Block(new Vector3(-28, -0.5f, 210), new Vector3(12, 1, 280), tar, GroundSurface.Asphalt);
             Block(new Vector3(0, 1.2f, 90), new Vector3(14, 2.4f, 1.5f), orange, GroundSurface.Concrete);
             Block(new Vector3(-14, 0.35f, 45), new Vector3(5, 0.5f, 14), orange, GroundSurface.Metal).transform.rotation = transform.rotation * Quaternion.Euler(-9, 0, 0);
-            Block(new Vector3(-26, -0.48f, 50), new Vector3(8, 1, 30), new Color(0.2f, 0.13f, 0.08f), GroundSurface.Mud);
+            GameObject pit = new GameObject("Mud pit");
+            pit.SetActive(false);
+            pit.transform.SetParent(transform, false);
+            pit.transform.localPosition = new Vector3(-28, 0, 50);
+            pit.AddComponent<ShuntSoftGround>().size = new Vector2(12, 40);
+            pit.SetActive(true);
             for (int i = 0; i < 24; ++i) Block(new Vector3(14 + (i % 2 == 0 ? -0.9f : 0.9f), 0, 20 + 1.8f * i), new Vector3(1.7f, 0.12f, 0.6f), stone, GroundSurface.Concrete);
             for (int i = 0; i < 12; ++i)
             {
