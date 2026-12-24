@@ -868,6 +868,7 @@ export class Show {
     const skirts = t && big ? Math.hypot(t.giantNow.x - eye.x, t.giantNow.z - eye.z) - big.high * 0.2 : 9;
     this.swallowed = clamp(this.swallowed + (skirts < (this.swallowed > 0.5 ? 0.9 : 0.5) ? 8 : -6) * dt, 0, 1);
     night.uVast.value = 1.05 + 7 * smooth(this.swallowed);
+    t?.legend.clear(eye, dt, !this.settled);
   }
 
   /** How far we have been walked into by a giant. */

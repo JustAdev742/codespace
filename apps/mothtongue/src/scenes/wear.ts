@@ -91,6 +91,7 @@ export async function wear(q: URLSearchParams): Promise<void> {
     her.pos.z -= her.vel.z * DT * steps;
     her.pos.y = treadY(her.pos.x, her.pos.z);
     show.begin(world);
+    Object.assign(window, { wear: { show, world } });
     if (q.has('shade'))
       for (const d of taleFrom(set).details) {
         show.told[0]!.legend.shade(d.thing);

@@ -145,6 +145,7 @@ void main() {
 #ifdef TALE
   float kind = floor(iNor.w);
   float seed = iNor.w - kind;
+  if (kind > 3.5) kind -= 4.0;
   float due = iDir.w - (kind > 1.5 ? uGild : uFront);
   bool away = due > 0.0;
   bool turned = iDir.w < uSour;
@@ -178,7 +179,8 @@ void main() {
   float w = max(iPos.w * length(m[0].xyz) * 1.5, length(look) * uPixel * thick);
   vec3 dir = normalize(b - a);
   vec3 side = normalize(cross(look, dir));
-  vec3 p = mix(a, b, position.x) + dir * (position.x - 0.5) * w * 0.7 + side * position.y * w * 0.5;
+  // A little nearer than it is: whichever side of the cloth it was sewn on, it is the side that is being drawn.
+  vec3 p = mix(a, b, position.x) + dir * (position.x - 0.5) * w * 0.7 + side * position.y * w * 0.5 + normalize(look) * 0.013 * length(m[0].xyz);
   vCol = iCol.rgb;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`;

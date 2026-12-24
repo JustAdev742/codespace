@@ -440,6 +440,8 @@ export class Told {
     const s = new V();
     const on = new M();
     const wide = (0.84 + 0.18 * k) * lerp(1, big, 0.62);
+    // What is up her sleeves keeps down, if there is something on her head to be seen over the top of it.
+    const crowned = h?.said.some((s) => s.part === 'head') ? 0.5 : 1;
     LICKS.forEach((l, i) => {
       const [x, y, z] = l.at;
       if (l.on !== null) p.set(x, y, z).applyMatrix4(this.on(l.on, on));
@@ -466,7 +468,7 @@ export class Told {
         p.addScaledVector(up, (0.95 * go - 0.35) * (0.7 + 0.5 * k) + (big - 1) * 1.6);
         const size = Math.sin(Math.min(1, go * 3.2) * 1.5708) * (1 - go) ** 0.7 * big;
         s.set(size, size * 1.15, size);
-      } else s.set(wide, (0.62 + 0.4 * k) * (0.86 + 0.28 * jump) * big, wide);
+      } else s.set(wide, (0.62 + 0.4 * k) * (0.86 + 0.28 * jump) * big * (l.on !== null && y > 0.8 ? crowned : 1), wide);
       this.blaze.at(i).compose(p, tilt.multiply(face).multiply(roll), s);
     });
   }
@@ -643,7 +645,8 @@ export class Told {
         home.set(...perch.at).applyMatrix4(on);
         nose.set(...perch.nose).transformDirection(on);
         out.set(...perch.up).transformDirection(on);
-        open = perch.open;
+        // Beside a pair of horns they keep their elbows in.
+        open = taken && perch.bone === BONE.chest ? 0.08 : perch.open;
       } else {
         // The rest climb away over her head, round and round, as if she were the bottom of a tree of them. None of
         // them as low as her shoulders, or there would be nobody in the middle of it to look at.

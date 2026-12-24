@@ -60,7 +60,6 @@ function piece(o: Pattern, pts: readonly P3[], wide: (v: number) => number, colo
     wide,
     gap: more.gap ?? 0.026,
     len: more.len ?? 0.1,
-    faces: 1,
     color,
     glow: () => more.glow ?? 0.34,
     cloth: more.cloth ?? tint('indigoDeep', 0.8),

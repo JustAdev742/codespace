@@ -236,7 +236,10 @@ export class ValleySet {
       const shades = list.filter((p) => p.made.shade.index.length);
       return pair(geometryOf(merge(list.map((p) => ({ b: p.made.skin, p })))), shades.length ? geometryOf(merge(shades.map((p) => ({ b: p.made.shade, p })))) : null, mat);
     };
-    for (const n of ['townwall', 'inn', 'yard', 'cottage', 'quay'] as const) stand(n);
+    // Whoever is following her is kept on the right side of a wall, and has no need of any holes in it.
+    const wall = paint({ key: 'wall', wall: true });
+    for (const n of ['townwall', 'inn', 'yard', 'quay'] as const) stand(n, 0, 0, 0, 0, wall);
+    stand('cottage');
     const bit = (name: ThingName, x: number, y: number, z: number, yaw = 0, size = 1): Put => ({ made: made[name], x, y, z, yaw, size });
     const at = (p: { x: number; z: number }): { u: number; v: number } => toTown(p.x, p.z);
     const [w, lb, sp] = [at(WELL), at(LINE.b), at(SIGNPOST)];

@@ -162,7 +162,7 @@ function ears(o: Pattern, pts: readonly P3[], wide: number, out: Rgb, lining: Rg
         gap: 0.0115,
         len: 0.046,
         slant: 0.42,
-        faces: 1,
+        lined: true,
         color: (u, v) => (inside && Math.abs(u) < 0.6 && v < 0.86 ? lining : out),
         cloth: tint('bark', 0.4),
         ord: (v) => 0.1 + 0.3 * v,
@@ -380,7 +380,6 @@ export function king(): Piece {
       cloth: tint('madderDeep', 0.42),
       ord: (v) => 0.12 + 0.24 * v,
       hold: on,
-      faces: 1,
       steps: 6,
     });
   }
@@ -612,7 +611,6 @@ export function hot(like: Baked, joints: readonly P3[]): Piece {
           ord: (v) => Math.min(0.97, ordOf(0.19 - far) + 0.12 * v),
           hold: () => ({ a }),
           flutter: (v) => 0.05 * v * v,
-          faces: 2,
           steps: 5,
           ...(k === 1 ? { gilt: 0.02 } : {}),
         });
@@ -1056,7 +1054,6 @@ export function hooves(joints: readonly P3[]): Piece {
           ord: (v) => 0.3 + 0.1 * row + 0.2 * v,
           hold: () => ({ a: foot }),
           flutter: (v) => 0.022 * v * v,
-          faces: 1,
           steps: 3,
         });
       }
@@ -1089,7 +1086,6 @@ export function hooves(joints: readonly P3[]): Piece {
       ord: (v) => 0.5 + 0.46 * v,
       hold: tailHold,
       flutter: (v) => 0.05 * v * v,
-      faces: 2,
       steps: 11,
     });
   }

@@ -53,7 +53,8 @@ interface Leaf {
   ord: (v: number) => number;
   hold: (v: number) => Hold;
   flutter?: (v: number) => number;
-  faces?: 1 | 2;
+  /** It has something else on the back of it. Otherwise it is the same from either side. */
+  lined?: boolean;
   edge?: Rgb;
   edgeWidth?: number;
   thick?: number;
@@ -83,25 +84,22 @@ export function leaf(o: Pattern, l: Leaf): void {
   const fl = l.flutter ?? (() => 0);
   const glow = l.glow ?? (() => 0.12);
   const thick = l.thick ?? 1.5;
-  const faces = l.faces ?? 2;
+  o.lined = l.lined ?? false;
   const put = (lane: number, a: number, v: number, along: number, out: number, len: number, width: number, c: Rgb, g: number, lift = 0): void => {
     const q = at(a, v);
     const d = norm(add(mul(q.t, along), q.side, out));
-    for (let f = 0; f < faces; f++) {
-      const n = f === 0 ? q.n : mul(q.n, -1);
-      const j = 0.92 + 0.2 * hash(o.count * 3 + 1);
-      o.thread = lane + f;
-      o.stitch(add(q.p, n, 0.004 + lift), mul(d, len * j), n, width, [c[0] * j, c[1] * j, c[2] * j], g, l.ord(v), l.hold(v), fl(v));
-    }
+    const j = 0.92 + 0.2 * hash(o.count * 3 + 1);
+    o.thread = lane;
+    o.stitch(add(q.p, q.n, 0.004 + lift), mul(d, len * j), q.n, width, [c[0] * j, c[1] * j, c[2] * j], g, l.ord(v), l.hold(v), fl(v));
     o.thread = -1;
   };
   const slant = l.slant ?? 0;
   const most = Math.max(...[0.1, 0.25, 0.4, 0.55, 0.7, 0.85].map(l.wide));
   if (slant === 0) {
     const lanes = Math.ceil(most / l.gap);
-    const first = o.fresh((lanes * 2 + 1) * faces);
+    const first = o.fresh(lanes * 2 + 1);
     for (let i = -lanes; i <= lanes; i++) {
-      const lane = first + (i + lanes) * faces;
+      const lane = first + i + lanes;
       const a = i * l.gap;
       const step = (l.len * 0.84) / l.length;
       for (let v = ((i & 1 ? 0.5 : 0) + 0.25) * step; v < 1; v += step) {
@@ -115,9 +113,9 @@ export function leaf(o: Pattern, l: Leaf): void {
     const s = Math.sin(slant);
     const rise = l.gap / s / l.length;
     // One thread to a side, up one barb and down the next.
-    const first = o.fresh(2 * faces);
+    const first = o.fresh(2);
     for (const m of [-1, 1]) {
-      const lane = first + (m > 0 ? faces : 0);
+      const lane = first + (m > 0 ? 1 : 0);
       let k = 0;
       for (let v0 = -most / Math.tan(slant) / l.length; v0 < 1; v0 += rise, k++) {
         const barb: (readonly [number, number, number])[] = [];
@@ -140,13 +138,13 @@ export function leaf(o: Pattern, l: Leaf): void {
     // A cord couched down along both edges, and a rib up the middle.
     const n = Math.max(5, Math.round((l.length * 1.05) / (l.len * 0.8)));
     const ew = l.edgeWidth ?? l.gap * 1.5;
-    const first = o.fresh(3 * faces);
+    const first = o.fresh(3);
     for (let i = 0; i < n; i++) {
       const v = (i + 0.5) / n;
       const w = l.wide(v);
       const dw = (l.wide(Math.min(1, v + 0.02)) - l.wide(Math.max(0, v - 0.02))) / (0.04 * l.length);
-      for (const m of [-1, 1]) put(first + (m > 0 ? faces : 0), m * w, v, 1, m * dw, (l.length / n) * 1.7 * Math.min(3, Math.hypot(1, dw)), ew, l.edge, glow(m, v) + 0.06, 0.004);
-      if (slant > 0 && v < 0.93) put(first + 2 * faces, 0, v, 1, 0, (l.length / n) * 1.25, ew * 0.9, l.edge, glow(0, v) + 0.06, 0.007);
+      for (const m of [-1, 1]) put(first + (m > 0 ? 1 : 0), m * w, v, 1, m * dw, (l.length / n) * 1.7 * Math.min(3, Math.hypot(1, dw)), ew, l.edge, glow(m, v) + 0.06, 0.004);
+      if (slant > 0 && v < 0.93) put(first + 2, 0, v, 1, 0, (l.length / n) * 1.25, ew * 0.9, l.edge, glow(0, v) + 0.06, 0.007);
     }
   }
   if (l.gilt) {
@@ -161,13 +159,12 @@ export function leaf(o: Pattern, l: Leaf): void {
         const q = at(m * w, v);
         const out = l.gilt * (i % 3 === 0 ? 1.25 : 0.72);
         const d = norm(add(mul(q.side, m), q.t, 0.35));
-        for (const n2 of faces === 2 ? [q.n, mul(q.n, -1)] : [q.n]) {
-          o.stitch(add(add(q.p, d, out * 0.42), n2, 0.006), mul(d, out), n2, l.gilt * 0.34, GILT, 0.55, l.ord(v), l.hold(v), fl(v));
-          o.stitch(add(q.p, n2, 0.009), mul(q.t, (l.length / n) * 1.3), n2, l.gilt * 0.4, GILT, 0.5, l.ord(v), l.hold(v), fl(v));
-        }
+        o.stitch(add(add(q.p, d, out * 0.42), q.n, 0.006), mul(d, out), q.n, l.gilt * 0.34, GILT, 0.55, l.ord(v), l.hold(v), fl(v));
+        o.stitch(add(q.p, q.n, 0.009), mul(q.t, (l.length / n) * 1.3), q.n, l.gilt * 0.4, GILT, 0.5, l.ord(v), l.hold(v), fl(v));
       }
     o.gilt = false;
   }
+  o.lined = false;
   // Dark cloth underneath, or you can see straight through.
   const rows = l.steps ?? Math.max(5, Math.round(l.length / 0.14));
   const cols = [-1, -0.5, 0, 0.5, 1];
@@ -338,7 +335,6 @@ interface Tongue {
   start: number;
   /** Bigger than one for bigger stitches. */
   coarse?: number;
-  faces?: 1 | 2;
   /** One that has come right away from the rest: round at the bottom. */
   loose?: boolean;
 }
@@ -384,7 +380,6 @@ function flameOn(o: Pattern): (t: Tongue) => void {
       ord: (v) => t.start + (0.985 - t.start) * (0.06 + 0.94 * v),
       hold: () => t.hold,
       flutter: (v) => 0.085 * v ** 1.6 * Math.min(1.5, t.l),
-      faces: t.faces ?? 1,
       ...(t.depth === 0 ? { edge: cord, edgeWidth: 0.021 * k } : {}),
     });
   };
@@ -625,7 +620,7 @@ export function antlers(): Pattern {
         gap: 0.0115,
         len: 0.046,
         slant: 0.42,
-        faces: 1,
+        lined: true,
         color: (u, v) => (!inside ? brown : Math.abs(u) < 0.46 && v < 0.8 ? pink : Math.abs(u) < 0.72 && v < 0.9 ? cream : brown),
         glow: () => 0.14,
         cloth: tint('bark', 0.4),

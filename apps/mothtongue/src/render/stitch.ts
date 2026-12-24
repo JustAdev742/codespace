@@ -117,6 +117,7 @@ uniform float uSheen;
 uniform float uAsh;
 uniform float uMood;
 uniform vec4 uLent;
+uniform float uAway;
 centroid varying vec3 vCol;
 centroid varying vec2 vAt;
 varying float vLong;
@@ -145,9 +146,12 @@ float sinceOf(float ord, bool here) {
 void main() {
   float t = position.x;
   float s = position.y;
-  // What is left over from the seed is which thread it is: 1 for one that could be somebody else's, 2 for gold that only goes on with a good word.
+  // What is left over from the seed is which thread it is: 1 for one that could be somebody else's, 2 for gold that only goes on with a good word,
+  // and 4 for one with something else sewn on the other side of it.
   float kind = floor(iNor.w);
   float seed = iNor.w - kind;
+  bool lined = kind > 3.5;
+  if (lined) kind -= 4.0;
   float ord = iDir.w;
   bool here = uCover[0] > ord;
   float since = sinceOf(ord, here);
@@ -168,9 +172,15 @@ void main() {
   float w = iPos.w * grow * uFat.x;
   // Fewer of them, so each has further to go.
   { vec3 on = (p1 - p0) * (uFat.y - 1.0) * 0.5; p0 -= on; p1 += on; }
+  // There is only ever the one side of it to be seen, so that is the side it is sewn on.
+  if (!lined && dot(n, normalize(cameraPosition - p0)) < -0.3) {
+    n = -n;
+    p0 += n * 0.012 * grow;
+    p1 += n * 0.012 * grow;
+  }
 #ifndef SOLID
   // Nor right up against the lens, where one thread is as big as a rope.
-  if (here && (inTheWay(p0) > 0.0 || (uSeen.w > 0.5 && length(cameraPosition - p0) < 1.15 + 0.5 * rand(seed + 5.0)))) {
+  if (here && (inTheWay(p0) > 0.0 || (uSeen.w > 0.5 && (uAway > rand(seed + 11.0) || length(cameraPosition - p0) < 1.15 + 0.5 * rand(seed + 5.0))))) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
@@ -294,6 +304,8 @@ export class Pattern {
   thread = -1;
   /** Sewing with gold, that nobody will see unless it is well meant. */
   gilt = false;
+  /** Sewing one side of something that has another side to it, and not the same. */
+  lined = false;
   threads = 0;
   count = 0;
   // cloth
@@ -310,7 +322,7 @@ export class Pattern {
     this.dir.push(d[0], d[1], d[2], Math.min(0.999, Math.max(0, ord)));
     const s = Math.sin(this.count * 12.9898 + p[0] * 78.233) * 43758.5453;
     const mine = Math.sin((this.thread < 0 ? this.count : this.thread) * 7.77 + 2.1) * 9143.31;
-    this.nor.push(n[0], n[1], n[2], Math.min(0.9999, s - Math.floor(s)) + (mine - Math.floor(mine) < 0.42 ? 1 : 0) + (this.gilt ? 2 : 0));
+    this.nor.push(n[0], n[1], n[2], Math.min(0.9999, s - Math.floor(s)) + (mine - Math.floor(mine) < 0.42 ? 1 : 0) + (this.gilt ? 2 : 0) + (this.lined ? 4 : 0));
     this.col.push(c[0], c[1], c[2], glow);
     this.bone.push(hold.a, hold.b ?? hold.a, hold.w ?? 0, flutter);
     this.lane.push(this.thread);
@@ -473,9 +485,13 @@ export class Embroidery {
   readonly ash = { value: 0 };
   /** How fast loose thread goes up instead of down. */
   readonly rise = { value: 0 };
+  /** How much of it has been taken out of the way of whoever is playing, because they are in it. Nobody else can tell. */
+  readonly away = { value: 0 };
   private tick = 0;
   cover = 0;
   readonly count: number;
+  /** How far through the sewing the last of the cloth is needed: it is all there some time before the last thread is. */
+  private readonly share: number;
   skeleton: THREE.Skeleton;
   /** How much of it there is meant to be, when it has finished. */
   to = 0;
@@ -486,6 +502,7 @@ export class Embroidery {
   constructor(p: Pattern | Embroidery, skeleton: THREE.Skeleton, layer: number, o: { shadow?: boolean; solid?: boolean; vast?: boolean; loose?: number; /** Whose shadow it is part of, if that has ideas of its own. */ shade?: Shadow } = {}) {
     if (!skeleton.boneTexture) skeleton.computeBoneTexture();
     this.count = p.count;
+    this.share = p instanceof Embroidery ? p.share : 1 - p.fray;
     this.skeleton = skeleton;
     const g = p instanceof Embroidery ? lentStitches(p.thread.geometry) : stitchGeometry();
     if (p instanceof Embroidery) this.rows = [];
@@ -530,6 +547,7 @@ export class Embroidery {
           uAsh: this.ash,
           uMood: this.mood,
           uLent: this.lent,
+          uAway: this.away,
           uRise: this.rise,
           uCover: { value: this.past },
           uTick: this.since,
@@ -572,11 +590,11 @@ export class Embroidery {
         vast: o.vast,
         side: THREE.DoubleSide,
         bump: 0.7,
-        uniforms: { ...own, uPlaster: night.uPlaster, uHole: night.uHole },
+        uniforms: { ...own, uAway: this.away, uPlaster: night.uPlaster, uHole: night.uHole },
         declare: HIDE,
         sway: 'transformed += flutter(position, aSew.y); vSew = aSew.x;',
-        declareFragment: `uniform float uCoverNow; varying float vSew;${PLASTER}`,
-        tint: `if (plastered(vSpot.xyz) || vSew > uCoverNow + (grain.height - 0.5) * 0.09${o.solid ? '' : ' || (uSeen.w > 0.5 && length(vSpot.xyz - cameraPosition) < 1.3 + (grain.height - 0.5) * 0.5)'}) discard;`,
+        declareFragment: `uniform float uCoverNow; uniform float uAway; varying float vSew;${PLASTER}`,
+        tint: `if (plastered(vSpot.xyz) || vSew > uCoverNow + (grain.height - 0.5) * 0.09${o.solid ? '' : ' || (uSeen.w > 0.5 && (grain.height < uAway * 1.2 - 0.1 || length(vSpot.xyz - cameraPosition) < 1.3 + (grain.height - 0.5) * 0.5))'}) discard;`,
       }),
     );
     this.cloth.bind(skeleton, new THREE.Matrix4());
@@ -617,8 +635,10 @@ export class Embroidery {
     }
     this.past[0] = this.cover;
     this.since.value = this.tick;
-    // Dark cloth goes down first and comes away last, so that even threadbare it keeps its shape.
-    this.now.value = this.cover + 0.05 * Math.min(1, this.cover * 7);
+    // Dark cloth comes away last, so that even threadbare it keeps its shape. But it doesn't go on first: the thread runs
+    // ahead by itself and the cloth is only ever just behind it, or for half the time she would be wearing a paper cut-out.
+    const all = this.cover + 0.05 * Math.min(1, this.cover * 7);
+    this.now.value = Math.min(all, this.now.value + (this.share * up + 0.06) * dt);
     this.dusk.value = Math.max(this.now.value * (1 - this.aside), this.ahead);
     const any = this.cover > 0.0005 || this.past.some((v) => v > 0.0005);
     this.thread.visible = this.cloth.visible = any;

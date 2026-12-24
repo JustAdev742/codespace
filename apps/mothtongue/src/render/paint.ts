@@ -407,6 +407,8 @@ export interface PaintOptions {
   solid?: boolean;
   /** Never has a hole worn in it by whatever is behind it: it is all there, or `worn` says that it isn't. */
   whole?: boolean;
+  /** Built, and the camera is kept outside it: it only gives way when it is right up against the glass. */
+  wall?: boolean;
   /** Big enough, and near enough, to swallow her whole. */
   vast?: boolean;
   /** Can be carried out of the way while a picture is being taken. */
@@ -592,7 +594,7 @@ ${
   o.ground
     ? ''
     : `{
-  float way = max(${o.solid ? '-1.0' : o.whole || o.key === 'puppet' ? 'overPicture(vSpot.xyz)' : 'inTheWay(vSpot.xyz) * 1.9'}, uWorn - 0.42);
+  float way = max(${o.solid ? '-1.0' : o.wall ? 'max(overPicture(vSpot.xyz), uSeen.w < 0.5 ? -1.0 : 1.9 * smoothstep(0.75, 0.35, length(vSpot.xyz - cameraPosition)) - 1.9)' : o.whole || o.key === 'puppet' ? 'overPicture(vSpot.xyz)' : 'inTheWay(vSpot.xyz) * 1.9'}, uWorn - 0.42);
 ${o.loose ? '  float gone = carriedOff(vSpot.xyz);\n  if (gone >= 0.0) way = max(overPicture(vSpot.xyz), gone - 0.42);\n' : ''}  if (way > -0.41 && way > (texture(uStuff, vec3(vRest.xy * 1.7 + vRest.z, ${LAYER.brush.toFixed(1)})).z - 0.5) * 0.8) discard;
 }`
 }

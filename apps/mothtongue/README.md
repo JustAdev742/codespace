@@ -6,7 +6,9 @@ A third-person action-adventure for the browser, made of clay, wool and thread. 
 you comes true, and you can never say it yourself. Get somebody to see you with the bonfire at your
 back, and the moment they shout that you're on fire, you are.
 
-**What there is so far:** one night, in one field, with twelve recruits. The rest is in `PROGRESS.md`.
+**What there is so far:** one night, in one field, with twelve recruits; the road along the river, where
+the last of them runs off with the story and everybody he meets improves it; and the first town, where you
+walk in at the gate and become whatever it was by then. The rest is in `PROGRESS.md`.
 
 ## Play it
 
@@ -38,7 +40,7 @@ download. The first start takes a few seconds longer than the next ones, while e
 | Hit somebody | Left button or J | X | The swinging Tongue |
 | Roll out of the way | Shift | B or right shoulder | Her, flat out |
 | Jump | Space | A | Her, in the air |
-| See what they see | Right button, Q or L | Left trigger or shoulder | The eye |
+| See what they see; in the town, pull the loose thread | Right button, Q or L | Left trigger or shoulder | The eye |
 | Stop | Escape or P | Start | Two stitches, top right |
 
 The keys go by where they are on the keyboard, not by the letter on them. A phone can be held either way
@@ -51,8 +53,9 @@ glass, and the switch on the side turns the sound off.
 npm test
 ```
 
-All the rules, with no graphics, in about half a minute. Three test players of different abilities fight 72 nights
+All the rules, with no graphics, in about a minute. Three test players of different abilities fight 72 nights
 using only what a person could see on the screen, and a fourth fights 16 more with two thumbs on a pane of glass.
+Others walk the road, listening, running ahead, ringing at people or putting their lamps out, and have breakfast.
 
 ```bash
 npm run typecheck
@@ -62,7 +65,9 @@ npm run typecheck
 
 ## Any scene by address
 
-Add these to the address of the dev server.
+Add these to the address of the dev server. The things she can be are `goat`, `bull`, `king`, `arms`, `grip`,
+`hot`, `fire`, `wings`, `church`, `river`, `strides`, `hooves`, `giant`, `crows` and `unseen`; the people on the
+road are `mump`, `comfit`, `tib`, `marrow`, `crake` and `tunnock`.
 
 | Address | What it shows |
 | --- | --- |
@@ -70,8 +75,16 @@ Add these to the address of the dev server.
 | `?speed` | The whole game, with how many pictures a second it is managing at the top. |
 | `?scene=night&seed=84` | Straight into the field, with no title. |
 | `?scene=night&seed=3&cry=wings&n=9` | Somebody has just shouted it, nine of them believe it, and it is your turn. Also `fire`, `horns`, `giant`, `arms` and `crows`. |
+| `?at=road&cries=fire:7,wings:4&seed=3` | The last man has just run, after a fight in which seven believed she was on fire and four that she had wings. |
+| `?at=gate&said=bull:3:sweet,river` | Outside the town, with that already waiting for her inside it. A thing, how big it is from 1 to 4, and `sweet` or `sour` if it is. |
+| `?at=town&cries=fire:7&by=marrow,tib,comfit&seed=3` | In the square afterwards, having been told by those three on the way. |
+| `?at=gate&deed=ferry&by=marrow,tib,comfit` | The worked example out of the brief: a ferry, a goat, and three people who weren't there. |
+| `?scene=wear&said=goat:1;goat:2;goat:3;goat:4` | One thing after another, worn. |
+| `?scene=tale&said=wings:1;wings:3:sour` | The same things as they are drawn on the road and in the film. |
 | `?scene=bonfire&seed=3&bot=steady&t=30` | A still: half a minute into a night played by a test player (`sharp`, `steady` or `clumsy`). |
 | `?scene=field` | The set, with nobody in it. |
+| `?scene=field&road=12,0.3,1.7&to=30,0,1&souls=night` | The road by night, with everybody who is sitting up beside it. |
+| `?scene=field&open=1&day=1&town=0.6,5.2,1.7&look=2.4,-6,1.6&souls=day` | The town in the morning. |
 | `?scene=puppets` | Everybody, standing still to be looked at. |
 | `?scene=titleart` | The title, as embroidery. |
 | `?scene=samples` | The alphabet, sewn, and what people's words look like on cloth. |

@@ -264,6 +264,20 @@ export class Legend {
     for (const m of this.made.values()) if (m.e.group.visible) yield m.e;
   }
 
+  /** Whoever is following her about may find themselves in the nave, or with their nose against the wall of it. For as long as they do, there isn't one. */
+  clear(eye: THREE.Vector3, dt: number, atOnce: boolean): void {
+    const m = this.made.get('church');
+    if (!m?.e.group.visible) return;
+    const j = m.piece.joints[0] as P3;
+    const g = m.e.cloth.geometry;
+    if (!g.boundingBox) g.computeBoundingBox();
+    const p = eye.clone().applyMatrix4(m.rig.at(0).clone().invert()).add(new V(j[0], j[1], j[2]));
+    const off = (g.boundingBox as THREE.Box3).distanceToPoint(p) * m.big;
+    const { away } = m.e;
+    const want = off < (away.value > 0.5 ? 1.55 : 1.25) ? 1 : 0;
+    away.value = atOnce ? want : clamp(away.value + Math.sign(want - away.value) * dt * 7, 0, 1);
+  }
+
   /** The place on the living body where that bit of the coat was made. */
   private on(bone: number, out: THREE.Matrix4): THREE.Matrix4 {
     const j = this.rest[bone] as P3;
