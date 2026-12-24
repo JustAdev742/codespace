@@ -216,6 +216,11 @@ class WholeBot(HB.HouseBot):
             for f, k in both if i + 1 == len(cuts) else both[:1]:
                 p = spot(c + min(0.145, run / 2), k)
                 steps.append((f, np.array([*p, z0(p)]), heading))
+        rise = steps[-1][1][2] - self.h.floor_z(*self.h.robot_pose()[:2])
+        long = rise > 0.04 and self.h.holding is not None and self.drop() > 0.6
+        if long:                                        # (a vacuum cleaner by its handle: hanging down it catches on the stairs)
+            self.carry_at(0.14 if rise > 0.25 else 0.2, 0.34 if rise > 0.25 else 0.27,
+                          min(1.35, self.drop() + min(rise, 0.25) + 0.13))
         b.climb(steps)
         told = 0.0
         while b.mode == "climb":
@@ -226,6 +231,8 @@ class WholeBot(HB.HouseBot):
                 self.say("person_wait")
             self.step()
         self.run(1.0)
+        if long:
+            self.to_carry()
         return not b.climber.failed
 
     # ================================================================== the body
@@ -406,6 +413,9 @@ class WholeBot(HB.HouseBot):
         p = np.asarray(p, float)
         if self.b.slips != self.footing:            # it had to step meanwhile: nothing is where this reach was planned from
             return 1.0
+        if self.seated:                             # leaning over from the hips, the seat stays under it
+            for k, v in dict(hip=self.b.stream.now[:3].copy(), com=False, freeze=OTHERS[OTHERS < 12]).items():
+                kw.setdefault(k, v)
         rot = self.level() if isinstance(rot, str) else rot
         full = self.h.holding is not None and self.firm(self.h.holding)
         if rot is None:
@@ -434,6 +444,19 @@ class WholeBot(HB.HouseBot):
             if self.h.t - t0 >= secs and np.linalg.norm(p - self.h.hook_world()) <= tol:
                 break
         return float(np.linalg.norm(p - self.h.hook_world()))
+
+    def touch(self, p, lift=0.08):
+        """The hand down onto a point, seated (leaning over from the hips as far as it takes) or standing where it is, and
+        back to how it was. Returns how near it came (m)."""
+        b = self.b
+        p, was = np.asarray(p, float), b.stream.now.copy()
+        self.footing = b.slips
+        self.hand_to(p + [0, 0, lift], 0.9, settle=0.6, tol=0.03)
+        miss = self.hand_to(p, 0.5, settle=1.0)
+        self.hand_to(p + [0, 0, lift], 0.5, settle=0.0)
+        b.go_to_pose(was, 0.8, via="blend")
+        self.run(0.8)
+        return miss
 
     def crest(self, p, skip=()):
         """The height of the highest thing between the body and a point (a worktop, what stands on it)."""
@@ -851,15 +874,42 @@ class WholeBot(HB.HouseBot):
                 return best[1], best[2]
         return None, None
 
+    def _load_room(self, pose):
+        """How far what it carries (or its hand) is from the furniture, standing there (m)."""
+        h, (x, y, yaw) = self.h, pose
+        obj = h.holding
+        ahead, r = (0.3, 0.05) if obj is None else (self._ahead(obj), max(HS.OBJECTS[obj][1][:2 if len(HS.OBJECTS[obj][1]) > 2 else 1]))
+        side = 0.2
+        if obj is not None and self.b.mode != "reach":      # where it really hangs from the hand
+            c, s = math.cos(h.robot_pose()[2]), math.sin(h.robot_pose()[2])
+            d = h.obj_pos(obj)[:2] - np.array(h.robot_pose()[:2])
+            ahead, side = max(ahead, c * d[0] + s * d[1]), s * d[0] - c * d[1]
+        at = x + ahead * math.cos(yaw) + side * math.sin(yaw), y + ahead * math.sin(yaw) - side * math.cos(yaw)
+        return float(h.read(h.static_dist, *at)) - r
+
+    def _short_of(self, xy, yaw):
+        """Where to stop before stepping up to xy, for raising the load: with room round it."""
+        best = None
+        for back in np.arange(0.35, 0.81, 0.05):
+            p = (xy[0] - back * math.cos(yaw), xy[1] - back * math.sin(yaw))
+            if best is not None and (self.h.occupied(*p, 0.28) or abs(self.h.floor_z(*p) - self.h.floor_z(*xy)) > 0.03):
+                break
+            room = min(self._load_room((*p, yaw)), 0.08)
+            if best is None or room > best[0] + 0.005:
+                best = (room, p)
+        return best[1]
+
     def _step_up(self, st, hook_z):
         """Stop short of a surface, raise the load clear of it, step in."""
         h = self.h
         (sx, sy), yaw = st
         up = hook_z - h.floor_z(sx, sy)
         if up > 0.6:
-            pre = (sx - 0.35 * math.cos(yaw), sy - 0.35 * math.sin(yaw))
+            pre = self._short_of((sx, sy), yaw)
             if not self.goto(pre, face=yaw, stop=0.15, speed=0.5) and math.dist(h.robot_pose()[:2], pre) > 0.45:
                 return False
+            if self._load_room(h.robot_pose()) < 0.02:      # still against the units: raised here, it catches under the
+                self.align(pre, yaw, tol=0.06)              # edge of the worktop and tips over
             self.b.hold_arm("left", ASIDE)              # hanging loosely it catches on the front of a worktop
             while up > 1.3 and not self.b.can_reach(0.32, 0.18, up, HOOK):
                 up -= 0.03

@@ -1482,7 +1482,13 @@ class House(SK.World):
         if self.visitor == "arriving":
             target = (15.3, 5.9)
         elif self.visitor == "following":            # walk the robot's own path, staying 1.6 m behind it
-            if math.hypot(rx - x, ry - y) < 1.6:
+            r = math.hypot(rx - x, ry - y)
+            if r < 1.6:
+                if r < 1.4:                         # it is coming back towards them: they give it room
+                    k = 0.9 * E.DT / max(r, 1e-6)
+                    nx, ny = x + (x - rx) * k, y + (y - ry) * k
+                    if not self.occupied(nx, ny, 0.2, static=True):
+                        d.mocap_pos[self.mocap["sam"]] = (nx, ny, self.floor_z(nx, ny))
                 return
             i = self.crumb_i
             while i < len(self.crumbs) - 1 and math.dist(self.crumbs[i], (x, y)) < 0.25:

@@ -210,15 +210,7 @@ class Chores:
         stats = dict(games=0, robot_wins=0, reaches=0, reach_ok=0, uno_calls=0, caught=0, illegal=0, turns=0)
 
         def reach(target):
-            cur = h.arms_now()
-            sh0, el0, _ = h.ik_right(target + [0, 0, 0.08])
-            sh1, el1, err = h.ik_right(target)
-            kf = [(0.0, cur), (0.9, [cur[0], sh0, cur[2], el0]), (1.5, [cur[0], sh1, cur[2], el1]),
-                  (1.8, [cur[0], sh1, cur[2], el1]), (2.4, [cur[0], sh0, cur[2], el0]), (3.0, cur)]
-            best = 9.0
-            for k in range(int(3.1 / E.DT)):
-                h.step(legs=h.legs_now(), arms=SK.keyframes(kf, k * E.DT))
-                best = min(best, float(np.linalg.norm(h.hook_world() - target)))
+            best = b.touch(target)
             stats["reaches"] += 1
             stats["reach_ok"] += best < 0.06
             return best

@@ -111,6 +111,8 @@ def random_spot(h, rng, inside=True):
     import house as HS
     for _ in range(500):
         x, y = rng.uniform(0.6, 13.4), rng.uniform(0.6, 9.4)
+        if h.read(h.edge_dist, x, y) < 0.35:           # with one foot on a step nobody would start
+            continue
         if not h.occupied(x, y, 0.55) and all(math.dist((x, y), h.person_xy(n)) > 2.0 for n in h.b.people):
             return x, y
     return 7.0, 5.9

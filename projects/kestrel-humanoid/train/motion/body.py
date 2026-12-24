@@ -454,7 +454,8 @@ class Body:
         v = math.hypot(c[0], c[1])
         if v > 0.05:                                # ahead by no more than its speed is worth: a mark left far ahead by a
             u = B.yaw_dir(yaw, c[0] / v, c[1] / v)          # slow turn made it lunge at 1 m/s when told 0.3
-            lead = lead - max(0.0, lead @ u - 0.05 - 0.4 * v) * u
+            room = 0.05 + 0.15 * abs(c[1]) / v + 0.4 * v    # (a sidestep needs a mark farther off, or it stays where it is)
+            lead = lead - max(0.0, lead @ u - room) * u
         n = np.linalg.norm(lead)
         self.mark[:2] = [x, y] + lead * min(1.0, LEASH / max(n, 1e-6))
         self.mark[2] = yaw + np.clip(B.wrap(self.mark[2] - yaw), -0.35, 0.35)

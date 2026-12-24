@@ -2195,6 +2195,7 @@ class HouseBot:
         for q in later:
             if h.t - t0 < max_s and not near(q):
                 self.goto(q, stop=0.25, speed=0.35, max_s=25.0)
+        self._vac_missed(min(t0 + max_s, h.t + 480.0))
         got = int((~h.dirt_on & (h.dirt_xy[:, 0] < 1e5)).sum())
         total = int((h.dirt_xy[:, 0] < 1e5).sum())
         self.log(f"  [{h.t:6.1f} s] (vacuumed the {room}: {got} of {total} specks of dust)")
@@ -2206,6 +2207,51 @@ class HouseBot:
         self.release()
         self.retract(0.35)
         return got, total
+
+    def _vac_missed(self, until):
+        """Look round for the dust the lanes missed (beside the sofa, along a step) and take the head there, one spot after
+        the other: whichever is near, faces much the way it stands, and has the most dust on its last half metre."""
+        h = self.h
+        x, y, yaw = h.robot_pose()
+        d = h.obj_pos("hoover")[:2] - np.array([x, y])
+        ahead, right = d @ [math.cos(yaw), math.sin(yaw)], d @ [math.sin(yaw), -math.cos(yaw)]     # where the head is
+        tried = np.zeros(len(h.dirt_on), bool)
+        lvl = h.floor_z(x, y)
+        while h.t < until:
+            left = np.flatnonzero(h.dirt_on & ~tried)
+            if not len(left):
+                break
+            x, y, yaw = h.robot_pose()
+            pts, best = h.dirt_xy[left], None
+            for a in np.arange(16) * math.pi / 8:
+                f, r = np.array([math.cos(a), math.sin(a)]), np.array([math.sin(a), -math.cos(a)])
+                for i, q in zip(left, pts):
+                    p = q - ahead * f - right * r
+                    if h.occupied(*p, HS.ROBOT_R + 0.5 * self.VAC_ROOM, static=True) or h.read(h.edge_dist, *p) < 0.45 \
+                            or abs(h.floor_z(*p) - lvl) > 0.03 or any(math.dist(p, h.person_xy(n)) < 1.4 for n in h.b.people):
+                        continue
+                    e = pts - q
+                    n = int(((np.abs(e @ r) < 0.14) & (e @ f < 0.12) & (e @ f > -0.5)).sum())
+                    score = n - 0.6 * math.dist(p, (x, y)) - 0.3 * abs(wrap(a - yaw))
+                    if best is None or score > best[0]:
+                        best = (score, i, p, a, f)
+            if best is None:
+                break
+            _, i, p, a, f = best
+            tried[i] = True
+            # head up, over there, head down, one stroke. (Turning with it on the floor, it hooked behind the G1's own foot,
+            # which dragged it along until it tripped.)
+            self.to_carry()
+            back = p - 0.35 * f
+            if h.occupied(*back, HS.ROBOT_R, static=True) or h.read(h.edge_dist, *back) < 0.45:
+                back = p
+            self.goto(tuple(back), face=a, stop=0.12, speed=0.5, max_s=25.0)
+            if math.dist(h.robot_pose()[:2], back) > 0.5:
+                continue
+            self.vac_pose()
+            if back is not p:
+                self.goto(tuple(p), face=a, stop=0.08, speed=0.35, max_s=10.0)
+        self.to_carry()
 
     def vac_pose(self):
         """Arm low and forward, so the vacuum's head rests on the floor ahead of the right foot."""
@@ -2222,6 +2268,20 @@ class HouseBot:
         self.arms = [0.0, sh, -0.2, el]
 
     # ================================================================== sitting
+    def touch(self, p, lift=0.08):
+        """Seated: the hand down onto a point within reach, and back to where it was. Returns how near it came (m)."""
+        h = self.h
+        p, cur = np.asarray(p, float), h.arms_now()
+        sh0, el0, _ = h.ik_right(p + [0, 0, lift])
+        sh1, el1, _ = h.ik_right(p)
+        over, on = [cur[0], sh0, cur[2], el0], [cur[0], sh1, cur[2], el1]
+        kf = [(0.0, cur), (0.9, over), (1.5, on), (1.8, on), (2.4, over), (3.0, cur)]
+        best = 9.0
+        for k in range(int(3.1 / E.DT)):
+            h.step(legs=h.legs_now(), arms=SK.keyframes(kf, k * E.DT))
+            best = min(best, float(np.linalg.norm(h.hook_world() - p)))
+        return best
+
     def sit(self, chair=None):
         h = self.h
         if self.seated:
