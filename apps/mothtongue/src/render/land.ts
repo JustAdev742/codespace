@@ -248,31 +248,42 @@ vec2 wavelets(vec2 p, float t, float away) {
   return g;
 }`;
 
+/** Which way a river goes, how wide it is there, how high, and whether there is a town in it the other way up. */
+export interface Course {
+  at: (t: number) => { x: number; z: number };
+  half: (x: number, z: number) => number;
+  level: number;
+  town: boolean;
+}
+const PAST_THE_TOWN: Course = { at: riverAt, half: (x) => riverHalf(x) + 1.6, level: WATER, town: true };
+
 /** The river, which is mostly the moon. It comes right in under the quay, and into the bite that was taken out of it for the boats. */
-export function makeRiver(): THREE.Mesh {
+export function makeRiver({ at: goes, half, level, town }: Course = PAST_THE_TOWN): THREE.Mesh {
   const n = 90;
   const pos: number[] = [];
   const uv: number[] = [];
   const idx: number[] = [];
   for (let i = 0; i <= n; i++) {
     const t = i / n;
-    const p = riverAt(t);
-    const q = riverAt(t + 0.01);
+    const p = goes(t);
+    const q = goes(t + 0.01);
     const dx = q.x - p.x;
     const dz = q.z - p.z;
     const l = Math.hypot(dx, dz);
-    const w = riverHalf(p.x) + 1.6;
-    pos.push(p.x + (dz / l) * w, WATER, p.z - (dx / l) * w, p.x - (dz / l) * w, WATER, p.z + (dx / l) * w);
+    const w = half(p.x, p.z);
+    pos.push(p.x + (dz / l) * w, level, p.z - (dx / l) * w, p.x - (dz / l) * w, level, p.z + (dx / l) * w);
     uv.push(t * 40, 0, t * 40, 1);
     if (i < n) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
   }
-  const last = pos.length / 3;
-  for (const [u, v] of [[-20, 11], [-3.6, 11], [-3.6, -18], [-20, -18]] as const) {
-    const p = inTown(u, v);
-    pos.push(p.x, WATER, p.z);
-    uv.push(0, 0.5);
+  if (town) {
+    const last = pos.length / 3;
+    for (const [u, v] of [[-20, 11], [-3.6, 11], [-3.6, -18], [-20, -18]] as const) {
+      const p = inTown(u, v);
+      pos.push(p.x, WATER, p.z);
+      uv.push(0, 0.5);
+    }
+    idx.push(last, last + 1, last + 2, last, last + 2, last + 3);
   }
-  idx.push(last, last + 1, last + 2, last, last + 2, last + 3);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -292,7 +303,7 @@ export function makeRiver(): THREE.Mesh {
   hole.setIndex(web);
   const water = (which: number): THREE.ShaderMaterial => new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
-    defines: which < 0 ? {} : { HOLE: which },
+    defines: { ...(town ? { TOWN: 1 } : {}), ...(which < 0 ? {} : { HOLE: which }) },
     uniforms: { uStuff: night.uStuff, uTime: night.uTime, uPlash: night.uPlash, uParted: night.uParted, ...AIRS, ...SKIES },
     vertexShader: /* glsl */ `
 varying vec3 vP;
@@ -332,7 +343,9 @@ varying vec2 vUv;
 ${AIR}
 ${SKY_IN}
 ${RINGS}
+#ifdef TOWN
 ${QUAY_IN}
+#endif
 ${WAVELETS}
 ${DRAWN_BACK}
 #ifdef HOLE
@@ -370,15 +383,19 @@ void main() {
     float glance = 0.06 + 0.94 * pow(1.0 - saturate(dot(wave, -v)), 3.6);
     vec3 deep = mix(uAirDark * 0.6, vec3(0.03, 0.032, 0.019), 0.68) * (0.4 + 0.55 * uDay);
     vec3 sky = skyIn(up);
+#ifdef TOWN
     vec2 here = townOf(vP);
     vec4 stood = here.x > -26.0 && here.x < 0.0 && here.y > -18.0 && here.y < 16.0 ? quayIn(here, up) : vec4(0.0);
     sky = mix(sky, stood.rgb * (0.5 + 0.7 * uDay), stood.a);
+#endif
     vec3 wet = mix(deep, sky, glance);
+#ifdef TOWN
     // Where it laps there is a dark line, and a light one that can't keep still.
     float near = lapping(here);
     float lap = near + 0.03 * sin(uTime * 1.7 + (here.x + here.y) * 3.1) + 0.022 * sin(uTime * 2.9 - (here.x - here.y) * 7.3);
     wet *= 1.0 - 0.45 * smoothstep(0.34, 0.0, near);
     wet = mix(wet, (uMid + uLow) * 0.42 + 0.05, smoothstep(0.024, 0.0, abs(lap - 0.1)) * 0.75 * smoothstep(16.0, 5.0, away));
+#endif
     c = mix(c, wet, day);
   }
 #ifdef HOLE
@@ -399,6 +416,8 @@ void main() {
 }`,
   });
   const river = new THREE.Mesh(g, water(-1));
+  // There is only one river that would do it for anybody.
+  if (!town) return river;
   for (const k of [0, 1]) {
     const m = new THREE.Mesh(hole, water(k));
     m.frustumCulled = false;
@@ -411,7 +430,7 @@ void main() {
 
 /** Cut corn in rows and grass by the walls, thousands of each, by slices of the field. */
 // Blades are snipped out of felt: a strip that bends over and comes to a point.
-interface Blade {
+export interface Blade {
   x: number;
   z: number;
   h: number;
@@ -426,7 +445,7 @@ interface Blade {
   y?: number;
 }
 /** `flat` is how much of the light that comes from overhead they take. What stands by the road gets most of its light from the side, first thing. */
-function blades(list: Blade[], c: [number, number, number], tip: [number, number, number], flat = 0.8): THREE.BufferGeometry {
+export function blades(list: Blade[], c: [number, number, number], tip: [number, number, number], flat = 0.8): THREE.BufferGeometry {
   const pos: number[] = [];
   const nor: number[] = [];
   const col: number[] = [];
@@ -480,7 +499,7 @@ function blades(list: Blade[], c: [number, number, number], tip: [number, number
   return g;
 }
 
-const grass = (root = tint('mossDark', 0.65), tip = tint('sage', 0.8), flat = 0.8): THREE.BufferGeometry =>
+export const grass = (root = tint('mossDark', 0.65), tip = tint('sage', 0.8), flat = 0.8): THREE.BufferGeometry =>
   blades(
     Array.from({ length: 11 }, (_, i) => ({ x: (hash(i + 50) - 0.5) * 0.26, z: (hash(i + 59) - 0.5) * 0.26, h: 0.13 + hash(i + 54) * 0.22, lean: 0.05 + 0.15 * hash(i + 56), dir: i * 2.4, w: 0.013 + 0.007 * hash(i + 44) })),
     root,
@@ -489,7 +508,7 @@ const grass = (root = tint('mossDark', 0.65), tip = tint('sage', 0.8), flat = 0.
   );
 
 /** What nobody cut, gone to seed. */
-const dry = (): THREE.BufferGeometry =>
+export const dry = (): THREE.BufferGeometry =>
   blades(
     [
       ...Array.from({ length: 8 }, (_, i) => ({ x: (hash(i + 250) - 0.5) * 0.24, z: (hash(i + 259) - 0.5) * 0.24, h: 0.42 + hash(i + 254) * 0.34, lean: 0.1 + 0.2 * hash(i + 256), dir: i * 2.4, w: 0.0072, knob: 0.08 + 0.05 * hash(i + 251), husk: { fat: 0.6, color: tint('raffia', 0.5 + 0.2 * hash(i + 252)), sides: 3 } })),
@@ -501,7 +520,7 @@ const dry = (): THREE.BufferGeometry =>
   );
 
 /** Teasels: what they brush the nap up with, in a town that makes blankets. Half as big as they will be, so that they don't bend like grass. */
-const teasel = (): THREE.BufferGeometry => {
+export const teasel = (): THREE.BufferGeometry => {
   const heads = [[0, 0, 0.66, 1], [0.08, 0.5, 0.5, 0.8], [-0.07, 2.7, 0.44, 0.74], [0.05, 4.4, 0.36, 0.66]] as const;
   const list: Blade[] = [];
   heads.forEach(([out, dir, h, size], i) => {
@@ -517,13 +536,12 @@ const teasel = (): THREE.BufferGeometry => {
 };
 
 /** Grass bends. What the reapers left is too short and too dry to. */
-  const leafy = (): THREE.Material =>
+export const leafy = (): THREE.Material =>
   paint({
-        bump: 0.4,
-        key: 'tuft',
-        side: THREE.DoubleSide,
-        // Grass bends. What the reapers left is too short and too dry to.
-        sway: /* glsl */ `
+    bump: 0.4,
+    key: 'tuft',
+    side: THREE.DoubleSide,
+    sway: /* glsl */ `
 #ifdef USE_INSTANCING
 {
   vec3 root = instanceMatrix[3].xyz;
@@ -726,27 +744,40 @@ export function makeVerge(clear: (x: number, z: number) => boolean): THREE.Insta
     straw.push({ x: p.x, y, z: p.z, s: 0.65 + 0.6 * hash(i + 4100), a: i });
     if (i % 11 === 0) spiky.push({ x: p.x, y, z: p.z, s: 1.4 + 0.6 * hash(i + 4200), a: i });
   }
-  const reeds = blades(
+  return [...planted(grass(mixTint('mossDark', 'moss', 0.5, 0.72), mixTint('moss', 'raffiaDark', 0.4, 1.05), 0.25), turf, mat), ...planted(reeds(), reed, mat), ...planted(dry(), straw, mat), ...planted(teasel(), spiky, mat)];
+}
+
+/** What stands with its feet in a river. */
+export const reeds = (): THREE.BufferGeometry =>
+  blades(
     Array.from({ length: 9 }, (_, i) => ({ x: (hash(i + 150) - 0.5) * 0.5, z: (hash(i + 159) - 0.5) * 0.5, h: 0.8 + hash(i + 154) * 0.75, lean: 0.08 + 0.2 * hash(i + 156), dir: i * 2.4, w: 0.012 + 0.006 * hash(i + 144), ...(i % 4 === 1 ? { knob: 0.15 } : {}) })),
     tint('mossDark', 0.55),
     tint('raffiaDark', 0.72),
   );
+
+/** Where one clump of something is, how big, and which way round. */
+export interface Clump {
+  x: number;
+  y: number;
+  z: number;
+  s: number;
+  a: number;
+}
+/** A lot of one thing, a patch of ground at a time, so that whatever is behind the camera costs nothing. */
+export function planted(geo: THREE.BufferGeometry, all: readonly Clump[], mat: THREE.Material): THREE.InstancedMesh[] {
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
-  const fill = (geo: THREE.BufferGeometry, all: Spot[]): THREE.InstancedMesh[] => {
-    const by = new Map<string, Spot[]>();
-    for (const p of all) {
-      const key = `${Math.floor(p.x / 26)}/${Math.floor(p.z / 26)}`;
-      by.set(key, [...(by.get(key) ?? []), p]);
-    }
-    return [...by.values()].map((spots) => {
-      const mesh = new THREE.InstancedMesh(geo, mat, spots.length);
-      spots.forEach((p, i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, p.y - 0.01, p.z), q.setFromAxisAngle(up, p.a), new THREE.Vector3(p.s, p.s, p.s))));
-      mesh.receiveShadow = true;
-      mesh.computeBoundingSphere();
-      return mesh;
-    });
-  };
-  return [...fill(grass(mixTint('mossDark', 'moss', 0.5, 0.72), mixTint('moss', 'raffiaDark', 0.4, 1.05), 0.25), turf), ...fill(reeds, reed), ...fill(dry(), straw), ...fill(teasel(), spiky)];
+  const by = new Map<string, Clump[]>();
+  for (const p of all) {
+    const key = `${Math.floor(p.x / 26)}/${Math.floor(p.z / 26)}`;
+    by.set(key, [...(by.get(key) ?? []), p]);
+  }
+  return [...by.values()].map((spots) => {
+    const mesh = new THREE.InstancedMesh(geo, mat, spots.length);
+    spots.forEach((p, i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, p.y - 0.01, p.z), q.setFromAxisAngle(up, p.a), new THREE.Vector3(p.s, p.s, p.s))));
+    mesh.receiveShadow = true;
+    mesh.computeBoundingSphere();
+    return mesh;
+  });
 }

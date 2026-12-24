@@ -37,8 +37,15 @@ export const night = {
   uVast: { value: 1.05 },
   /** How wide one dot of the screen is, a metre away. */
   uPixel: { value: 0.001 },
-  /** Everything that has been written on the ground, from straight above. */
+  /** Everything that has been written on the ground, from straight above; and what turns metres into the sides of it. */
   uMarks: { value: null as THREE.Texture | null },
+  uFrame: { value: new THREE.Vector4(1 / 18.5, 1 / 18.5, 0, 0) },
+  /** How high the mud comes up out of whichever river this is. */
+  uShore: { value: WATER + 0.42 },
+  /** How much of the red has gone out of everything. */
+  uRed: { value: 0 },
+  /** Where it is coming from, how far it has got, and nought if there is no such thing. */
+  uQuiet: { value: new THREE.Vector4(0, 0, 0, 0) },
   /** The small fire by the gate, for anything that can see it in a puddle. */
   uSmallFire: { value: new THREE.Vector4(0, 1, 0, 0) },
   /** How tall each of them is. */
@@ -270,6 +277,115 @@ vec2 ringsAt(vec2 p) {
   return sum;
 }`;
 
+/**
+ * When it goes quiet. It comes from somewhere, and goes outwards, and whatever it has been past is unbleached
+ * linen: the colour first, and then the threads, one at a time, until there is nothing left but what was under it.
+ * Below nought it hasn't got here; by one there is no colour left; by two there is nothing standing.
+ */
+export const QUIET = /* glsl */ `
+uniform vec4 uQuiet;
+float sinceQuiet(vec2 p) {
+  if (uQuiet.w < 0.5) return -1.0;
+  vec2 d = p - uQuiet.xy;
+  // It goes along some lanes before others.
+  float round = atan(d.y, d.x);
+  return (uQuiet.z - length(d) + 1.1 * sin(round * 9.0 + 0.7) + 0.7 * sin(round * 23.0 + d.x * 0.21)) / 5.5;
+}`;
+/** What is standing comes down a little, as whatever was holding it up comes out. */
+const SAG = /* glsl */ `if (uQuiet.w > 0.5) {
+#ifdef USE_INSTANCING
+  vec3 stood = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+#else
+  vec3 stood = (modelMatrix * vec4(transformed, 1.0)).xyz;
+#endif
+  float loose = clamp((sinceQuiet(stood.xz) - 0.7) / 1.3, 0.0, 1.0);
+  float own = 0.5 + 0.5 * sin(stood.x * 1.9 + stood.z * 2.7 + stood.y * 1.3);
+  transformed.y -= loose * loose * (0.5 + 1.5 * own) * min(1.0, max(0.0, transformed.y) * 0.6 + 0.2);
+  transformed.xz += loose * uWind.xz * (0.2 + 0.5 * own) * 0.5;
+}`;
+const LINEN = tint('linen', 0.92)
+  .map((v) => v.toFixed(4))
+  .join(', ');
+const REDS = /* glsl */ `
+if (uRed > 0.0) {
+  // Everything red, one after another.
+  float red = max(0.0, diffuseColor.r - 1.5 * max(diffuseColor.g, diffuseColor.b));
+  float turn = fract(sin(dot(floor(vRest * 4.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+  float gone = smoothstep(0.0, 0.35, uRed * 1.35 - turn);
+  vec3 ash = vec3(diffuseColor.r * 0.42 + diffuseColor.g * 0.5) * vec3(1.0, 0.95, 0.84);
+  diffuseColor.rgb = mix(diffuseColor.rgb, ash, gone * smoothstep(0.01, 0.06, red));
+}`;
+/** So many threads to the metre. */
+const clothStanding = (many: number): string => /* glsl */ `
+float linen = 0.0;
+float since = sinceQuiet(vSpot.xz);
+if (since > 0.0) {
+  vec3 a = abs(restN);
+  bool side = a.x > a.y && a.x > a.z;
+  bool top = !side && a.y > a.z;
+  vec2 q = (side ? vRest.zy : top ? vRest.xz : vRest.xy) * ${many.toFixed(1)};
+  vec2 id = floor(q);
+  vec2 off = (fract(q) - 0.5) * 2.0;
+  float weft = fract(sin(id.y * 12.9898 + 4.1) * 43758.5453);
+  float warp = fract(sin(id.x * 78.233 + 1.7) * 43758.5453);
+  bool over = mod(id.x + id.y, 2.0) < 0.5;
+  linen = smoothstep(0.0, 0.8, since * 1.5 - 0.5 * (over ? weft : warp));
+  // Across, first, and then up and down.
+  bool across = weft > (since - 0.7) * 1.35;
+  bool down = warp > (since - 1.0) * 1.05;
+  if (!((across && (down || abs(off.y) < 0.62)) || (down && abs(off.x) < 0.62))) discard;
+  bool front = across && (over || !down);
+  vec2 bow = front ? vec2(0.0, off.y) : vec2(off.x, 0.0);
+  float body = 1.0 - 0.5 * dot(bow, bow) - 0.22 * (front ? off.x * off.x : off.y * off.y) * float(across && down);
+  bow *= -0.85;
+  grain.slope = mix(grain.slope, side ? vec3(0.0, bow.y, bow.x) : top ? vec3(bow.x, 0.0, bow.y) : vec3(bow, 0.0), linen);
+  grain.hollow = mix(grain.hollow, body, linen);
+  grain.height = mix(grain.height, 0.5, linen);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${LINEN}) * (0.5 + 0.5 * body) * (0.9 + 0.16 * (front ? weft : warp)), linen);
+  fuzzHere = mix(fuzzHere, 0.45, linen);
+}`;
+/** And the ground, which is what all of it was sewn on. */
+const CLOTH_LAID = /* glsl */ `
+float linen = 0.0;
+{
+  float since = sinceQuiet(vSpot.xz);
+  if (since > -0.3) {
+    // It doesn't stop in a line. Every thread gives up where it gives up.
+    vec2 q = vSpot.xz * 21.0;
+    vec2 id = floor(q);
+    float far = distance(vSpot.xyz, cameraPosition);
+    float own = mod(id.x + id.y, 2.0) < 0.5 ? fract(sin(id.y * 12.9898) * 43758.5453) : fract(sin(id.x * 78.233) * 43758.5453);
+    float lump = texture(uStuff, vec3(vSpot.xz * 0.06, ${LAYER.brush.toFixed(1)})).z;
+    linen = smoothstep(0.0, 0.1 + 0.012 * far, since + (lump - 0.5) * 0.5 - 0.22 * own + 0.05);
+    if (linen > 0.0) {
+      vec2 at = vSpot.xz * 1.12;
+      vec4 weave = texture(uStuff, vec3(at, ${LAYER.weave.toFixed(1)}));
+      vec4 fine = texture(uStuff, vec3(at * 0.23 + 0.31, ${LAYER.weave.toFixed(1)}));
+      vec2 lie = (weave.xy * 2.0 - 1.0) * 0.9 + (fine.xy * 2.0 - 1.0) * 0.25;
+      // It has been kept folded, in somebody's chest, for longer than anybody has been alive.
+      vec2 fold = vec2(vSpot.x * 0.94 + vSpot.z * 0.34, vSpot.z * 0.94 - vSpot.x * 0.34) / vec2(6.4, 5.2);
+      fold += 0.012 * sin(fold.yx * 7.0);
+      vec2 over = (fract(fold) - 0.5) * vec2(6.4, 5.2);
+      vec2 edge = 1.0 - smoothstep(0.02, 0.16 + 0.006 * far, 0.5 * vec2(6.4, 5.2) - abs(over));
+      vec2 ridge = -sign(over) * edge * (1.0 - 2.0 * step(0.5, fract(floor(fold + 0.5).yx * 0.5 + floor(fold.yx) * 0.5))) * 0.34;
+      // And it lies in long soft creases, wherever it is on a slope.
+      vec2 slack = (texture(uStuff, vec3(vSpot.xz * 0.021 + 0.6, ${LAYER.brush.toFixed(1)})).xy - 0.5) * 0.55;
+      vec2 lean = lie + vec2(ridge.x * 0.94 - ridge.y * 0.34, ridge.x * 0.34 + ridge.y * 0.94) + slack;
+      // The only marks on it are hers.
+      vec2 g = tiltHere();
+      g *= smoothstep(0.02, 0.09, length(g));
+      vec3 blank = vec3(${LINEN}) * (0.62 + 0.42 * weave.w) * (0.94 + 0.12 * fine.w) * (1.0 - 0.1 * max(edge.x, edge.y)) * (1.0 - 0.42 * mark.r);
+      grain.slope = mix(grain.slope, vec3(lean.x, 0.0, lean.y) + vec3(g.x, 0.0, g.y) * 1.3 / uBump, linen);
+      grain.height = mix(grain.height, 0.5, linen);
+      grain.hollow = mix(grain.hollow, 0.8, linen);
+      diffuseColor.rgb = mix(diffuseColor.rgb, blank, linen);
+      fuzzHere = mix(fuzzHere, 0.3, linen);
+      damp *= 1.0 - linen;
+      pool *= 1.0 - linen;
+    }
+  }
+}`;
+
 /** How long and how wide the unrolled picture of the road is, in metres. */
 export const LANE = { long: 118, wide: 4.4 } as const;
 
@@ -292,11 +408,15 @@ Grain groundAt(vec2 p, float scale, float far) {
   return flatAt(mix(textureGrad(uStuff, vec3(p * s, 0.0), gx, gy), textureGrad(uStuff, vec3(p * s * 0.25, 0.0), gx * 0.25, gy * 0.25), smoothstep(0.3, 1.0, fract(level))));
 }
 uniform sampler2D uMarks;
-const float SPREAD = 18.5;
+uniform vec4 uFrame;
 const float DOT = 0.021;
-vec4 marksAt(vec2 p) { return texture2D(uMarks, p / (2.0 * SPREAD) + 0.5); }
+vec2 sheetAt(vec2 p) { return (p * uFrame.xy + uFrame.zw) * 0.5 + 0.5; }
+vec4 marksAt(vec2 p) { return texture2D(uMarks, sheetAt(p)); }
 float dentAt(vec2 p) { vec4 m = marksAt(p); return m.b * 0.02 - m.r * 0.034; }
-vec4 marksHere() { return max(abs(vSpot.x), abs(vSpot.z)) < SPREAD - 0.05 ? marksAt(vSpot.xz) : vec4(0.0); }
+vec4 marksHere() {
+  vec2 q = abs(sheetAt(vSpot.xz) - 0.5);
+  return max(q.x, q.y) < 0.4985 ? marksAt(vSpot.xz) : vec4(0.0);
+}
 vec2 tiltHere() { return vec2(dentAt(vSpot.xz + vec2(DOT, 0.0)) - dentAt(vSpot.xz - vec2(DOT, 0.0)), dentAt(vSpot.xz + vec2(0.0, DOT)) - dentAt(vSpot.xz - vec2(0.0, DOT))) / (2.0 * DOT); }
 `,
   lane: /* glsl */ `
@@ -461,6 +581,8 @@ export interface PaintOptions {
   loose?: boolean;
   /** Somebody: the moon finds the edge of them, and the dark never quite has them. */
   figure?: number;
+  /** Nothing happens to this when it goes quiet. */
+  kept?: boolean;
 }
 
 /**
@@ -495,6 +617,7 @@ uniform float uTime;
 uniform float uBoil;
 uniform float uBoilAmount;
 uniform vec3 uWind;
+${o.ground || o.kept ? '' : QUIET}
 ${o.declare ?? ''}`,
       )
       .replace('#include <color_pars_vertex>', THREE.ShaderChunk.color_pars_vertex.replace('varying', 'centroid varying'))
@@ -524,7 +647,12 @@ ${o.ground === 'lane' ? 'vLane = aLane;' : ''}
 ${o.ground ? 'vBare' : 'vLayer'} = aSurf.x;
 vSurf = vec4(aSurf.yzw, aBake.x);`,
       )
-      .replace('#include <skinning_vertex>', `#include <skinning_vertex>\n${o.sway ?? ''}`)
+      .replace(
+        '#include <skinning_vertex>',
+        `#include <skinning_vertex>
+${o.sway ?? ''}
+${o.ground || o.kept ? '' : SAG}`,
+      )
       .replace(
         '#include <fog_vertex>',
         /* glsl */ `#include <fog_vertex>
@@ -567,7 +695,10 @@ uniform float uFigure;
 uniform float uDrain;
 ${TRIPLANAR}
 ${AIR}
-${o.ground ? `${TRODDEN[o.ground]}#define SHORE ${(WATER + 0.42).toFixed(3)}
+uniform float uRed;
+${QUIET}
+${o.ground ? `${TRODDEN[o.ground]}uniform float uShore;
+#define SHORE uShore
 uniform vec3 uMud;${SKY_IN}${o.ground === 'lane' ? GATE_IN : ''}${RINGS}${DRAWN_BACK}` : TUNNEL}
 ${o.declareFragment ?? ''}`,
       )
@@ -672,7 +803,8 @@ ${
     : `float mixed = texture(uStuff, vec3(vRest.xz * 0.31 * min(vSurf.x, 3.0) + vRest.y * vec2(0.17, 0.29) * min(vSurf.x, 3.0), ${LAYER.brush.toFixed(1)})).z;`
 }
 diffuseColor.rgb *= (0.66 + 0.62 * grain.hollow) * (0.8 + 0.42 * mixed);
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(1.02, 1.0, 0.95), uDrain);`,
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(1.02, 1.0, 0.95), uDrain);
+${o.kept || o.ground === 'sett' ? 'float linen = 0.0;' : o.ground ? CLOTH_LAID : `${o.figure ? '' : REDS}${clothStanding(o.figure ? 46 : 17)}`}`,
       )
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(vSurf.y + (0.5 - grain.height) * 0.25${o.ground ? ' - 0.4 * damp' : ''}, 0.08, 1.0);`)
       .replace(
@@ -686,7 +818,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.
       )
       .replace(
         '#include <emissivemap_fragment>',
-        /* glsl */ `${o.ground ? '' : 'totalEmissiveRadiance += diffuseColor.rgb * vSpot.w;'}
+        /* glsl */ `${o.ground ? '' : 'totalEmissiveRadiance += diffuseColor.rgb * vSpot.w * (1.0 - linen);'}
 if (uMoth.w > 0.0) {
   // A story gives off a little light of its own.
   vec3 to = uMoth.xyz - vSpot.xyz;
@@ -763,7 +895,7 @@ reflectedLight.directSpecular *= vSurf.w${o.ground ? ' * mix(0.4, 1.5, damp) * (
       )
       .replace('#include <fog_fragment>', 'gl_FragColor.rgb = throughAir(gl_FragColor.rgb, vSpot.xyz, cameraPosition);');
   };
-  const key = `paint${o.key ?? ''}${o.solid ? '!' : ''}${o.loose ? '~' : ''}${o.figure ? '@' : ''}`;
+  const key = `paint${o.key ?? ''}${o.solid ? '!' : ''}${o.loose ? '~' : ''}${o.figure ? '@' : ''}${o.kept ? '+' : ''}`;
   m.customProgramCacheKey = () => key;
   m.userData.bump = bump;
   m.userData.worn = worn;
