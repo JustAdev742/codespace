@@ -19,10 +19,25 @@ static void barrier(const char* car, float crushLo, float crushHi, float peakLo,
 }
 TEST(crash, barrier_sedan) { barrier("sedan", 0.60f, 0.78f, 33, 48, 65, 85, 0.08f, 0.23f); }
 TEST(crash, barrier_hatch) { barrier("hatch", 0.55f, 0.78f, 33, 56, 60, 85, 0.05f, 0.23f); }
-TEST(crash, barrier_pickup) { barrier("pickup", 0.65f, 0.80f, 34.5f, 55, 65, 90, 0.03f, 0.20f); }
+TEST(crash, barrier_pickup) { barrier("pickup", 0.65f, 0.80f, 34.5f, 55, 65, 90, 0.08f, 0.20f); }
 TEST(crash, barrier_coupe) { barrier("coupe", 0.55f, 0.78f, 33, 50, 60, 88, 0.08f, 0.23f); }
 
 TEST(crash, barrier_fast) { CarRig r("sedan"); const Barrier b(r, 100); METRIC("energy unaccounted for", 100 * b.error, -2, 2, "%"); INFO("crush", b.crush, "m"); INFO("peak", b.peak, "g"); }
+
+// Rigid poles of 305 mm (12 in), as at the Federal Outdoor Impact Laboratory of the US road administration. A pole meets the car between
+// its rails and is stopped by the engine and the bulkhead behind it. Measured there: a small car of 820 kg at 35 km/h, pole at 0, 0.23 and
+// 0.47 m from the middle, 0.52 to 0.62 m (FHWA-RD-01-047, fig. 14; peak 19 to 33 times the car's weight); pickups of 1.9 to 2.1 t at 45 to 48 km/h in the middle,
+// 0.79 to 0.92 m (tests 96F008 to 96F015). The limits allow a third more: these are other cars, and ours give way more easily there.
+static void pole(const char* car, float kmh, float y, float lo, float hi) {
+  CarRig r(car); const float R = 0.1525f; float nose = 0; for (const SkinPoint& p : r.m.frame.skin) nose = maxf(nose, p.x.x);
+  Body b{}; b.shape = kCylinder; b.half = {R, R, 1.5f}; b.pos = {nose + 0.3 + R, y, 1.5}; b.rot = {0, 0, 0, 1}; r.w.addBody(b); r.reset(kmh / 3.6f); r.car.controls.gear = 0; r.car.controls.ignition = 0;
+  const double E0 = booked(r.car, r.w), K0 = r.car.kinetic(); float most = 0, back = 0; std::vector<float> f, m; for (int i = 0; i < 100; ++i) { r.car.nPush = 0; r.step(); most = maxf(most, (float)r.pos().x - 0.3f); back = minf(back, r.car.s->chassis().v.x); float q = 0; for (int k = 0; k < r.car.nPush; ++k) q += r.car.push[k].f.x; f.push_back(q / 2.5f); }
+  float peak = 0; for (size_t i = 2; i < f.size(); ++i) peak = maxf(peak, (f[i] + f[i - 1] + f[i - 2]) / 3);
+  char s[80]; std::snprintf(s, sizeof s, "%s, pole %.2f m off the middle: crush", car, y); METRIC(s, most, lo, hi, "m"); INFO("peak force on the pole", peak, "kN"); METRIC("peak force / weight", peak * 1000 / (r.m.mass * 9.81f), 10, 45, "");
+  METRIC("rebound", -back / (kmh / 3.6f), 0, 0.4, ""); METRIC("energy unaccounted for", 100 * (booked(r.car, r.w) - E0) / K0, -2, 2, "%");
+}
+TEST(crash, pole_small_car) { for (float y : {0.0f, 0.23f, 0.47f}) pole("hatch", 35, y, 0.45f, 0.83f); }
+TEST(crash, pole_pickup) { pole("pickup", 46, 0, 0.7f, 1.2f); }
 
 TEST(crash, barrier_timestep) {                               // the same crash with half the step
   CarRig a("sedan", 400), b("sedan", 800); b.m.frame.substep *= 0.5f; const Barrier x(a, 56), y(b, 56);

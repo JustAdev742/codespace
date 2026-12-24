@@ -19,7 +19,7 @@ void Vehicle::init(const Model* model) {
   for (int k = 0; k < 3; ++k) sk[k].resize(ns);
   for (auto& a : sp) a.resize(ns + nn + 4);
   skBest.resize(ns + nn + 4); skGap.resize(ns + nn + 4); skGap2.resize(ns + nn + 4); skTri2.resize(ns + nn + 4); skTri.resize(ns + nn + 4); skWay.resize(ns + nn + 4);
-  ap.reserve(m->links.n + 2 * m->sliders.n + 6 * m->bushes.n + m->struts.n + m->arbs.n + 8); con.reserve(512); bumps.reserve(768); pressOld.reserve(kMaxPresses);
+  ap.reserve(m->links.n + 2 * m->sliders.n + 6 * m->bushes.n + m->struts.n + m->arbs.n + 8); con.reserve(512); ridges.reserve(768); bars.reserve(192); barAt.resize(nn + 1); bumps.reserve(768); pressOld.reserve(kMaxPresses);
   const int parts = kMaxClusters - 1 + m->wheels.n; tris = (Tri*)al.get(sizeof(Tri) * (size_t)(TriSoup::kMax + parts * kStrayMax + 2 * (F.skin.n + nn) + kFarMax), 16); around.soup.t = tris; around.soup.cap = TriSoup::kMax; stray.resize(parts);
   for (int i = 0; i < parts; ++i) { stray[i] = Around{}; stray[i].soup.t = tris + TriSoup::kMax + i * kStrayMax; stray[i].soup.cap = kStrayMax; stray[i].soup.keep = i >= kMaxClusters - 1; } strayPt.reserve(nn + F.skin.n); farPt.reserve(nn + F.skin.n); farAt.resize(nn + F.skin.n + 1); farOut.resize(ns + nn + 4); for (uint8_t& q : farOut) q = 0; lump.resize(BlockSys::kMaxN); for (Lump& q : lump) q = {}; skinOff.resize(F.skin.n + 1); for (auto& q : skinOff) q = 0;
   tw.resize(m->wheels.n); soil.resize(256 * m->wheels.n);

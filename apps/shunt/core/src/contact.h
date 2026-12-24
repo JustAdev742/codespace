@@ -17,15 +17,21 @@ struct ContactSide {
   int32_t n = 0; int16_t blk[kMax]; float w[kMax]; v3 r[kMax];     // r: from the block's reference point to the contact, world axes
   void add(int b, v3 arm, float share) {
     for (int i = 0; i < n; ++i) if (blk[i] == b) { w[i] += share; return; }
-    if (n < kMax) { blk[n] = (int16_t)b; w[n] = share; r[n++] = arm; }
+    more(b, arm, share);
   }
+  void more(int b, v3 arm, float share) { if (n < kMax) { blk[n] = (int16_t)b; w[n] = share; r[n++] = arm; } }      // the same block may come again with another arm
   v3 velocity(const Vec6* y) const {
     v3 v{0, 0, 0}; for (int i = 0; i < n; ++i) v += (y[blk[i]].lin() + cross(y[blk[i]].ang(), r[i])) * w[i];
     return v;
   }
 };
 
-enum ContactKind : int8_t { kSkinWorld, kNodeWorld, kWheelWorld, kLegWorld, kOwnParts, kSkinCar, kFrameCar };
+enum ContactKind : int8_t { kSkinWorld, kNodeWorld, kBarWorld, kWheelWorld, kLegWorld, kOwnParts, kSkinCar, kFrameCar };
+
+// Stiffness of a lump of steel pressed flat, of a node or member before that, and the force that crushes its section, for a car of 1300 kg [N/m, N/m, N].
+constexpr float kSolid = 6e7f, kNodeSpring = 2.5e6f, kNodeCrush = 1.6e5f;
+constexpr float kThinCrush = 8e4f;              // and the force that folds a bulkhead or a radiator (estimate) [N]
+constexpr float kWakeSpeed = 1.2f;              // structure behind a surface that will be hit within kWakeSteps at more than this speed wakes up [m/s]
 
 struct Contact {
   ContactSide a;                // the side that is pushed along n
@@ -36,7 +42,7 @@ struct Contact {
   float Fy = 1e30f, room = 0;   // force at which the surface gives way [N], and how far it can [m]
   float hard = 0, from = 1e30f; // metal pressed flat: extra stiffness [N/m] beyond this depth [m]
   float mu = 0;
-  int8_t kind = kSkinWorld; bool asleep = false; int16_t id = 0, tri = -1;   // skin point, node, wheel or pair; triangle it touches (of the world or of the other car's skin)
+  int8_t kind = kSkinWorld; bool asleep = false; int16_t id = 0, tri = -1;   // skin point, node, member, wheel or pair; triangle it touches (of the world or of the other car's skin)
 
   // At the present iterate:
   v3 F;                         // force on side a [N]
@@ -81,6 +87,13 @@ struct Contact {
 //           direction of the push is the line between them.
 struct Vehicle;
 struct CarContact { Vehicle *a = nullptr, *b = nullptr; Contact c; ContactSide other; };
+
+// Velocity of the surface at p, and its friction for bodywork.
+struct VehicleState; struct World; struct Tri;
+v3 surfaceVelocity(const World& w, const VehicleState& S, const Tri& T, v3 p);
+float rubbing(const World& w, const Tri& T);
+// Closest points of two segments, as shares of their lengths.
+void closestOf(v3 a0, v3 a1, v3 b0, v3 b1, float& s, float& t);
 
 // Adds the stiffness and force of one side to a car's equation system. v: relative velocity at the present iterate that is
 // due to the solution y (the linearisation point).

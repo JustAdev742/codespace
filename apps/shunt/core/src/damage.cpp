@@ -54,7 +54,10 @@ void Vehicle::damage(float dt) {
   // when the brackets that hold it are bent by more than 4 cm.
   if (M.radiatorNode >= 0) {
     const v3 r = nodeWorld(M.radiatorNode).p; float squeeze = node[M.radiatorNode].crush, held = 0;
-    for (int i = 0; i < F.nodes.n; ++i) if ((F.nodes[i].kind == kNodeBumper && F.nodes[i].panel == kBumperF) || i == M.engineNode) squeeze = maxf(squeeze, F.nodes[i].r + F.nodes[M.radiatorNode].r - len(nodeWorld(i).p - r));
+    for (int i = 0; i < F.nodes.n; ++i) if ((F.nodes[i].kind == kNodeBumper && F.nodes[i].panel == kBumperF) || F.nodes[i].kind == kNodeEngine) {
+      v3 q = nodeWorld(i).p - r; if (i == M.engineNode && M.engineSide >= 0) { const v3 l = nodeWorld(M.engineSide).p - r - q; q += l * clampf(-dot(q, l) / len2(l), 0, 1); }      // the nearest place of the power unit
+      squeeze = maxf(squeeze, F.nodes[i].r + F.nodes[M.radiatorNode].r - len(q));
+    }
     for (int a = F.adjStart[M.radiatorNode]; a < F.adjStart[M.radiatorNode + 1]; ++a) { const BeamState& B = beam[F.adjBeam[a]]; held += !B.broken; squeeze = maxf(squeeze, absf(B.L0 - F.beams[F.adjBeam[a]].made) - 0.04f); }
     if (!held) squeeze = 1;                                                     // torn out, and its hoses with it
     S.hole = maxf(S.hole, clampf(squeeze / 0.04f, 0.0f, 1.0f));

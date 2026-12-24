@@ -96,7 +96,7 @@ void Vehicle::begin(const World& w, float dt) {
   ext.n = sys.n; std::memcpy((void*)ext.d, sys.x.d, sizeof(Vec6) * (size_t)sys.n);
   beginFlex(); beginSuspension();
   skinPlaced = false; if (nSkinLive || nBare || strayPt.n) placeSkin(); else placeBox({1e30f, 1e30f, 1e30f}, {-1e30f, -1e30f, -1e30f});
-  nTris = TriSoup::kMax + kStrayMax * stray.n; touchWorld(w); touchStrays(w); touchWheels(w); touchLegs(w);
+  nTris = TriSoup::kMax + kStrayMax * stray.n; touchWorld(w); touchStrays(w); touchBars(w); touchWheels(w); touchLegs(w);
 }
 
 void Vehicle::beginMasses(const World& w) {
@@ -139,7 +139,7 @@ bool Vehicle::knows(const Around& a, v3 c, v3 e) const {
 void Vehicle::look(const World& w, Around& a, v3 c, v3 e, v3 v, bool bodies) {
   if (!knows(a, c, e) || a.version != w.version) {
     const float pad = 0.35f + len(v) * 0.03f; a.c = s->origin + (c + v * 0.02f); a.h = e + v3{pad, pad, pad};
-    a.soup.reset(c); w.gather(s->origin, a.c, a.h, a.soup); a.version = w.version; a.fixed = a.soup.n; a.tooMany = a.soup.full;
+    a.fresh = true; a.soup.reset(c); w.gather(s->origin, a.c, a.h, a.soup); a.version = w.version; a.fixed = a.soup.n; a.tooMany = a.soup.full;
   }
   a.soup.n = a.fixed; a.soup.full = a.tooMany;
   if (bodies) { w.gatherBodies(s->origin, a.c, a.h, a.soup); if (a.soup.full && a.soup.keep) a.h = {-1, -1, -1}; }      // they have pushed some ground out of the list
@@ -269,6 +269,7 @@ void Vehicle::bookDrive() {
 void Vehicle::finish(const World& w) {
   VehicleState& S = *s; const Model& M = *m; const float dt = wk.dt; BodyState& B0 = S.chassis(); const v3 before = wk.v0; bookDrive();
   if (!wk.impact) { finishSuspension(); finishContacts(w); shiftSkinMarks(); }
+  keepBars();
   // Angular momentum is carried along exactly. For a wheel carrier (c >= 0) it includes the spin of its wheels: the solver has
   // seen their gyroscopic torque at the predicted spin, which is replaced here by the real change. A part that tumbles (more than
   // a hundredth of a radian per step) turns freely between two half kicks, in steps of at most a tenth of a radian. A carrier on its

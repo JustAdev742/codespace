@@ -277,33 +277,34 @@ void ShuntWorld::find_bodies() {
       bool known = false;
       for (Moving &m : bodies) if (m.node == body->get_instance_id()) known = m.seen = true;
       if (known) continue;
-      const CollisionShape3D *shape = nullptr;
-      for (int c = 0; c < body->get_child_count() && !shape; ++c) shape = Object::cast_to<CollisionShape3D>(body->get_child(c));
-      if (!shape || shape->get_shape().is_null()) continue;
-      const Ref<Shape3D> form = shape->get_shape();
-      Vector3 half;
-      sh_body_desc desc = {};
-      desc.shape = SH_BOX;
-      Transform3D at = shape->get_transform();
-      if (const BoxShape3D *box = Object::cast_to<BoxShape3D>(*form)) half = box->get_size() / 2;
-      else if (const SphereShape3D *sphere = Object::cast_to<SphereShape3D>(*form)) { desc.shape = SH_SPHERE; half = Vector3(1, 1, 1) * sphere->get_radius(); }
-      else if (const CylinderShape3D *can = Object::cast_to<CylinderShape3D>(*form)) { desc.shape = SH_CYLINDER; half = Vector3(can->get_radius(), can->get_height() / 2, can->get_radius()); }
-      else if (const CapsuleShape3D *pill = Object::cast_to<CapsuleShape3D>(*form)) { desc.shape = SH_CYLINDER; half = Vector3(pill->get_radius(), pill->get_height() / 2, pill->get_radius()); }
-      else { const AABB box = form->get_debug_mesh()->get_aabb(); half = box.size / 2; at = at * Transform3D(Basis(), box.get_center()); }
-      half *= body->get_global_transform().basis.get_scale().abs() * at.basis.get_scale().abs();
-      desc.half[0] = float(half.z); desc.half[1] = float(half.x); desc.half[2] = float(half.y);      // the core's cylinder stands along its z, which is Godot's y
-      if (desc.shape != SH_BOX) desc.half[0] = float(half.x);
       RigidBody3D *rigid = Object::cast_to<RigidBody3D>(body);
-      const bool pushed = rigid && !rigid->is_freeze_enabled();
-      desc.mass = pushed ? float(rigid->get_mass()) : 0;
-      Ref<PhysicsMaterial> material;      // of bodywork that rubs on it; without one it goes by the surface
-      if (rigid) material = rigid->get_physics_material_override();
-      else if (const StaticBody3D *still = Object::cast_to<StaticBody3D>(body)) material = still->get_physics_material_override();
-      desc.friction = material.is_valid() ? float(material->get_friction()) : 0;
-      desc.surface = surface_of(body);
-      const int id = sh_world_add_body(w, &desc);
-      if (id < 0) continue;
-      bodies.push_back({body->get_instance_id(), id, at, pushed, true});
+      for (int c = 0; c < body->get_child_count(true); ++c) {      // every shape of it, those that a script or an extension made as well
+        const CollisionShape3D *shape = Object::cast_to<CollisionShape3D>(body->get_child(c, true));
+        if (!shape || shape->is_disabled() || shape->get_shape().is_null()) continue;
+        const Ref<Shape3D> form = shape->get_shape();
+        Vector3 half;
+        sh_body_desc desc = {};
+        desc.shape = SH_BOX;
+        Transform3D at = shape->get_transform();
+        if (const BoxShape3D *box = Object::cast_to<BoxShape3D>(*form)) half = box->get_size() / 2;
+        else if (const SphereShape3D *sphere = Object::cast_to<SphereShape3D>(*form)) { desc.shape = SH_SPHERE; half = Vector3(1, 1, 1) * sphere->get_radius(); }
+        else if (const CylinderShape3D *can = Object::cast_to<CylinderShape3D>(*form)) { desc.shape = SH_CYLINDER; half = Vector3(can->get_radius(), can->get_height() / 2, can->get_radius()); }
+        else if (const CapsuleShape3D *pill = Object::cast_to<CapsuleShape3D>(*form)) { desc.shape = SH_CYLINDER; half = Vector3(pill->get_radius(), pill->get_height() / 2, pill->get_radius()); }
+        else { const AABB box = form->get_debug_mesh()->get_aabb(); half = box.size / 2; at = at * Transform3D(Basis(), box.get_center()); }
+        half *= body->get_global_transform().basis.get_scale().abs() * at.basis.get_scale().abs();
+        desc.half[0] = float(half.z); desc.half[1] = float(half.x); desc.half[2] = float(half.y);      // the core's cylinder stands along its z, which is Godot's y
+        if (desc.shape != SH_BOX) desc.half[0] = float(half.x);
+        const bool pushed = rigid && !rigid->is_freeze_enabled();
+        desc.mass = pushed ? float(rigid->get_mass()) : 0;
+        Ref<PhysicsMaterial> material;      // of bodywork that rubs on it; without one it goes by the surface
+        if (rigid) material = rigid->get_physics_material_override();
+        else if (const StaticBody3D *still = Object::cast_to<StaticBody3D>(body)) material = still->get_physics_material_override();
+        desc.friction = material.is_valid() ? float(material->get_friction()) : 0;
+        desc.surface = surface_of(body);
+        const int id = sh_world_add_body(w, &desc);
+        if (id < 0) continue;
+        bodies.push_back({body->get_instance_id(), id, at, pushed, true});
+      }
       if (rigid) for (ShuntVehicle *other : vehicles) other->leave_to_core(rigid);
     }
   }
@@ -379,8 +380,8 @@ void ShuntWorld::forget(const Patch &patch) const {
 
 void ShuntWorld::collect(Node3D *body, Triangles &out, Patch &patch) const {
   const int kind = surface_of(body);
-  for (int n = 0; n < body->get_child_count(); ++n) {
-    const CollisionShape3D *node = Object::cast_to<CollisionShape3D>(body->get_child(n));
+  for (int n = 0; n < body->get_child_count(true); ++n) {      // true: ShuntSoftGround keeps its shape among its internal children
+    const CollisionShape3D *node = Object::cast_to<CollisionShape3D>(body->get_child(n, true));
     if (!node || node->is_disabled() || node->get_shape().is_null()) continue;
     const Ref<Shape3D> shape = node->get_shape();
     const Transform3D to_world = node->get_global_transform();

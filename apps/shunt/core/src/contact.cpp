@@ -4,7 +4,6 @@
 namespace sh {
 
 namespace {
-constexpr float kSolid = 6e7f;                 // stiffness of a lump of steel pressed flat, for a car of 1300 kg [N/m]
 constexpr float kSlipSpeed = 0.01f;            // sliding speed at which friction is fully developed [m/s]
 
 struct Push { float f, slope, give; };
@@ -41,14 +40,15 @@ bool inside(const Tri& T, v3 q, float slack) {
   return u >= tol && v >= tol && u + v <= den - tol;
 }
 
+}  // namespace
+
 v3 surfaceVelocity(const World& w, const VehicleState& S, const Tri& T, v3 p) {
   if (T.body < 0) return {0, 0, 0};
   const Body& B = w.bodies[T.body]; return B.vel + cross(B.ang, p - tof(B.pos - S.origin));
 }
-float grip(const World& w, int surface) { return clampf(w.surfaces[surface].mu, 0.15f, 1.0f); }
+static float grip(const World& w, int surface) { return clampf(w.surfaces[surface].mu, 0.15f, 1.0f); }
 // Friction of bodywork: about 0.45 for painted steel on dry asphalt or concrete. A host body may name its own.
 float rubbing(const World& w, const Tri& T) { const float own = T.body >= 0 ? w.bodies[T.body].mu : 0; return own > 0 ? own : 0.45f * grip(w, T.surface); }
-}  // namespace
 
 void Contact::evaluate(v3 dv, float dt, bool freshen) {
   const v3 v = v0 + dv; const float vn = dot(v, n); const Push p = press(k, x0, x0 + vn * dt, Fy, room, hard, from);
@@ -156,9 +156,6 @@ void Vehicle::placeBox(v3 lo, v3 hi) {
   const v3 e{absf(f.x) * half.x + absf(l.x) * half.y + absf(u.x) * half.z, absf(f.y) * half.x + absf(l.y) * half.y + absf(u.y) * half.z, absf(f.z) * half.x + absf(l.z) * half.y + absf(u.z) * half.z};
   s->boxLo = vmin(lo, c - e); s->boxHi = vmax(hi, c + e);
 }
-
-// Structure behind a surface that will be hit within kWakeSteps at more than this speed [m/s] wakes up.
-constexpr float kWakeSpeed = 1.2f;
 
 namespace {
 // A box around part of the car, and how far from it a triangle may be to matter in this step.
@@ -279,7 +276,7 @@ void Vehicle::sortMemory(NodeState& N, const Tri* hit, const Tri* next) const {
 bool Vehicle::nodeHit(const World& w, int n, v3 p, float radius, int tri, float gap, bool second) {
   const Tri& T = triAt(tri); NodeState& N = node[n]; const v3 at = p - T.n * radius; Contact* o = newContact(kNodeWorld, n, T.n, at); if (!o) return false;
   const Body3 b = bodyOf(n); const v3 r = at - b.p; o->a.add(b.blk, r, 1); o->v0 = b.v + cross(b.w, r) - surfaceVelocity(w, *s, T, at); o->tri = (int16_t)tri; onBody(*o, w, T); rest(*o, second && gap > 0 ? gap : gap - dot(o->v0, T.n) * wk.h, second ? &N.pressed2 : &N.pressed);
-  o->k = 2.5e6f * wk.strong; o->Fy = 1.6e5f * wk.strong; o->room = 0.4f * m->frame.nodes[n].r - N.crush; o->hard = kSolid * wk.strong; o->from = o->Fy / o->k; o->asleep = N.cluster == 0; o->damp = o->k * (o->asleep ? 0.002f : 0.0006f); o->mu = rubbing(w, T);
+  o->k = kNodeSpring * wk.strong; o->Fy = nodeYield(n) * wk.strong; o->room = crushRoom(n); o->hard = kSolid * wk.strong; o->from = o->Fy / o->k; o->asleep = N.cluster == 0; o->damp = o->k * (o->asleep ? 0.002f : 0.0006f); o->mu = rubbing(w, T);
   if (const float mass = lump[b.blk].mass; mass > 0) o->damp = maxf(o->damp, 0.6f * std::sqrt(o->k * mass));      // bounces back at about a third of its speed
   return true;
 }
@@ -521,10 +518,11 @@ void Vehicle::applyContact(const Contact& c, float fn, float give, v3 impulse, f
       const NodeState& N = node[m->frame.skin[c.id].node[0]]; const quat q = N.cluster < 0 ? N.b.q : S.cl[N.cluster].b.q * N.b.q;
       dent[c.id] += unrotate(q, c.n) * give; skinDirty = true; ++S.shape; const int p = m->frame.skin[c.id].panel; if (isPane(p) && len2(dent[c.id]) > sq(0.006f)) S.glass |= 1u << p;
     } else if (c.kind == kNodeWorld) node[c.id].crush += give;
+    else if (c.kind == kBarWorld) for (const Bar& q : bars) if (&q.depth == c.pressed) { const BeamDef& B = m->frame.beams[c.id]; const float r0 = crushRoom(B.a) * (1 - q.u), r1 = crushRoom(B.b) * q.u, s = give / maxf(r0 + r1, give); node[B.a].crush += s * r0; node[B.b].crush += s * r1; }
   }
   if (w) for (int i = 0; i < c.a.n; ++i) lump[c.a.blk[i]].load += fn * wk.dt * absf(c.a.w[i]);
   // Structure behind a surface that is struck wakes up, and so does structure that is slowly pressed on by more than the car weighs.
-  if (c.asleep && ((fn > 9000 * wk.strong && vn < -0.3f) || fn > m->mass * kGravity)) { if (c.kind == kSkinWorld) wakeSkin(c.id); else if (c.kind == kNodeWorld) rouse(c.id); }
+  if (c.asleep && ((fn > 9000 * wk.strong && vn < -0.3f) || fn > m->mass * kGravity)) { if (c.kind == kSkinWorld) wakeSkin(c.id); else if (c.kind == kNodeWorld) rouse(c.id); else if (c.kind == kBarWorld) { rouse(m->frame.beams[c.id].a); rouse(m->frame.beams[c.id].b); } }
   if (c.kind == kWheelWorld && c.k > 1e6f * 0.12f && fn > 4e4f * wk.strong) cutTire(c.id);
   if (w && c.body >= 0) pushBody(c.body, -impulse, cross(c.arm, -impulse));
 }

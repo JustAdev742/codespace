@@ -31,13 +31,24 @@ TEST(world, a_body_has_the_friction_the_host_gives_it) {
   }
 }
 
-// Two balls and a drum as heavy as the car, hit in the middle: both leave with half its speed or a little more, and the momentum is all there.
+// A crate, a ball and a drum as heavy as the car, hit in the middle: they leave with half its speed or a little more, and the momentum is all
+// there. It happens in the air: on the ground the road takes up to 5 % of it, through the car's nose.
 TEST(world, balls_and_drums_are_struck_like_crates) {
   for (int shape = SH_BOX; shape <= SH_CYLINDER; ++shape) {
-    Scene s; sh_vehicle_info info; sh_vehicle_type_info(s.type, &info); const float m = info.mass, r = 0.8f; const double p[3] = {0, 0, 0}; const float v[3] = {10, 0, 0}; sh_vehicle_place(s.w, s.car, p, nullptr, v); sh_controls c{}; c.ignition = 0; c.clutch = 1; sh_vehicle_set_controls(s.w, s.car, &c); sh_assists as{}; sh_vehicle_set_assists(s.w, s.car, &as);
-    const int b = s.body(shape, r, r, r, m, 0, 3.5, 0, r); double x[3] = {3.5, 0, r}; float u[3] = {0, 0, 0}, w[3] = {0, 0, 0}, q[4] = {0, 0, 0, 1};
-    const float before = s.state().velocity[0]; for (int i = 0; i < 160; ++i) { sh_world_step_fixed(s.w, 1); float J[3], A[3]; sh_world_take_body_impulse(s.w, b, J, A); u[0] += J[0] / m; x[0] += u[0] / 400.0; sh_world_set_body(s.w, b, x, q, u, w); }
-    const char* names[] = {"box", "ball", "drum"}; char name[64]; std::snprintf(name, sizeof name, "%s: its speed / the car's before", names[shape]); METRIC(name, u[0] / before, 0.45, 0.75, ""); std::snprintf(name, sizeof name, "%s: momentum after / before", names[shape]); METRIC(name, (m * u[0] + m * s.state().velocity[0]) / (m * before), 0.96, 1.04, "");
+    Scene s; sh_vehicle_info info; sh_vehicle_type_info(s.type, &info); const float m = info.mass, r = 0.8f; const double up = 30, p[3] = {0, 0, up}; const float v[3] = {10, 0, 0}; sh_vehicle_place(s.w, s.car, p, nullptr, v); sh_controls c{}; c.ignition = 0; c.clutch = 1; sh_vehicle_set_controls(s.w, s.car, &c); sh_assists as{}; sh_vehicle_set_assists(s.w, s.car, &as);
+    const int b = s.body(shape, r, r, r, m, 0, 3.5, 0, up + r); double x[3] = {3.5, 0, up + r}; float u[3] = {0, 0, 0}, w[3] = {0, 0, 0}, q[4] = {0, 0, 0, 1};
+    const float before = s.state().velocity[0]; for (int i = 0; i < 160; ++i) { sh_world_step_fixed(s.w, 1); float J[3], A[3]; sh_world_take_body_impulse(s.w, b, J, A); u[0] += J[0] / m; x[0] += u[0] / 400.0; u[2] -= 9.81f / 400; x[2] += u[2] / 400.0; sh_world_set_body(s.w, b, x, q, u, w); }
+    const char* names[] = {"box", "ball", "drum"}; char name[64]; std::snprintf(name, sizeof name, "%s: its speed / the car's before", names[shape]); METRIC(name, u[0] / before, 0.45, 0.75, ""); std::snprintf(name, sizeof name, "%s: momentum after / before", names[shape]); METRIC(name, (m * u[0] + m * s.state().velocity[0]) / (m * before), 0.98, 1.02, "");
+  }
+}
+
+// Host bodies thinner than a hand stop a car as well: a steel plate of 3 cm across the road at 200 km/h, and a pole of 12 cm at 50 km/h,
+// which cuts deep into the nose but does not come out at the back (crash.pole_* compares poles with real tests).
+TEST(world, thin_plates_and_poles_stop_a_car) {
+  for (int pole = 0; pole < 2; ++pole) {
+    Scene s; const float front = pole ? 4.0f : 6.0f, V = pole ? 50 / 3.6f : 200 / 3.6f; const double p[3] = {0, 0, 0}; const float v[3] = {V, 0, 0}; sh_world_step_fixed(s.w, 40); if (pole) s.body(SH_CYLINDER, 0.06f, 0.06f, 1.5f, 0, 0, front, 0.1, 1.5); else s.body(SH_BOX, 0.015f, 3, 1.5f, 0, 0, front, 0, 1.5);
+    sh_vehicle_place(s.w, s.car, p, nullptr, v); const float nose = 0.86f; float most = 0; for (int i = 0; i < 400; ++i) { sh_world_step_fixed(s.w, 1); most = std::max(most, (float)s.state().pose.position[0]); }
+    METRIC(pole ? "pole: how far the nose gave way" : "plate: how far the nose gave way", most - (front - (pole ? 0.06f : 0.015f) - nose), pole ? 0.4 : 0.8, pole ? 1.4 : 3.2, "m"); CHECK(s.state().velocity[0] < 0.15f * V);
   }
 }
 

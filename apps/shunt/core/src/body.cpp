@@ -370,7 +370,7 @@ struct Builder {
     }
     if (o.end()) tuck(o.m.part[o.m.part.n - 1].v0);
     if (m.engineNode >= 0 && s.engineKind != 2) {
-      const int n = m.engineNode; const v3 p = F.nodes[n].x; const float q = 0.9f * fpow(maxf(F.nodes[n].m, 60.0f) / 170, 1 / 3.0f); const bool across = s.transverse; o.bone = {(int16_t)n, (int16_t)n, 0};
+      const bool across = s.transverse; const int n = m.engineNode, g = m.engineSide >= 0 ? m.engineSide : n; const float all = F.nodes[n].m + (g != n ? F.nodes[g].m : 0.0f), q = 0.9f * fpow(maxf(all, 60.0f) / 170, 1 / 3.0f); const v3 p = (F.nodes[n].x + F.nodes[g].x) * 0.5f; o.bone = {(int16_t)n, (int16_t)g, g != n ? 0.5f : 0.0f};
       auto put = [&](v3 c, v3 h) { if (across) { std::swap(c.x, c.y); std::swap(h.x, h.y); } o.box(p + c * q, h * q); };
       o.begin("engine", kCabin, kEngineBlock); put({0, 0, -0.06f}, {0.26f, 0.15f, 0.14f}); put({0, 0, 0.13f}, {0.24f, 0.10f, 0.05f}); put({0, 0, -0.23f}, {0.22f, 0.12f, 0.05f}); put({-0.36f, 0, -0.10f}, {0.12f, 0.12f, 0.12f});
       put({0.28f, 0.05f, 0.0f}, {0.025f, 0.06f, 0.06f}); put({0.28f, -0.06f, -0.12f}, {0.025f, 0.08f, 0.08f}); o.end();

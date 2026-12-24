@@ -76,7 +76,8 @@ struct SkinPoint {              // contact point on the outer surface
 constexpr bool isPane(int panel) { return panel >= 14 && panel <= 23; }   // glass and lamps in PanelId (body.h)
 struct SkinTri { int16_t a, b, c; };
 struct PaneDef { int16_t panel; int16_t node[4][3]; float w[4][3]; v3 x[4]; float rest[6], play; };   // glass or lamp: its corners, the distances between them and how far they may change [m]
-struct NodePair { int16_t a, b; float gap; };   // nodes that may collide; gap = distance at contact
+struct NodePair { int16_t a, b; float gap; int16_t c = -1, beam = -1; float sheet = 0, flat = 0; };   // nodes that may collide, or node a (below 0: wheel carrier -1 - a) with the member `beam` from b to c; gap = distance at contact; sheet = depth of sheet metal in between that folds first [m]
+// flat: the two meet as upright walls of this half width and height do, square to the length of the car, and not as balls, which would slip past each other [m]; below 0: b is behind a
 
 struct Hung { v3 x; float m; v3 J; };          // place, mass and moments of inertia about the model axes
 struct Hanger { int a, b; v3 ra, rb, d; bool turns; float k; v3 slide; };   // from a to b (nodes, then hung bodies), arms, direction; whether it resists turning about d; how far its point on b may travel along

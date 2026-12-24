@@ -298,8 +298,9 @@ void Vehicle::impactBegin(float h) {
     for (int i = 0; i < nn; ++i) { const Body3 b = bodyOf(i); const v3 at = nodeAt(i); x[i] = wide(at); v[i] = wide(b.v + cross(b.w, at - b.p)); }
     for (int c = 0; c < nc; ++c) { x[nn + c] = wide(wk.P[c].p); v[nn + c] = wide(wk.P[c].v); }
     for (const int16_t i : pairOpen) {
-      const NodePair& q = F.pairs[i]; const int a = q.a < 0 ? nn - 1 - q.a : q.a; const f4 d = x[q.b] - x[a], u = v[q.b] - v[a];
-      if (hsum(d * d) < sq(q.gap + 0.03f + std::sqrt(hsum(u * u)) * wk.dt)) {
+      const NodePair& q = F.pairs[i]; const int a = q.a < 0 ? nn - 1 - q.a : q.a; f4 d = x[q.b] - x[a], u = v[q.b] - v[a];
+      if (q.c >= 0) { if (beam[q.beam].broken) continue; const f4 e = x[q.c] - x[q.b], t = splat(clampf(-hsum(d * e) / maxf(hsum(e * e), 1e-9f), 0, 1)); d = d + e * t; u = u + (v[q.c] - v[q.b]) * t; }
+      if (hsum(d * d) < sq((q.flat != 0 ? std::sqrt(sq(q.gap) + sq(q.flat)) : q.gap) + 0.03f + std::sqrt(hsum(u * u)) * wk.dt)) {
         while (known < S.ownPresses && S.ownPress[known].pair < i) ++known;
         pairNear.d[pairNear.n++] = (int16_t)i; pairDepth.d[pairDepth.n++] = {known < S.ownPresses && S.ownPress[known].pair == i ? S.ownPress[known].depth : 0.0f, 0};
       }
@@ -434,18 +435,28 @@ void Vehicle::impactForces(float h, HostBody* hosts) {
   }
   own.n = 0;
   auto place = [&](int n) { return n < 0 ? ib[-1 - n].p : impactAt(nodeBlk[n], node[n].cluster < 0 ? v3{0, 0, 0} : node[n].b.p - s->cl[node[n].cluster].ref); };
+  const v3 fwd = rotate(ib[clBlk[0]].q, {1, 0, 0});
   for (int k = 0; k < pairNear.n; ++k) {
-    const int i = pairNear[k]; PairPress& pp = pairDepth[k]; float& pressed = pp.depth; const NodePair& q = F.pairs[i]; const v3 xa = place(q.a), xb = place(q.b); v3 d = xb - xa; const float gap = q.gap - (q.a >= 0 ? node[q.a].crush : 0.0f) - node[q.b].crush, l2 = len2(d); if (l2 >= sq(gap)) pressed = 0; if (l2 >= sq(gap) || own.n >= own.cap) continue;
-    const float l = std::sqrt(l2); Contact& c = own.d[own.n++]; c = Contact{}; c.kind = kOwnParts; c.id = (int16_t)i; c.n = d * (1 / maxf(l, 1e-4f)); c.at = (xa + xb) * 0.5f; c.mu = 0.3f;
-    const int ba = q.a < 0 ? -1 - q.a : nodeBlk[q.a], bb = nodeBlk[q.b]; c.a.add(bb, c.at - ib[bb].p, 1); c.a.add(ba, c.at - ib[ba].p, -1);
-    const float ra = q.a >= 0 ? crushRoom(q.a) : 0.0f, rb = crushRoom(q.b); c.k = kOwnSpring * strong; c.Fy = 1.6e5f * strong; c.room = ra + rb; c.damp = c.k * 0.0006f;
+    const int i = pairNear[k]; PairPress& pp = pairDepth[k]; float& pressed = pp.depth; const NodePair& q = F.pairs[i]; const v3 xa = place(q.a); v3 xb = place(q.b);
+    float t = 0; if (q.c >= 0) { const v3 e = place(q.c) - xb; t = clampf(dot(xa - xb, e) / maxf(len2(e), 1e-9f), 0, 1); if (t <= 0 || t >= 1 || beam[q.beam].broken) { pressed = 0; continue; } xb += e * t; }      // at its ends the nodes meet
+    const v3 d = xb - xa; const float gap = q.gap - (q.a >= 0 ? node[q.a].crush : 0.0f) - (q.c >= 0 ? lerpf(node[q.b].crush, node[q.c].crush, t) : node[q.b].crush);
+    const v3 along = q.flat != 0 ? fwd * signf(q.flat) : v3{0, 0, 0}; const float l = q.flat != 0 ? dot(d, along) : len(d); const bool apart = l >= gap || (q.flat != 0 && len2(d - along * l) > sq(q.flat));
+    if (apart) pressed = 0; if (apart || own.n >= own.cap) continue;
+    Contact& c = own.d[own.n++]; c = Contact{}; c.kind = kOwnParts; c.id = (int16_t)i; c.n = q.flat != 0 ? along : d * (1 / maxf(l, 1e-4f)); c.at = (xa + xb) * 0.5f; c.mu = 0.3f;
+    const int ba = q.a < 0 ? -1 - q.a : nodeBlk[q.a], bb = nodeBlk[q.b], bc = q.c >= 0 ? nodeBlk[q.c] : -1;
+    if (q.flat == 0) { c.a.add(bb, c.at - ib[bb].p, 1 - t); if (bc >= 0) c.a.add(bc, c.at - ib[bc].p, t); c.a.add(ba, c.at - ib[ba].p, -1); }
+    else {
+      // l = d . along, and along turns with the body: dl/dt = (vb - va - w x d) . along. So the two are pushed at their centres, and the body takes the moment.
+      c.a.more(bb, place(q.b) - ib[bb].p, 1 - t); if (bc >= 0) c.a.more(bc, place(q.c) - ib[bc].p, t); c.a.more(ba, xa - ib[ba].p, -1); c.a.more(clBlk[0], d, -1); c.a.more(clBlk[0], {0, 0, 0}, 1);
+    }
+    const auto left = [&](int n) { return n < 0 || (q.sheet > 0 && F.nodes[n].kind == kNodeEngine) ? 0.0f : q.sheet > 0 ? maxf(0.4f * F.nodes[n].r + q.sheet - node[n].crush, 0.0f) : crushRoom(n); }; const float ra = left(q.a), rb = left(q.b) * (1 - t), rc = left(q.c) * t; c.k = kOwnSpring * strong; c.Fy = (q.sheet > 0 ? kThinCrush : kNodeCrush) * strong; c.room = ra + rb + rc; c.damp = c.k * 0.0006f;
     // As between two cars, the spring only holds what was pressed into it. Parts that have ended up inside each other while
     // nothing kept them apart (between two blows, or inside one cluster that has just come to pieces) push nobody.
     if (pressed > 0) c.was = pp.k > 0 ? pp.k : c.k;
     c.rel = c.a.velocity(iu.d); c.x0 = maxf(l - gap, minf(dot(c.rel, c.n) * h - pressed, 0.0f));
     pushApart(c, c.rel, lightness(c.a, ib.d, c.n), h); pressed = maxf(-c.x0, 0.0f); pp.k = c.was; spread(ig.d, c.a, c.F);
-    if (c.give > 0) { const float sa = c.give * ra / (ra + rb); if (q.a >= 0) node[q.a].crush += sa; node[q.b].crush += c.give - sa; }
-    if (c.give > 0 || (c.fn > 0 && dot(c.rel, c.n) < -0.3f)) { if (q.a >= 0) rouse(q.a); rouse(q.b); }       // parts that merely lie jammed against each other may sleep
+    if (c.give > 0) { const float part = c.give / (ra + rb + rc); if (q.a >= 0) node[q.a].crush += part * ra; node[q.b].crush += part * rb; if (q.c >= 0) node[q.c].crush += part * rc; }
+    if (c.give > 0 || (c.fn > 0 && dot(c.rel, c.n) < -0.3f)) { if (q.a >= 0) rouse(q.a); rouse(q.b); if (q.c >= 0) rouse(q.c); }       // parts that merely lie jammed against each other may sleep
     if (q.a < 0 && c.fn > 3e4f * strong) for (int j = 0; j < m->wheels.n; ++j) if (m->wheels[j].carrier == -1 - q.a) cutTire(j);     // jammed against torn metal
   }
 }
@@ -483,14 +494,14 @@ void Vehicle::impactEnd(float h) {
 
 // ---- several cars ---------------------------------------------------------------------------------------------------------
 
-namespace {
-
 // Closest points of two segments (Ericson, Real-Time Collision Detection, 2005, section 5.1.9).
-void closest(v3 a0, v3 a1, v3 b0, v3 b1, float& s, float& t) {
+void closestOf(v3 a0, v3 a1, v3 b0, v3 b1, float& s, float& t) {
   const v3 d1 = a1 - a0, d2 = b1 - b0, r = a0 - b0; const float aa = maxf(dot(d1, d1), 1e-9f), ee = maxf(dot(d2, d2), 1e-9f), f = dot(d2, r), c = dot(d1, r), bb = dot(d1, d2), den = aa * ee - bb * bb;
   s = den > 1e-6f * aa * ee ? clampf((bb * f - c * ee) / den, 0, 1) : 0.5f; t = (bb * s + f) / ee;
   if (t < 0) { t = 0; s = clampf(-c / aa, 0, 1); } else if (t > 1) { t = 1; s = clampf((bb - c) / aa, 0, 1); }
 }
+
+namespace {
 
 // All members of a car as they are in the middle of the step: every frame member that still holds, and two bars across each wheel.
 void members(Vehicle& c) {
@@ -525,7 +536,7 @@ bool nearFrames(Vehicle& a, Vehicle& b, v3 shift, const Pin* pin) {
     const v3 l = a.caps[ia[x]].lo - e, h = a.caps[ia[x]].hi + e; const auto side = [&](int k, float low, float high) { return and4(lt(load4(box[k] + y4), splat(high)), lt(splat(low), load4(box[k + 3] + y4))); };
     for (uint32_t m = (uint32_t)movemask(and4(and4(side(0, l.x, h.x), side(1, l.y, h.y)), side(2, l.z, h.z))); m; m &= m - 1) {
     const int y = y4 + lowBit(m); Capsule &p = a.caps[ia[x]], &q = b.caps[ib[y]];
-    float s, t; closest(p.p0, p.p1, q.p0 + shift, q.p1 + shift, s, t); const v3 d = lerp(p.p0, p.p1, s) - lerp(q.p0, q.p1, t) - shift; const float gap = len(d) - lerpf(p.r0, p.r1, s) - lerpf(q.r0, q.r1, t);
+    float s, t; closestOf(p.p0, p.p1, q.p0 + shift, q.p1 + shift, s, t); const v3 d = lerp(p.p0, p.p1, s) - lerp(q.p0, q.p1, t) - shift; const float gap = len(d) - lerpf(p.r0, p.r1, s) - lerpf(q.r0, q.r1, t);
     if (gap > look || (pin && pin->holds(lerp(p.p0, p.p1, s) - d * 0.5f))) continue;
     if (dot(d, rel) < -1.2f * len(d)) { if (p.n0 >= 0) { a.rouse(p.n0); a.rouse(p.n1); } if (q.n0 >= 0) { b.rouse(q.n0); b.rouse(q.n1); } }
     if (gap > reach || a.near_.n >= a.near_.cap) continue;
@@ -541,7 +552,7 @@ void placeMembers(Vehicle& c) { for (int16_t i : c.capUsed) { Capsule& q = c.cap
 // Where two members come closest, seen from a's origin.
 struct Closest { v3 pa, pb, d; float s, t, ra, rb, l, gap; };
 Closest closest(const Meeting& g, const Capsule& p, const Capsule& q) {
-  Closest o; closest(p.p0, p.p1, q.p0 + g.shift, q.p1 + g.shift, o.s, o.t);
+  Closest o; closestOf(p.p0, p.p1, q.p0 + g.shift, q.p1 + g.shift, o.s, o.t);
   const auto radius = [](const Vehicle& v, const Capsule& c, float x) { return c.n0 < 0 ? c.r0 : lerpf(maxf(v.m->frame.nodes[c.n0].r - v.node[c.n0].crush, 0.0f), maxf(v.m->frame.nodes[c.n1].r - v.node[c.n1].crush, 0.0f), x); };
   o.pa = lerp(p.p0, p.p1, o.s); o.pb = lerp(q.p0, q.p1, o.t) + g.shift; o.d = o.pa - o.pb; o.ra = radius(*g.a, p, o.s); o.rb = radius(*g.b, q, o.t); o.l = len(o.d); o.gap = o.l - o.ra - o.rb; return o;
 }

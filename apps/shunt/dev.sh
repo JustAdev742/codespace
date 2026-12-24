@@ -89,7 +89,7 @@ case "$cmd" in
   asan) asan "$@" ;;
   robust) build >/dev/null && robust "$@" ;;
   web) web && npm run build -w js ;;
-  pack) web && npm run build -w js && mkdir -p release && rm -f release/*.tgz && npm pack -w js --pack-destination release --silent ;;
+  pack) web && npm run build -w js && mkdir -p release && rm -f release/shunt-physics-*.tgz && npm pack -w js --pack-destination release --silent && cp build/web/nodebeam.{mjs,wasm} release/ ;;
   web-test) webtests "$@" ;;
   unreal) node adapters/unreal/package.mjs --check ;;
   unity) node adapters/unity/package.mjs --check ;;      # needs the .NET 8 SDK

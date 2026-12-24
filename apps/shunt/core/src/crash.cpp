@@ -228,7 +228,7 @@ void Vehicle::rebuild() {
   const Structure& F = m->frame; const int nb = layout();
   if (nLive && F.substep > 0) sys.n = nb;                                      // the impact solver needs no equations
   else { uint64_t adj[BlockSys::kMaxN][BlockSys::kWords]; couplings(nb, adj); sys.analyse(nb, adj); }
-  pairOpen.n = 0; if (nAwake) for (int i = 0; i < F.pairs.n; ++i) { const NodePair& q = F.pairs[i]; if ((q.a < 0 ? -1 - q.a : nodeBlk[q.a]) != nodeBlk[q.b]) pairOpen.d[pairOpen.n++] = (int16_t)i; }
+  pairOpen.n = 0; if (nAwake) for (int i = 0; i < F.pairs.n; ++i) { const NodePair& q = F.pairs[i]; const int one = q.a < 0 ? -1 - q.a : nodeBlk[q.a]; if (one != nodeBlk[q.b] || (q.c >= 0 && one != nodeBlk[q.c])) pairOpen.d[pairOpen.n++] = (int16_t)i; }
   // Skin points carried by one cluster only are moved in bulk.
   nSkinLive = 0;
   for (int i = 0; i < F.skin.n; ++i) { const Hold p = holdOf(i); bool core = true; for (int k = 0; k < p.n; ++k) if (node[p.node[k]].cluster != 0) core = false; if (!core) skinLive[nSkinLive++] = (int16_t)i; }

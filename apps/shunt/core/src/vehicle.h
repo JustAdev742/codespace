@@ -94,7 +94,7 @@ struct Model {
   Array<LinkDef> links; Array<SliderDef> sliders; Array<BushDef> bushes; Array<StrutDef> struts; Array<ArbDef> arbs;
   Structure frame;                                         // crash structure and skin
   FlexDef flex;                                            // how it flexes while it is undamaged
-  int engineNode = -1, radiatorNode = -1;
+  int engineNode = -1, engineSide = -1, radiatorNode = -1;
   int diffNode[8] = {-1, -1, -1, -1, -1, -1, -1, -1}; v3 diffAt[8];   // which node holds the differential of each driven axle, -1 on the axle itself
   AirLoad air{};                                           // of the undamaged skin, see Vehicle::airLoad()
   int steerAxles = 0; SteerAxle steer[4];
@@ -153,7 +153,7 @@ struct VehicleState {                                      // one memcpy-able bl
   uint32_t glass;                                          // bit per PanelId of glass and lamps that are broken
   float hole; AirLoad air; uint32_t seen, seenAir;                  // hole in the radiator, 0 to 1; present drag and lift areas; the shape they belong to
   uint32_t loose, slack;                                   // bit per wheel carrier that has come off, and per anti-roll bar that has lost a drop link
-  int32_t presses; MemberPress press[kMaxPresses];         // see carsForce() in impact.cpp
+  int32_t presses; MemberPress press[kMaxPresses];         // see carsForce() in impact.cpp, and edges.cpp
   int32_t ownPresses; PartPress ownPress[kMaxOwnPresses];  // see impactForces()
   double crashEnergy;                                      // energy absorbed by bending and breaking so far [J]
   double budget[kMaxWheels];                               // most energy a carrier that has come off may leave the ground with [J], from world height 0
@@ -270,8 +270,12 @@ struct Vehicle {
   Array<TireWork> tw;
   // Triangles near the car, and near each part that has come off: clusters from 1 up, then wheel carriers. A triangle's number
   // is kMax + kStrayMax * part + index for those.
-  struct Around { TriSoup soup; d3 c; v3 h{-1, -1, -1}; bool dense = false, tooMany = false; int fixed = 0; uint32_t version = 0; };      // dense: see gatherWorld(); fixed: how many are ground
+  struct Around { TriSoup soup; d3 c; v3 h{-1, -1, -1}; bool dense = false, tooMany = false, fresh = true; int fixed = 0; uint32_t version = 0; };      // dense: see gatherWorld(); fixed: how many are ground
   static constexpr int kStrayMax = 48, kFarMax = 256;
+  // Members against edges (edges.cpp). An edge: its triangle, the one on the other side if there is one, and which of three. A member that meets one: where on
+  // it (0 to 1), distance in the middle and at the start of the step, that of its axis, how far it was pressed in, normal, point and velocity.
+  struct RidgeRef { int16_t tri, other; int8_t edge; }; struct Bar { int16_t beam, tri; float u, gap, before, d, depth; v3 n, at, v; int16_t contact = -1; };
+  static constexpr uint64_t kBarKey = 1ull << 40; Array<RidgeRef> ridges; Array<Bar> bars; Array<v3> barAt; int fixedRidges = 0;
   Around around; Array<Around> stray; Array<int16_t> strayPt, farPt; Array<uint8_t> farOut; Array<v3> farAt; Array<uint8_t> skinOff; float strayR[kMaxClusters], strayArea[kMaxClusters]; Tri* tris = nullptr; int nTris = 0;
   // Pieces of one or two nodes that have come off, by equation block: mass, 0 for everything else; and what the ground pressed on them in this step [N s].
   struct Lump { float mass, load, area; }; Array<Lump> lump; void scrape(); v3 momentum(int carrier) const; void calmLoose(const World& w);     // strayPt: nodes, and skin points as -1 - i, that belong to such clusters
@@ -284,7 +288,7 @@ struct Vehicle {
   Array<SoilMark> soil; int nSoil = 0;                     // what its wheels did to soft ground in this step, for the world to carry out
   BodyPush push[kMaxPush]; int nPush = 0;                  // reactions on moving bodies, merged by the world after the step
 
-  Vehicle(const Allocator& a) : al(a), nodeBlk(&al), awake(&al), bare(&al), live(&al), byRank(&al), skinLive(&al), mid(&al), touched(&al), evals(&al), assumed(&al), A0(&al), b0(&al), y0(&al), dy(&al), skBest(&al), skGap(&al), skGap2(&al), beamLength(&al), skTri(&al), skTri2(&al), skWay(&al), ap(&al), con(&al), bumps(&al), ib(&al), ext(&al), iu(&al), iu0(&al), ig(&al), im(&al), pull(&al), rows(&al), batch(&al), rowIx(&al), pairNear(&al), pairOpen(&al), pairDepth(&al), own(&al), caps(&al), capUsed(&al), near_(&al), pressOld(&al), tw(&al), stray(&al), strayPt(&al), farPt(&al), farOut(&al), farAt(&al), skinOff(&al), lump(&al), soil(&al) { for (auto& a : sk) a.al = &al; for (auto& a : sp) a.al = &al; }
+  Vehicle(const Allocator& a) : al(a), nodeBlk(&al), awake(&al), bare(&al), live(&al), byRank(&al), skinLive(&al), mid(&al), touched(&al), evals(&al), assumed(&al), A0(&al), b0(&al), y0(&al), dy(&al), skBest(&al), skGap(&al), skGap2(&al), beamLength(&al), skTri(&al), skTri2(&al), skWay(&al), ap(&al), con(&al), bumps(&al), ib(&al), ext(&al), iu(&al), iu0(&al), ig(&al), im(&al), pull(&al), rows(&al), batch(&al), rowIx(&al), pairNear(&al), pairOpen(&al), pairDepth(&al), own(&al), caps(&al), capUsed(&al), near_(&al), pressOld(&al), tw(&al), ridges(&al), bars(&al), barAt(&al), stray(&al), strayPt(&al), farPt(&al), farOut(&al), farAt(&al), skinOff(&al), lump(&al), soil(&al) { for (auto& a : sk) a.al = &al; for (auto& a : sp) a.al = &al; }
   ~Vehicle();
   void init(const Model* model);
   void place(d3 pos, quat rot, v3 vel);                    // pos: model origin (ground point under the front axle)
@@ -325,12 +329,13 @@ struct Vehicle {
   bool coasts(int wheel) const; bool coasts() const;             // turning in the air while the car sleeps
   void damage(float dt); int panelState(int panel) const; AirLoad airLoad(bool now) const; v3 hungPoint(const int16_t* node, const float* w, v3 X) const;
   // Contacts (contact.cpp).
-  void placeBox(v3 lo, v3 hi); void placeSkin(); void touchWorld(const World& w); void touchStrays(const World& w); bool touchAlone(const World& w, int id);
+  void placeBox(v3 lo, v3 hi); void placeSkin(); void touchWorld(const World& w); void touchStrays(const World& w); void findRidges(int first, int last); void touchBars(const World& w); void keepBars(); bool touchAlone(const World& w, int id);
   v3 nearest(const World& w, int id, const TriSoup& soup, float r, int& hit, float& gap, int& next, float& gap2, uint32_t& way) const; bool touchAt(const World& w, int id, v3 p, float r, int first, int hit, float gap, int next, float gap2, uint32_t way);
   void sortMemory(NodeState& N, const Tri* hit, const Tri* next) const; bool skinHit(const World& w, int i, v3 p, int tri, float gap, bool second = false); bool nodeHit(const World& w, int n, v3 p, float r, int tri, float gap, bool second = false); void touchWheels(const World& w); void touchLegs(const World& w); void finishContacts(const World& w); void applyContact(const Contact& c, float fn, float give, v3 impulse, float vn, const World* w); void shiftSkinMarks();
   void onBody(Contact& c, const World& w, const Tri& T) const; void pushBody(int id, v3 f, v3 t);
   Contact* newContact(ContactKind kind, int id, v3 n, v3 at); void rest(Contact& c, float distance, float* pressed) const; v3 holdSkin(int i, v3 p, ContactSide& side, bool& asleep) const; v3 holdTriangle(const SkinTri& t, const float w[3], v3 p, ContactSide& side) const;
-  float crushRoom(int i) const { return maxf(0.4f * m->frame.nodes[i].r - node[i].crush, 0.0f); }
+  float crushRoom(int i) const { const NodeDef& d = m->frame.nodes[i]; return maxf((d.kind == kNodeRadiator ? 0.7f : 0.4f) * d.r - node[i].crush, 0.0f); }      // how far a lump or a section can still be flattened
+  float nodeYield(int i) const { return m->frame.nodes[i].kind == kNodeRadiator ? kThinCrush : kNodeCrush; }
   float paneLeft(int i) const { const int p = m->frame.skin[i].panel; return isPane(p) && s->glass >> p & 1 ? 0.15f : 1.0f; }   // what a broken pane still resists
   void cutTire(int wheel) { TireState& t = tire[wheel]; if (!(t.flags & kPuncture)) { t.flags |= kPuncture; t.leak = 2.5f; s->asleep = 0; s->quiet = 0; } }
   void wakeSkin(int i) { const SkinPoint& p = m->frame.skin[i]; for (int k = 0; k < 3; ++k) if (p.w[k] > 0) rouse(p.node[k]); }

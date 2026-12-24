@@ -208,6 +208,16 @@ func crate() -> void:
 		await physics_frame
 	await run(0.2)
 	check(v.global_position.z > 0.5, "pushed to %s" % v.global_position)
+	# Every shape of a body counts: a dumb-bell whose first ball is out of the way is hit on its second.
+	var bell: RigidBody3D = solid(RigidBody3D.new(), shape, Vector3(4, 0.5, 26))
+	bell.mass = 150
+	var other := CollisionShape3D.new()
+	other.shape = shape
+	other.position.x = -3.6
+	bell.add_child(other)
+	v.place(Transform3D(Basis(), Vector3(0, 0, 18)), 8)
+	await run(1.5)
+	check(bell.global_position.z > 27 or bell.angular_velocity.length() > 0.3, "second shape: %s, turning %s" % [bell.global_position, bell.angular_velocity])
 
 func ground() -> void:
 	await begin("ground")
