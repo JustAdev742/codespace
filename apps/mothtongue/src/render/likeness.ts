@@ -8,7 +8,7 @@ import type { Puppet } from '../sculpt/jobs.ts';
 import { BONE } from '../sculpt/rig.ts';
 import { bonfire, makeHero } from '../sim/bonfire.ts';
 import type { Country } from '../sim/country.ts';
-import { scaleOf } from '../sim/sayings.ts';
+import { extent, scaleOf } from '../sim/sayings.ts';
 import type { Detail, Saying } from '../sim/tale.ts';
 import type { Hero, PartId, World } from '../sim/types.ts';
 import { OUT } from '../sim/valley.ts';
@@ -26,10 +26,6 @@ const V = THREE.Vector3;
 const LENGTH = 0.42;
 /** How fast it goes on or comes off, in wholes a second. */
 const SEWS = 0.95;
-/** How far to each side of her a thing goes in a picture, and how high up, at the size anybody first says it. It isn't what gets stuck in a door. */
-const SPREAD: Partial<Record<ThingId, readonly [number, number]>> = {
-  bull: [0.66, 2.1], goat: [0.3, 2.2], king: [0.3, 2.2], wings: [1.35, 2.35], arms: [1.15, 2.3], fire: [0.62, 2.5], church: [0.5, 3.05], crows: [0.95, 2.35], grip: [0.72, 1.78], hot: [0.62, 1.78], river: [0.95, 1.78], strides: [0.5, 1.78], hooves: [0.5, 1.78],
-};
 
 interface Piece {
   e: Embroidery;
@@ -242,11 +238,9 @@ export function roomFor(said: readonly { thing: ThingId; size: Saying['size'] }[
       tall = Math.max(tall, (1.35 + ((size * 1.86 - 1.35) * FROM) / (FROM + back)) / 0.86);
       continue;
     }
-    const at = SPREAD[s.thing];
+    const at = extent(s);
     if (!at) continue;
-    const k = scaleOf(s.size);
-    // What is on her feet or in her hands gets no higher for being bigger.
-    const [wide, high] = [at[0] * k, at[1] > 1.8 ? 1.7 + (at[1] - 1.7) * k : at[1]];
+    const [wide, high] = at;
     // Nothing square fits in a hoop: it is the corners that have to go in.
     let t = high / 0.88;
     for (let i = 0; i < 12; i++) if (Math.hypot(wide, high - t * (0.5 - GROUND)) > t * 0.475) t *= 1.05;

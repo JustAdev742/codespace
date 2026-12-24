@@ -1007,12 +1007,14 @@ export class HeroActor {
       q.handL(lerp(0.31, wide, on), lerp(0.61, high + 0.07 * which, on), 0.4 * on + 0.05, 0.5 + over);
       q.handR(lerp(-0.31, -wide, on), lerp(0.61, high - 0.07 * which, on), 0.4 * on + 0.05, 0.5 - over);
     } else if (part === 'back') {
-      // Over one shoulder; and then, in case, over the other.
-      const side = v < 0.95 ? 1 : -1;
-      q.spine(-0.02, 0.36 * side * on);
-      q.head(-0.12 * on, 1.05 * side * on, -0.1 * side * on);
-      q.handL(0.44, 0.78, -0.02, 0.6);
-      q.handR(-0.44, 0.78, -0.02, 0.6);
+      // Over one shoulder; and then, in case, over the other; and then round at everybody, to see if they can see it too.
+      const side = v < 0.7 ? 1 : -1;
+      const back = on * (1 - ramp(v, 1.04, 1.26));
+      q.spine(-0.02 - 0.05 * (on - back), 0.36 * side * back);
+      q.head(-0.12 * back + 0.05 * (on - back), 1.05 * side * back, -0.1 * side * back);
+      // Held off a little to each side, but down: from behind, a hand that comes round past its own elbow belongs to nobody.
+      q.handL(0.43, 0.6, 0.06, 0.4);
+      q.handR(-0.43, 0.6, 0.06, 0.4);
     } else if (part === 'feet') {
       q.spine(0.24 * on);
       q.head(0.5 * on, 0.12 * Math.sin(v * 3));
@@ -1152,6 +1154,7 @@ export class HeroActor {
             const u = being.t - first;
             const i = clamp(Math.floor(u / TURNING.each), 0, being.said.length - 1);
             const part = being.said[i]?.part ?? 'head';
+            let seen = 0;
             if (u < 0) {
               q.head(0.04, 0.55 * Math.sin(being.t * 1.7), 0);
               b.gaze.set(at.x + Math.sin(yaw + 0.55 * Math.sin(being.t * 1.7)) * 8, at.y + 1.4, at.z + Math.cos(yaw + 0.55 * Math.sin(being.t * 1.7)) * 8);
@@ -1165,9 +1168,13 @@ export class HeroActor {
               else if (v < 1.7 && part === 'head') b.gaze.set(at.x + f.x * 0.8, at.y + 3, at.z + f.z * 0.8);
               else if (v < 1.7 && part === 'hands') b.gaze.set(at.x + f.x * 0.5, at.y + 1.25, at.z + f.z * 0.5);
               else if (v < 1.7 && part === 'feet') b.gaze.set(at.x + f.x * 0.6, at.y, at.z + f.z * 0.6);
+              else if (part === 'back' && v > 1) {
+                b.gaze.set(at.x + f.x * 8, at.y + 1.45, at.z + f.z * 8);
+                seen = ramp(v, 1.04, 1.3) * (1 - ramp(v, 2, 2.4));
+              }
             }
-            wide = u < 0 ? 0.3 : 0.9;
-            gape = u < 0 ? 0 : 0.16;
+            wide = u < 0 ? 0.3 : 0.9 + 0.7 * seen;
+            gape = u < 0 ? 0 : 0.16 + 0.1 * seen;
             brow = 0.7;
           } else brow = 0.5;
         } else if (c?.door.at === 'off') {

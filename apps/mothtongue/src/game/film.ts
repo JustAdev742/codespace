@@ -142,6 +142,9 @@ export class Film {
   private gone = -1;
   private due = 0;
   private dueThem = 0;
+  /** Whether anybody is going to look at this one; and what was thought of and never drawn, because nobody was. */
+  private seen = true;
+  private readonly owed = { her: false, them: -1 };
   private look: Look | null = null;
   private said = -1;
   private read = -1;
@@ -420,13 +423,14 @@ export class Film {
     else this.tellers.crowd(reel.believed.details);
     this.middles[i] = this.tellers.middle;
     this.tellers.update(0.05, false);
-    this.drawThem(i);
+    this.drawThem(i, true);
     this.dueThem = 0;
   }
 
-  private drawThem(i: number): void {
+  private drawThem(i: number, now = this.seen): void {
     const p = this.theirs[i] as Plate;
-    this.tellers.draw(this.r, this.press, p.sheet);
+    if (now) this.tellers.draw(this.r, this.press, p.sheet);
+    this.owed.them = now ? -1 : i;
     const m = this.tellers.mouth();
     const { pic } = this.plan;
     // Up from the ground, and across from their feet.
@@ -457,7 +461,8 @@ export class Film {
     const v = -BACK * winding;
     her.update(Math.min(0.2, dt), her.facing + ASIDE + 0.05 * Math.sin(her.world.t * 0.9), { x: right.x * v, z: right.z * v });
     this.pull(to, near, at, b);
-    her.draw(this.r, this.wide as Press, p.sheet);
+    if (this.seen) her.draw(this.r, this.wide as Press, p.sheet);
+    this.owed.her = !this.seen;
     const eyes = (at: readonly [THREE.Vector3, THREE.Vector3] | null, least: number, u: THREE.Vector4): void => {
       if (!at) {
         u.set(9, 9, 9, 9);
@@ -522,7 +527,8 @@ export class Film {
 
   // ---------------------------------------------------------------- every picture
 
-  update(dt: number, cam: THREE.PerspectiveCamera, pull: Pull | null): void {
+  update(dt: number, cam: THREE.PerspectiveCamera, pull: Pull | null, seen = true): void {
+    this.seen = seen;
     if (pull && (!this.reel || this.gone >= 0 || this.reel !== pull.reel)) {
       if (this.reel) this.shut();
       this.open(pull.reel, pull.t);
@@ -579,6 +585,11 @@ export class Film {
       this.drawThem(this.on.indexOf(b.n));
       this.dueThem = this.dueThem > 2 ? 0 : this.dueThem - 1;
     }
+    if (seen && this.owed.her) {
+      this.her.draw(this.r, this.wide as Press, (this.hers as Plate).sheet);
+      this.owed.her = false;
+    }
+    if (seen && this.owed.them >= 0) this.drawThem(this.owed.them, true);
 
     const lay = (m: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>, x: number, y: number, scale: number, z: number): void => {
       const s = this.cloth.sag(x);

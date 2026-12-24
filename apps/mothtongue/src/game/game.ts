@@ -736,7 +736,7 @@ export class Game {
     }
     if (this.stage === 'album' && show) album.update(dt, show.cam);
     const { film } = this;
-    if (film && show && night && !night.paused) film.update(dt, show.cam, stage === 'play' ? (night.hero.pull ?? null) : null);
+    if (film && show && night && !night.paused) film.update(dt, show.cam, stage === 'play' ? (night.hero.pull ?? null) : null, draw);
     const reel = film?.running ?? false;
     if (show) show.still = (film?.dark ?? 0) > 0.98;
 

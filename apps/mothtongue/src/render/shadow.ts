@@ -77,7 +77,8 @@ export class Shadow {
     return this.sunk > 0.97;
   }
 
-  update(h: Hero, at: { x: number; y: number; z: number }, dt: number): void {
+  /** `only`: what everybody is looking at it for. */
+  update(h: Hero, at: { x: number; y: number; z: number }, dt: number, only: ThingId | null = null): void {
     this.t += dt;
     const feet = at.y;
     const has = (x: ThingId): boolean => h.said.some((s) => s.thing === x);
@@ -91,7 +92,8 @@ export class Shadow {
     this.v = (this.v + dt * o * o * (to - was)) * det;
     const wet = this.what === 'river' && this.t < 2.4 ? 1 : has('river') ? 0.32 : 0;
     this.wave += (wet - this.wave) * (1 - Math.exp(-dt * 6));
-    const none = (this.what === 'unseen' && this.t < 3) || has('unseen');
+    // Gone is gone; but it can't keep away if there is something new to try on.
+    const none = only && only !== 'unseen' ? false : (this.what === 'unseen' && this.t < 3) || has('unseen');
     this.sunk = clamp(this.sunk + (none ? dt / 0.42 : -dt / 0.5), 0, 1);
     // It fills the whole of the light, before what is filling it has turned up.
     const huge = this.what === 'giant' && this.t < 1.25 ? 1 + 0.7 * smooth(clamp(this.t / 0.95, 0, 1)) : 1;

@@ -56,6 +56,20 @@ export function girth(said: readonly Saying[]): { wide: number; high: number } {
   return { wide, high };
 }
 
+/** How far to each side of her a thing goes in a picture, and how high up, at the size anybody first says it. It isn't what gets stuck in a door. */
+const SPREAD: Partial<Record<ThingId, readonly [number, number]>> = {
+  bull: [0.66, 2.1], goat: [0.3, 2.2], king: [0.3, 2.2], wings: [1.35, 2.35], arms: [1.15, 2.3], fire: [0.62, 2.5], church: [0.5, 3.05], crows: [0.95, 2.35], grip: [0.72, 1.78], hot: [0.62, 1.78], river: [0.95, 1.78], strides: [0.5, 1.78], hooves: [0.5, 1.78],
+};
+
+/** The same, for this much of it: across to one side, and up from the ground. Nothing, if it isn't on her at all. */
+export function extent(s: Pick<Detail, 'thing' | 'size'>): readonly [wide: number, high: number] | null {
+  const at = SPREAD[s.thing];
+  if (!at) return null;
+  const k = scaleOf(s.size);
+  // What is on her feet or in her hands gets no higher for being bigger.
+  return [at[0] * k, at[1] > 1.8 ? 1.7 + (at[1] - 1.7) * k : at[1]];
+}
+
 /** The strongest first; of two alike, whichever is nearer the top of her. */
 export const strongest = <T extends Detail>(said: readonly T[]): T[] => [...said].sort((a, b) => b.size - a.size || PARTS.indexOf(a.part) - PARTS.indexOf(b.part));
 

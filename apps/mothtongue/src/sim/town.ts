@@ -35,6 +35,14 @@ export const MARK = inTown(0, 3.2);
 const country = (world: World): Country => world.country as Country;
 const town = (world: World): Town => country(world).town;
 
+/** What her shadow is on about, for as long as that is where everybody is looking: the next thing, and never mind what she has got already. */
+export function onTheWall(b: Town['becoming']): ThingId | null {
+  if (!b) return null;
+  const since = b.t - (b.gate ? TURNING.first : TURNING.sudden);
+  const n = Math.floor((since + 0.5) / TURNING.each);
+  return n >= 0 && since - n * TURNING.each < TURNING.lag + 0.06 ? (b.said[n]?.thing ?? null) : null;
+}
+
 // ---------------------------------------------------------------- in at the gate
 
 /** Those who never went anywhere, and those who only came in to see. */

@@ -11,6 +11,7 @@ import { mightOf } from '../sim/powers.ts';
 import { gapsOf, has } from '../sim/legend.ts';
 import { scaleOf } from '../sim/sayings.ts';
 import type { ThingId } from '../sim/tale.ts';
+import { onTheWall } from '../sim/town.ts';
 import type { Blow, CryId, Hero, SimEvent, World } from '../sim/types.ts';
 import { OUT } from '../sim/valley.ts';
 import { looms, out as clearOut, sideOf } from '../game/loom.ts';
@@ -35,6 +36,8 @@ const AHEAD = new V(0, 0, 1);
 const ramp = (t: number, a: number, b: number): number => smooth(clamp((t - a) / (b - a), 0, 1));
 const hump = (t: number, a: number, b: number): number => Math.sin(clamp((t - a) / (b - a), 0, 1) * Math.PI);
 
+/** The most stitches there are ever to be on her at once. */
+const THREAD = 26000;
 /** Where the crows go in a picture of her: round from straight up, how far out, how big. */
 const FAN: readonly (readonly [number, number, number])[] = [
   [0.08, 1.2, 1.3],
@@ -189,6 +192,7 @@ export class Told {
     (this.forms.giant[0] as Embroidery).sheen.value = 0.42;
     // And moonlight on red silk is pink.
     (this.forms.fire[0] as Embroidery).sheen.value = 0.25;
+    for (const e of this.forms.crows) e.ash.value = 1;
     this.legend = new Legend(made, body, layer, this.yarns, this.shadow, like?.legend);
     this.group.add(this.legend.group);
     // Only the player is there to see it go.
@@ -286,6 +290,9 @@ export class Told {
     const lash = 1 + 0.1 * Math.min(6, Math.hypot(h.vel.x, h.vel.z));
     this.heed(world, h);
     const cried = mightOf(h);
+    // One thing at a time, on the wall, or it is only a blot.
+    const b = world.country?.town.becoming ?? null;
+    const only = b?.hero === h.id ? onTheWall(b) : null;
     for (const [id, list] of Object.entries(this.forms) as [CryId, Embroidery[]][]) {
       const was = this.out(id);
       const mine = c?.id === id ? to : 0;
@@ -302,13 +309,14 @@ export class Told {
         dye(e, mine > 0 ? null : s);
         // Only the one of them that has a shadow has it come first.
         e.ahead = dusk;
+        e.aside = clamp(e.aside + (only && only !== id ? dt : -dt) / 0.2, 0, 1);
         e.update(dt, Math.max(mine, known), mine > 0 ? 2.3 : 1 / SEWS, h.damp > 0 ? 3 : 0.45, lash);
       }
       if (known > 0 && (list[0] as Embroidery).cover >= known) this.legend.caught(id as ThingId);
       this.age[id] = this.out(id) && was ? this.age[id] + real : 0;
     }
-    this.legend.update(world, h, dt, gapsOf(world, h));
-    this.shadow.update(h, this.body.pos, dt);
+    this.legend.update(world, h, dt, gapsOf(world, h), only);
+    this.shadow.update(h, this.body.pos, dt, only);
 
     this.hidden = 0;
     const flick = 1 + 0.1 * Math.sin(this.clock * 17) + 0.07 * Math.sin(this.clock * 29 + 1);
@@ -341,10 +349,13 @@ export class Told {
     this.yarns.update(dt, world.ground, this.puller);
   }
 
-  /** How far off whoever is looking at her is, as it seems to them. */
+  /** How far off whoever is looking at her is, as it seems to them. There is only so much thread, and if she is wearing three things it has to go round. */
   seen(from: number): void {
-    this.legend.seen(from);
-    for (const [cry, l] of Object.entries(this.forms)) for (const e of l) e.seen(from, cry === 'giant' ? 11.5 : 7.5);
+    const out: [Embroidery, number][] = [];
+    for (const e of this.legend.worn()) out.push([e, 7.5]);
+    for (const [cry, l] of Object.entries(this.forms)) for (const e of l) if (e.group.visible) out.push([e, cry === 'giant' ? 11.5 : 7.5]);
+    const sum = out.reduce((n, [e, near]) => n + e.count * Math.min(1, near / Math.max(from, 0.01)), 0);
+    for (const [e, near] of out) e.seen(from, near, Math.min(1, THREAD / sum));
   }
 
   /** Notices who has stopped believing it. Whoever it was still has hold of the end of the thread. */

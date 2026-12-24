@@ -183,8 +183,8 @@ export class Legend {
     for (const s of this.road) s.t = 99;
   }
 
-  /** What is said of her here, and whether it is out just now. */
-  update(world: World, h: Hero, dt: number, gaps: readonly PartId[]): void {
+  /** What is said of her here, and whether it is out just now. `only`: the one thing her shadow is to be about, if there is one. */
+  update(world: World, h: Hero, dt: number, gaps: readonly PartId[], only: ThingId | null): void {
     this.clock += dt;
     for (const [t, k] of this.dark) this.dark.set(t, Math.min(1, k + dt / 0.8));
     const lash = 1 + 0.1 * Math.min(6, Math.hypot(h.vel.x, h.vel.z));
@@ -204,6 +204,7 @@ export class Legend {
       const to = s ? (id === 'hot' ? (ARMS_UP[s.size] as number) : s.size === 1 ? 0.78 : 1) : gone && gaps.some((p) => id === `no ${p}`) ? 1 : 0;
       if (s) dye(m.e, s);
       m.e.ahead = gone ? 0 : this.dusk(id as ThingId);
+      m.e.aside = clamp(m.e.aside + (only && only !== id ? dt : -dt) / 0.2, 0, 1);
       m.e.update(dt, to, 1 / SEWS, 0.45, lash);
       if (s && m.e.cover >= to) this.dark.delete(id as ThingId);
       if (!m.e.group.visible) {
@@ -258,8 +259,9 @@ export class Legend {
     m.e.update(dt, any ? 1 : 0, 99, 99);
   }
 
-  seen(from: number): void {
-    for (const m of this.made.values()) if (m.e.group.visible) m.e.seen(from, 7.5);
+  /** Everything of it that is on her. */
+  *worn(): Iterable<Embroidery> {
+    for (const m of this.made.values()) if (m.e.group.visible) yield m.e;
   }
 
   /** The place on the living body where that bit of the coat was made. */

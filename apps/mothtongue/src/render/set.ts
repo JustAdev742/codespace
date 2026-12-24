@@ -456,13 +456,17 @@ export class FieldSet {
   /** The fire's shadows are drawn one time and the moon's the next. Nobody can tell, and it is half the work. */
   private readonly shades: { l: THREE.DirectionalLight | THREE.PointLight | THREE.SpotLight; at: number }[] = [];
   private turn = 0;
-  shade(now: number, still = false): void {
+  private readonly stood = new THREE.Vector3();
+  shade(now: number, still = false, day = 0): void {
     this.turn++;
     for (const s of this.shades) {
       const mine = s.l === this.fire ? 0 : 1;
+      // With the sun up nobody can see what a lamp does to a wall, so it needn't be asked more than once in a while, or when it is somebody else's lamp.
+      if (mine === 0 && day > 0.8 && now >= s.at && now - s.at < 1.5 && this.stood.distanceToSquared(this.fire.position) < 0.04) continue;
       // While nothing out there is moving, and there is a cloth hung up in front of it, once in a while will do.
       if (still ? (this.turn + mine * 15) % 30 !== 0 : this.turn % 2 !== mine && Math.abs(now - s.at) < 0.08) continue;
       s.at = now;
+      if (mine === 0) this.stood.copy(this.fire.position);
       s.l.shadow.needsUpdate = true;
     }
   }

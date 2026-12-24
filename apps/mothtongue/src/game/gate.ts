@@ -5,8 +5,8 @@
 
 import { room } from './take.ts';
 import type { Take } from './take.ts';
-import { girth } from '../sim/sayings.ts';
-import type { Saying } from '../sim/tale.ts';
+import { extent, girth, scaleOf } from '../sim/sayings.ts';
+import type { Saying, ThingId } from '../sim/tale.ts';
 import { blocked } from '../sim/glimpse.ts';
 import { TURNING } from '../sim/town.ts';
 import type { Hero, World } from '../sim/types.ts';
@@ -71,6 +71,8 @@ const before = (s: Saying, n: number): Angle => {
 /** All of them, and her in the middle of them, being given a name. */
 const NAMING: Angle = { from: [-0.35, -5.6, 2.85], to: [0.05, 3.2, 1.15], fov: 34, by: [0.03, 0.26, -0.07] };
 
+/** What she can have on that nobody could see past from down there. */
+const BULKY: ReadonlySet<ThingId> = new Set<ThingId>(['fire', 'wings', 'church', 'arms', 'crows']);
 /** There is something in the way of that. From down by her feet, then, with all of them looking up at it. */
 const NAMING_BOTH: Angle = { from: [-1.02, 5.05, 0.42], to: [0.15, -2, 3.35], fov: 67, by: [0.02, 0.1, 0.02], lamp: [2.2, 6.2, 2.6] };
 
@@ -137,10 +139,11 @@ export class Arrival {
         if (!b.gate) return [`near${n}`, () => this.near(world, h, n)];
         // The first time, both of them at once. After that the wall first, and then what it was talking about.
         if (n > 0) return into < TURNING.lag - 0.08 ? [`wall${n}`, () => wall(s)] : [`before${n}`, () => before(s, n)];
-        return into < TURNING.lag + 0.72 ? ['behind', () => behind(s, n)] : ['before', () => before(s, n)];
+        // From behind, a church is only a wall.
+        return into < TURNING.lag + (s.thing === 'church' ? 0.1 : 0.72) ? ['behind', () => behind(s, n)] : ['before', () => before(s, n)];
       }
       const both = b.said.some((s) => s.thing === 'giant');
-      if (b.t < last + TURNING.asked - 0.75) return ['named', () => (b.gate ? (both ? NAMING_BOTH : NAMING) : this.near(world, h, b.said.length))];
+      if (b.t < last + TURNING.asked - 0.75) return ['named', () => (!b.gate || (both && b.said.some((s) => BULKY.has(s.thing))) ? this.near(world, h, b.said.length) : both ? NAMING_BOTH : NAMING)];
       return ['child', () => this.child(world, h)];
     }
     if (world.phase !== 'town' && world.phase !== 'over') return null;
@@ -179,9 +182,34 @@ export class Arrival {
     return best as Angle;
   }
 
-  /** She has been standing in the square for some time when it gets here. From in front of her, wherever that is. */
+  /**
+   * She has been standing in the square for some time when it gets here. From in front of her, wherever that is:
+   * near enough to see what she thinks of each of them, and then as far off as it takes to get all of it in.
+   */
   private near(world: World, h: Hero, n: number): Angle {
     const a = toTown(h.pos.x, h.pos.z);
+    const said = world.country?.town.becoming?.said ?? [];
+    const naming = said.length > 0 && n >= said.length;
+    const on = said.slice(0, n + 1);
+    const giant = naming ? on.find((s) => s.thing === 'giant') : undefined;
+    if (giant && !on.some((s) => BULKY.has(s.thing))) {
+      const [from, to]: [P, P] = [[a.u - 1.02, a.v + 1.85, 0.42], [a.u + 0.15, a.v - 5.2, 3.35]];
+      if (this.crowded(world, h, from, [a.u, a.v, 1.2], '') < 1.2) return { ...NAMING_BOTH, from, to, lamp: [a.u + 2.2, a.v + 3, 2.6] };
+    }
+    const [wide, top] = on.reduce<[number, number]>(([w, t], s) => {
+      const [a, b] = extent(s) ?? [0, 0];
+      return [Math.max(w, a), Math.max(t, b)];
+    }, [0.5, 1.8]);
+    const fits = (tall: number): number => Math.max((tall + 0.25) / 2, (wide + 0.35) / WIDE) / Math.tan((40 * Math.PI) / 360);
+    let off = naming ? clamp(fits(top) * 1.14, 4.6, 8.4) : clamp(fits(top) * 0.8, 3.4, 5.2);
+    // And whoever that is behind her, who is a good deal taller and a little further off, and has to have somewhere to stand.
+    const size = giant ? 2.4 * scaleOf(giant.size) : 0;
+    const back = giant ? 1.4 + size * 0.36 : 0;
+    let up = top;
+    for (let i = 0; i < 4 && giant; i++) {
+      up = Math.max(top, 1.35 + ((size * 1.7 - 1.35) * off) / (off + back));
+      off = clamp(fits(up) * 1.06, 4.6, 8.8);
+    }
     let best: Angle | null = null;
     let most = -Infinity;
     const f = { u: Math.sin(h.yaw), v: Math.cos(h.yaw) };
@@ -189,19 +217,25 @@ export class Arrival {
     const ahead = toTown(h.pos.x + f.u, h.pos.z + f.v);
     const face = Math.atan2(ahead.u - a.u, ahead.v - a.v);
     for (let i = 0; i < 16; i++)
-      for (const far of [3.4, 4.4]) {
+      for (const share of [1, 0.84, 0.7]) {
         const turn = (i / 16) * Math.PI * 2;
         const d = face + turn;
-        const from: P = [a.u + Math.sin(d) * far, a.v + Math.cos(d) * far, 1.25];
-        const to: P = [a.u, a.v, 1.45];
-        const off = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
-        const want = 0.35 + 0.3 * (n % 2);
-        const score = -0.55 * Math.abs(off - want) + (Math.sin(turn) > 0 === (n % 2 === 0) ? 0.12 : 0) - this.crowded(world, h, from, to, '');
+        const far = Math.max(3.2, off * share);
+        const from: P = [a.u + Math.sin(d) * far, a.v + Math.cos(d) * far, naming ? 2.1 : 1.25];
+        const to: P = [a.u, a.v, naming ? 0.1 + up / 2 : Math.min(1.45 + (top - 1.8) * 0.2, 1.9)];
+        const round = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
+        const want = naming ? 0.2 : 0.35 + 0.3 * (n % 2);
+        const score = -0.55 * Math.abs(round - want) - (naming ? 1.6 : 0.5) * (1 - share) + (Math.sin(turn) > 0 === (n % 2 === 0) ? 0.12 : 0) - this.crowded(world, h, from, to, '') - (giant ? this.cramped(a.u - Math.sin(d) * back, a.v - Math.cos(d) * back, size * 0.34) : 0);
         if (score <= most) continue;
         most = score;
         best = { from, to, fov: 40, by: [-Math.sin(d) * 0.1, -Math.cos(d) * 0.1, 0.02] };
       }
     return best as Angle;
+  }
+
+  /** How far into the scenery anybody that size would be, standing there. */
+  private cramped(u: number, v: number, girth: number): number {
+    return 1.5 * Math.max(0, -6.2 - (u - girth), u + girth - 5.5, v + girth - 5.7, -6.4 - (v - girth));
   }
 
   /** What is wrong with standing there. */

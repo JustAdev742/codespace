@@ -114,6 +114,7 @@ uniform float uBoil;
 uniform float uPixel;
 uniform vec2 uFat;
 uniform float uSheen;
+uniform float uAsh;
 uniform float uMood;
 uniform vec4 uLent;
 centroid varying vec3 vCol;
@@ -193,7 +194,7 @@ void main() {
     pull = 1.0 - (1.0 - pull) * (1.0 - pull);
     p = p0 + along * t * pull + n * arch * high * (1.0 + 2.2 * (1.0 - pull));
     // Said with a bad grace, it isn't pulled tight: every one of them hangs in a loop.
-    p += (n * 0.12 - vec3(0.0, 0.34 + 0.4 * rand(seed + 7.0), 0.0)) * arch * len * sour;
+    p += (n * 0.12 - vec3(0.0, 0.34 + 0.4 * rand(seed + 7.0), 0.0)) * arch * len * sour * (1.0 - 0.6 * uAsh);
     hot = 1.0 - pull;
   } else if (uFree < 0.5) {
     // Coming out: back through the way it came.
@@ -229,8 +230,11 @@ void main() {
   vec3 dye = iCol.rgb;
   float lum = dot(dye, vec3(0.3, 0.55, 0.15));
   if (uLent.w > 0.5 && mod(kind, 2.0) > 0.5) dye = uLent.rgb * (0.45 + 0.9 * min(1.0, lum * 1.6));
-  dye = mix(dye, mix(vec3(lum), dye, 0.5) * vec3(0.3, 0.26, 0.34) + vec3(0.004, 0.002, 0.008), sour);
-  vCol = satin(p, nn, tan, v, dye * held, uSheen * (1.0 - 0.6 * sour)) + dye * (iCol.a * uGlow * (1.0 - 0.7 * sour) + hot * 0.9);
+  float edge = uAsh * smoothstep(0.3, 0.4, iCol.a);
+  vec3 sulk = mix(vec3(lum), dye, 0.5) * vec3(0.3, 0.26, 0.34) * (1.0 + 0.9 * uAsh) + vec3(0.004, 0.002, 0.008);
+  sulk = mix(sulk, iCol.a > 0.7 ? vec3(0.62, 0.035, 0.02) : vec3(0.36, 0.32, 0.33), edge);
+  dye = mix(dye, sulk, sour);
+  vCol = satin(p, nn, tan, v, dye * held, uSheen * (1.0 - 0.6 * sour)) + dye * (iCol.a * uGlow * (1.0 - 0.7 * sour * (1.0 - edge)) + hot * 0.9);
   vCol = throughAir(vCol, p, cameraPosition);
   vAt = vec2(t, s);
   vLong = len / max(w, 1e-4);
@@ -443,6 +447,8 @@ export class Embroidery {
   /** How much of its shadow there is: as much as there is of it, unless the shadow has got there first. */
   private readonly dusk = { value: 0 };
   ahead = 0;
+  /** And how much of that has been asked to stand out of the light for a moment. */
+  aside = 0;
   /** What they meant by it: one for well, and one below nought for badly. */
   readonly mood = { value: 0 };
   /** The colour of whoever's thread it was before, and whether it was anybody's. */
@@ -458,6 +464,8 @@ export class Embroidery {
   private readonly fat = { value: new THREE.Vector2(1, 1) };
   /** Silk, or something a good deal cheaper. */
   readonly sheen = { value: 0.8 };
+  /** Black to begin with, so that a bad word can't make it any blacker: it goes grey round the edges, and red in the eye. */
+  readonly ash = { value: 0 };
   /** How fast loose thread goes up instead of down. */
   readonly rise = { value: 0 };
   private tick = 0;
@@ -512,6 +520,7 @@ export class Embroidery {
           uFly: this.fly,
           uFat: this.fat,
           uSheen: this.sheen,
+          uAsh: this.ash,
           uMood: this.mood,
           uLent: this.lent,
           uRise: this.rise,
@@ -603,15 +612,15 @@ export class Embroidery {
     this.since.value = this.tick;
     // Dark cloth goes down first and comes away last, so that even threadbare it keeps its shape.
     this.now.value = this.cover + 0.05 * Math.min(1, this.cover * 7);
-    this.dusk.value = Math.max(this.now.value, this.ahead);
+    this.dusk.value = Math.max(this.now.value * (1 - this.aside), this.ahead);
     const any = this.cover > 0.0005 || this.past.some((v) => v > 0.0005);
     this.thread.visible = this.cloth.visible = any;
     this.group.visible = any || this.ahead > 0;
   }
 
-  /** From far enough off it takes fewer stitches to cover it, so long as they are fatter ones. */
-  seen(from: number, near: number): void {
-    const k = Math.min(1, Math.max(0.3, near / Math.max(from, 0.01)));
+  /** From far enough off it takes fewer stitches to cover it, so long as they are fatter ones; and so it does if there is a great deal else to look at. */
+  seen(from: number, near: number, share = 1): void {
+    const k = Math.max(0.3, share * Math.min(1, near / Math.max(from, 0.01)));
     this.thread.geometry.instanceCount = Math.ceil(this.count * k);
     // Fatter and longer at once, or from the other side of a field it is not stitching but sweetcorn.
     this.fat.value.set(k ** -0.52, k ** -0.4);
@@ -627,7 +636,7 @@ export class Embroidery {
   }
 
   clear(): void {
-    this.cover = this.ahead = this.to = 0;
+    this.cover = this.ahead = this.aside = this.to = 0;
     this.past.fill(0);
     this.now.value = this.dusk.value = 0;
     this.group.visible = false;

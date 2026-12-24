@@ -959,8 +959,9 @@ export class Show {
       if (!f.body.shade.visible) continue;
       f.body.show(true, f.body.pos.distanceTo(c.position) * this.small, (f.body.mesh.material as THREE.Material).userData.worn.value > 0.98);
     }
-    if (this.locals) for (const a of this.locals.actors.values()) if (a.here) a.show(true, a.body.pos.distanceTo(c.position) * this.small);
-    this.set.shade(night.uTime.value, this.still);
+    // In a picture that has been arranged, whoever isn't near it isn't in focus either.
+    if (this.locals) for (const a of this.locals.actors.values()) if (a.here) a.show(true, a.body.pos.distanceTo(c.position) * this.small * (this.staged ? 1.25 : 1));
+    this.set.shade(night.uTime.value, this.still, world.country?.day ?? 0);
     this.set.tracks.flush(this.r, performance.now() / 1000);
     this.r.setRenderTarget(this.print.target);
     this.r.clear();
