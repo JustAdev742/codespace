@@ -105,6 +105,9 @@ class Body:
         self.stiff = {"left": 0.0, "right": 0.0}    # 0 SONIC's own soft arm .. 1 a working arm
         self.aims = {}                              # on uneven floor: where each foot is to come down next
         self.miss, self.landing = {}, None          # how far each foot's last step landed off, the step being taken
+        self.handing = None                         # s since a climb ended, while SONIC takes over from it
+        if self.act_id is not None:
+            self.climber.gains(0.0)
         self.slips = 0                              # times it had to step to stay up while its feet were meant to stay
         self.seated = False
         self.limp = False                           # after a fall: the motors just hold where they are
@@ -263,23 +266,34 @@ class Body:
         self.held = {s: a["to"].copy() for s, a in self.arms.items() if a["on"] and "to" in a}
         self.take_arms()
         self.climber.start(steps, self.stream.now[22:])
-        self.mode = "climb"
+        self.mode, self.handing = "climb", None
 
     def _climb(self):
         """One control step of it; at the end SONIC takes over again, standing."""
         out = self.climber.act()
         self._work_arms(out, self.climber.ref[7:], np.zeros(29), self.climber.q[7:])
         if self.climber.done or self.climber.failed:
-            self.climber.gains(False)
+            self.handing = 0.0
             self.sonic.reset()
             self.trim[:] = 0.0
             p = self.pose()
             self.stream.start(p)
-            self.play([(0.6, self.poser.solve(p, feet=self.planted()))])
-            self.mode, self.wait = "pose", 0.6
+            self.play([(0.9, self.poser.solve(p, feet=self.planted()))])
+            self.mode, self.wait = "pose", 0.9
             for s, a in self.held.items():          # what an arm was told to hold it goes on holding
                 self.arms[s] = dict(goal=p[7:][self.arm(s)].copy(), to=a, w=1.0, on=True)
         return out - self.zero
+
+    def _hand_over(self, out):
+        """The step after a climb: SONIC looks on for a moment, then takes the weight over little by little (the torques
+        are mixed, so the stiffness changes with them). Switched at once it stumbled, now and then into a fall."""
+        self.handing += DT
+        w = 1.0 - ease((self.handing - 0.3) / 0.5)
+        mine = self.climber.act()[:15]
+        kp = self.climber.gains(w)
+        out[:15] = (w * self.climber.kp[:15] * mine + (1 - w) * S.KP[:15] * out[:15]) / kp
+        if w <= 0.0:
+            self.handing = None
 
     def _next_step(self):
         shift, swing, clear, settle, kw = self.pace
@@ -620,6 +634,8 @@ class Body:
                 a = 6 * k                                                       # catches the edge. Hold it as planned
                 out[a + 4] += w * (rq[0, a + 4] - out[a + 4])
                 out[[a, a + 3]] += (w * self.lift + (1 - w) * up * self.push) * (rq[0] - q)[[a, a + 3]]
+        if self.handing is not None:
+            self._hand_over(out)
         self.stream.step()
         self.k += 1
         return out - self.zero

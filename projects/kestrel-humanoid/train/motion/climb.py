@@ -25,6 +25,8 @@ G = 9.81
 MU = 0.5                                            # friction it counts on (a wooden floor has 0.7 and more)
 CORNERS = np.array([[0.11, 0.022, -0.035], [0.11, -0.022, -0.035], [-0.045, 0.027, -0.035], [-0.045, -0.027, -0.035]])
 SIDES = ("left", "right")
+ARMS = np.arange(15, 29)                            # they stay as they are: left free, the solver throws them about as
+#                                                     counterweights, and what they carry with them
 
 
 def ease(x):
@@ -42,7 +44,9 @@ class Climber:
     TIP = 0.35                                      # rad the toes hang while a foot comes off a higher step: held flat behind
                                                     # and above the body it has no ankle left, and the hip hitches up 30 degrees
     CLEAR = 0.05                                    # m a foot passes over the higher of the two treads
-    SHIFT, HOLD = 0.5, 0.0                          # s: a shift of the weight, at least; the foot's wait in the air
+    START, SHIFT, STOP = 0.015, 0.30, 6.0           # the weight from foot to foot: pushed off from this far (m) outside the
+                                                    # middle of a sole, m/s at most, and slower by this much per m to go (1/s)
+    HOLD = 0.0                                      # s a foot waits in the air
     LIFT, ACROSS, LOWER = 0.50, 0.70, 0.35          # m/s: a foot on its way
     GAIN = 200.0                                    # N m/rad at hip and knee, 60 at the ankle
 
@@ -63,8 +67,11 @@ class Climber:
         q = self.real()
         if arms is not None:
             q[22:] = arms
-        self.ref = self.P.solve(q, feet=self.P.feet(q), like=self.like(q))
+        self.ref = self.P.solve(q, feet=self.P.feet(q), like=self.like(q), freeze=ARMS)
         self.feet = {s: (p.copy(), y) for s, (p, y) in zip(SIDES, self.P.feet(q))}      # where they stand, or should be
+        self.loose = {"left": 0.0, "right": 0.0}    # a foot in the air need not be level from side to side: far out to one
+        #                                             side the ankle cannot do it, and the hips rolled instead
+        self.firm = {"left": 0.3, "right": 0.3}     # s it has stood
         self.tip = {"left": 0.0, "right": 0.0}      # rad, toes down
         self.up = {"left": 0.0, "right": 0.0}       # 1: this foot is in the air
         self.com = self.P.com(q)[:2].copy()
@@ -86,18 +93,15 @@ class Climber:
         d = self.b.d
         return np.concatenate([d.qpos[:7], d.qpos[self.b.qa] + self.b.zero])
 
-    def gains(self, on=True):
-        """Stiffer legs while climbing; SONIC's own afterwards."""
-        b = self.b
-        if b.act_id is None:
-            return
-        kp, kd = S.KP[:15].copy(), S.KD[:15].copy()
-        if on:
-            kp[:] = [*[self.GAIN] * 4, 60.0, 60.0, *[self.GAIN] * 4, 60.0, 60.0, 150.0, 150.0, 150.0]
-            kd[:] = [*[4.0] * 4, 2.0, 2.0, *[4.0] * 4, 2.0, 2.0, 6.0, 6.0, 6.0]
-        a = b.act_id[:15]
-        b.m.actuator_gainprm[a, 0], b.m.actuator_biasprm[a, 1], b.m.actuator_biasprm[a, 2] = kp, -kp, -kd
+    def gains(self, w=1.0):
+        """Stiffer legs and waist while climbing (w = 1), SONIC's own (w = 0) afterwards."""
+        m, a, g = self.b.m, self.b.act_id[:15], self.GAIN
+        kp = np.array([g, g, g, g, 60.0, 60.0, g, g, g, g, 60.0, 60.0, 150.0, 150.0, 150.0])
+        kd = np.array([4.0, 4.0, 4.0, 4.0, 2.0, 2.0, 4.0, 4.0, 4.0, 4.0, 2.0, 2.0, 6.0, 6.0, 6.0])
         self.kp, self.kd = np.concatenate([kp, S.KP[15:]]), np.concatenate([kd, S.KD[15:]])
+        kp, kd = w * kp + (1 - w) * S.KP[:15], w * kd + (1 - w) * S.KD[:15]
+        m.actuator_gainprm[a, 0], m.actuator_biasprm[a, 1], m.actuator_biasprm[a, 2] = kp, -kp, -kd
+        return kp
 
     def _next(self):
         """The weight to the foot that stays, or between both when there is nothing left to do."""
@@ -107,7 +111,7 @@ class Climber:
         if self.queue:
             self.phase, self.side = "shift", self.queue[0][0]
             self.stay = "right" if self.side == "left" else "left"
-        self.T = max(self.SHIFT, float(np.linalg.norm(self._over() - self.c0)) / 0.22)
+        self.there = 0.0
 
     def _over(self):
         """Where the weight goes: over the foot that stays (a little inside its middle), or between both."""
@@ -140,15 +144,22 @@ class Climber:
         old = self.rest.copy()
         real = dict(zip(SIDES, self.P.feet(self.q)))
         for s in SIDES:                             # a foot that stands is where it is
-            if not self.up[s] and self.touching(s):
+            if not self.up[s] and self.firm[s] > 0.2:
                 p, y = self.feet[s]
                 self.feet[s] = (p + 2.0 * DT * (real[s][0] - p), y + 2.0 * DT * (real[s][1] - y))
         to = self._over() if self.phase in ("shift", "end") else None
         if to is not None:
-            self.rest = self.c0 + (to - self.c0) * ease(self.t / self.T)
+            # A sole is 5 cm wide, so it can only start the weight off gently, and the push follows what is asked a tenth of
+            # a second late, so it has to be stopped gently too. A plan that asked for more was left behind, then overtaken.
+            left, gone = to - self.rest, float(np.linalg.norm(self.rest - self.c0))
+            far = float(np.linalg.norm(left))
+            lag = float((self.rest - c[:2] - v[:2] / self.om) @ left) / max(far, 1e-6)
+            fast = min(self.om * (gone + self.START), self.SHIFT, self.STOP * far) * min(1.0, max(0.0, 2.0 - lag / 0.015))
+            self.rest = self.rest + left / max(far, 1e-6) * min(fast * DT, far)
+            self.there = self.there + DT if far < 0.006 else 0.0
             off = Rz(self.feet[self.stay][1])[:2, :2].T @ (c[:2] + v[:2] / self.om - to)
             there = abs(off[0]) < 0.03 and abs(off[1]) < 0.012 and np.linalg.norm(v[:2]) < 0.05
-            if self.t > self.T and (there or self.t > self.T + 3.0):
+            if self.there > 0.0 and (there or self.there > 3.0):
                 if self.phase == "end":
                     self.phase = "done"
                 elif not self.pause:
@@ -159,13 +170,14 @@ class Climber:
             a = ease((t - self.a0) / self.ta)
             z = self.p0[2] + (self.top - self.p0[2]) * ease(t / self.tu) + (self.p1[2] - self.top) * ease((t - self.d0) / self.td)
             self.feet[s] = (np.array([*(self.p0[:2] + (self.p1[:2] - self.p0[:2]) * a), z]), self.y0 + (self.y1 - self.y0) * a)
+            self.loose[s] = ease(t / 0.2) * ease((self.d0 + 0.5 * self.td - t) / 0.4)       # level again to land
             self.tip[s] = self.hang * ease(t / self.tu) * ease((self.d0 + 0.7 * self.td - t) / (0.6 * self.td))
             if t > self.T + 0.8:                    # no floor where one should be
                 self.failed = True
             elif t > self.T:                        # further down, slowly, until it stands
                 self.feet[s] = (self.feet[s][0] - [0, 0, 0.06 * (t - self.T)], self.y1)
             if t > self.d0 + 0.4 * self.td and self.touching(s) and real[s][0][2] < self.p1[2] + 0.02:
-                self.up[s] = self.tip[s] = 0.0
+                self.up[s] = self.tip[s] = self.loose[s] = 0.0
                 self.feet[s] = (np.array([*real[s][0][:2], self.p1[2]]), real[s][1])
                 self._next()
         self.vrest = (self.rest - old) / DT
@@ -206,7 +218,8 @@ class Climber:
         lean = np.clip(c[:2] - P.com(q)[:2], -0.06, 0.06)
         feet = [(*self.feet[s], self.tip[s]) for s in SIDES]
         tall = min(self.ref[2] + self.RISE * DT - min(f[0][2] for f in feet), P.stand[2] - self.TALL)
-        ref = self.ref = P.solve(self.ref, feet=feet, com=self.com - lean, like=self.like(self.ref), height=tall, up_w=self.UPRIGHT, iters=4)
+        ref = self.ref = P.solve(self.ref, feet=feet, com=self.com - lean, like=self.like(self.ref), height=tall, up_w=self.UPRIGHT, iters=4,
+                                 freeze=ARMS, loose=[self.loose[s] for s in SIDES])
         cz = P.com(ref)[2]
         Rr = P.frame("pelvis")[1]
         dq = np.clip((ref[7:] - self.was) / DT, -4, 4)
@@ -237,15 +250,18 @@ class Climber:
         tau = b.d.qfrc_bias[b.va] - (np.array(where).T @ f)[P.va]
         self.push = f
         want = ref[7:].copy()
-        for s in SIDES:                             # the foot in the air goes to its place in the room, whatever the hips do
-            if self.up[s]:
+        for s in SIDES:                             # the foot in the air goes to its place in the room, whatever the hips do;
+            self.firm[s] = 0.0 if self.up[s] else self.firm[s] + (DT if self.touching(s) else -DT)      # and so does one that
+            self.firm[s] = min(0.3, max(0.0, self.firm[s]))                                             # bounced off again
+            if self.up[s] or self.firm[s] < 0.15:
                 x, R = P.frame(s + "_foot")
                 p = x + R @ SOLE
                 mj.mj_jac(m, d, jp, jr, p, P.body[s + "_foot"])
                 i = self.legs[s]
-                J = np.concatenate([jp[:, P.va[i]], 0.3 * jr[:, P.va[i]]])
+                level = 0.3 * (np.eye(3) - self.loose[s] * np.outer(R[:, 0], R[:, 0]))
+                J = np.concatenate([jp[:, P.va[i]], level @ jr[:, P.va[i]]])
                 to, y = self.feet[s]
-                e = np.concatenate([np.clip(to - p, -0.08, 0.08), 0.3 * np.clip(rot_err(Rz(y) @ Ry(self.tip[s]), R), -0.4, 0.4)])
+                e = np.concatenate([np.clip(to - p, -0.08, 0.08), level @ np.clip(rot_err(Rz(y) @ Ry(self.tip[s]), R), -0.4, 0.4)])
                 want[i] = q[7:][i] + np.clip(np.linalg.solve(J.T @ J + 1e-3 * np.eye(6), J.T @ e), -0.5, 0.5)
         out = want + (tau + self.kd * dq) / self.kp
         if Rp[2, 2] < 0.7:

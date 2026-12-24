@@ -109,6 +109,7 @@ class HouseBot:
     EDGE = 0.03                     # m: a change of level it takes care over
     STEP_SPEED = 0.4                # m/s over a doorstep
     LOOK = 0.6                      # m ahead that it starts to slow down and turn square to it
+    stepped = -9.0                  # when it last took a step up or down with care: not stuck, just slow
     SQUARE = False                  # face its edge squarely first
 
     def __init__(self, house, log=print, seed=0, top_speed=0.8):
@@ -516,7 +517,7 @@ class HouseBot:
                     self.say("person_wait")
             else:
                 waited = 0.0
-            if h.t - prog_t > 6.0:                                      # stuck: back off, mark the spot, re-plan
+            if h.t - max(prog_t, self.stepped) > 6.0:                                      # stuck: back off, mark the spot, re-plan
                 if math.hypot(x - prog_xy[0], y - prog_xy[1]) < 0.15 and not self.note.startswith("person"):
                     if getattr(self, "debug", False):
                         self.log(f"  [{h.t:6.1f} s] (goal {goal[0]:.2f}, {goal[1]:.2f}, {dgoal:.2f} m away)")

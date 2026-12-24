@@ -60,7 +60,7 @@ class WholeBot(HB.HouseBot):
 
     # ================================================================== stairs
     def flight(self, start, end, heading, v):
-        """A flight of stairs, one careful step after another (train/motion/climb.py), both feet on every tread."""
+        """A flight of stairs, one careful step after another (train/motion/climb.py), a foot on every tread."""
         x, y, _ = self.h.robot_pose()
         ux, uy = math.cos(heading), math.sin(heading)
         side = -(x - start[0]) * uy + (y - start[1]) * ux               # keep to the middle
@@ -70,7 +70,7 @@ class WholeBot(HB.HouseBot):
         return math.dist(self.h.robot_pose()[:2], end) < 0.8
 
     def over_edge(self, cmd, course, v):
-        """A door strip is walked over; anything higher is taken with careful steps, feet side by side on every level."""
+        """A door strip is walked over; anything higher is taken with careful steps."""
         h = self.h
         hit = self.edge_across(course)
         if hit is None:
@@ -88,8 +88,31 @@ class WholeBot(HB.HouseBot):
         if abs(e) > 0.25:
             return 0.0, 0.0, max(-0.7, min(0.7, 2.0 * e))
         self.stand_still(0.5)
-        self.careful(h.robot_pose()[:2], to, 0.9)
+        self.careful(self._lane(h.robot_pose()[:2], to), to, 0.9)
+        self.stepped = h.t
         return 0.0, 0.0, 0.0
+
+    def _lane(self, at, heading):
+        """Where to cross a step: straight ahead if there is elbow room on both sides, else beside it. (A thigh against the
+        cabinet next to the step pushed it over.)"""
+        h = self.h
+        u, n = np.array([math.cos(heading), math.sin(heading)]), np.array([-math.sin(heading), math.cos(heading)])
+        s = np.arange(0.0, 0.9, 0.05)
+
+        def room(p, grid):
+            j = np.clip(((p[:, 1] - HS.MAP_Y[0]) / HS.GRID).astype(int), 0, grid.shape[0] - 1)
+            i = np.clip(((p[:, 0] - HS.MAP_X[0]) / HS.GRID).astype(int), 0, grid.shape[1] - 1)
+            return float(grid[j, i].min())
+        best = (0.0, np.asarray(at, float))
+        for off in sorted(np.arange(-0.6, 0.61, 0.05), key=abs):
+            p = at + s[:, None] * u + off * n
+            edge = np.flatnonzero(np.abs(np.diff(h.level(p[:, 0], p[:, 1]))) > self.STEP)
+            if len(edge):
+                p = p[max(0, edge[0] - 3):edge[0] + 9]          # from just before the step to where it ends up
+                free = min(room(p, h.static_dist), 0.5) + min(room(p, h.step_corner), 0.4) - 0.1 * abs(off)
+                if free > best[0] + 0.02:
+                    best = (free, at + off * n)
+        return best[1]
 
     def careful(self, at, heading, length):
         """Step from level to level along a line, up or down, for as far as they follow each other closely. Between two
@@ -107,17 +130,30 @@ class WholeBot(HB.HouseBot):
                 cuts = cuts[:k]
                 break
         spot = lambda d, side: at + d * u + side * 0.10 * n                                         # noqa: E731
+        z0 = lambda p: float(h.level(p[:1], p[1:])[0])                                              # noqa: E731
+        # first square to the edge, toes just short of it. The first of these steps also brings the feet together: after a
+        # turn on the spot they stand up to 30 cm apart, and an ankle does not reach much further
         feet = dict(zip(("left", "right"), b.planted(True)))
-        far = max(np.linalg.norm(spot(cuts[0] - 0.15, k) - feet[f][0][:2]) for f, k in (("left", 1), ("right", -1)))
-        turn = max(abs(HB.wrap(heading - feet[f][1])) for f in feet)
-        steps, z0 = [], lambda p: float(h.level(p[:1], p[1:])[0])                                   # noqa: E731
-        for w in np.linspace(0, 1, 1 + int(np.ceil(max(far / 0.28, turn / 0.35))) if far > 0.04 or turn > 0.06 else 1)[1:]:
-            for f, k in (("left", 1), ("right", -1)):   # first square to the edge, toes just short of it
-                p = feet[f][0][:2] * (1 - w) + spot(cuts[0] - 0.15, k) * w
-                steps.append((f, np.array([*p, z0(p)]), feet[f][1] + w * HB.wrap(heading - feet[f][1])))
-        for i, c in enumerate(cuts):
+        mid = 0.5 * (feet["left"][0][:2] + feet["right"][0][:2])
+        face = feet["left"][1] + 0.5 * HB.wrap(feet["right"][1] - feet["left"][1])
+        goal, turn = spot(cuts[0] - 0.15, 0), HB.wrap(heading - face)
+        off = max(np.linalg.norm(spot(cuts[0] - 0.15, k) - feet[f][0][:2]) for f, k in (("left", 1), ("right", -1)))
+        steps, k, now = [], 0, {f: feet[f][0][:2] for f in feet}
+        if off > 0.04 or abs(turn) > 0.06:
+            k = max(1, math.ceil(max(math.hypot((goal - mid) @ u / 0.25, (goal - mid) @ n / 0.06), abs(turn) / 0.35)))
+        for w in np.arange(1, k + 1) / k if k else ():
+            c, a = mid + w * (goal - mid), face + w * turn
+            across = np.array([-math.sin(a), math.cos(a)])
+            to = {f: c + side * 0.10 * across for f, side in (("left", 1), ("right", -1))}
+            wide = {f: abs((to[f] - now[g]) @ across) for f, g in (("left", "right"), ("right", "left"))}
+            first = min(wide, key=lambda f: abs(wide[f] - 0.18))    # the foot that leaves them closest to a usual stance
+            for f in (first, "right" if first == "left" else "left"):
+                steps.append((f, np.array([*to[f], z0(to[f])]), a))
+            now = to
+        for i, c in enumerate(cuts):                    # a foot on every tread, both on the last
             run = (cuts[i + 1] if i + 1 < len(cuts) else 9.0) - c
-            for f, k in (("left", 1), ("right", -1)):
+            both = (("left", 1), ("right", -1))[::-1 if i % 2 else 1]
+            for f, k in both if i + 1 == len(cuts) else both[:1]:
                 p = spot(c + min(0.145, run / 2), k)
                 steps.append((f, np.array([*p, z0(p)]), heading))
         b.climb(steps)
@@ -129,7 +165,7 @@ class WholeBot(HB.HouseBot):
             if b.climber.pause and abs(told - 3.0) < E.DT / 2:
                 self.say("person_wait")
             self.step()
-        self.run(0.7)
+        self.run(1.0)
         return not b.climber.failed
 
     # ================================================================== the body
@@ -342,7 +378,7 @@ class WholeBot(HB.HouseBot):
         self.run(secs)
 
     def to_carry(self):
-        h, obj = self.h, self.h.holding
+        obj = self.h.holding
         if obj is None:
             return self.arms_down()
         self.carry_at(self._ahead(obj), 0.2, float(np.clip(0.66 + self.drop(), 0.85, 1.05)))
