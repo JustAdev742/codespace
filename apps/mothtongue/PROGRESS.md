@@ -82,7 +82,19 @@ What is worse than I would want, or not known:
 
 ## 2. The road and the gate
 
-- [ ] Not started
+- [x] Tales are facts, and tellings use no luck. `tests/tale.test.ts`: every chain of up to three tellers worked out twice over gives the same body; no telling is ever empty; the 216 chains of three give 42 looks from a deed with one detail and 67 from a deed with two (the brief measured 44 and 64).
+- [x] The goat, the ferry crew, the children and the pedlar come out exactly as written. `tests/town.test.ts`, and photographed from the gate to the end of the film: huge horns, a river that draws back, "the Ox of the Ford".
+- [x] Every Saying has a real event, a real place and a living witness. Same files: over twelve whole nights each thing she ends up wearing leads back to a Cry that somebody in the field really gave, and to them.
+- [x] The last man runs, and the road goes with him. `tests/road.test.ts`: the tale can be listened to, followed, outrun, delayed by lamplight, ringing or a good swing, and it always gets there. If she silences him, or they think she is dead, something else goes down the road instead.
+- [x] Six sorts of teller you can read before they speak, each with a lamp, a load, a sign and lines of their own. Looked at by day and night, one by one and close to.
+- [x] The valley: a road by a river, a bridge, a toll hut, a wall, a gate and a town, from midnight to breakfast. Photographed from the road, the square, the dock, the kitchen and the air, before and after each change.
+- [x] The gate. She is asked who she is, the moth answers, and it is done to her in front of everyone, in time with the tune, with her shadow a second ahead. Strips of frames of every one of the fifteen, front and back, at all four sizes.
+- [x] Fifteen Sayings, each with a power, a way people treat her, a cost, stitches and a phrase of music. `tests/town.test.ts`: every one opens the water-gate in its own way and comes to grief at the cottage door in its own way. All 450 pairs and threes of them were then played through by the test player; 51 left her stuck in the dock until it was put right, and none do now.
+- [x] The doorway. Real key presses, from the square and seen from inside across the porridge.
+- [x] The Unravelling: `tests/unravel.test.ts`: it reads the stored tellings backwards and never makes one up, in about fifteen seconds, and stops when the thread is let go.
+- [x] Her ballad. Fifteen phrases, major or minor by how sour the tale has gone, sung behind the inn door in a Slubwater accent. Measured, and never heard.
+- [x] Whole evenings played from the title to breakfast with real keys, a real gamepad's events and two thumbs on a pretend phone; by a player who listens, one who runs, one who pulls the thread and one who puts out the lamps. No complaints from the browser. The heaviest frame of any of them is 1.22 million triangles in 174 draw calls, and three things sewn on at their very biggest come to 1.48 million.
+- [ ] Fresh eyes on the screenshots, two weakest screens redone.
 
 ## 3. The first half hour
 

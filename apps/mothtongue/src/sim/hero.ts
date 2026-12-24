@@ -311,11 +311,28 @@ function mindTheEdge(world: World, h: Hero, from: { x: number; z: number }, dt: 
   }
 }
 
-/** Holding on to things, landing on things, bumping into things. */
+/** As high as she can get out of a river by running at the side of it. */
+const SCRAMBLE = 1.7;
+
 /** A bank too high to step up on to, which out here is only ground: the face of a quay, from the water. */
 function mindTheBank(world: World, h: Hero, from: { x: number; z: number }): void {
   const high = (x: number, z: number): boolean => world.ground(x, z) > h.pos.y + 0.55;
   if (!high(h.pos.x, h.pos.z) || high(from.x, from.z)) return;
+  // A low one she is up before she has thought about it.
+  const speed = Math.hypot(h.vel.x, h.vel.z);
+  if (h.state === 'move' && h.grounded && speed > 1.5) {
+    const to = { x: from.x + (h.vel.x / speed) * 1.05, y: 0, z: from.z + (h.vel.z / speed) * 1.05 };
+    to.y = world.ground(to.x, to.z);
+    const rise = to.y - h.pos.y;
+    if (rise > 0.55 && rise < SCRAMBLE && !wet(to.x, to.z) && !pushOut(world, { ...to }, RADIUS)) {
+      h.pos.x = from.x;
+      h.pos.z = from.z;
+      h.climb = { from: copy(h.pos), to };
+      setHero(h, 'climb');
+      emit(world, { type: 'climb', hero: h.id });
+      return;
+    }
+  }
   for (const a of [ALONG, OUT]) {
     const d = (h.pos.x - from.x) * a.x + (h.pos.z - from.z) * a.z;
     const [x, z] = [from.x + a.x * d, from.z + a.z * d];
@@ -328,6 +345,7 @@ function mindTheBank(world: World, h: Hero, from: { x: number; z: number }): voi
   h.pos.z = from.z;
 }
 
+/** Holding on to things, landing on things, bumping into things. */
 function settle(world: World, h: Hero, dt: number): void {
   const from = { x: h.pos.x, z: h.pos.z };
   h.pos.x += h.vel.x * dt;

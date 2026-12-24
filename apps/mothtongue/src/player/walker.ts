@@ -22,8 +22,10 @@ export function wayTo(world: World, from: { x: number; z: number }, to: { x: num
   for (let k = 0; k < SIDE * SIDE; k++) {
     const p = at(k);
     height[k] = treadY(p.x, p.z);
+    // Whatever they are already squeezed up against, they can squeeze along.
+    const berth = flat(p, from) < 0.7 ? 0.08 : 0.33;
     // Nobody walks into a dock on purpose.
-    free[k] = within(p.x, p.z, wading) > 0.28 && (wading || !wet(p.x, p.z)) && !solids.some((s) => s.y1 > (height[k] as number) + 0.35 && s.y0 < (height[k] as number) + 1.6 && over(s, p.x, p.z, 0.33)) ? 1 : 0;
+    free[k] = within(p.x, p.z, wading) > 0.28 && (wading || !wet(p.x, p.z)) && !solids.some((s) => s.y1 > (height[k] as number) + 0.3 && s.y0 < (height[k] as number) + 1.6 && over(s, p.x, p.z, berth)) ? 1 : 0;
   }
   const [start, goal] = [cell(a), cell(b)];
   // Wherever they are, that is how high they are.
@@ -48,7 +50,9 @@ export function wayTo(world: World, from: { x: number; z: number }, to: { x: num
       if (!free[n] && n !== goal) continue;
       if (dx !== 0 && dy !== 0 && (!free[cx + dx + SIDE * cy] || !free[cx + SIDE * (cy + dy)])) continue;
       const step = Math.abs((height[n] as number) - (height[k] as number));
-      if (step > 0.42) continue;
+      // Out of the water is up, and she can manage that much of it.
+      const out = wading && step < 1.6 && (height[n] as number) > (height[k] as number) && wet(at(k).x, at(k).z) && !wet(at(n).x, at(n).z);
+      if (step > 0.42 && !out) continue;
       const c = (cost[k] as number) + Math.hypot(dx, dy) + step;
       if (c >= (cost[n] as number) - 1e-6) continue;
       if (cost[n] === Infinity) open.push(n);
@@ -66,12 +70,15 @@ export class Walker {
   private way: { x: number; z: number }[] = [];
   private to: { x: number; z: number } | null = null;
   private lost = 0;
+  private was: { x: number; z: number } | null = null;
 
   /** Holds the stick towards it. Says when they are there. */
   go(world: World, h: Hero, to: { x: number; z: number }, near = 0.35, wading = false): Partial<Intent> & { there: boolean } {
     const d = flat(h.pos, to);
     if (d < near) return { mx: 0, my: 0, there: true };
-    this.lost += Math.hypot(h.vel.x, h.vel.z) < 0.3 ? 1 : 0;
+    // Leaning on a rail with your legs going is not getting anywhere.
+    this.lost += this.was && flat(this.was, h.pos) < 0.006 ? 1 : 0;
+    this.was = { x: h.pos.x, z: h.pos.z };
     if (!this.to || flat(this.to, to) > 0.4 || this.lost > 40) {
       this.to = { ...to };
       this.lost = 0;

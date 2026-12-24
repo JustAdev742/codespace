@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
+import { Wayfarer } from '../src/player/wayfarer.ts';
 import { evening, type Country } from '../src/sim/country.ts';
 import { taleOf, taleOfTheFerry } from '../src/sim/legend.ts';
+import { openAt } from '../src/sim/later.ts';
 import { STOPS, tellerOf, type SoulKey } from '../src/sim/souls.ts';
 import { looks, tell, type ThingId } from '../src/sim/tale.ts';
 import { SEAT, arriveWith } from '../src/sim/town.ts';
@@ -116,6 +118,16 @@ describe('fifteen Sayings, each with something it can do for a town and somethin
       expect(lines.length).toBeGreaterThan(12);
       expect(lines.filter((l, i) => lines.indexOf(l) !== i)).toEqual([]);
     });
+});
+
+test.each(['goat:4,river:2', 'crows:4,fire:2', 'bull:4,wings:3,strides:2', 'king:3,river:3,giant:3'])('with more than one thing the matter with her she still gets her breakfast: %s', (said) => {
+  const w = openAt(new URLSearchParams(`at=town&said=${said}&seed=5`)) as World;
+  const hands = new Wayfarer('listen');
+  const from = w.t;
+  const events = play(w, 60, () => (w.events.some((e) => e.type === 'end') || w.phase === 'over' ? null : hands.play(w)));
+  expect(events.some((e) => e.type === 'port')).toBe(true);
+  expect(events.some((e) => e.type === 'end')).toBe(true);
+  expect(w.t - from).toBeLessThan(45);
 });
 
 test('nobody at all can go in at a cottage door, but she can’t do a thing about the bread', () => {

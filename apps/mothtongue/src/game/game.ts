@@ -739,6 +739,8 @@ export class Game {
     if (film && show && night && !night.paused) film.update(dt, show.cam, stage === 'play' ? (night.hero.pull ?? null) : null, draw);
     const reel = film?.running ?? false;
     if (show) show.still = (film?.dark ?? 0) > 0.98;
+    // It hangs very close, and nothing out there had better be any closer.
+    if (show) show.front = reel || this.stage === 'album' ? album.cloth.near : 0;
 
     u.uFade.value = this.fade;
     u.uKeep.value = this.stage === 'album' || reel ? album.cloth.near : hung ? title.keep : 0;

@@ -123,6 +123,8 @@ export class Show {
   readonly thread: Loose;
   /** The whole world is holding its breath behind a cloth, and doesn't need its shadows seen to. */
   still = false;
+  /** How far off a cloth is hanging that covers nearly everything, if one is. */
+  front = 0;
   /** She has pulled it before, and knows what it does. */
   pulled = false;
   /** Everything past the field gate, once there is anything there. */
@@ -955,7 +957,10 @@ export class Show {
     // Not when it has been set up: then there is nothing in the way, and it would only wear holes in the scenery.
     if (chest) night.uSeen.value.set(chest.x, chest.y, chest.z, this.staged ? 0 : 1);
     const { at } = this.hoop;
-    night.uPeep.value.set(at.x, at.y, at.z, this.hoop.reach);
+    if (this.front > 0) {
+      const p = c.getWorldDirection(this.spot).multiplyScalar(this.front).add(c.position);
+      night.uPeep.value.set(p.x, p.y, p.z, this.front * 2);
+    } else night.uPeep.value.set(at.x, at.y, at.z, this.hoop.reach);
     night.uPixel.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / this.print.target.height;
     for (const f of this.folk) {
       if (!f.body.shade.visible) continue;
