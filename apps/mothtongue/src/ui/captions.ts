@@ -214,7 +214,7 @@ export class Captions {
 
   /** Somebody who has only just turned up may have started talking before anybody had a look at them. */
   private sew(c: Caption): void {
-    const pic = c.face || c.who < 0 ? null : this.portrait(c.who);
+    const pic = c.face ? null : this.portrait(c.who);
     if (!pic) return;
     const px = Math.min(2, devicePixelRatio);
     const wide = Math.max(56, this.base * (c.on === 'tape' ? 5 : 5.4));
@@ -356,16 +356,18 @@ export class Captions {
     const [W, H] = [page.w, page.h];
     const [w, h] = [c.w * size, c.h * size];
     const tries: Place[] = [];
+    // Words can only go and stand by themselves if there is a face to go with them.
+    const known = c.who >= 0 || c.face !== null;
     if (s && !s.behind) {
       // Too small to tell from the next one, or on a board: their face as well.
-      const face = c.who >= 0 && (c.on === 'board' || s.r < 8) ? (s.x < W / 2 ? -1 : 1) : 0;
+      const face = known && (c.on === 'board' || s.r < 8) ? (s.x < W / 2 ? -1 : 1) : 0;
       for (const up of [0, 1, 2, 3, 4])
         for (const x of [0, -0.36 * w, 0.36 * w, -0.5 * w - s.r * 1.2, 0.5 * w + s.r * 1.2]) tries.push({ kind: 'near', x, y: -OVER - up * (h * 0.5 + 14), face });
       const m = s.mouth ? s.mouth.y - s.y : s.r;
       for (const side of [-1, 1]) for (const k of [0, 0.5]) tries.push({ kind: 'near', x: side * (w / 2 + s.r * 1.7 + 14), y: m + h * (0.5 - k), face });
     }
-    if (c.who >= 0 && this.small) for (const x of [0.5, 0.42, 0.58]) tries.push({ kind: 'low', x: W * x, y: H, face: -1 });
-    if (c.who >= 0) {
+    if (known && this.small) for (const x of [0.5, 0.42, 0.58]) tries.push({ kind: 'low', x: W * x, y: H, face: -1 });
+    if (known) {
       for (const side of [-1, 1] as const) for (let y = H * 0.12; y < H * 0.9; y += 30) tries.push({ kind: 'edge', x: side < 0 ? 0 : W, y, face: side });
       if (c.on !== 'tape') for (const x of [0.5, 0.36, 0.64]) tries.push({ kind: 'top', x: W * x, y: h + H * 0.045, face: -1 });
     }

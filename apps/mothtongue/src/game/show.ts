@@ -203,7 +203,7 @@ export class Show {
     this.whole.hoop = new Hoop(new THREE.Mesh(geometryOf(cast.things.hoop.skin), paint({ key: 'puppet', solid: true })), this.board, ONLY[0]);
     this.hoops.push(this.whole.hoop);
     this.fx = new Fx(this.gold.floss, this.heroes, this.folk, cast.hero.seam ?? [], this.set.windows.asleep);
-    this.threads.push(new Loose(she.body, (this.told[0] as Told).yarns, cast.hero.seam ?? []));
+    this.threads.push(new Loose(she.body, (this.told[0] as Told).yarns, cast.hero.seam ?? [], ONLY[0]));
     this.gold.other = (id) => (id < 0 ? this.heroes[-1 - id] : this.locals?.actors.get(id))?.body ?? null;
     this.tags = new Label(this.gold.floss);
     this.spare = new Label(this.gold.floss);
@@ -917,7 +917,7 @@ export class Show {
   /** What somebody looks like, from close to, on a good day. If they have started talking before anybody had a look at them, they sit for it now. */
   portrait(who: number): HTMLCanvasElement | null {
     if (!this.portraits[who]) {
-      const body = who < 0 ? null : this.bodyOf(who);
+      const body = this.bodyOf(who);
       if (body && body.joint(BONE.head, this.spot2).lengthSq() > 1e-9) this.sit(who, body);
     }
     return this.portraits[who] ?? null;

@@ -388,6 +388,24 @@ export class Eye {
     this.started = true;
   }
 
+  /** Put down somewhere new, with room behind it: looking the way she is, or as near to that as there is room for. */
+  open(world: World, h: Hero): void {
+    const at = { x: h.pos.x, y: h.pos.y + HIGH, z: h.pos.z };
+    let most = 0;
+    for (const off of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4, 1.75, -1.75, 2.1, -2.1]) {
+      const got = this.reach(world, forward(h.yaw + off), LEVEL, BACK, at);
+      if (got > most + 0.5) {
+        most = got;
+        this.yaw = wrap(h.yaw + off);
+      }
+      if (most > BACK - 0.4) break;
+    }
+    this.was = this.yaw;
+    this.pitch = LEVEL;
+    this.swing = this.aside = this.lift = 0;
+    this.started = false;
+  }
+
   /** Whether somebody has hold of it. */
   get held(): boolean {
     return this.idle < 0.3;

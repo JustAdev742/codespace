@@ -323,7 +323,7 @@ export class Input implements Hands {
   private pad(): Gamepad | null {
     const list = navigator.getGamepads?.() ?? [];
     let best: Gamepad | null = null;
-    for (const p of list) if (p?.connected && p.index !== this.other?.index && (!best || p.timestamp > best.timestamp)) best = p;
+    for (const p of list) if (p?.connected && p.index !== this.other?.index && p.index !== this.asked.index && (!best || p.timestamp > best.timestamp)) best = p;
     return best;
   }
 
@@ -357,6 +357,8 @@ export class Input implements Hands {
     this.mouse += dt;
     this.glass.still += dt;
     this.typed += dt;
+    this.asked.t -= dt;
+    if (this.other || this.asked.t < 0) this.asked.index = -1;
     this.others();
     const p = this.pad();
     if (!p) {
@@ -387,6 +389,8 @@ export class Input implements Hands {
   /** Which of the other gamepads somebody was already leaning on. */
   private readonly leant = new Map<number, readonly boolean[]>();
   private gone = false;
+  /** Whoever has hold of this one has asked to sit down, and it is nobody else's while they wait. */
+  private readonly asked = { index: -1, t: 0 };
 
   /** Whether there is a gamepad lying about for somebody else to pick up. */
   get unheld(): boolean {
@@ -409,6 +413,8 @@ export class Input implements Hands {
       if (theirs) for (const [b, n] of PAD_NAV) if (now[b] && !was[b] && (n === 'pause' || !this.live)) this.onNav(n);
       if (!other && this.live && now[9] && !was[9] && this.onSeat('pad', p.index)) {
         this.padWas = [];
+        this.asked.index = p.index;
+        this.asked.t = 60;
         return;
       }
     }

@@ -373,6 +373,8 @@ export class Night {
       if (this.eyes.length !== world.heroes.length) this.joined();
       const a = this.left / DT;
       const two = world.heroes.length > 1 && !this.staged && !this.together && show.able && !world.heroes.some((q) => q.pull);
+      // Let go of in a town, they each start with somewhere to go, and with nothing behind them but room.
+      if (two && show.views.length < 2 && world.phase === 'town') this.eyes.forEach((e, k) => e.open(world, world.heroes[k] as Hero));
       show.split(two);
       this.eyes.forEach((e, k) => {
         show.heroAt(k, a, this.at);

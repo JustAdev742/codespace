@@ -224,7 +224,8 @@ export class Game {
     this.patches = new Patches(this.input.glass);
     this.lie();
     this.words = new Captions(nameOf);
-    this.words.portrait = (id) => this.show?.portrait(id) ?? null;
+    // On her own there is no need to be told whose words they are.
+    this.words.portrait = (id) => (id < 0 && this.night?.world.heroes.length !== 2 ? null : (this.show?.portrait(id) ?? null));
     this.scrap.style.cssText = 'position:absolute;left:0;top:0;z-index:2;opacity:0;transition:opacity .25s ease;pointer-events:none;transform-origin:50% 0';
     this.scrap.setAttribute('aria-hidden', 'true');
     sheet.append(h1, c, this.seam.el, this.scrap, this.hearth.el, this.words.el, this.album.el, this.patches.el, this.leans.el, this.motto, this.menu.el);
@@ -985,6 +986,10 @@ export class Game {
       case 'clank':
         this.title.shake();
         break;
+      case 'call':
+        // It is no good to anybody but the one who has to do it.
+        this.toward.set(-1 - e.hero, this.t + 1.6);
+        break;
       case 'cry':
         this.crier = e.shouter;
         this.learned++;
@@ -1046,6 +1051,8 @@ export class Game {
 
   /** Which half of the picture each of them was last seen talking in. */
   private readonly half = new Map<number, number>();
+  /** Who is talking to the one in the other half, and until when. */
+  private readonly toward = new Map<number, number>();
 
   private after(dt: number): void {
     const { show, night, words } = this;
@@ -1099,9 +1106,10 @@ export class Game {
     const { h: H } = page;
     const { half } = this;
     let best: { at: number; n: number; spot: Spot } | null = null;
+    const across = (this.toward.get(id) ?? 0) > this.t;
     show.each((i, of) => {
       const p = show.headOf(id);
-      if (!p) return;
+      if (!p || (of > 1 && across && i === -1 - id)) return;
       const behind = p.behind || this.hid(show, id, i);
       // Nobody's words jump from one side of the page to the other because they have taken a step.
       const n = p.far + (behind ? 100 : 0) - (half.get(id) === i ? 3 : 0);
@@ -1277,7 +1285,8 @@ export class Game {
     const f = c?.part === 'fire' ? c.fire : null;
     const asks = f ? f.stage === 'wait' : c?.part === 'field' && c.asking;
     const who = f ? whoLeans(f) : 0;
-    if (c) leans.sew(page.w, page.h, this.signs(who));
+    // Whoever does the telling, only the one it is about can take any of it back.
+    if (c) leans.sew(page.w, page.h, { ...this.signs(who), moth: this.signs(f ? f.about : who).moth });
     const at = asks ? show?.middleOf(who) : null;
     leans.update(dt, {
       // Over her head and at her feet, and no further out to the side than there is room for before it is somebody else's.
