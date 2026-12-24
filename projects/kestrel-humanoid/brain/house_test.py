@@ -389,7 +389,13 @@ def main():
     # a fresh process per trial: each builds a whole house (and its renderers, which do not free all their memory),
     # so a long-lived worker grows until the system kills it, and the pool then waits forever
     with Pool(a.procs, maxtasksperchild=1) as pool:
-        res = pool.map(trial, jobs, chunksize=1)
+        res = []
+        for r in pool.imap_unordered(trial, jobs, chunksize=1):
+            res.append(r)
+            print(f"{len(res):3d}/{len(jobs)} {(time.time() - t0) / 60:5.1f} min  {r['suite']} {r['k']}: {'pass' if r['ok'] else 'FAIL'}"
+                  f"{' (fell)' if r.get('fell') else ''}  {r['note']}"[:230], flush=True)
+    order = {(s, k): i for i, (s, k, _) in enumerate(jobs)}
+    res.sort(key=lambda r: order[r["suite"], r["k"]])
     lines = [f"# {dict(kestrel='KESTREL', h2x='Unitree H2-X', g1='Unitree G1')[a.robot]} in the house: test report", "",
              f"{len(res)} trials, {sum(r.get('sim_s', 0) for r in res) / 60:.0f} simulated minutes, "
              f"{(time.time() - t0) / 60:.0f} minutes on {a.procs} CPU cores. `python house_test.py` reproduces it.", "",
