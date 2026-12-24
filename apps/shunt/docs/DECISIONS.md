@@ -81,6 +81,14 @@ Both solvers use the same elements, limits and ledger, and a crash must balance 
   shuts, and the energy difference is booked.
 - Plastic work is booked against the mean of the elastic stress before and after the substep, which
   is what the leapfrog step really does.
+- A block stays a block. For a while the rule that gives folded members a softer spring also caught members that had
+  shut, once per step. The block sprang back, and its damper took up to 25 kJ of the pickup's 324 kJ at 400 Hz against 6 kJ at 3200 Hz:
+  crash energy eaten by damping, though it was booked. It takes the same share at every rate now.
+- The strength of a fold and of a hinge is brought up to date in every substep, not once per step. The first peak of a member fades within a few
+  millimetres; held for 2.5 ms at 15 m/s it acted over 37 mm. This removed the bias of the crush against a fine step (sedan -0.9 % to
+  +0.1 %, mean over seven speeds).
+- What remains: a short folded member of a heavy frame has to be softer in bending than it should be for 0.5 ms substeps to be stable. The pickup's peak
+  deceleration at 400 Hz is 15 % below that at 3200 Hz for this reason; its crush is within 2.5 %.
 
 ## 11. Free parts turn with the implicit midpoint rule
 A torn-out axle thrown end over end has 100 times more inertia across than along. An explicit
@@ -350,6 +358,10 @@ For parts there is an exact answer: each solver uses its cheapest setting that c
 compared with itself at an eighth of its step. The engine's rate for the comparison is the lowest rate at which each of its errors is no larger than the
 baseline's at 2000 Hz. The scorecard also gives the ratio at the 400 Hz that the engine uses by default, which is lower, because there
 the engine is more accurate than it has to be.
+
+Crashes are compared by crush, peak deceleration (channel class 60) and change of speed, the measures of a crash laboratory, and as means over seven
+speeds between 44 and 68 km/h. One speed says little: how the last joints fold changes with tiny differences and moves the speed at
+which the car comes off the wall by up to 0.8 m/s, at any step.
 
 ## 43. A coupling is solved exactly, apart from the vehicles
 A coupling is far stiffer than anything in either vehicle. Putting tractor and trailer into one system would double its size for one point of contact. Each

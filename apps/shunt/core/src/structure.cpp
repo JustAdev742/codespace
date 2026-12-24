@@ -151,7 +151,7 @@ BeamLimits beamLimits(const BeamDef& D, const BeamState& S) {
   float ha = hinge(S.turnA), hb = hinge(S.turnB);
   l.My[0] = D.My * ha; l.My[1] = D.My * hb; l.Mz[0] = D.Mz * ha; l.Mz[1] = D.Mz * hb;
   l.room = roomOf(D, S); l.stub = stubOf(S);
-  l.Nc = l.room > 0 ? D.Nc * (1 + (D.peak - 1) * (S.fold > 0 ? fexp(-40 * S.fold / full) : 1.0f)) : l.solid;
+  l.Nc = l.room > 0 ? D.Nc * (1 + (D.peak - 1) * (S.fold > 0 ? fexp(-kUnpeak * S.fold / full) : 1.0f)) : l.solid;
   return l;
 }
 

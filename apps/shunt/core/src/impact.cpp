@@ -56,6 +56,8 @@ constexpr float kThinnest = 0.01f;             // a member is never crushed to l
 constexpr float kFrameSpring = 1.2e6f, kOwnSpring = 2.5e6f;     // between members of two cars, and between parts of one, for a car of 1300 kg [N/m]
 constexpr float kBlockSpring = 0.25f, kBlockDamper = 0.35f;      // of a block, over what would stop its ends within a substep
 SH_INLINE f4 sq4(f4 a) { return a * a; }
+// exp(-x) for x >= 0, within 0.3 % as long as it is more than 0.02.
+SH_INLINE f4 fall4(f4 x) { const f4 z = x * splat(1 / 16.0f), p = splat(1) + z * (splat(1) + z * (splat(0.5f) + z * splat(1 / 6.0f))); return splat(1) / sq4(sq4(sq4(sq4(p)))); }
 
 // A short member resists its ends moving sideways with 12 EI / L^3, more than an explicit step can follow once it has folded up.
 // The share of the bending stiffness it may keep for (w h)^2 < 1, or for no more than it had in full length.
@@ -130,6 +132,11 @@ void beamsForce(BeamBatch& B, NodeRow* nr, float beta_, float h_, bool first, bo
       const f4 k = select4(shut, max4(B.k0, min4(B.k0 * sq4((B.L0 + B.fold) / B.L0), splat(kBlockSpring) * B.stop / h)), B.ka), el0 = L - B.L0, q0 = one - B.ka / k;      // the same force, held by the stiffer spring
       B.heat = B.heat + half * B.ka * el0 * el0 * q0; B.L0 = B.L0 + el0 * q0; B.fold = B.fold - el0 * q0; B.ka = k; B.beta = select4(shut, splat(kBlockDamper) * B.stop / k, B.beta);
     }
+    // Folds and hinges give way as they form, over a few millimetres and degrees: see beamLimits(). Not once a step, in which a
+    // fast crash folds a member by several centimetres at the force of its first peak.
+    const auto hinge = [&](f4 turn) { const f4 k = (B.left + (one - B.left) * fall4(turn * B.fades)) * (one + B.hard * turn / (turn + splat(0.02f))); return one / (k * k); };
+    const f4 ha = hinge(B.turnA), hb = hinge(B.turnB); B.wYa = select4(yields, B.iMy2 * ha, B.wYa); B.wYb = select4(yields, B.iMy2 * hb, B.wYb); B.wZa = select4(yields, B.iMz2 * ha, B.wZa); B.wZb = select4(yields, B.iMz2 * hb, B.wZb);
+    B.Nc = select4(yields, B.Nm * (one + B.peak * fall4(splat(kUnpeak) * B.fold / (B.L0 + B.fold))), B.Nc);
     // The folded section loses bending stiffness, and what it held with it: see BeamState::soft.
     const f4 left = B.L0 / (B.L0 + B.fold), down = min4(B.soft, max4(left * left, splat(0.09f))), q0 = down / B.soft, q = select4(yields, q0 * bendRoom(B.ya * q0, B.yb * q0, B.yc * q0, B.za * q0, B.zb * q0, B.zc * q0, down, iR, one / (B.L0 + B.fold), one / (h * B.stop), B.jA, B.jB, h_), one); B.soft = B.soft * q;
     B.ya = B.ya * q; B.yb = B.yb * q; B.yc = B.yc * q; B.za = B.za * q; B.zb = B.zb * q; B.zc = B.zc * q;
@@ -239,7 +246,7 @@ void Vehicle::beamsLoad() {
       put(B.qa.x, l, S.qa.x); put(B.qa.y, l, S.qa.y); put(B.qa.z, l, S.qa.z); put(B.qa.w, l, S.qa.w); put(B.qb.x, l, S.qb.x); put(B.qb.y, l, S.qb.y); put(B.qb.z, l, S.qb.z); put(B.qb.w, l, S.qb.w);
       put(B.c.x, l, c.x); put(B.c.y, l, c.y); put(B.c.z, l, c.z); put(B.side, l, 1); put(B.L0, l, S.L0 + shift); put(B.fold, l, S.fold - shift); put(B.soft, l, S.soft); put(B.room, l, q.room); put(B.turnA, l, S.turnA); put(B.turnB, l, S.turnB);
       put(B.ka, l, k0); put(B.k0, l, minf(D.k.a, maxf(K.a, D.k.a * share))); put(B.beta, l, q.room > 0 ? F.beta : kBlockDamper * stop / k0); put(B.kt, l, K.t); put(B.ya, l, K.ya); put(B.yb, l, K.yb); put(B.yc, l, K.yc); put(B.za, l, K.za); put(B.zb, l, K.zb); put(B.zc, l, K.zc);
-      put(B.Nt, l, q.Nt); put(B.Nc, l, q.room > 0 ? q.Nc : D.Nc); put(B.s[0], l, minf(N, 0.0f)); put(B.stop, l, stop); put(B.jA, l, ba.ij); put(B.jB, l, bb.ij); put(B.wT, l, 1 / sq(q.T)); put(B.wYa, l, 1 / sq(q.My[0])); put(B.wYb, l, 1 / sq(q.My[1])); put(B.wZa, l, 1 / sq(q.Mz[0])); put(B.wZb, l, 1 / sq(q.Mz[1]));
+      put(B.Nt, l, q.Nt); put(B.Nc, l, q.room > 0 ? q.Nc : D.Nc); put(B.Nm, l, D.Nc); put(B.peak, l, D.peak - 1); put(B.iMy2, l, 1 / sq(D.My)); put(B.iMz2, l, 1 / sq(D.Mz)); put(B.left, l, D.soften); put(B.fades, l, D.fades); put(B.hard, l, D.bends * D.harden); put(B.s[0], l, minf(N, 0.0f)); put(B.stop, l, stop); put(B.jA, l, ba.ij); put(B.jB, l, bb.ij); put(B.wT, l, 1 / sq(q.T)); put(B.wYa, l, 1 / sq(q.My[0])); put(B.wYb, l, 1 / sq(q.My[1])); put(B.wZa, l, 1 / sq(q.Mz[0])); put(B.wZb, l, 1 / sq(q.Mz[1]));
     }
   }
 }

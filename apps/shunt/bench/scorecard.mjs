@@ -18,6 +18,8 @@ const quick = process.argv.includes('--quick'), browser = !process.argv.includes
 const rounds = quick ? 2 : 6, threads = cpus().length;
 const RATE = { engine: 400, baseline: 2000, light: 2000 };          // the rate each solver is meant to run at
 const FINER = 8, KMH = 56, PART_TOLERANCE = 0.03;
+// How a car folds up hangs on small things, so that one crash says little about accuracy: the errors of a crash are means over these speeds.
+const SPEEDS = [44, 48, 52, 56, 60, 64, 68];
 
 const parse = (s) => { try { return JSON.parse(s.trim().split('\n').pop()); } catch { return null; } };
 const alone = (...a) => parse(spawnSync(bin, a.map(String), { encoding: 'utf8' }).stdout);
@@ -25,7 +27,7 @@ const later = (a) => new Promise((done) => { let s = ''; const p = spawn(bin, a.
 async function parallel(jobs) { const out = Array(jobs.length); let next = 0; await Promise.all(Array.from({ length: threads }, async () => { for (let i; (i = next++) < jobs.length; ) out[i] = await later(jobs[i]); })); return out; }
 const say = (s) => console.error(s);
 const round = (x, n = 3) => Number(x.toPrecision(n));
-const errors = (run, fine) => Object.fromEntries(Object.entries(run.results).map(([k, v]) => [k, round(Math.abs(v / fine.results[k] - 1), 2)]));
+const errors = (runs, fine) => Object.fromEntries(Object.keys(runs[0].results).map((k) => [k, round(runs.reduce((s, r, i) => s + Math.abs(r.results[k] / fine[i].results[k] - 1), 0) / runs.length, 2)]));
 
 // ---- parts: the cheapest setting of each solver that gets the exact answer within the tolerance -------------------------
 async function parts() {
@@ -54,12 +56,12 @@ async function parts() {
 // ---- whole car ----------------------------------------------------------------------------------------------------------
 async function whole(run) {
   const args = run === 'crash' ? [KMH] : [], key = run === 'crash' ? 'msFirstSecond' : 'msPerSecond', solvers = ['engine', 'baseline', 'light'];
-  const rates = { engine: run === 'crash' ? [200, 400] : [100, 200, 400], baseline: [2000], light: [2000] }, jobs = [];
-  for (const s of solvers) for (const hz of rates[s]) for (const k of [1, FINER]) jobs.push([run, s, hz * k, ...args, 1]);
-  const res = await parallel(jobs), at = (s, hz) => res[jobs.findIndex((j) => j[1] === s && j[2] === hz)], out = {};
+  const rates = { engine: run === 'crash' ? [200, 400, 800] : [100, 200, 400], baseline: [2000], light: [2000] }, jobs = [];
+  for (const s of solvers) for (const hz of rates[s]) for (const k of [1, FINER]) for (const v of run === 'crash' ? SPEEDS : [null]) jobs.push([run, s, hz * k, ...(v ? [v] : []), 1]);
+  const res = await parallel(jobs), at = (s, hz) => res.filter((_, i) => jobs[i][1] === s && jobs[i][2] === hz), out = {};
   const best = {}; for (let i = 0; i < rounds; ++i) for (const s of solvers) for (const hz of rates[s]) { const r = alone(run, s, hz, ...args, 2), b = best[s + hz]; if (!b || r[key] < b[key]) best[s + hz] = { ...r, msWorstFrame: Math.min(r.msWorstFrame, b ? b.msWorstFrame : 1e9) }; else b.msWorstFrame = Math.min(b.msWorstFrame, r.msWorstFrame); }
   for (const s of solvers) for (const hz of rates[s]) {
-    const r = best[s + hz], e = { [key]: round(r[key], 4), ...(run === 'crash' ? { msWorstFrame: round(r.msWorstFrame) } : {}), results: r.results, errorAgainst8xFiner: errors(r, at(s, hz * FINER)) };
+    const r = best[s + hz], e = { [key]: round(r[key], 4), ...(run === 'crash' ? { msWorstFrame: round(r.msWorstFrame) } : {}), results: r.results, errorAgainst8xFiner: errors(at(s, hz), at(s, hz * FINER)) };
     out[`${s} at ${hz} Hz`] = e; say(`  ${run} ${s} ${hz} Hz: ${JSON.stringify(e)}`);
   }
   return out;

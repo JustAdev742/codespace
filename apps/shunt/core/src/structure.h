@@ -123,6 +123,7 @@ struct BeamEval {
   BeamLimits lim; float e0, booked, miss;      // limits of this step; for the audit: energy at its start, energy booked, energy unaccounted for
 };
 
+constexpr float kUnpeak = 40;    // the first peak is gone to a third once a member has folded by 1 / kUnpeak of its length
 BeamLimits beamLimits(const BeamDef& D, const BeamState& S);
 // Stiffness of an element that has folded: bending gets easier in step with the length that is left, so that its resistance
 // to a sideways push does not grow without bound.

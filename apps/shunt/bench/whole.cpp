@@ -37,7 +37,7 @@ const char* sedan() { for (const EmbeddedVehicle& v : kVehicles) if (!std::strcm
 Spec sedanSpec() { Spec s; char b[512]; ErrorList e{b, sizeof b}; parseSpec(heapAlloc(), sedan(), std::strlen(sedan()), s, e); return s; }
 
 struct Input { float throttle, brake, steer; };
-struct Motion { float x, y, v, yawRate; };
+struct Motion { float x, y, v, yawRate, ahead; };      // of the passenger cell [m, m/s, rad/s]; ahead: its velocity along x
 
 struct Rig {
   virtual ~Rig() {}
@@ -60,7 +60,7 @@ struct EngineRig : Rig {
   }
   void place(float kmh) override { S.place(car->slot, {0, 0, 0}, {}, {kmh / 3.6f, 0, 0}); }
   void step(const Input& in) override { car->controls.throttle = in.throttle; car->controls.brake = in.brake; car->controls.steer = in.steer; S.stepOnce(); }
-  Motion motion() override { const d3 p = car->worldPoint({0, 0, 0}); const BodyState& b = car->s->chassis(); return {(float)p.x, (float)p.y, len(b.v), b.w.z}; }
+  Motion motion() override { const d3 p = car->worldPoint({0, 0, 0}); const BodyState& b = car->s->chassis(); return {(float)p.x, (float)p.y, len(b.v), b.w.z, b.v.x}; }
 };
 
 struct BaselineRig : Rig {
@@ -69,7 +69,7 @@ struct BaselineRig : Rig {
   void wall(float d) override { car.body.planes.push_back({{-1, 0, 0}, -(car.noseX + d), 0.4f}); }
   void place(float kmh) override { car.place({0, 0, 0}, kmh / 3.6f); }
   void step(const Input& in) override { car.throttle = in.throttle; car.brake = in.brake; car.steer = in.steer; car.step(dt); }
-  Motion motion() override { const v3 p = car.at(), v = car.velocity(); return {p.x - x0, p.y, len(v), car.yawRate()}; }
+  Motion motion() override { const v3 p = car.at(), v = car.velocity(); return {p.x - x0, p.y, len(v), car.yawRate(), v.x}; }
 };
 
 Rig* make(const char* solver, float hz) { if (!std::strcmp(solver, "engine")) return new EngineRig(hz); return new BaselineRig(hz, !std::strcmp(solver, "light")); }
@@ -100,10 +100,11 @@ void drive(const char* solver, float hz, int reps) {
   std::printf("{\"run\": \"drive\", \"solver\": \"%s\", \"hz\": %g, \"msPerSecond\": %.4f, \"results\": {%s}}\n", solver, hz, *std::min_element(ms.begin(), ms.end()), key.c_str());
 }
 
-// Deceleration through a filter of about CFC 60 (two poles each way at 100 Hz), peak in g.
+// Peak deceleration through the filter that crash laboratories use for vehicle structures, channel class 60 of SAE J211-1 [g]. At 200 Hz
+// each step is a mean over 5 ms already, which is coarser than the filter.
 float peakOf(std::vector<float> a, float hz) {
-  const double w = std::tan(kPi * 100 / hz), r = std::sqrt(2.0), n = 1 + r * w + w * w, a0 = w * w / n, b1 = -2 * (w * w - 1) / n, b2 = (-1 + r * w - w * w) / n;
-  for (int pass = 0; pass < 2; ++pass) { double x1 = 0, x2 = 0, y1 = 0, y2 = 0; for (float& q : a) { const double y = a0 * q + 2 * a0 * x1 + a0 * x2 + b1 * y1 + b2 * y2; x2 = x1; x1 = q; y2 = y1; y1 = y; q = (float)y; } std::reverse(a.begin(), a.end()); }
+  const double w = std::tan(kPi * 60 * 2.0775 / hz), r = std::sqrt(2.0), n = 1 + r * w + w * w, a0 = w * w / n, b1 = -2 * (w * w - 1) / n, b2 = (-1 + r * w - w * w) / n;
+  if (hz > 2.2f * 60 * 2.0775f) for (int pass = 0; pass < 2; ++pass) { double x1 = 0, x2 = 0, y1 = 0, y2 = 0; for (float& q : a) { const double y = a0 * q + 2 * a0 * x1 + a0 * x2 + b1 * y1 + b2 * y2; x2 = x1; x1 = q; y2 = y1; y1 = y; q = (float)y; } std::reverse(a.begin(), a.end()); }
   float top = 0; for (float q : a) top = maxf(top, q); return top;
 }
 
@@ -112,13 +113,13 @@ void crash(const char* solver, float hz, float kmh, int reps) {
   for (int rep = 0; rep < reps; ++rep) {
     Rig* r = make(solver, hz); const float gap = 0.4f; r->wall(gap); r->place(kmh); const int lead = (int)(gap / (kmh / 3.6f) * hz); std::vector<float> a; float v = kmh / 3.6f, crush = 0, back = 0; double sum = 0, top = 0;
     for (int i = 0; i < lead; ++i) r->step({0, 0, 0});
-    int done = 0; float x = r->motion().x;
+    int done = 0;
     for (int f = 0; f < 60; ++f) {
       const int until = (int)((f + 1) * hz / 60 + 0.5f); double frame = 0;
-      for (; done < until; ++done) { const double t0 = now(); r->step({0, 0, 0}); frame += now() - t0; const Motion q = r->motion(); const float vx = (q.x - x) * hz; x = q.x; a.push_back((v - vx) * hz / 9.80665f); v = vx; crush = maxf(crush, q.x - gap); back = minf(back, vx); }
+      for (; done < until; ++done) { const double t0 = now(); r->step({0, 0, 0}); frame += now() - t0; const Motion q = r->motion(); const float vx = q.ahead; a.push_back((v - vx) * hz / 9.80665f); v = vx; crush = maxf(crush, q.x - gap); back = minf(back, vx); }
       sum += frame; top = std::max(top, frame);
     }
-    total.push_back(sum); worst.push_back(top); char b[200]; std::snprintf(b, sizeof b, "\"crush\": %.5g, \"peak g\": %.5g, \"rebound speed\": %.5g", crush, peakOf(a, hz), -back); key = b; delete r;
+    total.push_back(sum); worst.push_back(top); char b[200]; std::snprintf(b, sizeof b, "\"crush\": %.5g, \"peak g\": %.5g, \"change of speed\": %.5g", crush, peakOf(a, hz), kmh / 3.6f - back); key = b; delete r;
   }
   std::sort(total.begin(), total.end()); std::sort(worst.begin(), worst.end());
   std::printf("{\"run\": \"crash %g\", \"solver\": \"%s\", \"hz\": %g, \"msFirstSecond\": %.4f, \"msWorstFrame\": %.4f, \"results\": {%s}}\n", kmh, solver, hz, total[0], worst[0], key.c_str());
