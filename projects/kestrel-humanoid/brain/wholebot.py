@@ -25,7 +25,7 @@ from motion import sonic as S
 from motion.bricks import yaw_of
 
 HOOK = np.array(SK.HOOK)
-LIP_UP = 0.035                                      # pouring: the container's lip this far above the opening
+LIP_UP = 0.045                                      # pouring: the container's lip this far above the opening
 LITRES_A_DROP = PO.DROP_L
 OTHERS = np.delete(np.arange(29), S.R_ARM)
 
@@ -478,10 +478,10 @@ class WholeBot(HB.HouseBot):
             pre = (sx - 0.35 * math.cos(yaw), sy - 0.35 * math.sin(yaw))
             if not self.goto(pre, face=yaw, stop=0.15, speed=0.5) and math.dist(h.robot_pose()[:2], pre) > 0.45:
                 return False
-            self.carry_at(0.30, 0.18, float(np.clip(up, 0.85, 1.3)))
+            self.carry_at(0.32, 0.18, float(np.clip(up, 0.85, 1.3)))
         elif not self.goto((sx, sy), face=yaw, stop=0.15, speed=0.5) and math.dist(h.robot_pose()[:2], (sx, sy)) > 0.4:
             return False
-        self.align((sx, sy), yaw, tol=0.04)
+        self.align((sx, sy), yaw, tol=0.06 if up > 0.6 else 0.04)      # the reach starts from wherever it ends up standing
         return True
 
     # ================================================================== working over things
@@ -546,7 +546,7 @@ class WholeBot(HB.HouseBot):
             z_top, r_dst, base, label = p[2] + q[1][-1], q[1][0], p[2] - q[1][-1], q[5][0]
         beside = o[1][0] + r_dst + 0.02
         lip_up = 0.12 if isinstance(dst, int) else LIP_UP       # a pot of earth is wide: no need to stoop to it
-        flat = max(base + 0.025, z_top + lip_up - 2 * o[1][-1])
+        flat = max(base + 0.04, z_top + lip_up - 2 * o[1][-1])
 
         def side(yaw):
             """How far beside the opening the container's middle has to stay: the mug's own handle may be on that side."""
@@ -569,7 +569,8 @@ class WholeBot(HB.HouseBot):
             slips = self.b.slips
             ok = self.hold_over(xy, z_top, secs=0.6, near_ok=0.12, need=0.5, beside=side, bottom=bottom,
                                 cost=lambda yaw: 15.0 * (bottom(yaw) - flat) + 10.0 * (side(yaw) - beside))
-            res = self.tip(src, dst, xy, z_top, litres, r_dst=r_dst, lip_up=lip_up) if ok else False
+            reach = side(h.robot_pose()[2]) - o[1][0] - 0.02        # how far the mug (or its handle) sticks out on that side
+            res = self.tip(src, dst, xy, z_top, litres, r_dst=r_dst, lip_up=lip_up, base=base, reach=reach) if ok else False
             self.retract()
             if res or self.b.slips == slips or h.water.get(src, 1.0) < 0.05:
                 break
@@ -590,11 +591,12 @@ class WholeBot(HB.HouseBot):
             self.b.track("right", hook + 0.07 * math.sin(ph) * fwd + [0, 0, -0.008], rot, 0.1)
             self.run(0.1)
 
-    def tip(self, src, dst, xy, z_top, litres=None, max_s=25.0, r_dst=0.045, lip_up=LIP_UP):
+    def tip(self, src, dst, xy, z_top, litres=None, max_s=25.0, r_dst=0.045, lip_up=LIP_UP, base=None, reach=None):
         """Tip the held container over its lip: the wrist rolls towards the body's middle while the hand moves so that
         the lip stays just above the opening (coming in over it as the container's side leans out of the way), watch
-        where the stream lands and steer it in, and turn it back when enough is in. True if the water (or food) went
-        in."""
+        where the stream lands and steer it in, and turn it back when enough is in. The container's lower edge swings
+        down before it swings up: it stays clear of the surface (at height base) and of the mug's side and handle, which
+        reach that far out from the opening's middle. True if the water (or food) went in."""
         h, liq = self.h, self.h.liquid
         m, d = h.e.m, h.e.d[0]
         eq = h.obj_eq[src]
@@ -619,6 +621,11 @@ class WholeBot(HB.HouseBot):
         u = np.array([*(box[0] * u[:2] / max(np.linalg.norm(u[:2]), 1e-6)), box[-1]])
         lip_at = lambda: d.xpos[body] + d.xmat[body].reshape(3, 3) @ u      # noqa: E731
         L, adj = lip_at(), np.zeros(3)
+        rim = np.array([[box[0] * math.cos(a), box[0] * math.sin(a), -box[-1]] for a in np.linspace(0, 2 * math.pi, 16, endpoint=False)])
+        below = lambda: float((d.xmat[body].reshape(3, 3) @ rim.T)[2].min() - (d.xmat[body].reshape(3, 3) @ u)[2])     # noqa: E731
+        base = z_top - 0.3 if base is None else base
+        reach = r_dst if reach is None else max(r_dst, reach)
+        hang = h.hook_world()[2] - d.xpos[body][2]          # how far under the hand its middle hangs, upright
         slips = self.b.slips
         liq.aim_z, liq.cross = z_top, []
         in_air = lambda: liq.flying() * LITRES_A_DROP      # noqa: E731
@@ -657,11 +664,13 @@ class WholeBot(HB.HouseBot):
                 liq.cross = []
                 fall = liq.landing(lip, out, max(q, 0.04), z_top) - lip[:2]
                 # upright, the container's side is under its lip: it may only come over the opening as it leans
-                clear = max(0.0, r_dst + 0.012 - lip_up * math.tan(min(tilt, 1.4)))
+                high = max(lip_up, base + 0.03 - below() - z_top)       # the lip's height over the opening
+                t = math.tan(min(tilt, 1.4))
+                clear = max(0.0, r_dst + 0.02 - high * t, reach + 0.02 - (high + 0.02) * t)
                 want = xy - fall + fix
                 over = float((want - xy) @ left[:2])        # how far left of the opening's middle the lip would be
                 want = want + left[:2] * (min(over, -clear) - over)
-                L += np.clip(np.array([*want, z_top + lip_up]) - L, -0.014, 0.014)
+                L += np.clip(np.array([*want, z_top + high]) - L, -0.014, 0.014)
                 adj = np.clip(adj + 0.12 * np.clip(L - lip, -0.05, 0.05), -0.12, 0.12)      # where the lip really is
                 goal = L + adj - about(-fwd, dphi) @ (lip - h.hook_world())
                 if getattr(self, "debug", False) and round((h.t - t0) / LOOK) % 6 == 0:
@@ -671,6 +680,7 @@ class WholeBot(HB.HouseBot):
                 self.b.track("right", goal, about(-fwd, phi) @ R0, LOOK)
                 self.run(LOOK)
             hold = h.hook_world() + [0, 0, 0.02]
+            hold[2] = max(hold[2], base + 0.05 + box[-1] + hang)       # upright it hangs lower than tipped
             n = max(2, int(phi / math.radians(12)))
             for k in range(n):                              # turn it back, up and off to the side
                 self.b.track("right", hold - 0.06 * left * (k + 1) / n, about(-fwd, phi * (1 - (k + 1) / n)) @ R0, 0.1)

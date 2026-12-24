@@ -89,6 +89,7 @@ class Body:
         self.hands, self.fix, self.kw, self.tries, self.halting = {}, {}, {}, 0, False
         self.corr = {"left": np.zeros(7), "right": np.zeros(7)}     # what the arm adds to bring the hand home
         self.stiff = {"left": 0.0, "right": 0.0}    # 0 SONIC's own soft arm .. 1 a working arm
+        self.miss, self.landing = {}, None          # how far each foot's last step landed off, the step being taken
         self.slips = 0                              # times it had to step to stay up while its feet were meant to stay
         self.seated = False
         self.limp = False                           # after a fall: the motors just hold where they are
@@ -116,6 +117,7 @@ class Body:
             self.mark, self.wait = np.array(self.where()), 0.0
         self.mode, self.goal_mark, self.tol = "mark", np.array([x, y, yaw], float), (tol, tol_yaw)
         self.halting, self.tries, self.since = False, 0, 0.0
+        self.miss, self.landing = {}, None
 
     def go_to_pose(self, pose, secs=None, tokens=None, via="bricks"):
         """Move to a full pose (heights above this floor). via="blend" keeps to the straight way there: for hands near
@@ -173,9 +175,8 @@ class Body:
         if self.act_id is None:
             e = self.hands[side] - self.hand(side, self.kw.get("offset", HAND))[0]
             self.fix[side] = np.clip(self.fix[side] + 0.25 * np.clip(e, -0.03, 0.03), -0.15, 0.15)
-        q, miss = self._reach_pose(freeze=range(15), iters=15)      # the arm alone, if it can: the body stands quiet
-        if miss > 0.015:
-            q, miss = self._reach_pose()
+        q, miss = self._reach_pose(iters=25)        # the whole body, always: with legs and waist held still, tipping a
+        # 1.4 kg jug at arm's length made it step in 2 pours of 4; leaning against the load as it moves, in none
         self.play([(secs, q)], smooth=False)
         self.mode, self.wait = "reach", secs + 0.3
         return miss
@@ -209,6 +210,11 @@ class Body:
         g = np.array([0, 0, self.ground()])
         f = {k: (p - g, y) for k, (p, y) in zip(("left", "right"), self.planted(True))}
         both = lambda: [f["left"], f["right"]]                              # noqa: E731
+        if self.landing is not None:
+            s, xy, y = self.landing
+            e = np.array([*(xy - f[s][0][:2]), float(B.wrap(y - f[s][1]))])
+            self.miss[s] = np.clip(self.miss.get(s, 0.0) + 0.8 * e, [-0.08, -0.08, -0.5], [0.08, 0.08, 0.5])
+            self.landing = None
         self.stream.anchor(self.pose())
         last = self.stream.now
         if not self.queue:
@@ -219,19 +225,35 @@ class Body:
                 self.mode, self.halting, self.wait = "mark", True, settle + 0.2
             return
         side, to, yaw = self.queue.pop(0)
+        self.landing = (side, to[:2].copy(), yaw)
+        e = self.miss.get(side)
+        if e is not None:                           # the last step with this foot landed beside its mark: aim off by that
+            to, yaw = to + [*e[:2], 0.0], yaw + e[2]
         to = to - g
         other = "right" if side == "left" else "left"
         st, sy = f[other]
         inward = np.array([-math.sin(sy), math.cos(sy)]) * (0.012 if other == "right" else -0.012)
-        over = st[:2] + inward
+        # the plan does not know of an arm held out or a kettle in the hand: put the weight that is really there over the
+        # foot. (Once: correcting it again while on one leg overshot, and the robot ended 30 cm from its mark)
+        lean = np.clip(self.weight() - self.poser.com(last)[:2], -0.05, 0.05)
+        over = st[:2] + inward - lean
         k0 = self.poser.solve(last, feet=both(), com=over, **kw)
         p0, y0 = f[side]
         f[side] = (np.array([*(0.5 * (p0[:2] + to[:2])), max(p0[2], to[2]) + clear]), y0 + 0.5 * float(B.wrap(yaw - y0)))
         k1 = self.poser.solve(k0, feet=both(), com=over, **kw)
         f[side] = (to, yaw)
-        k2 = self.poser.solve(k1, feet=both(), com=0.6 * over + 0.4 * to[:2], **kw)
+        k2 = self.poser.solve(k1, feet=both(), com=0.6 * over + 0.4 * (to[:2] - lean), **kw)
         self.play([(shift, k0), (swing / 2, k1), (swing / 2, k2)])
         self.wait = shift + swing
+
+    def weight(self):
+        """Where the weight really is over the floor, with what the hands hold."""
+        c, w = self.poser.com(self.pose())[:2] * 35.0, 35.0
+        for s in ("left", "right"):
+            load = self.load(s)
+            if load is not None:
+                c, w = c + load[0] * np.asarray(load[1])[:2], w + load[0]
+        return c / w
 
     def feet_for(self, x, y, yaw):
         """Where the soles are when standing on a mark: {side: (xyz, yaw)}."""
