@@ -40,7 +40,7 @@ void Overrides::tires() {
     r.num("grip", t.mu, 0.1f, 4, "friction"); r.num("slidingGrip", t.slide, 0.2f, 1, "share of grip"); r.num("slidingSpeed", t.vSlide, 0.1f, 50, "m/s"); r.num("loadSensitivity", t.loadSens, 0, 0.6f, "exponent"); r.num("referencePressure", t.pcRef, 2e4f, 2e6f, "Pa");
     r.num("treadStiffness", t.cp, 5e5f, 1e8f, "N/m^2"); r.num("patchLength", t.patch, 0.2f, 1.2f, "x sqrt(2 radius deflection)"); r.num("carcassLongitudinal", t.kcx, 2e4f, 1e7f, "N/m"); r.num("carcassLateral", t.kcy, 1e4f, 5e6f, "N/m"); r.num("carcassYaw", t.kcz, 100, 1e6f, "N m/rad");
     r.num("dampingLongitudinal", t.ccx, 0, 1e5f, "N s/m"); r.num("dampingLateral", t.ccy, 0, 1e5f, "N s/m"); r.num("camberThrust", t.camberFactor, 0, 1, "share"); r.num("rollingResistance", t.crr, 0, 0.1f, "coefficient");
-    r.num("treadDepth", t.tread, 0.0005f, 0.05f, "m"); r.num("wearRate", t.wearRate, 0, 1e-9f, "m/J"); r.num("bestTemperature", t.Topt, 0, 200, "C"); r.num("temperatureRange", t.Trange, 10, 500, "C"); r.num("offRoadTread", t.mudGrip, 0, 1, "0 road to 1 mud"); r.finish();
+    r.num("treadDepth", t.tread, 0.0005f, 0.05f, "m"); r.num("wearRate", t.wearRate, 0, 1e-8f, "m^3/J"); r.num("bestTemperature", t.Topt, 0, 200, "C"); r.num("temperatureRange", t.Trange, 10, 500, "C"); r.num("offRoadTread", t.mudGrip, 0, 1, "0 road to 1 mud"); r.finish();
     if (t.rimR >= t.R0) r.e.add("overrides.tires.%s.rimRadius: has to be smaller than the radius (%g m)", nm, t.R0);
   }
   g.finish();

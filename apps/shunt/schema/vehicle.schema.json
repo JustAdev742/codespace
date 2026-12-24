@@ -1258,10 +1258,10 @@
      "maximum": 0.05
     },
     "wearRate": {
-     "description": "Tread lost per joule of sliding. [m/J]",
+     "description": "Tread lost per joule of sliding. [m^3/J]",
      "type": "number",
      "minimum": 0,
-     "maximum": 1e-9
+     "maximum": 1e-8
     },
     "bestTemperature": {
      "description": "Of the surface. [C]",

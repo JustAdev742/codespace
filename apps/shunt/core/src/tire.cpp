@@ -371,6 +371,7 @@ static void brushBalance(const TireDef& d, const TireState& s, TireBrush& B, flo
 }
 
 void tirePredict(const TireDef& d, TireState& s, const TireInput& in, float omega, TireWork& o) {
+  o.strain = 0;
   if (!o.contact) {
     // Free tread relaxes at once; the carcass springs back.
     for (int r = 0; r < 3; ++r) for (int k = 0; k < 2; ++k) for (int b = 0; b < 8; ++b) s.u[r][k][b] = 0;
@@ -381,6 +382,7 @@ void tirePredict(const TireDef& d, TireState& s, const TireInput& in, float omeg
     RibContact& c = o.rib[r];
     if (!c.on) { for (int k = 0; k < 2; ++k) for (int b = 0; b < 8; ++b) s.u[r][k][b] = 0; s.a[r] = 0; continue; }
     const float shift = Vr * in.dt / (0.25f * c.a), as = absf(shift);        // cells moved this step (cell = 2a/8)
+    f4 e = zero4(); for (int k = 0; k < 2; ++k) for (int b = 0; b < 8; b += 4) { const f4 u = load4(s.u[r][k] + b); e += u * u; } o.strain += 0.5f * c.cp * (0.25f * c.a) / 3 * hsum(e);
     if (as >= 8) { for (int k = 0; k < 2; ++k) for (int b = 0; b < 8; ++b) s.u[r][k][b] = 0; }
     else if (shift != 0) {                                     // cell 0 leads when rolling forward; fresh tread enters unstrained
       const int is = (int)as; const float f = as - is;
@@ -404,7 +406,7 @@ void tirePredict(const TireDef& d, TireState& s, const TireInput& in, float omeg
 }
 
 void tireFinish(const TireDef& d, TireState& s, const TireInput& in, float omega, TireWork& o) {
-  o.force = o.moment = v3{0, 0, 0}; o.Fx = o.Fy = o.Mz = 0; o.visX = o.visY = 0; o.spinTorque = 0; o.slideW = 0; o.omega = omega;
+  o.force = o.moment = v3{0, 0, 0}; o.Fx = o.Fy = o.Mz = 0; o.visX = o.visY = 0; o.spinTorque = 0; o.slideW = o.rubW = 0; o.omega = omega;
   if (!o.soft) s.bank = 0;
   if (!o.contact) return;
   const float dt = in.dt, Vr = s.Vr; TireBrush& B = o.brush;
@@ -414,16 +416,20 @@ void tireFinish(const TireDef& d, TireState& s, const TireInput& in, float omega
   // Series stiffness of tread and carcass seen by the hub over one step.
   const float tx = B.stX * B.gx / (B.stX + B.gx + 1e-3f), ty = B.stY * B.gy / (B.stY + B.gy + 1e-3f);
   o.slip[0] = o.slip[1] = 0;                                 // load-weighted over the ribs that touch
-  v3 F{0, 0, 0}, M{0, 0, 0}; float Mz = 0, vsl = 0; int k = 0;
+  v3 F{0, 0, 0}, M{0, 0, 0}; float Mz = 0, vsl = 0, held = 0; f4 lost = zero4(); int k = 0; const f4 cx = splat(B.dex), cy = splat(B.dey + Vr * s.psi);      // slip as the hub sees it
   for (int r = 0; r < 3; ++r) {
     RibContact& c = o.rib[r]; if (!c.on) continue;
     f4 sums = B.fx[k] + B.fx[k + 1], sy = B.fy[k] + B.fy[k + 1], arm = B.fy[k] * load4(kXi) + B.fy[k + 1] * load4(kXi + 4), vy = B.vy[k] + B.vy[k + 1]; transpose4(sums, sy, arm, vy);
     float q[4], vx[4]; store4(q, (sums + arm) + (sy + vy)); store4(vx, B.vx[k]); const float mz = q[2] * c.a; const f4 ik = splat(1.0f / (c.cp * (0.25f * c.a) / 3));
-    for (int b = 0; b < 2; ++b) { store4(s.u[r][0] + 4 * b, B.fx[k + b] * ik); store4(s.u[r][1] + 4 * b, B.fy[k + b] * ik); }
+    f4 e = zero4(); for (int b = 0; b < 2; ++b) {
+      const f4 fx = B.fx[k + b], fy = B.fy[k + b], ux = fx * ik, uy = fy * ik; store4(s.u[r][0] + 4 * b, ux); store4(s.u[r][1] + 4 * b, uy);
+      e += fx * ux + fy * uy; lost -= fx * (B.vx[k + b] + cx) + fy * (B.vy[k + b] + cy);
+    }
+    held += 0.5f * hsum(e);
     const v3 f = c.n * c.load + c.fwd * q[0] + c.lat * q[1]; F += f; M += cross(c.p + c.lat * s.ey, f) + c.fwd * (c.load * c.side) + c.n * mz; Mz += mz;
     const float share = c.load / maxf(o.Fz, 1e-3f), side = q[3] * 0.125f; o.slip[0] += vx[0] * share; o.slip[1] += side * share; vsl += std::sqrt(sq(vx[0]) + sq(side)); k += 2;
   }
-  vsl /= maxi(k / 2, 1);
+  vsl /= maxi(k / 2, 1); o.rubW = maxf(hsum(lost) - (held - o.strain) / dt, 0.0f);
   // A saturated patch still resists faster sliding through its direction change. Never let one step carry the contact past
   // zero sliding speed.
   const float sat = std::sqrt(B.Fx * B.Fx + B.Fy * B.Fy) / maxf(vsl, 1e-3f) - 0.12f * o.Fz * (1 / kGravity) / dt;
@@ -442,16 +448,18 @@ void tireFinish(const TireDef& d, TireState& s, const TireInput& in, float omega
 // hysteresis heats the carcass, air and road cool the surface.
 static void tireHeat(const TireDef& d, TireState& s, const World& w, float speed, float hyst, float dt, const TireWork& o) {
   float cool = 8 + 3.2f * std::sqrt(speed) + 0.35f * speed;
-  float amb = w.ambientC, area = 2 * kPi * d.R0 * d.width / 3;
+  const float amb = w.ambientC, area = 2 * kPi * d.R0 * d.width / 3, rub = o.rubW;
   for (int r = 0; r < 3; ++r) {
     const RibContact& c = o.rib[r];
     float share = c.on && o.Fz > 1 ? c.load / o.Fz : 0;
     float road = c.on ? 180.0f * 2 * c.a * d.width / 3 * 6 : 0;
     float wetCool = c.on ? w.surfaces[c.surface].wet * 6e5f * minf(speed * 0.1f, 1.0f) * area : 0;
-    float q = 0.55f * o.slideW * share + 0.25f * hyst * share
+    float q = 0.55f * rub * share + 0.25f * hyst * share
             - (cool * area + wetCool) * (s.Tsurf[r] - amb) - road * (s.Tsurf[r] - (amb + 8)) - 38.0f * (s.Tsurf[r] - s.Tcore);
     s.Tsurf[r] += q * dt / (d.mass * 45.0f);                 // thin outer layer of rubber
-    s.wear[r] += o.slideW * share * dt * d.wearRate * (1 + maxf(s.Tsurf[r] - 120, 0.0f) * 0.02f);
+    // The blocks of the tread fill about 0.7 of its area. Above 100 C rubber softens and smears; the factor is an estimate that
+    // lets a burnout strip a tire in a few minutes.
+    s.wear[r] += rub * share * dt * d.wearRate / (0.7f * area) * (1 + sq(maxf(s.Tsurf[r] - 100, 0.0f) * (1 / 18.0f)));
   }
   float Tm = (s.Tsurf[0] + s.Tsurf[1] + s.Tsurf[2]) * (1.0f / 3);
   float qc = 0.75f * hyst + 114.0f * (Tm - s.Tcore) - (2 + 0.3f * speed) * 0.35f * (s.Tcore - amb) - 9.0f * (s.Tcore - s.Tgas);

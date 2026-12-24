@@ -83,3 +83,10 @@ TEST(tire, dissipates_and_never_creates_energy) {
   }
   CHECK(ok);
 }
+TEST(tire, all_slip_power_reaches_heat_and_wear) {
+  // What the hub and the wheel lose to slip is what heats and wears the tread: sliding in the patch, and tread that snaps back as it leaves.
+  WarmRig r; for (float a : {0.5f, 2.f, 6.f, 12.f}) for (float k : {-0.2f, 0.f, 0.02f}) {
+    r.steady(4000, 25, a * kPi / 180, k); double in = 0, out = 0; for (int i = 0; i < 200; ++i) { r.step(); in -= r.o.force.x * r.Vx + r.o.force.y * r.Vy + r.o.spinTorque * r.omega; out += r.o.rubW; }
+    char n[64]; std::snprintf(n, sizeof n, "%.1f deg, slip %.2f: %.0f W, share accounted for", a, k, in / 200); METRIC(n, out / in, 0.95, 1.05, "");
+  }
+}

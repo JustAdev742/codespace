@@ -43,7 +43,7 @@ struct TireDef {
   float camberFactor = 0.6f; // part of spin camber the belt actually follows
   float crr = 0.0105f;       // rolling resistance coefficient, warm, nominal pressure
   float tread = 0.0075f;     // tread depth when new [m]
-  float wearRate = 2.2e-12f; // tread depth lost per joule of sliding on one rib [m/J]
+  float wearRate = 6e-12f;   // rubber lost per joule of sliding [m^3/J]: 1.0 to 2.5 mg/m at 250 N on concrete (Persson et al., arXiv:2411.07332)
   float Topt = 75, Trange = 110;     // surface temperature for best grip, and tolerance [C]
   float mass = 10.5f;        // tire only [kg]
   float mudGrip = 0.0f;      // 0 road tread .. 1 aggressive off-road tread
@@ -118,6 +118,8 @@ struct TireWork {
   float spinTorque = 0;      // about the axle, from the ground
   float dTdw = 0;            // -d(spinTorque)/d(omega) [N m s/rad]
   float slideW = 0;          // sliding power [W]
+  float strain = 0;          // energy in the tread before this step [J]
+  float rubW = 0;            // all that slip loses [W]: sliding in the patch, and strained tread that rubs back into shape as it leaves
   float raised = 0;          // energy given by making good what a rib had skipped [J], see TireState::skip
   float slip[2] = {0, 0};    // patch slip velocity
 };
