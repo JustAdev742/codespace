@@ -252,6 +252,8 @@ export class Captions {
   private whom: number | null = null;
   /** In a picture that has been set up there is nothing to miss, and words belong next to whoever says them. */
   calm = false;
+  /** Two people are looking at half of it each, and nobody can read words that have a seam down the middle of them. */
+  split = false;
 
   /** While one person is being looked at, theirs are the only words worth reading. */
   only(who: number | null): void {
@@ -294,7 +296,8 @@ export class Captions {
     const [l, r] = [p.face < 0 ? wide : 0, p.face > 0 ? wide : 0];
     const at = p.kind === 'near' && s ? { x: s.x + p.x, y: s.y + p.y } : p;
     const half = Math.max(h / 2, tall);
-    const x = within(at.x, PAD + w / 2 + l, page.w - PAD - w / 2 - r);
+    const [from, to] = !this.split || p.kind === 'top' ? [0, page.w] : (p.kind === 'near' && s ? s.x : at.x) < page.w / 2 ? [0, page.w / 2] : [page.w / 2, page.w];
+    const x = within(at.x, from + PAD + w / 2 + l, to - PAD - w / 2 - r);
     const mid = within(at.y - h / 2, PAD + half, page.h * 0.955 - half);
     return { x, y: mid + h / 2, all: { l: x - w / 2 - l, r: x + w / 2 + r, t: mid - half, b: mid + half } };
   }
@@ -311,7 +314,8 @@ export class Captions {
         if (u > 0) n += 0.35 + 2 * u;
       }
       // Nobody came to look at the words.
-      if (this.whom === null && !this.calm) n += (c.on === 'tape' ? 0.5 : 0.35) * under(all, { l: W * 0.34, r: W * 0.66, t: H * 0.3, b: H * 0.9 });
+      if (this.whom === null && !this.calm)
+        for (const m of this.split ? [W * 0.25, W * 0.75] : [W * 0.5]) n += (c.on === 'tape' ? 0.5 : 0.35) * under(all, { l: m - (this.split ? W * 0.1 : W * 0.16), r: m + (this.split ? W * 0.1 : W * 0.16), t: H * 0.3, b: H * 0.9 });
     }
     n += 0.2 * Math.min(2, poles.filter((f) => under(f, all) > 0).length);
     // Nor to look at the words instead of at whoever is hearing them.

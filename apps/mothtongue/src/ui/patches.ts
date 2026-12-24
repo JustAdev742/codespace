@@ -323,6 +323,16 @@ export function roundel([cloth, thread, shine]: readonly [[number, number, numbe
   return el;
 }
 
+/** A felt hat with a feather in it, that somebody might like to put on. */
+export const hat = (r: number, scale: number): HTMLCanvasElement =>
+  roundel(CLOTH.jump, 31, r, scale, (c, u) => {
+    const s = (p: Pt[]): Pt[] => p.map(([x, y]): Pt => [x * u, y * u]);
+    satin(c, s([[-0.4, 0.22], [-0.42, -0.2], [-0.3, -0.42], [-0.06, -0.36], [0.16, -0.46], [0.36, -0.24], [0.4, 0.22]]), 0.12, u * 0.05, PALE, 5);
+    satin(c, s([[-0.41, 0.06], [0, 0.12], [0.4, 0.06], [0.4, 0.24], [0, 0.3], [-0.41, 0.24]]), 1.45, u * 0.05, MADDER, 7);
+    satin(c, s([[-0.86, 0.3], [-0.42, 0.2], [0, 0.29], [0.42, 0.2], [0.86, 0.26], [0.5, 0.46], [0, 0.54], [-0.5, 0.48]]), -0.06, u * 0.05, PALE, 3);
+    satin(c, s(swell([[0.3, 0.1], [0.44, -0.24], [0.5, -0.56], [0.44, -0.82]], (t) => 0.02 + 0.1 * Math.sin(Math.PI * Math.min(1, t * 1.05)))), 0.7, u * 0.05, GILT, 9);
+  });
+
 /** Gold thread run round the edge of a patch: there is something here for whoever presses it. */
 export function gilded(r: number, scale: number): HTMLCanvasElement {
   const [el, c] = canvas((r + OUT) * 2, scale);

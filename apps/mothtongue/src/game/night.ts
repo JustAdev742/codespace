@@ -6,7 +6,8 @@ import { evening } from '../sim/country.ts';
 import { eyesBy } from '../sim/eyes.ts';
 import { idle, step } from '../sim/step.ts';
 import { DT, type Hero, type Intent, type SimEvent, type World } from '../sim/types.ts';
-import { lerp, smooth, type Vec3 } from '../sim/vec.ts';
+import { GATE, inTown } from '../sim/valley.ts';
+import { flat, lerp, smooth, type Vec3 } from '../sim/vec.ts';
 import { Eye } from './camera.ts';
 import { Ear } from './ear.ts';
 import { Evening } from './evening.ts';
@@ -20,6 +21,7 @@ export interface Listener {
   event(world: World, e: SimEvent): void;
 }
 
+const OVER_THE_BRIDGE = inTown(GATE.u, GATE.v);
 /** How long somebody else's picture takes to become hers again, when she walks out of it. */
 const HANDS_OVER = 1.35;
 
@@ -93,11 +95,32 @@ export class Night {
   joined(): void {
     const { heroes } = this.world;
     this.eyes.length = Math.min(this.eyes.length, heroes.length);
-    for (const h of heroes.slice(this.eyes.length)) this.eyes.push(new Eye(h.view));
+    for (const h of heroes.slice(this.eyes.length)) {
+      this.eyes.push(new Eye(h.view));
+      this.show.sat(this.world, h.id);
+    }
   }
 
   private handsOf(n: number): Hands | null {
     return n === 0 ? this.input : this.friend;
+  }
+
+  /** Which of them it is about, whatever it is. When there is only one picture, it is a picture of them. */
+  private subject(): Hero {
+    const { world, hero } = this;
+    const { country, heroes } = world;
+    if (heroes.length < 2) return hero;
+    const looking = heroes.find((h) => h.pull);
+    if (looking) return looking;
+    const fire = country?.camp?.part === 'fire' ? country.camp.fire : null;
+    if (fire) return heroes[fire.about] ?? hero;
+    const b = country?.town.becoming;
+    if (b && (world.phase === 'gate' || world.phase === 'town')) return heroes[b.hero] ?? hero;
+    if (world.phase === 'over') return heroes.find((h) => h.state === 'sit') ?? hero;
+    // Whoever has got to him first, or to the gate.
+    const last = world.phase === 'word' || world.phase === 'after' ? world.people.find((p) => p.state === 'beaten' || p.state === 'cold' || p.state === 'released') : undefined;
+    const to = last?.pos ?? (country?.open ? OVER_THE_BRIDGE : null);
+    return to ? heroes.reduce((a, q) => (flat(q.pos, to) < flat(a.pos, to) ? q : a)) : hero;
   }
 
   again(seed: number, waiting = false): void {
@@ -269,13 +292,12 @@ export class Night {
   }
 
   /** What to look at: whatever somebody has arranged, and otherwise what the player is looking at. She walks out of a picture on the road; she doesn't blink out of it. */
-  private view(theirs: Shot | null, dt: number): Shot {
-    const own = this.hers(theirs, dt);
+  private view(theirs: Shot | null, dt: number, eye: Eye): Shot {
+    const own = this.hers(theirs, dt, eye);
     return theirs ? own : (this.ear.shot ?? own);
   }
 
-  private hers(theirs: Shot | null, dt: number): Shot {
-    const { eye } = this;
+  private hers(theirs: Shot | null, dt: number, eye: Eye): Shot {
     if (theirs || (!this.world.country?.open && !this.world.first)) {
       this.given = theirs && { shot: theirs, t: 0 };
       return theirs ?? eye;
@@ -306,31 +328,36 @@ export class Night {
 
   /** `real` seconds have gone by since the last picture. */
   frame(real: number, draw = true): void {
-    const { world, eye, show } = this;
+    const { world, show } = this;
     const dt = Math.min(0.1, real);
-    const h = this.hero;
     if (!this.paused) {
       if (this.eyes.length !== world.heroes.length) this.joined();
-      const { aspect } = show.cam;
+      const { aspect } = show;
       const looks: { x: number; y: number }[] = [];
       const all = this.eyes.map((e, n): Intent => {
         const by = this.handsOf(n);
         looks[n] = by?.turned(dt) ?? { x: 0, y: 0 };
         return this.hands && by ? by.intent(e.heading) : idle(e.heading);
       });
-      const about = all.some((i, n) => Math.hypot(i.mx, i.my) > 0.3 || i.jump || i.dodge || Math.abs(looks[n]!.x) + Math.abs(looks[n]!.y) > 0.6 * dt);
-      if (this.cut && (!this.cut.update(dt, this.hands && (about || all.some((i) => i.strike))) || world.phase === 'word')) this.cut = null;
-      this.last.update(world, h, dt, this.hands && about, aspect, eye.pos);
+      const busy = all.map((i, n) => Math.hypot(i.mx, i.my) > 0.3 || i.jump || i.dodge || Math.abs(looks[n]!.x) + Math.abs(looks[n]!.y) > 0.6 * dt);
+      const h = this.subject();
+      const eye = this.eyes[h.id] ?? this.eye;
+      const about = this.hands && busy.some(Boolean);
+      if (this.cut && (!this.cut.update(dt, this.hands && (busy[0] === true || all[0]!.strike)) || world.phase === 'word')) this.cut = null;
+      // Whoever isn't standing over him can look about them as much as they like.
+      this.last.update(world, h, dt, this.hands && busy[h.id] === true, aspect, eye.pos);
       this.arrival.update(world, h, dt, aspect);
       this.evening.sun = show.sun;
-      this.evening.update(world, h, dt, this.hands && about, aspect);
+      this.evening.update(world, h, dt, about, aspect);
       this.company.update(world, h, dt, false, aspect);
       if (this.evening.then !== null) eye.face(this.evening.then);
       if (this.evening.cuts) this.given = null;
+      const { staged } = this;
+      if (staged) staged.hero = h.id;
       this.eyes.forEach((e, n) => {
         // Nobody turns a camera they aren't looking through.
         const look = looks[n] as { x: number; y: number };
-        if (this.hands && !this.staged) e.turn(look.x, look.y);
+        if (this.hands && !staged) e.turn(look.x, look.y);
         // When they get it back it will be looking the way the picture was, so that away is still away.
         if (this.last.take) e.face(this.last.take.yaw);
         e.helps = this.hands ? (this.handsOf(n)?.helped ?? 0) : 0;
@@ -345,23 +372,26 @@ export class Night {
       if (n > 0) for (const k of world.heroes.keys()) this.handsOf(k)?.spent();
       if (this.eyes.length !== world.heroes.length) this.joined();
       const a = this.left / DT;
-      const two = world.heroes.length > 1 && !this.staged && !this.together && show.able;
+      const two = world.heroes.length > 1 && !this.staged && !this.together && show.able && !world.heroes.some((q) => q.pull);
       show.split(two);
       this.eyes.forEach((e, k) => {
         show.heroAt(k, a, this.at);
         e.tall = show.told[k]?.towering ?? null;
         e.aspect = show.cam.aspect;
         e.more = two ? HALF_A_PAGE : 0;
+        // Holding up a picture of somebody, anybody would look to see where they were.
+        const you = world.heroes[1 - k];
+        if (two && you && all[k]?.glimpse && Math.abs(looks[k]?.x ?? 0) < 0.4 * dt) e.watch(this.at, you.pos);
         e.update(world, world.heroes[k] as Hero, this.at, dt);
       });
       const shot = this.shot?.(eye, dt);
-      this.ear.update(world, h, dt, (this.hands && about) || this.staged !== null || world.heroes.length > 1, show.cam.aspect, eye);
+      this.ear.update(world, h, dt, about || this.staged !== null || world.heroes.length > 1, aspect, eye);
       show.stage(this.staged, world);
       if (show.rumour) show.rumour.between = this.ear.shot && this.ear.stop !== null ? { stop: this.ear.stop, at: this.ear.disc, size: this.ear.size } : null;
       if (two) {
         this.given = null;
         for (const k of this.eyes.keys()) show.look(this.halfOf(k), k);
-      } else show.look(this.view((this.cut?.on ? this.cut.shot() : null) ?? this.last.shot() ?? this.arrival.shot() ?? this.evening.take ?? this.company.take ?? shot ?? null, dt));
+      } else show.look(this.view((this.cut?.on ? this.cut.shot() : null) ?? this.last.shot() ?? this.arrival.shot() ?? this.evening.take ?? this.company.take ?? shot ?? null, dt, eye));
       show.animate(world, dt, a);
       for (const f of this.after) f(dt);
     }

@@ -6,6 +6,7 @@ import type { Puppet } from '../sculpt/jobs.ts';
 import { BONE, BONES, type Rest } from '../sculpt/rig.ts';
 import type { P3 } from '../sculpt/shape.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
+import { plainer } from './coarse.ts';
 import { clamp, lerp, smooth, wrap } from '../sim/vec.ts';
 import { holding } from './rig.ts';
 
@@ -204,8 +205,23 @@ function frameTurn(d0: THREE.Vector3, n0: THREE.Vector3, d: THREE.Vector3, n: TH
 
 const shadeMat = new THREE.MeshBasicMaterial({ color: 0 });
 
+/** The same person at three distances: near enough to touch, a few steps off, and across a field. */
+interface Coats {
+  close: THREE.BufferGeometry;
+  near: THREE.BufferGeometry;
+  far: THREE.BufferGeometry | null;
+  shade: THREE.BufferGeometry;
+}
+
+function coatsOf(made: Puppet): Coats {
+  const less = (g: THREE.BufferGeometry): THREE.BufferGeometry => (g.userData.less ? plainer(g, g.userData.less[0]) : g);
+  const close = geometryOf(made.skin);
+  return { close, near: less(close), far: made.far && less(geometryOf(made.far)), shade: less(geometryOf(made.shade)) };
+}
+
 export class Body {
   readonly mesh: THREE.SkinnedMesh;
+  private readonly coats: Coats;
   /** The plainer copy, for when nobody is close enough to tell. */
   readonly far: THREE.SkinnedMesh | null = null;
   readonly shade: THREE.SkinnedMesh;
@@ -282,15 +298,16 @@ export class Body {
     this.q = this.j.map(() => new Q4());
     const inverse = this.j.map((v) => new THREE.Matrix4().makeTranslation(-v.x, -v.y, -v.z));
     const skeleton = new THREE.Skeleton(this.bones, inverse);
-    this.mesh = new THREE.SkinnedMesh(like?.mesh.geometry ?? geometryOf(made.skin), mat);
+    this.coats = like?.coats ?? coatsOf(made);
+    this.mesh = new THREE.SkinnedMesh(this.coats.near, mat);
     this.mesh.bind(skeleton, new THREE.Matrix4());
     this.mesh.receiveShadow = true;
-    this.shade = new THREE.SkinnedMesh(like?.shade.geometry ?? geometryOf(made.shade), shadeMat);
+    this.shade = new THREE.SkinnedMesh(this.coats.shade, shadeMat);
     this.shade.bind(skeleton, new THREE.Matrix4());
     this.shade.castShadow = true;
     this.shade.layers.set(shadeLayer);
-    if (made.far) {
-      this.far = new THREE.SkinnedMesh(like?.far?.geometry ?? geometryOf(made.far), mat);
+    if (this.coats.far) {
+      this.far = new THREE.SkinnedMesh(this.coats.far, mat);
       this.far.bind(skeleton, new THREE.Matrix4());
       this.far.receiveShadow = true;
       this.far.visible = false;
@@ -315,8 +332,15 @@ export class Body {
     // A little slack either side, so nobody flickers between the two.
     const plain = far !== null && dist > (far.visible ? 7.6 : 8.6);
     this.mesh.visible = here && !plain && !worn;
+    this.fine(dist);
     if (far) far.visible = here && plain && !worn;
     this.shade.visible = here;
+  }
+
+  /** Every last corner, for whoever is close enough to see a thumbprint. */
+  fine(dist: number): void {
+    const { close, near } = this.coats;
+    this.mesh.geometry = dist < (this.mesh.geometry === close ? 3.3 : 2.9) ? close : near;
   }
 
   /** Forget the past: used when somebody appears out of nowhere. */

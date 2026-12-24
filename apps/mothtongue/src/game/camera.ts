@@ -135,6 +135,11 @@ export class Eye {
     this.hint = { yaw: yawTo(from, to), pull: 2.4, left: 0.9 };
   }
 
+  /** And holds on to them, for as long as they are being looked for. */
+  watch(from: Vec3, to: Vec3): void {
+    this.hint = { yaw: yawTo(from, to), pull: 5, left: 0.12 };
+  }
+
   /** Swings gently round until the witness, the hero and the thing behind her are all in the picture. */
   frame(world: World, h: Hero, witness: Vec3, cry: CryId): void {
     if (this.idle < 0.35) return;

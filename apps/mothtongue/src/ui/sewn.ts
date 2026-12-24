@@ -17,7 +17,7 @@ export const INK: Thread = { color: '#1c2442', hot: '#8c2119', shine: '#56679f',
 export const PALE: Thread = { color: '#d9c99f', hot: '#e8b54a', shine: '#fff3cf', hotShine: '#ffe39a', weight: 2.05 };
 export const RED: Thread = { color: '#8c2119', hot: '#1c2442', shine: '#d4614c', hotShine: '#56679f', weight: 2.5 };
 
-const seeded = (n: number): number => {
+export const seeded = (n: number): number => {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return s - Math.floor(s);
 };

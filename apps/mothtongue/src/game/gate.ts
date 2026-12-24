@@ -207,6 +207,8 @@ export class Arrival {
     }
     if (world.phase !== 'town' && world.phase !== 'over') return null;
     if (h.state === 'sit' && h.st > 0.55) return ['porridge', () => BREAKFAST];
+    // While there are two of them, the other one has got something else to look at.
+    if (world.heroes.length > 1) return null;
     if (town.port.lift && town.port.by === h.id) return ['lift', () => UP_IT_GOES];
     const d = town.door;
     if (d.hero !== h.id || d.how === null) return null;

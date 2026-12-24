@@ -10,7 +10,7 @@ import { pooled } from '../render/tracks.ts';
 import { FIRST_SOUL, idOf } from '../sim/souls.ts';
 import { THE_INN } from '../sim/town.ts';
 import { SINGING } from '../sim/valley.ts';
-import { clamp } from '../sim/vec.ts';
+import { clamp, lerp, smooth } from '../sim/vec.ts';
 import { Abroad } from './abroad.ts';
 import { Band } from './band.ts';
 import type { SungLine } from './chorus.ts';
@@ -31,6 +31,8 @@ export interface View {
   /** Between the camera and her, so that neither is ever deaf. */
   hx: number;
   hz: number;
+  /** Whoever has the other half of the picture. */
+  other?: View;
 }
 
 /** The last of them is on the other side of a door. */
@@ -276,7 +278,15 @@ export class Ears {
 
   /** How something sounds from over there. `carry` is how far away it is still half as loud. */
   spot(x: number, z: number, carry = 6): { gain: number; pan: number; low: number; d: number } {
-    const { view } = this;
+    const a = this.from(this.view, x, z, carry);
+    if (!this.view.other) return a;
+    // Whatever is nearer to one of them is heard out of that one's half of the picture.
+    const b = this.from(this.view.other, x, z, carry);
+    const k = smooth(clamp(0.5 + (a.d - b.d) / 5, 0, 1));
+    return { gain: Math.max(a.gain, b.gain), low: Math.max(a.low, b.low), d: Math.min(a.d, b.d), pan: lerp(a.pan * 0.55 - 0.38, b.pan * 0.55 + 0.38, k) };
+  }
+
+  private from(view: View, x: number, z: number, carry: number): { gain: number; pan: number; low: number; d: number } {
     const ex = view.x + (view.hx - view.x) * 0.62;
     const ez = view.z + (view.hz - view.z) * 0.62;
     const dx = x - ex;

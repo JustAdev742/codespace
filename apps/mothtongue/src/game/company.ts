@@ -42,17 +42,17 @@ export class Company extends Director {
     const seated = c.beats.every((b) => b.act !== 'sit') || done('sit') || c.asking;
     if (c.asking)
       // Far enough off for there to be some room round her.
-      return ['asks', () => ({ from: plus(at, f, 3.5, s, two ? -0.9 : 0.1, 1.2), to: plus(at, f, 0, s, two ? -0.62 : 0.2, 0.84), fov: two ? 50 : 43, by: v3(-f.x * 0.03, 0, -f.z * 0.03), slow: 14, lamp: 'none', on: plus(at, f, 0.1, s, 0.3, 1) }), true];
+      return [`asks${two}`, () => ({ from: plus(at, f, 3.5, s, two ? -0.9 : 0.1, 1.2), to: plus(at, f, 0, s, two ? -0.62 : 0.2, 0.84), fov: two ? 50 : 43, by: v3(-f.x * 0.03, 0, -f.z * 0.03), slow: 14, lamp: 'none', on: plus(at, f, 0.1, s, 0.3, 1) }), true];
     if (seated) {
       const angle: Angle = two
         ? { from: plus(at, f, 3.0, s, -0.9, 1.2), to: plus(at, f, 0, s, -0.62, 0.86), fov: 50, by: v3(-f.x * 0.05, 0, -f.z * 0.05), slow: 14 }
         : { from: plus(at, f, 2.7, s, 0.05, 1.12), to: plus(at, f, 0, s, 0.5, 0.86), fov: 38, by: v3(-f.x * 0.06, 0, -f.z * 0.06), slow: 14 };
-      return ['log', () => ({ ...angle, lamp: 'none', on: plus(at, f, 0.1, s, 0.5, 1) }), true];
+      return [`log${two}`, () => ({ ...angle, lamp: 'none', on: plus(at, f, 0.1, s, 0.5, 1) }), true];
     }
     if (!done('near') || c.t < 2.9)
       // Whoever it is, she hasn't seen them.
-      return ['over', () => ({ from: plus(at, f, 2.45, s, two ? -1.5 : -1.0, 1.0), to: plus(at, f, -4, s, two ? 1.6 : 1.3, 1.26), fov: two ? 42 : 34, by: v3(f.x * 0.02, 0.01, f.z * 0.02), slow: 4, lamp: 'none', on: plus(at, f, -2.5, s, 0, 1.1) }), true];
-    return ['peers', () => ({ from: plus(at, f, 2.9, s, two ? -0.9 : -0.55, 1.2), to: plus(at, f, 0.1, s, two ? -0.5 : 0.52, 0.98), fov: two ? 52 : 41, by: v3(-f.x * 0.05, 0, -f.z * 0.05), slow: 12, lamp: 'none', on: plus(at, f, 0.4, s, 0.5, 1) }), true];
+      return [`over${two}`, () => ({ from: plus(at, f, 2.45, s, two ? -1.5 : -1.0, 1.0), to: plus(at, f, -4, s, two ? 1.6 : 1.3, 1.26), fov: two ? 42 : 34, by: v3(f.x * 0.02, 0.01, f.z * 0.02), slow: 4, lamp: 'none', on: plus(at, f, -2.5, s, 0, 1.1) }), true];
+    return [`peers${two}`, () => ({ from: plus(at, f, 2.9, s, two ? -0.9 : -0.55, 1.2), to: plus(at, f, 0.1, s, two ? -0.5 : 0.52, 0.98), fov: two ? 52 : 41, by: v3(-f.x * 0.05, 0, -f.z * 0.05), slow: 12, lamp: 'none', on: plus(at, f, 0.4, s, 0.5, 1) }), true];
   }
 
   // ---------------------------------------------------------------- at the fire

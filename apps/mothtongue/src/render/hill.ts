@@ -27,7 +27,7 @@ import { chimneySmoke, type Pot } from './morning.ts';
 import { fbm3, hash } from './noise.ts';
 import { night, paint } from './paint.ts';
 import { mixTint, tint } from './palette.ts';
-import { SHADE_LAYER, merge, pair, shadeMat, type Lent, type Put } from './set.ts';
+import { SHADE_LAYER, merge, pair, shadeMat, spotsOf, type Lent, type Put } from './set.ts';
 import { ground } from './valley.ts';
 
 type Things = Record<ThingName, Made>;
@@ -463,7 +463,7 @@ export class HillSet {
       const y = Math.min(...list.map((p) => p.y));
       const low = list.map((p) => ({ ...p, y: p.y - y }));
       const shades = shade ? low.filter((p) => p.made.shade.index.length) : [];
-      const m = pair(geometryOf(merge(low.map((p) => ({ b: p.made.skin, p })))), shades.length ? geometryOf(merge(shades.map((p) => ({ b: p.made.shade, p })))) : null, mat);
+      const m = pair(geometryOf(merge(low.map((p) => ({ b: p.made.skin, p })))), shades.length ? geometryOf(merge(shades.map((p) => ({ b: p.made.shade, p })))) : null, mat, spotsOf(low));
       m.position.y = y;
       m.name = `lot ${list.map((p) => Object.keys(made).find((k) => made[k as ThingName] === p.made)).slice(0, 3).join(' ')}`;
       g.add(m);

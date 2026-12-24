@@ -65,7 +65,8 @@ export class Camper {
     if (p.sitting) return { ...idle(h.view), ...this.sits(w, p.sitting) };
     if (w.phase === 'cornered' || w.phase === 'fight' || w.phase === 'last' || w.phase === 'word' || w.phase === 'after') return this.fists.play(p, DT);
     if (w.phase === 'road' && w.country?.camp?.part === 'walk') {
-      const to = Math.hypot(h.pos.x, h.pos.z) < w.radius ? downRoad(1.6) : downRoad(Math.min(w.country.camp.miles, w.country.far + 2.6), -0.6);
+      // A little further on each time, and no more often than anybody would think about it.
+      const to = Math.hypot(h.pos.x, h.pos.z) < w.radius ? downRoad(1.6) : downRoad(Math.min(w.country.camp.miles, Math.floor(w.country.far / 3) * 3 + 5.6), -0.6);
       const d = yawTo(h.pos, to) - h.view;
       const { there: _, ...hands } = this.legs.go(w, h, to, 0.3);
       return { ...idle(h.view), ...hands, view: h.view + Math.max(-0.05, Math.min(0.05, Math.atan2(Math.sin(d), Math.cos(d)) * 0.12)) };

@@ -26,7 +26,8 @@ import type { Made, Puppet } from '../sculpt/jobs.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
 import { BONE } from '../sculpt/rig.ts';
 import type { ThingName } from '../sculpt/things.ts';
-import { hearth, whoLeans } from '../sim/fire.ts';
+import { LOGS } from '../sim/camp.ts';
+import { LOG, hearth, whoLeans } from '../sim/fire.ts';
 import { BRAM } from '../sim/folk.ts';
 import { extent, girth } from '../sim/sayings.ts';
 import { blocked } from '../sim/glimpse.ts';
@@ -36,6 +37,7 @@ import type { CryId, SimEvent, World } from '../sim/types.ts';
 import { ROOM as INDOORS, SINGING, SQUARE, toTown } from '../sim/valley.ts';
 import { clamp, forward, lerp, smooth, wrap, yawTo, type Vec3 } from '../sim/vec.ts';
 import { Body } from '../render/body.ts';
+import { thinner } from '../render/coarse.ts';
 import type { Country } from './cast.ts';
 import { AWAY_FOR, Pane, type Worn } from './pane.ts';
 import type { Take } from './take.ts';
@@ -204,7 +206,8 @@ export class Show {
     this.threads.push(new Loose(she.body, (this.told[0] as Told).yarns, cast.hero.seam ?? []));
     this.gold.other = (id) => (id < 0 ? this.heroes[-1 - id] : this.locals?.actors.get(id))?.body ?? null;
     this.tags = new Label(this.gold.floss);
-    this.scene.add(this.gold.group, this.hoop.group, this.fx.group, this.thread.tag, this.tags.mesh, this.word.group);
+    this.spare = new Label(this.gold.floss);
+    this.scene.add(this.gold.group, this.hoop.group, this.fx.group, this.thread.tag, this.tags.mesh, this.spare.mesh, this.word.group);
     // Whoever mixed the paint has mixed it by now.
     this.print.uniforms.uStuff.value = night.uStuff.value;
   }
@@ -249,6 +252,32 @@ export class Show {
       this.told[n]?.legend.plant(x, y, z);
     };
     return she;
+  }
+
+  /** The shape of the whole picture, however much of it anybody has got. */
+  get aspect(): number {
+    return this.whole.cam.aspect;
+  }
+
+  /** Somebody has just sat down, and has never been anything yet. */
+  sat(world: World, i: number): void {
+    const h = world.heroes[i];
+    if (!h) return;
+    this.heroTrack[i] = track(h.pos, h.yaw);
+    this.heroes[i]?.body.reset();
+    this.told[i]?.begin();
+  }
+
+  /** And whoever has got up again has taken everything that was about them away. */
+  left(i: number): void {
+    this.absent(i);
+    this.heroTrack.length = Math.min(this.heroTrack.length, i);
+    this.gold.ties[i]?.clear();
+  }
+
+  /** What somebody wears in anybody else's picture of them, for the long film. */
+  likenessOf(i: number): Likeness | null {
+    return this.hung?.likenesses[i] ?? this.rumour?.spare ?? null;
   }
 
   /** Whether there is anybody made to be the other one. */
@@ -468,6 +497,9 @@ export class Show {
   private first: World['first'] = null;
   /** Keys, on scraps of cloth, tied to whatever wants one. */
   readonly tags: Label;
+  /** On the end of the log where there isn't anybody; and whether anybody would be welcome. */
+  readonly spare: Label;
+  room = false;
   /** The first thing she ever says. */
   readonly word = new Word();
   /** What hangs over the boatmen's fire. */
@@ -1135,6 +1167,8 @@ export class Show {
             if (mouth) this.word.update(world, dt, mouth, this.ahead.set(Math.sin(h.yaw), 0, Math.cos(h.yaw)), this.cam);
           }
           this.tags.update(this.staged || this.turning || this.posing ? null : (world.first?.tag ?? null), dt, this.cam, world.heroes[0]?.pos ?? null);
+          const free = this.room && world.country?.camp?.part === 'field' && !this.turning && !this.posing;
+          this.spare.update(free ? { does: 'sit', x: LOGS.friend.x, y: world.ground(LOGS.friend.x, LOGS.friend.z) + LOG + 0.72, z: LOGS.friend.z } : null, dt, this.cam, h.pos);
         }
         const thread = this.threads[i];
         if (thread) {
@@ -1484,7 +1518,8 @@ export class Show {
       wornOf(a.body).value = Math.max(v.thin[i] as number, thin);
       // Whoever it is whose back this is has every stitch of her there. The other one is only somebody she knows.
       const here = told.hidden < 0.5;
-      a.body.show(here, i === v.who ? 0 : v.cam.position.distanceTo(a.body.pos) * this.small * HALVED);
+      const off = v.cam.position.distanceTo(a.body.pos) * this.small * HALVED;
+      a.body.show(here, i === v.who ? Math.min(7, off) : off);
       if (told.shadow.gone) a.body.shade.visible = false;
     });
     this.fx.face(v.cam.position, v.thin);
@@ -1509,6 +1544,10 @@ export class Show {
     } else night.uPeep.value.set(at.x, at.y, at.z, v.hoop.reach);
     night.uPixel.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / print.target.height;
     const small = this.small * (two ? HALVED : 1);
+    // Whatever has been set up is looked at for longer than anything that is going by.
+    thinner.look(c.position, small * (this.staged ? 0.8 : 1), v.who);
+    for (const a of this.heroes) a.body.fine(a.body.pos.distanceTo(c.position));
+    this.gold.ties[v.who]?.aim(c);
     for (const f of this.folk) if (f.body.shade.visible) f.body.show(true, f.body.pos.distanceTo(c.position) * small, wornOf(f.body).value > 0.98);
     // In a picture that has been arranged, whoever isn't near it isn't in focus either.
     if (this.locals) for (const a of this.locals.actors.values()) if (a.here) a.show(true, a.body.pos.distanceTo(c.position) * small * (this.staged ? 1.25 : 1));

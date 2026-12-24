@@ -25,7 +25,7 @@ import { makeVerge } from './land.ts';
 import { chimneySmoke, fluff } from './morning.ts';
 import { night, paint, type PaintOptions } from './paint.ts';
 import { mixTint, tint } from './palette.ts';
-import { CHAR, merge, pair, type Lent, type Put } from './set.ts';
+import { CHAR, merge, pair, spotsOf, type Lent, type Put } from './set.ts';
 
 const flat = { value: new THREE.Vector3(...mixTint('earthDark', 'earth', 0.62)) };
 
@@ -245,7 +245,7 @@ export class ValleySet {
     /** A lot of things, drawn as one. */
     const lot = (list: readonly Put[]): THREE.Mesh => {
       const shades = list.filter((p) => p.made.shade.index.length);
-      return pair(geometryOf(merge(list.map((p) => ({ b: p.made.skin, p })))), shades.length ? geometryOf(merge(shades.map((p) => ({ b: p.made.shade, p })))) : null, mat);
+      return pair(geometryOf(merge(list.map((p) => ({ b: p.made.skin, p })))), shades.length ? geometryOf(merge(shades.map((p) => ({ b: p.made.shade, p })))) : null, mat, spotsOf(list));
     };
     // Whoever is following her is kept on the right side of a wall, and has no need of any holes in it.
     const wall = paint({ key: 'wall', wall: true });

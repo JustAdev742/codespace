@@ -201,7 +201,7 @@ export function heroFigure(): Figure & { seam: P3[] } {
         };
       };
       for (const [y, lean, k] of [[0.992, 0.014, 1], [0.97, 0.013, 0.9], [0.945, -0.01, 1.04], [0.922, -0.012, 0.92]] as const)
-        pole(out, round(y, lean), (u) => 0.0155 * k * (1 + 0.1 * Math.sin(u * 41 + y * 70)), { ...madder, color: [madder.color[0] * k, madder.color[1] * k, madder.color[2] * k] }, BONE.spine, { sides: far ? 4 : 7, steps: far ? 20 : 56, plain: far });
+        pole(out, round(y, lean), (u) => 0.0155 * k * (1 + 0.1 * Math.sin(u * 41 + y * 70)), { ...madder, color: [madder.color[0] * k, madder.color[1] * k, madder.color[2] * k] }, BONE.spine, { sides: far ? 4 : 7, steps: far ? 20 : 56 });
       // A toggle at the throat, whittled out of something pale, and the two loops of string that hold it.
       const at = (x: number, y: number, up: number): P3 => {
         const p = onto(worn, [x, y, 0.7], [0, 0, -1]);

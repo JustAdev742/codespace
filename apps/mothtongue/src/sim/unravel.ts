@@ -150,7 +150,7 @@ const LINGERS = 1.3;
 const STILL_ENOUGH = new Set(['move', 'sit', 'wedged']);
 
 /** There is a thread hanging off her. */
-export const loose = (world: World, h: Hero): boolean => world.phase === 'town' && h.said.length > 0 && !h.pull;
+export const loose = (world: World, h: Hero): boolean => world.phase === 'town' && h.said.length > 0 && !world.heroes.some((q) => q.pull);
 
 function letsGo(world: World, h: Hero): void {
   h.pull = null;

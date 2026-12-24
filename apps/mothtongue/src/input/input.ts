@@ -3,6 +3,7 @@
 import type { Intent } from '../sim/types.ts';
 import { clamp } from '../sim/vec.ts';
 import { Glass, arrange, type Patch } from './glass.ts';
+import type { Seat } from './seat.ts';
 
 export type Act = 'forward' | 'back' | 'left' | 'right' | 'lookLeft' | 'lookRight' | 'lookUp' | 'lookDown' | 'jump' | 'dodge' | 'strike' | 'ring' | 'glimpse' | 'pause';
 export type Nav = 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'pause';
@@ -41,7 +42,7 @@ export const KEYS: Record<Act, readonly string[]> = {
 };
 
 /** Standard gamepad buttons. */
-const PAD: Partial<Record<Act, readonly number[]>> = {
+export const DOES: Partial<Record<Act, readonly number[]>> = {
   jump: [0],
   dodge: [1, 5],
   strike: [2],
@@ -71,6 +72,22 @@ function stick(x: number, y: number): { x: number; y: number } {
   return { x: x * k, y: y * k };
 }
 
+/** No harder than all the way. */
+export function push(x: number, y: number): { mx: number; my: number } {
+  const m = Math.max(1, Math.hypot(x, y));
+  return { mx: x / m, my: y / m };
+}
+export const stickOf = (p: Gamepad): { x: number; y: number } => stick(p.axes[0] ?? 0, p.axes[1] ?? 0);
+/** The other one, which is slower in the middle than it is at the edge. */
+export function TURNS(p: Gamepad): { x: number; y: number } {
+  const r = stick(p.axes[2] ?? 0, p.axes[3] ?? 0);
+  const curve = (v: number): number => Math.sign(v) * Math.abs(v) ** 1.6;
+  return { x: curve(r.x), y: curve(r.y) };
+}
+/** What is painted on the buttons of one of those. */
+export const namesOn = (id: string): Record<'ring' | 'strike' | 'jump' | 'glimpse', string> =>
+  /054c|sony|dual|playstation/i.test(id) ? { ring: '△', strike: '□', jump: '×', glimpse: 'L2' } : { ring: 'Y', strike: 'X', jump: 'A', glimpse: 'LT' };
+
 export class Input implements Hands {
   device: Device = 'keys';
   /** How much the camera ought to help: 0 for somebody with a hand on a mouse, 1 with a stick or with keys alone, and more for a thumb that has everything else to do as well. */
@@ -82,8 +99,12 @@ export class Input implements Hands {
   flip = false;
   onNav: (n: Nav) => void = () => undefined;
   onDevice: (d: Device) => void = () => undefined;
-  /** The browser has given the mouse back. */
+  /** The browser has given the mouse back; or somebody has pulled a plug out. */
   onLost: () => void = () => undefined;
+  /** Somebody else would like to sit down, with one of these. False if there is nowhere for them to. */
+  onSeat: (kind: 'pad' | 'half' | 'keys', index: number) => boolean = () => false;
+  /** And whoever has. What is theirs isn't hers. */
+  other: Seat | null = null;
   /** The mouse stays on the page: what counts is where it is on it, and the same for a finger. */
   free = false;
   /** Where that is, and whether it is down. `again` is for a finger that has come down where the last one went up. */
@@ -113,7 +134,15 @@ export class Input implements Hands {
     this.at = at;
     window.addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      this.use('keys');
+      const { other } = this;
+      if (other?.takes(e.code)) {
+        if (!this.live || e.defaultPrevented) return;
+        e.preventDefault();
+        if (!e.repeat) other.press(e.code);
+        return;
+      }
+      if (this.live && !other && e.code === 'Enter' && !e.repeat && !e.defaultPrevented && this.onSeat(this.device === 'pad' ? 'keys' : 'half', -1)) return e.preventDefault();
+      if (other?.kind !== 'keys') this.use('keys');
       // If it was what sent a menu away, that is all it was for.
       if (!this.live || e.defaultPrevented) return;
       if (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'Tab') e.preventDefault();
@@ -125,12 +154,16 @@ export class Input implements Hands {
       }
       this.press(e.code);
     });
-    window.addEventListener('keyup', (e) => this.down.delete(e.code));
+    window.addEventListener('keyup', (e) => {
+      this.down.delete(e.code);
+      this.other?.lift(e.code);
+    });
     window.addEventListener('blur', () => this.letGo());
     this.feel();
     at.addEventListener('mousedown', (e) => {
       if (this.ghost(e)) return;
-      this.use('keys');
+      const theirs = this.other?.kind === 'keys' ? this.other : null;
+      if (!theirs) this.use('keys');
       if (!this.live) return;
       e.preventDefault();
       if (this.free) {
@@ -141,10 +174,11 @@ export class Input implements Hands {
         this.grab();
         if (!loose) return;
       }
-      this.press(`Mouse${e.button}`);
+      (theirs ?? this).press(`Mouse${e.button}`);
     });
     window.addEventListener('mouseup', (e) => {
       this.down.delete(`Mouse${e.button}`);
+      this.other?.lift(`Mouse${e.button}`);
       if (!this.ghost(e)) this.point.down = false;
     });
     window.addEventListener('contextmenu', (e) => {
@@ -156,9 +190,11 @@ export class Input implements Hands {
       if (!this.live || (!this.locked && !this.loose && e.isTrusted)) return;
       // Some browsers report one enormous jump as the pointer is taken.
       if (Math.abs(e.movementX) > 600 || Math.abs(e.movementY) > 600) return;
+      if (!e.movementX && !e.movementY) return;
+      if (this.other?.kind === 'keys') return this.other.moved(e.movementX * MOUSE, e.movementY * MOUSE);
       this.dx += e.movementX * MOUSE;
       this.dy += e.movementY * MOUSE;
-      if (e.movementX || e.movementY) this.mouse = 0;
+      this.mouse = 0;
     });
     document.addEventListener('pointerlockchange', () => {
       if (this.locked) this.loose = false;
@@ -268,15 +304,17 @@ export class Input implements Hands {
     this.down.clear();
     this.fresh.clear();
     this.glass.letGo();
+    this.other?.letGo();
     this.dx = this.dy = 0;
   }
 
-  private press(code: string): void {
+  press(code: string): void {
     this.down.add(code);
     this.fresh.add(code);
   }
 
   private use(d: Device): void {
+    if (d === 'keys') this.typed = 0;
     if (this.device === d) return;
     this.device = d;
     this.onDevice(d);
@@ -285,7 +323,7 @@ export class Input implements Hands {
   private pad(): Gamepad | null {
     const list = navigator.getGamepads?.() ?? [];
     let best: Gamepad | null = null;
-    for (const p of list) if (p?.connected && (!best || p.timestamp > best.timestamp)) best = p;
+    for (const p of list) if (p?.connected && p.index !== this.other?.index && (!best || p.timestamp > best.timestamp)) best = p;
     return best;
   }
 
@@ -298,29 +336,35 @@ export class Input implements Hands {
   keyFor(act: 'ring' | 'strike' | 'jump'): string | null {
     if (this.device === 'touch') return null;
     if (this.device === 'keys') return { ring: 'E', strike: 'Click', jump: 'Space' }[act];
-    return /054c|sony|dual|playstation/i.test(this.padId) ? { ring: '△', strike: '□', jump: '×' }[act] : { ring: 'Y', strike: 'X', jump: 'A' }[act];
+    return namesOn(this.padId)[act];
   }
 
   /** And the one for looking, which is also the one for pulling. */
   get glimpseKey(): string | null {
     if (this.device === 'touch') return null;
-    if (this.device === 'keys') return 'Q';
-    return /054c|sony|dual|playstation/i.test(this.padId) ? 'L2' : 'LT';
+    return this.device === 'keys' ? 'Q' : namesOn(this.padId).glimpse;
   }
 
   private is(a: Act, pad: Gamepad | null): boolean {
-    if (KEYS[a].some((k) => this.down.has(k) || this.fresh.has(k))) return true;
+    if (this.other?.kind !== 'keys' && KEYS[a].some((k) => (this.down.has(k) || this.fresh.has(k)) && !this.other?.takes(k))) return true;
     const patch = GLASS[a];
     if (patch && this.glass.is(patch)) return true;
-    return (PAD[a] ?? []).some((b) => (pad?.buttons[b]?.value ?? 0) > 0.35);
+    return (DOES[a] ?? []).some((b) => (pad?.buttons[b]?.value ?? 0) > 0.35);
   }
 
   /** Call once a frame, before anything else. Tells the menus about the pad. */
   poll(dt: number): void {
     this.mouse += dt;
     this.glass.still += dt;
+    this.typed += dt;
+    this.others();
     const p = this.pad();
-    if (!p) return;
+    if (!p) {
+      // It was in somebody's hands a moment ago.
+      if (this.device === 'pad' && this.live && this.padWas.length > 0) this.onLost();
+      this.padWas = [];
+      return;
+    }
     this.padId = p.id;
     const now = p.buttons.map((b) => b.value > 0.35);
     const l = stick(p.axes[0] ?? 0, p.axes[1] ?? 0);
@@ -338,15 +382,49 @@ export class Input implements Hands {
     this.stickWas = dir;
   }
 
+  /** How long it is since anybody touched the keys or the mouse. */
+  private typed = 99;
+  /** Which of the other gamepads somebody was already leaning on. */
+  private readonly leant = new Map<number, readonly boolean[]>();
+  private gone = false;
+
+  /** Whether there is a gamepad lying about for somebody else to pick up. */
+  get unheld(): boolean {
+    const n = (navigator.getGamepads?.() ?? []).filter((p) => p?.connected).length;
+    return !this.other && n > (this.device === 'pad' ? 1 : 0);
+  }
+
+  /** Whoever hasn't sat down yet, and whoever has. */
+  private others(): void {
+    const { other } = this;
+    // Whoever was typing a moment ago hasn't put the keyboard down to pick that up. Somebody else has.
+    const mine = this.device === 'pad' && this.typed > 6 ? this.pad()?.index : -1;
+    for (const p of navigator.getGamepads?.() ?? []) {
+      if (!p?.connected || p.index === mine) continue;
+      const now = p.buttons.map((b) => b.value > 0.35);
+      const was = this.leant.get(p.index) ?? now;
+      this.leant.set(p.index, now);
+      const theirs = other?.kind === 'pad' && other.index === p.index;
+      // Either of them can stop it, and either of them can start it again.
+      if (theirs) for (const [b, n] of PAD_NAV) if (now[b] && !was[b] && (n === 'pause' || !this.live)) this.onNav(n);
+      if (!other && this.live && now[9] && !was[9] && this.onSeat('pad', p.index)) {
+        this.padWas = [];
+        return;
+      }
+    }
+    const lost = other?.lost ?? false;
+    if (lost && !this.gone && this.live) this.onLost();
+    this.gone = lost;
+  }
+
   /** How far the player has turned the camera since this was last asked. */
   turned(dt: number): { x: number; y: number } {
     const p = this.pad();
-    const r = p ? stick(p.axes[2] ?? 0, p.axes[3] ?? 0) : { x: 0, y: 0 };
-    const curve = (v: number): number => Math.sign(v) * Math.abs(v) ** 1.6;
-    const k = (a: Act): number => (KEYS[a].some((c) => this.down.has(c) || this.fresh.has(c)) ? 1 : 0);
+    const r = p ? TURNS(p) : { x: 0, y: 0 };
+    const k = (a: Act): number => (this.is(a, null) ? 1 : 0);
     const slid = this.glass.looked();
-    const x = this.dx + slid.x + (curve(r.x) * 3 + (k('lookRight') - k('lookLeft')) * 2.1) * dt;
-    const y = this.dy + slid.y + (curve(r.y) * 1.8 + (k('lookDown') - k('lookUp')) * 1.1) * dt;
+    const x = this.dx + slid.x + (r.x * 3 + (k('lookRight') - k('lookLeft')) * 2.1) * dt;
+    const y = this.dy + slid.y + (r.y * 1.8 + (k('lookDown') - k('lookUp')) * 1.1) * dt;
     this.dx = this.dy = 0;
     this.helped = this.device === 'touch' ? 1.7 : this.device === 'pad' || this.mouse > 5 ? 1 : 0;
     return { x: x * this.speed, y: y * this.speed * (this.flip ? -1 : 1) };
@@ -354,17 +432,10 @@ export class Input implements Hands {
 
   intent(view: number): Intent {
     const p = this.pad();
-    const l = p ? stick(p.axes[0] ?? 0, p.axes[1] ?? 0) : { x: 0, y: 0 };
+    const l = p ? stickOf(p) : { x: 0, y: 0 };
     const k = (a: Act): number => (this.is(a, null) ? 1 : 0);
     const thumb = this.glass.stick;
-    let mx = k('right') - k('left') + l.x + thumb.mx;
-    let my = k('forward') - k('back') - l.y + thumb.my;
-    const m = Math.hypot(mx, my);
-    if (m > 1) {
-      mx /= m;
-      my /= m;
-    }
-    return { mx: clamp(mx, -1, 1), my: clamp(my, -1, 1), view, jump: this.is('jump', p), dodge: this.is('dodge', p), strike: this.is('strike', p), ring: this.is('ring', p), glimpse: this.is('glimpse', p) };
+    return { ...push(k('right') - k('left') + l.x + thumb.mx, k('forward') - k('back') - l.y + thumb.my), view, jump: this.is('jump', p), dodge: this.is('dodge', p), strike: this.is('strike', p), ring: this.is('ring', p), glimpse: this.is('glimpse', p) };
   }
 
   /** The world has seen every key that was tapped, however briefly. */

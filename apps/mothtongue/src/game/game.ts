@@ -6,12 +6,14 @@ import { ahead } from '../player/ahead.ts';
 import { Sound } from '../audio/sound.ts';
 import { arrange } from '../input/glass.ts';
 import { Input, type Nav } from '../input/input.ts';
+import { Seat, type Kind } from '../input/seat.ts';
 import { night as light } from '../render/paint.ts';
 import { Print } from '../render/post.ts';
 import { GOLD_LAYER } from '../render/set.ts';
 import { mixed } from '../render/stuff.ts';
 import { Title } from '../render/title.ts';
 import { maySwear, whoLeans } from '../sim/fire.ts';
+import { joins, leaves, mayLeave, roomForOne } from '../sim/join.ts';
 import { PYM, isTruth } from '../sim/lines.ts';
 import type { SimEvent, World } from '../sim/types.ts';
 import { AWAY, START, ground } from '../sim/bonfire.ts';
@@ -22,19 +24,20 @@ import { songOf } from '../sim/town.ts';
 import { clamp, forward, lerp, rightOf, smooth, wrap, yawTo } from '../sim/vec.ts';
 import { POURED } from '../sim/words/home.ts';
 import { NAMES } from '../sim/words/names.ts';
-import { Captions } from '../ui/captions.ts';
+import { Captions, type Box, type Spot } from '../ui/captions.ts';
 import { glassCard, handsCard } from '../ui/hands.ts';
 import { Menu, capSize, type Page } from '../ui/menu.ts';
 import { fingers, lay, onTurn, page, spot } from '../ui/page.ts';
 import { Leans, type Keys } from '../ui/leaning.ts';
-import { Patches, patch } from '../ui/patches.ts';
+import { Patches, hat, patch } from '../ui/patches.ts';
+import { Seam } from '../ui/seam.ts';
 import { LINEN, PALE, badge, bare, clapper, tape, weave } from '../ui/sewn.ts';
 import { keepSettings, readSettings, type Settings } from '../ui/settings.ts';
 import { Album } from './album.ts';
 import { FOV, type Eye } from './camera.ts';
 import { ClayRoom, makeClay } from './clay.ts';
 import { Film } from './film.ts';
-import { makeCast, makeCountry, makeHome, type Country } from './cast.ts';
+import { makeCast, makeCountry, makeFriend, makeHome, type Country } from './cast.ts';
 import { Hearth } from './hearth.ts';
 import { keepLife, readLife, type Kept } from './keep.ts';
 import { nameOf } from './names.ts';
@@ -224,7 +227,7 @@ export class Game {
     this.words.portrait = (id) => this.show?.portrait(id) ?? null;
     this.scrap.style.cssText = 'position:absolute;left:0;top:0;z-index:2;opacity:0;transition:opacity .25s ease;pointer-events:none;transform-origin:50% 0';
     this.scrap.setAttribute('aria-hidden', 'true');
-    sheet.append(h1, c, this.scrap, this.hearth.el, this.words.el, this.album.el, this.patches.el, this.leans.el, this.motto, this.menu.el);
+    sheet.append(h1, c, this.seam.el, this.scrap, this.hearth.el, this.words.el, this.album.el, this.patches.el, this.leans.el, this.motto, this.menu.el);
     const { w, h } = this.pixels();
     r.setSize(w, h, false);
     this.print = new Print(r, w, h);
@@ -249,6 +252,7 @@ export class Game {
     });
     this.input.onNav = (n) => this.nav(n);
     this.input.onLost = () => this.stop();
+    this.input.onSeat = (kind, index) => this.knock(kind, index);
     this.input.onDevice = () => this.tag();
     this.apply();
   }
@@ -291,8 +295,7 @@ export class Game {
   }
 
   private apply(): void {
-    this.input.speed = 0.35 + this.set.look * 0.13;
-    this.input.flip = this.set.flip;
+    for (const i of [this.input, this.input.other]) if (i) [i.speed, i.flip] = [0.35 + this.set.look * 0.13, this.set.flip];
     this.sound.settings(this.set.sound, this.set.music);
   }
 
@@ -349,6 +352,52 @@ export class Game {
     // Everything is drawn once behind the cloth, so that nothing has to be made ready in front of anybody.
     show.scene.add(this.title.group);
     await show.warm(night.world);
+  }
+
+  // ------------------------------------------------------------------ somebody else
+
+  /** Where the one half of it has been sewn to the other. */
+  private readonly seam = new Seam();
+  /** Somebody who would like to sit down, as soon as there is anybody for them to be. */
+  private guest: Seat | null = null;
+
+  private knock(kind: Kind, index: number): boolean {
+    const { night } = this;
+    if (this.stage !== 'play' || !night || this.turning || this.guest || fingers() || !roomForOne(night.world)) return false;
+    this.guest = new Seat(kind, index);
+    return true;
+  }
+
+  /** They have a log to sit on, and a face, and something to hold on to. */
+  private sit(seat: Seat): void {
+    const { night, input } = this;
+    if (!night) return;
+    input.other = night.friend = seat;
+    this.guest = null;
+    this.apply();
+    this.words.cut();
+    // Whatever anybody has learnt, they haven't.
+    this.learned = 0;
+    this.tag();
+    if (seat.kind === 'keys') input.grab();
+  }
+
+  /** And they have to go home. */
+  private goodnight(): void {
+    const { night } = this;
+    if (!night) return;
+    const gone = leaves(night.world);
+    this.alone();
+    if (gone) night.joined();
+    this.words.cut();
+    this.tag();
+  }
+  /** Nobody is holding the other end of anything. */
+  private alone(): void {
+    this.guest = this.input.other = null;
+    if (!this.night) return;
+    this.night.friend = null;
+    this.show?.left(1);
   }
 
   /** The village, and everybody in it. Nobody makes it until somebody is going there. */
@@ -542,9 +591,12 @@ export class Game {
     if (!night) return;
     this.words.clear();
     this.recall(world);
+    this.alone();
     night.enter(world);
     this.sound.again();
     this.hold();
+    // If there are two of them already, whoever is at the other end of the keyboard is the other one.
+    if (world.heroes.length > 1) this.sit(new Seat('half'));
     this.fade = this.linen = this.dim = 0;
     this.title.done = 0;
     if (this.show) this.show.posing = this.show.turning = false;
@@ -554,7 +606,9 @@ export class Game {
 
   /** While somebody is busy in the field, everything on the other side of the gate is made, by as many hands as can be spared. */
   private async beyond(cast: Cast, show: Show): Promise<void> {
-    await show.settle(await makeCountry(cast, (navigator.hardwareConcurrency || 4) > 5 ? 3 : 2, this.village));
+    const most = (navigator.hardwareConcurrency || 4) > 5 ? 3 : 2;
+    const town = await makeCountry(cast, most, this.village);
+    await show.settle(town);
     const { rumour, tellers } = show;
     if (!rumour || !tellers) return;
     const film = new Film(this.r, rumour.spare, tellers, rumour.moth, (d) => this.album.find(d));
@@ -562,6 +616,8 @@ export class Game {
     show.scene.add(film.cloth.group);
     this.album.el.after(film.el);
     this.film = film;
+    // There isn't room for two people's thumbs on one telephone.
+    if (!fingers()) await show.join(await makeFriend(most), town);
   }
 
   /** Somebody who comes in half way through has still got to have been there for the beginning of it. */
@@ -636,7 +692,7 @@ export class Game {
   /** She has got to the gate before anybody has finished what is on the other side of it. */
   private get early(): boolean {
     const w = this.night?.world;
-    return this.stage === 'play' && !!w && ((w.country?.open === true && !this.show?.valley) || (w.first !== null && !this.show?.home));
+    return this.stage === 'play' && !!w && ((w.country?.open === true && !this.show?.valley) || (w.first !== null && !this.show?.home) || (this.guest !== null && !this.show?.able));
   }
 
   /** The opening picture, with the title hung over it. */
@@ -645,6 +701,7 @@ export class Game {
     if (!night || !show) return;
     this.life = null;
     this.crown = -1;
+    this.alone();
     night.again(this.seed, true);
     this.sound.again();
     night.shot = () => titleShot(this.t);
@@ -708,7 +765,7 @@ export class Game {
 
   /** Both of these keep clear of the title when they are opened under it. */
   private hands(back: () => void, at: Page['at'] = 'side'): Page {
-    const top = (): HTMLElement => (this.input.device === 'touch' ? glassCard() : handsCard());
+    const top = (): HTMLElement => (this.input.device === 'touch' ? glassCard() : handsCard(this.input.other !== null, this.input.other?.kind === 'half'));
     return { name: 'Controls', at, top: top(), again: top, back, items: [{ kind: 'go', label: 'Back', act: back }] };
   }
 
@@ -742,8 +799,9 @@ export class Game {
       items: [
         { kind: 'go', label: 'Carry on', act: () => this.carryOn() },
         ...this.back(),
-        { kind: 'go', label: 'Controls', act: () => this.menu.open(this.hands(() => this.menu.open(this.rest(2)))) },
-        { kind: 'go', label: 'Sound and camera', act: () => this.menu.open(this.dials(() => this.menu.open(this.rest(3)))) },
+        ...(this.night && mayLeave(this.night.world) ? [{ kind: 'go' as const, label: 'Goodnight to the one in the hat', act: () => (this.goodnight(), this.carryOn()) }] : []),
+        { kind: 'go', label: 'Controls', act: () => this.menu.open(this.hands(() => this.menu.open(this.rest(this.night?.world.heroes[1] ? 3 : 2)))) },
+        { kind: 'go', label: 'Sound and camera', act: () => this.menu.open(this.dials(() => this.menu.open(this.rest(this.night?.world.heroes[1] ? 4 : 3)))) },
         { kind: 'go', label: 'Quit', act: () => this.turn(() => this.toTitleAgain()) },
       ],
     };
@@ -776,7 +834,7 @@ export class Game {
     this.menu.close();
     this.motto.style.opacity = '0';
     this.input.live = true;
-    if (this.input.device === 'keys') this.input.grab();
+    if (this.input.device === 'keys' || this.input.other?.kind === 'keys') this.input.grab();
     if (this.input.device === 'touch') this.fill();
   }
 
@@ -907,6 +965,12 @@ export class Game {
     this.show?.hoop.label(this.learned >= 2 || key === null ? null : ringTag(key));
     const pull = this.input.glimpseKey;
     this.show?.thread.label(pull === null ? null : pullTag(pull));
+    // And the same again for whoever has the other half of it.
+    const seat = this.input.other;
+    this.show?.hoops[1]?.label(this.learned >= 2 || !seat ? null : ringTag(seat.keyFor('ring')));
+    this.show?.threads[1]?.label(seat && pullTag(seat.keyFor('glimpse')));
+    const free = this.input.unheld ? 'Start' : 'Enter';
+    this.show?.spare.sew('sit', tape([free], { size: 46, padX: 26, padY: 26, fray: 9, left: 96, mark: (c, h) => c.drawImage(hat(38, 2), 2, h / 2 - 46, 92, 92) }, 2, 8));
     // What to press, and what comes of it. On glass there is a picture on the thing itself, and that is the one to look for.
     for (const [does, act] of [['lift', 'ring'], ['drop', 'ring'], ['say', 'ring'], ['throw', 'strike'], ['strike', 'strike'], ['jump', 'jump']] as const) {
       const k = this.input.keyFor(act);
@@ -980,39 +1044,84 @@ export class Game {
     }
   }
 
+  /** Which half of the picture each of them was last seen talking in. */
+  private readonly half = new Map<number, number>();
+
   private after(dt: number): void {
-    const { show } = this;
-    if (!show) return;
-    const hoop = show.hoopOn();
-    const hung = show.hungOn();
-    const cut = this.night?.cut;
-    this.words.only(cut?.on ? cut.take.witness : null);
-    const seen = this.night?.last.take ?? this.night?.arrival.key ?? this.night?.evening.key ?? this.night?.company.key ?? null;
-    if (seen !== this.scene) this.words.cut();
+    const { show, night, words } = this;
+    if (!show || !night) return;
+    const { world, cut } = night;
+    const n = show.views.length;
+    words.only(cut?.on ? cut.take.witness : null);
+    const seen = night.last.take ?? night.arrival.key ?? night.evening.key ?? night.company.key ?? null;
+    if (seen !== this.scene || words.split !== n > 1) words.cut();
     this.scene = seen;
-    this.words.calm = seen !== null;
-    this.words.update(
+    words.calm = seen !== null;
+    words.split = n > 1;
+    // Each half of the page, and whatever is in it; and none of it is in the way of anything in the other one.
+    const { h: H } = page;
+    const W = page.w / n;
+    const boxes = (i: number, all: Box[]): Box[] =>
+      n === 1
+        ? all
+        : all.flatMap((b) => {
+            const [l, r] = [Math.max(b.x - b.w / 2, 0), Math.min(b.x + b.w / 2, W)];
+            return r > l ? [{ ...b, x: (l + r) / 2 + i * W, w: r - l }] : [];
+          });
+    const halves = show.each((i) => ({
+      hoop: show.hoopOn(),
+      her: boxes(i, show.herOn(world).map((b) => ({ x: b.x * W, y: b.y * H, w: b.w * H, h: b.h * H }))),
+      poles: boxes(i, show.polesOn(world).map(([x, y]) => ({ x: x * W, y: y * H + 15, w: 30, h: 30 }))),
+      faces: boxes(i, show.faces().map((f) => ({ x: f.x * W, y: (f.y + f.r) * H, w: f.r * 2.2 * H, h: f.r * 2.6 * H }))),
+    }));
+    const [{ hoop }] = halves as [(typeof halves)[number]];
+    const hung = show.hungOn();
+    words.update(
       dt,
-      (id) => {
-        const p = show.headOf(id);
-        return p && { x: p.x * page.w, y: p.y * page.h, r: p.r * page.h, mouth: p.mouth && { x: p.mouth.x * page.w, y: p.mouth.y * page.h }, far: p.far, behind: p.behind || this.hid(show, id) };
-      },
-      hoop && { x: hoop.x * page.h, y: hoop.y * page.h, r: hoop.r * page.h, low: hoop.low * page.h },
-      this.night ? show.herOn(this.night.world).map((b) => ({ x: b.x * page.w, y: b.y * page.h, w: b.w * page.h, h: b.h * page.h })) : [],
-      this.night ? show.polesOn(this.night.world).map(([x, y]) => ({ x: x * page.w, y: y * page.h + 15, w: 30, h: 30 })) : [],
-      // Whatever is sewn over the top of everything is there to be read.
-      this.crown > 0 && this.crown < CROWN.off + 0.6 ? [...this.patches.boxes(), { x: page.w * 0.5, y: page.h * 0.3, w: page.w * 0.68, h: page.h * 0.3 }] : [...this.patches.boxes(), ...this.leans.boxes(), ...(hung ? [{ x: hung.x * page.w, y: (hung.y + hung.r) * page.h, w: hung.r * 1.9 * page.h, h: hung.r * 2 * page.h }] : [])],
-      show.faces().map((f) => ({ x: f.x * page.w, y: (f.y + f.r) * page.h, w: f.r * 2.2 * page.h, h: f.r * 2.6 * page.h })),
+      (id) => this.found(show, id, W),
+      n === 1 && hoop ? { x: hoop.x * H, y: hoop.y * H, r: hoop.r * H, low: hoop.low * H } : null,
+      halves.flatMap((p) => p.her),
+      halves.flatMap((p) => p.poles),
+      [
+        ...this.patches.boxes(),
+        ...this.leans.boxes(),
+        // Whatever is sewn over the top of everything is there to be read.
+        ...(this.crown > 0 && this.crown < CROWN.off + 0.6 ? [{ x: page.w * 0.5, y: page.h * 0.3, w: page.w * 0.68, h: page.h * 0.3 }] : []),
+        ...(hung ? [{ x: hung.x * page.w, y: (hung.y + hung.r) * H, w: hung.r * 2.1 * H, h: hung.r * 2.1 * H }] : []),
+        ...(n > 1 ? halves.flatMap((p, i) => (p.hoop ? [{ x: p.hoop.x * H + i * W, y: (p.hoop.y + p.hoop.low) * H, w: p.hoop.r * 2 * H, h: (p.hoop.r + p.hoop.low) * H }] : [])) : []),
+      ],
+      halves.flatMap((p) => p.faces),
     );
+  }
+
+  /** Where on the page somebody is talking; and if they are in both halves of it, in whichever has the better view of them. */
+  private found(show: Show, id: number, W: number): Spot | null {
+    const { h: H } = page;
+    const { half } = this;
+    let best: { at: number; n: number; spot: Spot } | null = null;
+    show.each((i, of) => {
+      const p = show.headOf(id);
+      if (!p) return;
+      const behind = p.behind || this.hid(show, id, i);
+      // Nobody's words jump from one side of the page to the other because they have taken a step.
+      const n = p.far + (behind ? 100 : 0) - (half.get(id) === i ? 3 : 0);
+      if (best && n >= best.n) return;
+      const x = of > 1 ? clamp(p.x, 0.02, 0.98) : p.x;
+      best = { at: i, n, spot: { x: (x + i) * W, y: p.y * H, r: p.r * H, mouth: p.mouth && { x: (p.mouth.x + i) * W, y: p.mouth.y * H }, far: p.far, behind } };
+    });
+    const it = best as { at: number; spot: Spot } | null;
+    if (it) half.set(id, it.at);
+    return it?.spot ?? null;
   }
 
   /** Who was behind something the last time anybody looked, and when that was: people go by. */
   private readonly behind = new Map<number, { at: number; hid: boolean; scene: Take | string | null }>();
 
-  private hid(show: Show, id: number): boolean {
+  private hid(show: Show, id: number, i: number): boolean {
     if (!this.night) return false;
-    let was = this.behind.get(id);
-    if (!was || was.scene !== this.scene || Math.abs(this.t - was.at) > 0.4) this.behind.set(id, (was = { at: this.t, hid: show.hid(this.night.world, id), scene: this.scene }));
+    const key = id * 2 + i;
+    let was = this.behind.get(key);
+    if (!was || was.scene !== this.scene || Math.abs(this.t - was.at) > 0.4) this.behind.set(key, (was = { at: this.t, hid: show.hid(this.night.world, id), scene: this.scene }));
     return was.hid;
   }
 
@@ -1032,6 +1141,16 @@ export class Game {
     if (this.stage === 'dark' || this.room) return this.bench(real, draw);
     const { night, show, print, title, album, stage } = this;
     const u = print.uniforms;
+    // Whoever has been waiting for somewhere to sit has got it.
+    if (this.guest && show?.able && night && stage === 'play') {
+      if (joins(night.world)) this.sit(this.guest);
+      this.guest = null;
+    }
+    if (show && night) show.room = this.guest === null && !fingers() && roomForOne(night.world);
+    if (this.input.unheld !== this.free) {
+      this.free = this.input.unheld;
+      this.tag();
+    }
 
     if (stage === 'sewing') {
       // It is only as finished as they are, but it never stands quite still.
@@ -1107,8 +1226,14 @@ export class Game {
     }
     if (this.stage === 'album' && show) album.update(dt, show.cam);
     const { film } = this;
-    if (film && show && night && !night.paused) film.update(dt, show.cam, stage === 'play' ? (night.hero.pull ?? null) : null, draw);
+    if (film && show && night && !night.paused) {
+      // Whichever of them has hold of the thread, it is their picture that both of them look at.
+      const who = night.world.heroes.findIndex((h) => h.pull);
+      film.update(dt, show.cam, stage === 'play' ? (night.world.heroes[who]?.pull ?? null) : null, draw, (who < 0 ? null : show.likenessOf(who)) ?? undefined);
+    }
     const reel = film?.running ?? false;
+    if (night) night.together = reel || hung || stage === 'closing' || stage === 'album';
+    this.seam.update(dt, !!show && show.views.length > 1 && !whole && (stage === 'play' || stage === 'stopped'));
     if (show) show.still = (film?.dark ?? 0) > 0.98;
     // It hangs very close, and nothing out there had better be any closer.
     if (show) show.front = reel || this.stage === 'album' ? album.cloth.near : 0;
@@ -1150,9 +1275,9 @@ export class Game {
     const { night, show, leans, input } = this;
     const c = (this.stage === 'play' && night?.world.country?.camp) || null;
     const f = c?.part === 'fire' ? c.fire : null;
-    if (c) leans.sew(page.w, page.h, this.signs());
     const asks = f ? f.stage === 'wait' : c?.part === 'field' && c.asking;
     const who = f ? whoLeans(f) : 0;
+    if (c) leans.sew(page.w, page.h, this.signs(who));
     const at = asks ? show?.middleOf(who) : null;
     leans.update(dt, {
       // Over her head and at her feet, and no further out to the side than there is room for before it is somebody else's.
@@ -1166,21 +1291,27 @@ export class Game {
   }
 
   /** What is written on each thing there is to do, if there is anything to write it on. */
-  private signs(): Keys {
+  private signs(who = 0): Keys {
     const { input } = this;
+    if (who > 0) return input.other ? { give: input.other.keyFor('ring'), moth: input.other.keyFor('glimpse') } : {};
     if (input.device === 'touch') return {};
     const [give, moth] = [input.keyFor('ring') ?? '', input.glimpseKey ?? ''];
     return input.device === 'keys' ? { laugh: 'W', wince: 'A', pour: 'D', boots: 'S', give, moth } : { give, moth };
   }
 
   private readonly way = new THREE.Vector3();
+  /** Whether there was a gamepad that nobody had hold of, when anybody last looked. */
+  private free = false;
   private listen(dt: number): void {
     const { night, show } = this;
     if (!night || !show) return;
-    const c = show.cam;
-    c.getWorldDirection(this.way);
-    const h = night.hero.pos;
-    this.sound.frame(night.world, { x: c.position.x, z: c.position.z, yaw: Math.atan2(this.way.x, this.way.z), hx: h.x, hz: h.z }, dt);
+    const [view, other] = show.each((i, of) => {
+      const { cam } = show;
+      cam.getWorldDirection(this.way);
+      const { pos } = night.world.heroes[of > 1 ? i : (night.staged?.hero ?? 0)] ?? night.hero;
+      return { x: cam.position.x, z: cam.position.z, yaw: Math.atan2(this.way.x, this.way.z), hx: pos.x, hz: pos.z };
+    });
+    if (view) this.sound.frame(night.world, other ? { ...view, other } : view, dt);
   }
 
   /** Draws fewer pixels if this machine is struggling, and more again if it was only a hiccup. */

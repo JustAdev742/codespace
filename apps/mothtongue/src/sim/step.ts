@@ -312,7 +312,7 @@ export function step(world: World, intents: readonly Intent[]): void {
   // Alone, the world holds its breath with her. With a friend it doesn't: they are doing the framing.
   const alone = world.heroes.length === 1;
   const holding = world.heroes.some((h) => h.ring?.phase === 'hold');
-  const want = alone && holding ? HELD_BREATH : alone && world.heroes[0]?.pull ? LOOKING_BACK : world.phase === 'word' && world.phaseT < 0.25 ? 0.35 : 1;
+  const want = alone && holding ? HELD_BREATH : world.heroes.some((h) => h.pull) ? LOOKING_BACK : world.phase === 'word' && world.phaseT < 0.25 ? 0.35 : 1;
   world.pace = approach(world.pace, want, (want < world.pace ? 12 : 5) * DT);
   const dt = DT * world.pace;
   if (world.waiting) {

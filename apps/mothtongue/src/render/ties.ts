@@ -212,6 +212,25 @@ export class Ties {
     }
   }
 
+  private readonly view = new THREE.Frustum();
+  private readonly ball = new THREE.Sphere();
+
+  /** The camera has settled. Most of the field is behind it, and so are most of the knots. */
+  aim(cam: THREE.Camera): void {
+    this.view.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const look = (e: Embroidery, rig: Rig, r: number): void => {
+      if (!e.group.visible) return;
+      const m = rig.at(0);
+      this.ball.center.setFromMatrixPosition(m);
+      this.ball.radius = r * m.getMaxScaleOnAxis();
+      e.thread.visible = e.cloth.visible = this.view.intersectsSphere(this.ball);
+    };
+    for (const t of this.tied) look(t.ring, t.rig, 1.7);
+    for (const m of this.marks.values()) look(m.e, m.rig, 0.8);
+    // A tree has branches a good way up, and a bonfire has a ring right round it.
+    for (const s of this.signs.values()) look(s.e, s.rig, 5);
+  }
+
   /** Where one of the things in the field is, and which way round it stands. */
   private place(world: World, id: string, cam: THREE.Vector3, out: THREE.Matrix4): void {
     const p = world.props.find((q) => q.id === id);

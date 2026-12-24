@@ -377,7 +377,7 @@ export class Tellers {
       for (const { actor, soul } of st.people) actor.update(this.world, soul, soul.pos, soul.yaw, step, this.wind);
     }
     for (const { actor, thing } of st.people) {
-      actor.show(true, 0);
+      actor.show(true, 4);
       thing.visible = actor.thing.visible;
       if (actor.thing.geometry) thing.geometry = actor.thing.geometry;
       thing.matrix.copy(actor.thing.matrix);

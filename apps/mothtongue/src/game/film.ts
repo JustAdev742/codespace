@@ -106,7 +106,7 @@ export class Film {
   private readonly strip = document.createElement('div');
   private readonly voice = document.createElement('p');
   private readonly r: THREE.WebGLRenderer;
-  private readonly her: Likeness;
+  private her: Likeness;
   private readonly tellers: Tellers;
   /** What each of the six does with their breath. */
   private readonly n = fingers() ? 384 : 512;
@@ -556,10 +556,11 @@ export class Film {
 
   // ---------------------------------------------------------------- every picture
 
-  update(dt: number, cam: THREE.PerspectiveCamera, pull: Pull | null, seen = true): void {
+  update(dt: number, cam: THREE.PerspectiveCamera, pull: Pull | null, seen = true, whose: Likeness = this.her): void {
     this.seen = seen;
     if (pull && (!this.reel || this.gone >= 0 || this.reel !== pull.reel)) {
       if (this.reel) this.shut();
+      this.her = whose;
       this.open(pull.reel, pull.t);
     }
     const { reel } = this;

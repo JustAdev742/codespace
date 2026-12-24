@@ -103,5 +103,6 @@ export function geometryOf(b: Baked): THREE.BufferGeometry {
   if (b.skinIndex.length > 0) g.setAttribute('skinIndex', new THREE.BufferAttribute(b.skinIndex, 4));
   f('skinWeight', b.skinWeight, 4);
   g.setIndex(new THREE.BufferAttribute(b.index, 1));
+  if (b.less) g.userData.less = b.less;
   return g;
 }

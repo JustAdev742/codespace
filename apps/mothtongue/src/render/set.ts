@@ -8,6 +8,7 @@ import { geometryOf } from '../sculpt/workshop.ts';
 import { EDGES, FIELD, MOON, PLACE, ROAD, ground, solidsOfField } from '../sim/bonfire.ts';
 import type { SimEvent, World } from '../sim/types.ts';
 import { DEG, forward, lerp, offWay, smooth, yawTo } from '../sim/vec.ts';
+import { plainer, reachOf, thinner, type Spot } from './coarse.ts';
 import { Flames, bonfire, coals, motes, pile, type Tongue } from './fire.ts';
 import { landY, offRiver } from '../sim/lie.ts';
 import { makeLand, makeRiver, makeTufts } from './land.ts';
@@ -78,6 +79,10 @@ export function merge(list: readonly { b: Baked; p: Put }[]): Baked {
     skinWeight: new Float32Array(0),
     index: new Uint32Array(n),
   };
+  const levels = Math.max(...list.map(({ b }) => b.less?.length ?? 0));
+  const less = Array.from({ length: levels }, (_, k) => new Uint32Array(list.reduce((s, { b }) => s + (b.less?.[k] ?? b.less?.at(-1) ?? b.index).length, 0)));
+  const from = less.map(() => 0);
+  if (levels > 0) out.less = less;
   let at = 0;
   let ix = 0;
   const m = new THREE.Matrix4();
@@ -102,6 +107,12 @@ export function merge(list: readonly { b: Baked; p: Put }[]): Baked {
       out.bake.set(b.bake, at * 2);
     }
     for (let i = 0; i < b.index.length; i++) out.index[ix + i] = (b.index[i] as number) + at;
+    less.forEach((to, k) => {
+      const l = b.less?.[k] ?? b.less?.at(-1) ?? b.index;
+      const o = from[k] as number;
+      for (let i = 0; i < l.length; i++) to[o + i] = (l[i] as number) + at;
+      from[k] = o + l.length;
+    });
     at += count;
     ix += b.index.length;
   }
@@ -111,11 +122,21 @@ export function merge(list: readonly { b: Baked; p: Put }[]): Baked {
 export const shadeMat = new THREE.MeshBasicMaterial({ color: 0 });
 
 /** What is seen, and the plain thing that throws its shadow. */
-export function pair(skin: THREE.BufferGeometry, shade: THREE.BufferGeometry | null, mat: THREE.Material): THREE.Mesh {
+/** A shadow has no use for detail. */
+export const darker = (g: THREE.BufferGeometry): THREE.BufferGeometry => {
+  const list = (g.userData.less as Uint32Array[] | undefined)?.[0];
+  return list ? plainer(g, list) : g;
+};
+
+/** Where each of these is, and how big. */
+export const spotsOf = (list: readonly Put[]): Spot[] => list.map((p) => ({ x: p.x, y: p.y, z: p.z, r: reachOf(p.made.skin) * (p.size ?? 1) }));
+
+export function pair(skin: THREE.BufferGeometry, shade: THREE.BufferGeometry | null, mat: THREE.Material, spots: readonly Spot[] | null = null): THREE.Mesh {
   const m = new THREE.Mesh(skin, mat);
   m.receiveShadow = true;
+  thinner.add(m, spots);
   if (shade) {
-    const s = new THREE.Mesh(shade, shadeMat);
+    const s = new THREE.Mesh(darker(shade), shadeMat);
     s.castShadow = true;
     s.layers.set(SHADE_LAYER);
     m.add(s);
@@ -130,7 +151,7 @@ function slices(list: readonly Put[], n: number, mat: THREE.Material, shade = tr
     const k = Math.floor((Math.atan2(p.x, p.z) / (Math.PI * 2) + 1) * n) % n;
     by.set(k, [...(by.get(k) ?? []), p]);
   }
-  return [...by.values()].map((l) => pair(geometryOf(merge(l.map((p) => ({ b: p.made.skin, p })))), shade ? geometryOf(merge(l.map((p) => ({ b: p.made.shade, p })))) : null, mat));
+  return [...by.values()].map((l) => pair(geometryOf(merge(l.map((p) => ({ b: p.made.skin, p })))), shade ? geometryOf(merge(l.map((p) => ({ b: p.made.shade, p })))) : null, mat, spotsOf(l)));
 }
 
 export const CHAR = {
@@ -790,7 +811,9 @@ export class FieldSet {
     const e = new THREE.Euler(0, 0, 0, 'YXZ');
     const one = new THREE.Vector3(1.25, 1.25, 1.25);
     const want = new THREE.Vector3();
+    let least = 99;
     this.crows.forEach((c, i) => {
+      least = Math.min(least, c.pos.distanceTo(eye));
       const hop = c.air === 0 ? Math.max(0, Math.sin(t * 1.9 + c.phase * 3) - 0.93) * 0.4 : 0;
       e.set(c.air > 0 ? -0.15 : -0.28 + Math.sin(t * 2 + c.phase) * 0.06, c.heading, c.bank);
       // None of them right across the front of the picture.
@@ -803,6 +826,8 @@ export class FieldSet {
     });
     this.crowMesh.instanceMatrix.needsUpdate = true;
     this.crowFlap.needsUpdate = true;
+    // There are twenty-two of them, and none of them ever keeps still for anybody to look at.
+    thinner.flock(this.crowMesh, least * 1.6);
   }
 }
 
