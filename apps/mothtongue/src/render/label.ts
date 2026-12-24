@@ -26,6 +26,8 @@ export class Label {
   private swing = 0;
   private spin = 0;
   private t = 0;
+  /** How far it has been blown over to one side, so as not to be behind her. */
+  private aside = 0;
   private yarn: Strand | null = null;
   private readonly floss: Floss;
 
@@ -46,7 +48,8 @@ export class Label {
     if (key === this.key) this.key = '';
   }
 
-  update(at: At | null, real: number, cam: THREE.PerspectiveCamera): void {
+  /** `her` is whoever might be standing in front of it. */
+  update(at: At | null, real: number, cam: THREE.PerspectiveCamera, her: { x: number; y: number; z: number } | null = null): void {
     this.t += real;
     const same = at !== null && at.key === this.key && this.at.distanceTo(this.spare.set(at.x, at.y, at.z)) < 2.5;
     // It has to come off one thing before it can go on another.
@@ -79,6 +82,18 @@ export class Label {
     this.mesh.scale.set(size * (this.cloths.get(this.key)?.wide ?? 1), size, 1);
     this.mesh.position.copy(this.at).addScaledVector(this.spare.set(0, 0, 1).transformDirection(cam.matrixWorld), 0.1);
     this.mesh.position.y += 0.03 * Math.sin(this.t * 2.3) + size * 0.5;
+    let clear = 0;
+    if (her) {
+      const it = this.spare.copy(this.mesh.position).applyMatrix4(cam.matrixWorldInverse);
+      const [x, y, deep] = [it.x, it.y, -it.z];
+      it.set(her.x, her.y + 0.9, her.z).applyMatrix4(cam.matrixWorldInverse);
+      const near = deep / Math.max(0.5, -it.z);
+      const want = 0.42 * near + this.mesh.scale.x * 0.5;
+      const off = x - it.x * near;
+      if (near > 1.02 && Math.abs(off) < want && Math.abs(y - it.y * near) < 0.95 * near) clear = (off + this.aside * 0.3 < 0 ? -want : want) - off;
+    }
+    this.aside += (clamp(clear, -1.5, 1.5) - this.aside) * Math.min(1, real * 7);
+    this.mesh.position.addScaledVector(this.spare.set(1, 0, 0).transformDirection(cam.matrixWorld), this.aside);
   }
 
   /** The bit of wool it is tied on by. */

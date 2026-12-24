@@ -852,7 +852,7 @@ export class Show {
             const mouth = this.heroes[0]?.body.point(BONE.head, 0, 1.49, 0.15, this.spot);
             if (mouth) this.word.update(world, dt, mouth, this.ahead.set(Math.sin(h.yaw), 0, Math.cos(h.yaw)), this.cam);
           }
-          this.tags.update(this.staged || this.turning || this.posing ? null : (world.first?.tag ?? null), dt, this.cam);
+          this.tags.update(this.staged || this.turning || this.posing ? null : (world.first?.tag ?? null), dt, this.cam, world.heroes[0]?.pos ?? null);
           this.thread.staged = this.staged !== null || this.turning;
           this.thread.update(world, h, dt, this.cam, this.pulled);
         }

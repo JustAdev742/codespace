@@ -583,6 +583,8 @@ export interface PaintOptions {
   figure?: number;
   /** Nothing happens to this when it goes quiet. */
   kept?: boolean;
+  /** Hung where people go under it, camera and all: it isn't there from any nearer than this, in metres. */
+  shy?: number;
 }
 
 /**
@@ -792,7 +794,7 @@ ${
   o.ground
     ? ''
     : `{
-  float way = max(${o.solid ? '-1.0' : o.wall ? 'max(overPicture(vSpot.xyz), uSeen.w < 0.5 ? -1.0 : 1.9 * smoothstep(0.75, 0.35, length(vSpot.xyz - cameraPosition)) - 1.9)' : o.whole || o.key === 'puppet' ? 'overPicture(vSpot.xyz)' : 'inTheWay(vSpot.xyz) * 1.9'}, uWorn - 0.42);
+  float way = max(${o.solid ? '-1.0' : o.wall ? 'max(overPicture(vSpot.xyz), uSeen.w < 0.5 ? -1.0 : 1.9 * smoothstep(0.75, 0.35, length(vSpot.xyz - cameraPosition)) - 1.9)' : o.whole || o.key === 'puppet' ? 'overPicture(vSpot.xyz)' : 'inTheWay(vSpot.xyz) * 1.9'}, ${o.shy ? `max(uWorn - 0.42, 2.4 * smoothstep(${o.shy.toFixed(2)}, ${(o.shy * 0.6).toFixed(2)}, length(vSpot.xyz - cameraPosition)) - 0.5)` : 'uWorn - 0.42'});
 ${o.loose ? '  float gone = carriedOff(vSpot.xyz);\n  if (gone >= 0.0) way = max(overPicture(vSpot.xyz), gone - 0.42);\n' : ''}  if (way > -0.41 && way > (texture(uStuff, vec3(vRest.xy * 1.7 + vRest.z, ${LAYER.brush.toFixed(1)})).z - 0.5) * 0.8) discard;
 }`
 }
@@ -895,7 +897,7 @@ reflectedLight.directSpecular *= vSurf.w${o.ground ? ' * mix(0.4, 1.5, damp) * (
       )
       .replace('#include <fog_fragment>', 'gl_FragColor.rgb = throughAir(gl_FragColor.rgb, vSpot.xyz, cameraPosition);');
   };
-  const key = `paint${o.key ?? ''}${o.solid ? '!' : ''}${o.loose ? '~' : ''}${o.figure ? '@' : ''}${o.kept ? '+' : ''}`;
+  const key = `paint${o.key ?? ''}${o.solid ? '!' : ''}${o.loose ? '~' : ''}${o.figure ? '@' : ''}${o.kept ? '+' : ''}${o.shy ? `<${o.shy}` : ''}`;
   m.customProgramCacheKey = () => key;
   m.userData.bump = bump;
   m.userData.worn = worn;

@@ -240,3 +240,38 @@ One line each, newest last. Later plot is left out on purpose.
 - Water lies in the ruts and never on a hill, and is as bright as the sky only from a long way off. Close to, it is something dark to step in.
 - Where the river stops is mud, decided dot by dot and not corner by corner.
 - The moon and the sun are round wherever in the picture they are, though a wide lens would have it otherwise.
+
+## The first half hour
+
+- It opens in the dark, with a forge that has nearly gone out, and one thing to press. There is no title. Nobody has earned one yet.
+- The first thing you ever do is put two hands on wet clay. What it asks you to do is what it looks like: it is lumpy, and it goes round.
+- The clay finishes itself in the end. Nobody can fail to make a bell.
+- The bell on the wheel is a small one of the real one, with the same bands, and it is the same shape in the village.
+- The forty names are wooden stamps in a rack, in rows of four, a family to a row, so that the four that are easily confused are always side by side.
+- You read a stamp by the clay left in its back, and the clay by what is pressed into it, so nothing is ever back to front. The stamps are curved to fit the bell.
+- Marl brings the lamp round when the name has been pressed, because that is what a person would do, and because it couldn't be read.
+- She hums a line, says something, and hums the next. It is the rhyme the children skip to and the tune of every ballad afterwards, and she is always a third of a semitone flat.
+- On a phone a stamp is touched once to look at it and once more to take it.
+- While the bell is being poured nothing can be seen but the fire, and that is when the village is built.
+- Only a number is ever saved. The village's name isn't written down anywhere, not even by the browser.
+- You carry the bell's own tongue to it, and it is the weight that teaches you to put it down, throw it over a cart and climb after it.
+- Keys hang on the things themselves, as scraps of cloth, and only until they have been used once.
+- The supper won't start until the hen is in, the apples are on the table, the wedge has been knocked twice and the tongue is by the bell, so there is time to be fond of somebody. Everybody asks for something and nobody minds who does it.
+- A throw goes where it was meant to if it was nearly right.
+- Everyone sings all four lines of the rhyme, because a person needs to have heard a name a dozen times to be able to half remember it.
+- It is the name that goes first, in the middle of a toast, and it is funny. Then it is what colour the apples were.
+- The hum stops in the middle of a line and so does the strip of cloth it was being written on. After that nothing in the game has the village's name in it.
+- Marl knows what is happening before anybody else does, because she has been the one listening. She ties the tongue on to somebody and shuts the gate behind them.
+- The blank comes from the whole hill once she is out of the gate, and everything standing on it is taken down thread by thread. One line of footprints is left.
+- She looks round once. After that the camera is the player's, and it is possible not to look back at all.
+- She says the name once, out loud, on the landing, and it leaves her mouth as a moth. We see it go. We don't hear it.
+- The moth crosses on the ferry and it is why the goat tips it.
+- From the bank it is a goat on somebody's shoulders with the sun behind it. A silhouette can be told from further off than a face can.
+- The ferrywoman's first shout is a banner like any Cry, with the same thread, the same stitches and the same frightened voice, and it lasts one second, because she has very good eyes and says "No."
+- She doesn't charge. She says you can owe her.
+- On this first evening the boatmen sit at the first fire and the pedlar further on, so that the story of the goat comes out exactly as it does in the brief if nobody interferes with it.
+- The title is sewn over the gate, in front of everybody, at the moment they first say who she is, and everybody there waits for it. It has a picture of its own, with her very small underneath.
+- Pictures that are arranged are short, and any that can be walked out of are.
+- Colour goes first and then thread, so for a few seconds people are still talking who are already cloth.
+- Whoever is on the hill has a job, a chair and an opinion about whoever is next to them.
+- Grass close to the houses is mown. It is only long where nobody goes.

@@ -112,8 +112,8 @@ export class Word {
     if (age < OUT[2]) {
       // It climbs out over her lip, and stops there to see where it is.
       this.out.copy(ahead);
-      to.copy(mouth).addScaledVector(ahead, lerp(-0.015, 0.05, smooth((age - OUT[0]) / (OUT[1] - OUT[0]))) + 0.12 * smooth((age - OUT[1]) / 0.28));
-      to.y += 0.05 * smooth((age - OUT[1]) / 0.28);
+      to.copy(mouth).addScaledVector(ahead, lerp(-0.015, 0.05, smooth((age - OUT[0]) / (OUT[1] - OUT[0]))) + 0.13 * smooth((age - OUT[1]) / 0.28));
+      to.y -= 0.035 * smooth((age - OUT[0]) / 0.4);
       return;
     }
     const s = this.t * 0.9;
@@ -125,9 +125,9 @@ export class Word {
     }
     const round = age - OUT[2];
     if (!crossing && round < 1.5) {
-      // Past everybody's ear, and up.
-      to.copy(mouth).addScaledVector(this.out, 0.17 + 1.25 * round);
-      to.y += 0.05 + 0.55 * round;
+      // Straight out, under everybody's nose, and only then up.
+      to.copy(mouth).addScaledVector(this.out, 0.18 + 1.6 * round);
+      to.y += -0.035 + 0.85 * Math.max(0, round - 0.3);
       return;
     }
     // Over the ferry, waiting to be off, like anybody else.

@@ -561,9 +561,14 @@ export const leafy = (reach = 0): THREE.Material =>
 #ifdef USE_INSTANCING
 {
   vec3 root = instanceMatrix[3].xyz;
-  float w = position.y * position.y * 3.2;
+  // Tall things lean over as far as short ones do, and not until they are lying down.
+  float w = position.y * position.y * 3.5 / (1.0 + 2.6 * position.y * position.y);
   float gust = sin(uTime * 2.1 + root.x * 0.6 + root.z * 0.4) * 0.05 + sin(uTime * 5.3 + root.x * 2.0) * 0.015;
-  transformed.xz += (uWind.xz * 0.35 + gust) * w;${reach > 0 ? `
+  vec2 over = (uWind.xz * 0.35 + gust) * w;
+  transformed.xz += over;
+  transformed.y -= 0.45 * dot(over, over) / max(0.3, position.y);
+  // A stalk an inch from the lens is a tree.
+  transformed *= smoothstep(0.9, 1.9, distance(root, cameraPosition));${reach > 0 ? `
   transformed *= smoothstep(${reach.toFixed(1)}, ${(reach * 0.62).toFixed(1)}, distance(root.xz, cameraPosition.xz));` : ''}
 }
 #endif`,

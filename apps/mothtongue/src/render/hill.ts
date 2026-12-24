@@ -489,7 +489,7 @@ export class HillSet {
     stays(lot([put('bellframe', bx, bz, BELL.yaw)]));
     this.bell = lone('bell', bx, hillY(bx, bz) + BELL.high, bz, BELL.yaw);
     stays(this.bell);
-    stays(lone('flags', 0, TOP, 0));
+    stays(lone('flags', 0, TOP, 0, 0, paint({ key: 'still', loose: true, shy: 2.6 })));
     this.wedge = lone('wedge', WEDGE.x, hillY(WEDGE.x, WEDGE.z) + 0.02, WEDGE.z, Math.atan2(leg.x - WEDGE.x, leg.z - WEDGE.z));
     stays(this.wedge);
 

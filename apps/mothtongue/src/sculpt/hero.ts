@@ -5,6 +5,7 @@ import { noise3 } from '../render/noise.ts';
 import { onto, type Figure } from './figure.ts';
 import { fieldOf } from './mesh.ts';
 import { BONE, coatBones, restOf, type Frame } from './rig.ts';
+import { cord, pole, through } from './sweep.ts';
 import { baldric } from './trim.ts';
 import { ball, blend, egg, eyes, filled, hand, head, legs, limb, lump, neck, ring, rough, shapeHang as hang, slab, sleeve, tongue, without, type Field, type Hang, type Lump, type P3 } from './kit.ts';
 import { smooth } from '../sim/vec.ts';
@@ -122,19 +123,27 @@ export function heroFigure(): Figure & { seam: P3[] } {
   };
   const patch = (c: P3, half: P3, turn: P3, color: 'indigo' | 'madder' | 'oatDark', bone: number): Lump => lump(rough(slab(c, half, 0.012, turn), (x, y, z) => noise3(x * 20, y * 20, z * 20) * 0.012), bone, wool(color, 0.85), 0, { dab: true });
 
+  // What the strap and the string have to go over.
+  const over = [
+    lump(coat, BONE.hips, oat, 0.02, { bones: share, whole: filled(CLOTH, noise3) }),
+    lump(cape, BONE.chest, brown, 0.014, { bones: capeBones, whole: filled(CAPE, noise3) }),
+    lump(hood, BONE.head, brown, 0.05, { whole: without(without(outside, egg([0, hy - 0.012, F.stoop + 0.17], [0.08, 0.115, 0.1]), 0.02), open, 0.02) }),
+  ] as const;
+  const right = sleeve(r, 'R', oat, { top: 0.104, elbow: 0.088, cuff: 0.079, short: 0.95, fold: 0.015, band: 0.034 }, brown);
+
   const body: Lump[] = [
     ...legs(r, { cloth: wool('indigo', 0.8), boot: leather('bark', 0.95), boots: 1.14, high: 0.27, thick: 1, wraps: wool('oatDark', 0.8) }),
-    lump(coat, BONE.hips, oat, 0.02, { bones: share, whole: filled(CLOTH, noise3) }),
+    over[0],
     ...sleeve(r, 'L', oat, { top: 0.1, elbow: 0.086, cuff: 0.078, short: 0.95, fold: 0.015, band: 0.034 }, brown),
-    ...sleeve(r, 'R', oat, { top: 0.104, elbow: 0.088, cuff: 0.079, short: 0.95, fold: 0.015, band: 0.034 }, brown),
+    ...right,
     // A madder sash, wound twice and tied over one hip.
     lump(rough(ring([0, 0.972, 0.002], 0.178, 0.148, 0.028, [0.05, 0, 0.07]), (x, y, z) => noise3(x * 22, y * 40, z * 22) * 0.006), BONE.spine, madder, 0.012),
     lump(rough(ring([0, 0.93, -0.002], 0.19, 0.162, 0.028, [-0.04, 0, -0.05]), (x, y, z) => noise3(x * 22, y * 40, z * 22) * 0.006), BONE.spine, madder, 0.012),
     lump(ball([0.165, 0.955, 0.115], 0.046), BONE.spine, madder, 0.02),
     lump(blend([limb([0.175, 0.94, 0.13], [0.212, 0.74, 0.2], 0.026, 0.036), limb([0.212, 0.74, 0.2], [0.21, 0.58, 0.23], 0.036, 0.032)], 0.03), BONE.coatFL, madder, 0.012, { bones: share }),
     lump(blend([limb([0.16, 0.93, 0.135], [0.155, 0.78, 0.215], 0.024, 0.033), limb([0.155, 0.78, 0.215], [0.16, 0.7, 0.235], 0.033, 0.028)], 0.03), BONE.coatFL, madder, 0.012, { bones: share }),
-    lump(cape, BONE.chest, brown, 0.014, { bones: capeBones, whole: filled(CAPE, noise3) }),
-    lump(hood, BONE.head, brown, 0.05, { whole: without(without(outside, egg([0, hy - 0.012, F.stoop + 0.17], [0.08, 0.115, 0.1]), 0.02), open, 0.02) }),
+    over[1],
+    over[2],
     lump(tip1, BONE.tail, brown, 0.06, { bones: droop }),
     lump(tip2, BONE.tail2, brown, 0.04, { bones: droop }),
     lump(tip3, BONE.tail2, wool('moorit', 0.85), 0.016, { bones: droop }),
@@ -142,9 +151,6 @@ export function heroFigure(): Figure & { seam: P3[] } {
     lump((x, y, z) => inside(x, y, z) - 0.007, BONE.head, felted('madderDeep', 0.9), 0, { dab: true }),
     // The rim, turned over.
     lump(ring(lip, 0.108, 0.158, 0.021, [Math.PI / 2 + slope, 0, 0]), BONE.head, wool('moorit', 1.35), 0.02),
-    // A toggle at the throat, whittled out of something, and what holds it.
-    lump(limb([-0.034, 1.322, 0.194], [0.04, 1.331, 0.192], 0.0095, 0.0115), BONE.chest, timber('bark', 1.2), 0.003),
-    lump(limb([0.004, 1.352, 0.188], [0.002, 1.3, 0.197], 0.0072, 0.0072), BONE.chest, leather('bark', 0.6), 0.003),
     // Mended, and mended again.
     patch([0.27, 0.62, 0.12], [0.09, 0.08, 0.16], [0, 0.6, 0.2], 'indigo', BONE.coatFL),
     patch([-0.2, 0.7, -0.24], [0.075, 0.1, 0.14], [0, 0.5, -0.12], 'oatDark', BONE.coatBR),
@@ -177,9 +183,22 @@ export function heroFigure(): Figure & { seam: P3[] } {
       eyes(out, r, F, { size: 1.02, pupil: 1.12, iris: 'moss', lid: [0.3, 0.13, 0.075] });
       // What the Tongue hangs on: over one shoulder, under the other arm, and round behind, where it is tied to it twice.
       const leather_ = { ...leather('bark', 0.92), rough: 0.62 };
-      const worn: Field = (x, y, z) => Math.min(coat(x, y, z), cape(x, y, z));
+      const worn: Field = fieldOf([...over, ...right]);
       const [top, foot]: [P3, P3] = [[-0.2, 1.392, -0.012], [0.215, 1.0, 0.0]];
       baldric(out, worn, top, foot, 0.026, leather_, metal('ironWorn', 0.85), far);
+      // A toggle at the throat, whittled out of something pale, and the two loops of string that hold it.
+      const at = (x: number, y: number, up: number): P3 => {
+        const p = onto(worn, [x, y, 0.7], [0, 0, -1]);
+        return [x, y, p[2] + up];
+      };
+      const wood = { ...timber('timberPale', 0.95), scale: 3.2 };
+      pole(out, through([at(-0.06, 1.314, 0.019), at(0, 1.321, 0.027), at(0.062, 1.33, 0.019)]), (u) => 0.0168 * Math.sin(Math.PI * (0.09 + 0.82 * u)) ** 0.42 * (1 - 0.24 * Math.exp(-(((u - 0.5) / 0.07) ** 2))), wood, BONE.chest, { sides: far ? 6 : 10, steps: far ? 6 : 16 });
+      const string = leather('oatDark', 1.05);
+      for (const m of [1, -1]) {
+        const y = 1.321 + m * 0.006;
+        const line = through([at(m * 0.092, y + 0.002, 0), at(m * 0.045, y + 0.016, 0.006), at(m * 0.007, y + 0.013, 0.043), at(m * 0.007, y - 0.013, 0.043), at(m * 0.045, y - 0.016, 0.006), at(m * 0.092, y - 0.002, 0)]);
+        cord(out, line, 0.004, string, BONE.chest, { turns: 9, steps: far ? 14 : 36, sides: far ? 4 : 6 });
+      }
     },
     tone: (p, n, c) => {
       // Mud up the hem, soot on the shoulders, and worn thin at the elbows.

@@ -38,6 +38,8 @@ export interface Frame {
   stoop: number;
 }
 
+/** How big an eye is, for how high the face is. */
+export const EYE = 0.092;
 export const ARM_OUT = 0.66;
 
 export function restOf(f: Frame): Rest {
@@ -59,8 +61,9 @@ export function restOf(f: Frame): Rest {
   put('head', 0, f.chin + face * 0.08, s);
   put('jaw', 0, f.chin + face * 0.3, s - 0.01);
   put('brow', 0, f.chin + face * 0.62, s + face * 0.34);
-  put('eyeL', face * 0.17, f.chin + face * 0.53, s + face * 0.33);
-  put('eyeR', -face * 0.17, f.chin + face * 0.53, s + face * 0.33);
+  // The middle of the ball, or it would roll about in there.
+  put('eyeL', face * 0.17, f.chin + face * 0.53, s + face * (0.33 - EYE * 0.62));
+  put('eyeR', -face * 0.17, f.chin + face * 0.53, s + face * (0.33 - EYE * 0.62));
   for (const [side, m] of [['L', 1], ['R', -1]] as const) {
     const sx = m * f.wide;
     const sy = f.shoulder - 0.035;

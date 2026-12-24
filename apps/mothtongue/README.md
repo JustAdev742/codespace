@@ -6,9 +6,10 @@ A third-person action-adventure for the browser, made of clay, wool and thread. 
 you comes true, and you can never say it yourself. Get somebody to see you with the bonfire at your
 back, and the moment they shout that you're on fire, you are.
 
-**What there is so far:** one night, in one field, with twelve recruits; the road along the river, where
-the last of them runs off with the story and everybody he meets improves it; and the first town, where you
-walk in at the gate and become whatever it was by then. The rest is in `PROGRESS.md`.
+**What there is so far:** the first half hour, from two hands in wet clay to a doorway you can't get through:
+a village on a hill, a harvest supper, a ferry, a goat, and a road where everybody improves a story before
+it gets to the next town, where you walk in at the gate and become whatever it was by then. After that, one
+night in one field with twelve recruits, as often as you like. The rest is in `PROGRESS.md`.
 
 ## Play it
 
@@ -28,7 +29,7 @@ Then open the address it prints, usually <http://localhost:5173>. Sound on, if y
 
 `npm run build` makes a `dist` folder of static files that runs from any web server, in any folder, with
 no network. Everything you see and hear is made in code when the game starts, so there is nothing to
-download. The first start takes a few seconds longer than the next ones, while everybody is sculpted.
+download. It remembers how far you got, on that browser only. The first start takes a few seconds longer than the next ones, while everybody is sculpted.
 
 ## Your hands
 
@@ -43,6 +44,9 @@ download. The first start takes a few seconds longer than the next ones, while e
 | See what they see; in the town, pull the loose thread | Right button, Q or L | Left trigger or shoulder | The eye |
 | Stop | Escape or P | Start | Two stitches, top right |
 
+At the potter's bench the mouse, a stick or a thumb moves your hands, and the picture shows you the rest. The
+village has things to pick up and put down: that is the ringing button too, and the hitting one throws them.
+
 The keys go by where they are on the keyboard, not by the letter on them. A phone can be held either way
 up: the picture lies on its side for you. On an iPhone, "Add to Home Screen" gives you the whole of the
 glass, and the switch on the side turns the sound off.
@@ -56,6 +60,7 @@ npm test
 All the rules, with no graphics, in about a minute. Three test players of different abilities fight 72 nights
 using only what a person could see on the screen, and a fourth fights 16 more with two thumbs on a pane of glass.
 Others walk the road, listening, running ahead, ringing at people or putting their lamps out, and have breakfast.
+Three more smooth the clay, choose a name, do what they are asked in the village and get themselves across a river.
 
 ```bash
 npm run typecheck
@@ -71,8 +76,12 @@ road are `mump`, `comfit`, `tib`, `marrow`, `crake` and `tunnock`.
 
 | Address | What it shows |
 | --- | --- |
-| `?seed=84` | The whole game, on that night. The same number is always the same night. |
-| `?speed` | The whole game, with how many pictures a second it is managing at the top. |
+| `?at=clay` | A new game, from the dark, whatever it remembers. |
+| `?at=home&part=yard&home=3` | The village, called the fourth of its forty names. Also `evening`, `gather`, `toast`, `lost`, `marl`, `leave`, `landing`, `crossing`, `overboard` and `ashore`; `&secs=4` starts four seconds into it. |
+| `?at=dusk&seed=3` | The road after the ferry, with a goat. |
+| `?at=field` | The title, and then the fight in the field. |
+| `?seed=84` | The field and everything after it, on that night. The same number is always the same night. |
+| `?speed` | The game, with how many pictures a second it is managing at the top. |
 | `?scene=night&seed=84` | Straight into the field, with no title. |
 | `?scene=night&seed=3&cry=wings&n=9` | Somebody has just shouted it, nine of them believe it, and it is your turn. Also `fire`, `horns`, `giant`, `arms` and `crows`. |
 | `?at=road&cries=fire:7,wings:4&seed=3` | The last man has just run, after a fight in which seven believed she was on fire and four that she had wings. |
@@ -85,7 +94,9 @@ road are `mump`, `comfit`, `tib`, `marrow`, `crake` and `tunnock`.
 | `?scene=field` | The set, with nobody in it. |
 | `?scene=field&road=12,0.3,1.7&to=30,0,1&souls=night` | The road by night, with everybody who is sitting up beside it. |
 | `?scene=field&open=1&day=1&town=0.6,5.2,1.7&look=2.4,-6,1.6&souls=day` | The town in the morning. |
-| `?scene=puppets` | Everybody, standing still to be looked at. |
+| `?scene=clay&until=press:2` | Two hands and wet clay. Also `work`, `ask`, `choose`, `fetch` and `done`, and how many seconds into it. |
+| `?scene=hill&souls&until=lost:24&from=6,1.8,1.5&at=-6,1,-5` | The village on the hill, at any moment of that evening, from anywhere. |
+| `?scene=puppets` | Everybody, standing still to be looked at. `&who=marl` is one of them. |
 | `?scene=titleart` | The title, as embroidery. |
 | `?scene=samples` | The alphabet, sewn, and what people's words look like on cloth. |
 
@@ -98,5 +109,5 @@ road are `mump`, `comfit`, `tib`, `marrow`, `crake` and `tunnock`.
 | `src/sculpt` | How everybody and everything is modelled, in workers. |
 | `src/render` | Paint, thread, light and the camera's film. |
 | `src/audio` | Every sound, the voices and the ballad. |
-| `src/game` | The camera, one night from start to finish, and the album at the end. |
+| `src/game` | The clay, the evening, the night, the camera, and the album at the end. |
 | `src/ui`, `src/input` | Cloth tape, sewn letters, menus, keys, pads and fingers. |

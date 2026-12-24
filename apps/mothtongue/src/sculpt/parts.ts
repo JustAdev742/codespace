@@ -4,7 +4,7 @@ import { LAYER } from '../render/textures.ts';
 import { tint, type Tint } from '../render/palette.ts';
 import { noise3 } from '../render/noise.ts';
 import { ball, blend, both, drum, egg, limb, ring, rough, slab, type Field, type Lump, type P3, type Rgb, type Skin } from './shape.ts';
-import { BONE, type Frame, type Rest } from './rig.ts';
+import { BONE, EYE, type Frame, type Rest } from './rig.ts';
 import { flesh, leather, metal, straws, timber } from './skins.ts';
 import type { Skinned } from './mesh.ts';
 
@@ -239,7 +239,7 @@ export const neck = (f: Frame, skin: Skin, thick = 1): Lump =>
 /** Glass eyes with lids of clay, as separate little domes so that the pupil has a clean edge. */
 export function eyes(out: Skinned, r: Rest, f: Frame, o: { size?: number; pupil?: number; iris?: Tint; lid: Rgb }): void {
   const h = f.crown - f.chin;
-  const rad = 0.092 * h * (o.size ?? 1);
+  const rad = EYE * h * (o.size ?? 1);
   const pupil = 0.44 * (o.pupil ?? 1);
   const white = tint('bone', 1.05);
   const iris = tint(o.iris ?? 'bark', 0.9);
@@ -249,7 +249,7 @@ export function eyes(out: Skinned, r: Rest, f: Frame, o: { size?: number; pupil?
     const c = J(r, `eye${side}`);
     const cx = c[0];
     const cy = c[1];
-    const cz = c[2] - rad * 0.62;
+    const cz = c[2] + (EYE * h - rad) * 0.62;
     // Rings from the middle of the pupil outwards. A repeated angle makes a hard edge.
     const rings: [number, Rgb][] = [
       [0.0, black],
@@ -302,11 +302,12 @@ export function eyes(out: Skinned, r: Rest, f: Frame, o: { size?: number; pupil?
     // The lid: a cap over the top of the ball, turned forward to close.
     const lb = out.position.length / 3;
     const lr = rad * 1.09;
-    const rows = 7;
+    const rows = 8;
     for (let j = 0; j <= rows; j++)
       for (let i = 0; i <= n; i++) {
-        const a = (j / rows) * 1.5;
         const t = (i / n) * Math.PI * 2;
+        // Further down at the back, so that there is still some of it there when it has come round to the front.
+        const a = (j / rows) * (1.5 + 0.55 * Math.max(0, -Math.sin(t)));
         const nx = Math.sin(a) * Math.cos(t);
         const ny = Math.cos(a);
         const nz = Math.sin(a) * Math.sin(t);
