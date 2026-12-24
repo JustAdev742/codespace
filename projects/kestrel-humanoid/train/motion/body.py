@@ -451,9 +451,12 @@ class Body:
         x, y, yaw = p[0], p[1], float(B.yaw_of(p[3:7]))
         c = self.cmd
         lead = self.mark[:2] - [x, y]
+        v = math.hypot(c[0], c[1])
+        if v > 0.05:                                # ahead by no more than its speed is worth: a mark left far ahead by a
+            u = B.yaw_dir(yaw, c[0] / v, c[1] / v)          # slow turn made it lunge at 1 m/s when told 0.3
+            lead = lead - max(0.0, lead @ u - 0.05 - 0.4 * v) * u
         n = np.linalg.norm(lead)
-        if n > LEASH:
-            self.mark[:2] = [x, y] + lead / n * LEASH
+        self.mark[:2] = [x, y] + lead * min(1.0, LEASH / max(n, 1e-6))
         self.mark[2] = yaw + np.clip(B.wrap(self.mark[2] - yaw), -0.35, 0.35)
         ye = self.mark[2] + 0.7 * c[2] * H
         ye = yaw + np.clip(B.wrap(ye - yaw), -1.3, 1.3)

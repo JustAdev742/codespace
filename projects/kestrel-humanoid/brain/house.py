@@ -873,7 +873,7 @@ def build():
     sofa(b, "armchair", 9.95, 2.75, math.pi / 2, w=0.9, d=0.85, model="ArmChair_01")
     b.box(11.0, 11.25, 2.6, 2.75, 0.434, 0.46, "black", name=b.nm("vis"))              # remote (clutter)
     b.box(11.6, 11.9, 2.7, 2.92, 0.434, 0.49, "wood_dark", rgba=(0.6, 0.2, 0.2, 1), name=b.nm("vis"))   # books
-    plant(b, 9.0, 4.75, Z0, 1.2)
+    plant(b, 8.7, 0.6, Z0, 1.2)            # (beside the lounge step it stood in the way from the dining room)
     plant(b, 13.4, 0.6, Z0, 0.9)
     b.geom("cylinder", (13.55, 4.92, Z0 + 0.8), (0.02, 0.8), "black", name=b.nm("furn"))   # floor lamp, in the corner
     b.geom("cylinder", (13.55, 4.92, Z0 + 1.6), (0.18, 0.12), "lamp", name=b.nm("vis"), col=False)
@@ -883,9 +883,9 @@ def build():
         console.append(b.box(x - 0.02, x + 0.02, 6.24, 6.5, Z0, Z0 + 0.76, "wood_dark", name=b.nm("furn")))
     dress(b, "chinese_console_table", console, 11.2, 12.2, 6.2, 6.54, Z0, Z0 + 0.8)
     b.furniture["hall table"] = dict(xy=(11.7, 6.37), size=(1.0, 0.34), top=Z0 + 0.8)
-    b.geom("cylinder", (13.35, 5.45, Z0 + 0.9), (0.03, 0.9), "wood_dark", name=b.nm("furn"))   # coat stand
-    b.geom("cylinder", (13.35, 5.45, Z0 + 0.02), (0.22, 0.02), "wood_dark", name=b.nm("furn"))
-    for x, y in [(13.1, 5.95), (13.0, 6.15)]:                                         # shoes
+    b.geom("cylinder", (12.7, 5.47, Z0 + 0.9), (0.03, 0.9), "wood_dark", name=b.nm("furn"))   # coat stand
+    b.geom("cylinder", (12.7, 5.47, Z0 + 0.02), (0.22, 0.02), "wood_dark", name=b.nm("furn"))
+    for x, y in [(13.2, 5.34), (13.2, 5.47)]:                                         # shoes, by the wall
         b.box(x - 0.14, x + 0.14, y - 0.05, y + 0.05, Z0, Z0 + 0.09, "black", name=b.nm("clutter"))
     # ---- bedroom
     bed = [b.box(1.5, 3.1, 7.75, 9.7, Z0, Z0 + 0.3, "wood_dark", name=b.nm("furn")),           # bed base
@@ -1110,7 +1110,7 @@ class House(SK.World):
         self.holding = None
         self.walker_on, self.vacuum_on = walker, vacuum
         self.walk_path = [(3.0, 4.3), (3.0, 5.9), (12.0, 5.9), (8.4, 4.6), (4.6, 4.4)]
-        self.walk_k, self.walk_pause = 1, 0.0
+        self.walk_k, self.walk_pause, self.walk_dir, self.walk_held = 1, 0.0, 1, 0.0
         self.vac_heading, self.vac_rng = 0.3, np.random.default_rng(seed + 11)
         self.static_occ = None
         self.occ_static()
@@ -1168,7 +1168,7 @@ class House(SK.World):
         d.qpos[self.vac_q:self.vac_q + 7] = (*VAC_HOME, self.floor_z(*VAC_HOME) + 0.052, 1, 0, 0, 0)
         d.qvel[self.vac_v:self.vac_v + 6] = 0.0
         self.vac_stuck, self.vac_back = 0.0, 0.0
-        self.walk_k, self.walk_pause = 1, 0.0
+        self.walk_k, self.walk_pause, self.walk_dir, self.walk_held = 1, 0.0, 1, 0.0
         self.holding = None
         self.grasp = {}
         self.reset_extras()
@@ -1346,7 +1346,7 @@ class House(SK.World):
 
     def put_spill(self, x, y):
         self.e.d[0].mocap_pos[self.mocap["spill"]] = (x, y, self.floor_z(x, y) + 0.0015)
-        self.hazards = [(x, y, 0.55)]                    # the robot sees the wet floor and plans round it
+        self.hazards = [(x, y, 0.45, 0.30)]              # the robot sees the wet floor and plans round it
 
     def push(self, f, secs=0.25):
         self.push_f, self.push_until = np.asarray(f, float), self.t + secs
@@ -1436,6 +1436,11 @@ class House(SK.World):
         rx, ry = d.qpos[0], d.qpos[1]
         x, y = d.mocap_pos[self.mocap["rex"]][:2]
         rng = self.vac_rng
+        if y > 15.0:                                      # parked outside: into some room, not right beside the robot
+            for _ in range(200):
+                x, y = rng.uniform(0.8, 13.2), rng.uniform(0.8, 9.2)
+                if math.hypot(x - rx, y - ry) > 2.0 and not self.occupied(x, y, 0.3, static=True):
+                    break
         if self.dog_goal is None or math.dist((x, y), self.dog_goal) < 0.2:
             for _ in range(200):
                 g = (rng.uniform(0.8, 13.2), rng.uniform(0.8, 9.2))
@@ -1502,11 +1507,14 @@ class House(SK.World):
             dist = math.hypot(dx, dy)
             ahead = (rx - x) * dx + (ry - y) * dy > 0
             if math.hypot(rx - x, ry - y) < 1.3 and ahead:
-                pass                            # wait for the robot to pass
+                self.walk_held += E.DT          # waits for the robot to pass; when it waits too, goes back the other way
+                if self.walk_held > 4.0:
+                    self.walk_held, self.walk_dir = 0.0, -self.walk_dir
+                    self.walk_k = (self.walk_k + self.walk_dir) % len(self.walk_path)
             elif self.walk_pause > 0:
                 self.walk_pause -= E.DT
             elif dist < 0.05:
-                self.walk_k = (self.walk_k + 1) % len(self.walk_path)
+                self.walk_k, self.walk_held = (self.walk_k + self.walk_dir) % len(self.walk_path), 0.0
                 self.walk_pause = 2.0 if self.walk_k in (0, 2) else 0.0
             else:
                 s = min(dist, 0.9 * E.DT)
@@ -1592,13 +1600,15 @@ class House(SK.World):
                           min(grid.shape[1] - 1, max(0, int((x - MAP_X[0]) / GRID)))])
 
     def _raster(self, occ, m, d, g, pad=0.0):
-        typ, size = m.geom_type[g], m.geom_size[g]
+        typ, size = int(m.geom_type[g]), m.geom_size[g]         # (an int: `numpy number in (enum, enum)` is always False,
+        BOX, CYLINDER, CAPSULE, SPHERE = (int(getattr(mujoco.mjtGeom, "mjGEOM_" + k))    # and nothing round was on the map)
+                                          for k in ("BOX", "CYLINDER", "CAPSULE", "SPHERE"))
         p, R = d.geom_xpos[g], d.geom_xmat[g].reshape(3, 3)
-        if typ == mujoco.mjtGeom.mjGEOM_BOX:
+        if typ == BOX:
             half = np.abs(R) @ size
-        elif typ in (mujoco.mjtGeom.mjGEOM_CYLINDER, mujoco.mjtGeom.mjGEOM_CAPSULE):
-            half = np.array([size[0], size[0], size[1] + (size[0] if typ == mujoco.mjtGeom.mjGEOM_CAPSULE else 0)])
-        elif typ == mujoco.mjtGeom.mjGEOM_SPHERE:
+        elif typ in (CYLINDER, CAPSULE):
+            half = np.array([size[0], size[0], size[1] + (size[0] if typ == CAPSULE else 0)])
+        elif typ == SPHERE:
             half = np.full(3, size[0])
         else:
             return
@@ -1614,7 +1624,7 @@ class House(SK.World):
         xs = MAP_X[0] + (np.arange(i0, i1 + 1) + 0.5) * GRID
         ys = MAP_Y[0] + (np.arange(j0, j1 + 1) + 0.5) * GRID
         X, Y = np.meshgrid(xs, ys)
-        if typ == mujoco.mjtGeom.mjGEOM_BOX:                   # exact for boxes turned about z
+        if typ == BOX:                   # exact for boxes turned about z
             lx = (X - p[0]) * R[0, 0] + (Y - p[1]) * R[1, 0]
             ly = (X - p[0]) * R[0, 1] + (Y - p[1]) * R[1, 1]
             inside = (np.abs(lx) <= size[0] + pad + GRID / 2) & (np.abs(ly) <= size[1] + pad + GRID / 2)
@@ -1634,7 +1644,10 @@ class House(SK.World):
                 if self.holding is not None and b == self.obj_body[self.holding]:
                     continue
                 self._raster(occ, m, d, g)
-        for (x, y, r) in list(extra) + list(getattr(self, "hazards", [])):
+        X, Y = MAP_X[0] + (np.arange(occ.shape[1]) + 0.5) * GRID, MAP_Y[0] + (np.arange(occ.shape[0])[:, None] + 0.5) * GRID
+        for x, y, rx, ry in getattr(self, "hazards", []):       # a puddle, by its shape
+            occ |= ((X - x) / (rx + 0.05)) ** 2 + ((Y - y) / (ry + 0.05)) ** 2 < 1.0
+        for (x, y, r) in extra:
             j, i = int((y - MAP_Y[0]) / GRID), int((x - MAP_X[0]) / GRID)
             k = int(r / GRID) + 1
             occ[max(0, j - k):j + k + 1, max(0, i - k):i + k + 1] = True

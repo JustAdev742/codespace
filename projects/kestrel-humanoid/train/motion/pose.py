@@ -112,12 +112,14 @@ class Poser:
     # ------------------------------------------------------------------------------------------- the solver
     def solve(self, start, feet=None, left=None, right=None, left_rot=None, right_rot=None, height=None, lean=None,
               face=None, hip=None, com=True, offset=HAND, like=None, iters=40, freeze=(), hand_w=30.0, rot_w=4.0, post_w=0.35, tall_w=0.8, up_w=1.0,
-              loose=(0.0, 0.0)):
+              loose=(0.0, 0.0), turn_w=None):
         """start: pose to begin from. feet: [(sole xyz, yaw)] (default: where start has them; a third
         number tips the toes down, rad). left/right: world points
         for the hand points; *_rot: rotation matrices for the hands. height: pelvis height above the soles; lean: torso
         pitch (rad, forward); face: torso heading. com: True for the weight over the middle of the feet, a floor point to
         put it there, False to let it be. hip: a point for the pelvis (sitting: on the seat). freeze: joint indices to leave as they are.
+        turn_w: how firmly the right hand keeps its turn about its own y axis, the line across the palm (default: rot_w).
+        A handle held across the top turns in the fingers, so little: the arm may point down or ahead as suits it.
         loose: how little it matters (0..1) whether each sole is level; a foot in the air need not be."""
         mj, m, d = self.mj, self.m, self.d
         p = np.array(start, float)
@@ -157,7 +159,11 @@ class Poser:
                     add(jp.copy(), e * min(1.0, 0.12 / max(n, 1e-9)), firm)
                 if rot is not None:
                     mj.mj_jac(m, d, jp, jr, x, self.body[side])
-                    add(jr.copy(), np.clip(rot_err(rot, R), -0.4, 0.4), rot_w)
+                    if side == "right" and turn_w is not None:
+                        W = rot_w * np.eye(3) + (turn_w - rot_w) * np.outer(R[:, 1], R[:, 1])
+                        add(W @ jr, W @ np.clip(rot_err(rot, R), -0.4, 0.4), 1.0)
+                    else:
+                        add(jr.copy(), np.clip(rot_err(rot, R), -0.4, 0.4), rot_w)
             if com is not False:
                 over = mid if com is True else np.asarray(com, float)
                 mj.mj_jacSubtreeCom(m, d, jp, self.body["pelvis"])

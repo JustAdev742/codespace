@@ -35,6 +35,12 @@ STAND_Z = 0.756                                     # soles flat on the floor in
 STAND = np.concatenate([[0, 0, STAND_Z, 1, 0, 0, 0], S.DEFAULT])
 
 
+def yaw_dir(yaw, ahead, left):
+    """A direction given from the body (ahead, left), on the floor."""
+    c, s = np.cos(yaw), np.sin(yaw)
+    return np.array([c * ahead - s * left, s * ahead + c * left])
+
+
 def seconds(tokens):
     """How long a generation of this many tokens lasts, from the last context pose to the first target pose."""
     return (4 * tokens - 2 * EDGE - 1) / FPS

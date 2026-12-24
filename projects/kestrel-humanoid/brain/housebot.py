@@ -110,6 +110,8 @@ class HouseBot:
     STEP_SPEED = 0.4                # m/s over a doorstep
     LOOK = 0.6                      # m ahead that it starts to slow down and turn square to it
     stepped = -9.0                  # when it last took a step up or down with care: not stuck, just slow
+    STEP_COST = 4.0                 # what crossing a change of level costs in the plan (per 10 cm cell near the edge)
+    VAC_ROOM = 0.04                 # m more than its own radius that it keeps from furniture while vacuuming
     SQUARE = False                  # face its edge squarely first
 
     def __init__(self, house, log=print, seed=0, top_speed=0.8):
@@ -353,7 +355,9 @@ class HouseBot:
         hold[3] = h.t
 
     # ================================================================== navigation
-    def plan(self, goal, allow_goal_blocked=True, people_hard=True):
+    def plan(self, goal, allow_goal_blocked=True, people_hard=True, keep=None):
+        """The cheapest way to a floor point: [(x, y), ...] or None. keep: the way it is on already, which another has to
+        beat by a quarter (with two about as good it went to and fro between them)."""
         h = self.h
         self.blocked = [b for b in getattr(self, "blocked", []) if h.t - b[3] < 40.0]
         occ = h.occ_now(extra=[b[:3] for b in self.blocked])
@@ -365,7 +369,7 @@ class HouseBot:
         cost = 1.0 + 3.0 * np.clip((0.65 - clr) / 0.35, 0, 1)
         soft = clr < HS.ROBOT_R
         cost[soft] += 30.0
-        cost[h.step_edge] += 4.0                          # cross steps straight on, and never walk along one with a
+        cost[h.step_edge] += self.STEP_COST               # cross steps straight on, and never walk along one with a
         cost += 4.0 * np.clip((0.45 - h.edge_dist) / 0.25, 0, 1)        # foot up and a foot down
         cost += 12.0 * np.clip((0.6 - h.step_corner) / 0.3, 0, 1)       # nor go over it round its corner
         hard = clr < 0.14
@@ -388,6 +392,14 @@ class HouseBot:
         s, g = cell(x, y), cell(*goal)
         # passages narrower than the robot's shoulders (0.4 m clear) are closed, except in the last 0.4 m to the goal
         # and the first 0.4 m from where it stands, where it may work close to furniture
+        least = 1.0
+        if keep:
+            least = 0.75
+            on = np.zeros(occ.shape, bool)
+            for p in keep:
+                j, i = cell(*p)
+                on[max(0, j - 2):j + 3, max(0, i - 2):i + 3] = True
+            cost[on] *= least
         jj, ii = np.ogrid[:ny, :nx]
         near_ends = ((jj - g[0]) ** 2 + (ii - g[1]) ** 2 <= 16) | ((jj - s[0]) ** 2 + (ii - s[1]) ** 2 <= 16)
         hard |= (clr < 0.20) & ~near_ends
@@ -400,7 +412,7 @@ class HouseBot:
         gs = {s: 0.0}
         came = {}
         pq = [(0.0, s)]
-        hy = lambda c: math.hypot(c[0] - g[0], c[1] - g[1])          # noqa: E731
+        hy = lambda c: least * math.hypot(c[0] - g[0], c[1] - g[1])          # noqa: E731
         closed = set()
         while pq:
             _, c = heapq.heappop(pq)
@@ -450,7 +462,7 @@ class HouseBot:
         last_plan = h.t
         prog_t, prog_xy = h.t, h.robot_pose()[:2]
         waited = 0.0
-        shuffles = 0
+        shuffles = i = 0
         while h.t - t0 < max_s:
             x, y, yaw = h.robot_pose()
             dgoal = math.hypot(goal[0] - x, goal[1] - y)
@@ -471,7 +483,7 @@ class HouseBot:
                 if math.hypot(px - x, py - y) < self.sup.lim.person_target_gap + 0.05:
                     break
             if h.t - last_plan > 1.5:
-                p2 = self.plan(goal) or self.plan(goal, people_hard=False)
+                p2 = self.plan(goal, keep=path[i:]) or self.plan(goal, people_hard=False)
                 if p2 is not None:
                     path = p2
                 last_plan = h.t
@@ -518,6 +530,15 @@ class HouseBot:
                 waited += E.DT
                 if 2.0 < waited < 2.0 + E.DT * 1.5:
                     self.say("person_wait")
+                if waited > 8.0:                        # they are staying there: another way round, if there is one
+                    waited = 0.0
+                    px, py = min((h.person_xy(n) for n in h.b.people), key=lambda p: math.dist(p, (x, y)))
+                    self.blocked.append((px, py, 1.1, h.t))
+                    p2 = self.plan(goal)
+                    if p2 is None:
+                        self.blocked.pop()
+                    else:
+                        path, i, last_plan = p2, 0, h.t
             else:
                 waited = 0.0
             if h.t - max(prog_t, self.stepped) > 6.0:                                      # stuck: back off, mark the spot, re-plan
@@ -758,8 +779,8 @@ class HouseBot:
     def why_no_spot(self, xy):
         """What keeps the robot from standing where it could reach xy, in words (Claude decides what to do about it)."""
         h = self.h
-        for x, y, r in getattr(h, "hazards", []):
-            if math.dist((x, y), xy) < r + 0.8:
+        for x, y, rx, ry in getattr(h, "hazards", []):
+            if math.hypot(max(0.0, abs(x - xy[0]) - rx), max(0.0, abs(y - xy[1]) - ry)) < 0.8:
                 return "the floor in front of it is wet"
         for n in h.b.people:
             if math.dist(h.person_xy(n), xy) < 2.0:
@@ -2150,7 +2171,7 @@ class HouseBot:
             pts = []
             for u in np.arange(a0 + 0.35, a1 - 0.3, 0.3):
                 px, py = (u, v) if long_x else (v, u)
-                if not h.occupied(px, py, HS.ROBOT_R + 0.04, static=True) and abs(h.floor_z(px, py) - lvl) < 0.03 \
+                if not h.occupied(px, py, HS.ROBOT_R + self.VAC_ROOM, static=True) and abs(h.floor_z(px, py) - lvl) < 0.03 \
                         and abs(h.floor_z(px + 0.5, py) - lvl) < 0.03 and abs(h.floor_z(px - 0.5, py) - lvl) < 0.03 \
                         and abs(h.floor_z(px, py + 0.5) - lvl) < 0.03 and abs(h.floor_z(px, py - 0.5) - lvl) < 0.03:
                     pts.append((px, py))

@@ -45,6 +45,8 @@ class WholeBot(HB.HouseBot):
     STEP_SPEED = 0.32
     LOOK = 0.9
     SQUARE = True
+    STEP_COST = 10.0                # a careful step takes about 8 s: worth 3 m of walking
+    VAC_ROOM = 0.14
     STEP = 0.045                    # m: from this change of level on it steps carefully instead of walking over
 
     def __init__(self, house, **kw):
@@ -52,6 +54,8 @@ class WholeBot(HB.HouseBot):
         self.b = house.body
         self.b.load = self._load
         self._took = 0.0
+        self.cleared = -99.0                        # when it last stepped away from an edge to turn round
+        self.tipping = False
         self._felt, self._felt_t = 0.0, 0.0         # what of its load something else carries (N), and when it last felt
         self._mine = set(house.robot_bodies)
         self.footing = 0                            # how often it had lost its footing when the work at hand began
@@ -72,6 +76,13 @@ class WholeBot(HB.HouseBot):
     def over_edge(self, cmd, course, v):
         """A door strip is walked over; anything higher is taken with careful steps."""
         h = self.h
+        x, y, yaw = h.robot_pose()
+        if abs(HB.wrap(course - yaw)) > 0.6 and h.read(h.edge_dist, x, y) < 0.3 and h.t - self.cleared > 4.0:
+            self.cleared = h.t                          # about to turn round right beside an edge: a heel would go over it
+            p = self._clear_of_edge(x, y)
+            if math.dist(p, (x, y)) > 0.1:
+                self.align(p, yaw)
+                return 0.0, 0.0, 0.0
         hit = self.edge_across(course)
         if hit is None:
             return self.through(super().over_edge(cmd, course, v), v)
@@ -309,6 +320,29 @@ class WholeBot(HB.HouseBot):
         """Does the hand keep it level (a mug by its side handle, anything with water in it) or does it hang?"""
         return obj in O3.FIRM or obj in HS.WATER_CAP
 
+    def turns(self, obj):
+        """Does its handle turn in the fingers (a kettle's or a watering can's, across the top)?"""
+        return obj in HS.WATER_CAP and obj not in O3.FIRM
+
+    def step(self, *a, **kw):
+        if self.h.holding is not None and self.turns(self.h.holding) and not self.tipping:
+            self._turn_grip()
+        return super().step(*a, **kw)
+
+    def _turn_grip(self):
+        """A handle across the top turns in the fingers (about the hand's y axis), so what hangs from it stays upright
+        whether the hand points down at the floor or level at head height. To tip it, the fingers close (tip)."""
+        h = self.h
+        eq = h.e.m.eq_data[h.obj_eq[h.holding]]
+        w = h.e.d[0].xmat[h.hand].reshape(3, 3)[2]                  # up, seen from the hand
+        q = eq[6:10]
+        u = np.array([2 * (q[1] * q[3] + q[0] * q[2]), 0.0, 1 - 2 * (q[1] ** 2 + q[2] ** 2)])     # the load's up, there
+        if math.hypot(w[0], w[2]) < 0.3 or math.hypot(u[0], u[2]) < 0.3:
+            return
+        a = float(np.clip(HB.wrap(math.atan2(w[0], w[2]) - math.atan2(u[0], u[2])), -3 * E.DT, 3 * E.DT)) / 2
+        c, s = math.cos(a), math.sin(a)
+        eq[6:10] = c * q[0] - s * q[2], c * q[1] + s * q[3], c * q[2] + s * q[0], c * q[3] - s * q[1]
+
     def _load(self, side):
         """What a hand carries, as its wrist feels it: (kg, where its middle is), taken up over 0.3 s. What stands on a
         table weighs nothing in the hand (leaning back against it all the same tipped the robot over)."""
@@ -355,9 +389,14 @@ class WholeBot(HB.HouseBot):
         if self.b.slips != self.footing:            # it had to step meanwhile: nothing is where this reach was planned from
             return 1.0
         rot = self.level() if isinstance(rot, str) else rot
+        full = self.h.holding is not None and self.firm(self.h.holding)
         if rot is None:
             rot = self.palm(p)
             kw.setdefault("rot_w", 2.0)
+        elif full:                                  # upright matters more than a centimetre (a pot tipped 40 degrees on
+            kw.setdefault("rot_w", 15.0)            # its way up, and the robot slipped on what ran out)
+            if self.turns(self.h.holding):
+                kw.setdefault("turn_w", 1.0)
         up = p[2] - self.h.floor_z(*self.h.robot_pose()[:2])
         if up < 0.6:                                # down there: half a squat, the rest from the hips, as people do (a
             hip = float(np.interp(up, [0.07, 0.2, 0.33, 0.6], [0.41, 0.46, 0.50, 0.66]))      # full squat tips over)
@@ -429,8 +468,12 @@ class WholeBot(HB.HouseBot):
         """Hold the hand there (from the body, above the floor) from now on, also while walking."""
         b, h = self.b, self.h
         R = self.level()
-        R = np.array([[0.95, 0, 0.31], [0, 1, 0], [-0.31, 0, 0.95]]) if R is None else Rz(-h.robot_pose()[2]) @ R
-        q = b.poser.solve(b.poser.stand, right=np.array([ahead, -right, up]), right_rot=R, offset=HOOK, freeze=OTHERS,
+        dn = float(np.interp(up, [1.1, 1.35], [0.31, 0.0]))
+        R = about(np.array([0, 1.0, 0]), dn) if R is None else Rz(-h.robot_pose()[2]) @ R
+        w = dict(rot_w=15.0 if h.holding is not None and self.firm(h.holding) else 4.0)
+        if h.holding is not None and self.turns(h.holding):
+            w["turn_w"] = 1.0
+        q = b.poser.solve(b.poser.stand, right=np.array([ahead, -right, up]), right_rot=R, offset=HOOK, freeze=OTHERS, **w,
                            like=b.near(b.stream.now if b.mode == "reach" else b.pose(), ("right",)))
         if b.mode == "reach":                       # stand up with it first
             x, y, yaw = h.robot_pose()
@@ -935,6 +978,8 @@ class WholeBot(HB.HouseBot):
         hang = h.hook_world()[2] - d.xpos[body][2]          # how far under the hand its middle hangs, upright
         slips = self.b.slips
         liq.aim_z, liq.cross = z_top, []
+        self.tipping = True
+        self.b.kw.pop("turn_w", None)                       # ... nor turning in the fingers
         in_air = lambda: liq.flying() * LITRES_A_DROP      # noqa: E731
         try:
             while h.t - t0 < max_s and self.b.slips == slips:
@@ -998,6 +1043,7 @@ class WholeBot(HB.HouseBot):
             miss += sum(sp.values()) + sum(v for k, v in into.items() if k != dst)
         finally:
             m.eq_data[eq, 10] = ts0
+            self.tipping = False
             liq.aim_z, liq.cross = None, []
         what = []
         if got > 0:
