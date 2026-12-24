@@ -236,6 +236,7 @@ class Builder:
         self.world = []          # static geoms in world coordinates
         self.bodies = []         # bodies (chairs, doors, objects, people)
         self.floor = []          # (x0, x1, y0, y1, top): floor-level surfaces for the height map
+        self.ways = []           # (x, y, heading straight through, width): the doorways, open or with a door in them
         self.n = 0
         self.rooms, self.furniture, self.chairs, self.objects, self.doors = {}, {}, {}, {}, {}
         self.people = {}
@@ -385,6 +386,9 @@ def wall(b, axis, fixed, a0, a1, t, openings=(), z0=Z0, h=WALL_H):
     s = a0
     for op in sorted(openings):
         s0, s1, kind = op[:3]
+        if kind in ("door", "open") and s1 - s0 < 1.5:
+            mid = (s0 + s1) / 2
+            b.ways.append((mid, fixed, math.pi / 2, s1 - s0) if axis == "x" else (fixed, mid, 0.0, s1 - s0))
         seg(s, s0, z0, z0 + h)
         if kind == "door":
             seg(s0, s1, z0 + 2.1, z0 + h)

@@ -74,7 +74,7 @@ class WholeBot(HB.HouseBot):
         h = self.h
         hit = self.edge_across(course)
         if hit is None:
-            return super().over_edge(cmd, course, v)
+            return self.through(super().over_edge(cmd, course, v), v)
         x, y, yaw = h.robot_pose()
         to, ex, ey = hit
         past = (x - ex) * math.cos(to) + (y - ey) * math.sin(to)
@@ -95,6 +95,35 @@ class WholeBot(HB.HouseBot):
         self.careful(at, to, 0.9)
         self.stepped = h.t
         return 0.0, 0.0, 0.0
+
+    def through(self, cmd, v):
+        """A doorway on the way is gone through as people do: lined up with its middle first, then straight, sideways steps
+        and not turns keeping it there. (Following the path by turning alone it brushed the frame every other time, and now
+        and then caught an arm on it and fell.)"""
+        h = self.h
+        x, y, yaw = h.robot_pose()
+        for wx, wy, to, wide in h.b.ways:
+            if math.dist((x, y), (wx, wy)) > 1.1:
+                continue
+            near = [k for k, p in enumerate(self.ahead) if math.dist(p, (wx, wy)) < wide / 2]
+            if not near:
+                continue
+            (ax, ay), (bx, by) = self.ahead[max(0, near[0] - 3)], self.ahead[min(len(self.ahead) - 1, near[-1] + 3)]
+            if (bx - ax) * math.cos(to) + (by - ay) * math.sin(to) < 0:
+                to = HB.wrap(to + math.pi)
+            c, s = math.cos(to), math.sin(to)
+            along, side = (x - wx) * c + (y - wy) * s, -(x - wx) * s + (y - wy) * c
+            if along > 0.3 or (bx - wx) * c + (by - wy) * s < 0.1:         # through already, or it stops short of it
+                continue
+            if along < -0.3 and not (self.clear_line((x, y), (wx, wy)) and self.clear_line((wx - 0.6 * c, wy - 0.6 * s), (wx, wy))):
+                continue                                # shoes or a cupboard beside the door: round them, as planned
+            e = HB.wrap(to - yaw)
+            off = max(abs(side) - 0.05, 0.0) / 0.15 + max(abs(e) - 0.2, 0.0) / 0.4
+            go = min(v, 0.4) if along > -0.25 else 0.4 * max(0.0, 1.0 - off) if along > -0.6 else 0.4 * max(0.3, 1.0 - off)
+            across = max(-0.2, min(0.2, -1.5 * side))
+            return (go * math.cos(e) + across * math.sin(e), -go * math.sin(e) + across * math.cos(e),
+                    max(-0.7, min(0.7, 1.5 * self.one_way(e))))
+        return cmd
 
     def _square(self, at, heading):
         """The heading straight across the step ahead of a floor point, or None where it is not one straight edge over the
@@ -558,8 +587,12 @@ class WholeBot(HB.HouseBot):
             if st is None:
                 self.say("pick_fail", obj=name, why=self.why_no_spot(hd[:2]))
                 return False
-            if not self.goto(st[0], face=st[1], stop=0.15, speed=0.6):
-                continue
+            up = hd[2] - h.floor_z(*st[0])
+            close = up > 0.6 and h.read(h.static_dist, *st[0]) < 0.34       # a worktop right in front: the hand goes up before
+            if not self.goto(st[0], face=st[1], stop=0.35 if close else 0.15, speed=0.6):       # it steps up to it, or it
+                continue                                                    # jams against the cabinet below
+            if close:
+                self.carry_at(0.26, 0.24, float(np.clip(up + 0.08, 0.95, 1.2)), secs=0.8)
             self.align(st[0], st[1], tol=0.04)
             ok, why = self._take(obj)
             if ok:

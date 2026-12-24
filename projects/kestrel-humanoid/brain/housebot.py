@@ -485,8 +485,10 @@ class HouseBot:
             tx, ty = path[j]
             fl = self.flight_ahead(path, i)
             if fl is not None:                          # stairs next: climb them in stair mode, then carry on
+                began = h.t
                 if not self.stairs(*fl):
                     return False
+                t0 += h.t - began                       # (its time is for the walk)
                 path = self.plan(goal) or self.plan(goal, people_hard=False)
                 if path is None:
                     return False
@@ -508,6 +510,7 @@ class HouseBot:
             turn = 0.4 if uneven and abs(b) < 0.7 else 0.9
             cmd = (v, 0.0, max(-turn, min(turn, 2.0 * self.one_way(b))))
             if self.SQUARE:
+                self.ahead = path[max(0, i - 3):i + 12]
                 cmd = self.over_edge(cmd, yaw + b, v)
             if self.step(cmd, target_person=target_person):
                 return False
@@ -603,12 +606,16 @@ class HouseBot:
         return v, max(-0.12, min(0.12, v * math.tan(drift))), max(-0.6, min(0.6, 2.0 * e))
 
     def flight_ahead(self, path, i):
-        """(flight, going up) if the path goes onto a flight of stairs within the next 1.2 m and the robot is not on it."""
+        """(flight, going up) if the path goes onto a flight of stairs within the next 1.2 m, and all the way along it (just
+        off the end of one, a path may still begin on its last tread), and the robot is not on it."""
         h = self.h
         x, y, _ = h.robot_pose()
         for fl in getattr(h.b, "flights", []):
             if h.in_box((x, y), fl["box"]):
                 return None
+            mid = ((fl["bottom"][0] + fl["top"][0]) / 2, (fl["bottom"][1] + fl["top"][1]) / 2)
+            if not any(math.dist(p, mid) < 0.8 for p in path[i:]):
+                continue
             for px, py in path[i:i + 14]:
                 if h.in_box((px, py), fl["box"]) and math.hypot(px - x, py - y) < 1.2:
                     up = h.floor_z(*path[-1]) > h.floor_z(x, y) + 0.3 or (
