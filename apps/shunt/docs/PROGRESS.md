@@ -20,7 +20,7 @@ Start here, then read [DECISIONS.md](DECISIONS.md), [`scorecard.json`](../scorec
 |---|---|---|
 | Validation and unit tests | `./dev.sh test` | 199 tests with 905 measurements, all passed (24 December 2026, Xeon at 2.1 GHz, 4 threads) |
 | Address and undefined-behaviour checks | `./dev.sh asan` | @ASAN@ |
-| 10,000 random runs: drops, rollovers, kerbs, pile-ups, random inputs | `./dev.sh robust 10000` | no faults (nothing infinite, no explosion, no gain of energy) in 45,982 car seconds; 7,850 runs with bent or broken parts; energy books off by at most +1.1 % and -3.4 % |
+| 10,000 random runs: drops, rollovers, kerbs, pile-ups, random inputs | `./dev.sh robust 10000` | no faults (nothing infinite, no explosion, no gain of energy) in 45,982 car seconds; 7,850 runs with bent or broken parts; energy books off by at most +1.1 % and -0.9 % |
 | The same crash on x64 (clang and gcc), WebAssembly and ARM64 (emulated) | `./dev.sh hashes` | 360 of 360 hashes equal on all four |
 | npm package in node, a page and a worker, the quick start in an empty folder, and a drive through the playground | `./dev.sh web-test` | all passed, in Chromium 159 |
 | Unreal, Unity and Godot adapters | `./dev.sh unreal`, `unity`, `godot` | all parts passed: Godot 4.8 in the engine, Unity and Unreal against stand-ins (below) |
