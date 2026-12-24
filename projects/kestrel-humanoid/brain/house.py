@@ -1111,6 +1111,7 @@ class House(SK.World):
         self.walker_on, self.vacuum_on = walker, vacuum
         self.walk_path = [(3.0, 4.3), (3.0, 5.9), (12.0, 5.9), (8.4, 4.6), (4.6, 4.4)]
         self.walk_k, self.walk_pause, self.walk_dir, self.walk_held = 1, 0.0, 1, 0.0
+        self.aside = {}                         # who is making way for the robot: {name: [where to, from where, how long]}
         self.vac_heading, self.vac_rng = 0.3, np.random.default_rng(seed + 11)
         self.static_occ = None
         self.occ_static()
@@ -1169,6 +1170,7 @@ class House(SK.World):
         d.qvel[self.vac_v:self.vac_v + 6] = 0.0
         self.vac_stuck, self.vac_back = 0.0, 0.0
         self.walk_k, self.walk_pause, self.walk_dir, self.walk_held = 1, 0.0, 1, 0.0
+        self.aside = {}                         # who is making way for the robot: {name: [where to, from where, how long]}
         self.holding = None
         self.grasp = {}
         self.reset_extras()
@@ -1497,10 +1499,61 @@ class House(SK.World):
         nx, ny = x + dx / dist * step, y + dy / dist * step
         d.mocap_pos[self.mocap["sam"]] = (nx, ny, self.floor_z(nx, ny))
 
+    def ask_to_pass(self, name, way):
+        """Someone stands in the robot's way and is asked to let it by: they step to the nearest free floor beside its
+        way, and go back once it has passed. Who sits stays sitting, and "you" are moved by nobody. True if they will."""
+        if name in self.aside:
+            return True
+        if name not in ("jordan", "sam"):
+            return False
+        p, r = np.array(self.person_xy(name)), np.array(self.e.d[0].qpos[:2])
+        way = np.array([q for q in way if math.dist(q, p) < 4.0] or [r])
+        off = lambda q: float(np.linalg.norm(way - q, axis=1).min())      # noqa: E731
+        for room in (1.5, 1.3, 1.1):            # out of the distance at which the robot stops for a person
+            q = self._beside_way(p, r, off, room)
+            if q is not None:
+                self.aside[name] = [q, p, 0.0]
+                return True
+        return False
+
+    def _beside_way(self, p, r, off, room):
+        for rad in np.arange(0.3, 3.1, 0.15):
+            best = None
+            for a in np.arange(24) * math.pi / 12:
+                q = p + rad * np.array([math.cos(a), math.sin(a)])
+                if off(q) < room or self.occupied(*q, 0.3) or abs(self.floor_z(*q) - self.floor_z(*p)) > 0.05:
+                    continue
+                line = [p + (q - p) * k for k in np.arange(0.1, 1.0, 0.1)]
+                if any(self.occupied(*c, 0.15) or math.dist(c, r) < 0.6 for c in line):
+                    continue
+                if best is None or off(q) > off(best):
+                    best = q
+            if best is not None:
+                return best
+        return None
+
+    def _make_way(self, rx, ry):
+        """People who were asked to: aside, wait until the robot has gone by, and back."""
+        for n, (to, home, t) in list(self.aside.items()):
+            x, y = self.person_xy(n)
+            back = t > 3.0                      # it has been away for three seconds (or never came: half a minute)
+            tx, ty = home if back else to
+            dist = math.hypot(tx - x, ty - y)
+            if dist > 0.02 and not (back and math.hypot(rx - x, ry - y) < 1.2):
+                k = min(dist, 0.9 * E.DT) / dist
+                self.set_mocap(n, x + (tx - x) * k, y + (ty - y) * k)
+            elif back and dist <= 0.02:
+                del self.aside[n]
+                continue
+            if not back:
+                self.aside[n][2] = t + (E.DT if math.dist((rx, ry), home) > 2.0 and dist <= 0.02 else 0.1 * E.DT)
+
     def _move_people(self):
         d = self.e.d[0]
         rx, ry = d.qpos[0], d.qpos[1]
-        if self.walker_on:                      # Jordan walks a loop and stops for the robot
+        if self.aside:
+            self._make_way(rx, ry)
+        if self.walker_on and "jordan" not in self.aside:                      # Jordan walks a loop and stops for the robot
             x, y = self.person_xy("jordan")
             tx, ty = self.walk_path[self.walk_k]
             dx, dy = tx - x, ty - y

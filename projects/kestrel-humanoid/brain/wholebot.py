@@ -564,7 +564,27 @@ class WholeBot(HB.HouseBot):
         obj = self.h.holding
         need = 0.45 if obj is None else self._ahead(obj) + max(HS.OBJECTS[obj][1][:2]) + 0.08
         far = max(dist, need - self._free())
-        super().back_off(float(np.clip(far, 0.0, max(0.1, self._free(back=True) - 0.25))), max_s)
+        far = float(np.clip(far, 0.0, max(0.1, self._free(back=True) - 0.25)))
+        room = self._level_behind(far + 0.45) - 0.45    # (it needs most of that to come to a stand, on two feet)
+        if room < 0.05:
+            x, y, yaw = self.h.robot_pose()
+            to = self._clear_of_edge(x, y, room=0.5)
+            if math.dist(to, (x, y)) > 0.05:
+                self.align(to, yaw, tol=0.08, max_s=max_s)
+            return
+        super().back_off(min(far, room), max_s)
+
+    def _level_behind(self, far):
+        """How far the floor behind it stays on one level, as wide as it stands."""
+        h = self.h
+        x, y, yaw = h.robot_pose()
+        z = float(h.level(np.array([x]), np.array([y]))[0])
+        for k in np.arange(0.05, far + 0.05, 0.05):
+            w = np.linspace(-0.22, 0.22, 7)
+            q = h.level(x - k * math.cos(yaw) - w * math.sin(yaw), y - k * math.sin(yaw) + w * math.cos(yaw))
+            if np.abs(q - z).max() > 0.03:
+                return float(k)
+        return far
 
     def _hangs_free(self):
         """Is what it holds where the hand has it, not propped against something?"""

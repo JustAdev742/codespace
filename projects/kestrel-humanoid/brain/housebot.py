@@ -526,10 +526,12 @@ class HouseBot:
                 cmd = self.over_edge(cmd, yaw + b, v)
             if self.step(cmd, target_person=target_person):
                 return False
-            if self.note.startswith("person ahead"):
+            if self.note.startswith("person ahead") or (self.note.startswith("person close") and h.t - prog_t > 1.5
+                                                        and math.dist((x, y), prog_xy) < 0.15):
                 waited += E.DT
                 if 2.0 < waited < 2.0 + E.DT * 1.5:
                     self.say("person_wait")
+                    h.ask_to_pass(min(h.b.people, key=lambda n: math.dist(h.person_xy(n), (x, y))), path[i:])
                 if waited > 8.0:                        # they are staying there: another way round, if there is one
                     waited = 0.0
                     px, py = min((h.person_xy(n) for n in h.b.people), key=lambda p: math.dist(p, (x, y)))
@@ -2180,11 +2182,19 @@ class HouseBot:
             k += 1
             hline += lane
         self.vac_pose()
+        near = lambda q: any(math.dist(q, h.person_xy(n)) < 1.4 for n in h.b.people)       # noqa: E731
+        later = []                                          # round someone's feet: at the end, if they have moved on
         for pts in lanes:
-            for (px, py) in pts[::2] + [pts[-1]]:
+            for q in pts[::2] + [pts[-1]]:
                 if h.t - t0 > max_s:
                     break
-                self.goto((px, py), stop=0.25, speed=0.35, max_s=25.0)
+                if near(q):
+                    later.append(q)
+                    continue
+                self.goto(q, stop=0.25, speed=0.35, max_s=25.0)
+        for q in later:
+            if h.t - t0 < max_s and not near(q):
+                self.goto(q, stop=0.25, speed=0.35, max_s=25.0)
         got = int((~h.dirt_on & (h.dirt_xy[:, 0] < 1e5)).sum())
         total = int((h.dirt_xy[:, 0] < 1e5).sum())
         self.log(f"  [{h.t:6.1f} s] (vacuumed the {room}: {got} of {total} specks of dust)")
