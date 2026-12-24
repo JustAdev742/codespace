@@ -4,41 +4,9 @@ import { pieceQuat, wedgePoints } from '../sim/physics.ts';
 import type { StaticPiece } from '../sim/types.ts';
 import { PAPER, mixRgb, shade } from './palette.ts';
 import type { Rgb } from './palette.ts';
-import type { P3, PaperMesh, Trait } from './paperMesh.ts';
-
-type Style = 'pyramid' | 'pleat' | 'flat' | 'diag';
-
-const add = (o: P3, u: P3, a: number, v: P3, b: number, n: P3, c: number): P3 => [
-  o[0] + u[0] * a + v[0] * b + n[0] * c, o[1] + u[1] * a + v[1] * b + n[1] * c, o[2] + u[2] * a + v[2] * b + n[2] * c,
-];
-
-/** Fills a rectangle with folded cells. `u` cross `v` must point out of the surface. */
-export function foldedFace(
-  m: PaperMesh, o: P3, u: P3, v: P3, w: number, h: number, style: Style, cell: number, relief: number,
-  color: (i: number, j: number, k: number) => Rgb, t: Trait = {},
-): void {
-  const n: P3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-  const nu = style === 'flat' ? 1 : Math.max(1, Math.round(w / cell));
-  const nv = style === 'flat' || style === 'pleat' ? 1 : Math.max(1, Math.round(h / cell));
-  const du = w / nu, dv = h / nv;
-  for (let j = 0; j < nv; j++) {
-    for (let i = 0; i < nu; i++) {
-      const at = (a: number, b: number, c = 0): P3 => add(o, u, (i + a) * du, v, (j + b) * dv, n, c);
-      if (style === 'flat') m.quad(at(0, 0), at(1, 0), at(1, 1), at(0, 1), color(i, j, 0), t);
-      else if (style === 'pleat') {
-        m.quad(at(0, 0), at(0.5, 0, relief), at(0.5, 1, relief), at(0, 1), color(i, j, 0), t);
-        m.quad(at(0.5, 0, relief), at(1, 0), at(1, 1), at(0.5, 1, relief), color(i, j, 1), t);
-      } else if (style === 'diag') {
-        if ((i + j) % 2) m.tri(at(0, 0), at(1, 0), at(1, 1), color(i, j, 0), 7, t).tri(at(0, 0), at(1, 1), at(0, 1), color(i, j, 1), 7, t);
-        else m.tri(at(0, 0), at(1, 0), at(0, 1), color(i, j, 0), 7, t).tri(at(1, 0), at(1, 1), at(0, 1), color(i, j, 1), 7, t);
-      } else {
-        const c = at(0.5, 0.5, relief);
-        m.tri(at(0, 0), at(1, 0), c, color(i, j, 0), 7, t).tri(at(1, 0), at(1, 1), c, color(i, j, 1), 7, t)
-          .tri(at(1, 1), at(0, 1), c, color(i, j, 2), 7, t).tri(at(0, 1), at(0, 0), c, color(i, j, 3), 7, t);
-      }
-    }
-  }
-}
+import type { P3, PaperMesh } from './paperMesh.ts';
+import { add, boxFaces, foldedFace } from './faces.ts';
+import { ISLAND_TINTS, drawIslandPiece } from './islandPieces.ts';
 
 const TINTS: Record<string, readonly [Rgb, Rgb, Rgb]> = {
   panel: [PAPER.cream, PAPER.milk, PAPER.salmon],
@@ -53,21 +21,8 @@ const TINTS: Record<string, readonly [Rgb, Rgb, Rgb]> = {
   counter: [PAPER.oat, PAPER.coral, PAPER.slate],
   roof: [PAPER.coral, PAPER.brick, PAPER.salmon],
   base: [PAPER.slate, PAPER.kraft, PAPER.oat],
+  ...ISLAND_TINTS,
 };
-
-interface Face { o: P3; u: P3; v: P3; w: number; h: number; side: 'top' | 'bottom' | 'x' | 'z' }
-
-function boxFaces(sx: number, sy: number, sz: number): Face[] {
-  const x = sx / 2, y = sy / 2, z = sz / 2;
-  return [
-    { o: [-x, y, z], u: [1, 0, 0], v: [0, 0, -1], w: sx, h: sz, side: 'top' },
-    { o: [-x, -y, -z], u: [1, 0, 0], v: [0, 0, 1], w: sx, h: sz, side: 'bottom' },
-    { o: [-x, -y, z], u: [1, 0, 0], v: [0, 1, 0], w: sx, h: sy, side: 'z' },
-    { o: [x, -y, -z], u: [-1, 0, 0], v: [0, 1, 0], w: sx, h: sy, side: 'z' },
-    { o: [x, -y, z], u: [0, 0, -1], v: [0, 1, 0], w: sz, h: sy, side: 'x' },
-    { o: [-x, -y, -z], u: [0, 0, 1], v: [0, 1, 0], w: sz, h: sy, side: 'x' },
-  ];
-}
 
 const q = new Quaternion();
 const one = new Vector3(1, 1, 1);
@@ -78,9 +33,10 @@ export function drawPiece(m: PaperMesh, p: StaticPiece, index: number): void {
   const rng = new Rng(9001 + index * 17);
   const r = pieceQuat(p);
   m.push(new Matrix4().compose(new Vector3(p.x, p.y, p.z), q.set(r.x, r.y, r.z, r.w), one));
-  const base = TINTS[p.look]![p.tint % 3]!;
+  const base = TINTS[p.look]![Math.floor(p.tint) % 3]!;
   const vary = (amount = 0.05): Rgb => shade(base, 1 + rng.signed() * amount);
 
+  if (drawIslandPiece(m, p, base, rng)) { m.pop(); return; }
   if (p.shape === 'cylinder') {
     const round = p.look === 'base' ? 14 : 6;
     m.tube([{ y: -p.sy / 2, rx: p.sx / 2 }, { y: p.sy / 2, rx: p.sx / 2 }], round, () => vary(0.07), {}, false);
@@ -118,7 +74,7 @@ function drawStack(m: PaperMesh, p: StaticPiece, rng: Rng): void {
   const layers = Math.max(1, Math.min(26, Math.round(p.sy / 0.17)));
   const h = p.sy / layers;
   const cards = [PAPER.milk, PAPER.cream, PAPER.salmon, PAPER.oat, PAPER.mist, PAPER.cream];
-  const bias = p.tint;
+  const bias = Math.floor(p.tint) % cards.length;
   for (let i = 0; i < layers; i++) {
     const top = i === layers - 1;
     const slip = top ? 0 : 0.035;

@@ -52,7 +52,7 @@ class Session {
   }
 
   async enter(): Promise<void> {
-    await this.page.click('text=Enter the Proof Yard');
+    await this.page.click('text=Practice yard');
     await this.page.waitForFunction(() => document.pointerLockElement !== null);
     await this.advance(80);
   }
@@ -201,7 +201,7 @@ async function journey(s: Session, backend: string, query: string): Promise<void
     await s.shot('drill');
     await page.mouse.up({ button: 'right' });
     for (let i = 0; i < 12; i++) await s.advance(240);
-    const r = await page.evaluate(() => ({ running: creasefall.mode.drill.running, best: creasefall.records.drill, saved: localStorage.getItem('creasefall.records.1') ?? '' }));
+    const r = await page.evaluate(() => ({ running: creasefall.yard!.drill.running, best: creasefall.records.drill, saved: localStorage.getItem('creasefall.records.1') ?? '' }));
     expect(!r.running, 'still running');
     expect(r.best > 0 && r.saved.includes(`"drill":${r.best}`), `best ${r.best} not saved`);
     return `best ${r.best}`;
@@ -254,7 +254,7 @@ async function journey(s: Session, backend: string, query: string): Promise<void
     await s.place(-30, 2, 1, 0);
     await page.keyboard.down('w'); await page.keyboard.down('Shift'); await s.advance(10); await page.keyboard.down('v');
     await s.advance(70); await s.shot('climb');
-    for (let i = 0; i < 30 && await page.evaluate(() => creasefall.mode.climb.running); i++) await s.advance(10);
+    for (let i = 0; i < 30 && await page.evaluate(() => creasefall.yard!.climb.running); i++) await s.advance(10);
     await page.keyboard.up('v'); await page.keyboard.up('w'); await page.keyboard.up('Shift');
     const best = await page.evaluate(() => creasefall.records.climb);
     expect(best > 0, 'never got there');
@@ -328,7 +328,7 @@ async function journey(s: Session, backend: string, query: string): Promise<void
     expect((await page.textContent('.prompt-text')) === 'Call the tide in', `the prompt says ${await page.textContent('.prompt-text')}`);
     await page.keyboard.press('e'); await s.advance(4);
     expect((await page.textContent('.slip-title')) === 'Tide', 'no notice');
-    for (let i = 0; i < 12 && await page.evaluate(() => creasefall.mode.tide.phase !== 'high'); i++) await s.advance(60);
+    for (let i = 0; i < 12 && await page.evaluate(() => creasefall.yard!.tide.phase !== 'high'); i++) await s.advance(60);
     await s.place(-60.5, 1.6, -15, 0.7); await s.advance(8);
     expect(await page.isVisible('.state.ink'), 'not standing in ink');
     await page.keyboard.press('h'); await s.advance(2); await page.keyboard.press('z'); await s.advance(40);
@@ -337,19 +337,19 @@ async function journey(s: Session, backend: string, query: string): Promise<void
     const r = await page.evaluate(() => ({ hp: creasefall.player.health + creasefall.player.laminate, blots: creasefall.sim.ink.blots.length }));
     expect(r.blots === 1 && r.hp === hp && !(await page.isVisible('.state.ink')), `${r.blots} blotters, ${hp - r.hp} health lost on it`);
     await s.place(0, 2, 20, 0); await page.keyboard.press('h');
-    for (let i = 0; i < 12 && await page.evaluate(() => creasefall.mode.tide.phase !== 'low'); i++) await s.advance(150);
+    for (let i = 0; i < 12 && await page.evaluate(() => creasefall.yard!.tide.phase !== 'low'); i++) await s.advance(150);
   });
 
   await s.check('the course starts at its first gate and points to the next', async () => {
     await s.place(24, 2, 21, 0);
     await page.keyboard.down('w'); await s.advance(60); await page.keyboard.up('w');
-    expect(await page.evaluate(() => creasefall.mode.course.running), 'not running');
+    expect(await page.evaluate(() => creasefall.yard!.course.running), 'not running');
     expect((await page.textContent('.way-text'))!.endsWith(' m'), 'no distance shown');
   });
 
   await s.check('being defeated shows who, what and from where, then play goes on', async () => {
     await s.place(-22, 2, 7, 1.5);
-    await page.evaluate(() => { const b = creasefall.mode.sparrer!.brain; if (b.kind === 'sparrer') b.active = true; creasefall.player.laminate = 0; creasefall.player.health = 30; });
+    await page.evaluate(() => { const b = creasefall.yard!.sparrer!.brain; if (b.kind === 'sparrer') b.active = true; creasefall.player.laminate = 0; creasefall.player.health = 30; });
     for (let i = 0; i < 40 && (await s.state()).alive; i++) await s.advance(20);
     expect(!(await s.state()).alive, 'the sparring partner never won');
     await s.advance(40);
@@ -505,11 +505,11 @@ async function thumbs(s: Session): Promise<void> {
     await finger('pointerup', 1);
     await s.place(3.4, 2, -1.6, 0); await s.advance(20);
     await s.shot('touch'); await tap('.prompt'); await s.advance(3);
-    expect(await page.evaluate(() => creasefall.mode.drill.running), 'the prompt did nothing');
+    expect(await page.evaluate(() => creasefall.yard!.drill.running), 'the prompt did nothing');
     expect(await page.evaluate(() => creasefall.input.device === 'touch'), 'the browser invented a mouse');
   });
   await s.check('folds, cuts and changes paper with taps', async () => {
-    if (await page.evaluate(() => creasefall.mode.drill.running)) { await tap('.prompt'); await s.advance(3); }
+    if (await page.evaluate(() => creasefall.yard!.drill.running)) { await tap('.prompt'); await s.advance(3); }
     const folded = (): Promise<{ mine: number; cut: number; folding: number; stock: number }> => page.evaluate(() => {
       const f = creasefall.player, own = [...creasefall.sim.folds.pieces.values()].filter((q) => q.owner === f.id);
       return { mine: own.length, cut: own.filter((q) => q.cut > 0).length, folding: f.folding, stock: f.stock };

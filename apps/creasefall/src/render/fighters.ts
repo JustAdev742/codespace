@@ -1,15 +1,14 @@
-import { Group } from 'three/webgpu';
+import { Group, Matrix4 } from 'three/webgpu';
 import type { Camera, Vector3 } from 'three/webgpu';
 import { WEAPON_ORDER } from '../config/balance.ts';
 import type { WeaponId } from '../config/balance.ts';
 import { clamp01, lerp, lerpAngle, smoothstep } from '../core/math.ts';
-import type { Fighter } from '../sim/fighter.ts';
 import type { Sim } from '../sim/sim.ts';
 import type { SimEvent } from '../sim/types.ts';
 import { FighterAnim, PART_COUNT, kickScale } from './fighterAnim.ts';
 import type { ViewPose } from './fighterAnim.ts';
-import { OUTFITS, Slot, fighterShape } from './fighterModel.ts';
-import type { FighterColours } from './fighterModel.ts';
+import type { LooseWeapon } from './fieldProps.ts';
+import { Slot, fighterShape, outfitOf } from './fighterModel.ts';
 import { STOCK_TONES } from './folds.ts';
 import { PAPER, mixRgb, shade } from './palette.ts';
 import type { Rgb } from './palette.ts';
@@ -17,7 +16,9 @@ import type { PaperWorld } from './paper.ts';
 import { PaperMesh } from './paperMesh.ts';
 import type { P3 } from './paperMesh.ts';
 import { RigBatch } from './rig.ts';
-import { GUNS, GUN_PARTS, STOCKS } from './weaponModels.ts';
+import { GUNS, GUN_PARTS, Gun, STOCKS } from './weaponModels.ts';
+
+const m0 = new Matrix4(), m1 = new Matrix4();
 
 /** What the local player's view adds on top of the last simulated tick. */
 export interface LocalView { id: number; yaw: number; pitch: number; hidden: number }
@@ -70,7 +71,7 @@ export class Fighters {
     this.fans = new RigBatch(world, fanShape(), 1, 24, { double: true, creaseWidth: 0.003, uvScale: 3 });
     this.group.add(this.fans.mesh);
     for (const id of WEAPON_ORDER) {
-      const batch = new RigBatch(world, GUNS[id].shape(), GUN_PARTS, capacity, { creaseWidth: 0.0016, uvScale: 5 });
+      const batch = new RigBatch(world, GUNS[id].shape(), GUN_PARTS, capacity + 50, { creaseWidth: 0.0016, uvScale: 5 });
       this.guns[id] = batch;
       this.group.add(batch.mesh);
     }
@@ -81,6 +82,8 @@ export class Fighters {
     if (!a) { a = new FighterAnim(); this.anims.set(id, a); }
     return a;
   }
+
+  clear(): void { this.anims.clear(); }
 
   /** Gives every weapon batch one invisible instance, so its shaders are ready before it is drawn. */
   warm(): void {
@@ -107,15 +110,11 @@ export class Fighters {
     }
   }
 
-  private colours(f: Fighter): FighterColours {
-    if (f.brain.kind === 'player') return OUTFITS.player;
-    return f.brain.kind === 'sparrer' ? OUTFITS.sparrer : OUTFITS.dummy;
-  }
-
-  update(sim: Sim, alpha: number, dt: number, camera: Camera, local: LocalView): void {
+  update(sim: Sim, alpha: number, dt: number, camera: Camera, local: LocalView, loose: readonly LooseWeapon[] = []): void {
     const counts: Record<WeaponId, number> = { band: 0, stapler: 0, punch: 0, compass: 0, wax: 0 };
     let i = 0, papers = 0, fans = 0;
     for (const f of sim.fighters) {
+      if (f.away && f.id !== local.id) continue;
       const p = this.pose;
       p.x = lerp(f.prevPos.x, f.pos.x, alpha);
       p.y = lerp(f.prevPos.y, f.pos.y, alpha) + f.stepOffset;
@@ -131,7 +130,7 @@ export class Fighters {
       const w = f.weapon;
       const batch = w ? this.guns[w.id] : null;
       const gi = w ? counts[w.id]++ : 0;
-      const c = this.colours(f);
+      const c = outfitOf(f, sim.fighters);
       // Soaked paper is darker; scorched paper is browner.
       const wet = clamp01(f.soaked / 1.5), hot = f.alight > 0 ? 0.3 : 0;
       const worn = (k: Rgb): Rgb => (wet > 0 || hot > 0 ? mixRgb(mixRgb(k, PAPER.ink, wet * 0.42), PAPER.umber, hot) : k);
@@ -156,6 +155,17 @@ export class Fighters {
       i++;
     }
     this.bodies.commit(i);
+    for (const l of loose) {
+      const batch = this.guns[l.id], n = counts[l.id], model = GUNS[l.id], stock = STOCKS[l.rarity]!;
+      if (n >= batch.capacity) continue;
+      counts[l.id]++;
+      batch.setPart(n, Gun.body, l.at);
+      batch.setPart(n, Gun.action, m0.multiplyMatrices(l.at, m1.makeTranslation(...model.action)));
+      batch.setPart(n, Gun.mag, m0.multiplyMatrices(l.at, m1.makeTranslation(...model.mag)));
+      batch.hidePart(n, Gun.cord);
+      batch.setSlot(n, 1, stock.main); batch.setSlot(n, 2, stock.trim);
+      batch.setMisc(n, l.fade, 0, l.rarity === 4 ? 0.75 : l.rarity === 3 ? 0.12 : 0);
+    }
     this.sheets.commit(papers);
     this.fans.commit(fans);
     for (const id of WEAPON_ORDER) this.guns[id].commit(counts[id]);

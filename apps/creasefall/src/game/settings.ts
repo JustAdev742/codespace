@@ -1,3 +1,4 @@
+import type { Difficulty } from '../config/balance.ts';
 import type { ACCENTS } from '../render/palette.ts';
 import type { Quality } from '../render/view.ts';
 
@@ -7,10 +8,11 @@ export const ACTIONS = [
   ['jump', 'Jump, climb, open the plane'], ['sprint', 'Sprint'], ['crouch', 'Crouch and slide'],
   ['fire', 'Fire'], ['aim', 'Aim'], ['reload', 'Reload'], ['interact', 'Use'], ['shoulder', 'Swap shoulder'],
   ['next', 'Next weapon'], ['prev', 'Previous weapon'],
-  ['slot1', 'Weapon 1'], ['slot2', 'Weapon 2'], ['slot3', 'Weapon 3'], ['slot4', 'Weapon 4'], ['slot5', 'Weapon 5'],
+  ['slot1', 'Weapon 1'], ['slot2', 'Weapon 2'], ['slot3', 'Weapon 3'], ['slot4', 'Weapon 4, or laminate in a match'], ['slot5', 'Weapon 5, or paste in a match'],
   ['panel', 'Fold a panel'], ['slope', 'Fold a slope'], ['bridge', 'Fold a bridge'], ['dome', 'Fold a dome'],
   ['refold', 'Cut or refold a piece'], ['stock', 'Change paper stock'],
-  ['gadget', 'Use the fan or blotter'], ['gadgetNext', 'Swap fan and blotter'],
+  ['gadget', 'Use a gadget'], ['gadgetNext', 'Swap gadgets'],
+  ['map', 'Open the map'],
   ['debug', 'Performance overlay'],
 ] as const;
 
@@ -27,7 +29,7 @@ export const DEFAULT_BINDINGS: Bindings = {
   slot1: ['Digit1', '', ''], slot2: ['Digit2', '', ''], slot3: ['Digit3', '', ''], slot4: ['Digit4', '', ''], slot5: ['Digit5', '', ''],
   panel: ['KeyQ', 'Mouse3', 'Pad14'], slope: ['KeyV', 'Mouse4', 'Pad12'], bridge: ['KeyX', '', 'Pad15'], dome: ['KeyG', '', 'Pad13'],
   refold: ['KeyF', '', 'Pad8'], stock: ['KeyB', '', ''],
-  gadget: ['KeyZ', '', 'Pad11'], gadgetNext: ['KeyH', '', ''],
+  gadget: ['KeyZ', '', 'Pad11'], gadgetNext: ['KeyH', '', ''], map: ['KeyM', 'Tab', ''],
   debug: ['F3', '', ''],
 };
 
@@ -67,6 +69,8 @@ export interface Settings {
   shake: number;
   damageNumbers: boolean;
   lessons: boolean;
+  /** How clever the others are. Never how tough. */
+  difficulty: Difficulty;
   bindings: Bindings;
 }
 
@@ -75,7 +79,7 @@ export const DEFAULT_SETTINGS: Settings = {
   toggleAim: false, toggleCrouch: false, toggleSprint: false, instantFold: true, weaponBack: false, touchWeaponBack: true,
   master: 0.8, effects: 1, music: 0.6, ambience: 0.7, interfaceVolume: 0.8,
   quality: 'auto', dynamicResolution: true, fov: 62,
-  colours: 'standard', motion: 'system', shake: 1, damageNumbers: true, lessons: true,
+  colours: 'standard', motion: 'system', shake: 1, damageNumbers: true, lessons: true, difficulty: 'even',
   bindings: DEFAULT_BINDINGS,
 };
 
@@ -85,6 +89,12 @@ export interface Records {
   course: number;
   /** Seconds to the high ring, or 0. */
   climb: number;
+  matches: number;
+  wins: number;
+  /** Best place so far, or 0. */
+  best: number;
+  /** Most others unfolded in one match. */
+  defeats: number;
   /** Lessons already completed. */
   lessons: string[];
 }
@@ -123,6 +133,7 @@ export function sanitize(saved: Record<string, unknown>): Settings {
   if (!['auto', 'low', 'medium', 'high'].includes(s.quality)) s.quality = 'auto';
   if (!['standard', 'deutan', 'protan', 'tritan'].includes(s.colours)) s.colours = 'standard';
   if (!['system', 'full', 'reduced'].includes(s.motion)) s.motion = 'system';
+  if (!['gentle', 'even', 'sharp'].includes(s.difficulty)) s.difficulty = 'even';
   const b = saved.bindings as Record<string, unknown> | undefined;
   const kept = new Set<Action>();
   for (const [a] of ACTIONS) {
@@ -143,10 +154,10 @@ export const saveSettings = (s: Settings): void => write(SETTINGS_KEY, s);
 
 export function loadRecords(): Records {
   const r = read(RECORDS_KEY);
+  const n = (k: string): number => (typeof r[k] === 'number' && Number.isFinite(r[k]) ? (r[k] as number) : 0);
   return {
-    drill: typeof r.drill === 'number' ? r.drill : 0,
-    course: typeof r.course === 'number' ? r.course : 0,
-    climb: typeof r.climb === 'number' ? r.climb : 0,
+    drill: n('drill'), course: n('course'), climb: n('climb'),
+    matches: n('matches'), wins: n('wins'), best: n('best'), defeats: n('defeats'),
     lessons: Array.isArray(r.lessons) ? r.lessons.filter((x): x is string => typeof x === 'string') : [],
   };
 }

@@ -1,16 +1,18 @@
 import {
-  BackSide, Color, DoubleSide, Group, Mesh, MeshBasicNodeMaterial, PlaneGeometry, SphereGeometry,
+  BackSide, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, MeshBasicNodeMaterial, Sphere, SphereGeometry, Vector3,
 } from 'three/webgpu';
 import {
-  Fn, cameraPosition, float, max, mix, positionWorld, smoothstep, texture, time, uniform, vec2, vec3, vec4,
+  Fn, cameraPosition, float, max, mix, positionLocal, positionWorld, smoothstep, texture, time, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { Matrix4 } from 'three/webgpu';
+import { BALANCE } from '../config/balance.ts';
 import { Rng } from '../core/rng.ts';
 import { PAPER, hex, mixRgb, shade } from './palette.ts';
 import type { Rgb } from './palette.ts';
 import { PaperMesh, NONE } from './paperMesh.ts';
 import type { P3 } from './paperMesh.ts';
 import { paperMaterial } from './paper.ts';
+import { LIGHTHOUSE } from '../sim/island/plan.ts';
 import type { Node, PaperWorld } from './paper.ts';
 
 const lin = (c: Rgb): Node => {
@@ -144,46 +146,79 @@ export function makeSea(world: PaperWorld): Mesh {
     return vec4(col, 1);
   })();
   m.maskNode = world.blotted((positionWorld as Node).xz).lessThan(0.5);
-  const g = new PlaneGeometry(3600, 3600, 1, 1);
-  g.rotateX(-Math.PI / 2);
+  // Rings around the point the ink leans towards: between two of them the surface is straight, so few are needed.
+  m.positionNode = vec3(positionLocal.x, world.inkHeight(positionLocal.xz.add(world.inkCentre)), positionLocal.z);
+  const rings = [0, BALANCE.flood.core, 90, 220, 420, BALANCE.flood.core + BALANCE.flood.reach, 1400, 3400], n = 144;
+  const points = new Float32Array(rings.length * n * 3), index: number[] = [];
+  rings.forEach((r, j) => { for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; points.set([Math.sin(a) * r, 0, Math.cos(a) * r], (j * n + i) * 3); } });
+  for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < n; i++) { const a = j * n + i, b = j * n + ((i + 1) % n), c = a + n, d = b + n; if (j > 0) index.push(a, c, b); index.push(b, c, d); }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(points, 3));
+  g.setIndex(index);
+  g.boundingSphere = new Sphere(new Vector3(), 4000);
   const mesh = new Mesh(g, m);
+  mesh.frustumCulled = false;
   mesh.name = 'sea';
   return mesh;
 }
 
+export type Setting = 'yard' | 'island';
+
+/** Middle of the lantern room. */
+const LAMP = LIGHTHOUSE.lamp - 8;
+
+/** Where the clouds hang, which islands lie on the horizon, and where the lamp turns, in each of the two worlds. */
+const SETTINGS = {
+  yard: { clouds: 15, near: 210, far: 520, low: 46, high: 128, lamp: { x: -150, y: 60.6, z: -250, reach: 260 } },
+  island: { clouds: 22, near: 640, far: 980, low: 120, high: 330, lamp: { x: 0, y: LAMP, z: 0, reach: 520 } },
+} as const;
+
 /** Cut-out clouds hung on threads, and far islands in fading layers. */
 export class Backdrop {
   readonly group = new Group();
-  private readonly clouds = new Group();
+  private readonly clouds: Group[] = [];
 
-  constructor(world: PaperWorld) {
-    const rng = new Rng(5150);
-    const clouds = new PaperMesh();
-    for (let i = 0; i < 15; i++) {
-      const a = (i / 15) * Math.PI * 2 + rng.signed() * 0.16;
-      const d = rng.range(210, 520);
-      const y = rng.range(46, 128) + d * 0.05;
-      const w = rng.range(34, 78) * (0.7 + d / 700);
-      clouds.push(new Matrix4().makeRotationY(-a + Math.PI / 2 + rng.signed() * 0.2).setPosition(Math.cos(a) * d, y, Math.sin(a) * d));
-      cloud(clouds, rng, w);
-      clouds.pop();
+  constructor(world: PaperWorld, setting: Setting) {
+    const rng = new Rng(5150), S = SETTINGS[setting];
+    // Two shells of clouds that drift at their own pace.
+    for (const half of [0, 1]) {
+      const shapes = new PaperMesh();
+      for (let i = half; i < S.clouds; i += 2) {
+        const a = (i / S.clouds) * Math.PI * 2 + rng.signed() * 0.16;
+        const d = rng.range(S.near, S.far);
+        const y = rng.range(S.low, S.high) + d * 0.05;
+        const w = rng.range(34, 78) * (0.7 + d / 700);
+        shapes.push(new Matrix4().makeRotationY(-a + Math.PI / 2 + rng.signed() * 0.2).setPosition(Math.cos(a) * d, y, Math.sin(a) * d));
+        cloud(shapes, rng, w);
+        shapes.pop();
+      }
+      const mesh = new Mesh(shapes.build(), paperMaterial(world, { double: true, wicks: false, creaseWidth: 0.09, uvScale: 0.04 }));
+      mesh.frustumCulled = false;
+      const shell = new Group();
+      shell.add(mesh);
+      this.clouds.push(shell);
+      this.group.add(shell);
     }
-    const cm = paperMaterial(world, { double: true, wicks: false, creaseWidth: 0.09, uvScale: 0.04 });
-    const mesh = new Mesh(clouds.build(), cm);
-    mesh.frustumCulled = false;
-    this.clouds.add(mesh);
-    this.group.add(this.clouds);
 
     const far = new PaperMesh();
-    farIslands(far, rng);
+    if (setting === 'yard') {
+      ridges(far, rng, 9, 360, 34, PAPER.salmon);
+      ridges(far, rng, 11, 640, 78, PAPER.coral);
+      ridges(far, rng, 12, 980, 130, PAPER.dusk);
+      lighthouse(far, S.lamp.x, S.lamp.z);
+    } else {
+      ridges(far, rng, 8, 1080, 74, PAPER.salmon);
+      ridges(far, rng, 11, 1500, 170, PAPER.dusk);
+    }
     const islands = new Mesh(far.build(), paperMaterial(world, { creaseWidth: 0.16, uvScale: 0.05, double: true }));
     islands.frustumCulled = false;
     this.group.add(islands);
-    this.group.add(lightBeam());
+    this.group.add(lightBeam(S.lamp));
   }
 
   update(dt: number, wind: { x: number; z: number }): void {
-    this.clouds.rotation.y += dt * 0.0011 * (1 + Math.hypot(wind.x, wind.z) * 0.3);
+    const drift = dt * 0.0011 * (1 + Math.hypot(wind.x, wind.z) * 0.3);
+    this.clouds.forEach((c, i) => { c.rotation.y += drift * (i ? 1.5 : 1); });
     beamYaw.value += dt * 0.35;
   }
 }
@@ -225,44 +260,35 @@ function cloud(m: PaperMesh, rng: Rng, w: number): void {
   }
 }
 
-function farIslands(m: PaperMesh, rng: Rng): void {
-  const ring = (count: number, dist: number, height: number, tint: Rgb) => {
-    for (let i = 0; i < count; i++) {
-      const a = (i / count) * Math.PI * 2 + rng.signed() * 0.3;
-      const d = dist * rng.range(0.86, 1.2);
-      const cx = Math.cos(a) * d, cz = Math.sin(a) * d;
-      const peaks = 2 + rng.int(3);
-      for (let k = 0; k < peaks; k++) {
-        const h = height * rng.range(0.35, 1);
-        const r = h * rng.range(1.0, 1.7);
-        const px = cx + rng.signed() * height * 1.5, pz = cz + rng.signed() * height * 1.5;
-        const sides = 7;
-        const tip: P3 = [px + rng.signed() * r * 0.2, h, pz + rng.signed() * r * 0.2];
-        const mid: P3[] = [], low: P3[] = [];
-        for (let s = 0; s < sides; s++) {
-          const b = (s / sides) * Math.PI * 2;
-          const rr = r * rng.range(0.82, 1.15);
-          low.push([px + Math.sin(b) * rr, -2, pz + Math.cos(b) * rr]);
-          mid.push([px + Math.sin(b + 0.3) * rr * 0.52, h * rng.range(0.36, 0.56), pz + Math.cos(b + 0.3) * rr * 0.52]);
-        }
-        for (let s = 0; s < sides; s++) {
-          const n = (s + 1) % sides;
-          const c = (f: number): Rgb => shade(mixRgb(tint, PAPER.cream, f), 1 + rng.signed() * 0.06);
-          m.tri(low[s]!, low[n]!, mid[s]!, c(0)).tri(low[n]!, mid[n]!, mid[s]!, c(0.15)).tri(mid[s]!, mid[n]!, tip, c(0.5));
-        }
+function ridges(m: PaperMesh, rng: Rng, count: number, dist: number, height: number, tint: Rgb): void {
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2 + rng.signed() * 0.3;
+    const d = dist * rng.range(0.86, 1.2);
+    const cx = Math.cos(a) * d, cz = Math.sin(a) * d;
+    const peaks = 2 + rng.int(3);
+    for (let k = 0; k < peaks; k++) {
+      const h = height * rng.range(0.35, 1);
+      const r = h * rng.range(1.0, 1.7);
+      const px = cx + rng.signed() * height * 1.5, pz = cz + rng.signed() * height * 1.5;
+      const sides = 7;
+      const tip: P3 = [px + rng.signed() * r * 0.2, h, pz + rng.signed() * r * 0.2];
+      const mid: P3[] = [], low: P3[] = [];
+      for (let s = 0; s < sides; s++) {
+        const b = (s / sides) * Math.PI * 2;
+        const rr = r * rng.range(0.82, 1.15);
+        low.push([px + Math.sin(b) * rr, -2, pz + Math.cos(b) * rr]);
+        mid.push([px + Math.sin(b + 0.3) * rr * 0.52, h * rng.range(0.36, 0.56), pz + Math.cos(b + 0.3) * rr * 0.52]);
+      }
+      for (let s = 0; s < sides; s++) {
+        const n = (s + 1) % sides;
+        const c = (f: number): Rgb => shade(mixRgb(tint, PAPER.cream, f), 1 + rng.signed() * 0.06);
+        m.tri(low[s]!, low[n]!, mid[s]!, c(0)).tri(low[n]!, mid[n]!, mid[s]!, c(0.15)).tri(mid[s]!, mid[n]!, tip, c(0.5));
       }
     }
-  };
-  ring(9, 360, 34, PAPER.salmon);
-  ring(11, 640, 78, PAPER.coral);
-  ring(12, 980, 130, PAPER.dusk);
-  lighthouse(m);
+  }
 }
 
-const LIGHTHOUSE = { x: -150, z: -250 };
-
-function lighthouse(m: PaperMesh): void {
-  const { x, z } = LIGHTHOUSE;
+function lighthouse(m: PaperMesh, x: number, z: number): void {
   m.push(new Matrix4().makeTranslation(x, 0, z));
   const rng = new Rng(77);
   m.tube([{ y: -3, rx: 44 }, { y: 6, rx: 30 }, { y: 13, rx: 13 }], 9, () => shade(PAPER.salmon, 1 + rng.signed() * 0.07));
@@ -276,19 +302,20 @@ function lighthouse(m: PaperMesh): void {
 
 const beamYaw = uniform(0) as Node;
 
-function lightBeam(): Mesh {
+function lightBeam(lamp: { x: number; y: number; z: number; reach: number }): Mesh {
   const g = new PaperMesh();
-  const l = 260, w = 26;
+  const l = lamp.reach, w = l * 0.1;
   for (const s of [1, -1]) {
     g.tri([0, 0, 0], [s * l, -w * 0.4, 0], [s * l, w * 0.4, 0], [1, 1, 1], NONE);
   }
   const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: DoubleSide, fog: false }) as unknown as Node;
   m.colorNode = Fn(() => {
-    const d = positionWorld.sub(vec3(LIGHTHOUSE.x, 60.6, LIGHTHOUSE.z)).length() as Node;
-    return vec4(vec3(1.0, 0.87, 0.6), float(1).sub(d.div(l)).clamp(0, 1).pow(1.6).mul(0.34));
+    const d = positionWorld.sub(vec3(lamp.x, lamp.y, lamp.z)).length() as Node;
+    // Clear of the lamp itself, where the camera may stand.
+    return vec4(vec3(1.0, 0.87, 0.6), float(1).sub(d.div(l)).clamp(0, 1).pow(1.6).mul(0.34).mul(smoothstep(3, 30, cameraPosition.sub(vec3(lamp.x, lamp.y, lamp.z)).length())));
   })();
   const mesh = new Mesh(g.build(), m);
-  mesh.position.set(LIGHTHOUSE.x, 60.6, LIGHTHOUSE.z);
+  mesh.position.set(lamp.x, lamp.y, lamp.z);
   mesh.onBeforeRender = () => { mesh.rotation.y = beamYaw.value as number; };
   mesh.renderOrder = 4;
   mesh.name = 'beam';

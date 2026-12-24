@@ -286,6 +286,9 @@ export class FoldsView {
     }
   }
 
+  /** Forgets one match before the next. */
+  clear(): void { this.known.clear(); this.whole.clear(); this.wrecks = []; this.dirty = true; }
+
   setAccents(a: AccentSet): void { this.bad = hex(a.danger); this.good = hex(a.laminate); }
 
   handle(ev: SimEvent, sim: Sim, me: Fighter): void {

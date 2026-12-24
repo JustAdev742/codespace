@@ -22,7 +22,7 @@ describe('settings', () => {
     for (const bad of ['', '{', 'null', '[]', '42', '"x"', '{"bindings":{"jump":"Space"}}', '{"bindings":7}']) {
       store.set('creasefall.settings.1', bad); store.set('creasefall.records.1', bad);
       expect(loadSettings()).toEqual(DEFAULT_SETTINGS);
-      expect(loadRecords()).toEqual({ drill: 0, course: 0, climb: 0, lessons: [] });
+      expect(loadRecords()).toEqual({ drill: 0, course: 0, climb: 0, matches: 0, wins: 0, best: 0, defeats: 0, lessons: [] });
     }
     const s = sanitize({ sensitivity: 9999, fov: -3, master: 'loud', quality: 'ultra', colours: 'constructor', shake: Number.NaN, extra: 1 });
     expect(s.sensitivity).toBe(5);
@@ -72,7 +72,7 @@ describe('settings', () => {
   });
 
   it('keep records and finished lessons', () => {
-    saveRecords({ drill: 420, course: 31.5, climb: 18.25, lessons: ['walk', 'shoot'] });
-    expect(loadRecords()).toEqual({ drill: 420, course: 31.5, climb: 18.25, lessons: ['walk', 'shoot'] });
+    saveRecords({ drill: 420, course: 31.5, climb: 18.25, matches: 7, wins: 2, best: 1, defeats: 5, lessons: ['walk', 'shoot'] });
+    expect(loadRecords()).toEqual({ drill: 420, course: 31.5, climb: 18.25, matches: 7, wins: 2, best: 1, defeats: 5, lessons: ['walk', 'shoot'] });
   });
 });

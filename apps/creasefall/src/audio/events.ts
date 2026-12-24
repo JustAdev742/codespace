@@ -87,6 +87,16 @@ export function soundFor(ev: SimEvent, sim: Sim, audio: AudioEngine, me: number,
     case 'nogadget': if (ev.fighter === me) audio.play('refuse'); break;
     case 'wind': if (ev.phase === 'turn') audio.play('veer', { gain: 0.9 }); break;
     case 'tide': if (ev.phase === 'warn') audio.play('tideCall', { important: true }); break;
+    case 'launch': by('glideOpen', ev.fighter, { near: 9, important: ev.fighter === me }); break;
+    case 'spring': audio.play('spring', { at: ev.at, near: 7, important: ev.fighter === me }); break;
+    case 'open': audio.play('envelope', { at: ev.at, near: 5, important: ev.fighter === me }); break;
+    case 'pickup': if (ev.fighter === me) audio.play(ev.kind === 'weapon' ? 'equip' : 'pick', { gain: ev.kind === 'weapon' ? 1 : 0.8, rate: ev.kind === 'weapon' ? 1 + ev.rarity * 0.07 : ev.kind === 'sleeve' ? 1.2 : ev.kind === 'paste' ? 0.85 : 1, important: true }); break;
+    case 'mend': if (ev.phase === 'start') by(ev.what === 'sleeve' ? 'sleeve' : 'paste', ev.fighter, { near: 3, important: ev.fighter === me }); else if (ev.phase === 'end') by('mended', ev.fighter, { near: 3, rate: ev.what === 'sleeve' ? 1.25 : 1, important: ev.fighter === me }); break;
+    case 'ribbon': if (ev.phase === 'throw') by('ribbon', ev.fighter, { near: 6, important: ev.fighter === me }); else if (ev.phase === 'hold') audio.play('snip', { at: ev.at, near: 6, rate: 0.7 }); break;
+    case 'decoy': by(ev.phase === 'out' ? 'refold' : 'unfold', ev.phase === 'out' ? ev.fighter : ev.decoy, { near: 5, rate: 1.3 }); break;
+    case 'flood': if (ev.stage === 'rise') audio.play('horn', { important: true, gain: 1 }); else if (ev.stage === 'sink') audio.play('horn', { important: true, rate: 0.75 }); break;
+    case 'out': if (ev.fighter !== me && ev.by === me && ev.left > 1) audio.play('gate', { rate: 1.2, delay: 0.12, important: true }); break;
+    case 'over': if (ev.winner === me) { audio.play('finish', { important: true, delay: 0.2 }); audio.play('finish', { important: true, rate: 1.26, delay: 0.75, gain: 0.8 }); } break;
     case 'refold': by('refold', ev.fighter, { near: 5 }); break;
     case 'splash': by('splash', ev.fighter, { near: 6 }); break;
     case 'interact': if (ev.target === 'drill') audio.play('bell'); else if (ev.target === 'climb') audio.play('bell', { rate: 1.12 }); else if (ev.target === 'clear') audio.play('tumble'); else if (ev.target === 'stock') audio.play('shuffle'); else if (ev.target === 'tide') audio.play('bell', { rate: 0.7 }); else if (ev.target !== 'match') audio.play('uiPress'); break;

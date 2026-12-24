@@ -1,3 +1,5 @@
+import { SKILLS } from '../config/balance.ts';
+import type { Difficulty } from '../config/balance.ts';
 import type { Input } from '../input/input.ts';
 import { ACTIONS, DEFAULT_BINDINGS, DEFAULT_SETTINGS, inputName, rebind, saveSettings } from '../game/settings.ts';
 import type { Action, Records, Settings } from '../game/settings.ts';
@@ -5,17 +7,22 @@ import { touchPossible } from '../input/touch.ts';
 import { ACCENTS } from '../render/palette.ts';
 import { h } from './dom.ts';
 import { clock } from './hud.ts';
+import { ordinal } from './result.ts';
+import type { Result } from './result.ts';
 
 export interface MenuHooks {
-  play(): void;
+  match(): void;
+  yard(): void;
   resume(): void;
   quit(): void;
   resetLessons(): void;
   changed(key: keyof Settings): void;
+  /** The map as it is now, or null where there is none. */
+  map(): HTMLElement | null;
   sound(kind: 'move' | 'press' | 'page'): void;
 }
 
-type Page = 'title' | 'pause' | 'settings';
+type Page = 'title' | 'pause' | 'settings' | 'result';
 type Tab = 'Controls' | 'Touch' | 'Aiming' | 'Sound' | 'Picture' | 'Comfort';
 const TABS: readonly Tab[] = ['Controls', ...(touchPossible() ? ['Touch' as const] : []), 'Aiming', 'Sound', 'Picture', 'Comfort'];
 
@@ -25,7 +32,8 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select';
 export class Menus {
   readonly root = h('div', { class: 'menus' });
   page: Page | null = null;
-  private from: 'title' | 'pause' = 'title';
+  result: Result | null = null;
+  private from: Exclude<Page, 'settings'> = 'title';
   private tab: Tab = 'Controls';
   private readonly s: Settings;
   private readonly records: Records;
@@ -44,7 +52,7 @@ export class Menus {
     if (page !== 'settings') this.from = page;
     this.page = page;
     this.root.dataset.page = page;
-    this.root.replaceChildren(page === 'title' ? this.title() : page === 'pause' ? this.pause() : this.settings());
+    this.root.replaceChildren(page === 'title' ? this.title() : page === 'pause' ? this.pause() : page === 'result' ? this.outcome(this.result!) : this.settings());
     this.root.hidden = false;
     (this.root.querySelector('[data-first]') as HTMLElement | null)?.focus({ preventScroll: true });
   }
@@ -68,27 +76,67 @@ export class Menus {
   private goSettings = (): void => { this.hooks.sound('page'); this.open('settings'); };
 
   private title(): HTMLElement {
-    const r = this.records;
-    const bests = h('dl', { class: 'bests' });
-    if (r.drill > 0) bests.append(h('dt', {}, 'Best ring drill'), h('dd', {}, String(r.drill)));
-    if (r.course > 0) bests.append(h('dt', {}, 'Best course'), h('dd', {}, clock(r.course)));
-    if (r.climb > 0) bests.append(h('dt', {}, 'Best climb'), h('dd', {}, clock(r.climb)));
+    const r = this.records, bests = h('dl', { class: 'bests' });
+    const add = (k: string, v: string): void => { bests.append(h('dt', {}, k), h('dd', {}, v)); };
+    if (r.matches > 0) {
+      add('Matches won', `${r.wins} of ${r.matches}`);
+      if (r.wins === 0) add('Best place', ordinal(r.best));
+      if (r.defeats > 0) add('Most others unfolded', String(r.defeats));
+    }
+    if (r.drill > 0) add('Best ring drill', String(r.drill));
+    if (r.course > 0) add('Best course', clock(r.course));
+    if (r.climb > 0) add('Best climb', clock(r.climb));
     return h('main', { class: 'title' },
       h('h1', { class: 'sr' }, 'Creasefall'),
       h('nav', { 'aria-label': 'Main menu' },
-        this.button('Enter the Proof Yard', this.hooks.play, { class: 'card main', 'data-first': true }),
-        this.button('Settings', this.goSettings)),
+        this.button('Launch a match', this.hooks.match, { class: 'card main', 'data-first': true }),
+        this.skills(),
+        h('div', { class: 'pair' }, this.button('Practice yard', this.hooks.yard), this.button('Settings', this.goSettings))),
       bests.childElementCount ? bests : null);
   }
 
+  /** How good the others are. It changes their eyes and judgement, never what they can take. */
+  private skills(): HTMLElement {
+    const note = h('p', { class: 'skill-note', 'aria-live': 'polite' }, SKILLS[this.s.difficulty].note);
+    const group = h('div', { class: 'skills', role: 'group', 'aria-label': 'How good the others are' });
+    for (const id of Object.keys(SKILLS) as Difficulty[]) {
+      const b = h('button', { type: 'button', class: 'skill', 'aria-pressed': String(id === this.s.difficulty) }, SKILLS[id].name);
+      b.addEventListener('click', () => {
+        this.s.difficulty = id;
+        this.commit('difficulty');
+        note.textContent = SKILLS[id].note;
+        for (const o of group.children) o.setAttribute('aria-pressed', String(o === b));
+      });
+      group.append(b);
+    }
+    return h('div', { class: 'skill-row' }, group, note);
+  }
+
   private pause(): HTMLElement {
-    return h('main', { class: 'pause sheet' },
-      h('h1', {}, 'Paused'),
-      h('nav', { 'aria-label': 'Pause menu' },
-        this.button('Resume', this.hooks.resume, { class: 'card main', 'data-first': true }),
-        this.button('Settings', this.goSettings),
-        this.button('Show the lessons again', () => { this.hooks.resetLessons(); this.hooks.resume(); }),
-        this.button('Leave the yard', this.hooks.quit)));
+    const map = this.hooks.map();
+    return h('main', { class: `pause sheet${map ? ' with-map' : ''}` },
+      h('div', {},
+        h('h1', {}, 'Paused'),
+        h('nav', { 'aria-label': 'Pause menu' },
+          this.button('Resume', this.hooks.resume, { class: 'card main', 'data-first': true }),
+          this.button('Settings', this.goSettings),
+          this.button('Show the lessons again', () => { this.hooks.resetLessons(); this.hooks.resume(); }),
+          this.button(map ? 'Leave the match' : 'Leave the yard', this.hooks.quit))),
+      map);
+  }
+
+  /** What happened, why, and the way straight back in. */
+  private outcome(r: Result): HTMLElement {
+    const list = (facts: ReadonlyArray<readonly [string, string]>, cls: string): HTMLElement => h('dl', { class: cls }, ...facts.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
+    return h('main', { class: `result sheet${r.won ? ' won' : ''}` },
+      h('h1', {}, r.won ? 'The last one folded' : `You came ${ordinal(r.place)}`),
+      h('p', { class: 'lead' }, r.won ? `You outlasted all ${r.of - 1} of them.` : `Out of ${r.of}. ${r.skill} opponents.`),
+      r.won ? null : h('section', { class: 'last-words' }, h('p', { class: 'by' }, 'Unfolded by ', h('strong', {}, r.who)), list(r.facts, 'facts')),
+      r.bests.length ? h('p', { class: 'stamp' }, r.bests.join('. ')) : null,
+      list(r.stats, 'stats'),
+      h('nav', { 'aria-label': 'After the match' },
+        this.button('Play again', this.hooks.match, { class: 'card main', 'data-first': true }),
+        h('div', { class: 'pair' }, this.button('Back to the title', this.hooks.quit), this.button('Settings', this.goSettings))));
   }
 
   // ---------------------------------------------------------------- settings

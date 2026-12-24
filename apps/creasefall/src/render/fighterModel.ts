@@ -1,3 +1,4 @@
+import type { Fighter } from '../sim/fighter.ts';
 import { PAPER, shade } from './palette.ts';
 import type { Rgb } from './palette.ts';
 import { ALL, PaperMesh } from './paperMesh.ts';
@@ -220,3 +221,19 @@ export const OUTFITS = {
   dummy: outfit(PAPER.kraft, PAPER.umber, PAPER.coral),
   sparrer: outfit(PAPER.slate, shade(PAPER.dusk, 0.92), PAPER.butter),
 } as const;
+
+/** What the others wear. Nobody else is white, so you can always tell yourself apart. */
+const FOLK: readonly FighterColours[] = [
+  outfit(PAPER.slate, PAPER.dusk, PAPER.butter), outfit(PAPER.brick, PAPER.umber, PAPER.milk), outfit(PAPER.kraft, PAPER.slate, PAPER.butter),
+  outfit(PAPER.butter, PAPER.umber, PAPER.brick), outfit(PAPER.dusk, PAPER.ink, PAPER.coral), outfit(PAPER.umber, PAPER.kraft, PAPER.mist),
+  outfit(PAPER.coral, PAPER.slate, PAPER.milk), outfit(PAPER.mist, PAPER.dusk, PAPER.brick), outfit(PAPER.foil, PAPER.slate, PAPER.coral),
+  outfit(shade(PAPER.brick, 0.72), PAPER.dusk, PAPER.butter), outfit(shade(PAPER.dusk, 0.78), PAPER.oat, PAPER.salmon), outfit(PAPER.salmon, PAPER.brick, PAPER.slate),
+];
+
+/** Colours of a fighter, by who is behind it. A decoy wears what its owner wears. */
+export function outfitOf(f: Fighter, all: readonly Fighter[]): FighterColours {
+  const b = f.brain;
+  if (b.kind === 'decoy' && b.owner >= 0) return outfitOf(all[b.owner]!, all);
+  if (b.kind === 'bot') return FOLK[(f.id * 7) % FOLK.length]!;
+  return b.kind === 'player' ? OUTFITS.player : b.kind === 'sparrer' ? OUTFITS.sparrer : OUTFITS.dummy;
+}

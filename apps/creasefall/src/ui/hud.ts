@@ -1,7 +1,7 @@
 import type { Camera, Vector3 } from 'three/webgpu';
 import { Vector3 as V3 } from 'three/webgpu';
-import { BALANCE, GADGETS, RARITIES, STOCKS, WEAPONS } from '../config/balance.ts';
-import type { WeaponId } from '../config/balance.ts';
+import { BALANCE, GADGETS, PLACES, RARITIES, STOCKS, WEAPONS } from '../config/balance.ts';
+import type { PlaceId, WeaponId } from '../config/balance.ts';
 import { DEG, clamp01, wrapAngle, yawOf } from '../core/math.ts';
 import type { Vec3 } from '../core/math.ts';
 import type { Records, Settings } from '../game/settings.ts';
@@ -9,10 +9,12 @@ import { inputName, inputShort } from '../game/settings.ts';
 import type { Action } from '../game/settings.ts';
 import type { CutTarget } from '../sim/build.ts';
 import type { Fighter } from '../sim/fighter.ts';
+import { LANDMARKS } from '../sim/island/plan.ts';
+import type { MatchMode } from '../sim/matchMode.ts';
 import { KIND_NAMES, cutStyle } from '../sim/pieceShapes.ts';
 import type { CutStyle } from '../sim/pieceShapes.ts';
 import type { Sim } from '../sim/sim.ts';
-import type { FoldWhy, SimEvent } from '../sim/types.ts';
+import type { FoldWhy, GadgetId, SimEvent } from '../sim/types.ts';
 import { currentSpreadDeg } from '../sim/weapons.ts';
 import { GROUND, YARD } from '../sim/yard.ts';
 import type { YardMode } from '../sim/yardMode.ts';
@@ -22,9 +24,11 @@ import { Flag, Slot, Style, h, replay, svg } from './dom.ts';
 import { sign } from './glyphs.ts';
 import type { Sign } from './glyphs.ts';
 import { weaponIcon } from './icons.ts';
+import type { MapSheet } from './map.ts';
+import { lastWords, minutes } from './result.ts';
 
 export interface HudFrame {
-  sim: Sim; mode: YardMode; f: Fighter; alpha: number; dt: number; camera: Camera;
+  sim: Sim; match: MatchMode | null; yard: YardMode | null; f: Fighter; alpha: number; dt: number; camera: Camera;
   yaw: number; pitch: number; fov: number; scope: number; width: number; height: number;
   device: Device; range: number;
   /** What pressing refold would cut. */
@@ -47,9 +51,6 @@ class KeyTag {
     if (way) this.el.dataset.way = way; else delete this.el.dataset.way;
   }
 }
-const CAUSE: Record<string, string> = { fall: 'a long fall', ink: 'the ink', fire: 'your own fire' };
-/** The same three, when somebody else brought them about. */
-const DOING: Record<string, string> = { fall: 'A shove off a ledge', ink: 'A shove into the ink', fire: 'Fire' };
 const WHY: Record<FoldWhy, string> = { taken: 'Already folded there', floating: 'Nothing to hold it up', buried: 'Ground in the way', blocked: 'Someone in the way', sheets: 'Not enough sheets' };
 /** What a cut does, by kind of piece. */
 const CUT_WORDS: ReadonlyArray<Record<CutStyle, string>> = [
@@ -59,6 +60,10 @@ const CUT_WORDS: ReadonlyArray<Record<CutStyle, string>> = [
   { door: 'Fold a door', window: 'Fold a window', gap: 'Fold the top open' },
 ];
 export const clock = (t: number): string => `${t.toFixed(2)} s`;
+
+const NO_GADGET: Record<GadgetId, string> = { fan: 'Your arm needs a moment', blotter: 'No dry sheet left yet', decoy: 'The next copy is not cut yet', ribbon: 'Nothing in reach to hold on to' };
+/** Below this the ink of the next phase will be over your head. */
+const HEAD = 0.5;
 
 interface Num { el: HTMLElement; x: number; y: number; z: number; age: number; life: number; target: number; total: number; big: boolean }
 
@@ -79,6 +84,7 @@ export class Hud {
   private readonly why: HTMLElement; private readonly whyText: Slot; private readonly whyOn: Flag; private whyHold = 0;
   private readonly magBox: HTMLElement;
   private readonly tools: Array<{ el: HTMLElement; on: Flag; key: KeyTag; fill: Style; empty: Flag }> = [];
+  private readonly toolSigns: string[] = ['', ''];
   private readonly states: Array<{ on: Flag; text: Slot }> = [];
   private readonly wind: Style; private readonly windNext: Style; private readonly windText: Slot; private readonly windOn: Flag;
   private readonly tabs: Array<{ el: HTMLElement; img: HTMLImageElement; on: Flag; key: KeyTag; shown: string }> = [];
@@ -99,9 +105,23 @@ export class Hud {
   private slipMode = '';
   private lastMag = -1;
   private low2 = 0;
+  private readonly map: MapSheet;
+  private readonly inMatch: Flag; private readonly aloft: Flag; private readonly inLamp: Flag;
+  private readonly timer: Slot; private readonly timerWord: Slot; private readonly timerOn: Flag; private readonly pips: Flag[] = [];
+  private readonly left: Slot; private readonly defeats: Slot;
+  private readonly chips: Array<{ el: HTMLElement; count: Slot; none: Flag }> = [];
+  private readonly feed: HTMLElement; private readonly finds: HTMLElement;
+  private readonly signs: Array<{ style: Style; far: Slot }> = [];
+  private readonly under: { on: Flag; text: Slot };
+  private place: PlaceId | null = null;
+  private placeFor = 0;
+  private dryIn = 0;
+  private dryAt: { x: number; z: number; far: number } | null = null;
+  private mendTotal = 1;
+  private yard = false;
 
-  constructor(settings: Settings, records: Records) {
-    this.settings = settings; this.records = records;
+  constructor(settings: Settings, records: Records, map: MapSheet) {
+    this.settings = settings; this.records = records; this.map = map;
     const s = (el: Element): Slot => new Slot(el);
     const el = (cls: string, ...c: Array<Node | string>): HTMLElement => h('div', { class: cls }, ...c);
 
@@ -110,10 +130,11 @@ export class Hud {
     const ticks = svg('svg', { class: 'ticks', viewBox: '0 0 100 10', preserveAspectRatio: 'none', 'aria-hidden': 'true' });
     for (let i = 1; i < 50; i++) ticks.append(svg('rect', { x: i * 2 - 0.12, y: 0, width: 0.24, height: i % 5 === 0 ? (i % 25 === 0 ? 7 : 5) : 2.6 }));
     const chips = el('states');
-    for (const k of ['fire', 'ink', 'wet']) { const c = el(`state ${k}`); chips.append(c); this.states.push({ on: new Flag(c, 'on'), text: s(c) }); }
+    for (const k of ['fire', 'ink', 'wet', 'under']) { const c = el(`state ${k}`); chips.append(c); this.states.push({ on: new Flag(c, 'on'), text: s(c) }); }
     const vitals = el('vitals sheet', chips, el('lam-row', el('lam-track', lamBar), lam), el('hp-row', el('hp-track', hpBar, ticks as unknown as Node), hp));
     this.health = s(hp); this.laminate = s(lam); this.healthBar = new Style(hpBar); this.laminateBar = new Style(lamBar);
     this.low = new Flag(vitals, 'low');
+    this.under = this.states[3]!;
 
     // Weapons: index tabs, the active one pulled up.
     const mag = el('mag'), reserve = el('reserve'), name = el('gun-name'), stock = el('gun-stock');
@@ -126,6 +147,12 @@ export class Hud {
       const tab = el('tab', img, key);
       tab.dataset.slot = String(i);
       tabs.append(tab);
+      if (i > 2) {
+        // In a match the last two hold laminate and paste.
+        const count = el('tab-count');
+        tab.append(sign(i === 3 ? 'sleeve' : 'paste'), count);
+        this.chips.push({ el: tab, count: s(count), none: new Flag(tab, 'none') });
+      }
       this.tabs.push({ el: tab, img, on: new Flag(tab, 'on'), key: new KeyTag(key), shown: '' });
     }
     // Beside them the four pieces, and the pad of paper they are torn from.
@@ -142,9 +169,8 @@ export class Hud {
     }
     // Fan and blotter, each with a strip that empties and fills up again.
     const tools = el('tools');
-    for (const id of ['fan', 'blotter'] as const) {
-      const key = el('tab-key'), fill = el('charge'), tab = el('tab tool', sign(id) as HTMLElement, fill, key);
-      fill.style.setProperty('--n', String(GADGETS[id].charges));
+    for (let i = 0; i < 2; i++) {
+      const key = el('tab-key'), fill = el('charge'), tab = el('tab tool', fill, key);
       tools.append(tab);
       this.tools.push({ el: tab, on: new Flag(tab, 'on'), key: new KeyTag(key), fill: new Style(fill), empty: new Flag(tab, 'spent') });
     }
@@ -176,6 +202,21 @@ export class Hud {
     dialArt.append(now, next);
     const roseText = el('rose-text'), rose = el('rose', dialArt as unknown as Node, roseText);
     this.wind = new Style(now); this.windNext = new Style(next); this.windText = s(roseText); this.windOn = new Flag(rose, 'turning');
+
+    // Everything about the match itself: a map of what is near, the clock of the ink, and who is left.
+    const tw = el('clock-word'), tn = el('clock-num'), pips = el('clock-pips'), clock = el('clock', tw, tn, pips);
+    for (let i = 0; i < BALANCE.flood.phases.length; i++) { const p = h('i', {}); pips.append(p); this.pips.push(new Flag(p, 'full')); }
+    const ln = el('count-num'), dn = el('count-num');
+    const counts = el('counts', el('count', sign('left') as HTMLElement, ln, h('span', { class: 'sr' }, 'left in the match')), el('count', sign('defeats') as HTMLElement, dn, h('span', { class: 'sr' }, 'unfolded by you')));
+    const board = el('board sheet', el('mini', map.mini), clock, counts);
+    this.timer = s(tn); this.timerWord = s(tw); this.timerOn = new Flag(clock, 'now'); this.left = s(ln); this.defeats = s(dn);
+    this.feed = el('feed'); this.finds = el('finds');
+    const names = el('signs');
+    for (const l of LANDMARKS) {
+      const far = el('sign-far'), tag = el('place-sign', el('sign-name', PLACES[l.id].name), far);
+      names.append(tag);
+      this.signs.push({ style: new Style(tag), far: s(far) });
+    }
 
     const st = el('slip-title'), sb = el('slip-big'), ss = el('slip-small');
     this.slip = el('slip sheet', st, sb, ss);
@@ -213,11 +254,32 @@ export class Hud {
     this.card = h('div', { class: 'defeat sheet', 'aria-live': 'polite' });
     this.cardOn = new Flag(this.card, 'on');
     this.live = h('div', { class: 'sr', 'aria-live': 'polite' });
-    this.root = el('hud', bleed, scope, this.numLayer, arrowSvg as unknown as Node, way, this.cross, this.marker, meter, wy, plane, this.prompt, this.slip, rose, vitals, weapon, this.card, this.live);
+    this.root = el('hud', bleed, scope, names, this.numLayer, arrowSvg as unknown as Node, way, this.cross, this.marker, meter, wy, plane, this.prompt, this.slip, rose, board, this.feed, this.finds, vitals, weapon, this.card, map.root, this.live);
+    this.inMatch = new Flag(this.root, 'match'); this.aloft = new Flag(this.root, 'aloft'); this.inLamp = new Flag(this.root, 'lamp');
   }
 
   private codeFor(a: Action, device: Device): string { const b = this.settings.bindings[a]; return device === 'touch' ? '' : device === 'pad' ? b[2] : b[0] || b[1]; }
   private keyFor(a: Action, device: Device): string { return inputName(this.codeFor(a, device)) || 'Not set'; }
+
+  /** Forgets the last match before the next one starts. */
+  clear(): void {
+    this.slipHold = 0; this.slipMode = ''; this.slipOn.set(false);
+    this.cardOn.set(false);
+    for (const a of this.arrows) { a.t = 0; a.el.set('opacity', '0'); }
+    this.hideNumbers();
+    this.feed.replaceChildren(); this.finds.replaceChildren();
+    this.meterHold = this.whyHold = this.low2 = 0;
+    this.place = null; this.placeFor = this.dryIn = 0; this.dryAt = null;
+    this.lastMag = -1;
+  }
+
+  /** A line that is added to a short list and leaves again by itself. */
+  private line(list: HTMLElement, cls: string, most: number, ...parts: Array<Node | string>): void {
+    const row = h('div', { class: `line ${cls}` }, ...parts);
+    list.append(row);
+    while (list.childElementCount > most) list.firstElementChild!.remove();
+    row.addEventListener('animationend', (ev) => { if (ev.animationName === 'line-out') row.remove(); });
+  }
 
   // ---------------------------------------------------------------- events
 
@@ -231,7 +293,7 @@ export class Hud {
             a.at = { x: by.pos.x, y: by.pos.y, z: by.pos.z }; a.t = 1.5;
           }
           this.low2 = Math.min(1, this.low2 + ev.amount / 55);
-          if (ev.defeated) this.showDefeat(ev, sim);
+          if (ev.defeated && this.yard) this.showDefeat(ev, sim);
         } else if (ev.source === me) {
           if (ev.cause !== 'fire' || ev.defeated) this.mark(ev.defeated ? 'down' : ev.headshot ? 'head' : ev.toHealth > 0 ? 'body' : 'film');
           if (this.settings.damageNumbers) this.number(ev.point, ev.amount, ev.headshot ? 'head' : ev.toHealth > 0 ? 'body' : 'film', ev.target);
@@ -244,8 +306,28 @@ export class Hud {
       case 'fold': if (ev.fighter === me) this.whyHold = 0; break;
       case 'nogadget': if (ev.fighter === me) {
         const t = sim.fighters[me]!.tool!;
-        this.whyText.set(t.charge >= 1 - 1e-6 ? 'Nothing to lay it on' : t.id === 'fan' ? 'Your arm needs a moment' : 'No dry sheet left yet');
+        this.whyText.set(t.charge >= 1 - 1e-6 ? (t.id === 'ribbon' ? NO_GADGET.ribbon : 'No room for it here') : t.id === 'ribbon' ? 'The ribbon is still winding up' : NO_GADGET[t.id]);
         this.whyHold = 1.2; replay(this.why, 'go');
+      } break;
+      case 'mend': if (ev.fighter === me) { if (ev.phase === 'start') this.mendTotal = ev.duration; else this.meterHold = 0; } break;
+      case 'launch': if (ev.fighter === me) this.slipHold = 0; break;
+      case 'pickup': if (ev.fighter === me) {
+        const name = ev.kind === 'weapon' ? WEAPONS[ev.what as WeaponId].name : ev.kind === 'gadget' ? GADGETS[ev.what as GadgetId].name : ev.kind === 'refill' ? `${WEAPONS[ev.what as WeaponId].name} rounds` : ev.kind === 'sheets' ? `${STOCKS[ev.what as 0 | 1 | 2].name} sheets` : ev.kind === 'sleeve' ? 'Laminate sleeve' : 'Paste';
+        this.line(this.finds, '', 3, name, h('b', {}, ev.kind === 'weapon' ? RARITIES[ev.rarity]!.name : ev.kind === 'gadget' ? '' : String(ev.amount)));
+      } break;
+      case 'decoy': if (ev.fighter === me && ev.phase === 'gone' && ev.by >= 0) this.note('Your decoy fooled', sim.fighters[ev.by]!.name, 'They show on your map for a moment', 3); break;
+      case 'out': {
+        const who = sim.fighters[ev.fighter]!, by = ev.by >= 0 && ev.by !== ev.fighter ? sim.fighters[ev.by]! : null, mine = ev.by === me && ev.fighter !== me;
+        const how = ev.cause in WEAPONS ? WEAPONS[ev.cause as WeaponId].name : ev.cause === 'ink' ? 'the ink' : ev.cause === 'fire' ? 'fire' : 'a fall';
+        this.line(this.feed, mine || ev.fighter === me ? 'mine' : '', 4, ...(by ? [h('b', {}, by.name), ' unfolded ', h('b', {}, who.name), `, ${how}`] : [h('b', {}, who.name), ` lost to ${ev.cause in WEAPONS ? 'their own shot' : how}`]));
+        if (mine && ev.left > 1) this.note('You unfolded', who.name, `${ev.left - 1} ${ev.left === 2 ? 'other' : 'others'} left`, 2.4);
+        break;
+      }
+      case 'over': if (ev.winner === me) this.note('The last one folded', 'You won', 'Nobody else is left', 9); break;
+      case 'flood': if (ev.phase > 0 || ev.stage !== 'calm') {
+        if (ev.stage === 'rise') this.note('The ink', 'Rising', 'Get above the hatched line on your map', 4.5);
+        else if (ev.stage === 'calm') this.note('The ink', 'Holding', `It rises again in ${minutes(ev.seconds)}`, 3.6);
+        else this.note('The ink', 'No dry land left', 'Fold upwards and outlast them', 6);
       } break;
       case 'tide':
         if (ev.phase === 'warn') this.note('Tide', 'Coming in', 'Ink soaks paper: weak, but it cannot burn', 4.5);
@@ -276,6 +358,8 @@ export class Hud {
   private note(title: string, big: string, small: string, hold = 2.6): void {
     this.slipMode = 'note'; this.slipHold = hold;
     this.slipTitle.set(title); this.slipBig.set(big); this.slipSmall.set(small);
+    // A long word is set smaller, so that it stays on the paper.
+    this.slip.style.setProperty('--fit', String(Math.min(1, 7.6 / Math.max(...big.split(' ').map((w) => w.length)))));
     replay(this.slip, 'pop');
     this.live.textContent = `${title}: ${big}. ${small}`;
   }
@@ -300,22 +384,9 @@ export class Hud {
   }
 
   private showDefeat(ev: Extract<SimEvent, { type: 'damage' }>, sim: Sim): void {
-    const f = sim.fighters[ev.target]!, r = f.report!;
-    const self = r.by === f.id;
-    const by = sim.fighters[r.by]!;
-    const weapon = ev.cause in WEAPONS ? WEAPONS[ev.cause as WeaponId] : null;
-    const who = self ? (weapon ? 'Your own shot' : CAUSE[ev.cause] ?? ev.cause) : by.name;
-    const facts = h('dl', {});
-    const fact = (k: string, val: string): void => { facts.append(h('dt', {}, k), h('dd', {}, val)); };
-    if (weapon) fact('With', weapon.name); else if (!self) fact('With', DOING[ev.cause] ?? ev.cause);
-    if (!self) {
-      const side = wrapAngle(r.bearing - f.yaw) / DEG;
-      const from = Math.abs(side) < 35 ? 'in front' : Math.abs(side) > 145 ? 'behind' : side > 0 ? 'your left' : 'your right';
-      fact('From', `${from}, ${Math.max(1, Math.round(r.distance))} m away`);
-      fact('They had left', `${Math.ceil(by.health)} health, ${Math.ceil(by.laminate)} laminate`);
-    }
-    fact('Last hit', `${ev.amount}${ev.headshot ? ', to the head' : ''}`);
-    this.card.replaceChildren(h('h2', {}, 'Unfolded'), h('p', { class: 'by' }, self ? 'By ' : 'By ', h('strong', {}, who)), facts, h('div', { class: 'refold' }, h('span', {}, 'Folding you back up'), h('i', {})));
+    const { who, facts } = lastWords(sim, sim.fighters[ev.target]!), list = h('dl', {});
+    for (const [k, val] of [...facts, ['Last hit', String(ev.amount)] as const]) list.append(h('dt', {}, k), h('dd', {}, val));
+    this.card.replaceChildren(h('h2', {}, 'Unfolded'), h('p', { class: 'by' }, 'By ', h('strong', {}, who)), list, h('div', { class: 'refold' }, h('span', {}, 'Folding you back up'), h('i', {})));
     (this.card.querySelector('.refold i') as HTMLElement).style.animationDuration = `${BALANCE.yard.playerRefold}s`;
     this.cardOn.set(true);
   }
@@ -324,6 +395,8 @@ export class Hud {
 
   update(o: HudFrame): void {
     const { f, sim } = o;
+    this.yard = o.yard !== null;
+    this.inMatch.set(o.match !== null);
     const hp = Math.ceil(f.health), lam = Math.ceil(f.laminate);
     this.health.set(String(hp)); this.laminate.set(lam > 0 ? String(lam) : '');
     this.healthBar.set('--v', (f.health / BALANCE.body.maxHealth).toFixed(3));
@@ -336,11 +409,12 @@ export class Hud {
     this.weapons(o);
     this.weather(o);
     this.aim(o);
+    if (o.match) this.matchBoard(o, o.match); else { this.aloft.set(false); this.inLamp.set(false); }
     this.objective(o);
     this.waypoint(o);
 
     // Out of the way while aiming; the binding still works.
-    const it = f.alive && f.ads < 0.3 ? sim.nearestInteractable(f) : null;
+    const it = f.here && !f.flight && f.ads < 0.3 ? sim.nearestInteractable(f) : null;
     // Refolding shares the prompt, and waits its turn behind things that can be used.
     const cut = it ? null : o.opening;
     this.promptOn.set(it !== null || cut !== null);
@@ -353,6 +427,11 @@ export class Hud {
       const own = cut.piece.owner === f.id, what = cut.cut === 0 ? 'Fold it shut' : CUT_WORDS[cut.piece.kind]![cutStyle(cut.piece.kind, cut.cut)];
       this.promptText.set(own ? what : `Hold: ${what.charAt(0).toLowerCase()}${what.slice(1)}`);
     }
+    if (f.mending) {
+      this.meterHold = 0.1;
+      this.meter.set('--v', clamp01(1 - f.mendLeft / this.mendTotal).toFixed(3));
+      this.meterText.set(f.mending === 'sleeve' ? 'Slipping on laminate' : 'Pasting tears');
+    }
     this.meterHold = Math.max(0, this.meterHold - o.dt); this.meterOn.set(this.meterHold > 0);
     this.whyHold = Math.max(0, this.whyHold - o.dt); this.whyOn.set(this.whyHold > 0);
     if (it) {
@@ -361,7 +440,7 @@ export class Hud {
     }
 
     const gliding = f.motion === 'glide';
-    this.planeOn.set(gliding);
+    this.planeOn.set(gliding && !f.flight);
     if (gliding) this.plane.set('--left', String(Math.round(clamp01(f.glideLeft / BALANCE.glide.charge) * 100)));
 
     for (const a of this.arrows) {
@@ -392,6 +471,22 @@ export class Hud {
       if (t.shown !== shown) { t.shown = shown; t.img.src = w ? weaponIcon(w.id, w.rarity) : ''; t.el.dataset.rarity = w ? String(w.rarity) : ''; }
       t.key.set(this.codeFor(`slot${i + 1}` as Action, o.device));
     });
+    const packed = f.slots.length < 5;
+    if (packed) [f.sleeves, f.pastes].forEach((n, i) => {
+      const t = this.tabs[i + 3]!, c = this.chips[i]!;
+      if (t.shown !== 'pack') { t.shown = 'pack'; t.img.src = ''; t.el.dataset.rarity = ''; t.el.classList.add('pack'); }
+      t.on.set(f.mending === (i ? 'paste' : 'sleeve'));
+      t.key.set(this.codeFor(i ? 'slot5' : 'slot4', o.device));
+      c.count.set(n > 0 ? String(n) : ''); c.none.set(n === 0);
+    }); else for (const c of this.chips) c.el.classList.remove('pack');
+    this.tools.forEach((t, i) => {
+      const g = f.gadgets[i], id = g?.id ?? '';
+      if (this.toolSigns[i] === id) return;
+      this.toolSigns[i] = id;
+      t.el.querySelector('.sign')?.remove();
+      t.el.classList.toggle('vacant', !g);
+      if (g) { t.el.prepend(sign(g.id)); t.el.querySelector<HTMLElement>('.charge')!.style.setProperty('--n', String(GADGETS[g.id].charges)); }
+    });
     f.gadgets.forEach((g, i) => {
       const t = this.tools[i]!, on = i === f.gadget, use = this.codeFor('gadget', o.device);
       // On a gamepad the use button swaps them while there is nothing to use.
@@ -416,7 +511,7 @@ export class Hud {
       return;
     }
     const w = f.weapon;
-    if (!w) return;
+    if (!w) { this.name.set('Empty hands'); this.stock.set(f.slots.some(Boolean) ? 'Nothing in this place' : 'Find a weapon'); this.mag.set(''); this.reserve.set(''); this.empty.set(false); this.lastMag = -1; return; }
     this.name.set(WEAPONS[w.id].name);
     this.stock.set(f.reloadLeft > 0 ? 'Reloading' : RARITIES[w.rarity]!.name);
     this.mag.set(String(w.mag));
@@ -466,11 +561,18 @@ export class Hud {
   }
 
   private objective(o: HudFrame): void {
-    const { drill, course, climb } = o.mode;
     this.slipHold = Math.max(0, this.slipHold - o.dt);
     // The defeat card has the top of the page to itself.
     if (!o.f.alive) { this.slipHold = 0; this.slipOn.set(false); return; }
     if (this.slipHold > 0) { this.slipOn.set(true); return; }
+    if (o.match && o.f.away) {
+      if (this.slipMode !== 'lamp') { this.slipMode = 'lamp'; replay(this.slip, 'pop'); }
+      this.slipTitle.set('You leave in'); this.slipBig.set(String(Math.max(0, Math.ceil(BALANCE.flight.latest - o.sim.tick / 60)))); this.slipSmall.set('Or whenever you like');
+      this.slipOn.set(true);
+      return;
+    }
+    if (!o.yard) { this.slipMode = ''; this.slipOn.set(false); return; }
+    const { drill, course, climb } = o.yard;
     if (drill.running) {
       if (this.slipMode !== 'drill') { this.slipMode = 'drill'; replay(this.slip, 'pop'); }
       this.slipTitle.set(drill.countdown > 0 ? 'Get ready' : `${Math.ceil(drill.left)} s left`);
@@ -487,18 +589,18 @@ export class Hud {
       this.slipBig.set(climb.time.toFixed(1));
       this.slipSmall.set(this.records.climb > 0 ? `Best ${clock(this.records.climb)}` : 'Reach the ring');
     } else { this.slipMode = ''; this.slipOn.set(false); return; }
+    this.slip.style.setProperty('--fit', '1');
     this.slipOn.set(true);
   }
 
-  /** Points at the next course gate or the high ring, on screen or at its edge. */
+  /** Points at the next course gate or the high ring, or at dry ground, on screen or at its edge. */
   private waypoint(o: HudFrame): void {
-    const c = o.mode.course;
-    const up = !c.running && o.mode.climb.running;
-    this.wayOn.set(c.running || up);
-    if (!c.running && !up) return;
-    const g = up ? YARD.ring : YARD.gates[c.gate]!;
-    const at: Vector3 = v.set(g.x, GROUND + g.h + (up ? 2.2 : 3.9), g.z);
-    const far = Math.hypot(g.x - o.f.pos.x, g.z - o.f.pos.z);
+    const c = o.yard?.course, up = !!o.yard && !c!.running && o.yard.climb.running;
+    const g = up ? YARD.ring : c?.running ? YARD.gates[c.gate]! : null, dry = o.match && this.dryAt && this.dryAt.far > 0 && o.f.here ? this.dryAt : null;
+    this.wayOn.set(g !== null || dry !== null);
+    if (!g && !dry) return;
+    const at: Vector3 = g ? v.set(g.x, GROUND + g.h + (up ? 2.2 : 3.9), g.z) : v.set(dry!.x, Math.max(o.sim.level.heightAt(dry!.x, dry!.z) + 4, o.f.pos.y - 8), dry!.z);
+    const far = Math.hypot(at.x - o.f.pos.x, at.z - o.f.pos.z);
     at.applyMatrix4(o.camera.matrixWorldInverse);
     const behind = at.z > -0.1;
     if (!behind) at.applyMatrix4(o.camera.projectionMatrix);
@@ -510,6 +612,47 @@ export class Hud {
     this.way.set('transform', `translate(${((0.5 + x) * o.width).toFixed(1)}px, ${((0.5 - y) * o.height).toFixed(1)}px)`);
     this.way.set('--turn', `${turn.toFixed(0)}deg`);
     this.wayText.set(`${Math.round(far)} m`);
+  }
+
+  /** What belongs to a match and to nothing else: the ink's clock, who is left, where you are and where to go. */
+  private matchBoard(o: HudFrame, match: MatchMode): void {
+    const { f, sim, dt } = o, { flood } = match;
+    const high = f.away || (f.flight && f.pos.y > sim.level.heightAt(f.pos.x, f.pos.z) + 26);
+    this.inLamp.set(f.away); this.aloft.set(high);
+    this.map.update(match, sim, f, o.yaw, dt);
+    this.timerWord.set(flood.stage === 'calm' ? 'Ink rises in' : flood.stage === 'rise' ? 'Ink rising' : 'Last hill sinking');
+    this.timer.set(flood.stage === 'sink' && flood.left <= 0 ? '' : minutes(Math.max(0, Math.ceil(flood.left))));
+    this.timerOn.set(flood.stage !== 'calm');
+    this.pips.forEach((p, i) => p.set(i < flood.phase));
+    this.left.set(String(match.left)); this.defeats.set(String(f.tally.defeats));
+
+    // Names of the places stand over them until you are down.
+    LANDMARKS.forEach((l, i) => {
+      const { style, far } = this.signs[i]!;
+      if (!high) { style.set('opacity', '0'); return; }
+      const d = Math.hypot(l.x - f.pos.x, l.z - f.pos.z);
+      v.set(l.x, Math.max(18, sim.level.heightAt(l.x, l.z)) + 22, l.z).project(o.camera);
+      const seen = v.z < 1 && Math.abs(v.x) < 1.15 && Math.abs(v.y) < 1.1;
+      style.set('opacity', seen ? '1' : '0');
+      if (!seen) return;
+      style.set('transform', `translate(${((v.x * 0.5 + 0.5) * o.width).toFixed(1)}px, ${((0.5 - v.y * 0.5) * o.height).toFixed(1)}px)`);
+      far.set(`${Math.round(d)} m`);
+    });
+
+    // Where you are, said once you have been there for a moment.
+    const here = f.here && !high ? match.place(f) : null;
+    if (here && here !== 'wilds' && here !== this.place) {
+      this.placeFor += dt;
+      if (this.placeFor > 0.8 && this.slipHold <= 0) { this.place = here; this.placeFor = 0; this.note('Welcome to', PLACES[here].name, PLACES[here].note, 3.4); }
+    } else this.placeFor = 0;
+
+    // Under the next line, dry ground is worth an arrow. Early in a phase it is only a word.
+    this.dryIn -= dt;
+    const low = f.here && !f.flight && flood.stage !== 'sink' && f.pos.y < flood.nextAt(f.pos.x, f.pos.z) + HEAD, soon = flood.stage === 'rise' || flood.left < 45;
+    if (this.dryIn <= 0) { this.dryIn = 0.5; this.dryAt = low && soon ? this.map.dry(match, f) : null; }
+    if (!low) this.dryAt = null;
+    this.under.on.set(low && !f.inInk && f.alight <= 0);
+    this.under.text.set(flood.stage === 'rise' ? 'The ink is coming here. Go up' : 'This goes under next');
   }
 
   hideNumbers(): void { for (const n of this.nums) { n.age = 9; n.life = 0; n.el.style.opacity = '0'; } }

@@ -84,6 +84,15 @@ function site(b: LevelBuilder, kind: (typeof SITES)[number]['kind'], n: number):
   }
 }
 
+/** Two pencils and a board. What is written on it is drawn by whoever draws the island: `tint` is the place. */
+function signpost(b: LevelBuilder, x: number, y: number, z: number, ry: number, place: number): void {
+  b.at(x, y, z, ry, () => {
+    for (const s of [-1, 1]) b.cylinder('pencil', s * 3.7, -1, 0, 0.4, 5, { tint: place % 3 });
+    b.box('wall', 0, 2, 0, 7, 1.5, 0.2, { tint: 1 });
+    b.prop('sign', 0, 2, 0, 0, 1, place);
+  });
+}
+
 /** The whole archipelago. Always the same: what changes from match to match is the loot, the wind and the last hill. */
 export function buildIsland(): Level {
   const b = new LevelBuilder(), rng = new Rng(20_31), fold = makeNoise2(33);
@@ -138,11 +147,25 @@ export function buildIsland(): Level {
     });
   }
 
+  // A name board for every place, beside the way in from the lagoon.
+  for (const l of LANDMARKS) {
+    const home = Math.atan2(-l.z, -l.x);
+    let best: { x: number; z: number; ry: number } | null = null, bestCost = Infinity;
+    for (let k = 0; k < 220; k++) {
+      const a = home + ((k % 22) - 10.5) * 0.09, r = l.radius * (0.74 + Math.floor(k / 22) * 0.06), x = l.x + Math.cos(a) * r, z = l.z + Math.sin(a) * r, road = roadDistance(x, z);
+      if (road < 5.5 || heightAt(x, z) < 2 || slopeAt(x, z) > 0.22) continue;
+      if (b.pieces.some((p) => p.collide && Math.hypot(p.x - x, p.z - z) < 5.5 + Math.max(p.sx, p.sz) / 2)) continue;
+      const cost = Math.abs(road - 7.5) + Math.abs(a - home) * 6;
+      if (cost < bestCost) { bestCost = cost; best = { x, z, ry: Math.atan2(-x, -z) }; }
+    }
+    if (best) signpost(b, best.x, heightAt(best.x, best.z), best.z, best.ry, LANDMARKS.indexOf(l));
+  }
+
   const surfaceAt = (x: number, z: number): Surface => (islandDry(x, z, heightAt(x, z)) ? 'grass' : 'paper');
   return {
     name: 'The Archipelago', inkLevel: 0, foldBase: 0,
     terrain, pieces: b.pieces, props: b.props, spots: b.spots, warm: b.warm,
-    spawn: { x: LIGHTHOUSE.x, y: LIGHTHOUSE.lamp, z: LIGHTHOUSE.z, yaw: 0 },
+    spawn: { x: LIGHTHOUSE.x, y: LIGHTHOUSE.cap, z: LIGHTHOUSE.z, yaw: 0 },
     surfaceAt, heightAt, dryAt: (x, z) => islandDry(x, z, heightAt(x, z)), bounds,
   };
 }

@@ -9,10 +9,16 @@ import { paperMaterial } from './paper.ts';
 import type { PaperWorld } from './paper.ts';
 import type { Scorch } from './scorch.ts';
 
-const CHUNK = 56;
+/** How one level's ground is coloured and cut up. */
+export interface GroundStyle {
+  /** Width of the squares it is drawn in. */
+  chunk: number;
+  /** Colour of one facet from its middle and how level it lies, or null for the yard's own rule. */
+  colour?: (x: number, y: number, z: number, level: number, g: number, h: number) => Rgb;
+}
 
 /** The ground: trodden cream sheets, coral grassland, all folded along the terrain's own ridges. */
-export function makeGround(level: Level, world: PaperWorld, wear: (x: number, z: number) => number, scorch: Scorch): Group {
+export function makeGround(level: Level, world: PaperWorld, wear: (x: number, z: number) => number, scorch: Scorch, style: GroundStyle = { chunk: 56 }): Group {
   const { vertices, indices } = level.terrain;
   const tint = makeNoise2(3301), patch = makeNoise2(808);
   const chunks = new Map<string, PaperMesh>();
@@ -27,7 +33,7 @@ export function makeGround(level: Level, world: PaperWorld, wear: (x: number, z:
     return [x / l, y / l, z / l];
   };
   const normals: P3[] = [];
-  const key = (a: number, b: number) => (a < b ? a * 65536 + b : b * 65536 + a);
+  const key = (a: number, b: number) => (a < b ? a * 262144 + b : b * 262144 + a);
   for (let t = 0; t < indices.length; t += 3) {
     normals.push(normalOf(t));
     for (const [a, b] of [[0, 1], [1, 2], [2, 0]] as const) {
@@ -49,7 +55,7 @@ export function makeGround(level: Level, world: PaperWorld, wear: (x: number, z:
     if (a[1] < -2.4 && b[1] < -2.4 && c[1] < -2.4) continue;
     const x = (a[0] + b[0] + c[0]) / 3, y = (a[1] + b[1] + c[1]) / 3, z = (a[2] + b[2] + c[2]) / 3;
     const n = normals[t / 3]!;
-    const w = wear(x, z);
+    const w = style.colour ? 0 : wear(x, z);
     const g = tint(x / 13, z / 13) * 0.5 + 0.5, h = patch(x / 5, z / 5) * 0.5 + 0.5;
 
     let grass: Rgb = mixRgb(PAPER.coral, PAPER.salmon, g * 0.9);
@@ -61,17 +67,18 @@ export function makeGround(level: Level, world: PaperWorld, wear: (x: number, z:
     const trodden = w > 0.6 + (h - 0.5) * 0.5;
     let col = mixRgb(grass, path, trodden ? 1 : w * 0.35);
     col = mixRgb(col, beach, Math.max(0, Math.min(1, (1.35 - y) / 0.7)));
+    if (style.colour) col = style.colour(x, y, z, n[1], g, h);
     col = shade(col, 1 + patch(x * 1.7, z * 1.7) * 0.035);
 
     const folds = (sharp(ia, ib) ? AB : 0) | (sharp(ib, ic) ? BC : 0) | (sharp(ic, ia) ? CA : 0);
-    const id = `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
+    const id = `${Math.floor(x / style.chunk)},${Math.floor(z / style.chunk)}`;
     let m = chunks.get(id);
     if (!m) { m = new PaperMesh(); chunks.set(id, m); }
     m.currentSlot = trodden ? 8 : 0;
     m.tri(a, b, c, col, trodden ? 0 : folds);
   }
 
-  const material = paperMaterial(world, { creaseWidth: 0.014, mapFolds: true, paint: (c) => scorch.paint(world, c), flash: scorch.glow(world) });
+  const material = paperMaterial(world, { creaseWidth: 0.014, mapFolds: !style.colour, paint: (c) => scorch.paint(world, c, style.colour !== undefined), flash: scorch.glow(world) });
   const group = new Group();
   for (const m of chunks.values()) {
     const mesh = new Mesh(m.build(), material);

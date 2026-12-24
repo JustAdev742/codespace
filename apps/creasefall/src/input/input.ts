@@ -41,6 +41,7 @@ export class Input {
   pendingPitch = 0;
   onPause: () => void = () => {};
   onDebug: () => void = () => {};
+  onMap: () => void = () => {};
   onDevice: () => void = () => {};
   /** Gamepad buttons pressed while no game input is wanted. */
   onMenu: (button: number) => void = () => {};
@@ -178,6 +179,7 @@ export class Input {
   private press(code: string): void {
     if (this.capture) { const c = this.capture; this.capture = null; c(code); return; }
     if (!this.enabled) return;
+    if (this.is('map', code)) { this.onMap(); return; }
     this.setDevice(code.startsWith('Pad') ? 'pad' : code.startsWith('@') ? 'touch' : 'keys');
     this.down.add(code);
     for (const [a, bit] of HELD) {

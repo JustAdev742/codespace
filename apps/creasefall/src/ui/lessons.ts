@@ -1,4 +1,6 @@
+import { BALANCE, DT } from '../config/balance.ts';
 import type { Fighter } from '../sim/fighter.ts';
+import type { Sim } from '../sim/sim.ts';
 import type { SimEvent } from '../sim/types.ts';
 import type { Action, Records, Settings } from '../game/settings.ts';
 import { inputName, saveRecords } from '../game/settings.ts';
@@ -14,10 +16,12 @@ interface Lesson {
   text: string;
   pad?: string;
   touch?: string;
+  /** A match teaches a thing when it comes up. Without this the card waits its turn in the list. */
+  when?(f: Fighter, sim: Sim): boolean;
   done(ev: SimEvent | null, f: Fighter, dt: number, memo: { t: number }): boolean;
 }
 
-const LESSONS: readonly Lesson[] = [
+const YARD: readonly Lesson[] = [
   { id: 'walk', title: 'Stretch your legs', text: '{forward} {left} {back} {right} to walk. The mouse looks around.', pad: 'Left stick to walk. Right stick to look around.', touch: 'Left thumb walks, right thumb looks. Push further forward to run.',
     done: (_, f, dt, m) => (m.t += Math.hypot(f.vel.x, f.vel.z) * dt) > 5 },
   { id: 'shoot', title: 'Shoot a practice figure', text: '{fire} fires. Hold {aim} first for a steadier shot. They wait beyond the counters.', touch: '{fire} fires, and turns the view when you drag it. {aim} steadies the shot.',
@@ -54,6 +58,26 @@ const LESSONS: readonly Lesson[] = [
     done: (ev, f) => ev?.type === 'interact' && ev.fighter === f.id },
 ];
 
+const down = (f: Fighter): boolean => f.here && !f.flight;
+const MATCH: readonly Lesson[] = [
+  { id: 'leap', title: 'Leap from the lamp', text: 'Look towards the place you want, then press {jump}. You fold into a plane on the way out.', touch: 'Drag to look towards the place you want, then tap {jump}. You fold into a plane on the way out.',
+    when: (f) => f.away, done: (ev, f) => ev?.type === 'launch' && ev.fighter === f.id },
+  { id: 'steer', title: 'Steer with your eyes', text: 'You fly where you look. Look down to dive, look level to glide far. Landing unfolds you.',
+    when: (f) => f.flight, done: (_, f, dt, m) => f.here && !f.flight && (m.t += dt) > 0.3 },
+  { id: 'find', title: 'Find a weapon', text: 'Walk over things to pick them up. The tall sealed envelopes hold the best, and {interact} tears them open.', touch: 'Walk over things to pick them up. The tall sealed envelopes hold the best: tap the slip that comes up beside one.',
+    when: down, done: (ev, f) => ev?.type === 'pickup' && ev.fighter === f.id && ev.kind === 'weapon' },
+  { id: 'laminate', title: 'Slip on laminate', text: '{slot4} puts on a sleeve. Laminate is torn before you are, and it slows the ink.', pad: '{reload} puts on a sleeve when there is nothing to reload. Laminate is torn before you are, and it slows the ink.', touch: 'Tap the sleeve at the bottom of the screen. Laminate is torn before you are, and it slows the ink.',
+    when: (f) => down(f) && f.sleeves > 0 && f.laminate < BALANCE.body.maxLaminate && f.sinceHurt > 2, done: (ev, f) => ev?.type === 'mend' && ev.fighter === f.id && ev.what === 'sleeve' && ev.phase === 'end' },
+  { id: 'mend', title: 'Paste your tears', text: '{slot5} mends your health. It takes three seconds, so find cover first.', pad: '{reload} mends your health when there is nothing to reload. Find cover first, it takes three seconds.', touch: 'Tap the paste at the bottom of the screen. It takes three seconds, so find cover first.',
+    when: (f) => down(f) && f.pastes > 0 && f.health < 65 && f.sinceHurt > 2, done: (ev, f) => ev?.type === 'mend' && ev.fighter === f.id && ev.what === 'paste' && ev.phase === 'end' },
+  { id: 'cover', title: 'Fold your own cover', text: '{panel} folds a wall in front of you, and holding {slope} while you run folds a way up.', touch: '{panel} folds a wall in front of you, and holding {slope} while you run folds a way up.',
+    when: (f, sim) => down(f) && (f.sinceHurt < 6 || sim.tick * DT > 60), done: (ev, f) => ev?.type === 'fold' && ev.fighter === f.id },
+  { id: 'map', title: 'Read the map', text: '{map} opens it. Whatever is hatched goes under ink next, so be on the plain part by then.', pad: 'It is on the pause page. Whatever is hatched goes under ink next, so be on the plain part by then.', touch: 'Tap the small map. Whatever is hatched goes under ink next, so be on the plain part by then.',
+    when: (f, sim) => down(f) && sim.tick * DT > 40, done: () => false },
+  { id: 'gadget', title: 'Use what you found', text: '{gadget} uses it. Every gadget recovers by itself, so do not save it up.', touch: '{gadget} uses it. Every gadget recovers by itself, so do not save it up.',
+    when: (f) => down(f) && f.tool !== null, done: (ev, f) => ev !== null && (ev.type === 'gust' || ev.type === 'blot' || (ev.type === 'ribbon' && ev.phase === 'throw') || (ev.type === 'decoy' && ev.phase === 'out')) && ev.fighter === f.id },
+];
+
 /** One index card at a time. It waits for the thing to be done, not for a button that says "next". */
 export class Lessons {
   readonly root: HTMLElement;
@@ -66,6 +90,9 @@ export class Lessons {
   private memo = { t: 0 };
   private leave = 0;
   private device: Device = 'keys';
+  private list: readonly Lesson[] = YARD;
+  /** Whether anything in this list is waiting for its moment. */
+  private waiting = false;
 
   constructor(settings: Settings, records: Records) {
     this.settings = settings; this.records = records;
@@ -75,10 +102,21 @@ export class Lessons {
 
   get active(): string | null { return this.current?.id ?? null; }
 
-  reset(): void { this.records.lessons = []; saveRecords(this.records); this.leave = 0; this.advance(); }
+  /** Picks the cards for where the player is about to be. */
+  use(where: 'yard' | 'match'): void { this.list = where === 'match' ? MATCH : YARD; this.leave = 0; this.current = null; this.waiting = where === 'match'; if (!this.waiting) this.advance(); else this.render(this.device); }
 
-  private advance(): void {
-    this.current = LESSONS.find((l) => !this.records.lessons.includes(l.id)) ?? null;
+  /** For things the simulation knows nothing of. */
+  did(id: string): void {
+    if (this.records.lessons.includes(id)) return;
+    this.records.lessons.push(id);
+    saveRecords(this.records);
+    if (this.current?.id === id) { this.root.classList.add('done'); this.leave = 1.1; }
+  }
+
+  reset(): void { this.records.lessons = []; saveRecords(this.records); this.leave = 0; if (this.waiting) this.current = null; else this.advance(); }
+
+  private advance(sim?: Sim, f?: Fighter): void {
+    this.current = this.list.find((l) => !this.records.lessons.includes(l.id) && (!l.when || (sim && f && l.when(f, sim)))) ?? null;
     this.memo = { t: 0 };
     this.render(this.device);
     this.root.classList.remove('done');
@@ -101,8 +139,8 @@ export class Lessons {
       const b = this.settings.bindings[action];
       this.text.append(h('kbd', {}, inputName(device === 'pad' ? b[2] : b[0] || b[1]) || 'Not set'));
     }
-    this.pips.replaceChildren(...LESSONS.map((x) => h('i', { class: this.records.lessons.includes(x.id) ? 'full' : x === l ? 'now' : '' })));
-    this.pips.setAttribute('aria-label', `Lesson ${LESSONS.indexOf(l) + 1} of ${LESSONS.length}`);
+    this.pips.replaceChildren(...this.list.map((x) => h('i', { class: this.records.lessons.includes(x.id) ? 'full' : x === l ? 'now' : '' })));
+    this.pips.setAttribute('aria-label', `Lesson ${this.list.indexOf(l) + 1} of ${this.list.length}`);
     this.pips.setAttribute('role', 'img');
   }
 
@@ -110,7 +148,7 @@ export class Lessons {
     const l = this.current;
     if (!l || !this.settings.lessons || this.leave > 0) return;
     // A later lesson done early counts too.
-    for (const x of LESSONS) {
+    for (const x of this.list) {
       if (x !== l && ev && !this.records.lessons.includes(x.id) && x.done(ev, f, dt, { t: 0 })) this.records.lessons.push(x.id);
     }
     if (!l.done(ev, f, dt, this.memo)) return;
@@ -120,10 +158,16 @@ export class Lessons {
     this.leave = 1.1;
   }
 
-  update(f: Fighter, dt: number): void {
+  update(sim: Sim, f: Fighter, dt: number): void {
     // The defeat card has the page to itself.
     this.root.classList.toggle('away', !f.alive);
-    if (this.leave > 0) { this.leave -= dt; if (this.leave <= 0) this.advance(); return; }
+    if (this.leave > 0) { this.leave -= dt; if (this.leave <= 0) this.advance(sim, f); return; }
+    if (this.waiting) {
+      const l = this.current;
+      // A card stays while its moment lasts, then makes room for whatever matters now.
+      if (!l || (l.id !== 'steer' && l.when && !l.when(f, sim))) { const next = this.list.find((x) => !this.records.lessons.includes(x.id) && x.when!(f, sim)) ?? null; if (next !== l) this.advance(sim, f); }
+      if (!this.current) return;
+    }
     this.handle(null, f, dt);
   }
 }

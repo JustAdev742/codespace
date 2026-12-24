@@ -10,7 +10,7 @@ import type { SimEvent, Surface } from '../sim/types.ts';
 import { cutOutline } from '../sim/pieceShapes.ts';
 import { fighterRig, followArc, shotDirection } from '../sim/weapons.ts';
 import type { Fighters } from './fighters.ts';
-import { OUTFITS } from './fighterModel.ts';
+import { outfitOf } from './fighterModel.ts';
 import { STOCK_SCRAPS } from './folds.ts';
 import { PAPER, hex, mixRgb, shade } from './palette.ts';
 import type { AccentSet, Rgb } from './palette.ts';
@@ -36,6 +36,9 @@ const rig = makeRig();
 const aim = vec();
 const path: Vec3[] = [];
 const r1 = (): number => Math.random() * 2 - 1;
+/** Height of the ink over a place, whether or not a blotter is drinking it there. */
+const inkOver = (sim: Sim, x: number, z: number): number => sim.ink.level + sim.ink.lift(x, z);
+const PRIZE: readonly Rgb[] = [PAPER.oat, PAPER.kraft, PAPER.coral, PAPER.dusk, PAPER.butter];
 
 /** Turns simulation events into paper: every effect here reacts to something the rules did. */
 export class Vfx {
@@ -50,6 +53,9 @@ export class Vfx {
   private slideDust = 0;
   private readonly ripples: Array<{ x: number; z: number; k: number; age: number }> = [];
   private breath = 0;
+  private steam = 0;
+  /** Whose hands the picture is seen from. */
+  private local = -1;
   private clock = 0;
 
   constructor(world: PaperWorld) {
@@ -61,6 +67,11 @@ export class Vfx {
   }
 
   setAccents(a: AccentSet): void { this.laminate = hex(a.laminate); this.danger = hex(a.danger); }
+
+  clear(): void {
+    this.scraps.clear(); this.puffs.clear(); this.streaks.clear(); this.marks.clear();
+    this.tips.clear(); this.ripples.length = 0;
+  }
 
   /** Puts one short-lived piece of everything under the ground. */
   warm(): void {
@@ -163,7 +174,7 @@ export class Vfx {
         for (let i = 0; i < 16; i++) {
           // Ink runs in from the rim to the sheet.
           const a = (i / 16) * 6.283, x = Math.sin(a), z = Math.cos(a), r = ev.radius * 0.95;
-          if (sim.level.heightAt(at.x + x * r, at.z + z * r) > sim.ink.level) continue;
+          if (sim.level.heightAt(at.x + x * r, at.z + z * r) > inkOver(sim, at.x + x * r, at.z + z * r)) continue;
           streaks.add({ x: at.x + x * r, y: at.y, z: at.z + z * r }, { x: at.x + x * 0.7, y: at.y, z: at.z + z * 0.7 }, PAPER.ink, 0.05, 0, 17, 1.4);
         }
         break;
@@ -210,6 +221,41 @@ export class Vfx {
         if (!ev.open) this.tips.delete(ev.fighter);
         break;
       }
+      case 'launch': {
+        const f = sim.fighters[ev.fighter]!, back = { x: -f.vel.x * 0.05, y: 0.4, z: -f.vel.z * 0.05 };
+        for (let i = 0; i < 10; i++) puffs.add({ x: f.pos.x + r1() * 0.6, y: f.pos.y + 0.6 + r1() * 0.4, z: f.pos.z + r1() * 0.6 }, back.x * 3 + r1() * 2, r1() * 1.4, back.z * 3 + r1() * 2, PAPER.milk, { from: 0.12, to: 0.6, life: 0.55 });
+        scraps.burst({ x: f.pos.x, y: f.pos.y + 0.8, z: f.pos.z }, back, 12, 4, 3, CONFETTI, { size: 0.09, life: 2.6 });
+        break;
+      }
+      case 'spring': {
+        for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283; puffs.add({ x: ev.at.x + Math.sin(a) * 0.5, y: ev.at.y + 0.08, z: ev.at.z + Math.cos(a) * 0.5 }, Math.sin(a) * 3.4, 1.1, Math.cos(a) * 3.4, i % 2 ? PAPER.coral : PAPER.cream, { from: 0.08, to: 0.28, life: 0.4 }); }
+        puffs.add(ev.at, 0, 0.6, 0, PAPER.milk, { from: 0.4, to: 1.8, life: 0.3, cut: Cut.ring });
+        break;
+      }
+      case 'open': {
+        const at = { x: ev.at.x, y: ev.at.y + 0.75, z: ev.at.z };
+        scraps.burst(at, UP, 16, 2.6, 2.6, [PAPER.brick, PAPER.milk, PAPER.kraft, PAPER.cream], { size: 0.08, life: 1.9, floor: ev.at.y });
+        puffs.add(at, 0, 0, 0, PAPER.butter, { from: 0.2, to: 0.9, life: 0.2, cut: Cut.star });
+        break;
+      }
+      case 'pickup': if (ev.fighter === this.local) {
+        const c = ev.kind === 'weapon' ? PRIZE[ev.rarity]! : ev.kind === 'sleeve' ? this.laminate : ev.kind === 'paste' ? PAPER.coral : PAPER.oat;
+        for (let i = 0; i < 7; i++) puffs.add({ x: ev.at.x + r1() * 0.3, y: ev.at.y + 0.3, z: ev.at.z + r1() * 0.3 }, r1() * 1.2, 1.4 + Math.random() * 1.4, r1() * 1.2, c, { from: 0.07, to: 0.02, life: 0.5, cut: Cut.star, lift: 2 });
+      } break;
+      case 'mend': {
+        if (ev.phase !== 'end') break;
+        const f = sim.fighters[ev.fighter]!, c = ev.what === 'sleeve' ? this.laminate : PAPER.coral;
+        for (let i = 0; i < 14; i++) { const a = (i / 14) * 6.283; puffs.add({ x: f.pos.x + Math.sin(a) * 0.5, y: f.pos.y + 0.2, z: f.pos.z + Math.cos(a) * 0.5 }, Math.sin(a) * 0.3, 2.6, Math.cos(a) * 0.3, c, { from: 0.1, to: 0.03, life: 0.6, cut: Cut.star, lift: 1 }); }
+        puffs.add({ x: f.pos.x, y: f.pos.y + 0.9, z: f.pos.z }, 0, 0, 0, c, { from: 0.4, to: 1.3, life: 0.3, cut: Cut.ring });
+        break;
+      }
+      case 'ribbon': if (ev.phase === 'hold') scraps.burst(ev.at, UP, 6, 2, 1.6, [PAPER.coral, PAPER.brick], { size: 0.06, life: 1.1 }); break;
+      case 'decoy': {
+        const at = { x: ev.at.x, y: ev.at.y + 0.9, z: ev.at.z };
+        scraps.burst(at, UP, ev.phase === 'out' ? 8 : 22, 2.6, 2, STUFF.paper, { size: 0.1, life: 2, floor: ev.at.y });
+        for (let i = 0; i < 6; i++) puffs.add(at, r1() * 2.4, r1() * 1.6, r1() * 2.4, PAPER.milk, { from: 0.08, to: 0.34, life: 0.5 });
+        break;
+      }
       case 'splash': this.splash(sim.fighters[ev.fighter]!.pos, 1, sim); break;
       case 'refold': {
         const f = sim.fighters[ev.fighter]!;
@@ -250,7 +296,7 @@ export class Vfx {
     const f = sim.fighters[ev.target]!;
     if (ev.cause === 'ink') { this.splash(f.pos, 0.35, sim); return; }
     if (ev.cause === 'fire' && !ev.defeated) { for (let i = 0; i < 3; i++) this.ember({ x: f.pos.x, y: f.pos.y + 0.6 + Math.random() * 0.7, z: f.pos.z }, 1.4); return; }
-    const o = this.outfit(f);
+    const o = outfitOf(f, sim.fighters);
     const back = { x: -ev.dir.x * 0.6, y: 0.35 - ev.dir.y * 0.3, z: -ev.dir.z * 0.6 };
     const floor = f.pos.y;
     const n = clamp(Math.round(ev.amount / 5), 3, 16);
@@ -273,10 +319,6 @@ export class Vfx {
       scraps.burst(at, { x: ev.dir.x * 0.6, y: 0.8, z: ev.dir.z * 0.6 }, 34, 3.4, 2.4, [o.main, o.second, o.trim, o.main], { size: 0.12, life: 3, floor });
       puffs.add(at, 0, 0, 0, PAPER.milk, { from: 0.25, to: 1.7, life: 0.34, cut: Cut.ring });
     }
-  }
-
-  private outfit(f: Fighter): { main: Rgb; second: Rgb; trim: Rgb } {
-    return f.brain.kind === 'player' ? OUTFITS.player : f.brain.kind === 'sparrer' ? OUTFITS.sparrer : OUTFITS.dummy;
   }
 
   private explode(at: Vec3, n: Vec3, radius: number, sim: Sim): void {
@@ -314,7 +356,7 @@ export class Vfx {
   }
 
   private splash(p: Vec3, k: number, sim: Sim): void {
-    const at = { x: p.x, y: sim.ink.level + 0.05, z: p.z };
+    const at = { x: p.x, y: inkOver(sim, p.x, p.z) + 0.05, z: p.z };
     const n = Math.round(14 * k);
     for (let i = 0; i < n; i++) this.puffs.add(at, r1() * 2.4, 2 + Math.random() * 3.4 * k, r1() * 2.4, PAPER.ink, { from: 0.09 * k + 0.03, to: 0.05, life: 0.55, cut: Cut.drop, lift: -16, drift: 0 });
     if (k > 0.4) { this.ripples.push({ x: p.x, z: p.z, k, age: 0 }); if (this.ripples.length > 10) this.ripples.shift(); }
@@ -323,6 +365,7 @@ export class Vfx {
   /** `lines` adds one-frame lines of its own before they are sent off. */
   update(sim: Sim, alpha: number, dt: number, fighters: Fighters, local: Fighter, eye: Vec3, lines: (s: Streaks) => void): void {
     this.clock += dt;
+    this.local = local.id;
     const { streaks, puffs } = this;
     // Needle trails: every projectile leaves the line it actually flew.
     for (const p of sim.projectiles) {
@@ -333,6 +376,8 @@ export class Vfx {
     const dust = this.slideDust > 0.035;
     if (dust) this.slideDust = 0;
     for (const f of sim.fighters) {
+      if (!f.here) continue;
+      if (f.ribbon) this.ribbon(fighters, f);
       if (f.motion === 'slide' && f.grounded && dust) {
         puffs.add({ x: f.pos.x + r1() * 0.2, y: f.pos.y + 0.05, z: f.pos.z + r1() * 0.2 }, f.vel.x * 0.25 + r1(), 0.7, f.vel.z * 0.25 + r1(), STUFF[f.surface][0]!, { from: 0.06, to: 0.27, life: 0.42 });
       }
@@ -363,7 +408,7 @@ export class Vfx {
       for (const lag of [0, 0.22]) {
         const t = (r.age - lag) / 0.68, n = 18;
         if (t <= 0 || t >= 1) continue;
-        const R = (0.3 + 2 * (1 - (1 - t) ** 2)) * r.k, y = sim.ink.level + 0.06;
+        const R = (0.3 + 2 * (1 - (1 - t) ** 2)) * r.k, y = inkOver(sim, r.x, r.z) + 0.06;
         const on = (j: number): Vec3 => { const a = (j / n) * 6.283; return { x: r.x + Math.sin(a) * R, y, z: r.z + Math.cos(a) * R }; };
         for (let j = 0; j < n; j++) streaks.dash(on(j), on(j + 1), PAPER.slate, 0.03 * r.k, (1 - t) * 0.9);
       }
@@ -373,20 +418,40 @@ export class Vfx {
     for (const b of sim.ink.blots) {
       if (++shown > 4 || Math.hypot(b.x - local.pos.x, b.z - local.pos.z) > 60) continue;
       const n = 32, turn = this.clock * 0.12, R = BALANCE.blotter.radius, soon = b.left < 2 && (b.left * 4) % 1 < 0.45;
-      const on = (k: number): Vec3 => { const a = turn + (k / n) * 6.283, x = b.x + Math.sin(a) * R, z = b.z + Math.cos(a) * R; return { x, y: Math.max(sim.level.heightAt(x, z), sim.ink.level) + 0.07, z }; };
+      const on = (k: number): Vec3 => { const a = turn + (k / n) * 6.283, x = b.x + Math.sin(a) * R, z = b.z + Math.cos(a) * R; return { x, y: Math.max(sim.level.heightAt(x, z), inkOver(sim, x, z)) + 0.07, z }; };
       if (!soon) for (let i = 0; i < n; i++) streaks.dash(on(i), on(i + 0.55), PAPER.milk, 0.035, 0.85);
     }
     streaks.flush();
   }
 
+  /** A paper ribbon from the hand to where it holds, still rippling from the throw. */
+  private ribbon(fighters: Fighters, f: Fighter): void {
+    const r = f.ribbon!, h = fighters.muzzle(f.id), k = clamp01(r.t / Math.max(r.reach, 0.01)), n = 12;
+    const from = { x: h.x, y: h.y, z: h.z }, l = Math.hypot(r.x - from.x, r.z - from.z) || 1, sx = (r.z - from.z) / l, sz = -(r.x - from.x) / l;
+    const on = (i: number): Vec3 => {
+      const t = (i / n) * k, w = Math.sin(t * 9 - this.clock * 26) * Math.sin(Math.PI * (i / n)) * (k < 1 ? 0.7 : 0.7 * Math.exp(-(r.t - r.reach) * 7));
+      return { x: lerp(from.x, r.x, t) + sx * w, y: lerp(from.y, r.y, t) + w * 0.4, z: lerp(from.z, r.z, t) + sz * w };
+    };
+    for (let i = 0; i < n; i++) this.streaks.dash(on(i), on(i + 1), i % 2 ? PAPER.coral : PAPER.brick, 0.055, 1);
+  }
+
   /** Loose fibres on the wind. They are how its heading and strength can be read anywhere on the island. */
   private air(sim: Sim, dt: number, near: Fighter, eye: Vec3): void {
+    // Warm air shows as sparks of paper going straight up, far enough off to be steered for.
+    this.steam += dt * 16;
+    const warm = (sim.level.warm ?? []).filter((w) => Math.hypot(w.x - eye.x, w.z - eye.z) < 170);
+    if (warm.length === 0) this.steam = 0;
+    while (this.steam > 1) {
+      this.steam--;
+      const w = warm[(Math.random() * warm.length) | 0]!, a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * w.radius * 0.8, y = w.y + Math.random() * w.height * 0.7, x = w.x + Math.sin(a) * r, z = w.z + Math.cos(a) * r;
+      this.streaks.add({ x, y, z }, { x, y: y + 7, z }, Math.random() < 0.5 ? PAPER.butter : PAPER.milk, 0.05, 0, 6, 1.6);
+    }
     const { wind } = sim, speed = Math.hypot(wind.x, wind.z);
     this.breath += dt * (0.8 + speed * 0.42);
     while (this.breath > 1) {
       this.breath--;
       const x = near.pos.x + r1() * 30 - wind.x * 1.2, z = near.pos.z + r1() * 30 - wind.z * 1.2;
-      const y = Math.max(sim.level.heightAt(x, z), sim.ink.level) + 0.5 + Math.random() * 4.5, k = 2.4 + Math.random();
+      const y = Math.max(sim.level.heightAt(x, z), inkOver(sim, x, z), near.pos.y - 16) + 0.5 + Math.random() * 4.5, k = 2.4 + Math.random();
       // Anywhere near the eye one of these would be a bar across the picture, so its whole way has to keep clear.
       const l = Math.max(speed, 0.1), ex = eye.x - x, ez = eye.z - z, along = clamp((ex * wind.x + ez * wind.z) / l, 0, l * k + 3);
       if (Math.hypot(ex - (wind.x / l) * along, ez - (wind.z / l) * along) < 8) continue;

@@ -9,7 +9,7 @@ import type { Point } from './bots/nav.ts';
 import { meet } from './bots/senses.ts';
 import type { Fighter } from './fighter.ts';
 import { Flood } from './flood.ts';
-import { HILLS, LANDMARKS, SITES, placeAt } from './island/plan.ts';
+import { HILLS, LANDMARKS, LIGHTHOUSE, SITES, placeAt } from './island/plan.ts';
 import type { Interactable, Mode, Sim } from './sim.ts';
 import { Button } from './types.ts';
 
@@ -43,7 +43,7 @@ export class MatchMode implements Mode {
     this.flood = new Flood(sim, hill);
     const player = sim.spawn('You', { kind: 'player' }, spawn.x, spawn.y, spawn.z, rng.range(0, TAU));
     this.player = player;
-    if (this.options.watch) player.alive = false; else this.field.push(player);
+    if (this.options.watch) { player.alive = false; player.away = true; } else this.field.push(player);
     const names = castNames(rng, bots), tempers = castTempers(rng, bots);
     for (let n = 0; n < bots; n++) {
       const drop = this.dropFor(sim, rng);
@@ -54,7 +54,8 @@ export class MatchMode implements Mode {
       f.laminate = 0;
       f.slots = [null, null, null];
       f.sheets = [...BALANCE.loot.startSheets] as [number, number, number];
-      f.away = true;
+      f.away = f.grounded = true;
+      f.motion = 'ground';
     }
     for (let n = 0; n < COPIES; n++) {
       const c = sim.spawn('', { kind: 'decoy', owner: -1, left: 0, yaw: 0 }, 0, -500, 0, 0);
@@ -98,9 +99,9 @@ export class MatchMode implements Mode {
     const t = sim.tick * DT, pressed = f.command.buttons & (Button.Jump | Button.Fire);
     if (!((pressed && t >= G.earliest) || t >= G.latest)) return;
     const s = sim.level.spawn, dx = -Math.sin(f.yaw), dz = -Math.cos(f.yaw), { yaw, pitch } = f;
-    f.place(s.x + dx * 7.4, s.y, s.z + dz * 7.4, yaw);
+    f.place(s.x + dx * 7.4, s.y + LIGHTHOUSE.lamp - LIGHTHOUSE.cap, s.z + dz * 7.4, yaw);
     f.pitch = f.prevPitch = Math.min(0.1, pitch);
-    f.away = false;
+    f.away = f.grounded = false;
     f.flight = true;
     f.motion = 'glide';
     f.glideTime = 0;

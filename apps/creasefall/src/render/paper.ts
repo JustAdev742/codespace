@@ -5,6 +5,7 @@ import {
   normalViewGeometry, normalWorld, positionViewDirection, positionWorld, screenCoordinate, select, smoothstep,
   texture, uniform, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
+import { BALANCE } from '../config/balance.ts';
 import type { Rgb } from './palette.ts';
 import { PAPER } from './palette.ts';
 
@@ -17,6 +18,11 @@ const linear = (c: Rgb): Color => new Color().setRGB(c[0], c[1], c[2], 'srgb');
 export class PaperWorld {
   readonly sunDir = uniform(new Vector3(0.5, 0.5, 0.5).normalize()) as Node;
   readonly inkLevel = uniform(0) as Node;
+  /** The ink leans towards this point, by `inkLean` metres per metre. */
+  readonly inkCentre = uniform(new Vector2()) as Node;
+  readonly inkLean = uniform(0) as Node;
+  /** How quickly distance fades things: one over metres. */
+  readonly air = uniform(0.0021) as Node;
   readonly wind = uniform(new Vector2(1, 0)) as Node;
   /** How far the wind has turned a pinwheel so far, in radians. Summed up, so a change of wind never makes one jump. */
   readonly breeze = uniform(0) as Node;
@@ -29,23 +35,26 @@ export class PaperWorld {
   /** Height the ink reached lately, and how wet everything below that still is, 0-1. */
   readonly tideMark = uniform(new Vector2(-99, 0)) as Node;
   /** Circles kept dry by blotters: x, z and radius. A negative radius is none. */
-  readonly blots: Node[] = Array.from({ length: 4 }, () => uniform(new Vector3(0, 0, -9)) as Node);
+  readonly blots: Node[] = Array.from({ length: 5 }, () => uniform(new Vector3(0, 0, -9)) as Node);
   readonly grain: DataTexture;
 
   constructor(grain: DataTexture) { this.grain = grain; }
 
-  /** Distant paper fades into the colour of the lowest sky bands, warmer towards the sun. */
+  /** Height of the ink's surface over a point: the same rule as `leanAt` in the simulation. */
+  inkHeight(xz: Node): Node { return this.inkLevel.add(this.inkLean.mul(xz.sub(this.inkCentre).length().sub(BALANCE.flood.core).clamp(0, BALANCE.flood.reach))); }
+
   /** 1 inside a blotter's circle and 0 outside, with a torn edge. */
   blotted(xz: Node): Node {
     const rag = (texture(this.grain, xz.mul(0.21)) as Node).g.sub(0.5).mul(0.5) as Node;
     return this.blots.reduce((sum: Node, b) => max(sum, float(1).sub(smoothstep(b.z.sub(0.12), b.z, xz.sub(b.xy).length().add(rag)))), float(0) as Node);
   }
 
+  /** Distant paper fades into the colour of the lowest sky bands, warmer towards the sun. */
   fogNode(): Node {
     const ray = positionWorld.sub(cameraPosition) as Node;
     const d = ray.length();
     const toSun = ray.normalize().dot(this.sunDir).clamp(0, 1).pow(4);
-    const amount = float(1).sub(exp(d.mul(0.0021).pow(1.5).negate())).mul(0.94);
+    const amount = float(1).sub(exp(d.mul(this.air).pow(1.5).negate())).mul(0.94);
     return (fog as Node)(mix(this.haze, this.horizon, toSun.mul(0.65).add(0.35)), amount);
   }
 }
@@ -161,7 +170,7 @@ export function paperMaterial(world: PaperWorld, o: PaperOptions = {}): PaperMat
 
     if (o.wicks !== false) {
       // Ink climbs into the sheet and leaves a feathered, darker tide line.
-      const height = positionWorld.y.sub(world.inkLevel) as Node;
+      const height = positionWorld.y.sub(world.inkHeight(positionWorld.xz)) as Node;
       const soak = (texture(world.grain, positionWorld.xz.mul(0.045)) as Node).g.sub(0.5).mul(1.1)
         .add((texture(world.grain, positionWorld.xz.mul(0.31).add(positionWorld.y.mul(0.2))) as Node).r.sub(0.5).mul(0.55));
       const level = height.add(soak);

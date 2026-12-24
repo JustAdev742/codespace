@@ -79,6 +79,7 @@ const de = new Euler();
 export class Scraps extends Pool {
   private readonly list: Scrap[];
   private live = 0;
+  clear(): void { this.live = 0; this.commit(0); }
 
   constructor(world: PaperWorld, capacity: number) {
     const m = new PaperMesh();
@@ -190,6 +191,7 @@ export interface PuffOptions {
 export class Puffs extends Pool {
   private readonly list: Puff[];
   private live = 0;
+  clear(): void { this.live = 0; this.commit(0); }
 
   constructor(world: PaperWorld, capacity: number) {
     const m = new MeshBasicNodeMaterial() as unknown as Node;
@@ -282,6 +284,7 @@ interface Streak {
 export class Streaks extends Pool {
   private readonly list: Streak[];
   private live = 0;
+  clear(): void { this.live = 0; this.commit(0); }
   private now = 0;
 
   constructor(capacity: number) {
@@ -368,6 +371,7 @@ export class Marks extends Pool {
   private dirty = false;
   private readonly born: Float32Array;
   private clock = 0;
+  clear(): void { this.next = this.used = 0; this.commit(0); }
 
   constructor(capacity: number) {
     const m = new MeshBasicNodeMaterial() as unknown as Node;

@@ -99,7 +99,8 @@ export const LANTERNS = { x: 8, z: 322, ry: 0.12, street: 5.4 } as const;
 export const CORRUGATE = { x: 282, z: 268, ry: -0.35, floor: 8.2 } as const;
 export const MARSH = { x: -338, z: 26, floor: 0.75 } as const;
 export const ORCHARD = { x: -262, z: -246, ry: 0.32, floor: 11 } as const;
-export const LIGHTHOUSE = { x: 0, z: 0, rock: 4.6, radius: 17, lamp: 112 } as const;
+/** `cap` is the tip you stand on, `lamp` the height the plane opens at. */
+export const LIGHTHOUSE = { x: 0, z: 0, rock: 4.6, radius: 17, cap: 110.75, lamp: 112 } as const;
 
 /** Turns a point by `ry` around the vertical, the way three.js and Rapier do. */
 export const turn = (x: number, z: number, ry: number): [number, number] => {

@@ -79,6 +79,8 @@ export class Flames extends Pool {
     this.now = now;
   }
 
+  clear(): void { this.seen = ''; this.standing = 0; this.vents.length = 0; }
+
   private put(n: number, x: number, y: number, z: number, size: number, seed: number, from: number, to: number, wide = 0.62): number {
     if (n >= this.capacity) return n;
     const j = n * STRIDE, D = this.data;

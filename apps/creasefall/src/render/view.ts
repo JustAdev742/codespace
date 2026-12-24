@@ -2,14 +2,16 @@ import {
   Color, DirectionalLight, HemisphereLight, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, RenderPipeline,
   Scene, Vector3, WebGPURenderer,
 } from 'three/webgpu';
+import type { Sphere } from 'three/webgpu';
 import { float, mix, mrt, normalView, output, pass, renderOutput, screenSize, screenUV, smoothstep, vec2, vec3, vec4 } from 'three/tsl';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
+import { clamp01, lerp } from '../core/math.ts';
 import { PaperWorld } from './paper.ts';
 import type { Node } from './paper.ts';
-import { Backdrop, makeSea, makeSky } from './sky.ts';
+import { makeSea, makeSky } from './sky.ts';
 import { makeGrain } from './textures.ts';
 
 export type Quality = 'low' | 'medium' | 'high';
@@ -32,7 +34,6 @@ export class View {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(62, 1, 0.08, 2400);
   readonly paper: PaperWorld;
-  readonly backdrop: Backdrop;
   private readonly sun = new DirectionalLight(new Color('#ffd9a6'), 4.15);
   private readonly fill = new HemisphereLight(new Color('#c3d8e2'), new Color('#d99a80'), 1.7);
   private csm: CSMShadowNode | null = null;
@@ -45,6 +46,8 @@ export class View {
   private height = 1;
   private sky;
   private sea;
+  /** How far shadows are drawn, as a multiple of the tier's own distance. */
+  private spread = 1;
 
   constructor(canvas: HTMLCanvasElement, options: { forceWebGL?: boolean } = {}) {
     this.renderer = new WebGPURenderer({ canvas, antialias: false, forceWebGL: options.forceWebGL ?? false, powerPreference: 'high-performance' });
@@ -58,8 +61,7 @@ export class View {
     this.scene.fogNode = this.paper.fogNode();
     this.sky = makeSky(this.paper);
     this.sea = makeSea(this.paper);
-    this.backdrop = new Backdrop(this.paper);
-    this.scene.add(this.sky, this.sea, this.backdrop.group);
+    this.scene.add(this.sky, this.sea);
     this.sun.position.copy(SUN).multiplyScalar(120);
     this.scene.add(this.sun, this.sun.target, this.fill);
   }
@@ -82,7 +84,7 @@ export class View {
     this.sun.shadow.camera.near = 1;
     this.sun.shadow.camera.far = 420;
     this.csm?.dispose();
-    this.csm = new CSMShadowNode(this.sun, { cascades: t.cascades, maxFar: t.shadowFar, mode: 'practical', lightMargin: 140 });
+    this.csm = new CSMShadowNode(this.sun, { cascades: t.cascades, maxFar: t.shadowFar * this.spread, mode: 'practical', lightMargin: 140 });
     this.csm.fade = t.cascades > 1;
     (this.sun.shadow as unknown as { shadowNode: unknown }).shadowNode = this.csm;
     this.buildPipeline(t);
@@ -159,6 +161,21 @@ export class View {
   }
 
   /**
+   * From high up everything worth a shadow is far off and nothing is near: shadows reach further and the
+   * near plane moves out, which also keeps the shoreline from flickering. `height` is over the ground.
+   */
+  setHeight(height: number): void {
+    const k = clamp01((height - 8) / 70), near = lerp(0.08, 0.6, k), spread = lerp(1, 3.1, k);
+    if (Math.abs(spread - this.spread) < 0.12 && !(k === 0 && this.spread !== 1)) return;
+    this.spread = spread;
+    this.camera.near = near;
+    this.camera.updateProjectionMatrix();
+    if (!this.csm) return;
+    this.csm.maxFar = TIERS[this.quality].shadowFar * spread;
+    this.csm.updateFrustums();
+  }
+
+  /**
    * Builds the shaders of everything in the scene side by side. Left to the first frame, WebGL 2 builds them one after
    * another, which takes a second longer. WebGPU is quicker the plain way.
    */
@@ -167,12 +184,13 @@ export class View {
   render(): void {
     const c = this.camera.position;
     this.sky.position.copy(c);
-    this.sea.position.set(c.x, this.paper.inkLevel.value as number, c.z);
+    const centre = this.paper.inkCentre.value as { x: number; y: number };
+    this.sea.position.set(centre.x, 0, centre.y);
     this.scene.traverse((o) => {
       const range = o.userData.range as number | undefined;
       if (range === undefined) return;
-      const s = (o as unknown as { boundingSphere: { center: Vector3; radius: number } }).boundingSphere;
-      o.visible = s.center.distanceTo(c) - s.radius < range;
+      const m = o as unknown as { boundingSphere?: Sphere; geometry: { boundingSphere: Sphere } }, s = m.boundingSphere ?? m.geometry.boundingSphere;
+      o.visible = s.radius > 0 && s.center.distanceTo(c) - s.radius < range;
     });
     this.renderer.info.reset();
     this.pipeline!.render();

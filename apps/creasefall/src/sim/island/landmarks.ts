@@ -195,7 +195,7 @@ export function lanternRow(b: LevelBuilder): void {
     // Strings of small lanterns from house to house.
     for (const [z, y] of [[-30, 5.6], [-10, 6], [13, 6.2], [34, 5.8]] as const) b.prop('string', 0, y, z, 0, 1, Math.abs(z) % 3);
     b.at(0, 0, -44, 0, () => { b.box('post', -6, 0, 0, 0.7, 7, 0.7, { tint: 1 }); b.box('post', 6, 0, 0, 0.7, 7, 0.7, { tint: 1 }); b.box('roof', 0, 6.4, 0, 16, 0.5, 2.2, { tint: 1 }); b.box('roof', 0, 5.2, 0, 13, 0.4, 0.8, { tint: 0 }); });
-    for (const [x, z] of [[6, -40], [-6, 0], [6.5, 6], [-6, 22], [6, 44]] as const) { b.box('counter', x, 0, z, 2.6, 1.05, 1, { ry: PI / 2, tint: Math.abs(x) % 3 }); b.loot(x, 1.08, z); }
+    for (const [x, z] of [[6, -40], [-6, 0], [6.5, 6], [-6, 22], [6, 44]] as const) { b.box('counter', x, 0, z, 2.6, 1.05, 1, { ry: PI / 2, tint: Math.round(Math.abs(x)) % 3 }); b.loot(x, 1.08, z); }
     for (const [x, z] of [[-24, -22], [25, 6], [-25, 22]] as const) b.at(x, under(b, x, z), z, 0, () => { crates(b, 0, 0, 3, Math.abs(z)); b.loot(1.8, 0.1, 1.8); });
   });
 }

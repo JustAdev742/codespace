@@ -64,7 +64,7 @@ function sway(world: PaperWorld, r: Roots, height: number, amount: number): Node
 }
 
 /** A pine folded from pleated cones: alternate long and short pleats, like a paper decoration. */
-function pine(m: PaperMesh, tiers: number, pleats: number): void {
+export function pine(m: PaperMesh, tiers: number, pleats: number): void {
   const rng = new Rng(61 + tiers);
   m.tube([{ y: -0.3, rx: 0.17 }, { y: 1.15, rx: 0.11 }], 5, () => shade(PAPER.umber, 1 + rng.signed() * 0.08), {}, false);
   for (let t = 0; t < tiers; t++) {
@@ -87,7 +87,7 @@ function pine(m: PaperMesh, tiers: number, pleats: number): void {
 }
 
 /** A round tree made of accordion fans set around a rolled trunk. */
-function fanTree(m: PaperMesh): void {
+export function fanTree(m: PaperMesh): void {
   const rng = new Rng(404);
   m.tube([{ y: -0.3, rx: 0.16 }, { y: 1.2, rx: 0.12 }, { y: 2.6, rx: 0.08 }], 5, () => shade(PAPER.umber, 1 + rng.signed() * 0.08), {}, false);
   const fan = (yaw: number, cy: number, r: number) => {
@@ -109,13 +109,13 @@ function fanTree(m: PaperMesh): void {
   fan((2 * Math.PI) / 3, 2.95, 1.38);
 }
 
-function rock(m: PaperMesh): void {
+export function rock(m: PaperMesh): void {
   const rng = new Rng(12);
   const jag = (y: number, r: number) => ({ y, rx: r * rng.range(0.85, 1.1), rz: r * rng.range(0.85, 1.1), x: rng.signed() * 0.08, z: rng.signed() * 0.08 });
   m.tube([jag(-0.25, 0.75), jag(0.12, 0.95), jag(0.55, 0.72), jag(0.82, 0.28)], 7, () => shade([1, 1, 1], 1 + rng.signed() * 0.09));
 }
 
-function tuft(m: PaperMesh): void {
+export function tuft(m: PaperMesh): void {
   const rng = new Rng(3);
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + rng.signed() * 0.5;
