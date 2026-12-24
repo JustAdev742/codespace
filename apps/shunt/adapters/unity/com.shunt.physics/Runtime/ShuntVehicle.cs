@@ -608,8 +608,9 @@ namespace Shunt
                 shoe = Make("Shunt Shoe", at, normal, uv, index, first);
                 made.Add(shoe);
                 looks = MaterialsOf(with);
-                for (int i = 0; i < looks.Length; ++i) { looks[i] = new Material(looks[i]) { enableInstancing = true }; made.Add(looks[i]); }
             }
+            for (int i = 0; i < looks.Length; ++i)
+                if (looks[i] != null && !looks[i].enableInstancing) { looks[i] = new Material(looks[i]) { enableInstancing = true }; made.Add(looks[i]); }
             shoeLooks = new RenderParams[Mathf.Min(looks.Length, shoe.subMeshCount)];
             for (int i = 0; i < shoeLooks.Length; ++i) shoeLooks[i] = new RenderParams(looks[i]) { layer = gameObject.layer, shadowCastingMode = ShadowCastingMode.On, receiveShadows = true };
             for (int side = 0; side < 2; ++side) belts[side] = new Matrix4x4[Native.sh_vehicle_get_shoes(world.Core, id, side, -1, null, 0)];
@@ -630,7 +631,7 @@ namespace Shunt
         void LateUpdate()
         {
             if (shoe == null) return;
-            foreach (int side in new[] { 0, 1 }) if (shoes[side] > 0) for (int i = 0; i < shoeLooks.Length; ++i) Graphics.RenderMeshInstanced(shoeLooks[i], shoe, i, belts[side], shoes[side]);
+            for (int side = 0; side < 2; ++side) for (int i = 0; shoes[side] > 0 && i < shoeLooks.Length; ++i) Graphics.RenderMeshInstanced(shoeLooks[i], shoe, i, belts[side], shoes[side]);
         }
 
 #if UNITY_EDITOR

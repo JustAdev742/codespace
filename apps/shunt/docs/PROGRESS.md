@@ -10,7 +10,7 @@ Start here, then read [DECISIONS.md](DECISIONS.md), [`scorecard.json`](../scorec
 | 2 Drivable | Tires, suspension, driveline, driver's aids, vehicle files, C interface, npm package, playground |
 | 3 Bake-off | Three structural solvers on the same parts ([bakeoff.md](bakeoff.md)); one kept, the others deleted |
 | 4 Crashable | Folding, fracture, sheet metal, glass, panels and wheels that come off, contact with the world, other cars and itself, damage that changes driving |
-| 5 Depth | Heat, wear, pressure, soft ground, all drivetrains and suspensions of the brief, truck, bus, trailers, motorcycle, slipstream |
+| 5 Depth | Heat, wear, pressure, soft ground, all drivetrains and suspensions of the brief, truck, bus, trailers, motorcycle, tracked carrier, slipstream |
 | 6 Scale | Three levels of detail, threads, sleep, traffic; playground with fourteen places, replay, tuning, telemetry, overlays and the baseline side by side |
 | 7 Adapters | Browser (three.js, Babylon.js, worker), Unreal, Unity, Godot, a quick start for each |
 
@@ -22,7 +22,7 @@ Start here, then read [DECISIONS.md](DECISIONS.md), [`scorecard.json`](../scorec
 | Address and undefined-behaviour checks | `./dev.sh asan` | @ASAN@ |
 | 10,000 random runs: drops, rollovers, kerbs, pile-ups, random inputs | `./dev.sh robust 10000` | @ROBUST@ |
 | The same crash on x64 (clang and gcc), WebAssembly and ARM64 (emulated) | `./dev.sh hashes` | @HASH@ |
-| npm package in node, a page, a worker, and the quick start in an empty folder | `./dev.sh web-test` | @WEB@ |
+| npm package in node, a page and a worker, the quick start in an empty folder, and a drive through the playground | `./dev.sh web-test` | @WEB@ |
 | Unreal, Unity and Godot adapters | `./dev.sh unreal`, `unity`, `godot` | @ADAPT@ |
 | Scorecard | `./dev.sh bench` | see `scorecard.json` |
 
@@ -38,13 +38,13 @@ Start here, then read [DECISIONS.md](DECISIONS.md), [`scorecard.json`](../scorec
 
 ## Known problems
 
-- **Crash cost.** The first second of a crash costs about as much as the baseline's, not a fifth of it. Folding metal needs the same 2000 substeps a second here; there are
-  far fewer elements, but everything around them (tires, contact, books, waking and sleeping) costs as much as they do.
+- **Crash cost** misses its target by far: @CRASH@ Folding metal needs the same 2000 substeps a second here, and a substep costs as much as a step of the baseline. DECISIONS section 62 has the profile and what could still be had.
 - **Driving at 400 Hz** costs about a quarter of the baseline. It is five times cheaper and more at 200 Hz, where its errors are still no larger than the baseline's.
 - **Narrow poles** go 10 to 30 % deeper into the nose than in the published tests, and the car bounces off them more. The generated front has two rails and an engine; a real one has more in between.
 - Trucks, buses, buggies, karts and motorcycles have no published barrier test to be held against. Roofs are as strong as the strongest published ones.
 - The motorcycle needs about a seventh more distance to stop than the sports bike it is compared with. The kart grips far less than a racing kart on soft slicks.
 - **Soft ground** costs three to four times as much as asphalt.
+- **Tracks**: from 20 to 35 mph the carrier is a fifth slower than the M113 it is compared with, and it resists tight turns 10 to 25 % more than the formula says. A track that comes off is gone for the physics; the playground shows it falling.
 - Structures wake up where the load says so. A blow that only just wakes something can be seen as a small jump in the energy books, never in the picture.
 - Trees and buildings of the playground are simple.
 
@@ -52,8 +52,7 @@ Start here, then read [DECISIONS.md](DECISIONS.md), [`scorecard.json`](../scorec
 
 1. Open the Unreal and Unity adapters in their engines and fix what the real compilers and editors say.
 2. Make crashes cheaper: longer substeps for members that have come to rest, and one pass over all bodies instead of one per kind of force.
-3. Ruts and tracks for tracked vehicles; the driveline already takes any number of wheels.
-4. Real captures from BeamNG.drive next to ours.
+3. Real captures from BeamNG.drive next to ours.
 
 ## How to find your way
 

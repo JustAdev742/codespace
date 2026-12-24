@@ -46,8 +46,7 @@ To use your own meshes, put them below the vehicle:
 - A mesh that belongs to one part gets a *Shunt Part* with that part, for example *Door Front Left*, and comes off with it.
 - A wheel gets a *Shunt Part* of the kind *Wheel* and its number: 0 front left, 1 front right, 2 rear left and so on. Centre it on its axle, which runs
   along x.
-- The shoe of a tracked vehicle gets a *Shunt Part* of the kind *Shoe*. It lies on the ground at the origin of the vehicle, and is drawn all along both belts. Tick
-  *Enable GPU Instancing* in its materials.
+- The shoe of a tracked vehicle gets a *Shunt Part* of the kind *Shoe*. It lies on the ground at the origin of the vehicle, and is drawn all along both belts.
 
 Without own meshes the car is drawn from its file. In a build, fill in *Materials* or add your pipeline's lit shader to *Project Settings, Graphics, Always
 Included Shaders*, because Unity leaves out shaders that no asset uses.

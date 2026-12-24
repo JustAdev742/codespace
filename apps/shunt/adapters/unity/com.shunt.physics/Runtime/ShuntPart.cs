@@ -5,7 +5,7 @@ namespace Shunt
     /// <summary>
     /// Says what a mesh below a ShuntVehicle is: a wheel, a shoe of the tracks, or a part of the body that can come off. Meshes without it belong to the part of the
     /// generated body that they are nearest to. Centre a wheel on its axle, which runs along x. A shoe lies on the ground at the origin, seen
-    /// from the vehicle, and its materials need GPU Instancing.
+    /// from the vehicle.
     /// </summary>
     [AddComponentMenu("Shunt/Shunt Part")]
     public class ShuntPart : MonoBehaviour

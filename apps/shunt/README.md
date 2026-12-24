@@ -21,7 +21,7 @@ npm install
 npm run dev
 ```
 
-Then open the address it prints: a proving ground with nine vehicles, fourteen places, slow motion, replay, telemetry, live tuning, and the same car beside
+Then open the address it prints: a proving ground with ten vehicles and two trailers, fourteen places, slow motion, replay, telemetry, live tuning, and the same car beside
 itself as nodes and beams.
 
 ## Put a car in your game
