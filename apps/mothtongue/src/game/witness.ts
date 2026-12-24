@@ -18,6 +18,9 @@ export const TRUSTED: Record<number, readonly string[]> = {
   [WILF]: ['Wilf, who has a weak chest', 'Wilf, who doesn’t do Thursdays', 'Wilf, from further off than he’ll admit'],
   [SORREL]: ['Sorrel, who doesn’t miss much', 'Sorrel, who nearly saw how it was done', 'Sorrel, who looked twice'],
   [PYM]: ['The Herald, who was never here', 'The Herald, who had a cold', 'The Herald, who has a list'],
+  // Whoever is at the other end of the sofa. The first of them is the one in the hood, and this is what is under a picture of the other.
+  [-1]: ['The one in the hood, very loudly', 'The one in the hood, who had been waiting to', 'The one in the hood, who ought to know', 'The one in the hood, pointing', 'The one in the hood, and look who’s talking'],
+  [-2]: ['The one in the hat, who started it', 'The one in the hat, who is meant to be on your side', 'The one in the hat, and then everybody', 'The one in the hat, who will say anything', 'The one in the hat, jumping up and down'],
   [idOf('pell')]: ['Pell, from up on the wall', 'Pell, who is eleven', 'Pell, who says it was bigger'],
   [idOf('wherry')]: ['The ferrywoman, with the sun in her eyes', 'The ferrywoman, who had just lost a ferry', 'The ferrywoman, up to her neck in it'],
 };

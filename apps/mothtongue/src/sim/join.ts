@@ -27,7 +27,8 @@ export function joins(world: World): boolean {
   const h = makeHero(1, LOGS.friend.x, LOGS.friend.z, LOGS.yaw);
   world.heroes.push(h);
   world.heroes.forEach((q) => (q.knots = []));
-  c.life.push({ hero: 1, tales: [], known: [] });
+  c.life.push(c.absent ?? { hero: 1, tales: [], known: [] });
+  c.absent = null;
   if (camp.part === 'field') {
     h.pos.y = world.ground(h.pos.x, h.pos.z);
     h.state = 'sit';
@@ -74,6 +75,7 @@ export function leaves(world: World): boolean {
   }
   const c = world.country;
   if (!c) return true;
+  c.absent = c.life[1] ?? c.absent;
   c.life.length = Math.min(c.life.length, 1);
   c.town.turned = c.town.turned.filter((n) => n !== 1);
   const mine = c.tales.filter((t) => t.who !== 1);

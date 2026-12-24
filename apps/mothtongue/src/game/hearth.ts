@@ -20,10 +20,13 @@ export class Hearth {
     this.el.setAttribute('aria-hidden', 'true');
   }
 
-  light(): void {
+  light(secs = 0): void {
+    if (this.on) return;
     this.on = true;
-    this.el.style.transition = 'none';
+    this.el.style.transition = secs > 0 ? `opacity ${secs}s ease-out` : 'none';
     this.el.style.display = 'block';
+    // It has to have been dark before it can get lighter.
+    if (secs > 0) void this.el.offsetWidth;
     this.el.style.opacity = '1';
   }
 

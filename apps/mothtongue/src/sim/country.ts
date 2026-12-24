@@ -120,6 +120,8 @@ export interface Country {
   day: number;
   town: Town;
   life: Life[];
+  /** And of whoever has been here before, and isn't tonight. */
+  absent: Life | null;
   /** The night, if it is one with a fire in it, and company. */
   camp: Camp | null;
 }
@@ -219,6 +221,7 @@ export function openCountry(world: World, dusk = false): World {
     day: 0,
     town: freshTown(),
     life: world.heroes.map((h) => ({ hero: h.id, tales: [], known: [] })),
+    absent: null,
     camp: null,
   };
   return world;

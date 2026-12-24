@@ -39,6 +39,7 @@ import { ClayRoom, makeClay } from './clay.ts';
 import { Film } from './film.ts';
 import { makeCast, makeCountry, makeFriend, makeHome, type Country } from './cast.ts';
 import { Hearth } from './hearth.ts';
+import { afterwards, hasFire, remember, tonight, unheardOf } from '../sim/nights.ts';
 import { keepLife, readLife, type Kept } from './keep.ts';
 import { nameOf } from './names.ts';
 import { Night } from './night.ts';
@@ -156,6 +157,8 @@ export class Game {
   /** How long it takes to shut, and to open again; and whether it is being kept shut until something is ready. */
   private lids: readonly [number, number] = [0.34, 0.8];
   private asleep = false;
+  /** How long there has been nothing to look at. */
+  private dark = 0;
   /** At the bench it is somebody else who shuts it: how many seconds that takes, or how many it takes to open. */
   private shutting = 0;
   /** Whether it was being held shut, a moment ago, until there was somewhere to go. */
@@ -454,8 +457,8 @@ export class Game {
 
   /** She is poured, and has to be left alone. That takes as long as it takes to make everything else. */
   private async pour(home: number): Promise<void> {
-    this.life = { chapter: 'home', part: 'yard', home, seed: CLEAR[home % CLEAR.length] as number };
-    keepLife(this.life);
+    const life: Kept = { ...unheardOf(CLEAR[home % CLEAR.length] as number), chapter: 'home', part: 'yard', home };
+    this.keep(life);
     this.input.live = this.input.free = false;
     this.menu.close();
     // She has to dry first. Nobody wants to watch that.
@@ -489,7 +492,7 @@ export class Game {
     const { cast, show } = this;
     ready = true;
     await talk;
-    const world = ahead('yard', NAMES[home] as string, this.life.seed);
+    const world = ahead('yard', NAMES[home] as string, life.seed);
     this.shutting = 0.7;
     await this.wait(0.8);
     this.room?.dispose();
@@ -499,6 +502,22 @@ export class Game {
     this.shut = 1;
     this.lids = [0.34, 1.6];
     if (cast && show && !show.valley) this.abroad = this.beyond(cast, show);
+  }
+
+  /** So that it is still there tomorrow; unless it was only somebody having a look round. */
+  private keep(life: Kept): void {
+    this.life = life;
+    if (!this.loose) keepLife(life);
+  }
+
+  /** Whichever of them it is that has got this far, even if nobody saw how. */
+  private get so(): Kept {
+    return this.life ?? { ...unheardOf(this.seed), chapter: 'night', part: 'yard', home: 0 };
+  }
+
+  /** What that night will have come to, once it has been and gone. */
+  private by(world: World): Kept {
+    return { ...this.so, ...afterwards(world, this.so, 1 + Math.floor(Math.random() * 1_000_000)), chapter: 'night' };
   }
 
   /** Marl, from somewhere in the dark. */
@@ -752,12 +771,16 @@ export class Game {
   /** Wherever she had got to. */
   private resume(life: Kept): void {
     this.life = life;
-    if (life.chapter === 'night') return this.begin();
+    // The field that was behind the title all along is as good as any other, if that is all there is to tonight.
+    if (life.chapter === 'night' && this.stage === 'title' && !hasFire(life)) {
+      if (this.night) remember(this.night.world, life);
+      return this.begin();
+    }
     this.turn(() => {
       const go = async (): Promise<void> => {
         this.asleep = true;
         await (life.chapter === 'home' ? this.raise() : this.abroad);
-        await this.skipTo(life.chapter === 'home' ? ahead(life.part, NAMES[life.home] as string, life.seed) : duskRoad(life.seed));
+        await this.skipTo(life.chapter === 'home' ? ahead(life.part, NAMES[life.home] as string, life.seed) : life.chapter === 'dusk' ? duskRoad(life.seed) : tonight(life));
         this.asleep = false;
       };
       void go();
@@ -909,7 +932,7 @@ export class Game {
     const { night } = this;
     if (!night) return;
     const seed = this.life?.seed ?? this.seed;
-    if (this.life) keepLife((this.life = { ...this.life, chapter: 'dusk' }));
+    this.keep({ ...this.so, chapter: 'dusk' });
     this.words.clear();
     this.scene = null;
     night.enter(duskRoad(seed));
@@ -922,11 +945,10 @@ export class Game {
     const { night } = this;
     if (!night) return;
     this.crown = -1;
-    if (this.life) keepLife((this.life = { ...this.life, chapter: 'night' }));
-    this.seed = 1 + Math.floor(Math.random() * 1_000_000);
+    this.keep({ ...this.so, chapter: 'night' });
     this.album.clear();
     this.words.clear();
-    night.again(this.seed);
+    night.enter(tonight(this.so, night.friend ? 2 : 1));
     this.sound.again();
     this.hold();
     this.linen = this.dim = 0;
@@ -1006,10 +1028,12 @@ export class Game {
         if (this.show) this.album.ferry(this.show, world, e.who, e.cry);
         break;
       case 'part':
-        if (this.life?.chapter === 'home') keepLife((this.life = { ...this.life, part: e.part }));
+        if (this.life?.chapter === 'home') this.keep({ ...this.life, part: e.part });
         break;
       case 'named':
         if (world.country?.dusk) this.crown = 0;
+        // That is who she is now. Anybody who gets up and goes home before breakfast has still been called it.
+        if (!this.loose) keepLife(this.by(world));
         break;
       case 'hush':
         // The tune goes on until there is nobody humming it. Then it is where it is.
@@ -1040,7 +1064,7 @@ export class Game {
         this.input.live = false;
         this.input.release();
         if (this.night) this.night.hands = false;
-        if (this.life) keepLife((this.life = { ...this.life, chapter: 'night' }));
+        this.keep(this.by(world));
         this.words.hush();
         this.closed = 0;
         this.to('closing');
@@ -1194,6 +1218,10 @@ export class Game {
       this.shut = Math.max(0, this.shut - dt / this.lids[1]);
     }
     this.waited = this.early || this.asleep;
+    // If it is going to be a while, there had better be something in the dark to look at.
+    this.dark = this.waited && this.shut >= 1 ? this.dark + dt : 0;
+    if (this.dark > 1.1) this.hearth.light(1.4);
+    else if (this.dark === 0) this.hearth.out(0.5);
     if (stage === 'album' && album.finished && !this.menu.isOpen && !this.turning)
       this.menu.open({
         name: 'What they said',

@@ -1010,6 +1010,8 @@ export class Show {
       l.color.copy(w.c);
       l.intensity = w.i;
     });
+    // Put down before it is thrown away, or the next thing to be read is read off it.
+    r.setRenderTarget(null);
     to.dispose();
     const el = document.createElement('canvas');
     el.width = el.height = n;

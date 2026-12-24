@@ -32,6 +32,8 @@ const FRAME: Record<CryId | 'none', readonly [number, number]> = {
 const TALL: Record<CryId, number> = { fire: 3.35, wings: 4.6, horns: 3.9, giant: 8.6, arms: 2.95, crows: 3.05 };
 /** Where that line comes in the picture, down from the middle: −1 is the bottom edge. */
 export const FEET = -0.82;
+/** How far off somebody has to be to have all of themselves in a picture. */
+const WHOLE = 3.1;
 /** There is room round the edges of a kept picture for the tops of trees and the ends of carts, which go over the border. */
 const OVER = 1.36;
 /** A hay cart is longer than anything else is wide. */
@@ -496,9 +498,11 @@ export class Hoop {
     const b = smooth(this.big);
     // When it comes true the picture swells, and then goes home to the person it is a picture of.
     const home = this.pop > 0 ? 1 - this.pop : 0;
-    const size = (0.8 + 0.78 * b) * (0.55 + 0.45 * smooth(this.out)) * (d / 5) * (1 + 0.3 * Math.sin(Math.min(1, home * 2.4) * Math.PI)) * (1 - 0.93 * smooth((home - 0.3) / 0.7));
+    // With only half a page to look at there had better be some of it left over.
+    const less = clamp(main.aspect / 1.25, 0.7, 1);
+    const size = less * (0.8 + 0.78 * b) * (0.55 + 0.45 * smooth(this.out)) * (d / 5) * (1 + 0.3 * Math.sin(Math.min(1, home * 2.4) * Math.PI)) * (1 - 0.93 * smooth((home - 0.3) / 0.7));
     const to = new V(h.pos.x, h.pos.y + 1.55 + 0.1 * b, h.pos.z)
-      .addScaledVector(right, this.side * (1.12 + 0.5 * b) * (d / 5))
+      .addScaledVector(right, this.side * (1.12 + 0.5 * b) * (0.42 + 0.58 * less) * (d / 5))
       .addScaledVector(back, 0.75)
       .addScaledVector(up, 0.02);
     if (this.fresh || this.at.distanceTo(to) > 4) this.at.copy(to);
@@ -553,6 +557,12 @@ export class Hoop {
       ground.set(x, world.ground(x, z), z);
     }
     cam.position.set(e.x, e.y, e.z);
+    const near = Math.hypot(e.x - h.pos.x, e.z - h.pos.z);
+    if (cry === null && near < WHOLE) {
+      // Anybody as close as that knows perfectly well what they are looking at. They only want the rest of it in.
+      const [x, z] = near > 0.05 ? [(e.x - h.pos.x) / near, (e.z - h.pos.z) / near] : [Math.sin(h.yaw), Math.cos(h.yaw)];
+      cam.position.set(h.pos.x + x * WHOLE, e.y, h.pos.z + z * WHOLE);
+    }
     if (!line && cry !== 'giant') {
       const look = new V(h.pos.x, h.pos.y + this.wide.y, h.pos.z);
       cam.lookAt(look);

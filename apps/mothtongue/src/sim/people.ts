@@ -749,7 +749,25 @@ export function elbowRoom(world: World): void {
       }
     }
   }
+  const [one, two] = world.heroes;
+  if (one && two) apart(one, two);
 }
+
+const ON_THEIR_FEET = new Set<Hero['state']>(['move', 'air', 'strike', 'ring', 'stagger']);
+/** Two of them, and only so much coat to go round. Whoever is standing still on purpose is left where they are. */
+function apart(a: Hero, b: Hero): void {
+  if (!ON_THEIR_FEET.has(a.state) || !ON_THEIR_FEET.has(b.state) || Math.abs(a.pos.y - b.pos.y) > 1.2) return;
+  const d = flat(a.pos, b.pos);
+  if (d >= ELBOWS) return;
+  const way = d > 1e-3 ? yawTo(a.pos, b.pos) : a.yaw + Math.PI / 2;
+  const push = Math.min(0.06, (ELBOWS - d) * 0.5);
+  const [mine, theirs] = a.state === b.state || (a.state !== 'ring' && b.state !== 'ring') ? [0.5, 0.5] : a.state === 'ring' ? [0, 1] : [1, 0];
+  a.pos.x -= Math.sin(way) * push * mine;
+  a.pos.z -= Math.cos(way) * push * mine;
+  b.pos.x += Math.sin(way) * push * theirs;
+  b.pos.z += Math.cos(way) * push * theirs;
+}
+const ELBOWS = 0.74;
 
 export function chatter(world: World, dt: number): void {
   world.nextTalk -= dt;
