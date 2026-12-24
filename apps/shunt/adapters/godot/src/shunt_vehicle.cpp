@@ -174,6 +174,7 @@ void ShuntVehicle::add_force(const Vector3 &force, const Vector3 &position) {
 }
 bool ShuntVehicle::hitch(ShuntVehicle *trailer, bool bring) { return id >= 0 && trailer && trailer->world == world && trailer->id >= 0 && sh_vehicle_hitch(world->core(), id, trailer->id, bring) == 1; }
 void ShuntVehicle::unhitch(bool at_once) { if (id >= 0) sh_vehicle_unhitch(world->core(), id, at_once); }
+void ShuntVehicle::cut_tire(int wheel) { if (id >= 0) sh_vehicle_cut_tire(world->core(), id, wheel); }
 
 String ShuntVehicle::describe() {
   const CharString json = read_file().utf8();
@@ -203,6 +204,11 @@ void ShuntVehicle::read_state() {
 
 void ShuntVehicle::after_step() {
   read_state();
+  // A tire may lose its air long after what cut it, and without any change to the body.
+  const uint32_t before = flat;
+  flat = 0;
+  for (int i = 0; i < state.wheels; ++i) flat |= state.wheel[i].flat ? 1u << i : 0u;
+  for (int i = 0; i < state.wheels; ++i) if ((flat & ~before) >> i & 1) emit_signal("tire_flat", i);
   if (state.shape != drawn || moving) {
     for (Skin &s : skins) bend(world->core(), s);
     announce();
@@ -217,10 +223,9 @@ void ShuntVehicle::announce() {
   sh_vehicle_get_damage(world->core(), id, &d);
   uint32_t gone = 0;
   for (int i = 0; i < SH_PANEL_COUNT; ++i) gone |= d.panel[i] == 2 ? 1u << i : 0u;
-  const uint32_t new_flat = d.tires & ~flat, new_lost = d.wheels & ~lost, new_torn = gone & ~torn;
-  flat = d.tires; lost = d.wheels; torn = gone;
+  const uint32_t new_lost = d.wheels & ~lost, new_torn = gone & ~torn;
+  lost = d.wheels; torn = gone;
   for (int i = 0; i < 32; ++i) {
-    if (new_flat >> i & 1) emit_signal("tire_flat", i);
     if (new_lost >> i & 1) emit_signal("wheel_lost", i);
     if (new_torn >> i & 1) emit_signal("panel_torn_off", String(kPanels[i]));
   }
@@ -244,7 +249,7 @@ Array ShuntVehicle::get_wheels() const {
     Dictionary d;
     d["transform"] = shunt_axes::pose(s.pose); d["contact"] = shunt_axes::point(state.pose.position) + shunt_axes::vector(s.contact); d["normal"] = shunt_axes::vector(s.normal); d["load"] = s.load;
     d["slip_ratio"] = s.slip_ratio; d["slip_angle"] = s.slip_angle; d["slide_speed"] = s.slide_speed; d["slide_power"] = s.slide_power; d["spin"] = s.spin; d["suspension"] = s.suspension;
-    d["tread_temperature"] = s.tread_temp; d["brake_temperature"] = s.brake_temp; d["wear"] = s.wear; d["on_ground"] = s.on_ground != 0; d["flat"] = s.flat != 0; d["surface"] = world ? world->surface_name(s.surface) : String();
+    d["tread_temperature"] = s.tread_temp; d["brake_temperature"] = s.brake_temp; d["wear"] = s.wear; d["on_ground"] = s.on_ground != 0; d["flat"] = s.flat != 0; d["debeaded"] = s.flat == 2; d["surface"] = world ? world->surface_name(s.surface) : String();
     all.push_back(d);
   }
   return all;
@@ -257,7 +262,7 @@ Dictionary ShuntVehicle::get_damage() const {
   sh_vehicle_get_damage(world->core(), id, &d);
   Array loose, off, tires, wheels, shafts;
   for (int i = 0; i < SH_PANEL_COUNT; ++i) { if (d.panel[i] == 1) loose.push_back(String(kPanels[i])); if (d.panel[i] == 2) off.push_back(String(kPanels[i])); }
-  for (int i = 0; i < state.wheels; ++i) { if (d.tires >> i & 1) tires.push_back(i); if (d.wheels >> i & 1) wheels.push_back(i); if (d.shafts >> i & 1) shafts.push_back(i); }
+  for (int i = 0; i < state.wheels; ++i) { if (state.wheel[i].flat) tires.push_back(i); if (d.wheels >> i & 1) wheels.push_back(i); if (d.shafts >> i & 1) shafts.push_back(i); }
   out["loose"] = loose; out["torn_off"] = off; out["flat_tires"] = tires; out["lost_wheels"] = wheels; out["broken_driveshafts"] = shafts;
   out["energy"] = d.energy; out["radiator_hole"] = d.radiator; out["coolant"] = d.coolant; out["engine_health"] = d.engine;
   return out;
@@ -516,6 +521,7 @@ void ShuntVehicle::_bind_methods() {
   ClassDB::bind_method(D_METHOD("add_force", "force", "position"), &ShuntVehicle::add_force);
   ClassDB::bind_method(D_METHOD("hitch", "trailer", "bring"), &ShuntVehicle::hitch, DEFVAL(true));
   ClassDB::bind_method(D_METHOD("unhitch", "at_once"), &ShuntVehicle::unhitch, DEFVAL(false));
+  ClassDB::bind_method(D_METHOD("cut_tire", "wheel"), &ShuntVehicle::cut_tire);
   ClassDB::bind_method(D_METHOD("get_state"), &ShuntVehicle::get_state);
   ClassDB::bind_method(D_METHOD("get_wheels"), &ShuntVehicle::get_wheels);
   ClassDB::bind_method(D_METHOD("get_damage"), &ShuntVehicle::get_damage);

@@ -1,10 +1,13 @@
 // Drives the plugin in a stand-in world: see Unreal.h.
 #include "ShuntSample.h"
+#include "ShuntSoftGround.h"
 #include "ShuntVehicleComponent.h"
 #include "ShuntVehicleFileFactory.h"
 #include "ShuntWorldSubsystem.h"
 #include "Unreal.h"
 #include "shunt/shunt.h"
+
+void AActor::FinishSpawning(const FTransform& Where) { World->Place(this, Where); if (World->bPlaying) World->Play(this); }
 
 namespace {
 int Failures = 0;
@@ -58,6 +61,7 @@ struct FGame {
       C->Velocity += C->Impulse / C->Mass; C->Velocity.Z = 0; C->Impulse = C->Angular = FVector();
       C->Relative = FTransform(C->Relative.GetRotation(), C->Relative.GetLocation() + C->Velocity * Dt, C->Relative.GetScale3D());
     }
+    for (AActor* A : std::vector<AActor*>(World->Spawned)) if (A->PrimaryActorTick.TickGroup == TG_PostPhysics) A->Tick(float(Dt));
   }
   void Run(double Seconds) { for (int I = 0; I < Seconds * 60; ++I) Frame(); }
 };
@@ -277,8 +281,46 @@ void Sample() {
   G.World->Player->Down["Gamepad_LeftX"] = 1; G.World->Player->Down["Gamepad_RightTriggerAxis"] = 0.4f; G.Run(3);
   CHECK(Car->Vehicle->Controls.Device == EShuntDevice::Gamepad && FRotator(Car->Vehicle->GetComponentQuat()).Yaw > 5, "gamepad: yaw %.1f", FRotator(Car->Vehicle->GetComponentQuat()).Yaw);
   // The mud pit is in a gap of the ground, and the crates are pushed.
-  FVector N; const double Mud = 1000 - Ray(G.Physics, { 3000, 1000, 1000 }, { 0, 0, -3000 }, N); CHECK(std::fabs(Mud + 25) < 0.5, "mud at %.1f", Mud);
+  FVector N; const double Mud = 1000 - Ray(G.Physics, { 3000, 1000, 1000 }, { 0, 0, -3000 }, N); CHECK(std::fabs(Mud) < 0.1, "mud at %.1f", Mud);
+  Car->Vehicle->Place(FTransform(FRotator(), { 2500, 1000, 0 })); G.Run(1); CHECK(Car->Vehicle->GetWheels()[0].Surface == EShuntSurface::Mud && G.Physics->GetRutDepth(Car->Vehicle->GetWheels()[0].Contact) > 1, "stands on %d", int(Car->Vehicle->GetWheels()[0].Surface));
   int Crates = 0; for (AActor* A : G.World->Spawned) Crates += dynamic_cast<AStaticMeshActor*>(A) != nullptr; CHECK(Crates == 12, "%d crates", Crates);
+}
+
+// A pit of the user's own soil: a car leaves ruts, both ways to read them agree, and the mesh follows them.
+void SoftGround() {
+  Part = "soft ground";
+  FGame G; G.Block({ 0, 0, -50 }, { 40000, 40000, 100 }, {}, u"Shunt.Asphalt");
+  auto* Placed = NewObject<AShuntSoftGround>(G.World); Placed->Size = { 300, 300 }; G.World->Place(Placed, FTransform(FQuat(), { 0, 9000, 0 }));      // one that belongs to the level
+  CHECK(Placed->Mesh->Sections.size() == 1 && Placed->Mesh->Sections[0].V.Num() == 4, "%zu pieces in the editor", Placed->Mesh->Sections.size());
+  G.Play();
+  const FShuntSurfaceValues Mud = G.Physics->GetSurface(EShuntSurface::Mud); CHECK(Mud.Density > 1000 && Mud.Depth > 0.2f && Mud.Kphi > 0, "%g %g %g", Mud.Density, Mud.Depth, Mud.Kphi);
+  FShuntSurfaceValues Clay = Mud; Clay.Depth = 0.12f; CHECK(G.Physics->SetSurface(EShuntSurface::Own2, Clay) && G.Physics->GetSurface(EShuntSurface::Own2).Depth == 0.12f, "own surface");
+  Clay.Grip = -1; CHECK(!G.Physics->SetSurface(EShuntSurface::Own2, Clay) && GLog.back().find("Own2") != std::string::npos, "took a negative grip");
+  const FTransform Middle(FQuat(), { 1201, -302, 0 });      // between two cells
+  auto* Pit = G.World->SpawnActorDeferred<AShuntSoftGround>(AShuntSoftGround::StaticClass(), Middle); Pit->Surface = EShuntSurface::Own2; Pit->Size = { 2100, 900 }; Pit->FinishSpawning(Middle);
+  const int Meshes = [&] { G.Physics->AddGround(Placed->Box); int N = 0; for (const auto& C : TInlineComponentArray<UBoxComponent*>(Placed)) N += C != nullptr; return N; }(); CHECK(Meshes == 1, "%d", Meshes);
+  auto* V = G.Car(FTransform(FQuat(), { 0, -300, 0 }), u"sedan"); V->Place(V->GetComponentTransform(), 900); V->Controls.Throttle = 0.4f; const int32 Version = G.Physics->GetRutVersion(); G.Run(1.2);
+  const FShuntWheel W = V->GetWheels()[3]; const float Deep = G.Physics->GetRutDepth(W.Contact);
+  CHECK(W.Surface == EShuntSurface::Own2 && G.Physics->GetRutVersion() > Version && Deep > 2 && Deep < 15, "on %d, %.2f cm deep at %.0f %.0f", int(W.Surface), Deep, W.Contact.X, W.Contact.Y);
+  TArray<float> All; G.Physics->ReadRuts(10, -140, 400, 190, All); int Wrong = 0, Pressed = 0;
+  for (int Y = 0; Y < 190; Y += 3) for (int X = 0; X < 400; X += 7) { const float D = G.Physics->GetRutDepth(FVector((10 + X + 0.5) * 6.25, (-140 + Y + 0.5) * 6.25, 0)); Wrong += std::fabs(D - All[Y * 400 + X]) > 1e-3; Pressed += D != 0; }
+  CHECK(Wrong == 0 && Pressed > 50, "%d cells wrong, %d pressed", Wrong, Pressed);
+  double Low = 0, High = 0, Off = 0; CHECK(Pit->Mesh->Sections.size() == 18 && Fronts(Pit->Mesh) == 1, "%zu pieces, %.3f look up", Pit->Mesh->Sections.size(), Fronts(Pit->Mesh));
+  for (const auto& [Id, S] : Pit->Mesh->Sections) for (int32 I = 0; I < S.V.Num(); ++I) {
+    const FVector P = S.V[I] + Middle.GetLocation(); Low = std::min(Low, P.Z); High = std::max(High, P.Z); CHECK(std::fabs(S.UV1[I].X + P.Z) < 1e-3, "second UV set");
+    if (std::fabs(S.V[I].X) > 1040 || std::fabs(S.V[I].Y) > 440) continue;
+    Off = std::max(Off, std::fabs(P.Z + G.Physics->GetRutDepth(P)));
+  }
+  CHECK(Low < -2 && Low > -20 && High < 8 && Off < 0.01, "from %.1f to %.1f, %.3f beside the ground", Low, High, Off);
+  const TArray<uint8> Saved = G.Physics->SaveState(); G.Physics->ClearRuts(); G.Run(0.02); CHECK(G.Physics->GetRutDepth(FVector(W.Contact.X, W.Contact.Y, 0)) < Deep, "ruts are still there");
+  CHECK(G.Physics->RestoreState(Saved) && G.Physics->GetRutDepth(W.Contact) == Deep, "restored %.2f", G.Physics->GetRutDepth(W.Contact));
+}
+
+// What wears a tire through or pierces it is heard of, although the body stays as it is. Bodywork slides as the material of the ground says.
+void Tires() {
+  Part = "tires and friction";
+  FGame G; G.Block({ 0, 0, -50 }, { 100000, 100000, 100 }); G.Play(); auto* V = G.Car(FTransform(FQuat(), { 0, 0, 0 }), u"hatch"); int Flat = -1, Times = 0; V->OnTireFlat.Add([&](int32 W) { Flat = W; ++Times; });
+  G.Run(0.5); sh_vehicle_cut_tire(G.Physics->GetCore(), V->GetId(), 2); G.Run(8); CHECK(Flat == 2 && Times == 1 && V->GetDamage().FlatTires.Num() == 1 && V->GetDamage().FlatTires[0] == 2, "wheel %d, %d times", Flat, Times);
 }
 
 void Importing() {
@@ -297,7 +339,7 @@ template <> UMaterialInterface* LoadObject<UMaterialInterface>(UObject*, const T
 
 int main(int Count, char** Args) {
   GPluginDir = Count > 1 ? Args[1] : ".";
-  void (*const Parts[])() = { Driving, Crash, Pushing, Ground, OwnMesh, Trailers, Sample, Importing };
+  void (*const Parts[])() = { Driving, Crash, Pushing, Ground, OwnMesh, Trailers, SoftGround, Tires, Sample, Importing };
   for (void (*Run)() : Parts) { const int Before = Failures; Run(); printf("%s %s\n", Failures == Before ? "ok  " : "FAIL", Part); fflush(stdout); }
   return Failures > 0;
 }

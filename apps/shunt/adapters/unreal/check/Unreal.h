@@ -48,6 +48,7 @@ struct FMemory {
 	static void* Malloc(size_t Size, uint32 Align = 0) { Align = std::max<uint32>(Align, 16); return std::aligned_alloc(Align, (std::max<size_t>(Size, 1) + Align - 1) / Align * Align); }
 	static void Free(void* P) { std::free(P); }
 	static void Memcpy(void* To, const void* From, size_t Size) { std::memcpy(To, From, Size); }
+	static int32 Memcmp(const void* A, const void* B, size_t Size) { return std::memcmp(A, B, Size); }
 };
 struct FPlatformTime { static double Seconds() { return double(clock()) / CLOCKS_PER_SEC; } };
 
@@ -103,6 +104,7 @@ public:
 	template <class F> T* FindByPredicate(F Test) { for (T& E : V) if (Test(E)) return &E; return nullptr; }
 	auto begin() { return V.begin(); } auto end() { return V.end(); } auto begin() const { return V.begin(); } auto end() const { return V.end(); }
 };
+template <class T> class TSet { public: std::vector<T> V; bool Contains(const T& E) const { for (const T& X : V) if (X == E) return true; return false; } void Add(const T& E) { if (!Contains(E)) V.push_back(E); } int32 Num() const { return int32(V.size()); } };
 template <class T> using TInlineComponentArrayBase = TArray<T>;
 template <class K, class T> struct TPair { K Key; T Value; };
 template <class K, class T> class TMap {
@@ -139,6 +141,7 @@ struct FVector {
 	static double DotProduct(const FVector& A, const FVector& B) { return A.X * B.X + A.Y * B.Y + A.Z * B.Z; }
 	static FVector CrossProduct(const FVector& A, const FVector& B) { return { A.Y * B.Z - A.Z * B.Y, A.Z * B.X - A.X * B.Z, A.X * B.Y - A.Y * B.X }; }
 	static double Dist(const FVector& A, const FVector& B) { return (A - B).Size(); }
+	FVector GetSafeNormal() const { const double S = Size(); return S > 1e-8 ? *this / S : FVector(); }
 	double Size() const { return std::sqrt(DotProduct(*this, *this)); } FVector GetAbs() const { return { std::fabs(X), std::fabs(Y), std::fabs(Z) }; }
 };
 inline const FVector FVector::ZeroVector, FVector::UpVector(0, 0, 1);
@@ -159,7 +162,7 @@ class FTransform {
 	FQuat R; FVector T, S = FVector(1, 1, 1);
 public:
 	static const FTransform Identity;
-	FTransform() {} FTransform(const FQuat& Q, const FVector& P, const FVector& Scale = FVector(1, 1, 1)) : R(Q), T(P), S(Scale) {} FTransform(const FRotator& Q, const FVector& P, const FVector& Scale = FVector(1, 1, 1)) : R(Q), T(P), S(Scale) {}
+	FTransform() {} explicit FTransform(const FVector& P) : T(P) {} FTransform(const FQuat& Q, const FVector& P, const FVector& Scale = FVector(1, 1, 1)) : R(Q), T(P), S(Scale) {} FTransform(const FRotator& Q, const FVector& P, const FVector& Scale = FVector(1, 1, 1)) : R(Q), T(P), S(Scale) {}
 	FQuat GetRotation() const { return R; } FVector GetLocation() const { return T; } FVector GetTranslation() const { return T; } FVector GetScale3D() const { return S; }
 	FVector TransformPosition(const FVector& P) const { return R.RotateVector(S * P) + T; } FVector TransformVector(const FVector& V) const { return R.RotateVector(S * V); }
 	FTransform operator*(const FTransform& B) const { return FTransform(B.R * R, B.R.RotateVector(B.S * T) + B.T, S * B.S); }      // first this, then B
@@ -172,6 +175,7 @@ struct FMath {
 	template <class T> static T Abs(T V) { return V < 0 ? -V : V; } template <class T> static T Max(T A, T B) { return A > B ? A : B; } template <class T> static T Min(T A, T B) { return A < B ? A : B; }
 	template <class T> static T Clamp(T V, T A, T B) { return V < A ? A : V > B ? B : V; } template <class T> static T Sign(T V) { return V > 0 ? T(1) : V < 0 ? T(-1) : T(0); }
 	static double Sin(double A) { return std::sin(A); } static double Cos(double A) { return std::cos(A); } static int32 RoundToInt32(double V) { return int32(std::floor(V + 0.5)); }
+	static int32 CeilToInt32(double V) { return int32(std::ceil(V)); } static int32 FloorToInt32(double V) { return int32(std::floor(V)); }
 };
 struct FLinearColor { float R, G, B, A = 1; FLinearColor() : R(0), G(0), B(0) {} FLinearColor(float r, float g, float b, float a = 1) : R(r), G(g), B(b), A(a) {} };
 struct FColor { uint8 B, G, R, A; };
@@ -206,7 +210,7 @@ inline FName MakeUniqueObjectName(UObject*, UClass* Class, FName Base) { static 
 template <class T> struct TWeakObjectPtr { T* P = nullptr; TWeakObjectPtr() {} TWeakObjectPtr(T* Q) : P(Q) {} T* Get() const { return P; } bool IsValid() const { return P != nullptr; } bool operator==(const TWeakObjectPtr& O) const { return P == O.P; } bool operator==(const T* O) const { return P == O; } };
 template <class T> T* LoadObject(UObject*, const TCHAR* Path);
 template <class T> const T* GetDefault() { static const T Default; return &Default; }
-class UEnum { public: std::vector<std::string> Names; int64 GetValueByNameString(const FString& N) const { const std::string S = Narrow(*N); for (size_t I = 0; I < Names.size(); ++I) if (Names[I] == S) return int64(I); return INDEX_NONE; } };
+class UEnum { public: std::vector<std::string> Names; FString GetNameStringByValue(int64 V) const { return FString(Names[size_t(V)].c_str()); } int64 GetValueByNameString(const FString& N) const { const std::string S = Narrow(*N); for (size_t I = 0; I < Names.size(); ++I) if (Names[I] == S) return int64(I); return INDEX_NONE; } };
 template <class T> const UEnum* StaticEnum();
 #define NATIVE_CLASS(Class, Parent) public: typedef Parent Super; static UClass* StaticClass() { static UClass C{ #Class, [] { return static_cast<UObject*>(new Class()); } }; return &C; }
 namespace ConstructorHelpers { template <class T> struct FObjectFinder { T* Object; explicit FObjectFinder(const TCHAR* Path) : Object(LoadObject<T>(nullptr, Path)) {} }; }
@@ -249,8 +253,9 @@ enum ECollisionResponse { ECR_Ignore, ECR_Overlap, ECR_Block };
 namespace ECollisionEnabled { enum Type { NoCollision, QueryOnly, PhysicsOnly, QueryAndPhysics }; }
 enum EPhysicalSurface { SurfaceType_Default, SurfaceType1, SurfaceType2, SurfaceType3 };
 enum ECollisionTraceFlag { CTF_UseDefault, CTF_UseSimpleAndComplex, CTF_UseSimpleAsComplex, CTF_UseComplexAsSimple };
-class UPhysicalMaterial : public UObject { public: TEnumAsByte<EPhysicalSurface> SurfaceType; };
-struct FBodyInstance { UPhysicalMaterial* Material = nullptr; UPhysicalMaterial* GetSimplePhysicalMaterial() const { return Material; } };
+class UPhysicalMaterial : public UObject { public: float Friction = 0.7f; TEnumAsByte<EPhysicalSurface> SurfaceType; };
+class UEngine : public UObject { public: TObjectPtr<UPhysicalMaterial> DefaultPhysMaterial = NewObject<UPhysicalMaterial>(nullptr); }; inline UEngine* GEngine = NewObject<UEngine>(nullptr);
+struct FBodyInstance { UPhysicalMaterial* Material = nullptr; UPhysicalMaterial* GetSimplePhysicalMaterial() const { return Material ? Material : (UPhysicalMaterial*)GEngine->DefaultPhysMaterial; } };
 struct FCollisionObjectQueryParams { uint32 Mask = 0; void AddObjectTypesToQuery(ECollisionChannel C) { Mask |= 1u << C; } };
 struct FCollisionQueryParams { const class AActor* Ignored = nullptr; bool bReturnPhysicalMaterial = false; FCollisionQueryParams(FName, bool, const AActor* Actor = nullptr) : Ignored(Actor) {} };
 struct FCollisionShape { double Radius; static FCollisionShape MakeSphere(float R) { return { R }; } };
@@ -301,7 +306,7 @@ class UMaterialInterface : public UObject {};
 class UMaterialInstanceDynamic : public UMaterialInterface { public: FLinearColor Colour; static UMaterialInstanceDynamic* Create(UMaterialInterface*, UObject* Outer) { return NewObject<UMaterialInstanceDynamic>(Outer); } void SetVectorParameterValue(FName, FLinearColor C) { Colour = C; } };
 class UPrimitiveComponent : public USceneComponent {
 	NATIVE_CLASS(UPrimitiveComponent, USceneComponent)
-	FBoxSphereBounds Bounds; ECollisionEnabled::Type Enabled = ECollisionEnabled::QueryAndPhysics; ECollisionChannel ObjectType = ECC_WorldDynamic; ECollisionResponse Response[ECC_MAX]; UMaterialInterface* Material[32] = {}; FBodyInstance Body;
+	FBoxSphereBounds Bounds; ECollisionEnabled::Type Enabled = ECollisionEnabled::QueryAndPhysics; ECollisionChannel ObjectType = ECC_WorldDynamic; ECollisionResponse Response[ECC_MAX]; std::map<int32, UMaterialInterface*> Material; FBodyInstance Body;
 	bool bSimulate = false, bCastShadow = true; float Mass = 100; FVector Velocity, Omega, Impulse, Angular;      // Unreal's physics, as the checks see it
 	UPrimitiveComponent() { SetCollisionResponseToAllChannels(ECR_Block); }
 	bool IsCollisionEnabled() const { return Enabled != ECollisionEnabled::NoCollision; } void SetCollisionEnabled(ECollisionEnabled::Type T) { Enabled = T; } void SetCollisionObjectType(ECollisionChannel C) { ObjectType = C; }
@@ -311,10 +316,10 @@ class UPrimitiveComponent : public USceneComponent {
 	virtual bool IsSimulatingPhysics(FName = FName()) const { return bSimulate; } virtual void SetSimulatePhysics(bool b) { bSimulate = b; } virtual void SetMassOverrideInKg(FName, float M, bool = true) { Mass = M; } virtual float GetMass() const { return Mass; }
 	FVector GetPhysicsLinearVelocity(FName = FName()) const { return Velocity; } FVector GetPhysicsAngularVelocityInRadians(FName = FName()) const { return Omega; } FVector GetCenterOfMass(FName = FName()) const { return GetComponentLocation(); } FVector GetComponentVelocity() const override { return Velocity; }
 	virtual void AddImpulseAtLocation(FVector J, FVector Where, FName = FName()) { Impulse += J; Angular += FVector::CrossProduct(Where - GetCenterOfMass(), J); } virtual void AddAngularImpulseInRadians(FVector L, FName = FName(), bool = false) { Angular += L; }
-	virtual void SetMaterial(int32 I, UMaterialInterface* M) { Material[I] = M; } virtual UMaterialInterface* GetMaterial(int32 I) const { return Material[I]; } virtual UMaterialInstanceDynamic* CreateDynamicMaterialInstance(int32 I, UMaterialInterface* = nullptr, FName = FName()) { UMaterialInstanceDynamic* M = NewObject<UMaterialInstanceDynamic>(this); Material[I] = M; return M; }
+	virtual void SetMaterial(int32 I, UMaterialInterface* M) { Material[I] = M; } virtual UMaterialInterface* GetMaterial(int32 I) const { return Material.count(I) ? Material.at(I) : nullptr; } virtual UMaterialInstanceDynamic* CreateDynamicMaterialInstance(int32 I, UMaterialInterface* = nullptr, FName = FName()) { UMaterialInstanceDynamic* M = NewObject<UMaterialInstanceDynamic>(this); Material[I] = M; return M; }
 	virtual bool LineTraceComponent(FHitResult& Hit, const FVector Start, const FVector End, const FCollisionQueryParams&) { Hit.PhysMaterial = Body.Material; return Body.Material != nullptr; } void SetCastShadow(bool b) { bCastShadow = b; }
 };
-class UBoxComponent : public UPrimitiveComponent { NATIVE_CLASS(UBoxComponent, UPrimitiveComponent) FVector Extent; void SetBoxExtent(FVector E, bool = true) { Extent = E; } };
+class UBoxComponent : public UPrimitiveComponent { NATIVE_CLASS(UBoxComponent, UPrimitiveComponent) FVector Extent; UBodySetup Setup; void SetBoxExtent(FVector E, bool = true) { Extent = E; FKBoxElem B; B.X = float(2 * E.X); B.Y = float(2 * E.Y); B.Z = float(2 * E.Z); Setup.AggGeom.BoxElems = TArray<FKBoxElem>{ B }; } UBodySetup* GetBodySetup() override { return &Setup; } };
 
 struct FPositionVertexBuffer { std::vector<FVector3f> V; bool bCPU = true; uint32 GetNumVertices() const { return uint32(V.size()); } const void* GetVertexData() const { return bCPU ? V.data() : nullptr; } const FVector3f& VertexPosition(uint32 I) const { return V[I]; } };
 struct FStaticMeshVertexBuffer { std::vector<FVector2f> UV; uint32 GetNumTexCoords() const { return UV.empty() ? 0 : 1; } FVector2f GetVertexUV(uint32 V, uint32) const { return UV[V]; } };
@@ -329,8 +334,12 @@ class UInstancedStaticMeshComponent : public UStaticMeshComponent { NATIVE_CLASS
 struct FProcMeshTangent {};
 class UProceduralMeshComponent : public UPrimitiveComponent {
 	NATIVE_CLASS(UProceduralMeshComponent, UPrimitiveComponent)
-	struct FSection { TArray<FVector> V, N; TArray<int32> I; TArray<FVector2D> UV; }; std::map<int32, FSection> Sections; int Created = 0, Updated = 0;
-	void CreateMeshSection(int32 S, const TArray<FVector>& V, const TArray<int32>& I, const TArray<FVector>& N, const TArray<FVector2D>& UV0, const TArray<FColor>& C, const TArray<FProcMeshTangent>& T, bool bCollision) { Sections[S] = { V, N, I, UV0 }; ++Created; }
+	struct FSection { TArray<FVector> V, N; TArray<int32> I; TArray<FVector2D> UV, UV1; }; std::map<int32, FSection> Sections; int Created = 0, Updated = 0;
+	void CreateMeshSection(int32 S, const TArray<FVector>& V, const TArray<int32>& I, const TArray<FVector>& N, const TArray<FVector2D>& UV0, const TArray<FColor>& C, const TArray<FProcMeshTangent>& T, bool bCollision) { Sections[S] = { V, N, I, UV0, {} }; ++Created; }
+	void ClearAllMeshSections() { Sections.clear(); }
+	typedef const TArray<FVector2D>& FUVs;
+	void CreateMeshSection(int32 S, const TArray<FVector>& V, const TArray<int32>& I, const TArray<FVector>& N, FUVs UV0, FUVs UV1, FUVs UV2, FUVs UV3, const TArray<FColor>& C, const TArray<FProcMeshTangent>& T, bool bCollision) { Sections[S] = { V, N, I, UV0, UV1 }; ++Created; }
+	void UpdateMeshSection(int32 S, const TArray<FVector>& V, const TArray<FVector>& N, FUVs UV0, FUVs UV1, FUVs UV2, FUVs UV3, const TArray<FColor>& C, const TArray<FProcMeshTangent>& T) { UpdateMeshSection(S, V, N, UV0, C, T); Sections[S].UV1 = UV1; }
 	void UpdateMeshSection(int32 S, const TArray<FVector>& V, const TArray<FVector>& N, const TArray<FVector2D>& UV0, const TArray<FColor>& C, const TArray<FProcMeshTangent>& T) { assert(Sections[S].V.Num() == V.Num()); Sections[S].V = V; Sections[S].N = N; ++Updated; }
 };
 class ULightComponent : public USceneComponent { public: void SetIntensity(float) {} };
@@ -347,6 +356,7 @@ class AActor : public UObject {
 	UWorld* GetWorld() const override { return World; } USceneComponent* GetRootComponent() const { return RootComponent; } FTransform GetActorTransform() const { return RootComponent ? RootComponent->GetComponentTransform() : FTransform(); } FRotator GetActorRotation() const { return FRotator(GetActorTransform().GetRotation()); }
 	bool SetActorLocationAndRotation(FVector P, const FQuat& Q, bool = false, FHitResult* = nullptr, ETeleportType T = ETeleportType::None) { RootComponent->SetWorldLocationAndRotation(P, Q, false, nullptr, T); return true; }
 	template <class T> T* FindComponentByClass() const { for (const auto& O : UObject::All) if (O->Outer == this) if (T* C = dynamic_cast<T*>(O.get())) return C; return nullptr; }
+	FVector GetActorLocation() const { return GetActorTransform().GetLocation(); } virtual void OnConstruction(const FTransform&) {} void FinishSpawning(const FTransform& Where); bool bPlayed = false;
 	virtual void Tick(float) {} virtual void BeginPlay() {}
 };
 template <class T, int32 N = 24> class TInlineComponentArray : public TArray<T> { public: explicit TInlineComponentArray(const AActor* Actor) { for (const auto& O : UObject::All) if (O->Outer == Actor) if (T C = dynamic_cast<T>(O.get())) this->Add(C); } };
@@ -378,10 +388,11 @@ public:
 	UWorld* GetWorld() const override { return const_cast<UWorld*>(this); } float GetGravityZ() const { return -981; } const TArray<ULevel*>& GetLevels() const { return Levels; } APlayerController* GetFirstPlayerController() const { return Player; }
 	template <class T> T* GetSubsystem() const { for (UWorldSubsystem* S : Subsystems) if (T* R = dynamic_cast<T*>(S)) return R; return nullptr; }
 	bool OverlapMultiByObjectType(TArray<FOverlapResult>& Out, const FVector& P, const FQuat&, const FCollisionObjectQueryParams& Types, const FCollisionShape& Shape, const FCollisionQueryParams& Params) const { for (const auto& O : UObject::All) if (auto* C = dynamic_cast<UPrimitiveComponent*>(O.get())) if (C->GetOwner() && C->GetOwner() != Params.Ignored && C->GetWorld() == this && Types.Mask >> C->ObjectType & 1 && FVector::Dist(P, C->GetComponentLocation()) < Shape.Radius) Out.Add({ C }); return Out.Num() > 0; }
-	template <class T> T* Place(T* Actor, const FTransform& Where) { Actor->World = this; if (Actor->RootComponent) Actor->RootComponent->Relative = FTransform(Where.GetRotation(), Where.GetLocation()); PersistentLevel->Actors.Add(Actor); Spawned.push_back(Actor); for (UActorComponent* C : TInlineComponentArray<UActorComponent*>(Actor)) { C->RegisterComponent(); if (auto* P = dynamic_cast<UPrimitiveComponent*>(C)) P->Bounds = P->CalcBounds(P->GetComponentTransform()); } return Actor; }
-	void Play(AActor* Actor) { for (UActorComponent* C : TInlineComponentArray<UActorComponent*>(Actor)) C->BeginPlay(); Actor->BeginPlay(); }
+	template <class T> T* Place(T* Actor, const FTransform& Where) { Actor->World = this; if (Actor->RootComponent) Actor->RootComponent->Relative = FTransform(Where.GetRotation(), Where.GetLocation()); PersistentLevel->Actors.Add(Actor); Spawned.push_back(Actor); Actor->OnConstruction(Where); for (UActorComponent* C : TInlineComponentArray<UActorComponent*>(Actor)) { C->RegisterComponent(); if (auto* P = dynamic_cast<UPrimitiveComponent*>(C)) P->Bounds = P->CalcBounds(P->GetComponentTransform()); } return Actor; }
+	void Play(AActor* Actor) { if (Actor->bPlayed) return; Actor->bPlayed = true; for (UActorComponent* C : TInlineComponentArray<UActorComponent*>(Actor)) C->BeginPlay(); Actor->BeginPlay(); }
 	template <class T> T* SpawnActor(UClass* Class, const FTransform& Where) { T* A = dynamic_cast<T*>(Class->Make()); assert(A); A->Name = Class->Name; UObject::All.emplace_back(A); Place(A, Where); if (bPlaying) Play(A); return A; }
 	template <class T> T* SpawnActor(UClass* Class, const FVector& P, const FRotator& R, const FActorSpawnParameters& = {}) { return SpawnActor<T>(Class, FTransform(R, P)); } template <class T> T* SpawnActor(const FVector& P, const FRotator& R, const FActorSpawnParameters& = {}) { return SpawnActor<T>(T::StaticClass(), FTransform(R, P)); }
+	template <class T> T* SpawnActorDeferred(UClass* Class, const FTransform& Where) { T* A = dynamic_cast<T*>(Class->Make()); assert(A); A->Name = Class->Name; UObject::All.emplace_back(A); A->World = this; return A; }
 	bool bPlaying = false;
 };
 struct FWorldDelegates { static inline TMulticast<ULevel*, UWorld*> LevelAddedToWorld, PreLevelRemovedFromWorld; };

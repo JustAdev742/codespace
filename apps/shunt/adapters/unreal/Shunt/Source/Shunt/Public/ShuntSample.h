@@ -34,7 +34,7 @@ private:
 	FTransform Start;
 };
 
-/** Ground, a wall, a ramp, a rough road, a mud pit, crates that Unreal's own physics moves, light and sky. */
+/** Ground, a wall, a ramp, a rough road, a mud pit, crates that Unreal's own physics moves, light and sky. Do not turn it. */
 UCLASS()
 class SHUNT_API AShuntProvingGround : public AActor
 {

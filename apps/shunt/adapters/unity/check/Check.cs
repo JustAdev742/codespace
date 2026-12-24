@@ -156,6 +156,12 @@ static unsafe class Check
         v.Place(new Vector3(-30, 0, 0), Quaternion.identity);
         Engine.Run(0.1f);
         Is(v.GetDamage().energy == 0 && Mathf.Abs(mesh.bounds.center.z + mesh.bounds.extents.z - before) < 0.02f, "repaired");
+        // A tire that loses its air without any change to the body is heard of all the same, once.
+        List<int> flat = new List<int>();
+        v.onTireFlat.AddListener(w => flat.Add(w));
+        v.CutTire(2);
+        Engine.Run(8);
+        Is(flat.Count == 1 && flat[0] == 2 && v.GetDamage().flatTires.Count == 1 && v.GetWheel(2).flat, $"{flat.Count} flat tires");
     }
 
     static void Pushing()

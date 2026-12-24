@@ -130,7 +130,8 @@ namespace Shunt
         [DllImport(Library)] public static extern void sh_vehicle_destroy(IntPtr world, int vehicle);
         [DllImport(Library)] public static extern void sh_vehicle_place(IntPtr world, int vehicle, double* position, float* rotation, float* velocity);
         [DllImport(Library)] public static extern int sh_vehicle_hitch(IntPtr world, int front, int rear, int bring);
-        [DllImport(Library)] public static extern void sh_vehicle_unhitch(IntPtr world, int rear, int now);
+        [DllImport(Library)] public static extern void sh_vehicle_unhitch(IntPtr world, int vehicle, int now);
+        [DllImport(Library)] public static extern void sh_vehicle_cut_tire(IntPtr world, int vehicle, int wheel);
         [DllImport(Library)] public static extern void sh_vehicle_add_force(IntPtr world, int vehicle, float* force, double* point);
         [DllImport(Library)] public static extern void sh_vehicle_set_controls(IntPtr world, int vehicle, Controls* controls);
         [DllImport(Library)] public static extern void sh_vehicle_set_assists(IntPtr world, int vehicle, Assists* assists);

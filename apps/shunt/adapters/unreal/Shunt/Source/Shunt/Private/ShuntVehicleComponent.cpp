@@ -236,6 +236,14 @@ void UShuntVehicleComponent::Unhitch(bool bAtOnce)
 	}
 }
 
+void UShuntVehicleComponent::CutTire(int32 Wheel)
+{
+	if (Id >= 0)
+	{
+		sh_vehicle_cut_tire(World->GetCore(), Id, Wheel);
+	}
+}
+
 FString UShuntVehicleComponent::Describe() const
 {
 	if (!World || !World->GetCore())
@@ -299,7 +307,8 @@ void UShuntVehicleComponent::ReadState()
 		To.Wear = From.wear;
 		To.bOnGround = From.on_ground != 0;
 		To.bFlat = From.flat != 0;
-		To.Surface = EShuntSurface(FMath::Clamp(From.surface, 0, int(EShuntSurface::Rumble)));
+		To.bDebeaded = From.flat == 2;
+		To.Surface = EShuntSurface(FMath::Clamp(From.surface, 0, int(EShuntSurface::Own8)));
 	}
 	// The whole actor moves so that this component ends up at the vehicle's pose.
 	if (USceneComponent* Root = GetOwner() ? GetOwner()->GetRootComponent() : nullptr)
@@ -329,6 +338,20 @@ void UShuntVehicleComponent::AfterStep(float DeltaTime)
 {
 	const uint32 Was = Shape;
 	ReadState();
+	// A tire may lose its air long after what cut it, and without any change to the body.
+	const uint32 FlatBefore = FlatTires;
+	FlatTires = 0;
+	for (int32 Index = 0; Index < Wheels.Num(); ++Index)
+	{
+		FlatTires |= Wheels[Index].bFlat ? 1u << Index : 0u;
+	}
+	for (int32 Index = 0; Index < 32; ++Index)
+	{
+		if ((FlatTires & ~FlatBefore) >> Index & 1)
+		{
+			OnTireFlat.Broadcast(Index);
+		}
+	}
 	if (Shape != Was || Shape == ~0u)
 	{
 		for (FSkin& Skin : Skins)
@@ -348,22 +371,17 @@ void UShuntVehicleComponent::Announce()
 {
 	sh_damage D;
 	sh_vehicle_get_damage(World->GetCore(), Id, &D);
-	const uint32 Flat = D.tires & ~FlatTires, Lost = D.wheels & ~LostWheels;
+	const uint32 Lost = D.wheels & ~LostWheels;
 	uint32 Torn = 0;
 	for (int32 Panel = 0; Panel < SH_PANEL_COUNT; ++Panel)
 	{
 		Torn |= D.panel[Panel] == 2 ? 1u << Panel : 0u;
 	}
 	const uint32 New = Torn & ~TornPanels;
-	FlatTires = D.tires;
 	LostWheels = D.wheels;
 	TornPanels = Torn;
 	for (int32 Bit = 0; Bit < 32; ++Bit)
 	{
-		if (Flat >> Bit & 1)
-		{
-			OnTireFlat.Broadcast(Bit);
-		}
 		if (Lost >> Bit & 1)
 		{
 			OnWheelLost.Broadcast(Bit);
@@ -397,7 +415,7 @@ FShuntDamage UShuntVehicleComponent::GetDamage() const
 	}
 	for (int32 Wheel = 0; Wheel < Wheels.Num(); ++Wheel)
 	{
-		if (D.tires >> Wheel & 1)
+		if (Wheels[Wheel].bFlat)
 		{
 			Out.FlatTires.Add(Wheel);
 		}

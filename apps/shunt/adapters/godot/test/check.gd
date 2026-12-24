@@ -172,6 +172,12 @@ func crash() -> void:
 	v.place(Transform3D(Basis(), Vector3(-30, 0, 0)))
 	await run(0.1)
 	check(v.get_damage().energy == 0 and absf(box_of(drawn(v, "ShuntBody")[0]).end.z - before.end.z) < 0.02, "repaired: %s, damage %s" % [box_of(drawn(v, "ShuntBody")[0]), v.get_damage()])
+	# A tire that loses its air without any change to the body is heard of all the same, once.
+	var flat: Array[int] = []
+	v.tire_flat.connect(func(wheel): flat.append(wheel))
+	v.cut_tire(2)
+	await run(8)
+	check(flat == [2] and v.get_damage().flat_tires.size() == 1 and v.get_wheels()[2].flat, "flat %s" % [flat])
 
 func crate() -> void:
 	await begin("pushing a crate")

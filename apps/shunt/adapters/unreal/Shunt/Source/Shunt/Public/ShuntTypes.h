@@ -7,9 +7,41 @@
 #include "Chaos/ChaosEngineInterface.h"
 #include "ShuntTypes.generated.h"
 
-/** Same order as SH_ASPHALT and so on in shunt.h. */
+/** Same order as SH_ASPHALT and so on in shunt.h. Own1 to Own8 are asphalt until you give them values, in the project settings or with SetSurface. */
 UENUM(BlueprintType)
-enum class EShuntSurface : uint8 { Asphalt, WetAsphalt, Concrete, Gravel, Dirt, Mud, Sand, Grass, Snow, Ice, Metal, Rumble };
+enum class EShuntSurface : uint8 { Asphalt, WetAsphalt, Concrete, Gravel, Dirt, Mud, Sand, Grass, Snow, Ice, Metal, Rumble, Own1, Own2, Own3, Own4, Own5, Own6, Own7, Own8 };
+
+/** What a kind of ground does to tires, in SI units. It starts as dry asphalt. */
+USTRUCT(BlueprintType)
+struct SHUNT_API FShuntSurfaceValues
+{
+	GENERATED_BODY()
+
+	/** Peak friction relative to dry asphalt. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shunt", meta = (ClampMin = "0")) float Grip = 1;
+	/** Sliding friction relative to peak friction. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shunt", meta = (ClampMin = "0")) float Slide = 0.75f;
+	/** Rolling resistance added to the tire's own. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shunt", meta = (ClampMin = "0")) float Rolling = 0;
+	/** Height [m] and wavelength [m] of small bumps. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shunt", meta = (ClampMin = "0")) float Roughness = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shunt", meta = (ClampMin = "0")) float RoughnessLength = 0.3f;
+	/** Standing water [m]. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shunt", meta = (ClampMin = "0")) float WaterDepth = 0;
+	/** Soft ground, by Bekker: pressure = (Kc / width + Kphi) sinkage^N, in N/m^(N+1) and N/m^(N+2). Zero stiffness means hard ground. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shunt|Soil", meta = (ClampMin = "0")) float Kc = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shunt|Soil", meta = (ClampMin = "0")) float Kphi = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shunt|Soil", meta = (ClampMin = "0")) float N = 1;
+	/** Strength of the soil: cohesion [Pa] and the tangent of its friction angle. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shunt|Soil", meta = (ClampMin = "0")) float Cohesion = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shunt|Soil", meta = (ClampMin = "0")) float TanPhi = 0;
+	/** How far it has to be sheared until it holds fully [m]. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shunt|Soil", meta = (ClampMin = "0")) float ShearK = 0.02f;
+	/** [kg/m3] */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shunt|Soil", meta = (ClampMin = "0")) float Density = 1600;
+	/** Of the soft layer, with hard ground below it [m]. Zero: no bottom. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shunt|Soil", meta = (ClampMin = "0")) float Depth = 0;
+};
 
 UENUM(BlueprintType)
 enum class EShuntDevice : uint8 { Keyboard, Gamepad, Wheel };
@@ -94,7 +126,10 @@ struct SHUNT_API FShuntWheel
 	/** 0 new to 1 worn out. */
 	UPROPERTY(BlueprintReadOnly, Category = "Shunt") float Wear = 0;
 	UPROPERTY(BlueprintReadOnly, Category = "Shunt") bool bOnGround = false;
+	/** Without air, so that it runs on its rim. */
 	UPROPERTY(BlueprintReadOnly, Category = "Shunt") bool bFlat = false;
+	/** And off its seat on the rim, by cornering on it. */
+	UPROPERTY(BlueprintReadOnly, Category = "Shunt") bool bDebeaded = false;
 	UPROPERTY(BlueprintReadOnly, Category = "Shunt") EShuntSurface Surface = EShuntSurface::Asphalt;
 };
 
@@ -190,6 +225,8 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Ground") EShuntSurface DefaultSurface = EShuntSurface::Asphalt;
 	/** The surface types of your physical materials (Project Settings, Physics). */
 	UPROPERTY(Config, EditAnywhere, Category = "Ground") TMap<TEnumAsByte<EPhysicalSurface>, EShuntSurface> Surfaces;
+	/** Values for Own1 to Own8, or others for the built-in kinds of ground. */
+	UPROPERTY(Config, EditAnywhere, Category = "Ground") TMap<EShuntSurface, FShuntSurfaceValues> Values;
 
 	virtual FName GetCategoryName() const override { return TEXT("Plugins"); }
 };

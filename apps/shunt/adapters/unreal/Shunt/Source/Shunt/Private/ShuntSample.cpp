@@ -1,4 +1,5 @@
 #include "ShuntSample.h"
+#include "ShuntSoftGround.h"
 #include "ShuntVehicleComponent.h"
 
 #include "Camera/CameraComponent.h"
@@ -70,13 +71,12 @@ AShuntProvingGround::AShuntProvingGround()
 	CarClass = AShuntCar::StaticClass();
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent->SetMobility(EComponentMobility::Static);
-	const FLinearColor Grey(0.18f, 0.18f, 0.19f), Orange(0.55f, 0.16f, 0.04f), Brown(0.10f, 0.06f, 0.03f), Pale(0.45f, 0.45f, 0.42f);
-	// The car starts at the origin and looks along x. The mud pit lies in a gap between blocks of ground, 25 cm down.
+	const FLinearColor Grey(0.18f, 0.18f, 0.19f), Orange(0.55f, 0.16f, 0.04f), Pale(0.45f, 0.45f, 0.42f);
+	// The car looks along x. The blocks of ground leave a gap for the mud pit.
 	Block(TEXT("Ground"), FVector(0, -15000, -50), FVector(60000, 26000, 100), FRotator::ZeroRotator, TEXT("Shunt.Asphalt"), Grey);
 	Block(TEXT("GroundBeyond"), FVector(0, 17000, -50), FVector(60000, 26000, 100), FRotator::ZeroRotator, TEXT("Shunt.Asphalt"), Grey);
 	Block(TEXT("GroundBehind"), FVector(-14000, 1000, -50), FVector(32000, 6000, 100), FRotator::ZeroRotator, TEXT("Shunt.Asphalt"), Grey);
 	Block(TEXT("GroundAhead"), FVector(17000, 1000, -50), FVector(26000, 6000, 100), FRotator::ZeroRotator, TEXT("Shunt.Asphalt"), Grey);
-	Block(TEXT("MudPit"), FVector(3000, 1000, -75), FVector(2000, 6000, 100), FRotator::ZeroRotator, TEXT("Shunt.Mud"), Brown);
 	Block(TEXT("CrashWall"), FVector(9000, -4500, 120), FVector(200, 1500, 240), FRotator::ZeroRotator, TEXT("Shunt.Concrete"), Orange);
 	Block(TEXT("Ramp"), FVector(6000, -7500, 40), FVector(1400, 500, 60), FRotator(9, 0, 0), TEXT("Shunt.Metal"), Orange);
 	for (int32 Row = 0; Row < 24; ++Row)
@@ -121,6 +121,11 @@ void AShuntProvingGround::BeginPlay()
 			Material->SetVectorParameterValue(TEXT("Color"), Pair.Value);
 		}
 	}
+	// The mud, which keeps the ruts that wheels leave in it.
+	const FTransform Middle(GetActorTransform().TransformPosition(FVector(3000, 1000, 0)));
+	AShuntSoftGround* Pit = GetWorld()->SpawnActorDeferred<AShuntSoftGround>(AShuntSoftGround::StaticClass(), Middle);
+	Pit->Size = FVector2D(2000, 6000);
+	Pit->FinishSpawning(Middle);
 	// A pile of crates. These belong to Unreal's physics: the car pushes them, and they push back.
 	for (int32 Index = 0; Index < Crates; ++Index)
 	{

@@ -78,8 +78,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Shunt") void AddForce(FVector Force, FVector Location);
 	/** Couples a trailer to this vehicle. bBring puts it in line behind; without it the couplings have to be within 35 cm of each other. */
 	UFUNCTION(BlueprintCallable, Category = "Shunt") bool Hitch(UShuntVehicleComponent* Trailer, bool bBring = true);
-	/** Lets go of the vehicle in front of this trailer. The landing legs come down first unless bAtOnce. */
+	/** Lets this trailer go, or the one this vehicle pulls. The landing legs come down first unless bAtOnce. */
 	UFUNCTION(BlueprintCallable, Category = "Shunt") void Unhitch(bool bAtOnce = false);
+	/** Cuts a tire, as a spike strip or a shot does: its air is gone within seconds. */
+	UFUNCTION(BlueprintCallable, Category = "Shunt") void CutTire(int32 Wheel);
 	/** The vehicle file with every generated value filled in, to copy from and override. */
 	UFUNCTION(BlueprintCallable, Category = "Shunt") FString Describe() const;
 

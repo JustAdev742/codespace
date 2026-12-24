@@ -118,6 +118,7 @@ export class RemoteVehicle extends VehicleState {
   members(): Promise<Member[]> { return this.w.ask('members', this.id); }
   tow(trailer: RemoteVehicle, bring = true): Promise<boolean> { return this.w.ask('tow', this.id, trailer.id, bring); }
   uncouple(now = false): void { this.w.tell('uncouple', this.id, now); }
+  cutTire(wheel: number): void { this.w.tell('cutTire', this.id, wheel); }
   addForce(force: Vec3, point: Vec3): void { this.w.tell('addForce', this.id, plain(force), plain(point)); }
   setDetail(level: 'full' | 'standard' | 'traffic'): void { this.w.tell('setDetail', this.id, level); }
   remove(): void { const i = this.w.vehicles.indexOf(this); if (i < 0) return; this.w.vehicles.splice(i, 1); this.w.tell('remove', this.id); }

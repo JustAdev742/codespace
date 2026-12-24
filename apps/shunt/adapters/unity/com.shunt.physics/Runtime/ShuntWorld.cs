@@ -327,7 +327,7 @@ namespace Shunt
             m.pushed = m.body != null && !m.body.isKinematic;
             desc.half[0] = desc.shape == 0 ? half.z : half.x; desc.half[1] = half.x; desc.half[2] = half.y;
             desc.mass = m.pushed ? m.body.mass : 0;
-            desc.friction = 0.6f;
+            desc.friction = m.collider.sharedMaterial != null ? m.collider.sharedMaterial.dynamicFriction : 0;      // of bodywork that rubs on it; 0 goes by the surface
             desc.surface = SurfaceOf(m.collider);
             m.id = Native.sh_world_add_body(Core, &desc);
             return m.id >= 0;

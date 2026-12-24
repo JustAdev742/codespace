@@ -35,7 +35,7 @@ public:
 	virtual void Deinitialize() override;
 	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 
-	/** Everything with collision that blocks vehicles is ground by itself. Call this for what is spawned while the game runs. */
+	/** Everything with collision that blocks vehicles is ground by itself. Call this for what is spawned while the game runs. What is ground already stays as it is. */
 	UFUNCTION(BlueprintCallable, Category = "Shunt") void AddGround(UPrimitiveComponent* Component);
 	UFUNCTION(BlueprintCallable, Category = "Shunt") void RemoveGround(UPrimitiveComponent* Component);
 
@@ -45,6 +45,22 @@ public:
 	/** The whole physics state, to go back to it later: for replays and rollback. The same vehicles have to exist. */
 	UFUNCTION(BlueprintCallable, Category = "Shunt") TArray<uint8> SaveState() const;
 	UFUNCTION(BlueprintCallable, Category = "Shunt") bool RestoreState(const TArray<uint8>& State);
+
+	/** What a kind of ground does to tires. Change some of the values and hand them back. */
+	UFUNCTION(BlueprintPure, Category = "Shunt") FShuntSurfaceValues GetSurface(EShuntSurface Surface) const;
+	UFUNCTION(BlueprintCallable, Category = "Shunt") bool SetSurface(EShuntSurface Surface, const FShuntSurfaceValues& Values);
+
+	/** Changes whenever ruts change. */
+	UFUNCTION(BlueprintPure, Category = "Shunt") int32 GetRutVersion() const { return RutVersion; }
+	/** How far the ground lies below where it was made [cm], under or over this point. Heaps are below zero. */
+	UFUNCTION(BlueprintPure, Category = "Shunt") float GetRutDepth(FVector Where) const;
+	/**
+	 * The same for a rectangle of cells, to draw them or to put them in a texture. Cell (I, K) reaches from I / 16 to (I + 1) / 16 metres
+	 * along the world's x axis and likewise along y; X and Y name the first, and the row along x comes first.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Shunt") void ReadRuts(int32 X, int32 Y, int32 CountX, int32 CountY, TArray<float>& Depths) const;
+	UFUNCTION(BlueprintCallable, Category = "Shunt") void ClearRuts();
+	static constexpr int32 RutCellsPerMetre = 16;
 
 	/** Milliseconds that the last step took, for all vehicles together. */
 	UFUNCTION(BlueprintPure, Category = "Shunt") float GetStepMilliseconds() const { return StepMilliseconds; }
@@ -72,7 +88,7 @@ private:
 		void Triangle(FVector A, FVector B, FVector C, const FVector& Outward, uint8 Surface);
 	};
 	/** What the core knows a part of the level by. */
-	struct FPatch { int32 Mesh = -1; TArray<int32> Heightfields; };
+	struct FPatch { int32 Mesh = -1; TArray<int32> Heightfields; TSet<TWeakObjectPtr<const UPrimitiveComponent>> Parts; };
 	/** One of Unreal's own moving bodies that vehicles can touch. */
 	struct FBody { TWeakObjectPtr<UPrimitiveComponent> Component; int32 Id = -1; FVector Centre = FVector::ZeroVector; bool bPushed = false; bool bSeen = false; };
 
@@ -80,6 +96,7 @@ private:
 	void LevelRemoved(ULevel* Level, UWorld* InWorld);
 	bool IsGround(const UPrimitiveComponent* Component) const;
 	uint8 SurfaceOf(const UPrimitiveComponent* Component) const;
+	float FrictionOf(const UPrimitiveComponent* Component) const;
 	void Collect(const UPrimitiveComponent* Component, FGround& Ground, FPatch& Patch) const;
 	void CollectShapes(class UBodySetup* Setup, const FTransform& ToWorld, uint8 Surface, FGround& Ground) const;
 	bool CollectLandscape(const ULandscapeHeightfieldCollisionComponent* Component, FPatch& Patch) const;
@@ -97,4 +114,5 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UShuntVehicleComponent>> Vehicles;
 	FDelegateHandle AddedHandle, RemovedHandle;
 	float SinceBodies = 1.f, StepMilliseconds = 0.f;
+	int32 RutVersion = 0;
 };

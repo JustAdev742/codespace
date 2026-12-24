@@ -49,7 +49,7 @@ export interface WheelState {
   /** Contact patch position (world) and ground normal. */
   contact: Vec3; normal: Vec3;
   treadTemp: number; coreTemp: number; pressure: number; wear: number; brakeTemp: number;
-  onGround: boolean; surface: SurfaceName; flat: boolean;
+  onGround: boolean; surface: SurfaceName; /** Without air, so that it runs on its rim. */ flat: boolean; /** And off its seat on the rim, by cornering on it. */ debeaded: boolean;
 }
 export interface VehicleInfo {
   name: string; wheels: number; gears: number; mass: number; wheelbase: number; length: number; width: number; height: number;
@@ -83,7 +83,7 @@ export interface Damage {
   dragArea: number;
 }
 export interface RayHit { fraction: number; point: Vec3; normal: Vec3; surface: SurfaceName }
-export interface BodyOptions { shape: 'box' | 'sphere' | 'cylinder'; halfExtents?: Vec3; radius?: number; halfHeight?: number; mass: number; friction?: number; surface?: SurfaceName }
+export interface BodyOptions { shape: 'box' | 'sphere' | 'cylinder'; halfExtents?: Vec3; radius?: number; halfHeight?: number; mass: number; /** Of bodywork that rubs on it. Left out, it goes by the surface. */ friction?: number; surface?: SurfaceName }
 
 /** A mesh that bends with its car: see `DeformingMesh`, or `RemoteMesh` for a world in a worker. */
 export interface Deforming {

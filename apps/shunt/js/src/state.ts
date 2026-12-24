@@ -39,7 +39,7 @@ export class VehicleState {
   readonly wheels: WheelState[] = [];
 
   /** @internal */ constructor(/** @internal */ readonly id: number, readonly info: VehicleInfo) {
-    for (let i = 0; i < info.wheels; ++i) this.wheels.push({ position: v3(), rotation: q4(), mount: q4(), load: 0, forceLong: 0, forceLat: 0, aligningTorque: 0, slipRatio: 0, slipAngle: 0, slideSpeed: 0, slidePower: 0, spin: 0, suspension: 0, contact: v3(), normal: v3(), treadTemp: 0, coreTemp: 0, pressure: 0, wear: 0, brakeTemp: 0, onGround: false, surface: 'asphalt', flat: false });
+    for (let i = 0; i < info.wheels; ++i) this.wheels.push({ position: v3(), rotation: q4(), mount: q4(), load: 0, forceLong: 0, forceLat: 0, aligningTorque: 0, slipRatio: 0, slipAngle: 0, slideSpeed: 0, slidePower: 0, spin: 0, suspension: 0, contact: v3(), normal: v3(), treadTemp: 0, coreTemp: 0, pressure: 0, wear: 0, brakeTemp: 0, onGround: false, surface: 'asphalt', flat: false, debeaded: false });
   }
   /** @internal */ read(m: Heaps, p: number, fr: Frame, all: readonly this[]): void {
     const D = m.HEAPF64, F = m.HEAPF32, I = m.HEAP32, S = State, f = (o: number) => F[(p + o) >> 2], n = (o: number) => I[(p + o) >> 2];
@@ -60,7 +60,7 @@ export class VehicleState {
       k.slideSpeed = g(Wheel.slide_speed); k.slidePower = g(Wheel.slide_power); k.spin = g(Wheel.spin); k.suspension = g(Wheel.suspension);
       vec(k.contact, b + Wheel.contact); k.contact.x += this.position.x; k.contact.y += this.position.y; k.contact.z += this.position.z; vec(k.normal, b + Wheel.normal);
       k.treadTemp = g(Wheel.tread_temp); k.coreTemp = g(Wheel.core_temp); k.pressure = g(Wheel.pressure); k.wear = g(Wheel.wear); k.brakeTemp = g(Wheel.brake_temp);
-      k.onGround = !!u(Wheel.on_ground); k.surface = fr.surfaces[u(Wheel.surface)]; k.flat = !!u(Wheel.flat);
+      k.onGround = !!u(Wheel.on_ground); k.surface = fr.surfaces[u(Wheel.surface)]; k.flat = !!u(Wheel.flat); k.debeaded = u(Wheel.flat) === 2;
     }
   }
 }

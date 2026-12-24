@@ -29,6 +29,7 @@ public:
   void add_force(const godot::Vector3 &force, const godot::Vector3 &position);
   bool hitch(ShuntVehicle *trailer, bool bring);
   void unhitch(bool at_once);
+  void cut_tire(int wheel);
   godot::Dictionary get_state() const;
   godot::Array get_wheels() const;
   godot::Dictionary get_damage() const;

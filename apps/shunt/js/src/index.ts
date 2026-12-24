@@ -281,6 +281,8 @@ export class Vehicle extends VehicleState {
   tow(trailer: Vehicle, bring = true): boolean { const w = this.w, ok = !!w.m._sh_vehicle_hitch(w.ptr, this.id, trailer.id, bring ? 1 : 0); if (ok && bring) ++w.epoch; w.refresh(); return ok; }
   /** Uncouples this trailer, or the one this vehicle tows: once its legs are down, or right `now`. */
   uncouple(now = false): void { const w = this.w; w.m._sh_vehicle_unhitch(w.ptr, this.id, now ? 1 : 0); w.refresh(); }
+  /** Cuts a tire, as a spike strip or a shot does: its air is gone within seconds. */
+  cutTire(wheel: number): void { this.w.m._sh_vehicle_cut_tire(this.w.ptr, this.id, wheel); }
   /** Pushes the vehicle with a force [N] at a point in the world, for the time of the next step() or stepFixed(). Forces add up. */
   addForce(force: Vec3, point: Vec3): void { const w = this.w; w.m._sh_vehicle_add_force(w.ptr, this.id, w.f3(force, 0), w.d3(point, 1)); }
   remove(): void { const w = this.w, i = w.vehicles.indexOf(this); if (i < 0) return; w.vehicles.splice(i, 1); w.m._sh_vehicle_destroy(w.ptr, this.id); }
@@ -327,7 +329,7 @@ export class Body {
     I[i] = o.shape === 'box' ? 0 : o.shape === 'sphere' ? 1 : 2;
     // Half extents have no sign, only an order.
     F[i + 1] = o.shape === 'box' ? h.x : (o.radius ?? 0.5); F[i + 2] = up ? h.z : h.y; F[i + 3] = o.shape === 'cylinder' ? (o.halfHeight ?? 0.5) : up ? h.y : h.z;
-    F[i + 4] = o.mass; F[i + 5] = o.friction ?? 0.6; I[i + 6] = w.frame.surfaceId(o.surface ?? 'concrete'); this.id = w.m._sh_world_add_body(w.ptr, p);
+    F[i + 4] = o.mass; F[i + 5] = o.friction ?? 0; I[i + 6] = w.frame.surfaceId(o.surface ?? 'concrete'); this.id = w.m._sh_world_add_body(w.ptr, p);
   }
   set(position: Vec3, rotation: Quat, velocity: Vec3, angularVelocity: Vec3): void {
     const w = this.w, a = w.frame.axes === 'y-up-left' ? { x: -angularVelocity.x, y: -angularVelocity.y, z: -angularVelocity.z } : angularVelocity;

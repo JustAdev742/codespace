@@ -7,6 +7,7 @@
 #include "Chaos/TriangleMeshImplicitObject.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PrimitiveComponent.h"
+#include "Engine/Engine.h"
 #include "Engine/Level.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
@@ -30,7 +31,8 @@ namespace
 		ParallelFor(Count, [Job, Context](int32 Index) { Job(Context, Index); }, Count < 2 ? EParallelForFlags::ForceSingleThread : EParallelForFlags::Unbalanced);
 	}
 
-	const TCHAR* SurfaceNames[] = { TEXT("Asphalt"), TEXT("WetAsphalt"), TEXT("Concrete"), TEXT("Gravel"), TEXT("Dirt"), TEXT("Mud"), TEXT("Sand"), TEXT("Grass"), TEXT("Snow"), TEXT("Ice"), TEXT("Metal"), TEXT("Rumble") };
+	const TCHAR* SurfaceNames[] = { TEXT("Asphalt"), TEXT("WetAsphalt"), TEXT("Concrete"), TEXT("Gravel"), TEXT("Dirt"), TEXT("Mud"), TEXT("Sand"), TEXT("Grass"), TEXT("Snow"), TEXT("Ice"), TEXT("Metal"), TEXT("Rumble"),
+		TEXT("Own1"), TEXT("Own2"), TEXT("Own3"), TEXT("Own4"), TEXT("Own5"), TEXT("Own6"), TEXT("Own7"), TEXT("Own8") };
 }
 
 void FShuntTickFunction::ExecuteTick(float DeltaTime, ELevelTick TickType, ENamedThreads::Type CurrentThread, const FGraphEventRef& MyCompletionGraphEvent)
@@ -57,6 +59,10 @@ void UShuntWorldSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Desc.step_hz = GetDefault<UShuntSettings>()->StepRate;
 	Desc.max_vehicles = 256;
 	Core = sh_world_create(&Desc);
+	for (const TPair<EShuntSurface, FShuntSurfaceValues>& Pair : GetDefault<UShuntSettings>()->Values)
+	{
+		SetSurface(Pair.Key, Pair.Value);
+	}
 	AddedHandle = FWorldDelegates::LevelAddedToWorld.AddUObject(this, &UShuntWorldSubsystem::LevelAdded);
 	RemovedHandle = FWorldDelegates::PreLevelRemovedFromWorld.AddUObject(this, &UShuntWorldSubsystem::LevelRemoved);
 }
@@ -153,7 +159,12 @@ void UShuntWorldSubsystem::Step(float DeltaTime)
 		FindBodies();
 	}
 	PushBodies();
+	const uint64 Before = sh_world_steps(Core);
 	sh_world_step(Core, DeltaTime);
+	if (sh_world_get_ruts(Core, Before, nullptr, nullptr, 1) > 0)
+	{
+		++RutVersion;
+	}
 	TakeImpulses();
 	StepMilliseconds = float((FPlatformTime::Seconds() - Start) * 1000.0);
 	// A game may take a vehicle away while it hears about its crash.
@@ -180,7 +191,91 @@ TArray<uint8> UShuntWorldSubsystem::SaveState() const
 
 bool UShuntWorldSubsystem::RestoreState(const TArray<uint8>& State)
 {
-	return size_t(State.Num()) == sh_world_snapshot_size(Core) && sh_world_restore(Core, State.GetData()) == 1;
+	++RutVersion;
+	return sh_world_restore(Core, State.GetData(), size_t(State.Num())) == 1;
+}
+
+// ---- what the ground is made of, and what wheels leave in it -------------------------------------------------------------------
+
+FShuntSurfaceValues UShuntWorldSubsystem::GetSurface(EShuntSurface Surface) const
+{
+	sh_surface From = {};
+	sh_world_get_surface(Core, int(Surface), &From);
+	FShuntSurfaceValues To;
+	To.Grip = From.grip;
+	To.Slide = From.slide;
+	To.Rolling = From.rolling;
+	To.Roughness = From.roughness;
+	To.RoughnessLength = From.roughness_length;
+	To.WaterDepth = From.water_depth;
+	To.Kc = From.kc;
+	To.Kphi = From.kphi;
+	To.N = From.n;
+	To.Cohesion = From.cohesion;
+	To.TanPhi = From.tan_phi;
+	To.ShearK = From.shear_k;
+	To.Density = From.density;
+	To.Depth = From.depth;
+	return To;
+}
+
+bool UShuntWorldSubsystem::SetSurface(EShuntSurface Surface, const FShuntSurfaceValues& Values)
+{
+	sh_surface To = {};
+	To.grip = Values.Grip;
+	To.slide = Values.Slide;
+	To.rolling = Values.Rolling;
+	To.roughness = Values.Roughness;
+	To.roughness_length = Values.RoughnessLength;
+	To.water_depth = Values.WaterDepth;
+	To.kc = Values.Kc;
+	To.kphi = Values.Kphi;
+	To.n = Values.N;
+	To.cohesion = Values.Cohesion;
+	To.tan_phi = Values.TanPhi;
+	To.shear_k = Values.ShearK;
+	To.density = Values.Density;
+	To.depth = Values.Depth;
+	if (sh_world_set_surface(Core, int(Surface), &To) == 1)
+	{
+		return true;
+	}
+	UE_LOG(LogShunt, Error, TEXT("These values for %s cannot be used."), SurfaceNames[int32(Surface)]);
+	return false;
+}
+
+float UShuntWorldSubsystem::GetRutDepth(FVector Where) const
+{
+	double P[3];
+	ShuntAxes::Point(Where, P);
+	return sh_world_rut_depth(Core, P[0], P[1]) * 100.f;
+}
+
+void UShuntWorldSubsystem::ReadRuts(int32 X, int32 Y, int32 CountX, int32 CountY, TArray<float>& Depths) const
+{
+	if (CountX < 1 || CountY < 1)
+	{
+		Depths.Reset();
+		return;
+	}
+	// The core's y points the other way: its rows come in reverse.
+	TArray<float> Rows;
+	Rows.SetNumUninitialized(CountX * CountY);
+	Depths.SetNumUninitialized(CountX * CountY);
+	sh_world_read_ruts(Core, X, -Y - CountY, CountX, CountY, Rows.GetData());
+	for (int32 Row = 0; Row < CountY; ++Row)
+	{
+		for (int32 Column = 0; Column < CountX; ++Column)
+		{
+			Depths[Row * CountX + Column] = Rows[(CountY - 1 - Row) * CountX + Column] * 100.f;
+		}
+	}
+}
+
+void UShuntWorldSubsystem::ClearRuts()
+{
+	++RutVersion;
+	sh_world_clear_ruts(Core);
 }
 
 // ---- Unreal's moving bodies -----------------------------------------------------------------------------------------------
@@ -240,7 +335,7 @@ void UShuntWorldSubsystem::FindBodies()
 			}
 			const bool bPushed = Component->IsSimulatingPhysics();
 			Desc.mass = bPushed ? Component->GetMass() : 0.f;
-			Desc.friction = 0.6f;
+			Desc.friction = FrictionOf(Component);
 			Desc.surface = SurfaceOf(Component);
 			FBody Body;
 			Body.Component = Component;
@@ -328,8 +423,9 @@ void UShuntWorldSubsystem::LevelAdded(ULevel* Level, UWorld* InWorld)
 		TInlineComponentArray<UPrimitiveComponent*> Components(Actor);
 		for (const UPrimitiveComponent* Component : Components)
 		{
-			if (IsGround(Component))
+			if (IsGround(Component) && !Extras.Contains(const_cast<UPrimitiveComponent*>(Component)))
 			{
+				Patch.Parts.Add(Component);
 				if (bFirst)
 				{
 					// The core keeps vertices in single precision relative to this point.
@@ -364,6 +460,13 @@ void UShuntWorldSubsystem::AddGround(UPrimitiveComponent* Component)
 	if (!Component || Extras.Contains(Component))
 	{
 		return;
+	}
+	for (const TPair<TWeakObjectPtr<ULevel>, FPatch>& Level : Levels)
+	{
+		if (Level.Value.Parts.Contains(Component))
+		{
+			return;
+		}
 	}
 	FGround Ground;
 	FPatch Patch;
@@ -401,7 +504,7 @@ uint8 UShuntWorldSubsystem::SurfaceOf(const UPrimitiveComponent* Component) cons
 					return uint8(Index);
 				}
 			}
-			UE_LOG(LogShunt, Warning, TEXT("%s: there is no surface \"%s\". Known are Asphalt, WetAsphalt, Concrete, Gravel, Dirt, Mud, Sand, Grass, Snow, Ice, Metal and Rumble."), *Component->GetPathName(), *Name);
+			UE_LOG(LogShunt, Warning, TEXT("%s: there is no surface \"%s\". Known are Asphalt, WetAsphalt, Concrete, Gravel, Dirt, Mud, Sand, Grass, Snow, Ice, Metal, Rumble and Own1 to Own8."), *Component->GetPathName(), *Name);
 		}
 	}
 	const UShuntSettings* Settings = GetDefault<UShuntSettings>();
@@ -416,6 +519,14 @@ uint8 UShuntWorldSubsystem::SurfaceOf(const UPrimitiveComponent* Component) cons
 		}
 	}
 	return uint8(Settings->DefaultSurface);
+}
+
+// Of bodywork that rubs on it: what its own physical material says, or 0 to let the core choose by the surface.
+float UShuntWorldSubsystem::FrictionOf(const UPrimitiveComponent* Component) const
+{
+	const FBodyInstance* Instance = Component->GetBodyInstance();
+	const UPhysicalMaterial* Material = Instance ? Instance->GetSimplePhysicalMaterial() : nullptr;
+	return Material && Material != GEngine->DefaultPhysMaterial ? Material->Friction : 0.f;
 }
 
 // The corners run counter-clockwise in the core's axes seen from outside. Mirroring the y axis turns them round once more, so

@@ -13,11 +13,11 @@ const write = (path, text) => { mkdirSync(dirname(path), { recursive: true }); i
 // Where Epic's reference says these are declared.
 const engine = `CoreMinimal.h HAL/Platform.h HAL/PlatformTime.h Async/ParallelFor.h Camera/CameraComponent.h Camera/PlayerCameraManager.h Chaos/ChaosEngineInterface.h Chaos/TriangleMeshImplicitObject.h
   Components/BoxComponent.h Components/DirectionalLightComponent.h Components/InstancedStaticMeshComponent.h Components/PrimitiveComponent.h Components/SceneComponent.h Components/SkyAtmosphereComponent.h Components/SkyLightComponent.h
-  Components/StaticMeshComponent.h Engine/DataAsset.h Engine/DeveloperSettings.h Engine/EngineBaseTypes.h Engine/Level.h Engine/OverlapResult.h Engine/StaticMesh.h Engine/StaticMeshActor.h Engine/World.h GameFramework/Actor.h
+  Components/StaticMeshComponent.h Engine/DataAsset.h Engine/DeveloperSettings.h Engine/Engine.h Engine/EngineBaseTypes.h Engine/Level.h Engine/OverlapResult.h Engine/StaticMesh.h Engine/StaticMeshActor.h Engine/World.h GameFramework/Actor.h
   GameFramework/GameModeBase.h GameFramework/Pawn.h GameFramework/PlayerController.h GameFramework/SpringArmComponent.h InputCoreTypes.h Interfaces/IPluginManager.h LandscapeHeightfieldCollisionComponent.h LandscapeProxy.h
   Materials/MaterialInstanceDynamic.h Misc/FeedbackContext.h Misc/FileHelper.h Misc/Paths.h Modules/ModuleManager.h PhysicalMaterials/PhysicalMaterial.h PhysicsEngine/BodySetup.h ProceduralMeshComponent.h StaticMeshResources.h
   Subsystems/WorldSubsystem.h UObject/ConstructorHelpers.h UObject/Package.h EditorFramework/AssetImportData.h EditorReimportHandler.h Factories/Factory.h`.split(/\s+/);
-for (const path of engine) write(join(made, path), `#include "${join(import.meta.dirname, "Unreal.h")}"\n`);
+for (const path of engine) write(join(made, path), path === "HAL/Platform.h" ? "#pragma once\n#define SHUNTCORE_API\n#define THIRD_PARTY_INCLUDES_START\n#define THIRD_PARTY_INCLUDES_END\n" : `#include "${join(import.meta.dirname, "Unreal.h")}"\n`);
 
 // What Unreal's header tool would write, as far as the code needs it, and the rules it would complain about.
 const files = walk(source).filter((f) => /\/Shunt(Editor)?\//.test(f)), enums = [];

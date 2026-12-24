@@ -48,7 +48,7 @@ namespace Shunt
     {
         public Vector3 position, contact, normal; public Quaternion rotation;
         public float load, slipRatio, slipAngle, slideSpeed, slidePower, spin, suspension, treadTemperature, brakeTemperature, wear;
-        public bool onGround, flat; public GroundSurface surface;
+        public bool onGround, flat, debeaded; public GroundSurface surface;
     }
 
     /// <summary>What is broken. Lists of wheels count from the front left.</summary>
@@ -265,8 +265,11 @@ namespace Shunt
 
         /// <summary>Couples a trailer whose hitch fits. bring puts it in line behind; otherwise the halves have to be within 0.35 m.</summary>
         public bool Hitch(ShuntVehicle trailer, bool bring = true) => Exists && trailer != null && trailer.Exists && Native.sh_vehicle_hitch(world.Core, id, trailer.id, bring ? 1 : 0) == 1;
-        /// <summary>Lets this trailer go: lowers its legs first, or at once.</summary>
+        /// <summary>Lets this trailer go, or the one this vehicle pulls: lowers its legs first, or at once.</summary>
         public void Unhitch(bool atOnce = false) { if (Exists) Native.sh_vehicle_unhitch(world.Core, id, atOnce ? 1 : 0); }
+
+        /// <summary>Cuts a tire, as a spike strip or a shot does: its air is gone within seconds.</summary>
+        public void CutTire(int wheel) { if (Exists) Native.sh_vehicle_cut_tire(world.Core, id, wheel); }
 
         /// <summary>The vehicle file with every value filled in, those that are generated too. Copy what you want to change into your own file.</summary>
         public string Describe()
@@ -305,6 +308,11 @@ namespace Shunt
         internal void AfterStep()
         {
             ReadState();
+            // A tire may lose its air long after what cut it, and without any change to the body.
+            uint before = flat;
+            flat = 0;
+            fixed (Native.WheelState* w = &state.wheel0) for (int i = 0; i < state.wheels; ++i) if (w[i].flat != 0) flat |= 1u << i;
+            for (int i = 0; i < state.wheels; ++i) if (((flat & ~before) >> i & 1) != 0) onTireFlat.Invoke(i);
             if (state.shape != drawn || moving) { foreach (Skin s in skins) Bend(s); Announce(); }
             drawn = state.shape;
             moving = state.movingParts != 0;
@@ -317,11 +325,10 @@ namespace Shunt
             Native.sh_vehicle_get_damage(world.Core, id, &d);
             uint gone = 0;
             for (int i = 0; i < Native.Panels; ++i) if (d.panel[i] == 2) gone |= 1u << i;
-            uint newFlat = d.tires & ~flat, newLost = d.wheels & ~lost, newTorn = gone & ~torn;
-            flat = d.tires; lost = d.wheels; torn = gone;
+            uint newLost = d.wheels & ~lost, newTorn = gone & ~torn;
+            lost = d.wheels; torn = gone;
             for (int i = 0; i < 32; ++i)
             {
-                if ((newFlat >> i & 1) != 0) onTireFlat.Invoke(i);
                 if ((newLost >> i & 1) != 0) onWheelLost.Invoke(i);
                 if ((newTorn >> i & 1) != 0) onPanelTornOff.Invoke((ShuntPanel)i);
             }
@@ -337,7 +344,7 @@ namespace Shunt
                 {
                     position = ShuntAxes.Point(w->pose.position), rotation = ShuntAxes.Rotation(w->pose.rotation), contact = transform.position + ShuntAxes.Vector(w->contact), normal = ShuntAxes.Vector(w->normal), load = w->load,
                     slipRatio = w->slipRatio, slipAngle = w->slipAngle, slideSpeed = w->slideSpeed, slidePower = w->slidePower, spin = w->spin, suspension = w->suspension, treadTemperature = w->treadTemp, brakeTemperature = w->brakeTemp,
-                    wear = w->wear, onGround = w->onGround != 0, flat = w->flat != 0, surface = (GroundSurface)w->surface
+                    wear = w->wear, onGround = w->onGround != 0, flat = w->flat != 0, debeaded = w->flat == 2, surface = (GroundSurface)w->surface
                 };
             }
         }
@@ -348,7 +355,7 @@ namespace Shunt
             if (Exists) Native.sh_vehicle_get_damage(world.Core, id, &d);
             ShuntDamage o = new ShuntDamage { loose = new List<ShuntPanel>(), tornOff = new List<ShuntPanel>(), flatTires = new List<int>(), lostWheels = new List<int>(), brokenDriveshafts = new List<int>(), energy = d.energy, radiatorHole = d.radiator, coolant = d.coolant, engineHealth = d.engine };
             for (int i = 0; i < Native.Panels; ++i) { if (d.panel[i] == 1) o.loose.Add((ShuntPanel)i); if (d.panel[i] == 2) o.tornOff.Add((ShuntPanel)i); }
-            for (int i = 0; i < state.wheels; ++i) { if ((d.tires >> i & 1) != 0) o.flatTires.Add(i); if ((d.wheels >> i & 1) != 0) o.lostWheels.Add(i); if ((d.shafts >> i & 1) != 0) o.brokenDriveshafts.Add(i); }
+            for (int i = 0; i < state.wheels; ++i) { if ((flat >> i & 1) != 0) o.flatTires.Add(i); if ((d.wheels >> i & 1) != 0) o.lostWheels.Add(i); if ((d.shafts >> i & 1) != 0) o.brokenDriveshafts.Add(i); }
             return o;
         }
 

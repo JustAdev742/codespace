@@ -11,6 +11,7 @@
 #include <godot_cpp/classes/height_map_shape3d.hpp>
 #include <godot_cpp/classes/mesh.hpp>
 #include <godot_cpp/classes/physics_direct_space_state3d.hpp>
+#include <godot_cpp/classes/physics_material.hpp>
 #include <godot_cpp/classes/physics_server3d.hpp>
 #include <godot_cpp/classes/physics_shape_query_parameters3d.hpp>
 #include <godot_cpp/classes/project_settings.hpp>
@@ -295,7 +296,10 @@ void ShuntWorld::find_bodies() {
       RigidBody3D *rigid = Object::cast_to<RigidBody3D>(body);
       const bool pushed = rigid && !rigid->is_freeze_enabled();
       desc.mass = pushed ? float(rigid->get_mass()) : 0;
-      desc.friction = 0.6f;
+      Ref<PhysicsMaterial> material;      // of bodywork that rubs on it; without one it goes by the surface
+      if (rigid) material = rigid->get_physics_material_override();
+      else if (const StaticBody3D *still = Object::cast_to<StaticBody3D>(body)) material = still->get_physics_material_override();
+      desc.friction = material.is_valid() ? float(material->get_friction()) : 0;
       desc.surface = surface_of(body);
       const int id = sh_world_add_body(w, &desc);
       if (id < 0) continue;

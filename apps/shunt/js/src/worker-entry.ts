@@ -44,6 +44,7 @@ const table: Record<string, (...a: never[]) => unknown> = {
   place: (id: number, p: Vec3, r: Quat, v: Vec3) => { car(id).place(p, r, v); frame(0); },
   tow: (id: number, trailer: number, bring: boolean) => { const ok = car(id).tow(car(trailer), bring); frame(0); return ok; },
   uncouple: (id: number, now: boolean) => car(id).uncouple(now),
+  cutTire: (id: number, wheel: number) => car(id).cutTire(wheel),
   addForce: (id: number, f: Vec3, at: Vec3) => car(id).addForce(f, at),
   setDetail: (id: number, level: 'full' | 'standard' | 'traffic') => car(id).setDetail(level),
   damage: (id: number) => car(id).damage(),

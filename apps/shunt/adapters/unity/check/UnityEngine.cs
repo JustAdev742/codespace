@@ -229,7 +229,8 @@ namespace UnityEngine
             if (angularVelocity.magnitude > 0) transform.rotation = Quaternion.AngleAxis(angularVelocity.magnitude * dt * 180 / MathF.PI, angularVelocity) * rotation;
         }
     }
-    public class Collider : Component { public bool enabled = true, isTrigger; public Rigidbody attachedRigidbody => GetComponentInParent<Rigidbody>(); }
+    public class PhysicsMaterial : Object { public float dynamicFriction = 0.6f; }
+    public class Collider : Component { public bool enabled = true, isTrigger; public PhysicsMaterial sharedMaterial; public Rigidbody attachedRigidbody => GetComponentInParent<Rigidbody>(); }
     public class BoxCollider : Collider { public Vector3 center, size = Vector3.one; }
     public class SphereCollider : Collider { public Vector3 center; public float radius = 0.5f; }
     public class CapsuleCollider : Collider { public Vector3 center; public float radius = 0.5f, height = 2; public int direction = 1; }
