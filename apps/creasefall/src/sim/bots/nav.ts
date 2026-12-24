@@ -56,6 +56,18 @@ class Heap {
   }
 }
 
+/** A search for a long way. It may stop half way and go on in the next tick, so that no single tick has to do it all. */
+export class Trip {
+  readonly heap = new Heap();
+  readonly cost: Float32Array; readonly from: Int32Array; readonly mark: Int32Array;
+  readonly done: Int32Array; readonly known: Int32Array; readonly price: Float32Array;
+  run = 0; start = 0; goal = 0; ax = 0; az = 0; bx = 0; bz = 0; found = false;
+  constructor(size: number) {
+    this.cost = new Float32Array(size); this.from = new Int32Array(size); this.mark = new Int32Array(size);
+    this.done = new Int32Array(size); this.known = new Int32Array(size); this.price = new Float32Array(size);
+  }
+}
+
 const cache = new WeakMap<Level, Nav>();
 
 /**
@@ -79,8 +91,7 @@ export class Nav {
   private readonly houses = new Map<number, HousePlan[]>();
   private readonly bridges: ReadonlyArray<Bridge>;
   private readonly heap = new Heap();
-  private readonly gCoarse: Float32Array; private readonly fromCoarse: Int32Array; private readonly markCoarse: Int32Array;
-  private readonly done: Int32Array; private readonly known: Int32Array; private readonly price: Float32Array;
+  private trip: Trip | null = null;
   private mark = 0;
 
   static of(level: Level): Nav {
@@ -103,8 +114,6 @@ export class Nav {
     this.wide = Math.ceil(this.cols / COARSE); this.deep = Math.ceil(this.rows / COARSE);
     const m = this.wide * this.deep;
     this.effort = new Float32Array(m); this.height = new Float32Array(m); this.deck = new Uint8Array(m); this.spot = new Float32Array(m * 2); this.tops = new Float32Array(m).fill(-1e9);
-    this.gCoarse = new Float32Array(m); this.fromCoarse = new Int32Array(m); this.markCoarse = new Int32Array(m);
-    this.done = new Int32Array(m); this.known = new Int32Array(m); this.price = new Float32Array(m);
     this.joins = new Uint8Array(m * 9); this.built = new Uint8Array(m);
     this.summarise();
     this.skyline(level);
@@ -403,19 +412,37 @@ export class Nav {
     }
   }
 
+  newTrip(): Trip { return new Trip(this.wide * this.deep); }
+  private squareAt(x: number, z: number): number {
+    const { wide, deep } = this;
+    return Math.min(deep - 1, Math.max(0, Math.floor((z - this.z0) / COARSE))) * wide + Math.min(wide - 1, Math.max(0, Math.floor((x - this.x0) / COARSE)));
+  }
+
   /** The way from one place to another over the whole map, as a few points to head for in turn. */
   route(ink: Ink, fire: Fire, ax: number, az: number, bx: number, bz: number, afloat = false): Point[] {
-    const { wide, deep, effort, height, heap, gCoarse, fromCoarse, markCoarse, done, known, price } = this;
-    const at = (x: number, z: number): number => Math.min(deep - 1, Math.max(0, Math.floor((z - this.z0) / COARSE))) * wide + Math.min(wide - 1, Math.max(0, Math.floor((x - this.x0) / COARSE)));
-    const start = at(ax, az), goal = at(bx, bz), gc = goal % wide, gr = Math.floor(goal / wide), mark = ++this.mark;
-    heap.clear();
-    gCoarse[start] = 0; fromCoarse[start] = -1; markCoarse[start] = mark;
-    heap.push(start, 0);
-    let found = false;
-    const hot = fire.burning.length > 0;
-    while (heap.size > 0) {
+    const t = (this.trip ??= this.newTrip());
+    this.setOut(t, ax, az, bx, bz);
+    this.search(t, ink, fire, Infinity);
+    return this.wayOf(t, ink, afloat);
+  }
+
+  /** Starts a search that `search` then carries on with. */
+  setOut(t: Trip, ax: number, az: number, bx: number, bz: number): void {
+    t.ax = ax; t.az = az; t.bx = bx; t.bz = bz; t.start = this.squareAt(ax, az); t.goal = this.squareAt(bx, bz); t.found = false;
+    const mark = ++t.run;
+    t.heap.clear();
+    t.cost[t.start] = 0; t.from[t.start] = -1; t.mark[t.start] = mark;
+    t.heap.push(t.start, 0);
+  }
+
+  /** Looks at `most` more squares. Returns whether the search is over. */
+  search(t: Trip, ink: Ink, fire: Fire, most: number): boolean {
+    const { wide, deep, effort, height } = this, { heap, cost: gCoarse, from: fromCoarse, mark: markCoarse, done, known, price, start, goal, ax, az, run: mark } = t;
+    const gc = goal % wide, gr = Math.floor(goal / wide), hot = fire.burning.length > 0;
+    for (let n = 0; heap.size > 0; n++) {
+      if (n >= most) return false;
       const i = heap.pop();
-      if (i === goal) { found = true; break; }
+      if (i === goal) { t.found = true; return true; }
       if (done[i] === mark) continue;
       done[i] = mark;
       const c = i % wide, r = Math.floor(i / wide), g = gCoarse[i]!;
@@ -438,17 +465,26 @@ export class Nav {
         }
         let e = price[j]!;
         if (e === Infinity) continue;
+        const step = dc !== 0 && dr !== 0 ? Math.SQRT2 : 1;
+        // Everything below only makes it dearer.
+        if (markCoarse[j] === mark && gCoarse[j]! <= g + e * step) continue;
         // On to a bridge, or off it, only at its ends.
         if (this.deck[i] !== this.deck[j] && !this.landing(this.deck[j] ? i : j, this.deck[j] ? j : i)) e += SIDEWAYS;
         // The first step starts from where it really stands, which may be the other side of a wall.
         if (!(i === start && !this.deck[i] && !this.deck[j] ? this.reaches(ax, az, j) : this.joined(i, dc, dr))) e += WALLED;
         const climb = this.deck[i] || this.deck[j] ? 0 : Math.max(0, height[j]! - height[i]! - 2) * 0.35;
-        const cost = g + (e + climb) * hypot(dc, dr);
+        const cost = g + (e + climb) * step;
         if (markCoarse[j] === mark && gCoarse[j]! <= cost) continue;
         markCoarse[j] = mark; gCoarse[j] = cost; fromCoarse[j] = i;
         heap.push(j, cost + hypot(c + dc - gc, r + dr - gr) * EAGER);
       }
     }
+    return true;
+  }
+
+  /** The points of a finished search. */
+  wayOf(t: Trip, ink: Ink, afloat: boolean): Point[] {
+    const { ax, az, bx, bz, start, goal, found, from: fromCoarse } = t, at = (x: number, z: number): number => this.squareAt(x, z);
     if (!found) return [{ x: bx, z: bz }];
     const out: Point[] = [{ x: bx, z: bz }];
     for (let i = fromCoarse[goal]!; i >= 0 && i !== start; i = fromCoarse[i]!) out.push({ x: this.spot[i * 2]!, z: this.spot[i * 2 + 1]! });
@@ -519,10 +555,13 @@ export class Nav {
         if (f & SOLID && !deck) continue;
         // No cutting corners.
         if (dc !== 0 && dr !== 0 && ((flags[wr * cols + wc - dc]! & SOLID) || (flags[(wr - dr) * cols + wc]! & SOLID))) continue;
-        let cost = hypot(dc, dr) + (ground[w]! - ground[r0 * cols + c0 + r * cols + c]! > 0.6 ? 3 : 0);
+        const j = nr * S + nc, step = dc !== 0 && dr !== 0 ? Math.SQRT2 : 1;
+        // Everything below only makes it dearer.
+        if (markFine[j] === mark && gFine[j]! <= g + step) continue;
+        let cost = step + (ground[w]! - ground[r0 * cols + c0 + r * cols + c]! > 0.6 ? 3 : 0);
         if (!deck && ground[w]! < ink.at(this.x0 + wc + 0.5, this.z0 + wr + 0.5) - 0.2) cost *= 5;
         if (hot && fire.burnsAt(this.x0 + wc + 0.5, this.z0 + wr + 0.5)) cost *= 9;
-        const j = nr * S + nc, total = g + cost;
+        const total = g + cost;
         if (markFine[j] === mark && gFine[j]! <= total) continue;
         markFine[j] = mark; gFine[j] = total; fromFine[j] = i;
         heap.push(j, total + hypot(nc - tc, nr - tr));

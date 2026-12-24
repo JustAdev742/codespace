@@ -86,8 +86,8 @@ export interface Mode {
   foldCost?(f: Fighter): number;
   /** Whether a fighter is too far from every player to be worked out in full. Never, if left out. */
   far?(sim: Sim, f: Fighter, was: boolean): boolean;
-  /** Share of the field that is still in it. */
-  readonly crowd?: number;
+  /** How many are left against how many usually are by now: 1 for as many, less for fewer. */
+  crowd?(sim: Sim): number;
   /** Told about every hit that landed. */
   hurt?(target: Fighter, source: Fighter | null, amount: number): void;
 }

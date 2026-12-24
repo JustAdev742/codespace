@@ -26,7 +26,8 @@ export function feel(sim: Sim, f: Fighter, m: Mind, gap: number): void {
   if (m.nerve > N.breaks || tick < m.steadyUntil) { m.nerve = Math.max(0.02, m.nerve); return; }
   m.steadyUntil = tick + N.rest / DT;
   m.nerve = 0.45;
-  if (m.rng.next() > N.chance) return;
+  // Those who play better keep their head more often.
+  if (m.rng.next() > N.chance * (1.5 - m.skill.judgement)) return;
   const kind = BREAKS[m.temper][m.rng.next() < 0.65 ? 0 : 1];
   const foe = m.contacts.find((c) => c.id === m.target);
   // Away from the trouble, more or less. Nobody checks what lies that way.

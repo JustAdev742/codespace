@@ -82,6 +82,8 @@ export interface Mind {
   noiseTick: number;
   /** Will not break off, mend or fold again before these ticks. */
   fleeUntil: number;
+  /** When it last set off to get away. */
+  fled: number;
   /** Which corner it means to come round, when flanking. */
   flank: { x: number; z: number; until: number } | null;
   cover: Point | null;
@@ -123,7 +125,7 @@ export function makeMind(seed: number, temper: Temper, difficulty: Difficulty, d
     skill: { reaction: lerp(s.reaction[0], s.reaction[1], luck), error: lerp(s.errorDeg[0], s.errorDeg[1], (luck + rng.next()) / 2), turn: s.turn * rng.range(0.85, 1.15), judgement: Math.min(1, s.judgement * rng.range(0.8, 1.2)) },
     contacts: [], glimpses: new Map(), target: -1, goal: { kind: 'none' }, until: 0, path: [], local: [], pathTick: -999, pathY: -99, breach: -999, wall: -1, wallSide: 0, cutTick: -999, localTick: -999,
     err: { yaw: 0, pitch: 0, toYaw: 0, toPitch: 0, next: 0 }, track: 0, burst: 0, pause: 0, side: rng.next() < 0.5 ? 1 : -1, id2: rng.signed(), sideNext: 0, hop: 0,
-    last: { x: 0, z: 0, tick: 0 }, stuck: 0, skip: new Map(), noiseTick: 0, fleeUntil: 0, flank: null, cover: null, coverTick: -999, thought: 0, gaze: 0, gazeNext: 0, foldAt: 0,
+    last: { x: 0, z: 0, tick: 0 }, stuck: 0, skip: new Map(), noiseTick: 0, fleeUntil: 0, fled: -999, flank: null, cover: null, coverTick: -999, thought: 0, gaze: 0, gazeNext: 0, foldAt: 0,
     nerve: 1, strength: 100, steadyUntil: 0, panic: null, rampUntil: 0, rampNext: 0, spinUntil: 0, shieldUntil: 0, burnUntil: 0, hook: null, hookNext: 0, loud: null, been: new Set(), refuge: null, spot: -1, landed: -1,
   };
 }

@@ -8,7 +8,7 @@ import { Nav } from './bots/nav.ts';
 import type { Point } from './bots/nav.ts';
 import { meet } from './bots/senses.ts';
 import type { Fighter } from './fighter.ts';
-import { Flood } from './flood.ts';
+import { Flood, floodLength } from './flood.ts';
 import { HILLS, LANDMARKS, LIGHTHOUSE, SITES, placeAt } from './island/plan.ts';
 import type { Interactable, Mode, Sim } from './sim.ts';
 import { Button } from './types.ts';
@@ -82,7 +82,7 @@ export class MatchMode implements Mode {
 
   step(sim: Sim): void {
     // While most are still in the air there is time to look the land over.
-    Nav.of(sim.level).warm(400);
+    Nav.of(sim.level).warm(100);
     for (const f of this.field) if (f.away && f.alive) this.hold(sim, f);
     this.flood.step(sim);
     this.stepCopies(sim);
@@ -166,7 +166,14 @@ export class MatchMode implements Mode {
     }
   }
 
-  get crowd(): number { return this.left / this.field.length; }
+  /**
+   * How many are left, against how many there usually are with the ink this high. A field thins out by the same share every
+   * minute, and comes down to the last few when the last hill does.
+   */
+  crowd(sim: Sim): number {
+    const all = this.field.length, usual = all * Math.pow(Math.min(1, BALANCE.bots.last / all), Math.min(1, (sim.tick * DT) / floodLength()));
+    return this.left / Math.max(1, usual);
+  }
 
   /** Whom the screen follows once the player is out, or -1. The rest of the island is worked out around them. */
   watching = -1;

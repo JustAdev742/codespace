@@ -8,6 +8,7 @@ import { PANEL, SLOPE } from '../pieceShapes.ts';
 import type { Sim } from '../sim.ts';
 import { Button } from '../types.ts';
 import type { InputCommand } from '../types.ts';
+import { scopeBlend } from '../weapons.ts';
 import type { Contact, Mind } from './mind.ts';
 import { Nav } from './nav.ts';
 import type { Point } from './nav.ts';
@@ -118,7 +119,9 @@ export function fight(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, c: Conta
   // Not into ink, not into fire, not off the edge of something high.
   const nav = Nav.of(sim.level), l = hypot(mx, mz) || 1, ax = p.x + (mx / l) * 1.6, az = p.z + (mz / l) * 1.6;
   if (nav.solid(ax, az) || (!nav.onDeck(ax, az) && nav.floor(ax, az) < sim.ink.at(ax, az) + 0.1) || p.y - nav.floor(ax, az) > 5 || sim.fire.burnsAt(ax, az)) { m.side = -m.side; m.sideNext = tick + 40; mx = -mx; mz = -mz; }
-  push(f, cmd, mx, mz);
+  // Through a scope people stand still, as long as nobody makes them move.
+  const poised = w !== null && w !== undefined && WEAPONS[w.id].scoped && c.visible && d > B.scopeFrom && f.sinceHurt > 1.2;
+  if (poised) { if (Math.abs(close) > 0.6 && m.track < B.scopeWait * 0.6) push(f, cmd, mx, mz, 0.4); } else push(f, cmd, mx, mz);
   if (c.visible && f.grounded && d < 24 && tick >= m.hop) { m.hop = tick + m.rng.range(0.9, 4) / DT * (m.temper === 'hunter' ? 0.6 : 1); if (m.rng.next() < 0.6 + strain * 0.4) cmd.buttons |= Button.Jump; }
   else if (d > 30 && m.id2 > 0.2 && strain < 0.3) cmd.buttons |= Button.Crouch;
 
@@ -159,7 +162,8 @@ function aim(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, c: Contact, tx: n
   let lead = 0, drop = 0;
   if (spec?.projectile) { const t = d / spec.projectile.speed; lead = t * m.skill.judgement; drop = 0.5 * spec.projectile.gravity * t * t - 0.7; }
   const px = dx + c.vx * lead, pz = dz + c.vz * lead, dist = hypot(px, pz) || 1;
-  const side = lerp(C.hipSide, C.adsSide, f.ads) * f.shoulderT, up = lerp(C.hipUp, C.adsUp, f.ads);
+  // Over the shoulder the view stands to one side; through a scope it is the eye itself.
+  const beside = spec?.scoped ? 1 - scopeBlend(f.ads) : 1, side = lerp(C.hipSide, C.adsSide, f.ads) * f.shoulderT * beside, up = lerp(C.hipUp, C.adsUp, f.ads) * beside;
   const eye = f.pos.y + f.eye, high = c.y + (foe.alive ? foe.height : 1.7) * (tick < m.burnUntil ? 0.15 : m.skill.judgement > 0.75 && d < 40 ? 0.72 : 0.6) + drop;
   const wantYaw = yawOf(px, pz) + Math.asin(clamp(side / Math.max(dist, 1.2), -0.5, 0.5)) + m.err.yaw, wantPitch = Math.atan2(high - eye - up, dist) + m.err.pitch;
   // Finding somebody is quick; staying on them is limited by the hand.
@@ -172,7 +176,7 @@ function aim(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, c: Contact, tx: n
   if (!sure || d > HOME[w.id][2] * 1.3 || f.reloadLeft > 0) return;
   m.pause -= DT;
   const size = Math.atan2(0.45, d), loose = size + (w.id === 'punch' ? 3 : spec.scoped ? 0.2 : 1.6 + strain * 2) * DEG;
-  if (m.pause > 0 || off > loose || (spec.scoped && f.ads < 0.97) || (w.id === 'wax' && d < 7)) return;
+  if (m.pause > 0 || off > loose || (spec.scoped && (f.ads < 0.97 || (d > B.scopeFrom && m.track < B.scopeWait && f.sinceHurt > 1.2))) || (w.id === 'wax' && d < 7)) return;
   cmd.buttons |= Button.Fire;
   if (burns) { m.burnUntil = 0; m.pause = 0.8; return; }
   if (f.sinceShot < DT * 1.5 && --m.burst <= 0) {

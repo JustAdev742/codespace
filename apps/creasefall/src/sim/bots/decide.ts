@@ -1,5 +1,5 @@
-import { BALANCE, DT, TEMPERS } from '../../config/balance.ts';
-import { TAU, clamp01, hypot, lerp, yawOf } from '../../core/math.ts';
+import { BALANCE, DT, TEMPERS, WEAPONS } from '../../config/balance.ts';
+import { DEG, TAU, clamp01, hypot, lerp, wrapAngle, yawOf } from '../../core/math.ts';
 import type { Fighter } from '../fighter.ts';
 import { BURNING } from '../fire.ts';
 import type { Flood } from '../flood.ts';
@@ -49,8 +49,14 @@ export function decide(sim: Sim, f: Fighter, m: Mind): void {
   if (foe && armed(f)) {
     const strength = f.health + f.laminate, d = hypot(foe.x - f.pos.x, foe.z - f.pos.z), seen = (tick - foe.seen) * DT;
     const provoked = f.sinceHurt < 3, quits = strength < T.quits && m.rng.next() < m.skill.judgement * 0.2;
-    if (tick >= m.fleeUntil && quits && d > 9 && !(m.goal.kind === 'go' && m.goal.why === 'away')) { flee(sim, f, m, foe); return; }
-    if (tick < m.fleeUntil) return;
+    const away = m.goal.kind === 'go' && m.goal.why === 'away';
+    // Nobody turns their back on somebody who is shooting unless there is something close by to get behind.
+    if (tick >= m.fleeUntil && quits && d > 9 && !away && flee(sim, f, m, foe, provoked)) return;
+    if (tick < m.fleeUntil) {
+      // Still in plain view and still being hit: cornered, so turn round.
+      if (!(away && foe.visible && f.sinceHurt < 0.5 && tick - m.fled > B.cornered / DT)) return;
+      m.fleeUntil = 0;
+    }
     if (foe.visible && tick > foe.settled) settle(sim, f, m, foe, d);
     const keen = provoked || (foe.visible && foe.engage);
     if (keen || (m.goal.kind === 'fight' && seen < 2 + T.bold * 5)) {
@@ -60,7 +66,7 @@ export function decide(sim: Sim, f: Fighter, m: Mind): void {
       return;
     }
     // Seen, and better left alone: out of their sight before they look round.
-    if (foe.visible && !foe.engage && T.bold < 0.3 && d < 70 && !(m.goal.kind === 'go' && m.goal.why === 'away')) { flee(sim, f, m, foe); return; }
+    if (foe.visible && !foe.engage && T.bold < 0.3 && d < 70 && !away && flee(sim, f, m, foe, d < 25)) return;
     // Heard but not seen: the bold go and look.
     if (!foe.visible && T.bold > 0.8 && m.goal.kind !== 'go' && m.rng.next() < 0.06) { go(m, 'noise', foe.x, foe.z, later(sim, 9)); return; }
   } else if (foe?.visible && !armed(f) && tick >= m.fleeUntil && hypot(foe.x - f.pos.x, foe.z - f.pos.z) < 40) {
@@ -95,13 +101,15 @@ export function decide(sim: Sim, f: Fighter, m: Mind): void {
 
 /** Whether to pick this fight at all. Made once per meeting, not again every moment, or everybody would always say yes. */
 function settle(sim: Sim, f: Fighter, m: Mind, c: Contact, d: number): void {
-  const T = TEMPERS[m.temper], near = Math.exp(-d / (18 + 70 * T.bold)), fit = 0.55 + 0.45 * Math.min(1, (f.health + f.laminate) / 150);
+  const T = TEMPERS[m.temper], reach = f.weapon && WEAPONS[f.weapon.id].scoped ? B.scopeReach : 1, near = Math.exp(-d / ((18 + 70 * T.bold) * reach)), fit = 0.55 + 0.45 * Math.min(1, (f.health + f.laminate) / 150);
   const busy = sim.fighters[c.id]!.sinceShot < 1 && f.sinceHurt > 3 ? 0.15 : 0;
   // Fresh out of the sky there are better things to do than to trade shots across a field.
   const early = (sim.tick - m.landed) * DT < B.unpack && d > 14 ? 0.4 : 1;
-  // The fewer are left, the more there is to lose. The count is on everybody's screen.
-  const wary = lerp(B.wary, 1, clamp01((sim.mode.crowd ?? 1)));
-  c.engage = m.rng.next() < near * B.appetite * early * wary * fit + (d < 9 ? 0.5 * wary : 0) + busy * T.bold;
+  // The fewer are left for how high the ink stands, the more there is to lose. Both are on everybody's screen.
+  const wary = lerp(B.wary, 1, clamp01(sim.mode.crowd?.(sim) ?? 1) ** 2);
+  // Looking down somebody's sights at this distance leaves little choice.
+  const o = sim.fighters[c.id]!, aimed = d < B.aimedFrom && armed(o) && Math.abs(wrapAngle(yawOf(f.pos.x - o.pos.x, f.pos.z - o.pos.z) - o.yaw)) < 6 * DEG ? B.aimed * m.skill.judgement : 0;
+  c.engage = m.rng.next() < near * B.appetite * early * wary * fit + (d < 9 ? 0.5 * wary : 0) + busy * T.bold * wary + aimed * lerp(0.5, 1, wary);
   c.settled = later(sim, m.rng.range(5, 9));
 }
 
@@ -219,19 +227,24 @@ function dryLand(sim: Sim, f: Fighter, m: Mind, flood: Flood): Point {
   return best;
 }
 
-function flee(sim: Sim, f: Fighter, m: Mind, foe: Contact): void {
+/** Makes for somewhere out of their sight. With `hidden`, only if there is such a place. Returns whether it goes. */
+function flee(sim: Sim, f: Fighter, m: Mind, foe: Contact, hidden = false): boolean {
   const nav = Nav.of(sim.level), away = Math.atan2(f.pos.z - foe.z, f.pos.x - foe.x), eye = { x: foe.x, y: foe.y + 1.5, z: foe.z };
   let best: Point | null = null, bestS = -Infinity;
   for (let n = 0; n < 9; n++) {
     const a = away + m.rng.signed() * 1.3, r = m.rng.range(14, 34), x = f.pos.x + Math.cos(a) * r, z = f.pos.z + Math.sin(a) * r;
     if (nav.solid(x, z) || nav.floor(x, z) < sim.ink.at(x, z) + 0.2 || (sim.mode.flood?.nextAt(x, z) ?? -99) > nav.floor(x, z)) continue;
-    const s = hypot(x - foe.x, z - foe.z) + (sees(sim, eye, { x, y: nav.floor(x, z) + 1.2, z }) ? 0 : 40);
+    const seen = sees(sim, eye, { x, y: nav.floor(x, z) + 1.2, z });
+    if (seen && hidden) continue;
+    const s = hypot(x - foe.x, z - foe.z) + (seen ? 0 : 40) - (hidden ? r * 2 : 0);
     if (s > bestS) { bestS = s; best = { x, z }; }
   }
-  if (!best) return;
+  if (!best) return false;
   go(m, 'away', best.x, best.z, later(sim, 6));
   hookOn(sim, f, m, best.x - f.pos.x, best.z - f.pos.z);
   m.fleeUntil = later(sim, m.rng.range(3, 5.5));
+  m.fled = sim.tick;
+  return true;
 }
 
 function flankOf(sim: Sim, f: Fighter, m: Mind, foe: Contact): Mind['flank'] {

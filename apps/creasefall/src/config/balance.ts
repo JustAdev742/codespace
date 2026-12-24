@@ -446,16 +446,16 @@ export const BALANCE = {
   flood: {
     /** Seconds the next line is known before the ink moves, how long it then rises, and what it costs per second. */
     phases: [
-      { hold: 118, rise: 50, dry: 0.66, lean: 0.12, damage: 4 },
-      { hold: 72, rise: 42, dry: 0.42, lean: 0.32, damage: 5 },
-      { hold: 64, rise: 38, dry: 0.23, lean: 0.58, damage: 7 },
-      { hold: 56, rise: 34, dry: 0.1, lean: 0.84, damage: 9 },
+      { hold: 128, rise: 50, dry: 0.66, lean: 0.12, damage: 4 },
+      { hold: 82, rise: 42, dry: 0.42, lean: 0.32, damage: 5 },
+      { hold: 70, rise: 38, dry: 0.23, lean: 0.58, damage: 7 },
+      { hold: 64, rise: 34, dry: 0.1, lean: 0.84, damage: 9 },
       { hold: 50, rise: 30, dry: 0.02, lean: 1, damage: 12 },
-      { hold: 46, rise: 26, dry: 0.0045, lean: 1, damage: 15 },
+      { hold: 46, rise: 20, dry: 0.0045, lean: 1, damage: 15 },
     ],
     /** After the last phase the hill itself goes under, this many metres a second, faster with time. */
-    sinkWait: 25,
-    sinkSpeed: 0.16,
+    sinkWait: 16,
+    sinkSpeed: 0.2,
     sinkGain: 0.012,
     /** Within this distance of the last hill the ink does not lean, and beyond this it leans no further. */
     core: 26,
@@ -494,8 +494,14 @@ export const BALANCE = {
     unpack: 45,
     /** Will to start a fight with somebody close, before distance, strength and temperament. */
     appetite: 0.34,
-    /** What is left of that will once hardly anybody is. */
-    wary: 0.22,
+    /** Will to fight somebody who points a weapon at them from closer than this, times judgement. */
+    aimed: 0.6,
+    aimedFrom: 34,
+    /** Seconds of running away in plain view, still being hit, after which it turns round and fights. */
+    cornered: 0.8,
+    /** What is left of that will once far fewer are left than usual, and how many usually are when the last hill sinks. */
+    wary: 0.08,
+    last: 4,
     /** Further than this from every player, minds look up half as often and walking on open ground skips the physics engine. */
     far: 150,
     near: 135,
@@ -503,17 +509,26 @@ export const BALANCE = {
      * Nerve runs from 1 to 0. Every point of damage takes some of it, burning and several attackers take it by the second,
      * and it comes back with time. Below `breaks` a bot may lose its head for a moment.
      */
-    nerve: { heals: 0.1, hit: 0.0105, burning: 0.3, crowd: 0.16, breaks: 0.22, chance: 0.7, lasts: [1.1, 2.6], rest: 14 },
+    nerve: { heals: 0.1, hit: 0.009, burning: 0.3, crowd: 0.16, breaks: 0.22, chance: 0.5, lasts: [1.1, 2.6], rest: 14 },
     /** Chance per look, six a second, to burn somebody out from behind card with the wax cannon. */
     smokesOut: 0.15,
     /** Share of the aim error that is left when looking through a scope. */
-    scope: 0.55,
+    scope: 0.45,
+    /** Beyond this many metres they stand still to shoot through it, and first let it settle this many seconds. */
+    scopeFrom: 18,
+    scopeWait: 1.1,
+    /** Holding a scoped weapon makes somebody far off this much more tempting. */
+    scopeReach: 1.6,
     /** Heat from flames close by that makes a bot leave, before it burns itself. */
     heat: 0.5,
     /** Seconds spent looking round from a high place. */
     watch: [4, 9],
     /** Long ways, short ways and searches for cover that may be worked out in one tick, all bots together. */
-    plans: { route: 1, local: 3, cover: 2 },
+    plans: {
+      route: 1, local: 3, cover: 2,
+      /** Squares of a long way looked at in one tick, and ticks after which a search nobody asks about any more is dropped. */
+      squares: 900, waits: 8,
+    },
   },
 
   yard: {
@@ -829,9 +844,9 @@ export interface SkillSpec {
 
 /** Reaction stays within 250-600 ms at every level. */
 export const SKILLS: Readonly<Record<Difficulty, SkillSpec>> = {
-  gentle: { name: 'Gentle', note: 'They miss a lot and think twice.', reaction: [0.46, 0.6], errorDeg: [6, 9], turn: 5, judgement: 0.4 },
-  even: { name: 'Even', note: 'A fair fight for most players.', reaction: [0.34, 0.54], errorDeg: [4, 6.4], turn: 6.5, judgement: 0.66 },
-  sharp: { name: 'Sharp', note: 'Quick, steady and hard to fool.', reaction: [0.25, 0.4], errorDeg: [2.3, 3.9], turn: 8.5, judgement: 0.88 },
+  gentle: { name: 'Gentle', note: 'They miss a lot and think twice.', reaction: [0.46, 0.6], errorDeg: [4.8, 7.2], turn: 5, judgement: 0.4 },
+  even: { name: 'Even', note: 'A fair fight for most players.', reaction: [0.34, 0.54], errorDeg: [2.6, 4.1], turn: 6.5, judgement: 0.66 },
+  sharp: { name: 'Sharp', note: 'Quick, steady and hard to fool.', reaction: [0.25, 0.4], errorDeg: [1.3, 2.2], turn: 8.5, judgement: 0.88 },
 };
 
 export type Temper = 'hunter' | 'builder' | 'scavenger' | 'survivor';

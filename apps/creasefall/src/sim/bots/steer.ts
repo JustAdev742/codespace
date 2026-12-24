@@ -8,7 +8,7 @@ import { Button } from '../types.ts';
 import type { InputCommand } from '../types.ts';
 import type { Mind } from './mind.ts';
 import { Nav } from './nav.ts';
-import type { Point } from './nav.ts';
+import type { Point, Trip } from './nav.ts';
 
 /** Turns the view towards a heading, no faster than this bot can. */
 export function look(f: Fighter, cmd: InputCommand, m: Mind, yaw: number, pitch: number, share = 1): number {
@@ -30,6 +30,23 @@ export function push(f: Fighter, cmd: InputCommand, x: number, z: number, share 
 
 export function setGoalPath(m: Mind): void { m.path.length = 0; m.local.length = 0; m.pathTick = m.localTick = -999; m.stuck = 0; }
 
+/** One long search at a time, a little each tick. Whoever asks next waits until it is done, or until nobody asks for it any more. */
+const trips = new WeakMap<Sim, { trip: Trip; owner: number; tick: number; toX: number; toZ: number }>();
+function longWay(sim: Sim, nav: Nav, f: Fighter, from: Point, to: Point): Point[] | null {
+  let s = trips.get(sim);
+  if (!s) trips.set(sim, (s = { trip: nav.newTrip(), owner: -1, tick: -99, toX: 0, toZ: 0 }));
+  if (s.owner >= 0 && s.owner !== f.id && sim.tick - s.tick < BALANCE.bots.plans.waits) return null;
+  if (!sim.mayPlan('route')) return null;
+  if (s.owner !== f.id || s.toX !== to.x || s.toZ !== to.z || sim.tick - s.tick >= BALANCE.bots.plans.waits) {
+    s.owner = f.id; s.toX = to.x; s.toZ = to.z;
+    nav.setOut(s.trip, from.x, from.z, to.x, to.z);
+  }
+  s.tick = sim.tick;
+  if (!nav.search(s.trip, sim.ink, sim.fire, BALANCE.bots.plans.squares)) return null;
+  s.owner = -1;
+  return nav.wayOf(s.trip, sim.ink, f.inInk);
+}
+
 /** The whole way as points: down from where it stands, across the land, and up to where it is going. */
 function plan(sim: Sim, f: Fighter, x: number, z: number, y: number | undefined): Point[] | null {
   const nav = Nav.of(sim.level), p = f.pos;
@@ -45,8 +62,9 @@ function plan(sim: Sim, f: Fighter, x: number, z: number, y: number | undefined)
   const from = down[down.length - 1] ?? p, to = up[0] ?? end;
   let across: Point[] = [to];
   if (hypot(to.x - from.x, to.z - from.z) >= 26) {
-    if (!sim.mayPlan('route')) return null;
-    across = nav.route(sim.ink, sim.fire, from.x, from.z, to.x, to.z, f.inInk);
+    const way = longWay(sim, nav, f, from, to);
+    if (!way) return null;
+    across = way;
     // A way that ends with a bridge still has the last few steps after it.
     if (across[across.length - 1]!.y !== undefined) across.push(to); else across[across.length - 1] = to;
   }

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { BALANCE, SKILLS, TEMPERS } from '../src/config/balance.ts';
+import { BALANCE, SKILLS, TEMPERS, WEAPONS } from '../src/config/balance.ts';
 import type { Difficulty, Temper, WeaponId } from '../src/config/balance.ts';
 import { DEG } from '../src/core/math.ts';
 import { Rng } from '../src/core/rng.ts';
@@ -161,6 +161,28 @@ describe('how a bot aims', () => {
     expect(aimError(m, 30, 0, 7, 0, 0)).toBeGreaterThan(base);
     expect(aimError(m, 30, 0, 0, 1, 0)).toBeGreaterThan(base * 1.5);
     expect(aimError(m, 30, 0, 0, 0, 9)).toBeLessThan(base * 0.7);
+  });
+
+  it('hits somebody who stands still with every weapon it aims, through a scope as well', async () => {
+    for (const [id, d] of [['compass', 40], ['band', 25], ['stapler', 8], ['punch', 6]] as const) {
+      let shots = 0, hits = 0;
+      for (const seed of [4, 11, 18]) {
+        const sim = await fieldSim(undefined, seed), { bot, m, other } = pair(sim, 0, -d, { seed });
+        m.skill.error = 0;
+        bot.slots = [{ id, rarity: 1, mag: WEAPONS[id].magazine }, null, null];
+        bot.refills[id] = 99;
+        for (let t = 0; t < secs(8); t++) {
+          other.health = 100;
+          // Whether to start a fight is up to its temper; here it always does.
+          const c = contactOf(m, other.id);
+          if (c) { c.engage = true; c.settled = Infinity; }
+          sim.step(new Map([[other.id, emptyCommand()]]));
+          for (const e of sim.drain()) { if (e.type === 'shot' && e.fighter === bot.id) shots += 1; if (e.type === 'damage' && e.source === bot.id) hits += 1; }
+        }
+      }
+      expect(shots, id).toBeGreaterThan(2);
+      expect(hits / shots, id).toBeGreaterThan(0.6);
+    }
   });
 
   it('gets better with difficulty in skill and judgement only', async () => {
