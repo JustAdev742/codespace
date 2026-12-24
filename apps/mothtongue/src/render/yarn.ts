@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { AIR, AIRS, PARTED, night } from './paint.ts';
+import { tint } from './palette.ts';
 import { SATIN, her, type Embroidery, type Rgb, type Row } from './stitch.ts';
 
 const V = THREE.Vector3;
@@ -34,6 +35,24 @@ interface Rope {
   gone: number;
   who: THREE.Vector3;
 }
+
+/** One that nobody has let go of, because she hasn't noticed it: fast to her at one end, and trailing on the ground at the other. */
+export interface Tail {
+  /** Down the back of her coat, from the place it comes out of: nothing can hang inside that. */
+  readonly coat: readonly THREE.Vector3[];
+  /** Which way is away from her. */
+  readonly out: THREE.Vector3;
+  /** How much of it there ought to be, in metres. */
+  long: number;
+  /** Where somebody has hold of the end of it, if they have. */
+  readonly to: THREE.Vector3;
+  pull: number;
+  /** A gleam going down it, from 0 to 1. */
+  gleam: number;
+}
+
+/** How far it is from one point of that to the next. */
+const LINK = 0.062;
 
 interface Watched {
   e: Embroidery;
@@ -114,6 +133,10 @@ export class Yarns {
   private readonly a = new V();
   private readonly b = new V();
   private readonly was = new Float32Array(POINTS * 3);
+  readonly tail: Tail = { coat: Array.from({ length: 5 }, () => new V()), out: new V(0, 0, -1), long: 0, to: new V(), pull: 0, gleam: -1 };
+  /** The same thing, point by point. */
+  private readonly loose: Rope;
+  private paid = 0;
 
   constructor() {
     const g = new THREE.InstancedBufferGeometry();
@@ -144,7 +167,125 @@ export class Yarns {
     );
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
-    this.ropes = Array.from({ length: ROPES }, (_, i) => ({ of: null, row: -1, n: 0, p: new Float32Array(POINTS * 3), v: new Float32Array(POINTS * 3), seg: 0.08, spare: 0, width: 0.015, color: [1, 1, 1], seed: (i * 0.618) % 1, big: 1, age: 0, gone: 0, who: new V() }));
+    const rope = (i: number): Rope => ({ of: null, row: -1, n: 0, p: new Float32Array(POINTS * 3), v: new Float32Array(POINTS * 3), seg: 0.08, spare: 0, width: 0.015, color: [1, 1, 1], seed: (i * 0.618) % 1, big: 1, age: 0, gone: 0, who: new V() });
+    this.ropes = Array.from({ length: ROPES - 1 }, (_, i) => rope(i));
+    this.loose = { ...rope(ROPES), seg: LINK, width: 0.019, color: tint('gold', 1.9) };
+  }
+
+  /** The middle of what hangs, and which way it hangs there: for pinning things to. */
+  along(k: number, at: THREE.Vector3): boolean {
+    const { n, p } = this.loose;
+    if (n < 4) return false;
+    const f = Math.min(n - 1.001, k * (n - 1));
+    const i = Math.floor(f);
+    const q = f - i;
+    const g = (c: number): number => (p[i * 3 + c] as number) * (1 - q) + (p[i * 3 + 3 + c] as number) * q;
+    at.set(g(0), g(1), g(2));
+    return true;
+  }
+
+  /** Hangs that one from her. It is heavier than the rest: it has all of it on the end. `dt` is everybody's time and not hers. */
+  hang(dt: number, ground: (x: number, z: number) => number): void {
+    const { tail, loose: o } = this;
+    const root = tail.coat[0] as THREE.Vector3;
+    // Out it comes, a hand at a time; or back in.
+    this.paid += Math.max(-dt * 6, Math.min(dt * 1.9, tail.long - this.paid));
+    const n = this.paid < LINK ? 0 : Math.min(POINTS, Math.floor(this.paid / LINK) + 2);
+    if (n === 0) {
+      o.n = 0;
+      return;
+    }
+    // Fetched from somewhere else altogether.
+    if (o.n > 0 && Math.hypot((o.p[0] as number) - root.x, (o.p[1] as number) - root.y, (o.p[2] as number) - root.z) > 1.6) o.n = 0;
+    while (o.n < n) this.lay(o, root);
+    while (o.n > n) {
+      o.p.copyWithin(3, 6, o.n * 3);
+      o.v.copyWithin(3, 6, o.n * 3);
+      o.n--;
+    }
+    if (dt <= 0) return;
+    const { p, v } = o;
+    const steps = Math.max(1, Math.ceil(dt / (1 / 90)));
+    const h = dt / steps;
+    const wind = night.uWind.value;
+    const t = night.uTime.value;
+    const end = (n - 1) * 3;
+    for (let s = 0; s < steps; s++) {
+      this.was.set(p.subarray(0, n * 3));
+      const air = Math.exp(-h * 1.5);
+      for (let i = 1; i < n; i++) {
+        const j = i * 3;
+        const stir = 0.5 * Math.sin(t * 1.7 + i * 0.5);
+        v[j] = ((v[j] as number) + (wind.x * 0.5 + stir * wind.z * 0.4) * h) * air;
+        v[j + 1] = ((v[j + 1] as number) - 9.4 * h) * air;
+        v[j + 2] = ((v[j + 2] as number) + (wind.z * 0.5 - stir * wind.x * 0.4) * h) * air;
+        for (let c = 0; c < 3; c++) p[j + c] = (p[j + c] as number) + (v[j + c] as number) * h;
+      }
+      p[0] = root.x;
+      p[1] = root.y;
+      p[2] = root.z;
+      const k = tail.pull;
+      if (k > 0) {
+        p[end] = (p[end] as number) + (tail.to.x - (p[end] as number)) * k;
+        p[end + 1] = (p[end + 1] as number) + (tail.to.y - (p[end + 1] as number)) * k;
+        p[end + 2] = (p[end + 2] as number) + (tail.to.z - (p[end + 2] as number)) * k;
+      }
+      // However much is wanted of it, there is always a little more.
+      const far = Math.hypot((p[end] as number) - root.x, (p[end + 1] as number) - root.y, (p[end + 2] as number) - root.z);
+      const seg = Math.max(LINK, k > 0 ? (far / (n - 1)) * (1.03 - 0.03 * k) : 0);
+      o.seg = seg;
+      for (let pass = 0; pass < 9; pass++) {
+        // From the top down and then from the bottom up, or it stretches like something in a cartoon.
+        for (let m = 0; m < n - 1; m++) {
+          const i = pass % 2 ? n - 2 - m : m;
+          const a = i * 3;
+          const b = a + 3;
+          const [dx, dy, dz] = [(p[b] as number) - (p[a] as number), (p[b + 1] as number) - (p[a + 1] as number), (p[b + 2] as number) - (p[a + 2] as number)];
+          const d = Math.hypot(dx, dy, dz) + 1e-6;
+          if (d <= seg) continue;
+          const pull = (d - seg) / d;
+          const held = i === n - 2 && k > 0.5;
+          const ka = i === 0 ? 0 : held ? pull : 0.5 * pull;
+          const kb = held ? 0 : i === 0 ? pull : 0.5 * pull;
+          for (let c = 0; c < 3; c++) {
+            const e = c === 0 ? dx : c === 1 ? dy : dz;
+            p[a + c] = (p[a + c] as number) + e * ka;
+            p[b + c] = (p[b + c] as number) - e * kb;
+          }
+        }
+      }
+      for (let i = 1; i < n; i++) {
+        const j = i * 3;
+        this.off(p, j);
+        const floor = ground(p[j] as number, p[j + 2] as number) + 0.022;
+        const low = (p[j + 1] as number) < floor;
+        if (low) p[j + 1] = floor;
+        const rub = low ? Math.exp(-h * 14) : 1;
+        for (let c = 0; c < 3; c++) v[j + c] = clampTo((((p[j + c] as number) - (this.was[j + c] as number)) / h) * (c === 1 ? 1 : rub), -9, 9);
+      }
+    }
+  }
+
+  /** Not inside her coat. */
+  private off(p: Float32Array, j: number): void {
+    const { coat, out } = this.tail;
+    const y = p[j + 1] as number;
+    for (let i = 0; i + 1 < coat.length; i++) {
+      const [a, b] = [coat[i] as THREE.Vector3, coat[i + 1] as THREE.Vector3];
+      if (y > a.y || (y < b.y && i + 2 < coat.length)) continue;
+      // Below the hem of it there is only air, but it falls from the hem.
+      const u = clampTo((a.y - y) / Math.max(0.02, a.y - b.y), 0, 1.6);
+      const [x, z] = [a.x + (b.x - a.x) * u, a.z + (b.z - a.z) * u];
+      const [dx, dz] = [(p[j] as number) - x, (p[j + 2] as number) - z];
+      const back = dx * out.x + dz * out.z;
+      const side = Math.abs(dx * out.z - dz * out.x);
+      // It goes round to either side as well, and it is not very wide.
+      const need = 0.016 - Math.max(0, side - 0.05) ** 2 * 1.7;
+      if (side > 0.42 || back >= need || back < -0.5) return;
+      p[j] = (p[j] as number) + out.x * (need - back);
+      p[j + 2] = (p[j + 2] as number) + out.z * (need - back);
+      return;
+    }
   }
 
   /** From now on, whatever comes out of this can be seen to go somewhere. */
@@ -392,10 +533,12 @@ export class Yarns {
   private draw(): void {
     let k = 0;
     const { sA, sB, sC, sD } = this.at;
-    for (const o of this.ropes) {
+    for (const o of [...this.ropes, this.loose]) {
       const { p, n } = o;
       if (n < 2) continue;
-      const wide = (i: number): number => o.width * Math.min(1, 0.35 + (n - 1 - i) * 0.3, o.of ? 1 : 0.35 + i * 0.3);
+      const own = o === this.loose;
+      const wide = (i: number): number => o.width * Math.min(1, 0.35 + (n - 1 - i) * 0.3, o.of || own ? 1 : 0.35 + i * 0.3);
+      const { gleam } = this.tail;
       for (let i = 0; i < n - 1; i++, k++) {
         const a = Math.max(0, i - 1) * 3;
         const b = i * 3;
@@ -406,7 +549,8 @@ export class Yarns {
         sB.setXYZW(k, p[b] as number, p[b + 1] as number, p[b + 2] as number, wide(i));
         sC.setXYZW(k, p[c] as number, p[c + 1] as number, p[c + 2] as number, wide(i + 1));
         sD.setXYZW(k, p[d] as number, p[d + 1] as number, p[d + 2] as number, (n - i - 1) * o.seg);
-        this.col.setXYZ(k, o.color[0], o.color[1], o.color[2]);
+        const lit = own && gleam >= 0 ? 1 + 2.6 * Math.exp(-((((i / (n - 1) - gleam) * n) / 2.2) ** 2)) : 1;
+        this.col.setXYZ(k, o.color[0] * lit, o.color[1] * lit, o.color[2] * lit);
       }
     }
     this.mesh.geometry.instanceCount = k;
@@ -424,6 +568,7 @@ export class Yarns {
       o.n = 0;
       o.of = null;
     }
+    this.loose.n = this.paid = this.tail.long = this.tail.pull = 0;
     for (const w of this.watched) {
       w.front.fill(0);
       w.rope.fill(null);

@@ -636,6 +636,12 @@ export class Gold {
   update(world: World, dt: number, real: number, cam: THREE.Vector3): void {
     this.t += real;
     this.now = world.t;
+    // Once she is through the gate she is going after him, and there is nothing left to hold her there.
+    const h = world.heroes[0];
+    if (this.bond && world.country?.open && h && Math.hypot(h.pos.x, h.pos.z) > world.radius + 0.4) {
+      this.drop(this.bond, false);
+      this.bond = null;
+    }
     this.knots(world, real, cam);
     this.lookers(world, real);
     this.rose(world);

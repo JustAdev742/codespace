@@ -77,13 +77,13 @@ export function carry(world: World, last: Person, hero: Hero): void {
   if (world.ending === 'told') c.runner = { who: last.id, mode: 'run', t: 0, miles: -flat(last.pos, PLACE.gate), stop: null, said: 0 };
 }
 /** It comes out of a mouth, here, and goes to find the road. */
-export function letFly(world: World, from: Vec3): void {
+export function letFly(world: World, from: Vec3, stop: number | null = null): void {
   const c = country(world);
   if (!c.tale) return;
   const { d, i } = offWay(ROAD, from.x, from.z);
   const miles = i < 0.02 ? -flat(from, PLACE.gate) : milesAt(i) - (i > 0 ? 0 : d);
   c.moth = { pos: { ...from }, mode: 'lift', t: 0, miles, speed: 0.6, from: { ...from } };
-  emit(world, { type: 'lift', stop: null });
+  emit(world, { type: 'lift', stop });
 }
 
 /** Where the one who has it should go next, and how fast. Null, and he is staying where he is. */
@@ -226,10 +226,7 @@ function stepSpeech(world: World, dt: number): void {
     c.told.push(s.stop);
     emit(world, { type: 'retold', stop: s.stop, habit: t.habit, did: t.did });
   }
-  if (before < TELL.lift && s.t >= TELL.lift) {
-    letFly(world, mouthOf(world, s.stop));
-    emit(world, { type: 'lift', stop: s.stop });
-  }
+  if (before < TELL.lift && s.t >= TELL.lift) letFly(world, mouthOf(world, s.stop), s.stop);
   if (s.t >= s.long) c.speech = null;
 }
 

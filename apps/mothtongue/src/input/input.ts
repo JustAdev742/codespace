@@ -94,7 +94,8 @@ export class Input {
     window.addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       this.use('keys');
-      if (!this.live) return;
+      // If it was what sent a menu away, that is all it was for.
+      if (!this.live || e.defaultPrevented) return;
       if (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'Tab') e.preventDefault();
       if (e.repeat) return;
       if (KEYS.pause.includes(e.code)) {
@@ -232,6 +233,13 @@ export class Input {
     if (this.device === 'touch') return null;
     if (this.device === 'keys') return 'E';
     return /054c|sony|dual|playstation/i.test(this.padId) ? '△' : 'Y';
+  }
+
+  /** And the one for looking, which is also the one for pulling. */
+  get glimpseKey(): string | null {
+    if (this.device === 'touch') return null;
+    if (this.device === 'keys') return 'Q';
+    return /054c|sony|dual|playstation/i.test(this.padId) ? 'L2' : 'LT';
   }
 
   private is(a: Act, pad: Gamepad | null): boolean {

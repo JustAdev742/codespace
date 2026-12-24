@@ -37,6 +37,31 @@ const ROUND = 3;
 const ringTag = (key: string): HTMLCanvasElement =>
   tape([key], { size: 46, padX: 24, padY: 24, fray: 9, left: 62, mark: (c, h) => (c.translate(44, h * 0.14), clapper(c, h * 0.68)) }, 2, 5);
 
+/** And one for the thread: there is nothing on it but the key, and a length of the thread itself. */
+const pullTag = (key: string): HTMLCanvasElement =>
+  tape([key], {
+    size: 46, padX: 26, padY: 26, fray: 9, left: 40,
+    mark: (c, h) => {
+      c.lineCap = 'round';
+      for (const [d, w, style] of [[2, 7, 'rgba(20,10,6,.5)'], [0, 6, '#a8701c'], [-1, 2.4, '#ffd98a']] as const) {
+        c.strokeStyle = style;
+        c.lineWidth = w;
+        c.beginPath();
+        c.moveTo(34 + d * 0.5, h * 0.12 + d);
+        c.bezierCurveTo(16 + d * 0.5, h * 0.36 + d, 52 + d * 0.5, h * 0.52 + d, 33 + d * 0.5, h * 0.74 + d);
+        c.stroke();
+      }
+      // An arrow would be an arrow. This is a needle, going the way the thread goes.
+      c.fillStyle = '#5c6273';
+      c.beginPath();
+      c.moveTo(33, h * 0.72);
+      c.lineTo(38, h * 0.74);
+      c.lineTo(31, h * 0.93);
+      c.closePath();
+      c.fill();
+    },
+  }, 2, 9);
+
 export type Stage = 'sewing' | 'title' | 'play' | 'stopped' | 'closing' | 'album';
 
 /** Sharpness gives way before smoothness does, and smooth edges after that. How many dots there are for each of the page's, and how many times the edges are gone over. */
@@ -326,6 +351,37 @@ export class Game {
       w.record.push(d);
       this.album.add(show, w, d.cry, d.witness);
     }
+    const first = world.country?.life[0]?.tales[0]?.first[0]?.truth;
+    if (first?.prop !== 'back' && first?.prop !== 'up') return;
+    // Nobody said anything; but he was lying there, or she was.
+    const w = evening(world.seed);
+    const h = w.heroes[0];
+    const last = w.people.find((p) => p.name === first.witness);
+    if (!h || !last) return;
+    for (const p of w.people) if (p !== last || first.prop === 'up') p.state = 'gone';
+    if (first.prop === 'back') {
+      last.state = 'beaten';
+      h.pos.x = last.pos.x + 1.5;
+      h.pos.z = last.pos.z + 0.6;
+      h.yaw = h.view = h.aim = yawTo(h.pos, last.pos);
+    } else {
+      w.ending = 'dead';
+      h.state = 'rise';
+    }
+    show.begin(w);
+    show.look({ pos: { x: h.pos.x, y: h.pos.y + 2, z: h.pos.z + 6 }, look: h.pos, fov: FOV, focus: 6 });
+    for (let i = 0; i < 40; i++) {
+      h.st = 0.4 + i * 0.01;
+      show.stepped(w);
+      show.animate(w, 1 / 30, 1);
+    }
+    show.set.shade(0);
+    show.set.shade(1);
+    show.r.setRenderTarget(this.print.target);
+    show.r.render(show.scene, show.cam);
+    show.r.setRenderTarget(null);
+    if (first.prop === 'back') this.album.lying(show, w, last.id);
+    else this.album.alone(show, w);
   }
 
   /** She has got to the gate before anybody has finished what is on the other side of it. */
@@ -522,6 +578,8 @@ export class Game {
   private tag(): void {
     const key = this.input.ringKey;
     this.show?.hoop.label(this.learned >= 2 || key === null ? null : ringTag(key));
+    const pull = this.input.glimpseKey;
+    this.show?.thread.label(pull === null ? null : pullTag(pull));
   }
 
   private hear(world: World, e: SimEvent): void {
@@ -551,6 +609,10 @@ export class Game {
         break;
       case 'hit':
         if (world.ending === 'silent') this.words.hush();
+        break;
+      case 'pull':
+        // Once is enough to know what it does.
+        if (!e.on && this.show) this.show.pulled = true;
         break;
       case 'end':
         this.input.live = false;
@@ -669,6 +731,7 @@ export class Game {
     const { film } = this;
     if (film && show && night && !night.paused) film.update(dt, show.cam, stage === 'play' ? (night.hero.pull ?? null) : null);
     const reel = film?.running ?? false;
+    if (show) show.still = (film?.dark ?? 0) > 0.98;
 
     u.uFade.value = this.fade;
     u.uKeep.value = this.stage === 'album' || reel ? album.cloth.near : hung ? title.keep : 0;
@@ -682,6 +745,7 @@ export class Game {
       away: !night?.hands || reel || night.staged !== null || night.world.phase === 'after' || night.world.phase === 'over',
       ready: !!show && show.hoop.shown && show.hoop.cry !== null,
       iron: !h?.tongue,
+      hanging: show?.thread.asking ?? false,
     });
     this.listen(dt);
     if (!draw) return;

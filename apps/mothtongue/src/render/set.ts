@@ -456,11 +456,12 @@ export class FieldSet {
   /** The fire's shadows are drawn one time and the moon's the next. Nobody can tell, and it is half the work. */
   private readonly shades: { l: THREE.DirectionalLight | THREE.PointLight | THREE.SpotLight; at: number }[] = [];
   private turn = 0;
-  shade(now: number): void {
+  shade(now: number, still = false): void {
     this.turn++;
     for (const s of this.shades) {
       const mine = s.l === this.fire ? 0 : 1;
-      if (this.turn % 2 !== mine && Math.abs(now - s.at) < 0.08) continue;
+      // While nothing out there is moving, and there is a cloth hung up in front of it, once in a while will do.
+      if (still ? (this.turn + mine * 15) % 30 !== 0 : this.turn % 2 !== mine && Math.abs(now - s.at) < 0.08) continue;
       s.at = now;
       s.l.shadow.needsUpdate = true;
     }

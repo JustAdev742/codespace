@@ -8,7 +8,7 @@ import type { CryId, Hero, World } from '../sim/types.ts';
 import { blocked } from '../sim/glimpse.ts';
 import { WATER } from '../sim/lie.ts';
 import { PLACE } from '../sim/place.ts';
-import { ARCH, GATE, ROOM, SQUARE, toTown } from '../sim/valley.ts';
+import { ARCH, DOCK, GATE, ROOM, SQUARE, STEPS, quayAt, toTown } from '../sim/valley.ts';
 import { clamp, flat, forward, lerp, rightOf, smooth, wrap, yawTo, type Vec3 } from '../sim/vec.ts';
 import { about } from './floor.ts';
 import { looms, sideOf } from './loom.ts';
@@ -399,7 +399,8 @@ export class Eye {
     // Right on the edge of something is no place to stand: it wants as much again to either side.
     const edgy = this.tall !== null || this.aside !== 0;
     if (here >= enough && (!edgy || (room(this.yaw + STEP) >= enough && room(this.yaw - STEP) >= enough))) return 0;
-    const wide = Math.round((this.tall ? 2.2 : 1.4) / STEP);
+    // Down in the dock with a wall at her back there may be nothing for it but to go nearly all the way round.
+    const wide = Math.round((this.tall ? 2.2 : world.country?.open && here < 1.4 ? 2.1 : 1.4) / STEP);
     const all: number[] = [];
     for (let i = -wide - 1; i <= wide + 1; i++) all.push(i === 0 ? here : room(this.yaw + i * STEP));
     const snug = (i: number): number => Math.min(all[i + wide] as number, all[i + wide + 1] as number, all[i + wide + 2] as number);
@@ -518,12 +519,23 @@ export class Eye {
     return !this.indoors && up < 4.7 && u > ROOM.u0 - 0.8 && u < ROOM.u1 + 0.8 && v > ROOM.v0 - 0.8 && v < ROOM.v1 + 0.8;
   }
 
+  /** The two long stone arms the boats come in between. They stand in the river, where the ground is a long way down. */
+  private pier(x: number, y: number, z: number): boolean {
+    if (y > SQUARE + 0.35) return false;
+    const { u, v } = toTown(x, z);
+    const inner = DOCK.v0 + DOCK.landing;
+    // And the wall up the side of the steps.
+    if (u > STEPS.u0 - 0.2 && u < STEPS.u1 + 0.2 && v > inner - 0.24 && v < inner + 0.32) return true;
+    if (u < -10.5 || u > quayAt(v) + 0.4) return false;
+    return (v > DOCK.v0 - 0.75 && v < DOCK.v0 + 0.22) || (v > DOCK.v1 - 0.22 && v < DOCK.v1 + 0.75);
+  }
+
   /** Whether the camera could be here. A wagon or a house it can look through, thanks to the moths, but not from the middle of. */
   private solid(world: World, x: number, y: number, z: number, room = 0.24): typeof NOTHING | typeof WAGON | typeof WALL {
     const abroad = world.country?.open === true;
     const ground = abroad ? about(world.ground, x, z) : world.ground(x, z);
     if (y < ground + 0.28) return WALL;
-    if (abroad && (y < WATER + 0.3 || this.under(x, y, z))) return WALL;
+    if (abroad && (y < WATER + 0.3 || this.under(x, y, z) || this.pier(x, y, z))) return WALL;
     // Round the outside runs a wall, and the fire is nowhere to put a camera.
     const d = Math.hypot(x, z);
     // Once the fighting is over it can go by a hand's breadth above.

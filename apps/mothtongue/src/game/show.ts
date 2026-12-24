@@ -7,6 +7,7 @@ import { Print } from '../render/post.ts';
 import { Fx } from '../render/fx.ts';
 import { Gold } from '../render/gold.ts';
 import { Hoop } from '../render/hoop.ts';
+import { Loose } from '../render/loose.ts';
 import { CUTS } from '../render/legend.ts';
 import { Locals } from '../render/locals.ts';
 import { hash } from '../render/noise.ts';
@@ -112,6 +113,12 @@ export class Show {
   readonly gold: Gold;
   readonly hoop: Hoop;
   readonly fx: Fx;
+  /** What is hanging off the back of her. */
+  readonly thread: Loose;
+  /** The whole world is holding its breath behind a cloth, and doesn't need its shadows seen to. */
+  still = false;
+  /** She has pulled it before, and knows what it does. */
+  pulled = false;
   /** Everything past the field gate, once there is anything there. */
   valley: ValleySet | null = null;
   locals: Locals | null = null;
@@ -162,7 +169,8 @@ export class Show {
     this.gold = new Gold(this.folk, this.heroes);
     this.hoop = new Hoop(new THREE.Mesh(geometryOf(cast.things.hoop.skin), paint({ key: 'puppet', solid: true })), cast.things, this.told[0] as Told);
     this.fx = new Fx(this.gold.floss, this.heroes, this.folk, cast.hero.seam ?? [], this.set.windows.asleep);
-    this.scene.add(this.gold.group, this.hoop.group, this.fx.group);
+    this.thread = new Loose(she.body, (this.told[0] as Told).yarns, cast.hero.seam ?? []);
+    this.scene.add(this.gold.group, this.hoop.group, this.fx.group, this.thread.tag);
     this.gold.warm();
     // Whoever mixed the paint has mixed it by now.
     this.print.uniforms.uStuff.value = night.uStuff.value;
@@ -214,6 +222,8 @@ export class Show {
     r.render(scene, cam);
     r.setRenderTarget(null);
     for (const f of back) f();
+    // And one painting of nothing in particular, because the first real one is taken in the middle of a Cry.
+    this.truly(cam, -1, 32).dispose();
   }
 
   /**
@@ -699,6 +709,10 @@ export class Show {
         told.from = yawTo(this.cam.position, at);
         told.staged = this.staged !== null;
         told.back = Math.hypot(this.cam.position.x - at.x, this.cam.position.z - at.z);
+        if (i === 0) {
+          this.thread.staged = this.staged !== null || this.turning;
+          this.thread.update(world, h, dt, this.cam, this.pulled);
+        }
         told.update(world, h, slow, dt);
         a.body.mesh.visible = a.body.shade.visible = told.hidden < 0.5;
         // There is less of her to see if nobody has ever seen her, and nothing at all to stand in the light.
@@ -858,7 +872,10 @@ export class Show {
     const near = Math.hypot(at.x - from.x, at.z - from.z);
     const w = (body.mesh.material as THREE.Material).userData.worn as { value: number };
     if (this.staged) {
-      w.value = this.staged.out.has(who) ? 1 : 0;
+      // Whoever was asked to step out of it has. And anybody who has wandered across the front of it since is not there either.
+      const across = near < (w.value > 0.5 ? 1.3 : 1.05) || (t > 0 && t < len - 1.1 && off < (w.value > 0.5 ? 0.62 : 0.45));
+      const want = this.staged.out.has(who) || (across && who !== this.staged.witness) ? 1 : 0;
+      w.value = this.settled ? clamp(w.value + Math.sign(want - w.value) * dt * 5, 0, 1) : want;
       return;
     }
     // All there or all gone, and quickly: a man half worn away is not a thing anybody should have to look at.
@@ -925,7 +942,7 @@ export class Show {
       f.body.show(true, f.body.pos.distanceTo(c.position) * this.small, (f.body.mesh.material as THREE.Material).userData.worn.value > 0.98);
     }
     if (this.locals) for (const a of this.locals.actors.values()) if (a.here) a.show(true, a.body.pos.distanceTo(c.position) * this.small);
-    this.set.shade(night.uTime.value);
+    this.set.shade(night.uTime.value, this.still);
     this.set.tracks.flush(this.r, performance.now() / 1000);
     this.r.setRenderTarget(this.print.target);
     this.r.clear();

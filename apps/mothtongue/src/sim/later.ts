@@ -90,6 +90,8 @@ export function taleFrom(q: string): Tale {
 /**
  * `at=road&cries=fire:7,wings:4`, `at=gate&said=bull:3:sweet,river`, `at=gate&deed=ferry&by=marrow,tib,comfit`,
  * or `at=gate&cries=fire:7,wings:4&by=comfit,tib`. With `at=town` it has all been said, and she is standing in the square.
+ * `end=silent` if she never said a word to him; `end=dead` if she was the one who ended up on her back; and `end=plain` if
+ * he hadn't fallen for any of it.
  */
 export function openAt(q: URLSearchParams): World | null {
   const seed = Number(q.get('seed') ?? 3);
@@ -101,6 +103,9 @@ export function openAt(q: URLSearchParams): World | null {
   if (at === 'road') return released(seed, cries);
   if (at !== 'gate' && at !== 'town') return null;
   const w = q.has('cries') ? won(seed, cries) : evening(seed);
+  const end = q.get('end');
+  if (end === 'silent' || end === 'dead') w.ending = end;
+  if (end === 'plain') for (const p of w.people) p.spent.length = 0;
   let tale = q.has('cries') ? taleOfTheField(w, 0, standing(w)[0] as Person) : q.get('deed') === 'ferry' ? taleOfTheFerry() : taleFrom(q.get('said') ?? 'fire:3');
   for (const key of (q.get('by') ?? '').split(',').filter(Boolean)) {
     const s = STOPS.find((k) => k.key === key);

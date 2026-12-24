@@ -422,6 +422,8 @@ export interface Mood {
   ready: boolean;
   /** She has it, to ring or to swing. */
   iron: boolean;
+  /** There is a thread hanging off her, and it would come if it were pulled. */
+  hanging: boolean;
 }
 
 const CSS = `
@@ -483,7 +485,7 @@ export class Patches {
       d.className = 'patch';
       const cloth = patch(p, r, scale);
       cloth.className = 'cloth';
-      const gilt = p === 'ring' ? gilded(r, scale) : null;
+      const gilt = p === 'ring' || p === 'glimpse' ? gilded(r, scale) : null;
       if (gilt) gilt.className = 'gilt';
       d.append(cloth, ...(gilt ? [gilt] : []));
       d.style.width = d.style.height = `${(r + OUT) * 2}px`;
@@ -518,6 +520,7 @@ export class Patches {
       d.style.opacity = here ? (gone ? '.38' : '1') : '0';
     });
     this.rounds.get('ring')?.classList.toggle('ready', m.ready && m.iron);
+    this.rounds.get('glimpse')?.classList.toggle('ready', m.hanging);
     const s = glass.stick;
     this.lit += ((s.on ? 1 : 0.72) - this.lit) * (1 - Math.exp(-dt * 14));
     const o = String(Math.round(this.lit * this.out * 100) / 100);

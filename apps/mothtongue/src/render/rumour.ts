@@ -143,6 +143,10 @@ interface Lamp {
   pic: THREE.ShaderMaterial;
   sheet: Sheet | null;
   at: THREE.Vector3;
+  /** Where the sign over their head is, how big it is, and how far off. */
+  sign: THREE.Vector3;
+  big: number;
+  near: number;
   mouth: THREE.Vector3;
   told: boolean;
   out: number;
@@ -202,7 +206,7 @@ export class Rumour {
       hoop.add(frame, disc);
       hoop.visible = false;
       this.group.add(hoop);
-      return { rig, mark: gold(habitMark(s.habit), rig), hoop, pic, sheet: null, at: new V(), mouth: new V(), told: false, out: 0, done: 0 };
+      return { rig, mark: gold(habitMark(s.habit), rig), hoop, pic, sheet: null, at: new V(), sign: new V(), big: 0, near: 99, mouth: new V(), told: false, out: 0, done: 0 };
     });
     const p = new Pattern();
     mothPattern(p, 1);
@@ -299,7 +303,11 @@ export class Rumour {
   /** What there is in the picture that somebody might be asked to talk across, for whoever is laying out what they say: the middle of it, and how far it goes. */
   *boxes(): Generator<{ at: THREE.Vector3; r: number }> {
     if (this.staged) return;
-    for (const l of this.lamps) if (l.hoop.visible && l.out > 0.3) yield { at: l.hoop.position, r: 0.62 * l.hoop.scale.x };
+    for (const l of this.lamps) {
+      if (l.hoop.visible && l.out > 0.3) yield { at: l.hoop.position, r: 0.62 * l.hoop.scale.x };
+      // Nor over what they are about to do to it.
+      else if (l.mark.cover > 0.5 && l.near < 16) yield { at: l.sign, r: 0.42 * l.big };
+    }
   }
 
   update(world: World, dt: number, cam: THREE.PerspectiveCamera): void {
@@ -357,6 +365,9 @@ export class Rumour {
         if (l.told) to.lerp(new V(l.hoop.position.x, l.hoop.position.y + 0.585 * l.hoop.scale.y, l.hoop.position.z).addScaledVector(new V(Math.sin(turn), 0, Math.cos(turn)), 0.07), smooth(l.out));
         else l.at.set(m.x, m.y + 1.5, m.z);
         const face = Math.atan2(this.eye.x - to.x, this.eye.z - to.z);
+        l.sign.copy(to);
+        l.big = big;
+        l.near = near;
         l.rig.at(0).makeRotationFromEuler(new THREE.Euler(0, face, 0.05 * Math.sin(this.t * 1.1 + i), 'YXZ')).scale(new V(big, big, big)).setPosition(to);
       }
       l.mark.glow.value = 0.75 + 0.14 * Math.sin(this.t * 2.6 + i);
@@ -442,9 +453,10 @@ export class Rumour {
       dash: 0.34,
       live: (s, dt) => {
         t += dt;
-        s.glow = 0.5 * Math.max(0.2, 1 - t / 5);
-        s.tail = this.staged ? 1 : clamp((t - 5) / 1.6, 0, 1);
-        return t < 6.6;
+        s.glow = 0.42 * Math.max(0, 1 - t / 3.6);
+        s.width = 0.034 * (1 - 0.5 * smooth(t / 3.6));
+        s.tail = this.staged ? 1 : clamp((t - 2.4) / 1.4, 0, 1);
+        return t < 3.8;
       },
     });
   }

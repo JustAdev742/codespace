@@ -355,14 +355,21 @@ export class Film {
     });
     this.shouts = [];
     this.truths = [];
+    // The thing she has over her shoulder hangs down past the line, and nobody can read through iron.
+    const hangs = Math.max(0, ...this.kept.map((k) => (k?.keep ? k.keep.spans().under * d - high * 0.014 : 0)));
     reel.sights.forEach((s, i) => {
       const k = this.kept[i];
       const w = k ? d * k.broad * 1.04 : gap;
       const from = `${s.who}, ${FROM_THERE[s.place] ?? s.place}`;
       const rows = [...(s.shout ? fit(s.shout, size * 1.02, w).map((text) => ({ text, size: size * 1.02, thread: { ...RED, weight: 2.2 } })) : []), ...fit(from, size * 0.8, w).map((text) => ({ text, size: size * 0.8, thread: INK }))];
-      const a = put(n + 1, at[i] as number, under, bare(rows, px, i * 9 + 4), null);
-      const really = bare(fit(s.really, size * 1.1, w).map((text) => ({ text, size: size * 1.1, thread: INK })), px, i * 9 + 8);
-      const b = put(n + 1, at[i] as number, under + high * 0.028, really, null);
+      const shout = bare(rows, px, i * 9 + 4);
+      const a = put(n + 1, at[i] as number, under + Math.max(0, Math.min(hangs, room - shout.height / px)), shout, null);
+      // On one line if it will go on one; and never over the border.
+      let plain = size * 1.1;
+      while (plain > size * 0.8 && fit(s.really, plain, w).length > 1) plain *= 0.96;
+      while (plain > size * 0.6 && fit(s.really, plain, w).length * plain * 1.62 > room - high * 0.02) plain *= 0.96;
+      const really = bare(fit(s.really, plain, w).map((text) => ({ text, size: plain, thread: INK })), px, i * 9 + 8);
+      const b = put(n + 1, at[i] as number, under + high * 0.034, really, null);
       this.shouts.push(a);
       this.truths.push(b);
       this.pages.push(a, b);
@@ -623,7 +630,7 @@ export class Film {
         return;
       }
       const x = (plan.at[j] as number) + wound - (n + 1) * leaf;
-      const y = ground + (FEET / 2) * plan.d;
+      const y = ground + (FEET / 2 + (k.keep?.spans().over ?? 0)) * plan.d;
       const each = parting * (1 + 0.22 * (shown - 1)) - 0.22 * nth;
       if (m) {
         if (m.parent !== this.cloth.on) this.cloth.on.add(m);

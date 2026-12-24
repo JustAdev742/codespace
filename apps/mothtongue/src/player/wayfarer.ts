@@ -15,9 +15,10 @@ import { Walker } from './walker.ts';
 
 /**
  * What sort of person it is. One listens to every telling, one runs all the way, one puts out every light it comes
- * to, one rings at everybody who opens their mouth, and one tries to swat the thing out of the air.
+ * to, one rings at everybody who opens their mouth, and one tries to swat the thing out of the air. The last of them
+ * listens to it all, and then pulls the thread to see how it was done.
  */
-export type Manner = 'listen' | 'run' | 'douse' | 'ring' | 'swat';
+export type Manner = 'listen' | 'run' | 'douse' | 'ring' | 'swat' | 'pull';
 
 const PORT_AT = inTown(PORT.u, (PORT.v0 + PORT.v1) / 2);
 const LANDING = inTown(DOCK.u0 + 2.4, DOCK.v0 + 0.62);
@@ -31,6 +32,8 @@ export class Wayfarer {
   private n = 0;
   private done = new Set<string>();
   private waited = 0;
+  /** How long it has had hold of the thread. */
+  private held = 0;
 
   constructor(manner: Manner = 'listen') {
     this.manner = manner;
@@ -38,6 +41,11 @@ export class Wayfarer {
 
   /** What it is up to, for whoever is watching it. */
   doing = '';
+
+  /** How many times sixty it has watched the thing go by. */
+  get watched(): number {
+    return this.held / 60;
+  }
 
   play(w: World): Intent {
     this.n++;
@@ -121,6 +129,14 @@ export class Wayfarer {
       this.doing = 'being nobody';
       const { there, ...hands } = this.legs.go(w, h, inTown(-0.4, 0.6), 0.5);
       return there ? { view: this.ahead(h, inTown(0, 6)) } : hands;
+    }
+    // Somebody has said there is a thread hanging off her. It has a good look at the whole thing, and lets go.
+    if (this.manner === 'pull' && t.becoming === null && !this.done.has('thread')) {
+      this.doing = 'pulling the thread';
+      if (h.pull) this.held++;
+      if (h.pull && h.pull.t > h.pull.reel.long + 0.8) this.done.add('thread');
+      else return { view: h.view, glimpse: h.pull !== null || this.tap(20) };
+      return null;
     }
     if (!t.port.how && this.waited < 60 * 40) {
       this.waited++;
