@@ -1,12 +1,13 @@
 // Everything standing in the field, sculpted at its real size with its foot at the origin.
 
 import { fbm3, hash, noise3 } from '../render/noise.ts';
+import { mixTint } from '../render/palette.ts';
 import { LAYER, laid } from '../render/textures.ts';
 import { axis, ball, blend, both, drum, egg, limb, lump, over, ring, rough, shapeHang as hang, slab, smax, without, type Field, type Lump, type P3, type Rgb, type Skin } from './kit.ts';
 import { empty, sculpt, type Skinned } from './mesh.ts';
 import { felted, glass, leather, metal, rock, straws, timber, toned, wool } from './skins.ts';
 import { sheet } from './house.ts';
-import { sheep } from './beasts.ts';
+import { goat, goatSlung, sheep } from './beasts.ts';
 import { HELD, held, type Held } from './held.ts';
 import * as clutter from './clutter.ts';
 import { edge, gable, gableWood } from './ruin.ts';
@@ -225,7 +226,7 @@ const WALL = { wide: 1.72, deep: 0.26 };
 function wall(kind: number): (into: Skinned, plain: boolean) => void {
   const top = (x: number): number => 0.98 + noise3(x * 0.9, kind * 7, 1) * 0.12 - (kind === 2 ? 0.42 * Math.exp(-((x - 0.3) ** 2) * 3) : 0);
   // It grows on the weather side, and on whatever faces the sky.
-  const moss = { skin: felted('moss', 0.62), at: (p: P3, n: P3): number => 0.42 + 1.5 * noise3(p[0] * 2.1 + kind * 5, p[1] * 2.6, p[2] * 2.6 + kind) + 0.55 * n[1] + 0.5 * (p[1] - 0.95) - 0.3 };
+  const moss = (p: P3, n: P3): number => 0.12 + 1.5 * noise3(p[0] * 2.1 + kind * 5, p[1] * 2.6, p[2] * 2.6 + kind) + 0.55 * n[1] + 0.5 * (p[1] - 0.95);
   return (into, plain) => {
     core(into, WALL.wide, plain ? WALL.deep * 0.94 : WALL.deep * 0.6, (x) => top(x) - (plain ? 0.02 : 0.09), rock('stone', 0.22), plain);
     let n = kind * 211 + 40;
@@ -674,7 +675,8 @@ export function hoop(): Lump[] {
 
 /** What a tree is before it has a trunk: combed wool, in lumps, with dark creases between them. */
 export function tree(kind: number): Lump[] {
-  const leaf = felted(kind === 1 ? 'mossDark' : 'moss', kind === 1 ? 0.72 : kind === 2 ? 0.52 : 0.72);
+  // Not a toy's green. The harvest is in, and there is as much brown in it as there is anything else.
+  const leaf: Skin = { ...felted('moss'), color: kind === 1 ? mixTint('mossDark', 'earth', 0.3, 0.72) : mixTint('moss', 'stubbleDark', kind === 2 ? 0.55 : 0.35, kind === 2 ? 0.52 : 0.58) };
   const l: Lump[] = [];
   if (kind === 1) {
     // A poplar is one long twist, pulled up to a point and never quite upright.
@@ -714,35 +716,50 @@ function planted(kind: number): (into: Skinned, plain: boolean) => void {
         pole(into, through([[lean * 0.9, up * 0.42, 0.05], [lean * 0.6 + Math.cos(a) * 0.45, up * 0.72, Math.sin(a) * 0.45], [Math.cos(a) * 0.95, up * 1.02, Math.sin(a) * 0.95]]), (u) => 0.12 - 0.06 * u, bark, 0, { sides: 5, steps: 4, plain, seed: m });
       }
     if (plain) return;
-    const every = Math.max(1, crown / (kind === 1 ? 150 : 190));
-    for (let q = 0; q < crown; q += every) {
-      const v = Math.floor(q);
+    // Leaves, cut out of felt and sewn on by the stalk: each lies on the ones below it, and only the tip of it is loose.
+    const many = kind === 1 ? 330 : kind === 0 ? 560 : 430;
+    const turning = [mixTint('stubbleDark', 'moss', 0.3, 0.95), mixTint('goldDeep', 'moss', 0.45, 0.85), mixTint('goldDeep', 'bark', 0.4, 0.9)] as const;
+    for (let i = 0; i < many; i++) {
+      const k = i * 9 + kind * 4001;
+      const v = Math.min(crown - 1, Math.floor(((i + hash(k)) / many) * crown));
       const [px, py, pz] = [0, 1, 2].map((o) => into.position[v * 3 + o]) as [number, number, number];
       const [nx, ny, nz] = [0, 1, 2].map((o) => into.normal[v * 3 + o]) as [number, number, number];
-      if (ny < -0.35) continue;
-      // Combed: it lies along the wool, all more or less the one way, and only its end stands off.
-      const long = span(v, 0.26, 0.46);
+      if (ny < -0.62) continue;
+      // On an oak they hang, and on a poplar they are all pulled up the same way.
       const l = Math.hypot(nx, nz) || 1;
-      const over = span(v + 1, -0.6, 0.6);
-      const rise = kind === 1 ? 0.95 : span(v + 2, -0.75, 0.35);
-      const along: P3 = [(-nz / l) * over - (nx * ny * rise) / l, l * rise, (nx / l) * over - (nz * ny * rise) / l];
-      const m = Math.hypot(...along) || 1;
-      const off = kind === 1 ? 0.42 : 0.5;
-      const tip: P3 = [px + (along[0] / m + nx * off) * long, py + (along[1] / m + ny * off) * long, pz + (along[2] / m + nz * off) * long];
-      const w = span(v + 3, 0.12, 0.21);
-      const [sx, sz] = [(-nz / l) * w, (nx / l) * w];
+      const aside = span(k + 1, -0.85, 0.85) * (kind === 1 ? 0.45 : 1);
+      const fall = kind === 1 ? 1 : -1;
+      const d: P3 = [(-nz / l) * aside + (ny > 0.8 ? (nx / l) * 0.8 : 0), fall, (nx / l) * aside + (ny > 0.8 ? (nz / l) * 0.8 : 0)];
+      const into_ = d[0] * nx + d[1] * ny + d[2] * nz;
+      const t = [d[0] - nx * into_, d[1] - ny * into_, d[2] - nz * into_];
+      const tl = Math.hypot(...t) || 1;
+      const [tx, ty, tz] = t.map((c) => c / tl) as [number, number, number];
+      const s: P3 = [ny * tz - nz * ty, nz * tx - nx * tz, nx * ty - ny * tx];
+      const long = span(k + 2, 0.34, 0.6) * (kind === 1 ? 0.92 : 1);
+      const wide = long * span(k + 3, 0.27, 0.36);
+      const roll = span(k + 4, -0.3, 0.3);
+      const at = (u: number, w: number, up: number): P3 => [px + tx * long * u + s[0] * w + nx * up, py + ty * long * u + s[1] * w + ny * up, pz + tz * long * u + s[2] * w + nz * up];
+      const lift = span(k + 5, 0.08, 0.2);
       const base = into.position.length / 3;
-      for (const p of [[px + sx - nx * 0.06, py - ny * 0.06, pz + sz - nz * 0.06], [px - sx - nx * 0.06, py - ny * 0.06, pz - sz - nz * 0.06], tip] as P3[]) {
-        const t = p === tip ? 1.25 : 0.95;
-        into.position.push(...p);
-        into.normal.push(nx, ny, nz);
-        for (const o of [0, 1, 2]) into.color.push((into.color[v * 3 + o] as number) * t);
+      const old = hash(k + 6);
+      const dye = old > (kind === 1 ? 0.9 : 0.78) ? (turning[i % 3] as Rgb) : null;
+      const own = span(k + 7, 0.8, 1.5);
+      ([[0, 0, -0.03, 0.55], [0.46, wide, 0.02 + roll * wide, 0.85], [1, roll * 0.1, lift, 1.15], [0.46, -wide, 0.02 - roll * wide, 0.85]] as const).forEach(([u, w, up, lit], j) => {
+        const q = at(u, w, up);
+        const side = Math.sign(w) * 0.5 + roll;
+        const n: P3 = [nx + s[0] * side + tx * 0.2, ny + s[1] * side + ty * 0.2, nz + s[2] * side + tz * 0.2];
+        const m = Math.hypot(...n) || 1;
+        into.position.push(...q);
+        into.normal.push(n[0] / m, n[1] / m, n[2] / m);
+        const tone = own * (j === 0 ? 0.7 : j === 2 ? 1.2 : 1);
+        for (const o of [0, 1, 2]) into.color.push((dye ? (dye[o] as number) : (into.color[v * 3 + o] as number)) * tone);
         for (const o of [0, 1, 2, 3]) into.surf.push(into.surf[v * 4 + o] as number);
-        into.bake.push(Math.min(1, (into.bake[v * 2] as number) * (p === tip ? 1.3 : 1)), 0);
+        into.bake.push(Math.min(1, (0.3 + 0.7 * (into.bake[v * 2] as number)) * lit), 0);
         into.skinIndex.push(0, 0, 0, 0);
         into.skinWeight.push(1, 0, 0, 0);
-      }
-      into.index.push(base, base + 1, base + 2, base + 1, base, base + 2);
+      });
+      // Folded down the middle.
+      into.index.push(base, base + 2, base + 1, base, base + 3, base + 2);
     }
     // Nobody mows round the foot of a tree, and nothing much sees the sun there either.
     const long = felted('mossDark', 1);
@@ -888,11 +905,13 @@ const ALL = {
   hearthring: drawn(clutter.hearthRing),
   pedlar: drawn(clutter.pedlarCart),
   tollhut: drawn(clutter.tollHut),
-  keelup: drawn(clutter.keelUp(1.7, 0.62, 0.72, timber('indigo', 0.62), timber('goldDeep', 0.6))),
+  keelup: drawn(clutter.keelUp(1.7, 0.62, 0.72, timber('slate', 0.5), timber('stubbleDark', 0.9))),
   stonebridge: drawn(clutter.stoneBridge),
   stake: drawn(clutter.stake),
   spilt: drawn(clutter.spiltStraw),
-  sheep: { make: sheep, cell: 0.026, box: 0.95 },
+  sheep: drawn(sheep),
+  goat: drawn(goat),
+  goatslung: drawn(goatSlung),
   ...(Object.fromEntries(HELD.map((k) => [k, drawn(held(k))])) as Record<Held, Plan>),
 } as const satisfies Record<string, Plan>;
 

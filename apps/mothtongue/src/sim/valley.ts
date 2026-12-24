@@ -85,7 +85,7 @@ export const townYaw = (a: number): number => Math.atan2(OUT.x, OUT.z) + a;
 /** The edge of the quay: how far towards the river the square goes at any `v`. */
 export const quayAt = (v: number): number => lerp(-5.6, -10.4, clamp((GATE.v - v) / 13.5, 0, 1));
 /** Where the boats come in: a square bite out of the quay, with a way down to the water and a gate to the river. */
-export const DOCK = { u0: -9.6, u1: -3.9, v0: -2.2, v1: 2.4, floor: -7.45, landing: 1.35, bed: -8.9, slip: -9.3 } as const;
+export const DOCK = { u0: -9.6, u1: -3.9, v0: -2.2, v1: 2.4, floor: -7.45, landing: 1.35, bed: -8.9, slip: -9.3, kerb: -8.35 } as const;
 /** The far side of the square, where the inn is. */
 const BACK = -7.2;
 const SIDE = 9.6;
@@ -170,6 +170,8 @@ export function within(x: number, z: number, wading = false): number {
       Math.min(box(u, v, -20, SIDE, BACK, GATE.v - 0.3), u - quayAt(v)),
       box(u, v, ROOM.u0 - 0.8, ROOM.u1, ROOM.v0, ROOM.v1),
       box(u, v, YARD.u0, YARD.u1, YARD.v0, BACK + 0.6),
+      // The dock, wet end and all. What she does there is between her and the boatmen.
+      box(u, v, PORT.u, DOCK.u1 + 0.5, DOCK.v0 - 0.4, DOCK.v1 + 0.4),
       // Up the lane as far as the post.
       v < BACK + 1 ? Math.min(2.1 - w.d, 77.2 - w.i) : -9,
     );
@@ -216,7 +218,7 @@ export const CROWMAN = inTown(7.7, 4.6);
 export const STRAW_CART = inTown(4.4, 5.0);
 export const SIGNPOST = beside(75.6, -1.55);
 /** Where the river comes in, and what is meant to go up and down in it. */
-export const PORT = { u: DOCK.u0 + 0.35, v0: DOCK.v0 + DOCK.landing, v1: DOCK.v1, stuck: 1.3, rise: 1.75 } as const;
+export const PORT = { u: DOCK.u0 + 0.35, v0: DOCK.v0 + 0.1, v1: DOCK.v1, stuck: 1.3, rise: 1.75 } as const;
 /** And who is on the wrong side of it, with everybody's breakfast. */
 export const BOAT = inTown(-12.6, 0.9);
 
@@ -250,8 +252,8 @@ export function solidsOfTown(): Solid[] {
     // The two arms of it, for anybody who comes at them from the river.
     block('armN', d.u0 - 0.6, quayAt(d.v0) + 0.2, d.v0 - 0.52, d.v0 - 0.16, -4, -0.4, { blocks: false }),
     block('armS', d.u0 - 0.6, quayAt(d.v1) + 0.2, d.v1 + 0.2, d.v1 + 0.52, -4, -0.4, { blocks: false }),
-    // Down on the landing, the edge of it, and the side of the steps.
-    block('landing', d.slip, STEPS.u0, d.v0 + d.landing - 0.04, d.v0 + d.landing + 0.12, -6, d.floor - SQUARE + 0.35, { blocks: false }),
+    // Down on the landing, the edge of it, and the side of the steps. There is none at the wet end, where people get into boats.
+    block('landing', d.kerb, STEPS.u0, d.v0 + d.landing - 0.04, d.v0 + d.landing + 0.12, -6, d.floor - SQUARE + 0.35, { blocks: false }),
     block('stair', STEPS.u0, STEPS.u1, d.v0 + d.landing - 0.04, d.v0 + d.landing + 0.12, -6, 0.2, { blocks: false }),
     // What is meant to go up. It has a log in it.
     block('port', PORT.u - 0.13, PORT.u + 0.13, PORT.v0, PORT.v1, WATER + PORT.stuck - SQUARE, 1.0, { blocks: false }),

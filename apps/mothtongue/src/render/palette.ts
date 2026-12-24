@@ -12,6 +12,9 @@ const HEX = {
   madder: '#8f2d27',
   madderDeep: '#5c1a1b',
   madderBright: '#c1442f',
+  // What madder and indigo come to after thirty years on somebody's back.
+  rust: '#80503c',
+  slate: '#606871',
   indigo: '#2b3a66',
   indigoDeep: '#151c38',
   indigoPale: '#5b6d9c',

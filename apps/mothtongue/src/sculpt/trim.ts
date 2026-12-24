@@ -1,6 +1,8 @@
 // What is too thin for clay, and is put on last and by hand over whatever they are wearing: belts, rope,
 // buckles, buttons and badges. Each is laid where the cloth really is, pulled tight.
 
+import { noise3 } from '../render/noise.ts';
+import { LAYER, laid } from '../render/textures.ts';
 import { onto } from './figure.ts';
 import { metal, straws } from './skins.ts';
 import type { Skinned } from './mesh.ts';
@@ -140,3 +142,83 @@ export const badge = (y: number, lines: readonly (readonly (readonly [number, nu
 });
 
 export const STRAW = straws('hay', 0.8);
+
+/**
+ * A strap over one shoulder and under the other arm, lying on whatever is there, with a buckle in front and two rings
+ * behind. `top` and `foot` are the middle of the shoulder it goes over and the side it comes down to.
+ */
+export function baldric(into: Skinned, cloth: Field, top: P3, foot: P3, half: number, skin: Skin, iron: Skin, far: boolean): void {
+  const N = far ? 26 : 60;
+  const c: P3 = [(top[0] + foot[0]) / 2, (top[1] + foot[1]) / 2, (top[2] + foot[2]) / 2];
+  const l = Math.hypot(top[0] - c[0], top[1] - c[1]);
+  const u: P3 = [(top[0] - c[0]) / l, (top[1] - c[1]) / l, 0];
+  // Across it, and always the same way across it.
+  const w: P3 = [u[1], -u[0], 0];
+  const dir = (a: number): P3 => [u[0] * Math.cos(a), u[1] * Math.cos(a), Math.sin(a)];
+  const columns = [-1, -0.84, 0, 0.84, 1];
+  const reach = [-1, 0, 1].map((k) => {
+    let r = Array.from({ length: N }, (_, i) => {
+      const d = dir((i / N) * TURN);
+      const o: P3 = [c[0] + w[0] * half * k, c[1] + w[1] * half * k, c[2]];
+      const p = onto(cloth, [o[0] + d[0] * 0.7, o[1] + d[1] * 0.7, o[2] + d[2] * 0.7], [-d[0], -d[1], -d[2]]);
+      return Math.hypot(p[0] - o[0], p[1] - o[1], p[2] - o[2]);
+    });
+    // Pulled tight: it goes straight across a fold and not down into it.
+    for (let n = 0; n < 14; n++) r = r.map((x, i) => Math.max(x, ((r[(i + 1) % N] as number) + (r[(i + N - 1) % N] as number)) * 0.4985));
+    return r;
+  }) as [number[], number[], number[]];
+  const point = (a: number, k: number, off: number): P3 => {
+    const t = (((a / TURN) % 1) + 1) % 1 * N;
+    const [i, f] = [Math.floor(t) % N, t % 1];
+    const lie = (r: number[]): number => (r[i] as number) * (1 - f) + (r[(i + 1) % N] as number) * f;
+    const r = (k < 0 ? lie(reach[0]) * -k + lie(reach[1]) * (1 + k) : lie(reach[2]) * k + lie(reach[1]) * (1 - k)) + off;
+    const d = dir(a);
+    return [c[0] + d[0] * r + w[0] * half * k, c[1] + d[1] * r + w[1] * half * k, c[2] + d[2] * r];
+  };
+  const base = into.position.length / 3;
+  const weigh = (y: number): void => {
+    const chest = Math.min(1, Math.max(0, (y - 1.05) / 0.12));
+    into.skinIndex.push(BONE.chest, BONE.spine, 0, 0);
+    into.skinWeight.push(chest, 1 - chest, 0, 0);
+  };
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * TURN;
+    const d = dir(a);
+    columns.forEach((k, j) => {
+      const edge = j === 0 || j === 4;
+      const p = point(a, k, edge ? -0.004 : 0.0085 + (j === 2 ? 0.002 : 0));
+      const lean = [-1.1, -0.35, 0, 0.35, 1.1][j] as number;
+      const n: P3 = [d[0] + w[0] * lean, d[1] + w[1] * lean, d[2]];
+      const m = Math.hypot(...n);
+      // Worn pale along both edges, and dark down the middle, where it has been greased.
+      const tone = (edge ? 0.55 : j === 2 ? 0.86 : 1.3) * (0.82 + 0.36 * noise3(p[0] * 16, p[1] * 16, p[2] * 16));
+      into.position.push(...p);
+      into.normal.push(n[0] / m, n[1] / m, n[2] / m);
+      into.color.push(skin.color[0] * tone, skin.color[1] * tone, skin.color[2] * tone);
+      into.surf.push(laid(LAYER[skin.layer], skin.way), skin.scale, skin.rough, skin.fuzz);
+      into.bake.push(edge ? 0.5 : 0.95, 0);
+      weigh(p[1]);
+    });
+  }
+  for (let i = 0; i < N; i++)
+    for (let j = 0; j < 4; j++) {
+      const [a, b] = [base + i * 5 + j, base + ((i + 1) % N) * 5 + j];
+      into.index.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  if (far) return;
+  // A buckle, just under the collar bone, with a tongue of its own.
+  const at = 1.36;
+  const frame = [[-0.1, -1.25], [-0.1, 1.25], [0.1, 1.25], [0.1, -1.25]] as const;
+  cord(into, (t) => {
+    const s = t * 4;
+    const [p, q] = [frame[Math.floor(s) % 4] as readonly [number, number], frame[(Math.floor(s) + 1) % 4] as readonly [number, number]];
+    return point(at + p[0] + (q[0] - p[0]) * (s % 1), p[1] + (q[1] - p[1]) * (s % 1), 0.014);
+  }, 0.0058, iron, BONE.chest, { turns: 0, strands: 1, steps: 32, sides: 5 });
+  pole(into, (t) => point(at - 0.1 + 0.2 * t, 0, 0.017), () => 0.0042, iron, BONE.chest, { sides: 5, steps: 3 });
+  // And two rings at the back of it, with a thong through each.
+  for (const a of [3.98, 5.28]) {
+    const o = point(a, 0, 0.012);
+    const [d, bone] = [dir(a), o[1] > 1.1 ? BONE.chest : BONE.spine];
+    cord(into, (t) => [o[0] + u[0] * 0.026 * Math.cos(t * TURN) + d[0] * 0.016 * (1 + Math.sin(t * TURN)), o[1] + u[1] * 0.026 * Math.cos(t * TURN) + d[1] * 0.016 * (1 + Math.sin(t * TURN)), o[2] + d[2] * 0.016 * (1 + Math.sin(t * TURN))], 0.0055, iron, bone, { turns: 0, strands: 1, steps: 16, sides: 5 });
+  }
+}

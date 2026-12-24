@@ -3,6 +3,7 @@
 
 import * as THREE from 'three';
 import { ALONG, ARCH, GATE, OUT, SQUARE, inTown, quayAt } from '../sim/valley.ts';
+import { tint } from './palette.ts';
 import { stuff } from './stuff.ts';
 import { LAYER, WAYS } from './textures.ts';
 
@@ -41,6 +42,8 @@ export const night = {
   uTall: { value: new THREE.Vector2(3, 2.14) },
   /** Where somebody has just put a foot in it, and when. */
   uPlash: { value: Array.from({ length: PLASHES }, () => new THREE.Vector3(0, 0, -99)) },
+  /** Who the water draws back from: where they are, how far, and how much it means it. */
+  uParted: { value: [new THREE.Vector4(0, 0, 1, 0), new THREE.Vector4(0, 0, 1, 0)] },
   /** Everything that has been written along the road, unrolled. */
   uLane: { value: null as THREE.Texture | null },
   /** How far open the gate is, for whatever is lying in the road in front of it. */
@@ -208,7 +211,47 @@ Grain grainAlong(vec3 p, vec3 n, float laid) {
 }
 `;
 
+/** What grows on stones. It starts in the cracks, and wherever it has got to there is an edge to it. */
+const MOSS = tint('moss', 0.62);
+const MOSSY = /* glsl */ `
+{
+  vec3 px = dFdx(vRest);
+  vec3 py = dFdy(vRest);
+  if (vLayer == ${LAYER.stone.toFixed(1)} && vSurf.z > 0.07) {
+    float much = (vSurf.z - 0.05) / 0.95 + (0.5 - grain.height) * 0.55;
+    float grown = smoothstep(0.45, 0.55, much);
+    vec3 a = abs(restN);
+    bool sideways = a.x > a.y && a.x > a.z;
+    bool above = !sideways && a.y > a.z;
+    vec2 at = sideways ? vRest.zy : above ? vRest.xz : vRest.xy;
+    vec2 gx = sideways ? px.zy : above ? px.xz : px.xy;
+    vec2 gy = sideways ? py.zy : above ? py.xz : py.xy;
+    vec4 wool = textureGrad(uStuff, vec3(at * 3.4, ${LAYER.felt.toFixed(1)}), gx * 3.4, gy * 3.4);
+    vec2 lie = wool.xy * 2.0 - 1.0;
+    grain.slope = mix(grain.slope, sideways ? vec3(0.0, lie.y, lie.x) : above ? vec3(lie.x, 0.0, lie.y) : vec3(lie, 0.0), grown);
+    grain.hollow = mix(grain.hollow, wool.w, grown);
+    // Damp for a finger's width all round it.
+    diffuseColor.rgb *= 1.0 - 0.42 * smoothstep(0.24, 0.46, much);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${MOSS.map((v) => v.toFixed(4)).join(', ')}) * (0.62 + 0.75 * wool.z), grown);
+    fuzzHere = mix(0.05, 0.95, grown);
+  }
+}`;
+
 /** Rings on the water, running out from every foot that goes in it. */
+export const DRAWN_BACK = /* glsl */ `
+uniform vec4 uParted[2];
+// It can't quite keep still, however good she has always been to it.
+float brimOf(vec4 who, float a) { return who.z * who.w * (1.0 + 0.05 * sin(a * 3.0 + uTime * 0.9) + 0.035 * sin(a * 5.0 - uTime * 1.6)); }
+// How far inside the edge of it this is: nought at the edge, and one at her feet.
+float partedAt(vec2 p) {
+  float most = 0.0;
+  for (int i = 0; i < 2; i++) {
+    if (uParted[i].w < 0.01) continue;
+    vec2 d = p - uParted[i].xy;
+    most = max(most, 1.0 - length(d) / brimOf(uParted[i], atan(d.y, d.x)));
+  }
+  return clamp(most, 0.0, 1.0);
+}`;
 export const RINGS = /* glsl */ `
 uniform vec3 uPlash[${PLASHES}];
 vec2 ringsAt(vec2 p) {
@@ -376,7 +419,7 @@ diffuseColor.rgb *= 0.42 + 1.35 * own;
 diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.16, 0.97, 0.74), smoothstep(0.42, 0.5, kind));
 diffuseColor.rgb = mix(diffuseColor.rgb, uMud * (0.55 + 0.5 * dip), joint * 0.9);
 float damp = smoothstep(0.1, 0.62, vBare + (dip - 0.5) * 1.3 + (0.45 - laidAs.z) * 0.4);
-float level = vBare * 0.8 + (dip - 0.5) * 0.9 + (0.47 - laidAs.z) * 0.4 - 0.06;
+float level = vBare * 0.8 + (dip - 0.5) * 0.9 + (0.47 - laidAs.z) * 0.4 - 0.06 - 0.7 * smoothstep(0.0, 0.3, partedAt(vSpot.xz));
 float pool = smoothstep(0.5, 0.56, level);
 float bare0 = 0.5;
 grain.slope *= 1.0 - 0.55 * pool;
@@ -490,7 +533,7 @@ vSpot = vec4((modelMatrix * seenAt).xyz, aBake.y);`,
       );
     const lights = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
       /float dotNL = saturate\( dot\( geometryNormal, directLight\.direction \) \);\s*vec3 irradiance = dotNL \* directLight\.color;/,
-      /* glsl */ `float fuzzy = vSurf.z;
+      /* glsl */ `float fuzzy = fuzzHere;
 	float wrap = 0.05 + 0.28 * fuzzy;
 	float dotNL = saturate( ( dot( geometryNormal, directLight.direction ) + wrap ) / ( 1.0 + wrap ) );
 	vec3 irradiance = dotNL * directLight.color * mix( 1.0, vSurf.w, 0.55 );
@@ -509,6 +552,8 @@ ${o.ground ? 'varying float vBare;\n#define vRest vSpot.xyz\n#define vAx viewMat
 centroid varying vec4 vSurf;
 varying vec3 vRestN;
 centroid varying vec4 vSpot;
+/** How woolly it is just here. */
+float fuzzHere;
 uniform float uTime;
 uniform vec3 uRim;
 uniform vec3 uEdge;
@@ -518,7 +563,7 @@ uniform float uFigure;
 uniform float uDrain;
 ${TRIPLANAR}
 ${AIR}
-${o.ground ? `${TRODDEN[o.ground]}uniform vec3 uMud;${SKY_IN}${o.ground === 'lane' ? GATE_IN : ''}${RINGS}` : TUNNEL}
+${o.ground ? `${TRODDEN[o.ground]}uniform vec3 uMud;${SKY_IN}${o.ground === 'lane' ? GATE_IN : ''}${RINGS}${DRAWN_BACK}` : TUNNEL}
 ${o.declareFragment ?? ''}`,
       )
       .replace('#include <lights_physical_pars_fragment>', lit)
@@ -528,6 +573,7 @@ ${o.declareFragment ?? ''}`,
       .replace(
         '#include <color_fragment>',
         /* glsl */ `diffuseColor.rgb *= clamp(vColor.rgb, 0.0, 1.6);
+fuzzHere = vSurf.z;
 vec3 restN = vRestN / max(length(vRestN), 1e-3);
 ${
           o.ground === 'sett'
@@ -539,6 +585,7 @@ ${
                   : `Grain grain = grainAt(vRest * vSurf.x, restN, 0.0);`
               }
 vec4 mark = marksHere();
+mark.g = min(mark.g, 1.0 - 0.72 * smoothstep(0.0, 0.3, partedAt(vSpot.xz)));
 float level = mark.g;
 float damp = 0.0;
 float pool = 0.0;
@@ -587,7 +634,7 @@ ${
   grain.hollow = mix(0.55, grain.hollow, slack);
   diffuseColor.rgb *= 0.3 + 0.7 * slack;
 }`
-                  : ''
+                  : MOSSY
               }`
         }
 ${

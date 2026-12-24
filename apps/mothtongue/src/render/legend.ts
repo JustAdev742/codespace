@@ -91,6 +91,8 @@ export class Legend {
   private readonly dark = new Map<ThingId, number>();
   /** Where the water has got to, a little after her. */
   private readonly wet = new V();
+  /** How far back it has drawn. */
+  private apart = 0;
   /** How much of her there isn't. */
   thin = 0;
   /** How hot her hands are, and where, for lighting things with. */
@@ -219,6 +221,11 @@ export class Legend {
       if (id === 'unseen' && s) thin = m.e.cover * (THIN[s.size] as number);
       m.fresh = false;
     }
+    // And the real one. It would like it known that it has always had a great deal of time for her.
+    const river = this.made.get('river');
+    this.apart += ((river?.e.group.visible ? clamp(river.e.cover / 0.7, 0, 1) : 0) - this.apart) * (1 - Math.exp(-dt * 3));
+    if (this.apart > 0.004) (night.uParted.value[h.id % 2] as THREE.Vector4).set(this.wet.x, this.wet.z, 1.85 + 0.45 * (river?.big ?? 1), this.apart);
+    else (night.uParted.value[h.id % 2] as THREE.Vector4).w = 0;
     this.thin += (thin - this.thin) * (1 - Math.exp(-dt * 6));
     // Nobody can get two pairs of feet into one pair of boots.
     const shod = Math.max(this.made.get('strides')?.e.cover ?? 0, this.made.get('hooves')?.e.cover ?? 0);

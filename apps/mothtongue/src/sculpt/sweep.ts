@@ -360,15 +360,11 @@ export function board(into: Skinned, a: P3, b: P3, up: P3, wide: number, thick: 
     const base = into.position.length / 3;
     const m: P3 = end ? t : [-t[0], -t[1], -t[2]];
     for (const [x, z] of [[1, 1], [-1, 1], [-1, -1], [1, -1]] as const) put(into, corner(end * steps, x, z), m, skin, tone * 1.25, 0.95, bone, plain);
-    if (end) into.index.push(base, base + 2, base + 1, base, base + 3, base + 2);
-    else into.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    if (end) into.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    else into.index.push(base, base + 2, base + 1, base, base + 3, base + 2);
   }
 }
 
-/** Where across one side of a stone it is measured: two on the flat of it, and two where it turns over. */
-const ACROSS = [-1, -0.55, 0.55, 1] as const;
-/** The same, for one that will be looked at from close by. */
-const FINELY = [-1, -0.62, 0, 0.62, 1] as const;
 /** For each side of a stone: which way is along it, which way is up it, and which way it faces. */
 const SIDES = {
   front: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
@@ -379,55 +375,112 @@ const SIDES = {
   foot: [[1, 0, 0], [0, 0, 1], [0, -1, 0]],
 } as const;
 export type Side = keyof typeof SIDES;
-/** How square a cobble is. Two would be an egg, and a very large number would be a box. */
+const OPPOSITE: Record<Side, Side> = { front: 'back', back: 'front', right: 'left', left: 'right', top: 'foot', foot: 'top' };
+/** How square a stone out of the river is. Two would be an egg, and a very large number would be a box. */
 const SQUARE = 2.8;
+
+/**
+ * A stone is one skin, drawn on from the front like a hat: rings of it, each so far out from the middle and so many
+ * degrees round. One that is let into a wall only needs its face, down to where the mortar starts.
+ */
+interface Hat {
+  steps: readonly number[];
+  round: readonly (readonly [out: number, degrees: number])[];
+}
+const FACE: Hat = { steps: [-1, -0.5, 0.5, 1], round: [[0, 0], [0.5, 37], [1, 63]] };
+const FINE_FACE: Hat = { steps: [-1, -0.56, 0, 0.56, 1], round: [[0, 0], [0.56, 41], [1, 66]] };
+/** One that has been cut: eight corners to a ring, and each ring so big and so far back. The last is where nobody looks. */
+const RIM = [[0.74, 1], [-0.74, 1], [-1, 0.74], [-1, -0.74], [-0.74, -1], [0.74, -1], [1, -0.74], [1, 0.74]] as const;
+const CUT = [[0.76, 1], [1, 0.76], [1, -0.76], [0.76, -1]] as const;
+const WHOLE: Hat = { steps: [-1, -0.6, -0.2, 0.2, 0.6, 1], round: [[0, 0], [0.2, 30], [0.6, 82], [1, 163]] };
+const FINE_WHOLE: Hat = { steps: [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1], round: [[0, 0], [0.25, 30], [0.5, 58], [0.75, 96], [1, 165]] };
 
 export interface Cobble {
   /** Round x, then y, then z. */
   turn?: P3;
   seed?: number;
-  /** Only the sides that show. */
+  /** Only the sides that show. The first of them is the one that is looked at. */
   sides?: readonly Side[];
   plain?: boolean;
   fine?: boolean;
-  /** What grows on it, and how much of it there is at a place: 0 none, 1 nothing but. */
-  moss?: { skin: Skin; at: (p: P3, n: P3) => number };
+  /** How much grows on it at a place: 0 none, 1 nothing but. What grows is always the same, and `paint` puts it in the cracks. */
+  moss?: (p: P3, n: P3) => number;
   /** How dark it is where it turns under and meets the next one: 0 black, 1 not at all. */
   deep?: number;
+  /** Somebody has been at this one with a chisel. */
+  cut?: boolean;
 }
 
 /** One stone, worn round at every edge, and not quite the shape of any other. */
 export function cobble(into: Skinned, c: P3, half: P3, skin: Skin, o: Cobble = {}): void {
-  const { turn = [0, 0, 0], seed = 0, sides = Object.keys(SIDES) as Side[], plain = false, fine = false, moss, deep = 0.42 } = o;
+  const { turn = [0, 0, 0], seed = 0, sides = Object.keys(SIDES) as Side[], plain = false, fine = false, moss, deep = 0.42, cut = false } = o;
+  const square = cut ? 5 : SQUARE;
   const [[sx, cx], [sy, cy], [sz, cz]] = turn.map((a) => [Math.sin(a), Math.cos(a)]) as [[number, number], [number, number], [number, number]];
   const turned = ([x, y, z]: P3): P3 => {
     [y, z] = [y * cx - z * sx, y * sx + z * cx];
     [x, z] = [x * cy + z * sy, -x * sy + z * cy];
     return [x * cz - y * sz, x * sz + y * cz, z];
   };
-  const grown = moss !== undefined && !plain && moss.at(c, [0, 1, 0]) > 0.5;
-  const under = grown ? moss.skin : skin;
-  const steps = plain ? [-1, 1] : fine ? FINELY : ACROSS;
-  for (const s of sides) {
+  /** One corner of it, `q` being which way that is from the middle. */
+  const corner = (q: P3, crown: number, dark: number): void => {
+    const f = (Math.abs(q[0]) ** square + Math.abs(q[1]) ** square + Math.abs(q[2]) ** square) ** (1 / square);
+    const p: P3 = [q[0] / f, q[1] / f, q[2] / f];
+    const n = turned(unit([0, 1, 2].map((i) => (Math.sign(p[i]!) * Math.abs(p[i]!) ** (square - 1)) / half[i]!) as unknown as P3));
+    const dent = 1 + (cut ? 0.06 : 0.085) * noise3(p[0] * 1.4 + seed * 1.7, p[1] * 1.4 + seed, p[2] * 1.4 - seed);
+    const at = turned([p[0] * half[0] * dent, p[1] * half[1] * dent, p[2] * half[2] * dent]);
+    const here: P3 = [c[0] + at[0], c[1] + at[1], c[2] + at[2]];
+    const green = moss && !plain ? Math.min(1, Math.max(0, moss(here, n))) : 0;
+    const tone = 0.84 + 0.24 * crown + 0.16 * noise3(here[0] * 5 + seed, here[1] * 5, here[2] * 5);
+    put(into, here, n, green > 0 ? { ...skin, fuzz: skin.fuzz + (1 - skin.fuzz) * green } : skin, tone, dark + (0.96 - dark) * crown, 0, plain);
+  };
+  if (plain) {
+    // What throws the shadow is a box with its corners knocked off.
+    for (const s of sides) {
+      const [u, v, w] = SIDES[s];
+      const base = into.position.length / 3;
+      for (const b of [-1, 1]) for (const a of [-1, 1]) corner([u[0] * a + v[0] * b + w[0], u[1] * a + v[1] * b + w[1], u[2] * a + v[2] * b + w[2]], 1, 1);
+      into.index.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+    }
+    return;
+  }
+  const only = sides.every((s) => s === sides[0] || s === OPPOSITE[sides[0] as Side]);
+  if (cut)
+    return (only ? sides : [sides[0] as Side]).forEach((s) => {
+      const [u, v, w] = SIDES[s];
+      const base = into.position.length / 3;
+      const go = (a: number, b: number, c2: number): P3 => [u[0] * a + v[0] * b + w[0] * c2, u[1] * a + v[1] * b + w[1] * c2, u[2] * a + v[2] * b + w[2] * c2];
+      corner(go(0, 0, 1), 1, deep);
+      const rings = only ? CUT.slice(0, 3) : CUT;
+      rings.forEach(([out, z], i) => RIM.forEach(([a, b]) => corner(go(a * out, b * out, z), i === 0 ? 1 : only ? 0 : i === 1 ? 0.8 : 0.45, only ? deep : deep + (1 - deep) * 0.3)));
+      for (let i = 0; i < 8; i++) {
+        const n = (i + 1) % 8;
+        into.index.push(base, base + 1 + i, base + 1 + n);
+        for (let j = 0; j + 1 < rings.length; j++) {
+          const [a, b] = [base + 1 + j * 8, base + 9 + j * 8];
+          into.index.push(a + i, b + i, a + n, a + n, b + i, b + n);
+        }
+      }
+    });
+  const hat = only ? (fine ? FINE_FACE : FACE) : fine ? FINE_WHOLE : WHOLE;
+  const k = hat.steps.length;
+  for (const s of only ? sides : [sides[0] as Side]) {
     const [u, v, w] = SIDES[s];
     const base = into.position.length / 3;
-    for (const b of steps)
-      for (const a of steps) {
-        const q: P3 = [u[0] * a + v[0] * b + w[0], u[1] * a + v[1] * b + w[1], u[2] * a + v[2] * b + w[2]];
-        const f = (Math.abs(q[0]) ** SQUARE + Math.abs(q[1]) ** SQUARE + Math.abs(q[2]) ** SQUARE) ** (1 / SQUARE);
-        const p: P3 = [q[0] / f, q[1] / f, q[2] / f];
-        const n = turned(unit([0, 1, 2].map((i) => (Math.sign(p[i]!) * Math.abs(p[i]!) ** (SQUARE - 1)) / half[i]!) as unknown as P3));
-        const dent = 1 + 0.085 * noise3(p[0] * 1.4 + seed * 1.7, p[1] * 1.4 + seed, p[2] * 1.4 - seed);
-        const at = turned([p[0] * half[0] * dent, p[1] * half[1] * dent, p[2] * half[2] * dent]);
-        const here: P3 = [c[0] + at[0], c[1] + at[1], c[2] + at[2]];
-        // Dark where it goes in under its neighbours, and worn pale on the crown of it.
-        const crown = Math.min(1, (2 - Math.abs(a) - Math.abs(b)) / 0.9);
-        const green = moss ? Math.min(1, Math.max(0, moss.at(here, n))) : 0;
-        const tone = 0.84 + 0.24 * crown + 0.16 * noise3(here[0] * 5 + seed, here[1] * 5, here[2] * 5);
-        const mixed = skin.color.map((k, i) => (moss ? k + (moss.skin.color[i]! - k) * green : k)) as unknown as P3;
-        put(into, here, n, { ...under, color: mixed }, tone, deep + (0.96 - deep) * crown, 0, plain);
+    for (const b of hat.steps)
+      for (const a of hat.steps) {
+        const r = Math.max(Math.abs(a), Math.abs(b));
+        const j = Math.max(1, hat.round.findIndex(([out]) => out >= r - 1e-6));
+        const [r0, d0] = hat.round[j - 1]!;
+        const [r1, d1] = hat.round[j]!;
+        const phi = ((d0 + ((d1 - d0) * (r - r0)) / (r1 - r0)) * Math.PI) / 180;
+        const l = Math.hypot(a, b) || 1;
+        const [qx, qy, qz] = [(Math.sin(phi) * a) / l, (Math.sin(phi) * b) / l, Math.cos(phi)];
+        const q: P3 = [u[0] * qx + v[0] * qy + w[0] * qz, u[1] * qx + v[1] * qy + w[1] * qz, u[2] * qx + v[2] * qy + w[2] * qz];
+        // Worn pale on the flat of every side, and dark where it goes in under its neighbours.
+        const [, second] = q.map(Math.abs).sort((x, y) => y - x) as [number, number, number];
+        const flat = Math.min(1, Math.max(0, (0.72 - second) / 0.34));
+        corner(q, only ? flat * Math.min(1, Math.max(0, (qz - 0.4) / 0.42)) : 0.35 + 0.65 * flat, only ? deep : deep + (1 - deep) * 0.3);
       }
-    const k = steps.length;
     for (let j = 0; j < k - 1; j++)
       for (let i = 0; i < k - 1; i++) {
         const a = base + j * k + i;

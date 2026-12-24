@@ -26,8 +26,9 @@ const clamp1 = (t: number): number => Math.min(1, Math.max(0, t));
 
 /** Fired, glazed, and knocked about. */
 export const pot = (c: Parameters<typeof rock>[0], k = 1): Skin => ({ ...rock(c, k), layer: 'clay', scale: 2.2, rough: 0.34, fuzz: 0 });
-const CRUST: Skin = { ...rock('goldDeep', 0.86), layer: 'clay', rough: 0.8, fuzz: 0.2 };
-const FLOUR: Skin = { ...rock('oatPale', 0.95), layer: 'clay', rough: 0.95 };
+const CRUST: Skin = { ...rock('goldDeep', 0.92), layer: 'felt', scale: 2.4, rough: 0.82, fuzz: 0.25 };
+/** Where the knife went in, and it has opened. */
+const CRUMB: Skin = { ...rock('stubble', 1.05), layer: 'felt', scale: 3, rough: 0.95, fuzz: 0.3 };
 
 /** Put down at a place, turned round, and tipped back by so much. */
 const at = (c: P3, yaw = 0, tilt = 0, size = 1) => (p: P3): P3 => {
@@ -55,7 +56,7 @@ export function loaf(into: Skinned, c: P3, yaw: number, seed = 1): void {
   const lie = (p: P3): P3 => t([p[1], 0.075 - (p[0] > 0 ? 0.74 : 1.04) * p[0], p[2] * 1.08]);
   thrown(into, [[0, -0.17], [0.034, -0.166], [0.064, -0.144], [0.082, -0.1], [0.088, -0.034], [0.088, 0.034], [0.082, 0.1], [0.064, 0.144], [0.034, 0.166], [0, 0.17]], tinted(CRUST, span(seed, 0.8, 1.1)), { turn: lie, sides: 22, fine: 2, wonky: 0.05, seed, tone: (_, a) => 0.78 - 0.34 * Math.cos(a) });
   // Three cuts across it with a good knife, open where it has risen.
-  for (const a of [-0.088, 0, 0.088]) pole(into, through([t([a - 0.036, 0.136, 0.058]), t([a - 0.012, 0.16, 0.02]), t([a + 0.014, 0.16, -0.022]), t([a + 0.036, 0.138, -0.056])]), (u) => 0.0135 * Math.sin(clamp1(u) * Math.PI) ** 0.75 + 0.0008, FLOUR, 0, { sides: 9, steps: 12 });
+  for (const a of [-0.088, 0, 0.088]) pole(into, through([t([a - 0.036, 0.136, 0.058]), t([a - 0.012, 0.16, 0.02]), t([a + 0.014, 0.16, -0.022]), t([a + 0.036, 0.138, -0.056])]), (u) => 0.0075 * Math.sin(clamp1(u) * Math.PI) ** 0.75 + 0.0006, CRUMB, 0, { sides: 9, steps: 12 });
 }
 
 /** Something picked in June and hung upside down until it is wanted. */
@@ -138,8 +139,16 @@ export const cottageRoom: Thin = (into, plain) => {
       const p = (x: number, y: number): P3 => f.at(mix(wl, wr, x / 4), mix(wlo, whi, y / 5), 0.006);
       const high = (j + 0.5) / 5;
       const sky: Skin = { ...rock('oatPale'), color: [mix(0.8, 0.44, high), mix(0.62, 0.44, high), mix(0.43, 0.56, high)], layer: 'brush', scale: 0.8, rough: 0.5 };
-      quad(into, [p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1)], f.n, sky, { shade: 0.9, glow: 0.62 - 0.22 * high, tone: span(i * 7 + j, 0.92, 1.08) });
+      quad(into, [p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1)], f.n, sky, { shade: 0.9, glow: 0.5 - 0.2 * high, tone: span(i * 7 + j, 0.92, 1.08) });
     }
+  // The hill across the river, one roof, and somebody's chimney.
+  const out = (x: number, y: number): P3 => f.at(mix(wl, wr, x), mix(wlo, whi, y), 0.009);
+  const hill = (x: number): number => 0.3 + 0.13 * Math.sin(x * 3.1 + 0.4);
+  const far: Skin = { ...rock('moss'), color: [0.2, 0.21, 0.17], layer: 'felt', scale: 1.4, rough: 1 };
+  for (let i = 0; i < 6; i++) quad(into, [out(i / 6, 0), out((i + 1) / 6, 0), out((i + 1) / 6, hill((i + 1) / 6)), out(i / 6, hill(i / 6))], f.n, far, { shade: 0.9, glow: 0.24, tone: span(i + 70, 0.9, 1.1) });
+  const roofAt = (x: number, y: number): P3 => f.at(mix(wl, wr, x), mix(wlo, whi, y), 0.012);
+  quad(into, [roofAt(0.56, 0.26), roofAt(0.84, 0.26), roofAt(0.79, 0.4), roofAt(0.61, 0.4)], f.n, { ...far, color: [0.24, 0.17, 0.1] }, { shade: 0.9, glow: 0.22 });
+  quad(into, [roofAt(0.73, 0.38), roofAt(0.76, 0.38), roofAt(0.76, 0.47), roofAt(0.73, 0.47)], f.n, { ...far, color: [0.2, 0.17, 0.15] }, { shade: 0.9, glow: 0.2 });
   const wood = tinted(OAK, 1.1);
   beam(into, f, [wl - 0.03, wlo - 0.03], [wl - 0.03, whi + 0.03], 0.075, { proud: 0.05, thick: 0.09, skin: wood, seed: 31 });
   beam(into, f, [wr + 0.03, wlo - 0.03], [wr + 0.03, whi + 0.03], 0.075, { proud: 0.05, thick: 0.09, skin: wood, seed: 32 });
@@ -148,7 +157,7 @@ export const cottageRoom: Thin = (into, plain) => {
   beam(into, f, [wl, (wlo + whi) / 2 + 0.05], [wr, (wlo + whi) / 2 + 0.05], 0.034, { proud: 0.03, thick: 0.05, skin: wood, seed: 35 });
   board(into, f.at(wl - 0.13, wlo - 0.05, 0.1), f.at(wr + 0.13, wlo - 0.05, 0.1), f.n, 0.24, 0.05, wood, { seed: 36 });
   // Two halves of a tablecloth, on a string.
-  const gingham = wool('madder', 0.8);
+  const gingham = wool('rust', 0.95);
   for (const [s0, s1, k] of [[wl - 0.1, wl + 0.11, 0], [wr - 0.11, wr + 0.1, 2]] as const) curtain(into, f, s0, s1, whi + 0.02, 0.5, gingham, wool('oatPale', 0.9), k);
   pole(into, through([f.at(wl - 0.16, whi + 0.03, 0.11), f.at((wl + wr) / 2, whi + 0.022, 0.115), f.at(wr + 0.16, whi + 0.03, 0.11)]), () => 0.008, wood, 0, { sides: 5, steps: 6 });
   // Something on the sill that has been told it is a geranium.

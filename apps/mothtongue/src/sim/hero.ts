@@ -297,7 +297,8 @@ function mindTheEdge(world: World, h: Hero, from: { x: number; z: number }, dt: 
   if (!h.grounded || h.state !== 'move') return;
   const drop = (x: number, z: number): boolean => floorAt(world, x, z, h.pos.y) < h.pos.y - 0.9;
   if (!drop(h.pos.x, h.pos.z)) {
-    h.edge = Math.max(0, h.edge - dt);
+    // Still leaning at it: whoever is slid back from an edge hasn't changed their mind about it.
+    if (!drop(h.pos.x + h.vel.x * 0.04, h.pos.z + h.vel.z * 0.04)) h.edge = Math.max(0, h.edge - dt);
     return;
   }
   h.edge += dt;

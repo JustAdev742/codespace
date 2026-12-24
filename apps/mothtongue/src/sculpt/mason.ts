@@ -9,7 +9,7 @@ import { hash, noise3 } from '../render/noise.ts';
 import { sheet, thatch, type Block } from './house.ts';
 import type { Skinned } from './mesh.ts';
 import type { P3, Rgb, Skin } from './shape.ts';
-import { felted, metal, rock, straws, timber } from './skins.ts';
+import { metal, rock, straws, timber } from './skins.ts';
 import { straw } from './straw.ts';
 import { board, cobble, pole, through, type Side } from './sweep.ts';
 
@@ -170,7 +170,7 @@ export interface Masonry {
 export function masonry(into: Skinned, f: Face, o: Masonry): void {
   const { s0, s1, y0, y1, top, size = 1, seed = 1, skin = RIVER, skip, crown = false, ends = [], deep = 0.15, fine = false, green = 0.2, tide = -99, wash, trim = false } = o;
   const high = (s: number): number => (top ? top(s) : y1);
-  const moss = { skin: felted('moss', 0.6), at: (p: P3, n: P3): number => green + 1.5 * noise3(p[0] * 1.9 + seed * 5, p[1] * 2.4, p[2] * 1.9 + seed) + 0.5 * n[1] - 0.42 + (p[1] < tide + 0.5 ? 0.6 : 0) };
+  const moss = (p: P3, n: P3): number => green + 1.5 * noise3(p[0] * 1.9 + seed * 5, p[1] * 2.4, p[2] * 1.9 + seed) + 0.5 * n[1] - 0.42 + (p[1] < tide + 0.5 ? 0.6 : 0);
   // What it is all bedded in: river sand, and not as much lime as the bill said.
   const back: Panel = { s0, s1, y0, y1, skin: rock('stoneDark', 0.92), seed, bulge: 0.02, step: 0.7, damp: 0, dark: () => 0.62 };
   const inset: Face = { ...f, at: (s, y, d = 0) => f.at(s, y, d - 0.035) };
@@ -212,11 +212,21 @@ export function masonry(into: Skinned, f: Face, o: Masonry): void {
   }
 }
 
-/** A row of flat stones along the top of something. */
-export function coping(into: Skinned, f: Face, s0: number, s1: number, y: number | ((s: number) => number), o: { wide?: number; thick?: number; seed?: number; skin?: Skin; long?: number; off?: number } = {}): void {
-  const { wide = 0.42, thick = 0.09, seed = 3, skin = rock('stonePale', 0.8), long = 0.62, off = 0 } = o;
+/** A row of flat stones along the top of something. If it stands by itself, `bed` is half as thick as what they are laid in. */
+export function coping(into: Skinned, f: Face, s0: number, s1: number, y: number | ((s: number) => number), o: { wide?: number; thick?: number; seed?: number; skin?: Skin; long?: number; off?: number; bed?: number } = {}): void {
+  const { wide = 0.42, thick = 0.09, seed = 3, skin = rock('stonePale', 0.8), long = 0.62, off = 0, bed = 0 } = o;
   let n = seed * 331 + 5;
-  const moss = { skin: felted('moss', 0.62), at: (p: P3, m: P3): number => 1.4 * noise3(p[0] * 1.6 + seed, p[1], p[2] * 1.6) + 0.3 * m[1] - 0.12 };
+  const moss = (p: P3, m: P3): number => 1.4 * noise3(p[0] * 1.6 + seed, p[1], p[2] * 1.6) + 0.3 * m[1] - 0.12;
+  // Rubble and sand, or there is sky under every one of them.
+  const under = (s: number): number => (typeof y === 'number' ? y : y(s));
+  if (bed > 0)
+    for (let s = s0; s < s1 - 0.01; s += 0.4) {
+      const e = Math.min(s1, s + 0.4);
+      for (const m of [1, -1]) {
+        const [a, b] = m > 0 ? [s, e] : [e, s];
+        quad(into, [f.at(a, under(a) - 0.4, off + m * bed), f.at(b, under(b) - 0.4, off + m * bed), f.at(b, under(b) - 0.01, off + m * bed), f.at(a, under(a) - 0.01, off + m * bed)], [f.n[0] * m, 0, f.n[2] * m], rock('stoneDark', 0.78), { shade: 0.5 });
+      }
+    }
   for (let s = s0; s < s1 - 0.05; ) {
     const w = Math.min(span(n++, 0.7, 1.25) * long, s1 - s);
     const c = s + w / 2;
@@ -225,7 +235,7 @@ export function coping(into: Skinned, f: Face, s0: number, s1: number, y: number
     cobble(into, f.at(c, at, off + span(n++, -0.02, 0.02)), [w / 2 + 0.012, thick * span(n++, 0.85, 1.2), wide / 2 + span(n++, -0.02, 0.03)], tinted(skin, span(n++, 0.74, 1.14), span(n++, -0.04, 0.08)), {
       turn: [span(n++, -0.03, 0.03), f.yaw + span(n++, -0.03, 0.03), tip + span(n++, -0.02, 0.02)],
       seed: n,
-      sides: ['front', 'back', 'top', 'left', 'right'],
+      sides: ['top', 'front', 'back', 'left', 'right', 'foot'],
       moss,
       deep: 0.5,
     });

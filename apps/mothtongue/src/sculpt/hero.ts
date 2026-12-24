@@ -5,9 +5,10 @@ import { noise3 } from '../render/noise.ts';
 import { onto, type Figure } from './figure.ts';
 import { fieldOf } from './mesh.ts';
 import { BONE, coatBones, restOf, type Frame } from './rig.ts';
+import { baldric } from './trim.ts';
 import { ball, blend, egg, eyes, filled, hand, head, legs, limb, lump, neck, ring, rough, shapeHang as hang, slab, sleeve, tongue, without, type Field, type Hang, type Lump, type P3 } from './kit.ts';
 import { smooth } from '../sim/vec.ts';
-import { felted, knitted, leather, straws, timber, wool } from './skins.ts';
+import { felted, knitted, leather, metal, straws, timber, wool } from './skins.ts';
 
 const F: Frame = { hip: 0.84, shoulder: 1.33, chin: 1.395, crown: 1.675, wide: 0.17, hipWide: 0.09, arm: 0.56, stoop: 0.045 };
 
@@ -124,8 +125,8 @@ export function heroFigure(): Figure & { seam: P3[] } {
   const body: Lump[] = [
     ...legs(r, { cloth: wool('indigo', 0.8), boot: leather('bark', 0.95), boots: 1.14, high: 0.27, thick: 1, wraps: wool('oatDark', 0.8) }),
     lump(coat, BONE.hips, oat, 0.02, { bones: share, whole: filled(CLOTH, noise3) }),
-    ...sleeve(r, 'L', oat, { top: 0.1, elbow: 0.088, cuff: 0.1, short: 0.86, fold: 0.016 }, brown),
-    ...sleeve(r, 'R', oat, { top: 0.104, elbow: 0.09, cuff: 0.102, short: 0.86, fold: 0.016 }, brown),
+    ...sleeve(r, 'L', oat, { top: 0.1, elbow: 0.086, cuff: 0.078, short: 0.95, fold: 0.015, band: 0.034 }, brown),
+    ...sleeve(r, 'R', oat, { top: 0.104, elbow: 0.088, cuff: 0.079, short: 0.95, fold: 0.015, band: 0.034 }, brown),
     // A madder sash, wound twice and tied over one hip.
     lump(rough(ring([0, 0.972, 0.002], 0.178, 0.148, 0.028, [0.05, 0, 0.07]), (x, y, z) => noise3(x * 22, y * 40, z * 22) * 0.006), BONE.spine, madder, 0.012),
     lump(rough(ring([0, 0.93, -0.002], 0.19, 0.162, 0.028, [-0.04, 0, -0.05]), (x, y, z) => noise3(x * 22, y * 40, z * 22) * 0.006), BONE.spine, madder, 0.012),
@@ -171,7 +172,14 @@ export function heroFigure(): Figure & { seam: P3[] } {
     hands: [...hand(r, 'L', leather('oatDark', 0.75), 1.12), ...hand(r, 'R', leather('oatDark', 0.75), 1.12)],
     weapon: tongue(),
     seam,
-    extra: (out) => eyes(out, r, F, { size: 1.02, pupil: 1.12, iris: 'moss', lid: [0.3, 0.13, 0.075] }),
+    extra: (out, far) => {
+      eyes(out, r, F, { size: 1.02, pupil: 1.12, iris: 'moss', lid: [0.3, 0.13, 0.075] });
+      // What the Tongue hangs on: over one shoulder, under the other arm, and round behind, where it is tied to it twice.
+      const leather_ = { ...leather('bark', 0.92), rough: 0.62 };
+      const worn: Field = (x, y, z) => Math.min(coat(x, y, z), cape(x, y, z));
+      const [top, foot]: [P3, P3] = [[-0.135, 1.425, -0.02], [0.215, 1.0, 0.0]];
+      baldric(out, worn, top, foot, 0.026, leather_, metal('ironWorn', 0.85), far);
+    },
     tone: (p, n, c) => {
       // Mud up the hem, soot on the shoulders, and worn thin at the elbows.
       const mud = Math.max(0, Math.min(1, (0.56 - p[1] + noise3(p[0] * 7, p[1] * 3, p[2] * 7) * 0.2) / 0.4));

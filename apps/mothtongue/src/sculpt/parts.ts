@@ -71,7 +71,7 @@ export function legs(r: Rest, look: LegLook): Lump[] {
 }
 
 /** An arm in a sleeve, from the shoulder to a cuff. */
-export function sleeve(r: Rest, s: 'L' | 'R', skin: Skin, size: { top: number; elbow: number; cuff: number; short?: number; fold?: number; shut?: boolean }, trim?: Skin): Lump[] {
+export function sleeve(r: Rest, s: 'L' | 'R', skin: Skin, size: { top: number; elbow: number; cuff: number; short?: number; fold?: number; shut?: boolean; /** Turned back, so far up. */ band?: number }, trim?: Skin): Lump[] {
   const m = s === 'L' ? 1 : -1;
   const a = J(r, `arm${s}`);
   const e = J(r, `fore${s}`);
@@ -86,7 +86,11 @@ export function sleeve(r: Rest, s: 'L' | 'R', skin: Skin, size: { top: number; e
   const tilt: P3 = [0, 0, m * Math.asin(down[0])];
   // An open one stops short at the hem. What is left of a rounded end beyond that would be as thin as paper, and torn.
   if (!size.shut) out.push(lump(drum(add(end, [down[0] * m, down[1], down[2]], 0.106), size.cuff * 1.45, size.cuff * 1.45, 0.1, 0.01, tilt), BONE[`fore${s}`], skin, 0.01, { cut: true }));
-  if (trim) out.push(lump(ring(end, size.cuff * 0.9, size.cuff * 0.9, 0.027, tilt), BONE[`fore${s}`], trim, 0.012));
+  if (trim && size.band) {
+    // Turned back once, because it is somebody else's coat.
+    const mid = mix(end, e, size.band / Math.hypot(...([0, 1, 2].map((i) => (e[i] as number) - (end[i] as number)))));
+    out.push(lump(rough(drum(mid, size.cuff * 1.1, size.cuff * 1.13, size.band, 0.012, tilt), (x, y, z) => 0.005 * noise3(x * 17, y * 17, z * 17)), BONE[`fore${s}`], trim, 0.008));
+  } else if (trim) out.push(lump(ring(end, size.cuff * 0.9, size.cuff * 0.9, 0.027, tilt), BONE[`fore${s}`], trim, 0.012));
   if (size.shut) {
     out.push(lump(drum(add(end, [down[0] * m, down[1], down[2]], 0.02), size.cuff * 0.7, size.cuff * 0.7, 0.03, 0.01, tilt), BONE[`fore${s}`], leather('black', 0.7), 0, { dab: true }));
     return out;
@@ -348,15 +352,19 @@ export function weapon(kind: 'club' | 'horn', seed = 0): Lump[] {
 
 /** The iron Tongue: the clapper of a big bell. Gripped at zero by its loop, ball end up. */
 export function tongue(): Lump[] {
-  const iron = { ...metal('iron', 1.15), rough: 0.42 };
-  const worn = { ...metal('ironWorn', 1.05), rough: 0.3 };
-  const pit = (f: Field): Field => rough(f, (x, y, z) => noise3(x * 26, y * 22, z * 26) * 0.005 + noise3(x * 70, y * 70, z * 70) * 0.0018);
+  // Black where it was cast, brown where the rain has been at it, and grey where it has been hitting things.
+  const iron: Skin = { ...metal('iron', 0.9), rough: 0.6, scale: 1.7 };
+  const worn: Skin = { ...metal('iron', 2.1), rough: 0.46, scale: 1.7 };
+  const grip = leather('bark', 0.8);
+  const pit = (f: Field, k = 1): Field => rough(f, (x, y, z) => (noise3(x * 26, y * 22, z * 26) * 0.0045 + noise3(x * 70, y * 70, z * 70) * 0.0018 + 0.004 * noise3(x * 9 + 3, y * 9, z * 9)) * k);
   return [
     lump(pit(ring([0, -0.1, 0], 0.052, 0.074, 0.019, [0, 0, 1.57])), W, worn, 0.014),
     lump(pit(limb([0, 0, 0], [0, 0.62, 0], 0.022, 0.034)), W, iron, 0.022),
-    lump(ring([0, 0.13, 0], 0.024, 0.024, 0.012), W, iron, 0.008),
+    lump(ring([0, 0.0, 0], 0.026, 0.026, 0.013), W, iron, 0.008),
+    // Something to hold it by that isn't as cold.
+    lump(rough(limb([0, 0.05, 0], [0, 0.27, 0], 0.03, 0.033), (x, y, z) => 0.0035 * Math.sin(y * 190 + Math.atan2(x, z)) + 0.002 * noise3(x * 40, y * 40, z * 40)), W, grip, 0.006),
     lump(pit(limb([0, 0.58, 0], [0, 0.73, 0], 0.038, 0.074)), W, iron, 0.045),
-    lump(pit(egg([0, 0.82, 0], [0.143, 0.15, 0.143])), W, worn, 0.055),
+    lump(pit(egg([0, 0.82, 0], [0.146, 0.152, 0.146]), 0.8), W, worn, 0.04),
     lump(pit(limb([0, 0.92, 0], [0, 1.055, 0], 0.058, 0.038)), W, iron, 0.034),
     // The crack.
     lump(slab([0.128, 0.84, 0.035], [0.055, 0.14, 0.005], 0.002, [0.2, 0.3, 0.1]), W, iron, 0.004, { cut: true }),

@@ -8,9 +8,9 @@ import type { Skinned } from './mesh.ts';
 import { sheet } from './house.ts';
 import { DARK, GREY, OAK, UP, casement, coping, crate, faceOf, masonry, planks, quad, roof, span, tinted, type Face } from './mason.ts';
 import type { P3, Skin } from './shape.ts';
-import { felted, glass, metal, rock, straws, timber, wool } from './skins.ts';
+import { glass, metal, rock, straws, timber, wool } from './skins.ts';
 import { loop, straw } from './straw.ts';
-import { board, cobble, coin, cord, pole, through } from './sweep.ts';
+import { board, cobble, coin, cord, pole, through, thrown } from './sweep.ts';
 import { letters } from './sign.ts';
 
 type Thin = (into: Skinned, plain: boolean) => void;
@@ -67,7 +67,7 @@ export const well: Thin = (into, plain) => {
     for (let i = 0; i < n; i++) {
       const a = ((i + (c % 2) * 0.5) / n) * TAU;
       const k = c * 20 + i;
-      cobble(into, [Math.sin(a) * r, -0.05 + c * 0.235 + 0.1, Math.cos(a) * r], [0.185, 0.145, 0.125], tinted(rock('stone', 0.92), span(k, 0.68, 1.18), span(k + 9, -0.06, 0.08)), { turn: [0, a, span(k, -0.07, 0.07)], seed: k, plain, sides: c === 3 ? ['front', 'back', 'top'] : ['front'], moss: { skin: felted('moss', 0.62), at: (p, m) => 0.1 + noise3(p[0] * 3, p[1] * 3, p[2] * 3) * 1.4 + m[1] * 0.4 - p[1] * 0.5 } });
+      cobble(into, [Math.sin(a) * r, -0.05 + c * 0.235 + 0.1, Math.cos(a) * r], [0.185, 0.145, 0.125], tinted(rock('stone', 0.92), span(k, 0.68, 1.18), span(k + 9, -0.06, 0.08)), { turn: [0, a, span(k, -0.07, 0.07)], seed: k, plain, sides: c === 3 ? ['front', 'back', 'top'] : ['front'], moss: (p, m) => 0.1 + noise3(p[0] * 3, p[1] * 3, p[2] * 3) * 1.4 + m[1] * 0.4 - p[1] * 0.5 });
     }
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * TAU + 0.2;
@@ -165,9 +165,9 @@ export const washing: Thin = (into, plain) => {
   cloth(2.18, 0.46, (v) => [0.02 + 0.03 * v, 0.29 - 0.02 * v], { ...wool('oat', 0.94), scale: 6 }, 6, 0.33);
   cloth(2.18, 0.46, (v) => [0.37 + 0.02 * v, 0.64 - 0.03 * v], { ...wool('oat', 0.95), scale: 6 }, 7, 0.33);
   // One child's.
-  cloth(3.0, 0.44, (v) => [0.05 - 0.05 * v, 0.33 + 0.05 * v], { ...wool('indigo', 1.15), scale: 6 }, 8);
+  cloth(3.0, 0.44, (v) => [0.05 - 0.05 * v, 0.33 + 0.05 * v], { ...wool('slate', 0.95), scale: 6 }, 8);
   // And a pair of stockings, for best.
-  for (const k of [0, 1]) cloth(3.52 + k * 0.21, 0.56, (v) => [0, v < 0.82 ? 0.125 - 0.03 * v : 0.19], { ...wool('madder', 0.95), scale: 7 }, 9 + k);
+  for (const k of [0, 1]) cloth(3.52 + k * 0.21, 0.56, (v) => [0, v < 0.82 ? 0.125 - 0.03 * v : 0.19], { ...wool('rust', 1.05), scale: 7 }, 9 + k);
   if (plain) return;
   for (const x of [0.28, 0.78, 1.28, 1.55, 1.98, 2.22, 2.52, 2.8, 3.07, 3.32, 3.55, 3.76]) board(into, [x, rope(x) + 0.035, 0], [x, rope(x) - 0.045, 0], [1, 0, 0], 0.02, 0.026, tinted(GREY, 1.25), { steps: 1, seed: x });
 };
@@ -224,18 +224,26 @@ export const creel: Thin = (into, plain) => {
 
 /** A net, over anything there is to put it over, with its corks along the edge. `at` is where it would lie flat. */
 export function net(into: Skinned, at: (u: number, v: number) => P3, plain: boolean): void {
-  const twine: Skin = { ...knittedNet, scale: 2.1 };
-  const [n, m] = plain ? [3, 3] : [14, 9];
-  const rows = (flip: boolean): P3[][] => Array.from({ length: m + 1 }, (_, j) => Array.from({ length: n + 1 }, (_, i) => at((flip ? n - i : i) / n, j / m)));
-  sheet(into, rows(false), twine, (p) => 0.72 + 0.5 * noise3(p[0] * 7, p[1] * 7, p[2] * 7), () => 0.8);
-  sheet(into, rows(true), twine, () => 0.6, () => 0.5);
-  if (plain) return;
-  for (let i = 0; i < 11; i++) {
-    const p = at((i + 0.5) / 11, 1);
-    cobble(into, [p[0], p[1] - 0.01, p[2]], [0.05, 0.042, 0.042], tinted(timber('ginger', 0.7), span(i, 0.7, 1.15)), { turn: [0, i, 0.3], seed: i });
+  if (plain) return sheet(into, Array.from({ length: 4 }, (_, j) => Array.from({ length: 4 }, (_, i) => at(i / 3, j / 3))), TWINE);
+  // Every string of it goes across on the slant and there is another going the other way.
+  const [wide, slant] = [18, 0.45];
+  for (const m of [1, -1])
+    for (let i = m > 0 ? -Math.floor(wide * slant) : 0; i <= (m > 0 ? wide : wide * (1 + slant)); i++) {
+      const u = (v: number): number => i / wide + m * slant * v;
+      // Only as far as there is any net.
+      const [p, q] = [-i / wide / (m * slant), (1 - i / wide) / (m * slant)];
+      const [from, to] = [Math.max(0, Math.min(p, q)), Math.min(1, Math.max(p, q))];
+      if (to - from < 0.03) continue;
+      pole(into, (t) => at(Math.min(1, Math.max(0, u(from + (to - from) * t))), from + (to - from) * t), () => 0.0058, tinted(TWINE, span(i + m * 40, 0.75, 1.2)), 0, { sides: 3, steps: Math.max(2, Math.round((to - from) * 12)), seed: i });
+    }
+  cord(into, (t) => at(t, 1), 0.011, tinted(TWINE, 0.8), 0, { turns: 22, steps: 40, sides: 4 });
+  cord(into, (t) => at(t, 0), 0.011, tinted(TWINE, 0.8), 0, { turns: 22, steps: 40, sides: 4 });
+  for (let i = 0; i < 9; i++) {
+    const p = at((i + 0.5) / 9, 1);
+    thrown(into, [[0, -0.036], [0.03, -0.03], [0.036, 0], [0.03, 0.03], [0, 0.036]], tinted({ ...rock('raffiaDark', 0.95), rough: 0.95 }, span(i, 0.75, 1.2)), { sides: 9, fine: 1, seed: i, turn: ([x, y, z]) => [p[0] + y, p[1] + x - 0.004, p[2] + z] });
   }
 }
-const knittedNet: Skin = { ...wool('moorit', 0.62), layer: 'knit', fuzz: 0.2, rough: 0.98 };
+const TWINE: Skin = { ...wool('raffiaDark', 0.82), layer: 'straw', scale: 5, rough: 0.98, fuzz: 0.4 };
 
 /** A rowing boat with its face in the mud. Long ways is `z`. */
 export const keelUp = (long: number, half: number, high: number, skin: Skin, band: Skin): Thin => (into, plain) => {
@@ -255,7 +263,7 @@ export const keelUp = (long: number, half: number, high: number, skin: Skin, ban
         const lap = 1 + 0.03 * (k % 2 ? 1 : 0.4);
         const c = [at(j, k / rows, m), at(j + 1, k / rows, m), at(j + 1, (k + 1) / rows, m), at(j, (k + 1) / rows, m)].map(([x, y, z]) => [x * lap, y, z] as P3) as [P3, P3, P3, P3];
         const mid = (k + 0.5) / rows;
-        quad(into, m > 0 ? (c.reverse() as [P3, P3, P3, P3]) : c, [m * Math.sin(mid * 1.57), Math.cos(mid * 1.57) + 0.1, 0], { ...(k === rows - 1 ? band : skin), way: [0, 0, 1] }, { tone: span(k * 5 + m * 3, 0.76, 1.16), shade: 0.95 - 0.25 * mid });
+        quad(into, m < 0 ? (c.reverse() as [P3, P3, P3, P3]) : c, [m * Math.sin(mid * 1.57), Math.cos(mid * 1.57) + 0.1, 0], { ...(k === rows - 1 ? band : skin), way: [0, 0, 1] }, { tone: span(k * 5 + m * 3, 0.76, 1.16), shade: 0.95 - 0.25 * mid });
       }
   if (plain) return;
   board(into, [0, high * 0.8, -long * 0.96], [0, high * 0.8, long * 0.96], UP, 0.05, 0.07, tinted(OAK, 0.9), { steps: 8, seed: 3 });
@@ -264,7 +272,7 @@ export const keelUp = (long: number, half: number, high: number, skin: Skin, ban
 
 /** Somebody has been meaning to finish this since the spring. */
 export const trestleBoat: Thin = (into, plain) => {
-  put(into, keelUp(1.55, 0.6, 0.42, timber('madder', 0.72), timber('linen', 0.78)), plain, [0, 0.6, 0]);
+  put(into, keelUp(1.55, 0.6, 0.42, timber('rust', 0.8), timber('linen', 0.7)), plain, [0, 0.6, 0]);
   for (const z of [-0.8, 0.8]) {
     for (const m of [-1, 1]) for (const k of [-1, 1]) pole(into, (u) => [m * mix(0.42, 0.6, u), mix(0.6, 0, u), z + k * mix(0.02, 0.2, u)], () => 0.03, tinted(GREY, span(z + m + k, 0.7, 1)), 0, { sides: plain ? 4 : 6, steps: 2, plain });
     board(into, [-0.62, 0.62, z], [0.62, 0.62, z], UP, 0.1, 0.07, tinted(GREY, 0.85), { steps: 2, plain, seed: z });
@@ -327,7 +335,7 @@ export const stump = (high: number, r: number, lit: boolean): Thin => (into, pla
 
 /** A stone with jars on it: a candle end in each, and whatever came to look. */
 export const jars: Thin = (into, plain) => {
-  cobble(into, [0, 0.03, 0], [0.46, 0.13, 0.3], tinted(rock('stone', 0.86), 1), { plain, fine: !plain, seed: 12, moss: { skin: felted('moss', 0.6), at: (p, n) => noise3(p[0] * 4, 3, p[2] * 4) * 1.5 + n[1] * 0.2 } });
+  cobble(into, [0, 0.03, 0], [0.46, 0.13, 0.3], tinted(rock('stone', 0.86), 1), { plain, fine: !plain, seed: 12, moss: (p, n) => noise3(p[0] * 4, 3, p[2] * 4) * 1.5 + n[1] * 0.2 });
   if (plain) return;
   JARS.forEach(([x, z, s], i) => {
     const clay: Skin = { ...glass('sage', 0.62), rough: 0.2 };
@@ -363,12 +371,12 @@ export const keg: Thin = (into, plain) => {
 
 /** Everything anybody on the road could want, and a roof over it that has been a sail. The lantern hangs off the front. */
 export const pedlarCart: Thin = (into, plain) => {
-  const wood = timber('indigo', 1.05);
+  const wood = timber('slate', 0.7);
   crate(into, -0.5, 0.5, 0.56, 0.98, -0.78, 0.78, tinted(OAK, 0.8), 0.6);
   for (const m of [-1, 1]) {
     for (let k = 0; k < 3; k++) board(into, [m * 0.52, 0.62 + k * 0.14, -0.82], [m * 0.52, 0.625 + k * 0.14, 0.82], UP, 0.132, 0.026, tinted(wood, span(k + m * 3, 0.75, 1.2)), { steps: plain ? 1 : 3, plain, seed: k + m });
     for (const z of [-0.8, 0.8]) board(into, [m * 0.52, 0.5, z], [m * 0.52, 1.1, z], [0, 0, 1], 0.07, 0.05, timber('goldDeep', 0.8), { steps: 1, plain, seed: z });
-    wheel(into, [m * 0.6, 0.4, 0.1], 0.4, timber('madder', 0.85), 5 + m, plain);
+    wheel(into, [m * 0.6, 0.4, 0.1], 0.4, timber('rust', 0.85), 5 + m, plain);
     pole(into, through([[m * 0.4, 0.56, -0.8], [m * 0.4, 0.42, -1.2], [m * 0.36, 0.1, -1.6]]), () => 0.03, OAK, 0, { sides: plain ? 4 : 6, steps: 5, plain });
   }
   for (let k = 0; k < 3; k++) for (const m of [-1, 1]) board(into, [-0.52, 0.62 + k * 0.14, m * 0.82], [0.52, 0.62 + k * 0.14, m * 0.82], UP, 0.132, 0.026, tinted(wood, span(k + m * 7, 0.75, 1.2)), { steps: 1, plain, seed: k + m });
@@ -383,7 +391,7 @@ export const pedlarCart: Thin = (into, plain) => {
   for (const inner of [false, true]) {
     const rows = Array.from({ length: m + 1 }, (_, j) => Array.from({ length: n + 1 }, (_, i) => at(inner ? i : n - i, j, inner ? 0.012 : 0)));
     if (plain && inner) continue;
-    for (let j = 0; j < m; j++) sheet(into, [rows[j]!, rows[j + 1]!].reverse(), { ...wool(j % 2 ? 'madder' : 'oat', inner ? 0.55 : 0.95), scale: 5 }, (p) => 0.85 + 0.25 * noise3(p[0] * 6, p[1] * 6, p[2] * 6), () => (inner ? 0.45 : 0.95));
+    for (let j = 0; j < m; j++) sheet(into, [rows[j]!, rows[j + 1]!].reverse(), { ...wool(j % 2 ? 'rust' : 'oat', inner ? 0.55 : 0.95), scale: 5 }, (p) => 0.85 + 0.25 * noise3(p[0] * 6, p[1] * 6, p[2] * 6), () => (inner ? 0.45 : 0.95));
   }
   if (plain) return;
   // Pans, and ribbons, and one very small bell with no tongue in it.
@@ -412,7 +420,7 @@ export const tollHut: Thin = (into, plain) => {
   for (const [x, z] of [[-hx, hz], [hx, hz], [hx, -hz], [-hx, -hz]] as const) board(into, [x, -0.2, z], [x, eave + 0.08, z], [1, 0, 0], 0.1, 0.1, tinted(DARK, 1.1), { steps: 4, seed: x + z });
   roof(into, { long: hz, deep: hx + 0.04, eave, ridge, sag: 0.05, seed: 71, loose: 60, thick: 0.3, out: 0.2, turn: ([x, y, z]) => [z, y, -x] }, false);
   const f = sides[0] as Face;
-  casement(into, f, hx, 1.44, 0.62, 0.56, { glow: 0, bars: [1, 1], shutters: timber('madder', 0.72), seed: 73, off: 0.075 });
+  casement(into, f, hx, 1.44, 0.62, 0.56, { glow: 0, bars: [1, 1], shutters: timber('rust', 0.8), seed: 73, off: 0.075 });
   // A shelf, for the money, and a plate that has something to say about it.
   board(into, f.at(0.36, 1.08, 0.16), f.at(1.12, 1.08, 0.16), [0, 0, 1], 0.26, 0.04, tinted(OAK, 1.2), { steps: 2, seed: 4 });
   for (const s of [0.46, 1.0]) board(into, f.at(s, 0.88, 0.07), f.at(s, 1.07, 0.24), [1, 0, 0], 0.045, 0.045, OAK, { steps: 1, seed: s });
@@ -465,7 +473,7 @@ export const stoneBridge: Thin = (into, plain) => {
     const n = 15;
     for (let i = 0; i < n; i++) {
       const a = ((i + 0.5) / n) * Math.PI;
-      cobble(into, [o - m * 0.1, arch.y + Math.sin(a) * (arch.r + 0.17), Math.cos(a) * (arch.r + 0.17)], [0.2, 0.225, 0.3], tinted(rock('stonePale', 0.78), span(i + 200 + m, 0.74, 1.14)), { turn: [-(a - Math.PI / 2), 0, 0], seed: i + m * 40, fine: true, moss: { skin: felted('moss', 0.6), at: (p) => 0.7 - p[1] * 1.2 + noise3(p[0], p[1] * 3, p[2] * 3) } });
+      cobble(into, [o - m * 0.1, arch.y + Math.sin(a) * (arch.r + 0.17), Math.cos(a) * (arch.r + 0.17)], [0.2, 0.225, 0.3], tinted(rock('stonePale', 0.78), span(i + 200 + m, 0.74, 1.14)), { turn: [-(a - Math.PI / 2), 0, 0], seed: i + m * 40, fine: true, moss: (p) => 0.7 - p[1] * 1.2 + noise3(p[0], p[1] * 3, p[2] * 3) });
     }
   }
   // The roof of it, from a boat.

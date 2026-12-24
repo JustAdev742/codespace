@@ -1,10 +1,12 @@
 // A turntable for looking at puppets, for the person making them.
-// ?scene=puppets&who=hero, or &who=0,1,2 for a line-up, or &who=mump,wick for people off the road
+// ?scene=puppets&who=hero, or &who=0,1,2 for a line-up, or &who=mump,wick for people off the road, or &who=a.goat for a
+// thing; and &wears=goatslung puts a thing across everybody's shoulders
 
 import * as THREE from 'three';
 import { night, paint } from '../render/paint.ts';
 import type { Job } from '../sculpt/jobs.ts';
 import type { SoulKey } from '../sim/souls.ts';
+import type { ThingName } from '../sculpt/things.ts';
 import { BONE, BONES } from '../sculpt/rig.ts';
 import { geometryOf, isPuppet, sculptAll } from '../sculpt/workshop.ts';
 
@@ -18,8 +20,12 @@ export async function puppets(q: URLSearchParams): Promise<void> {
   scene.background = new THREE.Color(solid ? '#d8cfb8' : '#232a3d');
   const t0 = performance.now();
   const who = (q.get('who') ?? 'hero').split(',');
-  const jobs = who.map((w): Job => (w === 'hero' ? { kind: 'hero' } : /^\d+$/.test(w) ? { kind: 'folk', id: Number(w) } : { kind: 'soul', key: w as SoulKey }));
-  const made = (await sculptAll(jobs)).filter(isPuppet);
+  const thing = (w: string): Job => ({ kind: 'thing', name: w as ThingName });
+  const jobs = who.map((w): Job => (w.startsWith('a.') ? thing(w.slice(2)) : w === 'hero' ? { kind: 'hero' } : /^\d+$/.test(w) ? { kind: 'folk', id: Number(w) } : { kind: 'soul', key: w as SoulKey }));
+  const all = await sculptAll(jobs);
+  const made = all.filter(isPuppet);
+  const things = all.filter((m) => !isPuppet(m));
+  const worn = q.has('wears') ? (await sculptAll([thing(q.get('wears') as string)]))[0] : undefined;
   const gap = Number(q.get('gap') ?? 0.95);
   const mat = solid ? new THREE.MeshBasicMaterial({ color: 0 }) : paint();
   let tris = 0;
@@ -54,6 +60,19 @@ export async function puppets(q: URLSearchParams): Promise<void> {
     mesh.bind(new THREE.Skeleton(bones, inverse), new THREE.Matrix4());
     mesh.frustumCulled = false;
     scene.add(mesh);
+    if (worn) {
+      const on = new THREE.Mesh(geometryOf(worn.skin), mat);
+      on.position.set(0, 1.37, 0.0);
+      root.add(on);
+      tris += (on.geometry.index?.count ?? 0) / 3;
+    }
+  });
+  things.forEach((t, n) => {
+    const m = new THREE.Mesh(geometryOf(t.skin), q.has('shade') ? new THREE.MeshNormalMaterial() : mat);
+    tris += (m.geometry.index?.count ?? 0) / 3;
+    m.position.x = (n - (things.length - 1) / 2) * gap;
+    m.rotation.y = turn;
+    scene.add(m);
   });
   const key = new THREE.DirectionalLight('#ffd9a8', 2.6);
   key.position.set(2.4, 2.2, 2.6);

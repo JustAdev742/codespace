@@ -7,6 +7,7 @@ import type { P3, Skin } from './shape.ts';
 import { felted, flesh, glass, leather, metal, timber, toned, wool } from './skins.ts';
 import { coin, cord, pole, through, type Line } from './sweep.ts';
 import { tool } from './tools.ts';
+import { sheet } from './house.ts';
 
 export type Held =
   | 'crook' | 'mothnet' | 'mothjar' | 'mug' | 'oar' | 'horn' | 'tankard' | 'spoon' | 'candle' | 'pin' | 'hammer' | 'scroll' | 'stick'
@@ -127,11 +128,27 @@ const MAKE: Record<Held, Thin> = {
     turned(into, [0, 0.3, -0.078], 0.156, (u) => (u < 0.25 || u > 0.75 ? 0.036 : 0.03), metal('ironWorn', 0.95), plain, { along: [0, 0, 1], sides: 9, steps: 8 });
   },
 
-  // The record. There's a good deal more of it in the shed.
+  // The record, open where he has got to. There's a good deal more of it in the shed.
   scroll: (into, plain) => {
-    turned(into, [-0.24, 0.02, 0], 0.48, (u) => 0.044 * (u < 0.02 || u > 0.98 ? 0.86 : 1), wool('linen', 0.98), plain, { along: [1, 0, 0], sides: 11, steps: 10 });
-    for (const x of [-0.27, 0.24]) turned(into, [x, 0.02, 0], 0.03, () => 0.02, timber('timber', 1), plain, { along: [1, 0, 0], sides: 7, steps: 2 });
-    if (!plain) for (const [x, c] of [[-0.12, wool('madder', 1)], [0.13, wool('gold', 1)]] as const) cord(into, (u) => [x, 0.02 + 0.046 * Math.cos(u * TAU), 0.046 * Math.sin(u * TAU)], 0.007, c, B, { turns: 6, steps: 16, sides: 4 });
+    const wood = timber('timber', 1);
+    const [half, long] = [0.125, 0.4];
+    // Held by the roller at the top, and let down in front of him.
+    turned(into, [-half - 0.035, 0.0, 0.02], half * 2 + 0.07, (u) => (u < 0.07 || u > 0.93 ? 0.014 : 0.024), wood, plain, { along: [1, 0, 0], sides: 8, steps: 12 });
+    turned(into, [-half - 0.035, -long, 0.055], half * 2 + 0.07, (u) => (u < 0.07 || u > 0.93 ? 0.014 : 0.03), wood, plain, { along: [1, 0, 0], sides: 8, steps: 12 });
+    const fall = (x: number, u: number): P3 => [x, -long * u, 0.044 + 0.035 * u + 0.022 * Math.sin(u * Math.PI) + 0.004 * Math.sin(x * 30 + u * 5)];
+    const paper: Skin = { ...wool('linen', 0.95), layer: 'felt', scale: 2 };
+    const n = plain ? 2 : 8;
+    const side = (m: 1 | -1): readonly P3[][] => Array.from({ length: n + 1 }, (_, i) => [0, 1, 2, 3, 4].map((j) => { const p = fall(m * (-half + (j * half) / 2), i / n); return [p[0], p[1], p[2] + 0.002 * m] as P3; }));
+    sheet(into, side(1), paper);
+    sheet(into, side(-1), paper, () => 0.8);
+    if (plain) return;
+    // Everything that has ever happened here, in a very small hand; and one thing underlined.
+    for (const m of [1, -1])
+      for (let i = 0; i < 13; i++) {
+        const u = 0.07 + i * 0.066;
+        const to = i % 5 === 4 ? 0.02 : half - 0.025 - 0.03 * (((i * 7) % 4) / 4);
+        pole(into, (t) => { const p = fall(m * (-half + 0.022 + (to + half - 0.022) * t), u); return [p[0], p[1] + 0.0022 * Math.sin(t * 46 + i), p[2] + 0.003 * m]; }, () => 0.0021, i === 8 ? leather('madder', 1.0) : leather('bark', 0.7), B, { sides: 3, steps: 16 });
+      }
   },
 
   stick: (into, plain) => pole(into, through([[0.012, -0.78, 0], [-0.008, -0.5, 0.008], [0.01, -0.2, -0.004], [0, 0.02, 0], [0, 0.07, 0.028], [0, 0.066, 0.09]]), (u) => 0.0165 - 0.004 * (1 - u) + 0.004 * Math.max(0, noise3(u * 15, 3, 1)), timber('bark', 1.5), B, { sides: plain ? 4 : 8, steps: plain ? 5 : 20, plain, seed: 9 }),

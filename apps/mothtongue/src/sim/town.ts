@@ -436,7 +436,7 @@ export function douse(world: World, h: Hero): void {
 
 const portAt = inTown(PORT.u, (PORT.v0 + PORT.v1) / 2);
 /** Where the gate can be got hold of from: the wet end of the landing. */
-const POST = inTown(PORT.u, PORT.v0 - 0.3);
+const POST = inTown(PORT.u, DOCK.v0 + DOCK.landing / 2);
 
 /** Everything any of it can do to a water-gate, and what she has to do to make it do it. */
 function opens(h: Hero, by: 'strike' | 'ring' | 'dodge' | 'there'): ThingId | null {
@@ -475,7 +475,7 @@ function opens(h: Hero, by: 'strike' | 'ring' | 'dodge' | 'there'): ThingId | nu
 /** What it goes up on her shoulders for, if she is down there; and how long she has hold of it. */
 const LIFTS = new Set<ThingId>(['goat', 'bull', 'arms', 'grip', 'hot', 'fire', 'church', 'hooves', 'giant', 'unseen']);
 export const LIFTING = 2.35;
-const UNDER_IT = inTown(PORT.u + 0.38, PORT.v0 - 0.36);
+const UNDER_IT = inTown(PORT.u + 0.38, DOCK.v0 + DOCK.landing / 2);
 
 function openPort(world: World, h: Hero, how: ThingId): void {
   const t = town(world);
@@ -525,7 +525,7 @@ function port(world: World, h: Hero, dt: number): void {
     who.vel.x = who.vel.z = 0;
     who.pos.x += (UNDER_IT.x - who.pos.x) * k;
     who.pos.z += (UNDER_IT.z - who.pos.z) * k;
-    who.yaw += wrap(townYaw(-0.5) - who.yaw) * k;
+    who.yaw += wrap(townYaw(-1.45) - who.yaw) * k;
     if (p.t >= LIFTING) {
       p.lift = false;
       who.state = 'move';

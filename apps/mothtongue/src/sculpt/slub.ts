@@ -21,7 +21,9 @@ const V = GATE.v;
 /** The water, from the square. */
 const WET = WATER - SQUARE;
 const MADDER = timber('madder', 0.62);
-const INDIGO = timber('indigo', 0.95);
+const INDIGO = timber('slate', 0.62);
+/** Every shutter in the place was done from the same pot, the year of the wedding. */
+const FADED = timber('rust', 0.8);
 const IRON = metal('iron', 1.15);
 const ROPE = straws('oatDark', 0.62);
 
@@ -84,8 +86,8 @@ export const townWall: Thin = (into, plain) => {
   masonry(into, inn(l, -wide, deep / 2), { s0: 0, s1: -wide - l, y0: -0.05, y1: 3.1, top: (s) => wallTop(-wide - s), size: 1.08, seed: 4, green: 0.12 });
   masonry(into, out(wide, r, deep / 2), { s0: 0, s1: r - wide, y0: -0.5, y1: 3.1, top: (s) => wallTop(wide + s), size: 1.12, seed: 5, green: 0.26 });
   masonry(into, inn(wide, r, deep / 2), { s0: 0, s1: r - wide, y0: -0.05, y1: 3.1, top: (s) => wallTop(r - s), size: 1.08, seed: 6, green: 0.1 });
-  coping(into, faceOf(l - 0.05, V, -wide, V), 0, -wide - l + 0.05, (s) => wallTop(l + s) + 0.05, { wide: deep + 0.2, thick: 0.085, seed: 2, long: 0.7 });
-  coping(into, faceOf(wide, V, r, V), 0, r - wide, (s) => wallTop(wide + s) + 0.05, { wide: deep + 0.2, thick: 0.085, seed: 8, long: 0.7 });
+  coping(into, faceOf(l - 0.05, V, -wide, V), 0, -wide - l + 0.05, (s) => wallTop(l + s) + 0.03, { wide: deep + 0.2, thick: 0.085, seed: 2, long: 0.7, bed: deep / 2 - 0.05 });
+  coping(into, faceOf(wide, V, r, V), 0, r - wide, (s) => wallTop(wide + s) + 0.03, { wide: deep + 0.2, thick: 0.085, seed: 8, long: 0.7, bed: deep / 2 - 0.05 });
   // Where the wall stops, because there is a river.
   masonry(into, faceOf(l, V - deep / 2, l, V + deep / 2), { s0: 0, s1: deep, y0: -3.4, y1: 3.05, size: 1.1, seed: 9, green: 0.3, tide: WET + 0.35 });
   // The gatehouse: a pair of legs, and an arch of stones that were chosen for it.
@@ -108,7 +110,7 @@ export const townWall: Thin = (into, plain) => {
       for (let i = 0; i < 5; i++) {
         const w = i % 2 ? 0.24 : 0.34;
         const h = spring / 5;
-        cobble(into, f.at(wide + m * (half + w - 0.03), h * (i + 0.5), -0.15 + 0.03), [w * 1.05, (h / 2) * 1.12, 0.17], tinted(rock('stonePale', 0.86), span(seed + i + m * 9, 0.8, 1.12), 0.03), { turn: [0, f.yaw, span(seed + i, -0.03, 0.03)], seed: seed + i * 3 + m, sides: ['front', 'left', 'right'], fine: true });
+        cobble(into, f.at(wide + m * (half + w - 0.03), h * (i + 0.5), -0.15 + 0.03), [w * 1.05, (h / 2) * 1.12, 0.17], tinted(rock('stonePale', 0.68), span(seed + i + m * 9, 0.8, 1.12), 0.03), { cut: true, turn: [0, f.yaw, span(seed + i, -0.03, 0.03)], seed: seed + i * 3 + m, sides: ['front', 'left', 'right'], fine: true });
       }
     const n = 13;
     for (let i = 0; i < n; i++) {
@@ -116,7 +118,7 @@ export const townWall: Thin = (into, plain) => {
       const key = i === (n - 1) / 2;
       const long = key ? 0.27 : span(seed + i * 7, 0.185, 0.225);
       const mid = half + long - 0.02;
-      cobble(into, f.at(wide + Math.cos(a) * mid, spring + Math.sin(a) * mid, -0.15 + (key ? 0.075 : 0.035)), [((Math.PI * mid) / n / 2) * 1.1, long, 0.17], tinted(rock('stonePale', 0.86), span(seed + i, 0.8, 1.14), 0.03), { turn: [0, f.yaw, a - Math.PI / 2], seed: seed + i, sides: ['front', 'foot', 'left', 'right'], fine: true });
+      cobble(into, f.at(wide + Math.cos(a) * mid, spring + Math.sin(a) * mid, -0.15 + (key ? 0.075 : 0.035)), [((Math.PI * mid) / n / 2) * 1.1, long, 0.17], tinted(rock('stonePale', 0.68), span(seed + i, 0.8, 1.14), 0.03), { cut: true, turn: [0, f.yaw, a - Math.PI / 2], seed: seed + i, sides: ['front', 'foot', 'left', 'right'], fine: true });
     }
   }
   // Under it, and down both sides of whoever is walking through.
@@ -132,7 +134,7 @@ export const townWall: Thin = (into, plain) => {
       const a = ((i + (k % 2 ? 0.5 : 0.2)) / 10.7) * Math.PI;
       if (a > Math.PI) continue;
       const z = V - thick + 0.24 + k * 0.33;
-      cobble(into, [Math.cos(a) * (half + 0.18), spring + Math.sin(a) * (half + 0.18), z], [0.235, 0.16, 0.2], tinted(rock('stone', 0.8), span(i * 4 + k, 0.72, 1.14)), { turn: [0, 0, a - Math.PI / 2], seed: i * 5 + k, sides: ['foot', 'left', 'right', 'front', 'back'] });
+      cobble(into, [Math.cos(a) * (half + 0.18), spring + Math.sin(a) * (half + 0.18), z], [0.235, 0.16, 0.2], tinted(rock('stone', 0.8), span(i * 4 + k, 0.72, 1.14)), { cut: true, turn: [0, 0, a - Math.PI / 2], seed: i * 5 + k, sides: ['foot', 'left', 'right', 'front', 'back'] });
     }
   for (let i = 0; i < 12; i++) {
     const [a, b] = [(i / 12) * Math.PI, ((i + 1) / 12) * Math.PI];
@@ -144,13 +146,15 @@ export const townWall: Thin = (into, plain) => {
   for (const m of [1, -1]) {
     const f = m > 0 ? out(-wide - 0.08, wide + 0.08, thick + 0.12) : inn(-wide - 0.08, wide + 0.08, thick + 0.12);
     const w = wide * 2 + 0.16;
-    for (let i = 0; i < 7; i++) board(into, f.at(0.24 + (i * (w - 0.48)) / 6, floor - 0.1, -0.3), f.at(0.24 + (i * (w - 0.48)) / 6, floor - 0.1, 0.05 + span(i + m, 0, 0.05)), UP, 0.15, 0.15, DARK, { seed: i + m * 7, steps: 2 });
+    // The ends of what it stands on, except where the arch is in the way; and boards, for anybody who looks up.
+    for (const s of [0.2, 0.62, 1.04, w - 1.04, w - 0.62, w - 0.2]) board(into, f.at(s, floor - 0.1, -0.3), f.at(s, floor - 0.1, 0.045 + span(s * 7 + m, 0, 0.04)), UP, 0.17, 0.15, DARK, { seed: s * 3 + m * 7, steps: 2 });
+    quad(into, [f.at(0, floor - 0.015, -0.4), f.at(w, floor - 0.015, -0.4), f.at(w, floor - 0.015, 0.04), f.at(0, floor - 0.015, 0.04)], [0, -1, 0], DARK, { shade: 0.45 });
     panel(into, f, { s0: 0, s1: w, y0: floor, y1: eave + 0.3, seed: 41 + m, damp: 0, dark: (_s, y) => Math.min(1, 0.35 + (eave + 0.25 - y) * 1.3) });
-    beam(into, f, [-0.04, floor + 0.08], [w + 0.04, floor + 0.06], 0.22, { proud: 0.06 });
-    beam(into, f, [0, eave - 0.02], [w, eave], 0.18, { proud: 0.05 });
-    for (const s of [0.08, w * 0.3, w * 0.7, w - 0.08]) beam(into, f, [s, floor + 0.12], [s, eave], 0.17, { proud: 0.045, seed: s * 9 + m });
-    for (const k of [-1, 1]) beam(into, f, [w / 2 + k * (w / 2 - 0.2), eave - 0.1], [w / 2 + k * (w * 0.3), floor + 0.22], 0.13, { proud: 0.03, seed: k + m * 5 });
-    casement(into, f, w / 2, floor + 0.86, 0.86, 0.72, { glow: m > 0 ? 0.55 : 0.3, shutters: MADDER, bars: [2, 1], seed: 50 + m });
+    beam(into, f, [-0.04, floor + 0.08], [w + 0.04, floor + 0.06], 0.22, { proud: 0.105, thick: 0.18 });
+    beam(into, f, [0, eave - 0.02], [w, eave], 0.18, { proud: 0.075 });
+    for (const s of [0.08, w * 0.3, w * 0.7, w - 0.08]) beam(into, f, [s, floor + 0.12], [s, eave], 0.17, { proud: 0.075, seed: s * 9 + m });
+    for (const k of [-1, 1]) beam(into, f, [w / 2 + k * (w / 2 - 0.2), eave - 0.1], [w / 2 + k * (w * 0.3), floor + 0.22], 0.13, { proud: 0.06, seed: k + m * 5 });
+    casement(into, f, w / 2, floor + 0.86, 0.86, 0.72, { glow: m > 0 ? 0.55 : 0.3, shutters: FADED, bars: [2, 1], seed: 50 + m });
   }
   for (const m of [-1, 1]) {
     const d = thick + 0.12;
@@ -336,7 +340,7 @@ export const yardDoor: Thin = (into, plain) => {
   if (plain) return crate(into, a, b, 0.03, 2.8, v - 0.04, v + 0.04);
   const f = faceOf(a, v, b, v);
   const mid = YARD.wide / 2;
-  quad(into, [f.at(0, 0, -0.12), f.at(mid * 2, 0, -0.12), f.at(mid * 2, 2.84, -0.12), f.at(0, 2.84, -0.12)], f.n, { ...rock('hay', 1.5), layer: 'brush' }, { glow: 1.5, shade: 0.5 });
+  quad(into, [f.at(0, 0, -0.12), f.at(mid * 2, 0, -0.12), f.at(mid * 2, 2.84, -0.12), f.at(0, 2.84, -0.12)], f.n, { ...rock('ginger', 1.1), layer: 'brush' }, { glow: 0.75, shade: 0.5 });
   for (const m of [0, 1]) {
     const [s0, s1] = m ? [mid + 0.022, mid * 2 - 0.02] : [0.02, mid - 0.022];
     const n = 5;
@@ -393,7 +397,7 @@ export const cottage: Thin = (into, plain) => {
   beam(into, f, [s0 - 0.24, high + 0.13], [s1 + 0.26, high + 0.1], 0.2, { proud: 0.09, thick: 0.44, skin: OAK, seed: 122, steps: 5 });
   quad(into, [f.at(s0, high + 0.01, 0.02), f.at(s0, high + 0.01, -0.35), f.at(s1, high + 0.01, -0.35), f.at(s1, high + 0.01, 0.02)], [0, -1, 0], OAK, { shade: 0.5 });
   cobble(into, f.at((s0 + s1) / 2, 0.01, -0.1), [wide / 2 + 0.13, 0.055, 0.32], rock('stonePale', 0.78), { turn: [0, f.yaw, 0.01], seed: 9, sides: ['front', 'top', 'left', 'right'], fine: true });
-  casement(into, f, w - 0.86, 1.36, 0.6, 0.6, { glow: 0.75, bars: [1, 1], shutters: MADDER, seed: 121 });
+  casement(into, f, w - 0.86, 1.36, 0.6, 0.6, { glow: 0.75, bars: [1, 1], shutters: FADED, seed: 121 });
   casement(into, f, 0.86, 1.42, 0.44, 0.5, { glow: 0.75, bars: [1, 0], seed: 123 });
   // Something in a pot on the sill of it.
   for (let i = 0; i < 3; i++) {
@@ -490,10 +494,11 @@ export const quay: Thin = (into, plain) => {
       const h = Math.min(span(seed * 31 + i, 0.27, 0.36), Math.max(0.2, -0.04 - y));
       const wet = y + h / 2 < WET + 0.3 ? 0.55 : 1;
       cobble(into, g.at(0.25, y + h / 2, -nose / 2 + 0.03), [0.31, (h / 2) * 1.32, nose / 2 + 0.05], tinted(RIVER, span(seed * 7 + i, 0.72, 1.12) * wet, span(seed + i * 3, -0.06, 0.08)), {
+        cut: true,
         turn: [span(seed + i, -0.03, 0.03), g.yaw + span(seed + i * 5, -0.05, 0.05), span(seed + i * 9, -0.04, 0.04)],
         seed: seed * 50 + i,
         sides: ['front', 'left', 'right'],
-        moss: { skin: felted('moss', 0.6), at: (p) => 1.4 * noise3(p[0] * 1.9 + seed, p[1] * 2.4, p[2] * 1.9) - 0.2 + (p[1] < WET + 0.8 ? 0.5 : 0) },
+        moss: (p) => 1.4 * noise3(p[0] * 1.9 + seed, p[1] * 2.4, p[2] * 1.9) - 0.2 + (p[1] < WET + 0.8 ? 0.5 : 0),
       });
       y += h;
     }
@@ -512,10 +517,10 @@ export const quay: Thin = (into, plain) => {
     // Packed underneath with whatever was left over, so that there is no looking through it.
     crate(into, u - (u1 - u0) / n / 2 - 0.02, u1, bed, y - 0.13, d.v0, inner, rock('stoneDark', 0.95), 0.8);
     // Each of them has a dip in the middle from four hundred years of herring.
-    for (let i = 0; i < 2; i++) cobble(into, [u + 0.02, y - 0.14, d.v0 + 0.34 + i * 0.66], [(u1 - u0) / n / 2 + 0.09, 0.15, 0.36], tinted(rock('stone', 0.85), span(k * 3 + i, 0.75, 1.15) * (y < WET + 0.7 ? 0.62 : 1)), { sides: ['top', 'left', 'front', 'back', 'right'], seed: k + i * 7, turn: [0, span(k + i, -0.03, 0.03), span(k * 2 + i, -0.02, 0.02)], fine: true });
+    for (let i = 0; i < 2; i++) cobble(into, [u + 0.02, y - 0.14, d.v0 + 0.34 + i * 0.66], [(u1 - u0) / n / 2 + 0.09, 0.15, 0.36], tinted(rock('stone', 0.85), span(k * 3 + i, 0.75, 1.15) * (y < WET + 0.7 ? 0.62 : 1)), { cut: true, sides: ['top', 'left', 'front', 'back', 'right'], seed: k + i * 7, turn: [0, span(k + i, -0.03, 0.03), span(k * 2 + i, -0.02, 0.02)], fine: true });
   }
   const side = faceOf(-9.4, inner, u0, inner);
-  masonry(into, side, { s0: 0, s1: side.long, y0: bed, y1: low + 0.3, top: (s) => (-9.4 + s > d.slip ? low + 0.32 : low + 0.32 - (d.slip + 9.4 - s) * 0.9), size: 1, seed: 211, crown: true, ends: ['back', 'left', 'right'], green: 0.25, tide: WET + 0.4 });
+  masonry(into, side, { s0: 0, s1: side.long, y0: bed, y1: low + 0.3, top: (s) => (-9.4 + s > d.kerb ? low + 0.32 : low + 0.03), size: 1, seed: 211, crown: true, ends: ['back', 'left', 'right'], green: 0.25, tide: WET + 0.4 });
   const stair = faceOf(u0, inner + 0.12, u1, inner + 0.12);
   masonry(into, stair, { s0: 0, s1: u1 - u0, y0: bed, y1: 0.12, size: 1, seed: 212, green: 0.15, tide: WET + 0.4 });
   masonry(into, faceOf(u1, inner - 0.06, u0, inner - 0.06), { s0: 0, s1: u1 - u0, y0: low, y1: 0.12, size: 0.95, seed: 213, green: 0.05 });
@@ -543,24 +548,26 @@ export const landing: Thin = (into, plain) => {
   const low = d.floor - SQUARE;
   crate(into, d.slip - 0.02, STEPS.u0 + 0.1, WET - 0.65, low - 0.14, d.v0, d.v0 + d.landing, rock('stoneDark', 0.9), 0.8);
   for (let i = 0; i < 4; i++)
-    cobble(into, [d.slip - 0.08 - 0.12 * (i >> 1), low - 0.3 - 0.27 * (i >> 1), d.v0 + 0.34 + (i % 2) * 0.66], [0.16, 0.16, 0.37], tinted(rock('stone', 0.55), span(i + 60, 0.75, 1.1)), { sides: ['front', 'left', 'right', 'back', 'top'], seed: i + 60, turn: [0, span(i, -0.05, 0.05), 0.1] });
+    cobble(into, [d.slip - 0.08 - 0.12 * (i >> 1), low - 0.3 - 0.27 * (i >> 1), d.v0 + 0.34 + (i % 2) * 0.66], [0.16, 0.16, 0.37], tinted(rock('stone', 0.55), span(i + 60, 0.75, 1.1)), { cut: true, sides: ['front', 'left', 'right', 'back', 'top'], seed: i + 60, turn: [0, span(i, -0.05, 0.05), 0.1] });
   for (let i = 0; i < 16; i++) {
     const u = -10.42 + (i % 8) * 0.56 + 0.2;
     const y = u > d.slip ? low : low + ((d.bed - d.floor) * (d.slip - u)) / 1.5;
-    cobble(into, [u, Math.max(low - 1.3, y) - 0.11, d.v0 + 0.34 + Math.floor(i / 8) * 0.66], [0.31, 0.13, 0.36], tinted(rock('stone', 0.6), span(i + 40, 0.75, 1.15)), { sides: ['top', 'front', 'left', 'right', 'back'], seed: i + 40, turn: [0, 0, u > d.slip ? 0 : 0.75] });
+    cobble(into, [u, Math.max(low - 1.3, y) - 0.11, d.v0 + 0.34 + Math.floor(i / 8) * 0.66], [0.31, 0.13, 0.36], tinted(rock('stone', 0.6), span(i + 40, 0.75, 1.15)), { cut: true, sides: ['top', 'front', 'left', 'right', 'back'], seed: i + 40, turn: [0, 0, u > d.slip ? 0 : 0.75] });
   }
 };
 
 export const portcullis: Thin = (into, plain) => {
   const { u, v0, v1 } = PORT;
   const high = 1.0 - (WET + PORT.stuck) + 0.75;
+  const bars = 10;
+  const bar = (i: number): number => v0 + 0.14 + (i * (v1 - v0 - 0.28)) / (bars - 1);
   if (plain) {
-    for (let i = 0; i < 7; i++) crate(into, u - 0.04, u + 0.04, 0, high, v0 + 0.14 + (i * (v1 - v0 - 0.28)) / 6 - 0.045, v0 + 0.14 + (i * (v1 - v0 - 0.28)) / 6 + 0.045);
+    for (let i = 0; i < bars; i++) crate(into, u - 0.04, u + 0.04, 0, high, bar(i) - 0.045, bar(i) + 0.045);
     for (const y of [0.3, 0.95, 1.6]) crate(into, u - 0.03, u + 0.03, y, y + 0.1, v0, v1);
     return;
   }
-  for (let i = 0; i < 7; i++) {
-    const v = v0 + 0.14 + (i * (v1 - v0 - 0.28)) / 6;
+  for (let i = 0; i < bars; i++) {
+    const v = bar(i);
     board(into, [u, 0.0, v], [u, high, v + span(i, -0.01, 0.01)], [0, 0, 1], 0.1, 0.09, tinted(OAK, 0.85), { seed: i, steps: 5 });
     pole(into, through([[u, 0.12, v], [u, 0.0, v], [u, -0.16, v]]), (t) => 0.06 * (1 - t) + 0.004, IRON, 0, { sides: 4, steps: 3 });
   }
@@ -622,7 +629,7 @@ export const breadBoat: Thin = (into, plain) => {
   const wide = (t: number): number => 0.78 * Math.max(0.02, 1 - Math.abs(t) ** 2.4) ** 0.62;
   const sheer = (t: number): number => 0.42 + 0.3 * t * t;
   const n = 14;
-  const hull = timber('indigo', 0.8);
+  const hull = timber('slate', 0.62);
   const inside = tinted(GREY, 0.8);
   // Three strakes a side, each lapped over the one below it, and the same again from inside.
   for (const m of [-1, 1])

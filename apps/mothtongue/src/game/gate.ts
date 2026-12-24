@@ -107,7 +107,7 @@ const before = (s: Saying, n: number, on: readonly Detail[]): Angle => {
 const NAMING_BOTH: Angle = { from: [-1.02, 5.05, 0.42], to: [0.15, -2, 3.35], fov: 67, by: [0.02, 0.1, 0.02], lamp: [2.2, 6.2, 2.6] };
 
 /** From out on the river, over everybody's breakfast: the gate, whoever has got under it, and the whole quay leaning on the rail to see. */
-const UP_IT_GOES: Angle = { from: [-13.4, -2.45, -1.45], to: [-8.9, -0.62, -1.36], fov: 43, by: [0.14, 0.02, 0.02] };
+const UP_IT_GOES: Angle = { from: [-13.7, -1.0, -1.75], to: [-8.9, -1.02, -1.08], fov: 41, by: [0.16, 0.0, 0.03] };
 
 /** From across the porridge. */
 const FROM_INSIDE: Angle = { from: [8.98, 1.36, 1.17], to: [6.2, 0.6, 0.8], fov: 45, by: [-0.06, 0, 0] };

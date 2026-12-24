@@ -8,7 +8,7 @@ import { clamp, lerp, offWay, smooth } from '../sim/vec.ts';
 import { EDGE, cakeY, drawnY, laneY, roadside } from './bank.ts';
 import { countryAt, shoreAt } from './lane.ts';
 import { fbm3, hash, noise3 } from './noise.ts';
-import { AIR, AIRS, RINGS, SKIES, SKY_IN, night, paint } from './paint.ts';
+import { AIR, AIRS, DRAWN_BACK, RINGS, SKIES, SKY_IN, night, paint } from './paint.ts';
 import { mixTint, tint } from './palette.ts';
 import { LAYER, laid } from './textures.ts';
 import { flattened } from './tracks.ts';
@@ -287,10 +287,51 @@ export function makeRiver(): THREE.Mesh {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
-  const mat = new THREE.ShaderMaterial({
+  // The side of the hole there is in it round anybody it is good to: so far round, and so far out.
+  const [ROUND, OUT_] = [60, 13];
+  const ring: number[] = [];
+  const web: number[] = [];
+  for (let j = 0; j <= OUT_; j++) for (let i = 0; i <= ROUND; i++) ring.push((i / ROUND) * Math.PI * 2, 0.4 + (0.606 * j) / OUT_, 0);
+  for (let j = 0; j < OUT_; j++)
+    for (let i = 0; i < ROUND; i++) {
+      const a = j * (ROUND + 1) + i;
+      web.push(a, a + 1, a + ROUND + 1, a + 1, a + ROUND + 2, a + ROUND + 1);
+    }
+  const hole = new THREE.BufferGeometry();
+  hole.setAttribute('position', new THREE.Float32BufferAttribute(ring, 3));
+  hole.setIndex(web);
+  const water = (which: number): THREE.ShaderMaterial => new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
-    uniforms: { uStuff: night.uStuff, uTime: night.uTime, uPlash: night.uPlash, ...AIRS, ...SKIES },
-    vertexShader: `varying vec3 vP; varying vec2 vUv; void main() { vUv = uv; vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,
+    defines: which < 0 ? {} : { HOLE: which },
+    uniforms: { uStuff: night.uStuff, uTime: night.uTime, uPlash: night.uPlash, uParted: night.uParted, ...AIRS, ...SKIES },
+    vertexShader: /* glsl */ `
+varying vec3 vP;
+varying vec2 vUv;
+#ifdef HOLE
+uniform float uTime;
+varying vec4 vFall;
+${DRAWN_BACK}
+// It heaps up a little at the edge before it goes down, like anybody.
+float fall(float rho, float sure) {
+  float s = clamp((1.0 - rho) / 0.5, 0.0, 1.0);
+  return (0.075 * sin(3.14159 * min(1.0, s * 3.2)) * step(s, 0.3125) - 1.3 * s * s * (3.0 - 2.0 * s)) * sure;
+}
+void main() {
+  vec4 who = uParted[HOLE];
+  float brim = brimOf(who, position.x);
+  float rho = position.y;
+  vec2 out2 = vec2(cos(position.x), sin(position.x));
+  float sure = smoothstep(0.0, 0.4, who.w);
+  float y = fall(rho, sure);
+  float lean = (fall(rho + 0.01, sure) - y) / max(0.01 * brim, 0.002);
+  vFall = vec4(-out2 * lean, clamp((1.0 - rho) / 0.5, 0.0, 1.0), rho * brim);
+  vUv = vec2(position.x, 0.5);
+  vP = vec3(who.x + out2.x * brim * rho, ${WATER.toFixed(3)} + y, who.y + out2.y * brim * rho);
+  gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
+}
+#else
+void main() { vUv = uv; vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }
+#endif`,
     fragmentShader: /* glsl */ `
 precision highp sampler2DArray;
 uniform sampler2DArray uStuff;
@@ -303,7 +344,17 @@ ${SKY_IN}
 ${RINGS}
 ${QUAY_IN}
 ${WAVELETS}
+${DRAWN_BACK}
+#ifdef HOLE
+varying vec4 vFall;
+#endif
 void main() {
+#ifdef HOLE
+  vec2 down = vFall.xy;
+#else
+  if (partedAt(vP.xz) > 0.0) discard;
+  vec2 down = vec2(0.0);
+#endif
   vec3 v = normalize(vP - cameraPosition);
   float away = distance(vP, cameraPosition);
   vec2 q = vP.xz * 0.035;
@@ -314,7 +365,7 @@ void main() {
   vec2 r1 = texture(uStuff, vec3(vP.xz * vec2(0.17, 0.34) + uTime * vec2(0.021, 0.008), 7.0)).xy - 0.5;
   vec2 r2 = texture(uStuff, vec3(vP.zx * vec2(0.62, 0.4) + uTime * vec2(-0.017, 0.043), 7.0)).xy - 0.5;
   vec2 rip = (r1 * 0.42 + r2.yx * 0.3) * close + ringsAt(vP.xz) * 0.3;
-  vec3 n = normalize(vec3((a - 0.5) * 0.22 + (b - 0.5) * 0.16 + rip.x, 1.0, (a - 0.5) * 0.3 + (b - 0.5) * 0.24 + rip.y));
+  vec3 n = normalize(vec3((a - 0.5) * 0.22 + (b - 0.5) * 0.16 + rip.x + down.x, 1.0, (a - 0.5) * 0.3 + (b - 0.5) * 0.24 + rip.y + down.y));
   vec3 r = reflect(v, n);
   float m = max(0.0, dot(r, uMoonDir));
   float bank = smoothstep(0.0, 0.13, vUv.y) * smoothstep(1.0, 0.87, vUv.y);
@@ -323,7 +374,7 @@ void main() {
   if (day > 0.0) {
     // By day it is a brown river with a sky lying on it, ruffled in some places and flat in others.
     vec2 lean = wavelets(vP.xz, uTime, away) * mix(0.35, 1.25, smoothstep(0.34, 0.62, a)) + ringsAt(vP.xz) * 0.3 + (vec2(a, b) - 0.5) * 0.05;
-    vec3 wave = normalize(vec3(lean.x, 1.0, lean.y));
+    vec3 wave = normalize(vec3(lean.x + down.x, 1.0, lean.y + down.y));
     vec3 up = reflect(v, wave);
     up = normalize(vec3(up.x, abs(up.y) + 0.012, up.z));
     float glance = 0.06 + 0.94 * pow(1.0 - saturate(dot(wave, -v)), 3.6);
@@ -340,6 +391,13 @@ void main() {
     wet = mix(wet, (uMid + uLow) * 0.42 + 0.05, smoothstep(0.024, 0.0, abs(lap - 0.1)) * 0.75 * smoothstep(16.0, 5.0, away));
     c = mix(c, wet, day);
   }
+#ifdef HOLE
+  // It goes down in ropes, and there is a white line where it stops to look.
+  float rope = texture(uStuff, vec3(vUv.x * 1.9, vFall.w * 0.35 + uTime * 0.16, 7.0)).z;
+  float lip = smoothstep(0.055, 0.0, abs(vFall.z - 0.08 - 0.07 * rope));
+  vec3 froth = (uMid + uLow) * 0.55 + uOver * 0.12 + 0.03;
+  c = mix(c * (1.0 - 0.35 * smoothstep(0.25, 0.8, vFall.z)), froth, clamp(0.6 * lip + smoothstep(0.52, 0.72, rope) * 0.42 * smoothstep(0.1, 0.3, vFall.z), 0.0, 0.8));
+#endif
   c += uGlint * vec3(0.667, 0.657, 0.661) * (smoothstep(0.985, 0.999, m) * 0.85 + pow(m, 60.0) * 0.16) * smoothstep(0.34, 0.66, a * 0.5 + b * 0.5);
   // Whoever has a light on the bank has it in the water as well, in pieces.
   vec3 low = normalize(vec3(v.x + rip.x * 0.6, abs(v.y), v.z + rip.y * 0.6));
@@ -350,7 +408,15 @@ void main() {
   gl_FragColor = vec4(c, 1.0);
 }`,
   });
-  return new THREE.Mesh(g, mat);
+  const river = new THREE.Mesh(g, water(-1));
+  for (const k of [0, 1]) {
+    const m = new THREE.Mesh(hole, water(k));
+    m.frustumCulled = false;
+    river.add(m);
+  }
+  // Only when there is anybody it would do that for.
+  river.onBeforeRender = () => river.children.forEach((m, k) => (m.visible = (night.uParted.value[k] as THREE.Vector4).w > 0.01));
+  return river;
 }
 
 /** Cut corn in rows and grass by the walls, thousands of each, by slices of the field. */

@@ -176,17 +176,17 @@ const LOOKS: Record<number, Look> = {
     eyes: { size: 0.94, pupil: 0.9, iris: 'bark' },
     weapon: 'billhook',
     dress: (f, r, h) => {
-      const coat = torso(f, { chest: [0.252, 0.205], waist: [0.25, 0.212], hem: [0.292, 0.262], to: 0.52, fold: 0.04, count: 7, belly: 0.03, skin: wool('indigo', 0.95), seed: 1.7, lap: 0.03 });
+      const coat = torso(f, { chest: [0.252, 0.205], waist: [0.25, 0.212], hem: [0.292, 0.262], to: 0.52, fold: 0.04, count: 7, belly: 0.03, skin: wool('slate', 0.63), seed: 1.7, lap: 0.03 });
       return {
       body: [
         ...legs(r, { cloth: wool('oatDark', 0.7), boot: leather('black', 1.8), boots: 1.16, thick: 1.2, high: 0.3 }),
         coat,
-        ...sleeve(r, 'L', wool('indigo', 0.95), { top: 0.098, elbow: 0.082, cuff: 0.082, shut: true }, wool('madder', 0.8)),
-        ...sleeve(r, 'R', wool('indigo', 0.95), { top: 0.098, elbow: 0.082, cuff: 0.082, shut: true }, wool('madder', 0.8)),
+        ...sleeve(r, 'L', wool('slate', 0.63), { top: 0.098, elbow: 0.082, cuff: 0.082, shut: true }, wool('rust', 0.9)),
+        ...sleeve(r, 'R', wool('slate', 0.63), { top: 0.098, elbow: 0.082, cuff: 0.082, shut: true }, wool('rust', 0.9)),
         belt(f.hip + 0.12, leather('bark', 1.1), { wide: 0.066, thick: 0.014, slope: 0.006, buckle: metal('gold', 1.15) }),
         // The sash.
-        overlay(coat, 0.028, (x, y) => Math.abs((y - f.hip - 0.31) * 0.76 - x * 0.65) - 0.05, knitted('madder', 0.95), f, 0.36),
-        lump(blend([limb([-0.21, f.hip + 0.12, 0.1], [-0.262, f.hip - 0.12, 0.13], 0.03, 0.04)], 0.02), BONE.coatFR, knitted('madder', 0.95), 0.012),
+        overlay(coat, 0.028, (x, y) => Math.abs((y - f.hip - 0.31) * 0.76 - x * 0.65) - 0.05, knitted('rust', 1.06), f, 0.36),
+        lump(blend([limb([-0.21, f.hip + 0.12, 0.1], [-0.262, f.hip - 0.12, 0.13], 0.03, 0.04)], 0.02), BONE.coatFR, knitted('rust', 1.06), 0.012),
         lump(pit(ring([0, f.shoulder + 0.04, 0.02], 0.115, 0.108, 0.036, [0.1, 0, 0]), 0.006, 26, 7), BONE.neck, wool('oat', 0.7), 0.012),
         buttons([0, 1, 2].map((i) => [0.26 + i * 0.02, f.shoulder - 0.1 - i * 0.09] as const), 0.021),
         neck(f, flesh('skinRuddy'), 1.2),
@@ -218,7 +218,7 @@ const LOOKS: Record<number, Look> = {
         ...sleeve(r, 'L', wool('linen', 0.72), { top: 0.072, elbow: 0.056, cuff: 0.066, short: 0.8, shut: true }),
         ...sleeve(r, 'R', wool('linen', 0.72), { top: 0.072, elbow: 0.056, cuff: 0.066, short: 0.8, shut: true }),
         // A jerkin two sizes too wide.
-        overlay(shirt, 0.03, within((_x, y) => f.hip - 0.0 - y, (x, y, z) => (z > 0 ? 0.045 - Math.abs(x) - (y - f.shoulder + 0.22) * 0.12 : -1), (x, y) => Math.abs(x) - 0.155 - Math.max(0, f.shoulder - 0.06 - y)), felted('madder', 0.62), f, 0.4),
+        overlay(shirt, 0.03, within((_x, y) => f.hip - 0.0 - y, (x, y, z) => (z > 0 ? 0.045 - Math.abs(x) - (y - f.shoulder + 0.22) * 0.12 : -1), (x, y) => Math.abs(x) - 0.155 - Math.max(0, f.shoulder - 0.06 - y)), felted('rust', 0.69), f, 0.4),
         rope(f.hip + 0.13, STRAW, { thick: 0.016, knot: 0.1, ends: [0.17, 0.12], bone: BONE.hips }),
         neck(f, flesh('skinPale'), 0.82),
       ],
@@ -278,7 +278,7 @@ const LOOKS: Record<number, Look> = {
           0.02,
         ),
         on(pit(egg(h.at(0.01, 0.98, -0.08), [h.s(0.42), h.s(0.3), h.s(0.44)]), 0.01, 16, 6), straws('hay', 0.86), 0.03),
-        on(ring(h.at(0, 0.95, -0.075), h.s(0.42), h.s(0.44), h.s(0.045), [-0.06, 0, 0.07]), wool('madder', 0.7), 0.006),
+        on(ring(h.at(0, 0.95, -0.075), h.s(0.42), h.s(0.44), h.s(0.045), [-0.06, 0, 0.07]), wool('rust', 0.78), 0.006),
         ...hair(h, straws('linen', 0.85), { long: 0.2 }).map((l) => ({ ...l, d: both(l.d, below(h.f.chin + h.s(0.8))) })),
       ],
     }),
@@ -330,21 +330,21 @@ const LOOKS: Record<number, Look> = {
       const shirt = torso(f, { chest: [0.196, 0.152], waist: [0.166, 0.138], hem: [0.232, 0.208], to: 0.66, fold: 0.034, count: 8, skin: wool('oat', 0.72), seed: 2.2 });
       return {
       body: [
-        ...legs(r, { cloth: wool('indigoDeep', 1.7), boot: leather('madderDeep', 0.9), boots: 1.0, thick: 0.86, high: 0.38 }),
+        ...legs(r, { cloth: wool('slate', 0.42), boot: leather('madderDeep', 0.9), boots: 1.0, thick: 0.86, high: 0.38 }),
         shirt,
         ...sleeve(r, 'L', wool('oat', 0.72), { top: 0.092, elbow: 0.08, cuff: 0.06, short: 0.94, fold: 0.017, shut: true }, wool('linen', 0.8)),
         ...sleeve(r, 'R', wool('oat', 0.72), { top: 0.092, elbow: 0.08, cuff: 0.06, short: 0.94, fold: 0.017, shut: true }, wool('linen', 0.8)),
-        overlay(shirt, 0.03, within((_x, y) => f.hip + 0.09 - y, (x, y, z) => (z > 0 ? (y - f.shoulder + 0.16) * 0.55 - Math.abs(x) : -1), (x, y) => Math.abs(x) - 0.16 - Math.max(0, f.shoulder - 0.07 - y)), felted('indigoPale', 0.66), f, 0.4),
+        overlay(shirt, 0.03, within((_x, y) => f.hip + 0.09 - y, (x, y, z) => (z > 0 ? (y - f.shoulder + 0.16) * 0.55 - Math.abs(x) : -1), (x, y) => Math.abs(x) - 0.16 - Math.max(0, f.shoulder - 0.07 - y)), felted('slate', 0.83), f, 0.4),
         buttons([0, 1, 2].map((i) => [0.02, f.shoulder - 0.21 - i * 0.068] as const), 0.018),
         // A kerchief, tied with care.
-        lump(pit(ring([0, f.shoulder + 0.05, 0.022], 0.088, 0.086, 0.028, [0.2, 0, 0]), 0.007, 22, 4), BONE.neck, wool('madder', 1), 0.012),
-        lump(limb([0.01, f.shoulder + 0.03, 0.115], [0.05, f.shoulder - 0.08, 0.152], 0.025, 0.014), BONE.chest, wool('madder', 1), 0.012),
-        lump(limb([-0.01, f.shoulder + 0.03, 0.115], [-0.035, f.shoulder - 0.06, 0.152], 0.022, 0.012), BONE.chest, wool('madder', 1), 0.012),
+        lump(pit(ring([0, f.shoulder + 0.05, 0.022], 0.088, 0.086, 0.028, [0.2, 0, 0]), 0.007, 22, 4), BONE.neck, wool('rust', 1.12), 0.012),
+        lump(limb([0.01, f.shoulder + 0.03, 0.115], [0.05, f.shoulder - 0.08, 0.152], 0.025, 0.014), BONE.chest, wool('rust', 1.12), 0.012),
+        lump(limb([-0.01, f.shoulder + 0.03, 0.115], [-0.035, f.shoulder - 0.06, 0.152], 0.022, 0.012), BONE.chest, wool('rust', 1.12), 0.012),
         neck(f, flesh('skin'), 0.95),
       ],
       face: [
-        on(pit(egg(h.at(0.06, 0.95, -0.05), [h.s(0.55), h.s(0.2), h.s(0.54)], [0, 0, -0.22]), 0.012, 14, 2), felted('madder', 0.72), 0.02),
-        on(ring(h.at(0, 0.82, -0.05), h.s(0.375), h.s(0.42), h.s(0.055), [0.05, 0, -0.1]), felted('madder', 0.6), 0.012),
+        on(pit(egg(h.at(0.06, 0.95, -0.05), [h.s(0.55), h.s(0.2), h.s(0.54)], [0, 0, -0.22]), 0.012, 14, 2), felted('rust', 0.81), 0.02),
+        on(ring(h.at(0, 0.82, -0.05), h.s(0.375), h.s(0.42), h.s(0.055), [0.05, 0, -0.1]), felted('rust', 0.67), 0.012),
         // The feather, which came off something better dressed.
         on(blend([limb(h.at(-0.36, 0.9, 0.05), h.at(-0.56, 1.42, -0.22), 0.016, 0.03), limb(h.at(-0.56, 1.42, -0.22), h.at(-0.5, 1.8, -0.62), 0.03, 0.012)], 0.02), straws('goldPale', 0.9), 0.008, BONE.tail),
         on(limb(h.at(-0.01, 0.265, 0.37), h.at(-0.2, 0.245, 0.31), h.s(0.036), h.s(0.012)), straws('black', 1.6), 0.008),
@@ -364,7 +364,7 @@ const LOOKS: Record<number, Look> = {
     eyes: { size: 0.86, pupil: 0.95, iris: 'bark' },
     weapon: 'crook',
     dress: (f, r, h) => {
-      const gown = torso(f, { chest: [0.232, 0.205], waist: [0.248, 0.226], hem: [0.382, 0.356], to: 0.13, fold: 0.07, count: 9, belly: 0.03, skin: wool('madderDeep', 1.5), seed: 7.7 });
+      const gown = torso(f, { chest: [0.232, 0.205], waist: [0.248, 0.226], hem: [0.382, 0.356], to: 0.13, fold: 0.07, count: 9, belly: 0.03, skin: wool('rust', 0.9), seed: 7.7 });
       return {
       body: [
         ...legs(r, { cloth: wool('bark', 0.9), boot: leather('bark', 0.75), boots: 1.05, thick: 1, high: 0.18 }),
@@ -380,17 +380,17 @@ const LOOKS: Record<number, Look> = {
         neck(f, flesh('skinRuddy'), 1.15),
       ],
       face: [
-        on(without(pit(blend([egg(h.at(0, 0.62, -0.08), [h.s(0.47), h.s(0.49), h.s(0.52)]), egg(h.at(0, 0.18, -0.1), [h.s(0.4), h.s(0.3), h.s(0.36)])], h.s(0.2)), 0.008, 13, 5), blend([egg(h.at(0, 0.4, 0.4), [h.s(0.33), h.s(0.42), h.s(0.42)])], 0.02), 0.02), wool('indigoPale', 0.7), 0.01),
-        on(ball(h.at(0.02, -0.04, 0.3), h.s(0.08)), wool('indigoPale', 0.7), 0.02),
-        on(limb(h.at(0.03, -0.05, 0.32), h.at(0.22, -0.25, 0.42), h.s(0.05), h.s(0.075)), wool('indigoPale', 0.7), 0.012),
-        on(limb(h.at(0, -0.05, 0.32), h.at(-0.14, -0.28, 0.42), h.s(0.05), h.s(0.07)), wool('indigoPale', 0.7), 0.012),
+        on(without(pit(blend([egg(h.at(0, 0.62, -0.08), [h.s(0.47), h.s(0.49), h.s(0.52)]), egg(h.at(0, 0.18, -0.1), [h.s(0.4), h.s(0.3), h.s(0.36)])], h.s(0.2)), 0.008, 13, 5), blend([egg(h.at(0, 0.4, 0.4), [h.s(0.33), h.s(0.42), h.s(0.42)])], 0.02), 0.02), wool('slate', 0.88), 0.01),
+        on(ball(h.at(0.02, -0.04, 0.3), h.s(0.08)), wool('slate', 0.88), 0.02),
+        on(limb(h.at(0.03, -0.05, 0.32), h.at(0.22, -0.25, 0.42), h.s(0.05), h.s(0.075)), wool('slate', 0.88), 0.012),
+        on(limb(h.at(0, -0.05, 0.32), h.at(-0.14, -0.28, 0.42), h.s(0.05), h.s(0.07)), wool('slate', 0.88), 0.012),
       ],
       };
     },
   },
 
-  6: twin('madder', 'indigo'),
-  7: twin('indigo', 'madder'),
+  6: twin('rust', 'slate'),
+  7: twin('slate', 'rust'),
 
   // Big Bram: very strong and very sorry.
   8: {
@@ -441,9 +441,9 @@ const LOOKS: Record<number, Look> = {
     dress: (f, r, h) => ({
       body: [
         ...legs(r, { cloth: wool('bark', 0.9), boot: leather('oatDark', 0.8), boots: 1.05, thick: 0.98, high: 0.17 }),
-        torso(f, { chest: [0.208, 0.17], waist: [0.206, 0.182], hem: [0.292, 0.262], to: 0.38, fold: 0.054, count: 7, belly: 0.02, skin: wool('indigoPale', 0.72), seed: 9.4 }),
-        ...sleeve(r, 'L', wool('indigoPale', 0.72), { top: 0.086, elbow: 0.078, cuff: 0.086, short: 0.84, fold: 0.016, shut: true }),
-        ...sleeve(r, 'R', wool('indigoPale', 0.72), { top: 0.086, elbow: 0.078, cuff: 0.086, short: 0.84, fold: 0.016, shut: true }),
+        torso(f, { chest: [0.208, 0.17], waist: [0.206, 0.182], hem: [0.292, 0.262], to: 0.38, fold: 0.054, count: 7, belly: 0.02, skin: wool('slate', 0.9), seed: 9.4 }),
+        ...sleeve(r, 'L', wool('slate', 0.9), { top: 0.086, elbow: 0.078, cuff: 0.086, short: 0.84, fold: 0.016, shut: true }),
+        ...sleeve(r, 'R', wool('slate', 0.9), { top: 0.086, elbow: 0.078, cuff: 0.086, short: 0.84, fold: 0.016, shut: true }),
         rope(f.hip + 0.125, straws('oatDark', 0.95), { thick: 0.017, knot: 0.55, ends: [0.22, 0.16], bone: BONE.coatFL }),
         // A sack, over his shoulders.
         lump(pit(hang({ rings: [[f.shoulder + 0.07, 0.11, 0.11, 0.03], [f.shoulder - 0.0, 0.2, 0.17, 0.02], [f.shoulder - 0.12, 0.262, 0.212, 0.012]], folds: [0.004, 0.02], count: 6, seed: 6.6, hollow: f.shoulder - 0.02 }, noise3), 0.005, 15, 3), BONE.chest, wool('oatmeal', 0.95), 0.014),
@@ -469,7 +469,7 @@ const LOOKS: Record<number, Look> = {
     weapon: 'fork',
     dress: (f, r, h) => ({
       body: [
-        ...legs(r, { cloth: wool('indigoPale', 0.5), boot: leather('timber', 0.7), boots: 1.12, thick: 0.72, high: 0.15 }),
+        ...legs(r, { cloth: wool('slate', 0.62), boot: leather('timber', 0.7), boots: 1.12, thick: 0.72, high: 0.15 }),
         torso(f, { chest: [0.162, 0.13], waist: [0.148, 0.124], hem: [0.202, 0.182], to: 0.74, fold: 0.03, count: 6, skin: wool('timber', 0.85), seed: 3.9, lap: 0.0 }),
         ...sleeve(r, 'L', wool('timber', 0.85), { top: 0.07, elbow: 0.054, cuff: 0.054, short: 0.82, shut: true }),
         ...sleeve(r, 'R', wool('timber', 0.85), { top: 0.07, elbow: 0.054, cuff: 0.054, short: 0.82, shut: true }),
@@ -512,8 +512,8 @@ const LOOKS: Record<number, Look> = {
         ...hair(h, straws('black', 2.1), { long: 0.4, fringe: 0.6, wide: 1.04, tight: true }),
         // One long plait, brought forward out of the way of the rake.
         ...[0, 1, 2, 3, 4, 5, 6].map((i) => on(pit(egg([0.075 + 0.055 * Math.sin(i * 0.5 + 0.4), f.chin + 0.05 - i * 0.062, 0.02 + i * 0.024 - Math.max(0, i - 4) * 0.006], [0.036 - i * 0.0016, 0.042, 0.033], [0, 0, i % 2 ? 0.5 : -0.5]), 0.004, 40, i), straws('black', 2.1), 0.008, i < 2 ? BONE.head : i < 5 ? BONE.chest : BONE.chest)),
-        on(ring([0.11, f.chin + 0.05 - 6.4 * 0.062, 0.155], 0.02, 0.02, 0.012), wool('madder', 1.1), 0.004, BONE.chest),
-        on(ring(h.at(0, 0.8, -0.05), h.s(0.42), h.s(0.45), h.s(0.03), [-0.2, 0, 0]), wool('madder', 0.95), 0.006),
+        on(ring([0.11, f.chin + 0.05 - 6.4 * 0.062, 0.155], 0.02, 0.02, 0.012), wool('rust', 1.23), 0.004, BONE.chest),
+        on(ring(h.at(0, 0.8, -0.05), h.s(0.42), h.s(0.45), h.s(0.03), [-0.2, 0, 0]), wool('rust', 1.06), 0.006),
       ],
     }),
   },
