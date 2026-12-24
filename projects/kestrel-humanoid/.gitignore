@@ -34,3 +34,6 @@ brain/data/robot_memory.json
 # real textures and environment (CC0, fetched by brain/real_assets.py): large, re-downloadable
 brain/data/real/
 brain/data/gen/
+
+# NVIDIA MotionBricks and SONIC models (about 900 MB), fetched by train/motion/fetch_bricks.py
+train/models/bricks/
