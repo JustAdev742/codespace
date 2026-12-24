@@ -251,8 +251,8 @@ class RobotAgent:
             t("look", "Look: turn on the spot by `turn_deg` first (0 to look where you face) and get fresh pictures.",
               {"turn_deg": {"type": "number"}}),
             t("go_to", "Walk to a place: a room, furniture, a chair, a container, a person ('you' is the person "
-                       "talking). " + ("Doorsteps are fine; whole flights of stairs are beyond you." if whole else
-                                       "Stairs are climbed automatically."), {"place": {"type": "string", "enum": places}}),
+                       "talking). Stairs are climbed automatically" + (", one careful step at a time (over a minute "
+                                                                                        "a flight)." if whole else "."), {"place": {"type": "string", "enum": places}}),
             t("pick_up", "Find the object (searching likely rooms if needed), walk to it, hook its handle, lift it.",
               {"object": {"type": "string", "enum": objs}}),
             t("put", "Put what you hold on furniture, into a container (sink, bin, toy box, hamper), on the floor "
@@ -323,8 +323,8 @@ class RobotAgent:
         body = """Your body: about 1.3 m tall, 35 kg, with legs, a waist and two full arms that all work together, so you can lean,
 crouch, twist and reach with either hand while you keep your balance. Your right hand holds things by their handle
 (every object here has one) or their rim; your left hand has no grip of its own: it can touch, push, steady and
-gesture. Heavy loads (over about 3 kg) may not come up, and you can't reach the back of a deep worktop. You step over
-doorsteps and into the sunken lounge, but whole flights of stairs are beyond you for now: say so rather than try.""" if whole else \
+gesture. Heavy loads (over about 3 kg) may not come up, and you can't reach the back of a deep worktop. You walk
+with ease on the flat; doorsteps, the step into the sunken lounge and the stairs you take one careful step at a time.""" if whole else \
             """Your body: you walk (stairs too), have one hook hand on the right arm that holds things by their handle (every object
 here has one), and a left arm for balance. Your right arm swings in a plane beside your body: the low-level skills
 line you up for it. You are small: heavy loads (over about 1.4 kg) may not come up, and you can't reach the back of a
