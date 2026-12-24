@@ -20,6 +20,7 @@ from pathlib import Path
 MODELS = Path(__file__).resolve().parent.parent / "models" / "bricks"
 GIT = "https://media.githubusercontent.com/media/NVlabs/motionbricks/54fc563/motionbricks/assets/onnx/unitree_g1/"
 HF = "https://huggingface.co/nvidia/GEAR-SONIC/resolve/main/"
+LEAN = "bricks_g1_lean.onnx"
 FILES = {
     "bricks_g1.onnx": (GIT + "mmm_v6_g1_fp32.onnx", "79258d3613988b74ab84a530352ea600bbe78a1048584f059e231e44641cea16"),
     "sonic_encoder.onnx": (HF + "model_encoder.onnx", "013ab0287236aa2721e13f1e936d699db982302d0de0bfcdae76d5c3245362d3"),
@@ -35,9 +36,37 @@ def sha(path):
     return h.hexdigest()
 
 
+def model(folder=MODELS):
+    """The MotionBricks file to load: the one with its weights beside it, if there is one."""
+    lean = Path(folder) / LEAN
+    return lean if lean.exists() else Path(folder) / "bricks_g1.onnx"
+
+
 def have(folder=MODELS):
     """True if every model is in place (they were checked when they were downloaded)."""
-    return all((Path(folder) / n).exists() for n in FILES)
+    return all((model(folder) if n == "bricks_g1.onnx" else Path(folder) / n).exists() for n in FILES)
+
+
+def slim(folder=MODELS, say=print):
+    """Move MotionBricks' weights out of its .onnx into a file beside it. onnxruntime then maps them from the disk instead
+    of keeping a second copy: 0.8 GB of memory instead of 1.6, just as fast. Needs the onnx package; without it nothing changes."""
+    folder = Path(folder)
+    big, lean = folder / "bricks_g1.onnx", folder / LEAN
+    if lean.exists() or not big.exists():
+        return lean.exists()
+    try:
+        import onnx
+    except ImportError:
+        say("  (pip install onnx, then run this again: MotionBricks will need half the memory)")
+        return False
+    weights, part = lean.with_suffix(".weights"), lean.with_suffix(".part")
+    weights.unlink(missing_ok=True)
+    onnx.save_model(onnx.load(str(big)), str(part), save_as_external_data=True, all_tensors_to_one_file=True,
+                    location=weights.name, size_threshold=1024)
+    part.replace(lean)                              # last: a half-made pair is never picked up
+    big.unlink()
+    say("  MotionBricks' weights moved beside the model (half the memory)")
+    return True
 
 
 def fetch(folder=MODELS, say=print):
@@ -46,7 +75,7 @@ def fetch(folder=MODELS, say=print):
     folder.mkdir(parents=True, exist_ok=True)
     for name, (url, want) in FILES.items():
         out = folder / name
-        if out.exists():
+        if out.exists() or (name == "bricks_g1.onnx" and (folder / LEAN).exists()):
             continue
         part = out.with_suffix(".part")
         for attempt in range(4):
@@ -69,6 +98,7 @@ def fetch(folder=MODELS, say=print):
                 say(f"  {name}: {e}; {'trying again' if attempt < 3 else 'giving up'}")
                 time.sleep(2 ** attempt * 2)
         part.unlink(missing_ok=True)
+    slim(folder, say)
     return have(folder)
 
 

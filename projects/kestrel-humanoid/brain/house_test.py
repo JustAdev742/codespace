@@ -81,13 +81,14 @@ def setup(seed, walker=True, vacuum=True):
         hard.add(g)
     chairs = {mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, c) for c in h.b.chairs}
     stats = dict(bumps=0, steps=0, min_person=99.0)
+    tall = 0.8 if h.body is None else 0.9 * h.body.poser.stand[2]      # the G1 stands lower than that
     step0 = h.step
 
     def step(*a, **k):
         r = step0(*a, **k)
         d = h.e.d[0]
         stats["steps"] += 1
-        low = h.pelvis_z() < 0.8                       # sitting, rising or crouching: touching the chair is the point
+        low = h.pelvis_z() < tall                      # sitting, rising or crouching: touching the chair is the point
         for c in d.contact[:d.ncon]:
             g1, g2 = c.geom1, c.geom2
             r1, r2 = m.geom_bodyid[g1] in h.robot_bodies, m.geom_bodyid[g2] in h.robot_bodies

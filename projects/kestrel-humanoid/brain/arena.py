@@ -6,6 +6,7 @@ Envs exactly as in training. The head camera's image is what the vision network 
 """
 from __future__ import annotations
 
+import functools
 import math
 import os
 import re
@@ -72,13 +73,21 @@ class Arena:
         self.dv = mujoco.MjData(self.mv)
         self.gid = {n: mujoco.mj_name2id(self.mv, mujoco.mjtObj.mjOBJ_GEOM, f"obj_{n}") for n in NAMES}
         self.cam_id = mujoco.mj_name2id(self.mv, mujoco.mjtObj.mjOBJ_CAMERA, "ego")
-        self.r_ego = mujoco.Renderer(self.mv, height=CAM_H, width=CAM_W)
-        self.r_chase = mujoco.Renderer(self.mv, height=chase_size[1], width=chase_size[0])
+        self.chase_size = chase_size
         self.chase = mujoco.MjvCamera()
         self.chase.type = mujoco.mjtCamera.mjCAMERA_FREE
         self.chase.distance, self.chase.elevation = 4.5, -18.0
         self.look = None
         self.pos = {}
+
+    # Each renderer holds its own copy of every texture (0.7 GB for the furnished house): made when first looked through
+    @functools.cached_property
+    def r_ego(self):
+        return mujoco.Renderer(self.mv, height=CAM_H, width=CAM_W)
+
+    @functools.cached_property
+    def r_chase(self):
+        return mujoco.Renderer(self.mv, height=self.chase_size[1], width=self.chase_size[0])
 
     # ---------------------------------------------------------------- scene
     def place(self, near=(1.5, 11.0), robot_xy=None, yaw=None):

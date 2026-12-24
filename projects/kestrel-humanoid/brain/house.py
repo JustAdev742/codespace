@@ -41,6 +41,8 @@ where each object belongs.
 """
 from __future__ import annotations
 
+import ctypes
+import gc
 import math
 import os
 import sys
@@ -968,6 +970,16 @@ def build():
 
 
 # ======================================================================= the simulated house with the robot in it
+def give_back():
+    """Return the memory that building the models took to the system (glibc keeps about 1 GB of it otherwise)."""
+    gc.collect()
+    if sys.platform.startswith("linux"):
+        try:
+            ctypes.CDLL("libc.so.6").malloc_trim(0)
+        except (OSError, AttributeError):           # another C library
+            pass
+
+
 class Levels:
     """Floor height at world points to the centimetre. The walking policies' 5 cm height map smears an edge into half-steps
     that are not there, which is no matter for a policy trained on it, but not something to aim a foot at."""
@@ -1045,6 +1057,7 @@ class House(SK.World):
             mm.geom_matid[g] = mujoco.mj_name2id(mm, mujoco.mjtObj.mjOBJ_MATERIAL, "grass")
             mm.geom_rgba[g] = (1, 1, 1, 1)
         mv.light_castshadow[:] = 0
+        give_back()
         # ids
         nm = lambda mm, t, n: mujoco.mj_name2id(mm, t, n)        # noqa: E731
         self.obj_body = {n: nm(m, mujoco.mjtObj.mjOBJ_BODY, n) for n in OBJECTS}

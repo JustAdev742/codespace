@@ -35,13 +35,12 @@ G1_DIR = HERE.parent / "robots" / "unitree_g1"
 G1_XML = "g1_29dof.xml"
 
 sys.path.insert(0, str(HERE))
+from motion import fetch_bricks  # noqa: E402
 from motion import sonic as S  # noqa: E402
-
-BRICKS = [S.MODELS / f for f in ("bricks_g1.onnx", "sonic_encoder.onnx", "sonic_decoder.onnx")]
 
 
 def _whole():
-    if os.environ.get("KESTREL_G1", "bricks") == "policy" or not all(f.exists() for f in BRICKS):
+    if os.environ.get("KESTREL_G1", "bricks") == "policy" or not fetch_bricks.have():
         return False
     try:
         import onnxruntime  # noqa: F401

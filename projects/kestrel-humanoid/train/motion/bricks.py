@@ -23,6 +23,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import fetch_bricks
 from . import sonic as S
 
 FPS = 30.0
@@ -95,7 +96,7 @@ def _fade(x):
 
 class Bricks:
     def __init__(self, folder=S.MODELS, threads=2):
-        self.net = S.session(Path(folder) / "bricks_g1.onnx", threads)
+        self.net = S.session(fetch_bricks.model(folder), threads)
 
     def generate(self, context, target, tokens=range(8, 15)):
         """Motion from context[-1] to target[0] at 30 Hz, both ends included, with foot contacts (heel and toe of the
