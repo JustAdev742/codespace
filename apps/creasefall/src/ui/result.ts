@@ -24,7 +24,8 @@ export function lastWords(sim: Sim, f: Fighter): { who: string; facts: Fact[] } 
   if (!self) {
     const side = wrapAngle(r.bearing - f.yaw) / DEG;
     facts.push(['From', `${Math.abs(side) < 35 ? 'in front' : Math.abs(side) > 145 ? 'behind' : side > 0 ? 'your left' : 'your right'}, ${Math.max(1, Math.round(r.distance))} m away`]);
-    facts.push(['They had left', `${Math.ceil(by.health)} health, ${Math.ceil(by.laminate)} laminate`]);
+    // A fire or a shot in the air goes on when whoever sent it is already gone.
+    facts.push(['They had left', r.left.health > 0 ? `${Math.ceil(r.left.health)} health, ${Math.ceil(r.left.laminate)} laminate` : 'Nothing. They went down first']);
   }
   return { who: self ? (weapon ? 'Your own shot' : CAUSE[r.cause] ?? r.cause) : by.name, facts };
 }

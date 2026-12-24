@@ -231,6 +231,8 @@ select { font: inherit; color: var(--ink); background: var(--milk); border: 2px 
 
 /* ------------------------------------------------------------------ touch */
 /* In a small window the piece tabs need the bottom edge to themselves. */
+/* In a small window the marks shrink with it as far as they can be read, and the card with the lesson gives way first. */
+@media (max-height: 520px) { #ui:not(.by-touch) .hud { font-size: clamp(8.5px, 2.35vh, 11px); } #ui:not(.by-touch) .lesson { font-size: clamp(9.5px, 2.5vh, 11px); } }
 @media (max-width: 940px) { #ui:not(.by-touch) .vitals { bottom: 5em; } #ui:not(.by-touch) .weapon { right: 1em; } }
 .touch, .thumbs, .sideways { display: none; }
 .by-touch { font-size: clamp(11.5px, min(3.05vh, 1.42vw), 24px); --tb: calc(clamp(42px, 13.2vmin, 84px) * var(--touch, 1)); --sl: max(1.1em, env(safe-area-inset-left)); --sr: max(1.1em, env(safe-area-inset-right)); }
@@ -418,4 +420,12 @@ kbd.finger { padding: 0.18em 0.3em; vertical-align: -0.28em; } kbd.finger .sign 
 .by-touch .result { width: 46em; max-width: 64vw; } .by-touch .story { display: grid; grid-template-columns: 1.1fr 1fr; column-gap: 1.8em; align-content: start; } .by-touch .story > h1, .by-touch .story > .lead { grid-column: 1 / -1; }
 .by-touch .result .facts { grid-template-columns: auto 1fr; } .by-touch .result .stats { grid-template-columns: 1fr auto; margin-bottom: 0.6em; } .by-touch .result .stats dd:nth-of-type(odd) { margin-right: 0; } .by-touch .row-of figure:nth-child(n + 4) { display: none; } .by-touch .earned { margin-top: 0.5em; } .by-touch .earned p { margin-bottom: 0; }
 .by-touch .result nav { flex-direction: row; display: flex; gap: 0.7em; align-items: center; margin-top: 0.7em; } .by-touch .result .pair { margin: 0; flex-wrap: nowrap; }
+/* A short window lays its sheet out as a phone does: two columns, and the buttons in one row that is always in view. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .result { width: 46em; max-width: 64vw; left: 1.6em; padding: 1.1em 1.6em 1.2em; }
+  .result h1 { font-size: 2.1em; } .result .lead { margin: 0.3em 0 0.6em; } .last-words { padding: 0.5em 0; margin-bottom: 0.6em; }
+  .story { display: grid; grid-template-columns: 1.1fr 1fr; column-gap: 1.8em; align-content: start; } .story > h1, .story > .lead { grid-column: 1 / -1; }
+  .result .facts { grid-template-columns: auto 1fr; } .result .stats { grid-template-columns: 1fr auto; margin-bottom: 0.6em; } .result .stats dd:nth-of-type(odd) { margin-right: 0; }
+  .result nav { flex-direction: row; display: flex; gap: 0.7em; align-items: center; margin-top: 0.7em; } .result .pair { margin: 0; flex-wrap: nowrap; }
+}
 @media (orientation: portrait) { .by-touch .result { width: auto; max-width: none; right: max(1em, env(safe-area-inset-right)); } .by-touch .story { grid-template-columns: 1fr; } }

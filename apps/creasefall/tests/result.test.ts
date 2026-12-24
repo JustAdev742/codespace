@@ -35,6 +35,10 @@ describe('the result', () => {
       expect(said['With']).toBe('Compass, to the head');
       expect(said['From']).toBe(`${side}, 20 m away`);
       expect(said['They had left']).toBe('41 health, 7 laminate');
+      // What happens to them afterwards does not rewrite it.
+      sim.damage(by, 500, f.id, 'wax', { ...by.pos }, { x: 0, y: 0, z: 1 }, false, 20);
+      expect(Object.fromEntries(lastWords(sim, f).facts)['They had left']).toBe('41 health, 7 laminate');
+      expect(Object.fromEntries(lastWords(sim, by).facts)['They had left']).toBe('Nothing. They went down first');
       sim.physics.dispose();
     }
   });

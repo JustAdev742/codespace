@@ -1,12 +1,12 @@
 {
-  "updated": "2026-12-24T08:24:32.667Z",
+  "updated": "2026-12-24T11:32:47.361Z",
   "summary": {
     "unit": {
-      "passed": 237,
+      "passed": 240,
       "failed": 0
     },
     "browser": {
-      "passed": 102,
+      "passed": 104,
       "failed": 0
     }
   },
@@ -113,6 +113,10 @@
         },
         {
           "name": "how a bot aims is less steady far away, against a moving target, on the move and under stress, and settles while it tracks",
+          "status": "passed"
+        },
+        {
+          "name": "how a bot aims hits somebody who stands still with every weapon it aims, through a scope as well",
           "status": "passed"
         },
         {
@@ -340,6 +344,14 @@
         },
         {
           "name": "frame-rate governor raises quality only in menus, and never back to one that was too slow",
+          "status": "passed"
+        },
+        {
+          "name": "frame-rate governor keeps a sharp picture where a plainer one would be no quicker",
+          "status": "passed"
+        },
+        {
+          "name": "frame-rate governor gives way in earnest on a screen that shows whole frames only",
           "status": "passed"
         },
         {
@@ -1046,17 +1058,17 @@
     }
   ],
   "browser": {
-    "when": "2026-12-24T08:22:52.544Z",
+    "when": "2026-12-24T11:31:03.075Z",
     "webgpu": [
       {
         "name": "loads and is ready within 5 seconds",
         "status": "passed",
-        "note": "3258 ms on WebGPU"
+        "note": "3213 ms on WebGPU"
       },
       {
         "name": "the clock runs at 60 ticks a second and drops only stalls beyond 100 ms",
         "status": "passed",
-        "note": "18 ticks, 18 due over 3 software-drawn frames"
+        "note": "17 ticks, 16 due over 3 software-drawn frames"
       },
       {
         "name": "one click from the title to playing",
@@ -1097,7 +1109,7 @@
       {
         "name": "punch hits a practice figure and says so",
         "status": "passed",
-        "note": "14 damage"
+        "note": "12 damage"
       },
       {
         "name": "compass hits a practice figure and says so",
@@ -1207,7 +1219,11 @@
       {
         "name": "leaps on the first frame, glides, and lands on its feet",
         "status": "passed",
-        "note": "gliding 1.7 s after the click, 315 m flown in 14 s"
+        "note": "gliding 1.7 s after the click, 329 m flown in 13 s"
+      },
+      {
+        "name": "a lesson nobody follows makes room for something else",
+        "status": "passed"
       },
       {
         "name": "tears an envelope open and picks up what falls out",
@@ -1228,7 +1244,7 @@
       {
         "name": "the whole field in one view stays within the draw call budget",
         "status": "passed",
-        "note": "98 drawn in 102 calls, 1 after turning away, 6 fallen or decoys put aside"
+        "note": "98 drawn in 107 calls, 1 after turning away, 4 fallen or decoys put aside"
       },
       {
         "name": "the news tells of your own fights and of those nearby, not of all 99",
@@ -1237,7 +1253,7 @@
       {
         "name": "ninety-nine opponents fight, fold and flee by themselves",
         "status": "passed",
-        "note": "after 150 s: 45 left, 2096 shots, 143 folds, 1 lost to the ink, 3.61 ms a tick, 23 ms at worst"
+        "note": "after 150 s: 38 left, 1805 shots, 118 folds, 1 lost to the ink, 2.90 ms a tick, 19 ms at worst"
       },
       {
         "name": "a defeat says who, with what and from where",
@@ -1246,7 +1262,7 @@
       {
         "name": "starts the next match within 10 seconds, and wins it",
         "status": "passed",
-        "note": "flying again 0.8 s after the click"
+        "note": "flying again 0.9 s after the click"
       },
       {
         "name": "what was earned can be worn, what was not cannot, and it is kept",
@@ -1256,7 +1272,7 @@
       {
         "name": "a whole match runs to its end behind the title",
         "status": "passed",
-        "note": "10.9 minutes, 0.16 ms a tick, 6.8 ms at worst"
+        "note": "10.3 minutes, 0.23 ms a tick, 9.2 ms at worst"
       },
       {
         "name": "no errors or warnings in the console",
@@ -1267,12 +1283,12 @@
       {
         "name": "loads and is ready within 5 seconds",
         "status": "passed",
-        "note": "3707 ms on WebGL 2"
+        "note": "3926 ms on WebGL 2"
       },
       {
         "name": "the clock runs at 60 ticks a second and drops only stalls beyond 100 ms",
         "status": "passed",
-        "note": "44 ticks, 42 due over 36 software-drawn frames"
+        "note": "34 ticks, 33 due over 33 software-drawn frames"
       },
       {
         "name": "one click from the title to playing",
@@ -1313,7 +1329,7 @@
       {
         "name": "punch hits a practice figure and says so",
         "status": "passed",
-        "note": "14 damage"
+        "note": "18 damage"
       },
       {
         "name": "compass hits a practice figure and says so",
@@ -1423,7 +1439,11 @@
       {
         "name": "leaps on the first frame, glides, and lands on its feet",
         "status": "passed",
-        "note": "gliding 1.7 s after the click, 336 m flown in 14 s"
+        "note": "gliding 1.7 s after the click, 341 m flown in 14 s"
+      },
+      {
+        "name": "a lesson nobody follows makes room for something else",
+        "status": "passed"
       },
       {
         "name": "tears an envelope open and picks up what falls out",
@@ -1444,7 +1464,7 @@
       {
         "name": "the whole field in one view stays within the draw call budget",
         "status": "passed",
-        "note": "96 drawn in 107 calls, 1 after turning away, 6 fallen or decoys put aside"
+        "note": "93 drawn in 109 calls, 1 after turning away, 10 fallen or decoys put aside"
       },
       {
         "name": "the news tells of your own fights and of those nearby, not of all 99",
@@ -1457,7 +1477,7 @@
       {
         "name": "starts the next match within 10 seconds, and wins it",
         "status": "passed",
-        "note": "flying again 1.1 s after the click"
+        "note": "flying again 0.7 s after the click"
       },
       {
         "name": "what was earned can be worn, what was not cannot, and it is kept",
@@ -1516,87 +1536,87 @@
   "cost": {
     "range": {
       "draws": 212,
-      "triangles": 252417,
+      "triangles": 252425,
       "size": "960x540"
     },
     "course": {
       "draws": 206,
-      "triangles": 222947,
+      "triangles": 222955,
       "size": "960x540"
     },
     "aerial": {
       "draws": 221,
-      "triangles": 259085,
+      "triangles": 259093,
       "size": "960x540"
     },
     "fort": {
       "pieces": 363,
       "draws": 221,
-      "triangles": 474763
+      "triangles": 474771
     },
     "cpu": {
-      "frameLogicMs": 0.87,
-      "simTickMs": 0.12
+      "frameLogicMs": 0.958,
+      "simTickMs": 0.137
     },
     "blaze": {
       "squares": 490,
       "pieces": 252,
       "draws": 219,
-      "triangles": 500331,
-      "frameLogicMs": 1.725
+      "triangles": 500315,
+      "frameLogicMs": 2.276
     },
     "island": {
       "lamp north": {
         "draws": 197,
-        "triangles": 811209
+        "triangles": 857647
       },
       "lamp east": {
         "draws": 158,
-        "triangles": 640914
+        "triangles": 692600
       },
       "lamp south": {
         "draws": 154,
-        "triangles": 657558
+        "triangles": 709140
       },
       "lamp west": {
         "draws": 207,
-        "triangles": 927808
+        "triangles": 948882
       },
       "flight": {
-        "draws": 220,
-        "triangles": 847563
+        "draws": 211,
+        "triangles": 843755
       },
       "harbor": {
-        "draws": 140,
-        "triangles": 413562
+        "draws": 136,
+        "triangles": 420768
       },
       "index": {
-        "draws": 139,
-        "triangles": 403585
+        "draws": 144,
+        "triangles": 417501
       },
       "orchard": {
         "draws": 162,
-        "triangles": 466837
+        "triangles": 467867
       },
       "marsh": {
-        "draws": 150,
-        "triangles": 456328
+        "draws": 146,
+        "triangles": 451440
       },
       "lanterns": {
-        "draws": 158,
-        "triangles": 577155
+        "draws": 154,
+        "triangles": 543003
       },
       "quarry": {
-        "draws": 149,
-        "triangles": 491640
+        "draws": 141,
+        "triangles": 506422
       },
       "corrugate": {
         "draws": 140,
-        "triangles": 536118
+        "triangles": 540640
       },
       "roost": {
-        "draws": 172,
-        "triangles": 515172
+        "draws": 164,
+        "triangles": 489182
       }
     }
   }

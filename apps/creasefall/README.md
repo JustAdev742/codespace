@@ -5,7 +5,7 @@ textures, lettering, interface, sounds and music. There are no downloaded images
 
 **Play it now:** https://creasefall.onrender.com, on a computer or on a phone held sideways.
 
-**Where it stands:** stages 0 to 6 are finished, and 7 (performance, balance and polish) is to come. You can play a full match: leap from the lighthouse, glide to one
+**Where it stands:** all eight stages of the plan are finished. You can play a full match: leap from the lighthouse, glide to one
 of eight landmarks, scavenge, fold cover, and outlast 99 opponents while the ink closes in. There is also a practice yard with
 every weapon, fire, ink, wind, a scored target drill and two timed runs. Every defeat is shown again from the other side, and
 there are 26 looks to earn, only by playing. [PROGRESS.md](PROGRESS.md) has the detail.
@@ -13,7 +13,8 @@ there are 26 looks to earn, only by playing. [PROGRESS.md](PROGRESS.md) has the 
 ## Play
 
 To run it yourself you need Node 22.18 or newer and a current browser. WebGPU is used where the browser has it, WebGL 2
-everywhere else. It is tested in Chromium on both; Firefox and Safari have not been tried yet.
+everywhere else. The automatic checks run in Chromium on both. It has also been played in Firefox
+and in WebKitGTK, which shares its engine with Safari.
 
 ```bash
 npm install

@@ -387,6 +387,7 @@ export class Sim {
         by: source, cause, headshot,
         distance: by && by !== target ? hypot(by.pos.x - target.pos.x, by.pos.y - target.pos.y, by.pos.z - target.pos.z) : 0,
         bearing: by && by !== target ? yawOf(by.pos.x - target.pos.x, by.pos.z - target.pos.z) : target.yaw,
+        left: { health: by?.health ?? 0, laminate: by?.laminate ?? 0 },
       };
     }
     return toLaminate + toHealth;

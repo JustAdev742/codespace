@@ -1,6 +1,6 @@
 # Creasefall: progress
 
-Plan: eight stages, each finished to a playable standard before the next one starts. Stages 0 to 6 are done.
+Plan: eight stages, each finished to a playable standard before the next one starts. All eight are done.
 Play the current build at https://creasefall.onrender.com.
 
 | Stage | What | State |
@@ -12,7 +12,7 @@ Play the current build at https://creasefall.onrender.com.
 | 4 | Island, loot, launch, closing zone, a full match with 10 simple bots | Done |
 | 5 | Real bot behaviour, then 99 of them | Done |
 | 6 | Art, animation, audio, menus, replay, cosmetics | Done |
-| 7 | Performance, balance, polish | Next |
+| 7 | Performance, balance, polish | Done |
 
 ## What works now
 
@@ -38,7 +38,7 @@ Play the current build at https://creasefall.onrender.com.
   scout, take cover, come round the side, fold walls and slopes, cut doors, mend, run out of rounds, lose their nerve, make
   mistakes, burn people out from behind card and get off low ground before the ink comes. Four temperaments want different
   things: hunters go looking, builders fold, scavengers collect, survivors keep away. Difficulty changes how well they see,
-  aim, react and decide, never health or damage.
+  aim, react and decide, never health or damage. Gentle, Even and Sharp are far enough apart that a new player and a good one both get a match.
 - **News that matters:** defeats nearby, your own, and all of them once twelve are left. A note says when 50, 25, 10 and 5 stand.
 - **Loot:** five rarities, refills, sheets, laminate sleeves, paste and gadgets lie about, and envelopes hold better things.
   Each landmark leans towards its own kind. Whoever goes down spills what they carried.
@@ -83,16 +83,19 @@ Taken on this build with `npm run test:browser`. The build machine has no graphi
 | Target | Result |
 |---|---|
 | 60 fps at 1080p on a mid-range laptop | **Not measured.** Software drawing manages a few frames a second, which says nothing about a real card. Needs a run on a real laptop: press F3 in the game. |
-| Work per frame on the processor | 0.87 ms for simulation, animation and interface together with 363 pieces standing, and 1.7 ms with 490 squares of straw on fire, of a 16.7 ms budget |
-| One simulation tick with 99 bots | 1.0 to 1.3 ms on average over the first 400 s, 99 of 100 under 4.1 ms. In 24,000 ticks 2 or 3 took over 12 ms and none over 16. In a browser drawing in software at the same time: 3 to 3.6 ms on average, 21 to 33 ms at worst. |
-| Under 300 draw calls | Island: 154 to 207 from the lamp, 220 in flight, 139 to 172 at the landmarks. Yard: 206 to 221. All at high quality. The whole field of 99 in one view adds bodies, not calls: 102 to 111 in all at low quality. |
-| Triangles | 404,000 to 928,000 on the island |
-| Playable within 5 seconds of loading | 2.7 to 3.3 s on WebGPU and 3.3 to 4.8 s on WebGL 2, served from the same machine and drawn in software. Download is about 2 MB compressed, so a slow connection adds its own time. |
+| Work per frame on the processor | 0.96 ms for simulation, animation and interface together with 363 pieces standing, and 2.3 ms with 490 squares of straw on fire, of a 16.7 ms budget |
+| One simulation tick with 99 bots | 1.0 to 1.3 ms on average over the first 400 s, 99 of 100 under 3.8 ms. In three whole matches (about 122,000 ticks) three took over 12 ms, the longest 17. Garbage per tick went from 910 KB to 305 KB. |
+| Under 300 draw calls | Island: 154 to 207 from the lamp, 211 in flight, 136 to 164 at the landmarks. Yard: 206 to 221. All at high quality. The whole field of 99 in one view adds bodies, not calls. |
+| Triangles | 417,000 to 949,000 on the island |
+| Playable within 5 seconds of loading | 2.6 to 3.5 s on WebGPU and 3.7 to 5.0 s on WebGL 2 at the quality a new player gets, served from the same machine and drawn in software. Download is about 2 MB compressed, so a slow connection adds its own time. |
 | Title to gliding within 15 seconds | 1.7 s after the click |
 | The next match within 10 seconds | In the air 0.4 to 1.3 s after the click |
-| A whole match lasts 10 to 12 minutes | 9.3 to 11.7 minutes with 99 bots. 11 of 13 matches fell inside the range, two ended early at 9.3 and 9.8. They were played while the last bot fixes went in; the three on the final version took 10.6, 11.2 and 11.5. The smaller matches of 24 behind the title took 9.6 to 10.9 in stage 6. |
-| How a match goes | Of 100, about 85 stand after one minute, 55 after two, 38 after three, 18 after five. 2 to 8 are lost to the ink, 0 to 5 to a fall. |
-| Bots getting nowhere | 7 to 13 of about 20,000 bot-seconds in the last three matches |
+| A whole match lasts 10 to 12 minutes | 25 of 27 matches with 99 bots, over all eight hills and three difficulties, took 10.3 to 12.0 minutes. One on Sharp ended at 9.8, and one ran two seconds over 12. |
+| How a match goes | Of 100, about 80 stand after one minute, 51 after two, 29 after three, 12 after five and 5 after nine. 0 to 6 are lost to the ink, 0 to 3 to a fall. |
+| Weapons among the bots | Defeats per share of the time held: Stapler 1.14, Band Repeater 1.07, Compass 0.96 (it was 0.31 to 0.42 before the scope was fixed), Hole Punch 0.90, Wax Cannon 0.46, which is there to burn and shove |
+| How hard it is | Duels won by a stand-in with 100 health and 50 laminate against Gentle, Even and Sharp: a new player who hits with 15 % of shots 77, 45 and 31 %, an average one (30 %) 98, 90 and 55 %, a good one (50 %) 98, 93 and 93 % |
+| Something to do | The first opponent comes into sight 14 to 22 s after the start, wherever you land |
+| Memory over five matches in a row | 246.6 to 248.0 MB of heap, with the same number of shapes and textures: nothing leaks |
 | Press to action | The same frame: a new press runs a simulation tick at once |
 | Loudness of the music | Measured from the rendered sound, before the volume sliders. The full score at dusk peaks at 1.3, down from 2.2 before it was turned down as voices join. A shot peaks at 0.9 before its own level. |
 | Time to defeat a full target at ideal range, perfect aim | Stapler 1.07 s, Band Repeater 1.33 s, Compass 1.67 s, Hole Punch 2.0 s, Wax Cannon 2.7 s |
@@ -213,7 +216,42 @@ Taken on this build with `npm run test:browser`. The build machine has no graphi
 - `Game.advance()` steps exact frames, so browser checks give the same answer on any machine.
 - The hosted copy is a static site on Render. Its automatic deploys do not notice pushes to this branch, so each
   release is started by hand and then checked in a browser.
+- Matches in the browser checks are real ones with a new seed each time. Until the check about a defeat, nobody may shoot the player, who stands in the open while other
+  things are looked at.
 - `tests.json` is written from real results by `scripts/record-tests.ts` and is not edited by hand.
+
+**Performance and balance (stage 7)**
+- `Math.hypot` is slow and leaves garbage in the engine browsers use, so everything goes through `hypot` in `src/core/math.ts`.
+- A bot's long way across the island is searched in pieces of 900 squares a tick, one bot at a time. The answer is the same as before, it only comes a few ticks later.
+- On WebGL 2 the first frame is drawn once without asking for the result of any shader, so that all of them are built side by side. The engine's own
+  way covers neither shadows nor what is laid over the picture. This leans on one inner method of three.js 0.188 (`_completeCompile`). Without it the game loads as before, only slower.
+- The picture governor compares before and after. If a plainer picture brings no speed, because the screen or the browser caps the rate or the
+  processor is the slow part, it puts the good picture back and accepts that pace.
+- A bot under fire only retreats to a place its attacker cannot see. One that is cornered, or has just run, turns and fights.
+- How bold bots are depends on how many are left for the time. A crowd that thins too fast grows careful, one that lingers goes looking. This is what keeps
+  matches of every kind near the same length, without touching health, damage or aim.
+- Difficulty is judged with a stand-in for a person, who turns, reacts and misses at set rates, in duels against every kind of bot at 12, 20 and 32 m.
+- The early flood phases are longer than before (128 and 82 s) and the last ones shorter (50 and 46 s): time to scavenge first, pressure at the end.
+- A lesson card in a match makes room after 40 seconds if nobody does what it says, and comes back in the next match.
+- What an opponent had left is written down at the moment of the defeat, not read when the sheet opens.
+
+## Fixed at the end of stage 7
+
+The three weakest things found by playing it and looking at the screenshots:
+1. Burnt land was a flat black hole that swallowed fighters. It is now charred paper: every fold keeps a tone of its own and pale ash lies on it in drifts.
+2. In a small window the marks covered much of the picture, and the text of the result ran under its buttons. The marks are now smaller there, and the
+   sheet has two columns with its buttons always in view.
+3. The card about the map stayed up for a whole match if you never opened it. It now gives up after 40 seconds.
+
+A bug that mattered more than any of them came out of the numbers: bots aimed the Compass as if they were still looking over the shoulder, and so hit
+with 8 shots in 100 at any distance, and never at 25 m. They now aim through the scope as you do. A test holds it in place and fails on the old code.
+
+Also fixed: the result could say that somebody "had left 0 health, 0 laminate", when they had gone down first, and the governor could leave the picture
+plain for good on a 50 Hz screen.
+
+Two of the browser suite's own measurements were wrong and have changed. The one that counts draw calls from the air had drawn two pictures in one browser frame,
+and the engine leaves out the scene in the second, so it once reported a single call. It now waits for a new frame and refuses impossible counts. And the player of the
+WebGL 2 run was once defeated by a bot in the middle of checks that have nothing to do with it, which took five of them down.
 
 ## Fixed at the end of stage 6
 
@@ -302,16 +340,18 @@ tap off a ledge did not open it.
 ## Known limits
 
 - Real-card frame rate is unmeasured, as above.
-- Firefox and Safari have not been tried. All checks run in Chromium.
+- The automatic checks run in Chromium. The game was also played by hand in Firefox 162 on WebGL 2, where it loads, plays and takes the mouse, and in
+  WebKitGTK 2.52, which shares its engine with Safari, where sound ran as well. Neither was timed on a graphics card, and Safari itself has not been tried.
+  Firefox here had no sound device, so its sound is unchecked.
 - Touch controls are tested with simulated fingers on a phone-sized Chromium window, not on a physical phone.
 - Gamepad support is tested with a simulated pad, not a physical one.
 - Nobody has listened to the sound yet. Checks confirm that all 95 sounds are generated without errors and how loud the
   music is, not that any of it sounds good.
-- Two of 13 matches ended a little before the 10 minutes asked for. Pacing is looked at again in stage 7.
-- The matches measured are bots among themselves. How hard they are for a person has not been judged by one yet.
+- Two of 27 matches fell outside 10 to 12 minutes: one at 9.8, on Sharp, and one two seconds over 12.
+- The matches measured are bots among themselves, and difficulty was tuned with a stand-in. No person has judged it yet.
 - Looks and records are kept in the browser. Clearing its data, or another browser, starts them afresh.
 
-## Next: stage 7
+## Next
 
-Performance, balance and polish: frame rate on a real graphics card, the pace of a match, how hard the bots are for a person, and
-whatever playing it brings up.
+All stages of the plan are finished. What would help most is what this machine cannot give: a frame rate from a real graphics card (F3 in the game), a match on
+a real phone and with a real gamepad, somebody's ears, and whether the opponents feel fair.

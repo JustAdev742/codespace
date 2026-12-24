@@ -41,7 +41,6 @@ export class View {
   private readonly light = new Daylight();
   private csm: CSMShadowNode | null = null;
   private pipeline: RenderPipeline | null = null;
-  private scenePass!: Node;
   private quality: Quality = 'medium';
   /** Extra resolution scale chosen by the frame-time governor. */
   dynamicScale = 1;
@@ -98,7 +97,6 @@ export class View {
   private buildPipeline(t: Tier): void {
     this.pipeline?.dispose();
     const scenePass = pass(this.scene, this.camera, { samples: t.samples }) as Node;
-    this.scenePass = scenePass;
     if (t.ao) scenePass.setMRT(mrt({ output, normal: normalView }));
     const colour = scenePass.getTextureNode('output') as Node;
     let image: Node = colour.rgb;
@@ -197,10 +195,21 @@ export class View {
   }
 
   /**
-   * Builds the shaders of everything in the scene side by side. Left to the first frame, WebGL 2 builds them one after
-   * another, which takes a second longer. WebGPU is quicker the plain way.
+   * Builds every shader of a frame side by side: the scene, its shadows and what is laid over the picture. WebGL 2 builds
+   * on other threads, but the engine asks for each result at once and so waits for one after another. Here one frame is
+   * drawn in which nobody asks, the engine skips what is not ready, and the results are collected afterwards. WebGPU is
+   * quicker the plain way.
    */
-  async compile(): Promise<void> { if (this.backend === 'WebGL 2') await this.scenePass.compileAsync(this.renderer); }
+  async compile(): Promise<void> {
+    const backend = this.renderer.backend as unknown as { _completeCompile?: (o: unknown, pipeline: unknown) => void }, finish = backend._completeCompile;
+    if (this.backend !== 'WebGL 2' || !finish) return;
+    const open: Array<[unknown, unknown]> = [];
+    backend._completeCompile = (o, pipeline) => { open.push([o, pipeline]); };
+    try { this.render(); } finally { delete backend._completeCompile; }
+    for (const [o, pipeline] of open) finish.call(backend, o, pipeline);
+    // The scene is drawn once in each frame of the browser, so the next one has to begin first. A hidden page has none.
+    await new Promise((done) => { requestAnimationFrame(done); setTimeout(done, 100); });
+  }
 
   render(): void {
     const c = this.camera.position;

@@ -37,6 +37,8 @@ export interface DefeatReport {
   /** World yaw from the defeated fighter towards the source. */
   bearing: number;
   headshot: boolean;
+  /** Health and laminate the source had left at that moment. */
+  left: { health: number; laminate: number };
 }
 
 export class Fighter {

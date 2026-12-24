@@ -118,7 +118,9 @@ export class Scorch {
     const burnt = s.r.add(broad.mul(0.55).add(fine.mul(0.5)).mul(smoothstep(0, 0.12, s.r))) as Node;
     const brown = mix(grass, grass.mul(vec3(0.42, 0.27, 0.19)), smoothstep(0.12, 0.42, burnt).mul(0.9)) as Node;
     const flecks = (texture(world.grain, (positionWorld as Node).xz.mul(1.3)) as Node).r;
-    const ash = vec3(0.021, 0.02, 0.024).add(vec3(0.16, 0.15, 0.15).mul(smoothstep(0.56, 0.78, flecks))) as Node;
+    // Charred paper, not a hole: every fold keeps a tone of its own, and pale ash gathers in drifts.
+    const tone = grass.g.mul(1.5).add(0.55) as Node, drifts = smoothstep(-0.04, 0.2, broad.add(fine.mul(0.5))) as Node;
+    const ash = vec3(0.06, 0.053, 0.055).mul(tone).add(vec3(0.115, 0.104, 0.1).mul(drifts)).add(vec3(0.17, 0.155, 0.15).mul(smoothstep(0.56, 0.78, flecks))) as Node;
     return mix(brown, ash, smoothstep(0.44, 0.56, burnt).mul(0.95)) as Node;
   }
 

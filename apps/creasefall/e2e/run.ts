@@ -533,6 +533,12 @@ async function island(s: Session): Promise<void> {
     await s.shot('lamp');
     return `${r.left} in the match`;
   });
+  // The match is a real one and never the same twice. Until its defeat is what is looked at, nobody may shoot the player,
+  // who stands about in the open while the checks below look at other things.
+  await page.evaluate(() => {
+    const { sim, player } = creasefall, hurt = sim.damage;
+    sim.damage = function (target, amount, source, ...rest) { return target === player && source !== player.id ? 0 : hurt.call(this, target, amount, source, ...rest); };
+  });
   await s.check('leaps on the first frame, glides, and lands on its feet', async () => {
     const at = await page.evaluate(() => creasefall.sim.tick);
     await page.keyboard.press('Space'); await s.advance(1);
@@ -542,6 +548,17 @@ async function island(s: Session): Promise<void> {
     expect(flown.alive && flown.health === 100, `landed with ${flown.health} health`);
     expect(flown.m > 60, `flew ${flown.m.toFixed(0)} m`);
     return `gliding ${(at / 60).toFixed(1)} s after the click, ${flown.m.toFixed(0)} m flown in ${(flown.s + 1.5).toFixed(0)} s`;
+  });
+  await s.check('a lesson nobody follows makes room for something else', async () => {
+    // The card about flying takes a moment to leave after the landing.
+    await s.advance(130);
+    const r = await page.evaluate(() => {
+      const g = creasefall, { lessons } = g as unknown as { lessons: { active: string | null; update(sim: typeof g.sim, f: typeof g.player, dt: number): void } }, first = lessons.active, early: (string | null)[] = [];
+      for (let t = 0; t < 41; t++) { if (t === 30) early.push(lessons.active); lessons.update(g.sim, g.player, 1); }
+      return { first, early: early[0], after: lessons.active };
+    });
+    expect(r.first === 'find' && r.early === 'find', `the card went too soon: ${JSON.stringify(r)}`);
+    expect(r.after !== r.first, `${r.first} is still up`);
   });
   await s.check('tears an envelope open and picks up what falls out', async () => {
     const e = await page.evaluate(() => {
@@ -654,6 +671,7 @@ async function island(s: Session): Promise<void> {
     return `after 150 s: ${r.left} left, ${r.shots} shots, ${r.folds} folds, ${r.ink} lost to the ink, ${r.tick.toFixed(2)} ms a tick, ${r.worst.toFixed(0)} ms at worst`;
   });
   await s.check('a defeat says who, with what and from where', async () => {
+    await page.evaluate(() => { delete (creasefall.sim as Partial<typeof creasefall.sim>).damage; });
     await stand(-150, 200, 2.5);
     const by = await page.evaluate(() => {
       const g = creasefall, f = g.player, b = g.match!.field.find((q) => q !== f && q.alive)!;
@@ -671,6 +689,15 @@ async function island(s: Session): Promise<void> {
     const said = await text('.result');
     await s.shot('defeat');
     expect(said.includes(by) && /Compass/.test(said) && /in front, 12 m away/.test(said), said.slice(0, 160));
+    // In a short window the buttons keep clear of the words above them.
+    const now = await page.evaluate(() => [innerWidth, innerHeight]);
+    await page.setViewportSize({ width: 844, height: 390 }); await s.advance(2);
+    const short = await page.evaluate(() => {
+      const story = document.querySelector('.story')!.getBoundingClientRect(), all = [...document.querySelectorAll('.result nav button')].map((b) => b.getBoundingClientRect());
+      return { n: all.length, out: all.filter((r) => r.top < story.bottom - 1 || r.bottom > innerHeight || r.right > innerWidth).length, hidden: Math.round(document.querySelector('.story')!.scrollHeight - story.height) };
+    });
+    await page.setViewportSize({ width: now[0]!, height: now[1]! }); await s.advance(2);
+    expect(short.n >= 3 && short.out === 0 && short.hidden <= 2, JSON.stringify(short));
   });
   await s.check('starts the next match within 10 seconds, and wins it', async () => {
     const t0 = Date.now(), n = await page.evaluate(() => creasefall.records.wins);
@@ -870,7 +897,10 @@ async function measureYard(browser: Browser): Promise<Record<string, unknown>> {
   const views: Array<[string, number, number, number, number, number]> = [['range', 0, 2, 19, 0, 0], ['course', 24, 2, 21, -0.5, 0], ['aerial', 0, 19, 44, 0.1, -0.35]];
   for (const [name, x, y, z, yaw, pitch] of views) {
     await s.place(x, y, z, yaw);
+    // The engine draws the scene once in each frame of the browser. A second picture in the same one would count nothing.
+    await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
     const r = await page.evaluate((p) => { creasefall.player.pitch = p; creasefall.advance(1); creasefall.player.pitch = p; creasefall.advance(0, true); const v = creasefall.view.stats(); return { draws: v.calls, triangles: v.triangles, size: `${v.width}x${v.height}` }; }, pitch);
+    if (r.draws < 50) throw new Error(`${name} was not drawn: ${JSON.stringify(r)}`);
     out[name] = r;
     if (name !== 'course') await page.screenshot({ path: `${OUT}high-${name}.png` });
   }

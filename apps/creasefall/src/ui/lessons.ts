@@ -59,6 +59,8 @@ const YARD: readonly Lesson[] = [
     done: (ev, f) => ev?.type === 'interact' && ev.fighter === f.id },
 ];
 
+/** Seconds a card stays up in a match when nobody does what it says. */
+const PATIENCE = 40;
 const down = (f: Fighter): boolean => f.here && !f.flight;
 const MATCH: readonly Lesson[] = [
   { id: 'leap', title: 'Leap from the lamp', text: 'Look towards the place you want, then press {jump}. You fold into a plane on the way out.', touch: 'Drag to look towards the place you want, then tap {jump}. You fold into a plane on the way out.',
@@ -90,6 +92,9 @@ export class Lessons {
   private current: Lesson | null = null;
   private memo = { t: 0 };
   private leave = 0;
+  /** Seconds this card has been up while a match goes on, and the cards that were passed over in this one. */
+  private up = 0;
+  private readonly passed = new Set<string>();
   private device: Device = 'keys';
   private list: readonly Lesson[] = YARD;
   /** Whether anything in this list is waiting for its moment. */
@@ -104,7 +109,7 @@ export class Lessons {
   get active(): string | null { return this.current?.id ?? null; }
 
   /** Picks the cards for where the player is about to be. */
-  use(where: 'yard' | 'match'): void { this.list = where === 'match' ? MATCH : YARD; this.leave = 0; this.current = null; this.waiting = where === 'match'; if (!this.waiting) this.advance(); else this.render(this.device); }
+  use(where: 'yard' | 'match'): void { this.passed.clear(); this.list = where === 'match' ? MATCH : YARD; this.leave = 0; this.current = null; this.waiting = where === 'match'; if (!this.waiting) this.advance(); else this.render(this.device); }
 
   /** For things the simulation knows nothing of. */
   did(id: string): void {
@@ -117,7 +122,8 @@ export class Lessons {
   reset(): void { this.records.lessons = []; saveRecords(this.records); this.leave = 0; if (this.waiting) this.current = null; else this.advance(); }
 
   private advance(sim?: Sim, f?: Fighter): void {
-    this.current = this.list.find((l) => !this.records.lessons.includes(l.id) && (!l.when || (sim && f && l.when(f, sim)))) ?? null;
+    this.up = 0;
+    this.current = this.list.find((l) => !this.records.lessons.includes(l.id) && !this.passed.has(l.id) && (!l.when || (sim && f && l.when(f, sim)))) ?? null;
     this.memo = { t: 0 };
     this.render(this.device);
     this.root.classList.remove('done');
@@ -167,7 +173,9 @@ export class Lessons {
     if (this.waiting) {
       const l = this.current;
       // A card stays while its moment lasts, then makes room for whatever matters now.
-      if (!l || (l.id !== 'steer' && l.when && !l.when(f, sim))) { const next = this.list.find((x) => !this.records.lessons.includes(x.id) && x.when!(f, sim)) ?? null; if (next !== l) this.advance(sim, f); }
+      // Nobody has to do as a card says. Left alone for long enough it makes room, and comes back in the next match.
+      if (l && l.id !== 'leap' && l.id !== 'steer' && (this.up += dt) > PATIENCE) { this.passed.add(l.id); this.advance(sim, f); return; }
+      if (!l || (l.id !== 'steer' && l.when && !l.when(f, sim))) { const next = this.list.find((x) => !this.records.lessons.includes(x.id) && !this.passed.has(x.id) && x.when!(f, sim)) ?? null; if (next !== l) this.advance(sim, f); }
       if (!this.current) return;
     }
     this.handle(null, f, dt);
