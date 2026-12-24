@@ -59,12 +59,13 @@ captures of it.
   sensors and move actuators, nothing else.
 - **Structure**: frame members that carry tension, shear, bending and torsion, with yield, hardening, folding and fracture; sheet metal that dents, creases and
   tears; doors, bonnets, bumpers, wheels and glass on mounts that fail. Every joule is in the books.
-- **Two to eighteen wheels**: cars, a pickup, a buggy, a kart, a motorcycle with its rider, a bus, a tractor unit with a semitrailer, a caravan.
+- **Two to eighteen wheels**: cars, a pickup, a buggy, a kart, a motorcycle with its rider, a bus, a tractor unit with a semitrailer, a caravan;
+  and a tracked carrier that turns on the spot.
 - **For your game**: fixed steps with interpolated poses, the same result to the last bit on x64, ARM64 and WebAssembly and for any number of threads, snapshots
   for rollback, three levels of detail, no memory allocation while stepping, your own allocator and job system, bodies of your engine that push and are pushed.
 - **For your players**: steering for keyboard, gamepad and wheel, and aids from arcade to none, as a layer of their own.
 
-Tracked vehicles, boats and aircraft are not in it.
+Boats and aircraft are not in it.
 
 ## Documentation
 

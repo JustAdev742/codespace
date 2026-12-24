@@ -266,6 +266,15 @@ void Trailers() {
   Trailer->Unhitch(true); Truck->Controls = FShuntControls();
   auto* Bike = G.Car(FTransform(FRotator(), { 0, 5000, 0 }), u"bike"); G.World->Player->PlayerCameraManager->Where = { 0, -20000, 0 }; G.Run(1);
   CHECK(Bike->GetWheels().Num() == 2 && Drawn(Bike->GetOwner(), "ShuntFork").size() >= 1 && Bike->GetComponentQuat().GetUpVector().Z > 0.98, "bike");
+  // A tracked vehicle: 68 shoes a side, generated or the user's own, until a track comes off.
+  auto* Tracked = G.Car(FTransform(FRotator(), { 0, 7000, 0 }), u"crawler"); UStaticMeshComponent* Shoe = nullptr;
+  auto* Own = G.Car(FTransform(FRotator(), { 0, 8000, 0 }), u"crawler", [&](AActor* A, UShuntVehicleComponent* C) { Shoe = NewObject<UStaticMeshComponent>(A); Shoe->SetupAttachment(C); Shoe->SetStaticMesh(Cube()); Shoe->ComponentTags.Add(FName(u"ShuntShoe")); });
+  Tracked->Controls.Throttle = Own->Controls.Throttle = 1; G.Run(2);
+  const auto Belts = Drawn(Tracked->GetOwner(), "ShuntTrack"); CHECK(Belts.size() == 2 && Belts[0]->Sections.size() >= 1 && Belts[0]->Sections[0].V.Num() % 68 == 0, "%zu belts", Belts.size());
+  if (Belts.size() == 2) { double Low = 1e9, High = -1e9, Side = 0; const auto& V = Belts[0]->Sections[0].V; for (const FVector& P : V) { Low = std::min(Low, P.Z); High = std::max(High, P.Z); Side += P.Y / V.Num(); }
+    CHECK(Low > -6 && Low < 5 && High > 60 && High < 110 && std::fabs(Side + 108) < 5 && Tracked->GetComponentLocation().X > 300, "shoes between %.1f and %.1f, side %.1f", Low, High, Side); }
+  TInlineComponentArray<UInstancedStaticMeshComponent*> Many(Own->GetOwner()); CHECK(Many.Num() == 2 && Many[0]->GetInstanceCount() == 68 && Many[0]->GetStaticMesh() == Shoe->GetStaticMesh() && !Shoe->bShown && Drawn(Own->GetOwner(), "ShuntBody").size() == 1, "%d own belts", Many.Num());
+  Tracked->CutTire(4); Own->CutTire(4); G.Run(0.2); CHECK(!Belts[0]->bShown && Belts[1]->bShown && Many[0]->GetInstanceCount() == 0 && Many[1]->GetInstanceCount() == 68, "a track that does not come off");
   auto* Bad = G.Car(FTransform(FRotator(), { 0, 9000, 0 }), u"no such thing"); CHECK(Bad->GetId() == -1, "made a vehicle from nothing"); G.Run(0.1);
 }
 

@@ -17,7 +17,7 @@ For your own project, copy `shunt-godot/addons/shunt` into its `addons` folder a
 
 1. Add a node of the type **ShuntVehicle**. It appears in the editor as the car it will be. Its origin is on the ground, below the middle of the
    front axle, and it looks along +z, like Godot's own VehicleBody3D.
-2. Choose its *Vehicle File*: `hatch`, `sedan`, `coupe`, `pickup`, `buggy`, `kart`, `bike`, `bus`, `truck` and two trailers are in
+2. Choose its *Vehicle File*: `hatch`, `sedan`, `coupe`, `pickup`, `buggy`, `kart`, `bike`, `bus`, `truck`, `crawler` and two trailers are in
    `addons/shunt/vehicles`.
 3. Press *Play*.
 
@@ -41,6 +41,7 @@ To use your own meshes, add them as children of the ShuntVehicle:
 - A mesh that belongs to one part goes into a group with that part's name, for example `shunt_door_front_left` or `shunt_bonnet`, and comes off with it.
 - Wheels go into the groups `shunt_wheel_0` (front left), `shunt_wheel_1` (front right), `shunt_wheel_2` and so on. Centre each on its axle, which
   runs along x.
+- The shoe of a tracked vehicle goes into the group `shunt_shoe`. It lies on the ground at the origin of the ShuntVehicle, and is drawn all along both belts.
 
 Without own meshes the car is drawn from its file, in the colour *Paint*. *Materials* takes your own by name: `paint`, `glass`, `trim`, `chrome` ...
 

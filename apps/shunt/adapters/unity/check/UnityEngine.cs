@@ -108,7 +108,7 @@ namespace UnityEngine
         static void Everyone(string message) { foreach (MonoBehaviour b in All<MonoBehaviour>().OrderBy(b => b.GetType().GetCustomAttribute<DefaultExecutionOrder>()?.order ?? 0).ToArray()) if (b.enabled && !b.dead) Tell(b, message); }
         public static void Frame(float seconds = 1 / 60f)
         {
-            Time.time += seconds; Time.deltaTime = seconds;
+            Time.time += seconds; Time.deltaTime = seconds; Graphics.Instanced.Clear();
             while (Time.fixedTime + Time.fixedDeltaTime <= Time.time + 1e-6f)
             {
                 Time.fixedTime += Time.fixedDeltaTime;
@@ -151,6 +151,7 @@ namespace UnityEngine
         internal void Join(GameObject g) { gameObject = g; name = g.name; g.parts.Add(this); }
         public Transform transform => gameObject.transform; public string tag { get => gameObject.tag; set => gameObject.tag = value; }
         public T GetComponent<T>() where T : class => gameObject.GetComponent<T>();
+        public bool TryGetComponent<T>(out T found) where T : class { found = GetComponent<T>(); return found != null; }
         public T GetComponentInParent<T>() where T : class => gameObject.GetComponentInParent<T>();
         public T GetComponentInChildren<T>() where T : class => gameObject.GetComponentsInChildren<T>().FirstOrDefault();
         public T[] GetComponentsInChildren<T>(bool inactive = false) where T : class => gameObject.GetComponentsInChildren<T>(inactive);
@@ -208,10 +209,21 @@ namespace UnityEngine
         }
     }
     public class MeshFilter : Component { public Mesh sharedMesh; }
+    public struct RenderParams { public RenderParams(Material m) { material = m; layer = 0; shadowCastingMode = default; receiveShadows = false; } public Material material { get; set; } public int layer { get; set; } public Rendering.ShadowCastingMode shadowCastingMode { get; set; } public bool receiveShadows { get; set; } }
+    public static class Graphics      // remembers what one frame drew
+    {
+        public static readonly List<(Mesh mesh, int part, Matrix4x4[] at, int count)> Instanced = new List<(Mesh, int, Matrix4x4[], int)>();
+        public static void RenderMeshInstanced<T>(in RenderParams p, Mesh mesh, int part, T[] data, int count = -1, int start = 0) where T : unmanaged
+        {
+            if (!p.material.enableInstancing) throw new InvalidOperationException("GPU Instancing is off");
+            if (part >= mesh.subMeshCount || count > 511) throw new ArgumentException();
+            Instanced.Add((mesh, part, (Matrix4x4[])(object)data.Clone(), count));
+        }
+    }
     public class Renderer : Component { public bool enabled = true; public Material[] sharedMaterials = { new Material(Shader.Find("Standard")) }; public Material material { get => sharedMaterials[0]; set => sharedMaterials[0] = value; } public Material sharedMaterial { get => sharedMaterials[0]; set => sharedMaterials[0] = value; } }
     public class MeshRenderer : Renderer { }
     public class Shader : Object { public static Shader Find(string name) => name == "Standard" ? new Shader { name = name } : null; }
-    public class Material : Object { public Color color; public int renderQueue; public Material(Shader s) { if (s == null) throw new ArgumentNullException(); } public Material(Material m) { color = m.color; } public void SetFloat(string n, float v) { } public void SetInt(string n, int v) { } public void SetOverrideTag(string n, string v) { } public void EnableKeyword(string n) { } }
+    public class Material : Object { public Color color; public int renderQueue; public bool enableInstancing; public Material(Shader s) { if (s == null) throw new ArgumentNullException(); } public Material(Material m) { color = m.color; } public void SetFloat(string n, float v) { } public void SetInt(string n, int v) { } public void SetOverrideTag(string n, string v) { } public void EnableKeyword(string n) { } }
 
     public class Rigidbody : Component
     {
@@ -269,6 +281,7 @@ namespace UnityEngine.Events
 namespace UnityEngine.Rendering
 {
     public enum IndexFormat { UInt16, UInt32 }
+    public enum ShadowCastingMode { Off, On }
     public enum BlendMode { One = 1, OneMinusSrcAlpha = 10 }
     public enum RenderQueue { Transparent = 3000 }
     public static class GraphicsSettings { public static object currentRenderPipeline => null; }

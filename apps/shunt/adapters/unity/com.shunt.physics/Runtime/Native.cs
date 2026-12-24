@@ -13,11 +13,12 @@ namespace Shunt
         const string Library = "shunt";
 #endif
         public const int MaxWheels = 18, Panels = 28;
-        public const uint AbiVersion = 4;
+        public const uint AbiVersion = 5;
         public const int UnityAxes = 4;
 
         [StructLayout(LayoutKind.Sequential)] public struct WorldDesc { public IntPtr alloc, free, allocUser, run, runUser; public float stepHz; public int maxStepsPerFrame, maxVehicles, rutArea; }
         [StructLayout(LayoutKind.Sequential)] public struct Surface { public float grip, slide, rolling, roughness, roughnessLength, waterDepth, kc, kphi, n, cohesion, tanPhi, shearK, density, depth; }
+        [StructLayout(LayoutKind.Sequential)] public struct Shoe { public fixed float position[3]; public fixed float rotation[4]; }
         [StructLayout(LayoutKind.Sequential)] public struct Jobs { public IntPtr run, user; }
         [StructLayout(LayoutKind.Sequential)] public struct BodyDesc { public int shape; public fixed float half[3]; public float mass, friction; public int surface; }
 
@@ -123,6 +124,7 @@ namespace Shunt
         [DllImport(Library)] public static extern void sh_vehicle_type_info(IntPtr type, VehicleInfo* info);
         [DllImport(Library)] public static extern void sh_vehicle_type_body_mesh(IntPtr type, Mesh* mesh);
         [DllImport(Library)] public static extern void sh_vehicle_type_wheel_mesh(IntPtr type, int wheel, Mesh* mesh);
+        [DllImport(Library)] public static extern void sh_vehicle_type_shoe_mesh(IntPtr type, Mesh* mesh);
         [DllImport(Library)] public static extern IntPtr sh_fit_mesh(IntPtr world, IntPtr type, int axes, float* positions, int vertexCount, int* indices, int triangleCount, int* panels);
         [DllImport(Library)] public static extern void sh_fit_destroy(IntPtr world, IntPtr fit);
 
@@ -131,6 +133,7 @@ namespace Shunt
         [DllImport(Library)] public static extern void sh_vehicle_place(IntPtr world, int vehicle, double* position, float* rotation, float* velocity);
         [DllImport(Library)] public static extern int sh_vehicle_hitch(IntPtr world, int front, int rear, int bring);
         [DllImport(Library)] public static extern void sh_vehicle_unhitch(IntPtr world, int vehicle, int now);
+        [DllImport(Library)] public static extern int sh_vehicle_get_shoes(IntPtr world, int vehicle, int side, float blend, Shoe* shoes, int capacity);
         [DllImport(Library)] public static extern void sh_vehicle_cut_tire(IntPtr world, int vehicle, int wheel);
         [DllImport(Library)] public static extern void sh_vehicle_add_force(IntPtr world, int vehicle, float* force, double* point);
         [DllImport(Library)] public static extern void sh_vehicle_set_controls(IntPtr world, int vehicle, Controls* controls);

@@ -57,7 +57,7 @@ static unsafe class Check
         Resources.folder = args[0];
         if (args.Length > 1 && args[1] == "sizes")
         {
-            Console.WriteLine(string.Join(" ", sizeof(Native.WorldDesc), sizeof(Native.Surface), sizeof(Native.BodyDesc), sizeof(Native.VehicleInfo), sizeof(Native.MeshPart), sizeof(Native.Mesh), sizeof(Native.Controls), sizeof(Native.Assists), sizeof(Native.WheelState), sizeof(Native.VehicleState), sizeof(Native.Damage)));
+            Console.WriteLine(string.Join(" ", sizeof(Native.WorldDesc), sizeof(Native.Surface), sizeof(Native.BodyDesc), sizeof(Native.VehicleInfo), sizeof(Native.MeshPart), sizeof(Native.Mesh), sizeof(Native.Controls), sizeof(Native.Assists), sizeof(Native.WheelState), sizeof(Native.VehicleState), sizeof(Native.Damage), sizeof(Native.Shoe)));
             return 0;
         }
         foreach (Action test in new Action[] { Driving, Crash, Pushing, Ground, SoftGround, OwnMesh, Trailers, ProvingGround })
@@ -352,6 +352,17 @@ static unsafe class Check
         Engine.Run(6);
         Is(truck.transform.position.z > 5 && Mathf.Abs(trailer.transform.position.x) < 1, $"truck at {truck.transform.position}, trailer at {trailer.transform.position}");
         Is(bike.WheelCount == 2 && bike.transform.up.y > 0.98f && Drawn(bike, "Shunt Fork").Count > 0, $"bike {bike.transform.up}");
+        ShuntVehicle tracked = Car("crawler", new Vector3(-40, 0, 0));
+        tracked.controls.throttle = 1;
+        Engine.Run(2);
+        int looks = Graphics.Instanced.Count / 2;
+        Is(looks > 0 && Graphics.Instanced.Count == 2 * looks && Graphics.Instanced.TrueForAll(d => d.count == 68), $"{Graphics.Instanced.Count} draws of shoes");
+        float low = 9, high = 0, side = 0;
+        for (int i = 0; i < 68; ++i) { Vector3 at = Graphics.Instanced[0].at[i].MultiplyPoint3x4(Vector3.zero); low = Mathf.Min(low, at.y); high = Mathf.Max(high, at.y); side += (at.x + 40) / 68; }
+        Is(tracked.transform.position.z > 3 && low > 0 && low < 0.08f && high > 0.6f && high < 1.1f && Mathf.Abs(side + 1.08f) < 0.05f, $"shoes between {low} and {high} m, {side} m to the right");
+        tracked.CutTire(4);
+        Engine.Run(0.2f);
+        Is(Graphics.Instanced.Count == looks && Graphics.Instanced[0].at[0].MultiplyPoint3x4(Vector3.zero).x > -40, "the left track is off");
         trailer.Unhitch(true);
         UnityEngine.Object.Destroy(truck.gameObject);      // a vehicle that goes while others stay
         Engine.Run(0.3f);

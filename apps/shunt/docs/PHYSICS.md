@@ -121,7 +121,8 @@ or pillar; long ones are divided into two or three. A kart or a motorcycle has 1
 `contact.cpp`, `edges.cpp`, `world.cpp`. The core keeps its own copy of the world: triangle meshes, heightfields and moving boxes, spheres and cylinders of the host. The skin and the
 nodes of a car touch its surfaces, and the members between the nodes touch its edges, so a pole or the corner of a house goes in between two rails and not through them. Cars
 touch each other with skin and members, and themselves with nodes and wheels, and the engine with the members around it. A contact is a spring whose force is the change of its energy divided by the distance moved
-(in the implicit step a discrete gradient, Gonzalez 1996), so it gives back what went into it, with Coulomb friction on top. Every contact is swept over the step, so nothing
+(in the implicit step a discrete gradient, Gonzalez 1996), so it gives back what went into it, with Coulomb friction on top. Pressed far beyond the weight of the car,
+the metal keeps most of the blow: the force falls ten times as fast on the way out as it rose on the way in ([Walton and Braun 1986](https://doi.org/10.1122/1.549893)). Every contact is swept over the step, so nothing
 passes through a wall at 400 km/h. Hard ground gives way under a sharp corner of steel by a small amount and keeps that energy.
 
 A moving body of the host has mass and inertia. The core moves it within a step, and returns the impulse it received for your physics engine to apply.
@@ -139,6 +140,18 @@ downforce.
   tractor's. Couplings can be torn off.
 - `rider.cpp`: a motorcycle falls over without someone steering it. The rider is a linear-quadratic regulator on Sharp's model of 1971, gain-scheduled over speed.
   Countersteering is a result. The rider has a body with mass that leans, and comes off in a crash.
+
+## Tracks
+
+`tracks.cpp`. A tracked vehicle is a vehicle with many wheels: a sprocket, road wheels and an idler on each side.
+
+- **One speed per side.** Belt, sprocket and wheels of a side are one spinning mass in the driveline. Brakes, engine and ground act on it together.
+- **The ground** feels the shoes under each road wheel through the brush model of the tires, so slip, braking and turning resistance come from sheared shoes, as in the
+  theory of Wong and Chiang (*Proc. IMechE Part D* 215, 2001, 343-355). Soft ground sinks under the whole length of the belt, not under a wheel.
+- **Between the wheels** the belt lies as a large arc around each road wheel and as a ramp up to sprocket and idler, so it bridges a trench and climbs a wall. A load on the belt between two wheels is
+  shared by both like the load on a beam.
+- **Steering** is a hydrostatic unit between the two sides: what it takes from one track it gives to the other. At rest they run against each other and the vehicle turns on the spot.
+- **A track comes off** when its sprocket, idler or a road wheel is torn off, or when you cut it. Then that side neither drives, steers nor brakes.
 
 ## Between the player and the car
 
@@ -169,4 +182,4 @@ relative to a car is float.
 - Members meet edges of the world only where fewer than 512 triangles lie around the car, and only members of the body itself, not those of parts that have come off.
 - The bumps of a rough surface are left out where the ground is soft.
 - A trailer's brakes follow the tractor's without delay, and there is no overrun brake. A rider leans with the motorcycle, not away from it.
-- Tracked vehicles are not supported.
+- A belt is not made of loose links: the wheels of a side turn as one, and the shoes that are drawn follow them. A track that comes off is gone for the physics.

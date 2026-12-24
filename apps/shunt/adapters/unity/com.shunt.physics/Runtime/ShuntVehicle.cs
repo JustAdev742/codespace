@@ -123,6 +123,10 @@ namespace Shunt
         readonly List<UnityEngine.Object> made = new List<UnityEngine.Object>();
         Transform[] wheels = new Transform[0], mounts = new Transform[0];
         readonly Material[] kinds = new Material[16];
+        UnityEngine.Mesh shoe;                         // of a tracked vehicle, drawn many times along the way around the wheels
+        RenderParams[] shoeLooks;
+        readonly Matrix4x4[][] belts = new Matrix4x4[2][];
+        readonly int[] shoes = new int[2];
         Collider box;
         uint drawn, flat, lost, torn;
         bool moving;
@@ -171,6 +175,7 @@ namespace Shunt
             foreach (Renderer r in hidden) if (r != null) r.enabled = true;
             hidden.Clear(); made.Clear(); skins.Clear();
             wheels = mounts = new Transform[0];
+            shoe = null; shoes[0] = shoes[1] = 0;
             box = null; id = -1; type = IntPtr.Zero;
         }
 
@@ -301,6 +306,7 @@ namespace Shunt
                     if (mounts[i] != null) mounts[i].SetPositionAndRotation(ShuntAxes.Point(w[i].pose.position), ShuntAxes.Rotation(w[i].mount));
                 }
             }
+            if (shoe != null) LayBelts();
         }
 
         static void Put(Transform t, Native.Pose* p) => t.SetPositionAndRotation(ShuntAxes.Point(p->position), ShuntAxes.Rotation(p->rotation));
@@ -430,13 +436,14 @@ namespace Shunt
             {
                 ShuntPart part = f.GetComponentInParent<ShuntPart>();
                 MeshRenderer r = f.GetComponent<MeshRenderer>();
-                if (f.sharedMesh == null || r == null || !r.enabled || (part != null && part.kind == ShuntPart.Kind.Wheel)) continue;
+                if (f.sharedMesh == null || r == null || !r.enabled || (part != null && part.kind != ShuntPart.Kind.Body)) continue;
                 if (f.sharedMesh.isReadable) own.Add(f);
                 else Debug.LogWarning($"Shunt: '{f.name}' does not bend, because its mesh cannot be read. Tick Read/Write in the import settings of the model.", f);
             }
             if (own.Count > 0) foreach (MeshFilter f in own) DrawOwn(f);
             else DrawGenerated();
             for (int i = 0; i < wheels.Length; ++i) if (wheels[i] == null) DrawWheel(i);
+            DrawBelts();
         }
 
         static string NameOf(byte* p) => ShuntWorld.Text(p);
@@ -577,6 +584,53 @@ namespace Shunt
                 if (!mount && info.wheelPosition[3 * wheel + 1] < 0) shown.transform.localRotation = Quaternion.Euler(0, 0, 180);      // its outside faces left: turned round on the right
                 (mount ? mounts : wheels)[wheel] = turns.transform;
             }
+        }
+
+        void DrawBelts()
+        {
+            Native.Mesh from;
+            Native.sh_vehicle_type_shoe_mesh(type, &from);
+            if (from.indexCount == 0) return;
+            Material[] looks = null;
+            foreach (ShuntPart part in GetComponentsInChildren<ShuntPart>())
+                if (part.kind == ShuntPart.Kind.Shoe && part.TryGetComponent(out MeshFilter own) && part.TryGetComponent(out MeshRenderer r) && own.sharedMesh != null)
+                {
+                    shoe = own.sharedMesh;
+                    looks = r.sharedMaterials;
+                    r.enabled = false;
+                    hidden.Add(r);
+                }
+            if (shoe == null)
+            {
+                Read(from, out Vector3[] at, out Vector3[] normal, out Vector2[] uv);
+                List<int> with = new List<int>();
+                Split(from, _ => true, with, out int[] index, out int[] first);
+                shoe = Make("Shunt Shoe", at, normal, uv, index, first);
+                made.Add(shoe);
+                looks = MaterialsOf(with);
+                for (int i = 0; i < looks.Length; ++i) { looks[i] = new Material(looks[i]) { enableInstancing = true }; made.Add(looks[i]); }
+            }
+            shoeLooks = new RenderParams[Mathf.Min(looks.Length, shoe.subMeshCount)];
+            for (int i = 0; i < shoeLooks.Length; ++i) shoeLooks[i] = new RenderParams(looks[i]) { layer = gameObject.layer, shadowCastingMode = ShadowCastingMode.On, receiveShadows = true };
+            for (int side = 0; side < 2; ++side) belts[side] = new Matrix4x4[Native.sh_vehicle_get_shoes(world.Core, id, side, -1, null, 0)];
+        }
+
+        void LayBelts()
+        {
+            const int most = 128;
+            Native.Shoe* at = stackalloc Native.Shoe[most];
+            Matrix4x4 vehicle = transform.localToWorldMatrix;
+            for (int side = 0; side < 2; ++side)
+            {
+                shoes[side] = Native.sh_vehicle_get_shoes(world.Core, id, side, -1, at, Mathf.Min(most, belts[side].Length));      // none once it has come off
+                for (int i = 0; i < shoes[side]; ++i) belts[side][i] = vehicle * Matrix4x4.TRS(ShuntAxes.Vector(at[i].position), ShuntAxes.Rotation(at[i].rotation), Vector3.one);
+            }
+        }
+
+        void LateUpdate()
+        {
+            if (shoe == null) return;
+            foreach (int side in new[] { 0, 1 }) if (shoes[side] > 0) for (int i = 0; i < shoeLooks.Length; ++i) Graphics.RenderMeshInstanced(shoeLooks[i], shoe, i, belts[side], shoes[side]);
         }
 
 #if UNITY_EDITOR

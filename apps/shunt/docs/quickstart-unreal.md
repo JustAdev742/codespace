@@ -36,7 +36,7 @@ are pushed by it and push back.
 
 1. Make a Blueprint from *Pawn* and add a **Shunt Vehicle** component. Its origin is on the ground, below the middle of the front axle, and it
    looks along x.
-2. Pick a car: type a name into *Built In Vehicle* (`sedan`, `hatch`, `coupe`, `pickup`, `buggy`, `kart`, `bike`, `bus`, `truck`), or drag a vehicle
+2. Pick a car: type a name into *Built In Vehicle* (`sedan`, `hatch`, `coupe`, `pickup`, `buggy`, `kart`, `bike`, `bus`, `truck`, `crawler`), or drag a vehicle
    file (`.json`) into the content browser and choose it as *Vehicle File*. [`vehicles/`](../vehicles) has the built-in ones to copy from, and
    [`schema/vehicle.schema.json`](../schema/vehicle.schema.json) describes every field. A mistake in the file is reported with the name of the field.
 3. Add your camera, and possess the pawn.
@@ -46,6 +46,8 @@ To use your own meshes, attach static meshes to the Shunt Vehicle component:
 - The body mesh, or several, sits where the car is. It bends, dents and tears with the structure. Tick **Allow CPU Access** in the static mesh.
 - A mesh that belongs to one part gets that part's name as a component tag, for example `DoorFrontLeft` or `Bonnet`, and comes off with it.
 - Wheels get the tags `ShuntWheel0` (front left), `ShuntWheel1` (front right), `ShuntWheel2` and so on. Centre each mesh on its axle, which runs along y.
+- The shoe of a tracked vehicle gets the tag `ShuntShoe`. It lies on the ground at the origin of the component, and is drawn all along both belts. Its materials need
+  *Used with Instanced Static Meshes*.
 
 Without own meshes the car is drawn from its file.
 

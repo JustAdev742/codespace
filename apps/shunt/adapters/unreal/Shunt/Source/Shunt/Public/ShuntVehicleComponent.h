@@ -10,6 +10,7 @@
 #include "ShuntVehicleComponent.generated.h"
 
 class APlayerController;
+class UInstancedStaticMeshComponent;
 class UMaterialInterface;
 class UProceduralMeshComponent;
 class UShuntWorldSubsystem;
@@ -116,6 +117,7 @@ private:
 	void DrawGenerated();
 	bool DrawOwn(const TArray<UStaticMeshComponent*>& Meshes);
 	void DrawWheel(int32 Wheel);
+	void DrawBelts(UStaticMeshComponent* OwnShoe);
 	UProceduralMeshComponent* NewMesh(const TCHAR* Name);
 	UMaterialInterface* MaterialFor(EShuntMaterial Kind);
 	void Cut(FSkin& Skin, const TArray<int32>& SectionOfTriangle, const TArray<FVector2D>& UVs) const;
@@ -129,6 +131,14 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> WheelMeshes;
 	UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> Mounts;
 	UPROPERTY(Transient) TObjectPtr<UShuntWorldSubsystem> World;
+
+	/** A belt of a tracked vehicle, one shoe drawn many times: an own mesh as instances, the generated one as a procedural mesh. */
+	struct FBelt { UProceduralMeshComponent* Mesh = nullptr; int32 Shoes = 0; bool bMade = false; };
+	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> OwnBelts;
+	FBelt Belts[2];
+	static constexpr int32 MaxShoes = 128;
+	void LayBelts();
+	void LayShoes(FBelt& Belt, const TArray<FTransform>& Places);
 
 	TArray<FSkin> Skins;
 	sh_vehicle_type* Type = nullptr;

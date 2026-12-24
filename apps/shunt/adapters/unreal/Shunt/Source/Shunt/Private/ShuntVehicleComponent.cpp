@@ -3,6 +3,7 @@
 #include "ShuntWorldSubsystem.h"
 
 #include "Components/BoxComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -114,6 +115,8 @@ void UShuntVehicleComponent::Leave()
 		}
 	}
 	Skins.Reset();
+	Belts[0] = Belts[1] = FBelt();
+	OwnBelts.Reset();
 	Type = nullptr;
 	Id = -1;
 	World = nullptr;
@@ -328,6 +331,7 @@ void UShuntVehicleComponent::ReadState()
 			Mounts[Index]->SetWorldLocationAndRotation(Wheels[Index].Transform.GetLocation(), ShuntAxes::Rotation(S.wheel[Index].mount));
 		}
 	}
+	LayBelts();
 	if (S.moving_parts)
 	{
 		Shape = ~0u;      // pose the body again next frame
@@ -473,6 +477,7 @@ void UShuntVehicleComponent::Draw()
 	TArray<USceneComponent*> Children;
 	GetChildrenComponents(true, Children);
 	TArray<UStaticMeshComponent*> Body;
+	UStaticMeshComponent* OwnShoe = nullptr;
 	WheelMeshes.SetNum(Wheels.Num());
 	Mounts.SetNum(Wheels.Num());
 	for (USceneComponent* Child : Children)
@@ -494,6 +499,10 @@ void UShuntVehicleComponent::Draw()
 		{
 			WheelMeshes[Wheel] = Mesh;
 		}
+		else if (Mesh->ComponentHasTag(TEXT("ShuntShoe")))
+		{
+			OwnShoe = Mesh;
+		}
 		else if (Mesh->GetStaticMesh())
 		{
 			Body.Add(Mesh);
@@ -514,6 +523,7 @@ void UShuntVehicleComponent::Draw()
 			DrawWheel(Wheel);
 		}
 	}
+	DrawBelts(OwnShoe);
 	ReadState();
 }
 
@@ -697,6 +707,127 @@ bool UShuntVehicleComponent::DrawOwn(const TArray<UStaticMeshComponent*>& Body)
 		Skins.Add(MoveTemp(Skin));
 	}
 	return true;
+}
+
+// The belts of a tracked vehicle: the shoe that was attached, or a generated one, many times along the way around the wheels.
+void UShuntVehicleComponent::DrawBelts(UStaticMeshComponent* OwnShoe)
+{
+	sh_mesh From;
+	sh_vehicle_type_shoe_mesh(Type, &From);
+	if (From.index_count == 0)
+	{
+		return;
+	}
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		Belts[Side].Shoes = FMath::Min(sh_vehicle_get_shoes(World->GetCore(), Id, Side, -1.f, nullptr, 0), int32(MaxShoes));
+		if (!OwnShoe || !OwnShoe->GetStaticMesh())
+		{
+			Belts[Side].Mesh = NewMesh(TEXT("ShuntTrack"));
+			continue;
+		}
+		UInstancedStaticMeshComponent* Belt = NewObject<UInstancedStaticMeshComponent>(GetOwner());
+		Belt->SetupAttachment(this);
+		Belt->SetMobility(EComponentMobility::Movable);
+		Belt->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Belt->SetStaticMesh(OwnShoe->GetStaticMesh());
+		for (int32 Slot = 0; Slot < OwnShoe->GetNumMaterials(); ++Slot)
+		{
+			Belt->SetMaterial(Slot, OwnShoe->GetMaterial(Slot));
+		}
+		Belt->RegisterComponent();
+		OwnBelts.Add(Belt);
+	}
+	if (OwnShoe)
+	{
+		OwnShoe->SetVisibility(false);
+	}
+}
+
+void UShuntVehicleComponent::LayBelts()
+{
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		FBelt& Belt = Belts[Side];
+		if (Belt.Shoes == 0)
+		{
+			continue;
+		}
+		sh_shoe Shoes[MaxShoes];
+		const int32 Count = sh_vehicle_get_shoes(World->GetCore(), Id, Side, -1.f, Shoes, Belt.Shoes);
+		TArray<FTransform> Places;
+		for (int32 Shoe = 0; Shoe < Count; ++Shoe)
+		{
+			Places.Add(FTransform(ShuntAxes::Rotation(Shoes[Shoe].rotation), ShuntAxes::Vector(Shoes[Shoe].position)));
+		}
+		if (OwnBelts.IsValidIndex(Side) && OwnBelts[Side])
+		{
+			UInstancedStaticMeshComponent* Own = OwnBelts[Side];
+			if (Own->GetInstanceCount() == Count)
+			{
+				Own->BatchUpdateInstancesTransforms(0, Places, false, true, true);
+			}
+			else
+			{
+				Own->ClearInstances();
+				Own->AddInstances(Places, false, false, false);
+			}
+		}
+		else if (Belt.Mesh)
+		{
+			Belt.Mesh->SetVisibility(Count > 0);
+			LayShoes(Belt, Places);
+		}
+		if (Count == 0)
+		{
+			Belt.Shoes = 0;      // it has come off
+		}
+	}
+}
+
+// The generated shoe at all its places, a mesh section for each of its materials.
+void UShuntVehicleComponent::LayShoes(FBelt& Belt, const TArray<FTransform>& Places)
+{
+	if (Places.Num() == 0)
+	{
+		return;
+	}
+	sh_mesh From;
+	sh_vehicle_type_shoe_mesh(Type, &From);
+	for (int32 Section = 0; Section < From.part_count; ++Section)
+	{
+		const sh_mesh_part& P = From.parts[Section];
+		TArray<FVector> Vertices, Normals;
+		TArray<FVector2D> UVs;
+		TArray<int32> Indices;
+		Vertices.Reserve(P.vertex_count * Places.Num());
+		Normals.Reserve(P.vertex_count * Places.Num());
+		for (const FTransform& Place : Places)
+		{
+			const int32 First = Vertices.Num();
+			for (int32 Vertex = P.first_vertex; Vertex < P.first_vertex + P.vertex_count; ++Vertex)
+			{
+				Vertices.Add(Place.TransformPosition(ShuntAxes::Vector(From.positions + 3 * Vertex)));
+				Normals.Add(Place.TransformVectorNoScale(ShuntAxes::Vector(From.normals + 3 * Vertex, 1.0)));
+				if (!Belt.bMade)
+				{
+					UVs.Add(FVector2D(From.uvs[2 * Vertex], From.uvs[2 * Vertex + 1]));
+				}
+			}
+			for (int32 Index = P.first_index; !Belt.bMade && Index < P.first_index + P.index_count; ++Index)
+			{
+				Indices.Add(From.indices[Index] - P.first_vertex + First);
+			}
+		}
+		if (Belt.bMade)
+		{
+			Belt.Mesh->UpdateMeshSection(Section, Vertices, Normals, UVs, TArray<FColor>(), TArray<FProcMeshTangent>());      // no UVs: they stay
+			continue;
+		}
+		Belt.Mesh->CreateMeshSection(Section, Vertices, Indices, Normals, UVs, TArray<FColor>(), TArray<FProcMeshTangent>(), false);
+		Belt.Mesh->SetMaterial(Section, MaterialFor(EShuntMaterial(P.material)));
+	}
+	Belt.bMade = true;
 }
 
 // A generated wheel: tire and rim turn with the wheel; the fork or arm of a motorcycle only follows what the wheel turns on.

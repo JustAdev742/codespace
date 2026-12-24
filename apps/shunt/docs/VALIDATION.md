@@ -367,7 +367,7 @@ further than the Golf. Peak deceleration of the saloon sits at the upper end of 
 
 The others have no published barrier test that could be found. They have to fold, not bounce, and keep their books:
 
-<!-- table: fleet.barrier_* -->
+<!-- table: fleet.barrier_* fleet.no_vehicle_is_a_rubber_ball -->
 | Test | Quantity | Measured | Allowed |
 |---|---|---|---|
 | `fleet.barrier_kart` | crush | 0.242 m | 0.15 to 0.6 |
@@ -849,6 +849,17 @@ The sway test follows ISO 9815 (a steering pulse at speed, damping ratio of the 
 | `trailer.an_overloaded_coupling_tears` | force at which it tore, over its strength | 1 | 0.9 to 1.15 |
 | `trailer.an_overloaded_coupling_tears` | momentum gained | 2.6 × 10^-5 % | 0 to 0.1 |
 | `trailer.an_overloaded_coupling_tears` | energy unaccounted for | 1.3 × 10^-4 % | -1 to 1 |
+<!-- end -->
+
+## Tracked vehicles
+
+The `crawler` has the measures of an M113A3 carrier, 12.3 t with 205 kW. What is published for that ([inetres.com](https://inetres.com/gp/military/cv/inf/M113.html),
+[FAS](https://man.fas.org/dod-101/sys/land/m113.htm)): 0-20 mph in 7.8 s, 0-35 mph in 27 s, 66 km/h, 8.2 to 12.2 m from 20 mph to rest, a grade of 60 %, a side slope of 30 %, a
+wall of 0.61 m and a trench of 1.68 m. Turning resistance is held against the formula and the range of
+[Milićević et al., FME Transactions 51 (2023), 451](https://simlab.mas.bg.ac.rs/_media/istrazivanje/fme/vol51/3/16_s._milicevic_et_al.pdf). From 20 to 35 mph the model is a fifth slower than the original, and in the
+tighter turn it resists more than the formula says.
+
+<!-- table: tracks.* -->
 <!-- end -->
 
 ## Convergence

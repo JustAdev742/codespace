@@ -118,7 +118,7 @@ Hold **W** until you hit the wall, then **R** to try again. Nothing in the crash
 **Change the car.** `car.json` is short: dimensions, mass, suspension, tires, engine, gearbox. Change `"mass"` or `"drive"` and reload.
 Put `"$schema": "./node_modules/shunt-physics/schema/vehicle.schema.json"` on its first line and your editor completes and checks the fields. A mistake
 throws a `VehicleFileError` that names the field and what to do. The other files in `node_modules/shunt-physics/vehicles` include
-a truck with a trailer, a bus, a buggy, a kart and a motorcycle.
+a truck with a trailer, a bus, a buggy, a kart, a motorcycle and a tracked carrier.
 
 **Change what was generated.** `world.describe(carFile)` returns your file with everything that was made from it, by name, under `"overrides"`: suspension
 joints, springs, bushings, driveline, brakes, tires, air, and every node and member of the frame. Copy the lines you want to change into your file and leave out the rest:

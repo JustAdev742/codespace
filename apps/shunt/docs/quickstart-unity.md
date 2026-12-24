@@ -34,7 +34,7 @@ Rigidbody near a car is pushed by it and pushes back; a kinematic one pushes the
 
 ## 3. Your own car
 
-Choose another car by its name in *Built In Vehicle*: `hatch`, `sedan`, `coupe`, `pickup`, `buggy`, `kart`, `bike`, `bus`, `truck`, and the trailers
+Choose another car by its name in *Built In Vehicle*: `hatch`, `sedan`, `coupe`, `pickup`, `buggy`, `kart`, `bike`, `bus`, `truck`, `crawler`, and the trailers
 `semitrailer` and `caravan`. For your own, press *Copy the vehicle file with every value filled in* in the inspector, or start from one in
 [`vehicles/`](../vehicles), save it as a `.json` file in your project and choose it as *Vehicle File*.
 [`schema/vehicle.schema.json`](../schema/vehicle.schema.json) describes every field, and a mistake is reported in the console with the name of the field
@@ -46,6 +46,8 @@ To use your own meshes, put them below the vehicle:
 - A mesh that belongs to one part gets a *Shunt Part* with that part, for example *Door Front Left*, and comes off with it.
 - A wheel gets a *Shunt Part* of the kind *Wheel* and its number: 0 front left, 1 front right, 2 rear left and so on. Centre it on its axle, which runs
   along x.
+- The shoe of a tracked vehicle gets a *Shunt Part* of the kind *Shoe*. It lies on the ground at the origin of the vehicle, and is drawn all along both belts. Tick
+  *Enable GPU Instancing* in its materials.
 
 Without own meshes the car is drawn from its file. In a build, fill in *Materials* or add your pipeline's lit shader to *Project Settings, Graphics, Always
 Included Shaders*, because Unity leaves out shaders that no asset uses.
