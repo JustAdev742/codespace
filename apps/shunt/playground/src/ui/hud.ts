@@ -9,19 +9,21 @@ export function heat(t: number): string { const stops: [number, number, number, 
 
 export class Hud {
   readonly parts: HTMLElement[]; private speed = h('span', { class: 'speed' }, '0'); private gear = h('span', { class: 'gear', 'aria-label': 'Gear' }, 'N'); private lamps: [HTMLElement, (v: Vehicle) => boolean][];
-  private rev = sharp(420, 34, 'Engine speed'); private tire = sharp(168, 196, 'Tire load, temperature and sliding'); private pedal = sharp(190, 128, 'Pedals, steering and acceleration'); private shown = 0; private g = { x: 0, y: 0 };
+  private wide = 420; private rev = sharp(420, 34, 'Engine speed'); private tire = sharp(168, 196, 'Tire load, temperature and sliding'); private pedal = sharp(190, 128, 'Pedals, steering and acceleration'); private shown = 0; private g = { x: 0, y: 0 };
   constructor() {
     this.lamps = ([['ABS', v => v.absActive], ['TC', v => v.tractionActive], ['ESC', v => v.stabilityActive]] as [string, (v: Vehicle) => boolean][]).map(([n, f]) => [h('span', {}, n), f]);
     const dash = h('div', { class: 'dash' }, this.rev.el, h('div', { class: 'row' }, this.gear, this.speed, h('span', { class: 'unit' }, 'km/h')), h('div', { class: 'lamps' }, ...this.lamps.map(l => l[0])));
     this.parts = [dash, h('div', { class: 'tires' }, this.tire.el), h('div', { class: 'pedals' }, this.pedal.el)];
   }
+  /** Only speed, gear and engine speed, and those smaller: thumbs need the rest of a small screen. */
+  compact(on: boolean): void { const w = on ? 220 : 420; if (w === this.wide) return; this.wide = w; const old = this.rev.el; this.rev = sharp(w, 34, 'Engine speed'); old.replaceWith(this.rev.el); }
   show(on: boolean): void { for (const p of this.parts) p.classList.toggle('hidden', !on); }
   update(v: Vehicle, dt: number): void {
     const k = 1 - Math.exp(-14 * dt), kmh = Math.hypot(v.velocity.x, v.velocity.z) * 3.6; text(this.speed, String(Math.round(kmh))); text(this.gear, v.gear < 0 ? 'R' : v.gear === 0 ? 'N' : String(v.gear)); for (const [e, f] of this.lamps) e.classList.toggle('on', f(v));
     this.shown += (v.engineSpeed - this.shown) * Math.min(1, k * 1.6); this.g.x += (v.acceleration.x / 9.81 - this.g.x) * k; this.g.y += (v.acceleration.y / 9.81 - this.g.y) * k; this.drawRev(v); this.drawTires(v); this.drawPedals(v);
   }
   private drawRev(v: Vehicle): void {
-    const { c } = this.rev, W = 420, rpm = (this.shown * 30) / Math.PI, red = (v.info.redline * 30) / Math.PI, max = Math.ceil((red * 1.06) / 1000) * 1000, X = (r: number) => 4 + ((W - 8) * r) / max, big = max > 12000 ? 2000 : 1000; c.clearRect(0, 0, W, 34);
+    const { c } = this.rev, W = this.wide, rpm = (this.shown * 30) / Math.PI, red = (v.info.redline * 30) / Math.PI, max = Math.ceil((red * 1.06) / 1000) * 1000, X = (r: number) => 4 + ((W - 8) * r) / max, big = max > 12000 ? 2000 : 1000; c.clearRect(0, 0, W, 34);
     c.fillStyle = 'rgba(12,14,17,.55)'; c.beginPath(); c.roundRect(0, 14, W, 13, 4); c.fill(); c.save(); c.beginPath(); c.roundRect(0, 14, W, 13, 4); c.clip(); c.fillStyle = 'rgba(255,90,42,.34)'; c.fillRect(X(red), 14, W, 13); const hot = rpm > red * 0.95; c.fillStyle = hot ? '#ff5a2a' : '#f3efe6'; c.fillRect(0, 14, X(Math.max(0, rpm)), 13); c.restore();
     c.font = '600 13px "Barlow Condensed", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; for (let r = 0; r <= max; r += big / 2) { const x = X(r), main = r % big === 0; c.fillStyle = r >= red ? '#ff7a50' : '#f3efe6'; if (main && r > 0 && r < max) c.fillText(String(r / 1000), x, 10); c.globalAlpha = 0.9; c.fillStyle = r / max < rpm / max ? '#14161a' : 'rgba(243,239,230,.6)'; c.fillRect(Math.round(x), main ? 14 : 21, 1, main ? 13 : 6); c.globalAlpha = 1; }
   }

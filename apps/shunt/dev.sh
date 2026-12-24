@@ -47,7 +47,7 @@ robust() {  # as many random runs as you like, 100 to a process; prints every fa
 webtests() {  # the npm package in Node and in a headless browser, the two examples, the quick start page and the playground; needs ./dev.sh pack and Playwright
   mkdir -p results; local rc=0; node js/test/node.mjs >results/web-node.log 2>&1 & local a=$!; node js/test/browser.mjs "$@" >results/web-browser.log 2>&1 & local b=$!
   node js/test/quickstart.mjs "$@" >results/web-quickstart.log 2>&1 & local c=$!
-  { npm run build -w playground && node playground/test/playground.mjs "$@"; } >results/web-playground.log 2>&1 & local d=$!
+  { npm run build -w playground && node playground/test/pace.mjs && node playground/test/playground.mjs "$@" && node playground/test/phone.mjs "$@"; } >results/web-playground.log 2>&1 & local d=$!
   wait $a || rc=1; wait $b || rc=1; wait $c || rc=1; wait $d || rc=1; cat results/web-node.log results/web-browser.log results/web-quickstart.log; grep -E '^ok|PASSED|rror' results/web-playground.log; return $rc
 }
 schema() {  # schema/vehicle.schema.json from the fields the reader knows; --check only compares

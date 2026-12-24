@@ -31,6 +31,8 @@ export class Sound {
     const c = (this.ctx = new AudioContext({ latencyHint: 'interactive' })); this.master = c.createGain(); const limit = c.createDynamicsCompressor(); limit.threshold.value = -12; limit.ratio.value = 8; limit.attack.value = 0.003; limit.release.value = 0.18; this.master.connect(limit).connect(c.destination); this.master.gain.value = 0;
     await c.audioWorklet.addModule(workletUrl); this.ready = true;
   }
+  /** Silence while the page is out of sight, where no frame is drawn that could turn it down. */
+  sleep(on: boolean): void { if (this.ctx) void (on ? this.ctx.suspend() : this.ctx.resume()); }
   update(cars: { vehicle: Vehicle; choice: CarChoice }[], eye: THREE.Vector3, right: THREE.Vector3, inside: boolean, rate: number, paused: boolean): void {
     if (!this.ready || !this.ctx) return; for (const [v, o] of this.voices) if (!cars.some(c => c.vehicle === v)) { o.stop(); this.voices.delete(v); }
     cars.forEach((c, i) => { let o = this.voices.get(c.vehicle); if (!o) this.voices.set(c.vehicle, (o = new Voice(this.ctx!, this.master, c.choice, c.vehicle))); o.update(c.vehicle, eye, right, inside && i === 0, rate); });

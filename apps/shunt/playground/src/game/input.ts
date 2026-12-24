@@ -1,7 +1,8 @@
-// Keyboard, gamepad and steering wheel. This layer only reads devices; the shaping
+// Keyboard, gamepad, steering wheel and touch screen. This layer only reads devices; the shaping
 // that makes keys drivable happens inside the physics core (core/src/driver.cpp).
 import type { Controls } from 'shunt-physics';
 
+export type Device = Controls['device'] | 'touch';
 export type Action = 'reset' | 'recover' | 'camera' | 'slow' | 'replay' | 'telemetry' | 'overlay' | 'menu' | 'hud' | 'gearUp' | 'gearDown' | 'manual' | 'nextCar' | 'mute' | 'tuning' | 'stress' | 'trailer';
 
 const keyActions: Record<string, Action> = {
@@ -10,6 +11,9 @@ const keyActions: Record<string, Action> = {
 };
 const padActions: [number, Action][] = [[3, 'reset'], [2, 'camera'], [5, 'gearUp'], [4, 'gearDown'], [9, 'menu'], [8, 'replay'], [12, 'nextCar'], [13, 'slow']];
 const wheelName = /wheel|G25|G27|G29|G920|G923|T80|T150|T248|T300|T500|TMX|TS-|fanatec|moza|simagic|driving force/i;
+
+/** What the fingers ask for (ui/touch.ts). */
+export interface TouchState { steer: number; throttle: number; brake: number; handbrake: number }
 
 const deadzone = (x: number, d: number): number => (Math.abs(x) < d ? 0 : (x - Math.sign(x) * d) / (1 - d));
 
@@ -23,9 +27,14 @@ export class Input {
   wheelRange = 0.6;
   /** Set by scripts and tests to drive instead of the devices. */
   override: Partial<Controls> | null = null;
-  device: Controls['device'] = 'keyboard';
+  /** Hears about every change between keys, pad, wheel and fingers. */
+  onDevice: (d: Device) => void = () => undefined;
+  private current: Device; private foot = { throttle: 0, brake: 0 };
+  get device(): Device { return this.current; }
+  set device(d: Device) { if (d === this.current) return; this.current = d; this.foot.throttle = this.foot.brake = 0; this.onDevice(d); }
 
-  constructor(target: Window) {
+  constructor(target: Window, private touch: TouchState, first: Device = 'keyboard') {
+    this.current = first; target.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') this.device = 'touch'; }, { capture: true });
     target.addEventListener('keydown', e => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
@@ -42,7 +51,7 @@ export class Input {
   clear(): void { this.down.clear(); }
 
   /** Writes the player's demands into `c`. Gear selection stays with the caller. */
-  poll(c: Controls): void {
+  poll(c: Controls, dt = 1 / 60): void {
     const k = (...codes: string[]) => (codes.some(x => this.down.has(x)) ? 1 : 0);
     let steer = k('KeyA', 'ArrowLeft') - k('KeyD', 'ArrowRight'), throttle = k('KeyW', 'ArrowUp'), brake = k('KeyS', 'ArrowDown'), handbrake = k('Space'), clutch = k('ShiftLeft');
     let pad: Gamepad | null = null;
@@ -62,13 +71,19 @@ export class Input {
       }
       for (const [i, a] of padActions) { const now = !!pad.buttons[i]?.pressed; if (now && !this.padBefore[i]) this.handlers.get(a)?.(); this.padBefore[i] = now; }
     }
-    c.device = this.device; c.steer = steer; c.throttle = throttle; c.brake = brake; c.handbrake = handbrake; c.clutch = clutch;
+    if (this.device === 'touch') {
+      // A thumb lands on a pedal at once, a foot does not: the same time to press and to lift as the core gives to keys.
+      const t = this.touch, ease = (x: number, to: number, on: number, off: number) => x + Math.max(-off * dt, Math.min(on * dt, to - x)); this.foot.throttle = ease(this.foot.throttle, t.throttle, 5.5, 9); this.foot.brake = ease(this.foot.brake, t.brake, 4.5, 10);
+      steer = t.steer; throttle = this.foot.throttle; brake = this.foot.brake; handbrake = t.handbrake;
+    }
+    c.device = this.device === 'touch' ? 'gamepad' : this.device; c.steer = steer; c.throttle = throttle; c.brake = brake; c.handbrake = handbrake; c.clutch = clutch;
     if (this.override) Object.assign(c, this.override);
   }
   get lookBack(): boolean { return this.down.has('Tab') || this.down.has('KeyN'); }
 
-  /** Vibration on a standard gamepad: `low` for body and impacts, `high` for tire slip. */
+  /** Vibration on a standard gamepad: `low` for body and impacts, `high` for tire slip. A phone only buzzes on impacts. */
   rumble(low: number, high: number): void {
+    if (this.device === 'touch') { if (low > 0.25) navigator.vibrate?.(Math.min(90, 20 + 30 * low)); return; }
     if (this.device !== 'gamepad') return;
     for (const g of navigator.getGamepads?.() ?? []) {
       const v = g?.vibrationActuator as unknown as { playEffect?: (t: string, o: object) => Promise<unknown> } | undefined;

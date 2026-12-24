@@ -44,16 +44,20 @@ class AirPass extends Pass {
   }
 }
 
-export interface StageOptions { quality?: 'low' | 'medium' | 'high' }
+export interface StageOptions {
+  quality?: 'low' | 'medium' | 'high';
+  /** Pixels drawn for each CSS pixel, at most. The screen's own ratio is never exceeded. */
+  sharpness?: number;
+}
 
 export class Stage {
   readonly renderer: THREE.WebGLRenderer; readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(55, 1, 0.12, 6000);
   /** Smoke and dust live in a scene of their own. */
   readonly air = new THREE.Scene(); readonly airUniforms: AirUniforms = { depth: { value: null }, pixel: { value: new THREE.Vector2(1, 1) }, lens: { value: new THREE.Vector2(0.1, 1000) } };
-  readonly sun: THREE.DirectionalLight; readonly composer: EffectComposer; readonly grade: ShaderPass; private bloom: UnrealBloomPass; private target: THREE.WebGLRenderTarget; quality: 'low' | 'medium' | 'high';
+  readonly sun: THREE.DirectionalLight; readonly composer: EffectComposer; readonly grade: ShaderPass; private bloom: UnrealBloomPass; private target: THREE.WebGLRenderTarget; quality: 'low' | 'medium' | 'high'; private sharpness: number; private size = ''; private shift = { x: 0, y: 0 };
 
   constructor(canvasEl: HTMLCanvasElement, o: StageOptions = {}) {
-    this.quality = o.quality ?? 'high';
+    this.quality = o.quality ?? 'high'; this.sharpness = o.sharpness ?? { low: 1, medium: 1.5, high: 2 }[this.quality];
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: false, powerPreference: 'high-performance', stencil: false }));
     r.toneMapping = THREE.NoToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.info.autoReset = false;
     const mat = (ground: number) => new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: { sun: { value: sunDirection }, ground: { value: ground } }, vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position,1.); gl_Position = p.xyww; }', fragmentShader: skyFragment });
@@ -82,7 +86,10 @@ export class Stage {
     });
     this.grade.uniforms.smoke.value = smoke.texture; this.composer.addPass(this.grade); this.resize();
   }
-  resize(): void { const el = this.renderer.domElement, w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight, dpr = Math.min(devicePixelRatio || 1, this.quality === 'low' ? 1 : this.quality === 'medium' ? 1.5 : 2); this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false); this.composer.setPixelRatio(dpr); this.composer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
+  resize(): void { const el = this.renderer.domElement, w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight, dpr = Math.min(devicePixelRatio || 1, this.sharpness), size = `${w} ${h} ${dpr}`; if (size === this.size) return; this.size = size; this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false); this.composer.setPixelRatio(dpr); this.composer.setSize(w, h); this.camera.aspect = w / h; this.frameAt(this.shift.x, this.shift.y); }
+  setSharpness(s: number): void { this.sharpness = s; this.resize(); }
+  /** Moves the middle of the picture by a part of its width to the right and of its height down, to where nothing covers it. */
+  frameAt(x: number, y: number): void { this.shift = { x, y }; const w = Math.round(this.camera.aspect * 1000); if (x || y) this.camera.setViewOffset(w, 1000, -x * w, -y * 1000, w, 1000); else this.camera.clearViewOffset(); this.camera.updateProjectionMatrix(); }
   /** Keeps the sharp shadow area around a point, snapped to texels so shadows do not crawl. */
   follow(p: THREE.Vector3): void { const t = 84 / this.sun.shadow.mapSize.x, k = 8 * t; const q = new THREE.Vector3(Math.round(p.x / k) * k, Math.round(p.y / k) * k, Math.round(p.z / k) * k); this.sun.target.position.copy(q); this.sun.position.copy(q).addScaledVector(sunDirection, 180); }
   render(): void { this.renderer.info.reset(); this.composer.render(); }

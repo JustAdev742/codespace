@@ -551,3 +551,15 @@ One of 10,000 random runs lost 3.4 % of its energy in a single step: a short hat
 arcs and with a few sweeps that keep the lengths of the members (section 28, `flexFold()`). Those lengths were right, but a member of 21 cm took the last half millimetre across for a shear of 120 kN and held 37 kJ, which the next
 step could not make sense of. Each member now has its shape without stress set to where it carries what it carried before plus what the modes put into it (`beamFlow()`, the routine that also makes it yield). The
 error of that run fell from 32.8 kJ to 83 J, and random runs are now held to 2 % both ways, as the brief asks, instead of +2 % and -5 %.
+
+## 65. Touch controls that are distances, and sharpness that is measured
+
+The playground runs on phones. The choices behind that:
+
+- **Steering is a track, not two buttons.** The knob is where the thumb is, and the middle of the track always means straight on. A first version moved the zero along
+  when the thumb slid past the end of the track, so that turning back worked at once. With that, a thumb that came back to the middle steered hard to the other side.
+- **Pedals read how high the thumb is.** Three fifths of the way up is all of it. They count as a gamepad for the core, which shapes the steering the same way, but take as
+  long to press as the core gives to a key, because a thumb lands at once and a foot does not.
+- **Resolution is measured, not guessed** (`playground/src/gfx/pace.ts`). A phone starts sharp, up to two pixels for each CSS pixel. When frames come late it tries 0.7 times as
+  many in each direction. If that does not make them come faster, the pixels were not the reason, and it goes back. `playground/test/pace.mjs` runs it against made-up devices.
+- **In the side-by-side view the pads step aside.** Both cars roll in by themselves, and on a phone the table with the costs needs that room.

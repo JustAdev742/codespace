@@ -22,7 +22,7 @@ Start here, then read [DECISIONS.md](DECISIONS.md), [`scorecard.json`](../scorec
 | Address and undefined-behaviour checks | `./dev.sh asan` | the same 200 tests with fewer random runs, all passed |
 | 10,000 random runs: drops, rollovers, kerbs, pile-ups, random inputs | `./dev.sh robust 10000` | no faults (nothing infinite, no explosion, no energy off by more than 2 %) in 45,982 car seconds; 7,850 runs with bent or broken parts; energy books off by at most +1.1 % and -0.9 % |
 | The same crash on x64 (clang and gcc), WebAssembly and ARM64 (emulated) | `./dev.sh hashes` | 360 of 360 hashes equal on all four |
-| npm package in node, a page and a worker, the quick start in an empty folder, and a drive through the playground | `./dev.sh web-test` | all passed, in Chromium 159 |
+| npm package in node, a page and a worker, the quick start in an empty folder, and a drive through the playground, also with two thumbs on five sizes of screen | `./dev.sh web-test` | all passed, in Chromium 159 |
 | Unreal, Unity and Godot adapters | `./dev.sh unreal`, `unity`, `godot` | all parts passed: Godot 4.8 in the engine, Unity and Unreal against stand-ins (below) |
 | Scorecard | `./dev.sh bench` | see `scorecard.json` |
 
@@ -33,6 +33,7 @@ Start here, then read [DECISIONS.md](DECISIONS.md), [`scorecard.json`](../scorec
 - **ARM64** ran under an emulator (qemu), not on a phone or a Mac.
 - **Steering wheels and force feedback**: the mapping and the torque exist, but no wheel was at hand. Gamepads were tested with made-up input only.
 - **Browsers** other than Chromium, and graphics on a real graphics card: every picture was drawn by a software renderer, so the frame rate of the playground is unknown.
+- **Phones**: the touch controls were tested with made-up touches in Chromium set to the sizes of phones and a tablet, never on a real one, and not in Safari.
 - **BeamNG.drive** was not measured. `baselines/beamng/` takes captures.
 - **Sound** was judged by its spectrum, not by ear.
 

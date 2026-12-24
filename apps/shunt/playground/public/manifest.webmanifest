@@ -1,0 +1,14 @@
+{
+  "name": "Shunt proving ground",
+  "short_name": "Shunt",
+  "description": "An open vehicle physics engine. Drive, slide and crash in the browser.",
+  "id": "./",
+  "start_url": "./",
+  "display": "fullscreen",
+  "background_color": "#0d0f12",
+  "theme_color": "#0d0f12",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

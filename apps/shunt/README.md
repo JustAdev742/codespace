@@ -75,7 +75,8 @@ More than half of the baseline's nodes are in its wheels. Against a variant with
   and a tracked carrier that turns on the spot.
 - **For your game**: fixed steps with interpolated poses, the same result to the last bit on x64, ARM64 and WebAssembly and for any number of threads, snapshots
   for rollback, three levels of detail, no memory allocation while stepping, your own allocator and job system, bodies of your engine that push and are pushed.
-- **For your players**: steering for keyboard, gamepad and wheel, and aids from arcade to none, as a layer of their own.
+- **For your players**: steering for keyboard, gamepad and wheel, and aids from arcade to none, as a layer of their own. The playground also has touch controls
+  for phones and tablets, upright and sideways ([`playground/src/ui/touch.ts`](playground/src/ui/touch.ts)).
 
 Boats and aircraft are not in it.
 

@@ -15,17 +15,19 @@ export class CameraRig {
   orbitYaw = 0.6; orbitPitch = 0.22; orbitZoom = 1;
   private pos = new THREE.Vector3(); private vel = new THREE.Vector3(); private heading = 0; private fresh = true;
   private shake = 0; private time = 0; private lookOffset = 0; private lookPitch = 0; private side = new THREE.Vector3(); private roll = 0;
-  private dragging = false; private idle = 9;
+  private fingers = new Map<number, { x: number; y: number }>(); private idle = 9;
   /** After a hard crash the chase camera walks round to where the damage is: seconds since the blow, how far it has got (0 to 1), to which side. */
   private since = Infinity; private walked = 0; private hand = 1;
 
   constructor(readonly camera: THREE.PerspectiveCamera, private world: World, canvas: HTMLElement) {
-    canvas.addEventListener('pointerdown', e => { this.dragging = true; canvas.setPointerCapture(e.pointerId); });
-    canvas.addEventListener('pointerup', () => (this.dragging = false));
+    // One finger or the mouse turns the view, two fingers bring it nearer. The distances are taken here: not every phone reports them.
+    canvas.addEventListener('pointerdown', e => { this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); canvas.setPointerCapture(e.pointerId); });
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) canvas.addEventListener(t, e => this.fingers.delete(e.pointerId));
     canvas.addEventListener('pointermove', e => {
-      if (!this.dragging) return; this.idle = 0;
-      if (this.mode === 'orbit') { this.orbitYaw -= e.movementX * 0.006; this.orbitPitch = Math.max(-0.1, Math.min(1.45, this.orbitPitch + e.movementY * 0.005)); }
-      else { this.lookOffset -= e.movementX * 0.006; this.lookPitch = Math.max(-0.2, Math.min(1.1, this.lookPitch + e.movementY * 0.004)); }
+      const f = this.fingers.get(e.pointerId); if (!f) return; this.idle = 0; const spread = () => { const [a, b] = [...this.fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); }, two = this.fingers.size === 2, was = two ? spread() : 0, dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY;
+      if (two) { this.orbitZoom = Math.max(0.45, Math.min(4, (this.orbitZoom * Math.max(was, 20)) / Math.max(spread(), 20))); return; }
+      if (this.mode === 'orbit') { this.orbitYaw -= dx * 0.006; this.orbitPitch = Math.max(-0.1, Math.min(1.45, this.orbitPitch + dy * 0.005)); }
+      else { this.lookOffset -= dx * 0.006; this.lookPitch = Math.max(-0.2, Math.min(1.1, this.lookPitch + dy * 0.004)); }
     });
     canvas.addEventListener('wheel', e => { e.preventDefault(); this.orbitZoom = Math.max(0.45, Math.min(4, this.orbitZoom * Math.exp(e.deltaY * 0.001))); }, { passive: false });
   }
@@ -43,7 +45,7 @@ export class CameraRig {
     const v: Vehicle = view.vehicle, i = v.info, cam = this.camera, P = view.root.position, Q = view.root.quaternion, sp = Math.hypot(v.velocity.x, v.velocity.z);
     this.time += dt; this.idle += dt; this.shake *= Math.exp(-6 * dt); this.since += dt; if (this.since > 1.5 && sp > 3) this.since = Infinity;      // driving on
     const away = this.since > 0.15 && this.since < Infinity ? 1 : 0; this.walked += (away - this.walked) * (1 - Math.exp(-(away ? 2.2 : 4) * dt));
-    if (!this.dragging && this.idle > 1.2 && this.mode !== 'orbit') { const k = Math.exp(-3.5 * dt); this.lookOffset *= k; this.lookPitch *= k; }
+    if (!this.fingers.size && this.idle > 1.2 && this.mode !== 'orbit') { const k = Math.exp(-3.5 * dt); this.lookOffset *= k; this.lookPitch *= k; }
     const local = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(Q).add(P), fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(Q);
     const mid = local((i.boundsMin.x + i.boundsMax.x) / 2, i.height * 0.55, 0), behind = v.towing ? v.towing.info.length : 0, L = Math.max(i.length, 2.6) * (this.beside ? 1.45 : 1) + (this.mode === 'orbit' ? behind * 0.6 : 0); mid.z += this.beside; if (behind && this.mode === 'orbit') mid.addScaledVector(fwd, -behind * 0.4);
     let fov = 58, near = 0.12;
@@ -84,6 +86,8 @@ export class CameraRig {
     const rough = v.wheels.reduce((s, w) => s + (w.onGround ? { rumble: 0.35, gravel: 0.16, dirt: 0.12, grass: 0.10 }[w.surface as string] ?? 0 : 0), 0) / v.wheels.length, inside = this.mode === 'bonnet' || this.mode === 'driver' || this.mode === 'wheel';
     const s = this.shake * 0.05 + (this.mode === 'orbit' || this.mode === 'trackside' ? 0 : rough * Math.min(sp, 35) * 0.0011 + (inside ? 0 : Math.max(0, sp - 30) * 0.00006)), t = this.time * 31;
     if (s > 1e-5) { cam.rotateX(s * (Math.sin(t) + 0.6 * Math.sin(t * 1.73 + 1))); cam.rotateY(s * 0.7 * (Math.sin(t * 1.21 + 2) + 0.5 * Math.sin(t * 2.3))); }
+    // The angles above are for a wide screen. On a narrow one they would show the car and nothing else, so the view opens up.
+    if (cam.aspect < 1.3) fov = (Math.atan(Math.tan((fov * Math.PI) / 360) * (1.3 / cam.aspect) ** (this.mode === 'orbit' || this.mode === 'trackside' || this.beside ? 0.85 : 0.5)) * 360) / Math.PI;
     const f = this.fresh ? fov : cam.fov + (fov - cam.fov) * (1 - Math.exp(-5 * dt)); if (Math.abs(f - cam.fov) > 1e-3 || cam.near !== near) { cam.fov = f; cam.near = near; cam.updateProjectionMatrix(); }
     this.fresh = false;
   }
