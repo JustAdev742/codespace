@@ -82,4 +82,4 @@ export class Daylight {
 }
 
 /** The hour of a match: it moves only while the ink does. `done` counts risen phases, `risen` is how far the present one is. */
-export const hourOf = (done: number, risen: number, phases: number): number => clamp01((done + smoothstep(0, 1, risen)) / phases);
+export const hourOf = (done: number, risen: number, phases: number): number => clamp01((done + smoothstep(0, 1, risen)) / phases) ** 0.72;

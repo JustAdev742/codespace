@@ -3,6 +3,7 @@ import type { Rng } from '../core/rng.ts';
 import type { StaticPiece } from '../sim/types.ts';
 import { add, boxFaces, foldedFace } from './faces.ts';
 import type { Face } from './faces.ts';
+import { clamp01 } from '../core/math.ts';
 import { PAPER, mixRgb, shade } from './palette.ts';
 import type { Rgb } from './palette.ts';
 import { NONE } from './paperMesh.ts';
@@ -96,13 +97,24 @@ export function drawIslandPiece(m: PaperMesh, p: StaticPiece, base: Rgb, rng: Rn
   }
 }
 
-/** A great paper lantern: round ribs, glowing between them. */
+/** A great paper lantern: a deep concertina held by dark hoops, with a zigzag printed round its middle and light in its folds. */
 function drum(m: PaperMesh, p: StaticPiece, base: Rgb, rng: Rng): void {
-  const h = p.sy, r = p.sx / 2, n = Math.max(4, Math.round(h / 0.55)), sides = 12;
-  const glow = p.sx > 6 ? 0.75 : 0.34;
-  const rings = Array.from({ length: n + 1 }, (_, i) => { const t = i / n, belly = Math.sin(Math.PI * (0.16 + t * 0.68)); return { y: -h / 2 + h * t, rx: r * (0.62 + 0.38 * belly) * (i % 2 ? 1 : 0.955) }; });
-  m.tube(rings, sides, (i) => shade(base, (i % 2 ? 1.04 : 0.95) + rng.signed() * 0.015), { thin: 0.9, glow }, false);
-  for (const y of [-h / 2, h / 2]) m.tube([{ y: y - 0.12, rx: r * 0.72 }, { y: y + 0.12, rx: r * 0.72 }], sides, () => PAPER.slate, {}, false);
+  const h = p.sy, r = p.sx / 2, lamp = p.sx > 6, n = Math.max(6, Math.round(h / (lamp ? 0.6 : 0.34)) & ~1), sides = lamp ? 12 : 14;
+  const glow = lamp ? 0.75 : 0.3, wide = (t: number): number => r * (0.62 + 0.38 * Math.sin(Math.PI * (0.16 + t * 0.68)));
+  const rings = Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return { y: -h / 2 + h * t, rx: wide(t) * (i % 2 ? 1 : lamp ? 0.955 : 0.915) }; });
+  const mid = n / 2, print = mixRgb(base, PAPER.brick, 0.72), warm = mixRgb(base, PAPER.milk, 0.5);
+  m.tube(rings, sides, (i, k) => {
+    if (lamp) return shade(base, (i % 2 ? 1.04 : 0.95) + rng.signed() * 0.015);
+    // Two rows of teeth that meet at the middle, and paler paper towards the ends, where the light is nearest.
+    const d = Math.abs(i + 0.5 - mid), tooth = d < 1 || (d < 2 && k % 2 === (i < mid ? 0 : 1));
+    return shade(tooth ? print : mixRgb(base, warm, clamp01(d / mid - 0.35)), (i % 2 ? 1.06 : 0.84) + rng.signed() * 0.02);
+  }, { thin: 0.9, glow }, false);
+  const hoop = (y: number, k: number, tall: number, c: Rgb): void => { m.tube([{ y: y - tall / 2, rx: k }, { y: y + tall / 2, rx: k }], sides, () => c, {}, false); };
+  if (lamp) { for (const y of [-h / 2, h / 2]) hoop(y, r * 0.72, 0.24, PAPER.slate); return; }
+  for (const t of [0.22, 0.78]) hoop(-h / 2 + h * t, wide(t) + 0.02, 0.07, PAPER.umber);
+  hoop(-h / 2 + 0.1, r * 0.84, 0.3, PAPER.slate); hoop(h / 2, r * 0.8, 0.2, PAPER.slate);
+  // The open top, with the glow of what burns inside.
+  m.tube([{ y: h / 2 + 0.02, rx: r * 0.68 }, { y: h / 2 + 0.13, rx: r * 0.66 }], sides, () => PAPER.butter, { glow: 0.95 }, false);
 }
 
 function boards(m: PaperMesh, p: StaticPiece, base: Rgb, rng: Rng): void {

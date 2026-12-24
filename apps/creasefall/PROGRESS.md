@@ -1,6 +1,6 @@
 # Creasefall: progress
 
-Plan: eight stages, each finished to a playable standard before the next one starts. Stages 0 to 5 are done.
+Plan: eight stages, each finished to a playable standard before the next one starts. Stages 0 to 6 are done.
 Play the current build at https://creasefall.onrender.com.
 
 | Stage | What | State |
@@ -11,8 +11,8 @@ Play the current build at https://creasefall.onrender.com.
 | 3 | Fire, ink and wind acting on everything, with the fan and the blotter | Done |
 | 4 | Island, loot, launch, closing zone, a full match with 10 simple bots | Done |
 | 5 | Real bot behaviour, then 99 of them | Done |
-| 6 | Art, animation, audio, menus, replay, cosmetics | Next, though the look, menus and sound of what exists are meant to stay |
-| 7 | Performance, balance, polish | Not started |
+| 6 | Art, animation, audio, menus, replay, cosmetics | Done |
+| 7 | Performance, balance, polish | Next |
 
 ## What works now
 
@@ -24,6 +24,16 @@ Play the current build at https://creasefall.onrender.com.
 - **A match:** one click from the title to the top of the lighthouse, a leap, a glide to wherever you look, then the last
   one folded wins. The result says who, what, from where and what they had left, or how you won, and one button starts the next.
   After a defeat the camera follows whoever is left.
+- **The replay:** every defeat is shown again, five seconds up to the last blow, which is slowed down. It looks over the shoulder
+  of whoever did it, or from behind you at a press. A ruler underneath marks every hit. Any time you can skip it, watch it again from
+  the result, or switch it off. The last defeat of a match you won can be watched too.
+- **The end of a match:** the winner turns to the camera and cheers in a fall of folded flowers, and then the result comes up.
+- **Looks:** 31 papers, prints, crests, planes and trails. Five are there from the start and 26 have a goal that is written on
+  them with how far along you are. Nothing is for sale or drawn by lot, and none of them changes anything but looks. They are
+  tried on a turning figure, and the result says what a match has earned.
+- **Evening:** a match starts in the afternoon and ends at dusk. The sun sinks only while the ink rises, so any shadow tells how late it is.
+- **Sound:** music in two halves, day and dusk, that gains voices and speed as the ink closes, with short pieces for winning,
+  losing and the last two. Every landmark has small sounds of its own.
 - **Ninety-nine opponents:** they see and hear only what a player in their place could, and need 250 to 600 ms to react. They
   scout, take cover, come round the side, fold walls and slopes, cut doors, mend, run out of rounds, lose their nerve, make
   mistakes, burn people out from behind card and get off low ground before the ink comes. Four temperaments want different
@@ -73,17 +83,18 @@ Taken on this build with `npm run test:browser`. The build machine has no graphi
 | Target | Result |
 |---|---|
 | 60 fps at 1080p on a mid-range laptop | **Not measured.** Software drawing manages a few frames a second, which says nothing about a real card. Needs a run on a real laptop: press F3 in the game. |
-| Work per frame on the processor | 0.94 ms for simulation, animation and interface together with 363 pieces standing, and 2.1 ms with 490 squares of straw on fire, of a 16.7 ms budget |
-| One simulation tick with 99 bots | 1.0 to 1.3 ms on average over the first 400 s, 99 of 100 under 4.1 ms. In 24,000 ticks 2 or 3 took over 12 ms and none over 16. In a browser drawing in software at the same time: 3 ms on average, 22 to 31 ms at worst. |
-| Under 300 draw calls | Island: 157 to 209 from the lamp, 211 in flight, 129 to 165 at the landmarks. Yard: 206 to 221. All at high quality. The whole field of 99 in one view adds bodies, not calls: 100 to 110 in all at low quality. |
-| Triangles | 415,000 to 872,000 on the island |
-| Playable within 5 seconds of loading | 2.9 to 3.0 s on WebGPU and 3.4 to 3.6 s on WebGL 2, served from the same machine and drawn in software. Download is about 2 MB compressed, so a slow connection adds its own time. |
+| Work per frame on the processor | 0.87 ms for simulation, animation and interface together with 363 pieces standing, and 1.7 ms with 490 squares of straw on fire, of a 16.7 ms budget |
+| One simulation tick with 99 bots | 1.0 to 1.3 ms on average over the first 400 s, 99 of 100 under 4.1 ms. In 24,000 ticks 2 or 3 took over 12 ms and none over 16. In a browser drawing in software at the same time: 3 to 3.6 ms on average, 21 to 33 ms at worst. |
+| Under 300 draw calls | Island: 154 to 207 from the lamp, 220 in flight, 139 to 172 at the landmarks. Yard: 206 to 221. All at high quality. The whole field of 99 in one view adds bodies, not calls: 102 to 111 in all at low quality. |
+| Triangles | 404,000 to 928,000 on the island |
+| Playable within 5 seconds of loading | 2.7 to 3.3 s on WebGPU and 3.3 to 4.8 s on WebGL 2, served from the same machine and drawn in software. Download is about 2 MB compressed, so a slow connection adds its own time. |
 | Title to gliding within 15 seconds | 1.7 s after the click |
-| The next match within 10 seconds | In the air 0.5 to 1.5 s after the click |
-| A whole match lasts 10 to 12 minutes | 9.3 to 11.7 minutes with 99 bots. 11 of 13 matches fell inside the range, two ended early at 9.3 and 9.8. They were played while the last bot fixes went in; the three on the final version took 10.6, 11.2 and 11.5. |
+| The next match within 10 seconds | In the air 0.4 to 1.3 s after the click |
+| A whole match lasts 10 to 12 minutes | 9.3 to 11.7 minutes with 99 bots. 11 of 13 matches fell inside the range, two ended early at 9.3 and 9.8. They were played while the last bot fixes went in; the three on the final version took 10.6, 11.2 and 11.5. The smaller matches of 24 behind the title took 9.6 to 10.9 in stage 6. |
 | How a match goes | Of 100, about 85 stand after one minute, 55 after two, 38 after three, 18 after five. 2 to 8 are lost to the ink, 0 to 5 to a fall. |
 | Bots getting nowhere | 7 to 13 of about 20,000 bot-seconds in the last three matches |
 | Press to action | The same frame: a new press runs a simulation tick at once |
+| Loudness of the music | Measured from the rendered sound, before the volume sliders. The full score at dusk peaks at 1.3, down from 2.2 before it was turned down as voices join. A shot peaks at 0.9 before its own level. |
 | Time to defeat a full target at ideal range, perfect aim | Stapler 1.07 s, Band Repeater 1.33 s, Compass 1.67 s, Hole Punch 2.0 s, Wax Cannon 2.7 s |
 
 ## Decisions
@@ -130,6 +141,18 @@ Taken on this build with `npm run test:browser`. The build machine has no graphi
 - Everybody has a thin cut-paper edge that grows with distance, and clothes that nothing on the island is dyed in. Before this,
   people at 60 m could not be told from straw.
 - Far sounds share twelve voices. A battle across the island is a murmur and never takes the place of the steps behind you.
+
+**Replay, looks and light**
+- The replay is a tape, not a second run of the match. After every tick the last seconds of everything visible are written down.
+  It is ready at once, and it only reads the simulation, so a match plays the same with it or without.
+- A replay is shown by the same fighters, weapons, effects and sounds as the match. It cannot show something that did not happen.
+- Goals for looks lean on different ways to play: folding, gliding, finding places and the yard count as much as unfolding others.
+- What is in the album stays there, even if a goal should change later.
+- Bots wear outfits of their own, so nobody mistakes one for the player.
+- The light has no clock. It follows the ink, and even the last hour keeps enough light from above to see everybody by.
+- Music gets fuller as the ink closes, not louder. Each voice is turned down as others join, so that steps can still be heard.
+- A weapon that is not in use lies across the chest, where its shape can be seen from behind. It is level again on the frame it
+  fires, and the shot leaves from there.
 
 **Fire, ink and wind**
 - One rule set, applied to everything alike. Every flame gives heat to its neighbours each tenth of a second, multiplied by
@@ -191,6 +214,23 @@ Taken on this build with `npm run test:browser`. The build machine has no graphi
 - The hosted copy is a static site on Render. Its automatic deploys do not notice pushes to this branch, so each
   release is started by hand and then checked in a browser.
 - `tests.json` is written from real results by `scripts/record-tests.ts` and is not edited by hand.
+
+## Fixed at the end of stage 6
+
+The three weakest things found by playing it and looking at the screenshots:
+1. The player's own weapon could not be seen. The body hid all five, so they looked alike from behind.
+2. The great lanterns, which give Lantern Row its name, were smooth pink blobs up close. They are now pleated, printed and hooped.
+3. White planks hung under planes a few metres away. The cut-paper edge was decided corner by corner and tore figures apart; it is
+   now decided for each figure as a whole. This one had been there since stage 5.
+
+Also fixed: the new music was more than twice as loud as a shot, the result sheet ran off small phones, the looks page showed the plane instead of
+the figure when opened from a result, the first lesson could cover the name of a landmark, and a browser that reported the release
+of the mouse late could pause the match after a skipped replay.
+
+Two browser checks were wrong and have changed. The one for the 60 Hz clock had been passing on WebGL 2 without a single frame,
+because the test itself had stopped the clock. It now needs at least three real frames, and gets them. The one that turns away from the
+whole field counted decoys and the fallen as if they were part of the crowd, and so failed by luck. It now puts them aside and allows
+nobody but the player to be drawn.
 
 ## Fixed at the end of stage 5
 
@@ -265,12 +305,13 @@ tap off a ledge did not open it.
 - Firefox and Safari have not been tried. All checks run in Chromium.
 - Touch controls are tested with simulated fingers on a phone-sized Chromium window, not on a physical phone.
 - Gamepad support is tested with a simulated pad, not a physical one.
-- Nobody has listened to the sound yet. Checks confirm that all 75 sounds are generated without errors, not that they
-  sound good.
+- Nobody has listened to the sound yet. Checks confirm that all 95 sounds are generated without errors and how loud the
+  music is, not that any of it sounds good.
 - Two of 13 matches ended a little before the 10 minutes asked for. Pacing is looked at again in stage 7.
 - The matches measured are bots among themselves. How hard they are for a person has not been judged by one yet.
-- The brief's 5-second defeat replay belongs to stage 6. The defeat card is there now, the replay is not.
+- Looks and records are kept in the browser. Clearing its data, or another browser, starts them afresh.
 
-## Next: stage 6
+## Next: stage 7
 
-Art, animation and sound taken further, menus, the 5-second replay of every defeat, and looks to earn by playing.
+Performance, balance and polish: frame rate on a real graphics card, the pace of a match, how hard the bots are for a person, and
+whatever playing it brings up.

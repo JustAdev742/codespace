@@ -1,12 +1,12 @@
 {
-  "updated": "2026-12-24T04:17:59.299Z",
+  "updated": "2026-12-24T08:24:32.667Z",
   "summary": {
     "unit": {
-      "passed": 219,
+      "passed": 237,
       "failed": 0
     },
     "browser": {
-      "passed": 95,
+      "passed": 102,
       "failed": 0
     }
   },
@@ -40,6 +40,18 @@
         },
         {
           "name": "music plays the same score every time",
+          "status": "passed"
+        },
+        {
+          "name": "music turns darker and quicker as the evening comes, and hurries only then",
+          "status": "passed"
+        },
+        {
+          "name": "music plays its tune on time and lets it rest in between",
+          "status": "passed"
+        },
+        {
+          "name": "music ends a match with a piece that is over in time for the result",
           "status": "passed"
         },
         {
@@ -376,6 +388,10 @@
           "status": "passed"
         },
         {
+          "name": "input a release of its own that the browser reports late does not pause what has started since",
+          "status": "passed"
+        },
+        {
           "name": "input by touch a tap on the fire button fires exactly once",
           "status": "passed"
         },
@@ -417,6 +433,52 @@
         },
         {
           "name": "folding keys an old save gains the new keys without losing any the player chose",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/light.test.ts",
+      "tests": [
+        {
+          "name": "evening comes only while the ink rises, and is there by the last phase",
+          "status": "passed"
+        },
+        {
+          "name": "evening brings the sun down without ever leaving the land dark",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/looks.test.ts",
+      "tests": [
+        {
+          "name": "looks start with one of each kind, and the rest is earned by a goal that can be reached",
+          "status": "passed"
+        },
+        {
+          "name": "looks are entered once and never taken away again",
+          "status": "passed"
+        },
+        {
+          "name": "looks show how far along a goal is, and which are nearest to done",
+          "status": "passed"
+        },
+        {
+          "name": "looks cannot be worn by editing the save to something unearned or unknown",
+          "status": "passed"
+        },
+        {
+          "name": "looks survive records saved before there were any",
+          "status": "passed"
+        },
+        {
+          "name": "in a match only what you do to opponents counts, and only what you do yourself",
+          "status": "passed"
+        },
+        {
+          "name": "in a match change nothing about the match, and give every bot a look that is always the same",
           "status": "passed"
         }
       ]
@@ -627,6 +689,31 @@
         },
         {
           "name": "movement never passes through a thin wall, whatever the speed",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/replay.test.ts",
+      "tests": [
+        {
+          "name": "the tape of the last seconds shows everybody exactly where they were, tick by tick",
+          "status": "passed"
+        },
+        {
+          "name": "the tape of the last seconds plays the same events again, and the hits add up to what was lost",
+          "status": "passed"
+        },
+        {
+          "name": "the tape of the last seconds has every folded piece as it stood then: not yet folded, whole, cut, and gone",
+          "status": "passed"
+        },
+        {
+          "name": "the tape of the last seconds leaves the match exactly as it would have been without it",
+          "status": "passed"
+        },
+        {
+          "name": "the tape of the last seconds costs next to nothing with a hundred fighters",
           "status": "passed"
         }
       ]
@@ -959,17 +1046,17 @@
     }
   ],
   "browser": {
-    "when": "2026-12-24T04:14:09.367Z",
+    "when": "2026-12-24T08:22:52.544Z",
     "webgpu": [
       {
         "name": "loads and is ready within 5 seconds",
         "status": "passed",
-        "note": "2873 ms on WebGPU"
+        "note": "3258 ms on WebGPU"
       },
       {
         "name": "the clock runs at 60 ticks a second and drops only stalls beyond 100 ms",
         "status": "passed",
-        "note": "36 ticks, 36 due over 7 software-drawn frames"
+        "note": "18 ticks, 18 due over 3 software-drawn frames"
       },
       {
         "name": "one click from the title to playing",
@@ -993,205 +1080,9 @@
         "note": "fired on frame 1"
       },
       {
-        "name": "band hits a practice figure and says so",
+        "name": "a weapon at rest lies across the chest, and comes level on the frame it fires",
         "status": "passed",
-        "note": "24 damage"
-      },
-      {
-        "name": "stapler hits a practice figure and says so",
-        "status": "passed",
-        "note": "24 damage"
-      },
-      {
-        "name": "punch hits a practice figure and says so",
-        "status": "passed",
-        "note": "8 damage"
-      },
-      {
-        "name": "compass hits a practice figure and says so",
-        "status": "passed",
-        "note": "112 damage"
-      },
-      {
-        "name": "wax hits a practice figure and says so",
-        "status": "passed",
-        "note": "77 damage"
-      },
-      {
-        "name": "the bell starts a drill that scores and keeps a best",
-        "status": "passed",
-        "note": "best 340"
-      },
-      {
-        "name": "a wall stands on the frame its key goes down",
-        "status": "passed",
-        "note": "folded on frame 1"
-      },
-      {
-        "name": "the wall is refolded into a window and shut again",
-        "status": "passed"
-      },
-      {
-        "name": "paper can be swapped, and a weapon key puts the sheet away",
-        "status": "passed"
-      },
-      {
-        "name": "running up its own slopes reaches the high ring and saves the time",
-        "status": "passed",
-        "note": "2.55 s"
-      },
-      {
-        "name": "shooting the leg brings the whole tower down, and it folds back up",
-        "status": "passed",
-        "note": "14 pieces"
-      },
-      {
-        "name": "a struck match sets the field alight",
-        "status": "passed",
-        "note": "12 squares alight after 2.5 s"
-      },
-      {
-        "name": "the fan answers on the next frame, blows flames out, and shows what it has left",
-        "status": "passed",
-        "note": "3 of 7 squares blown out"
-      },
-      {
-        "name": "fire on yourself is announced, and a slide puts it out",
-        "status": "passed"
-      },
-      {
-        "name": "the wind rose announces a turn before it happens",
-        "status": "passed",
-        "note": "Wind turns in 6 s"
-      },
-      {
-        "name": "the tide floods the flat, and a blotter keeps you dry in it",
-        "status": "passed"
-      },
-      {
-        "name": "the course starts at its first gate and points to the next",
-        "status": "passed"
-      },
-      {
-        "name": "being defeated shows who, what and from where, then play goes on",
-        "status": "passed",
-        "note": "back in play"
-      },
-      {
-        "name": "pause holds the world and resume continues it",
-        "status": "passed"
-      },
-      {
-        "name": "every settings page opens and a key can be changed",
-        "status": "passed"
-      },
-      {
-        "name": "colours, motion and volume apply at once",
-        "status": "passed"
-      },
-      {
-        "name": "leaves to the title and starts again",
-        "status": "passed",
-        "note": "1.3 s to full control"
-      },
-      {
-        "name": "plays with a gamepad and names its buttons",
-        "status": "passed"
-      },
-      {
-        "name": "settings survive a reload",
-        "status": "passed"
-      },
-      {
-        "name": "one click from the title to the top of the lighthouse",
-        "status": "passed",
-        "note": "100 in the match"
-      },
-      {
-        "name": "leaps on the first frame, glides, and lands on its feet",
-        "status": "passed",
-        "note": "gliding 1.7 s after the click, 339 m flown in 14 s"
-      },
-      {
-        "name": "tears an envelope open and picks up what falls out",
-        "status": "passed"
-      },
-      {
-        "name": "slips on laminate, throws the ribbon and sends a decoy",
-        "status": "passed"
-      },
-      {
-        "name": "the map shows the next rise, on its sheet and on the pause page",
-        "status": "passed"
-      },
-      {
-        "name": "the ink rises, warns and says where to go",
-        "status": "passed"
-      },
-      {
-        "name": "the whole field in one view stays within the draw call budget",
-        "status": "passed",
-        "note": "98 drawn in 100 calls, 2 after turning away"
-      },
-      {
-        "name": "the news tells of your own fights and of those nearby, not of all 99",
-        "status": "passed"
-      },
-      {
-        "name": "ninety-nine opponents fight, fold and flee by themselves",
-        "status": "passed",
-        "note": "after 150 s: 47 left, 1951 shots, 163 folds, 1 lost to the ink, 3.02 ms a tick, 22 ms at worst"
-      },
-      {
-        "name": "a defeat says who, with what and from where",
-        "status": "passed"
-      },
-      {
-        "name": "starts the next match within 10 seconds, and wins it",
-        "status": "passed",
-        "note": "flying again 0.9 s after the click"
-      },
-      {
-        "name": "a whole match runs to its end behind the title",
-        "status": "passed",
-        "note": "9.9 minutes, 0.22 ms a tick, 12.6 ms at worst"
-      },
-      {
-        "name": "no errors or warnings in the console",
-        "status": "passed"
-      }
-    ],
-    "webgl2": [
-      {
-        "name": "loads and is ready within 5 seconds",
-        "status": "passed",
-        "note": "3581 ms on WebGL 2"
-      },
-      {
-        "name": "the clock runs at 60 ticks a second and drops only stalls beyond 100 ms",
-        "status": "passed",
-        "note": "0 ticks, 0 due over 0 software-drawn frames"
-      },
-      {
-        "name": "one click from the title to playing",
-        "status": "passed"
-      },
-      {
-        "name": "walks, sprints, slides, jumps",
-        "status": "passed"
-      },
-      {
-        "name": "climbs onto a crate it can reach",
-        "status": "passed"
-      },
-      {
-        "name": "jumps off a height and folds into a plane",
-        "status": "passed"
-      },
-      {
-        "name": "a press reaches the simulation on the next frame",
-        "status": "passed",
-        "note": "fired on frame 1"
+        "note": "muzzle 0.54 m ahead at rest, 1.05 m on the first frame"
       },
       {
         "name": "band hits a practice figure and says so",
@@ -1274,6 +1165,11 @@
         "status": "passed"
       },
       {
+        "name": "a defeat is shown again from the start of the fight, and play goes on after it",
+        "status": "passed",
+        "note": "5.0 s and 2 blows"
+      },
+      {
         "name": "being defeated shows who, what and from where, then play goes on",
         "status": "passed",
         "note": "back in play"
@@ -1311,7 +1207,7 @@
       {
         "name": "leaps on the first frame, glides, and lands on its feet",
         "status": "passed",
-        "note": "gliding 1.7 s after the click, 342 m flown in 14 s"
+        "note": "gliding 1.7 s after the click, 315 m flown in 14 s"
       },
       {
         "name": "tears an envelope open and picks up what falls out",
@@ -1332,7 +1228,223 @@
       {
         "name": "the whole field in one view stays within the draw call budget",
         "status": "passed",
-        "note": "98 drawn in 110 calls, 3 after turning away"
+        "note": "98 drawn in 102 calls, 1 after turning away, 6 fallen or decoys put aside"
+      },
+      {
+        "name": "the news tells of your own fights and of those nearby, not of all 99",
+        "status": "passed"
+      },
+      {
+        "name": "ninety-nine opponents fight, fold and flee by themselves",
+        "status": "passed",
+        "note": "after 150 s: 45 left, 2096 shots, 143 folds, 1 lost to the ink, 3.61 ms a tick, 23 ms at worst"
+      },
+      {
+        "name": "a defeat says who, with what and from where",
+        "status": "passed"
+      },
+      {
+        "name": "starts the next match within 10 seconds, and wins it",
+        "status": "passed",
+        "note": "flying again 0.8 s after the click"
+      },
+      {
+        "name": "what was earned can be worn, what was not cannot, and it is kept",
+        "status": "passed",
+        "note": "11 earned in this session"
+      },
+      {
+        "name": "a whole match runs to its end behind the title",
+        "status": "passed",
+        "note": "10.9 minutes, 0.16 ms a tick, 6.8 ms at worst"
+      },
+      {
+        "name": "no errors or warnings in the console",
+        "status": "passed"
+      }
+    ],
+    "webgl2": [
+      {
+        "name": "loads and is ready within 5 seconds",
+        "status": "passed",
+        "note": "3707 ms on WebGL 2"
+      },
+      {
+        "name": "the clock runs at 60 ticks a second and drops only stalls beyond 100 ms",
+        "status": "passed",
+        "note": "44 ticks, 42 due over 36 software-drawn frames"
+      },
+      {
+        "name": "one click from the title to playing",
+        "status": "passed"
+      },
+      {
+        "name": "walks, sprints, slides, jumps",
+        "status": "passed"
+      },
+      {
+        "name": "climbs onto a crate it can reach",
+        "status": "passed"
+      },
+      {
+        "name": "jumps off a height and folds into a plane",
+        "status": "passed"
+      },
+      {
+        "name": "a press reaches the simulation on the next frame",
+        "status": "passed",
+        "note": "fired on frame 1"
+      },
+      {
+        "name": "a weapon at rest lies across the chest, and comes level on the frame it fires",
+        "status": "passed",
+        "note": "muzzle 0.54 m ahead at rest, 1.05 m on the first frame"
+      },
+      {
+        "name": "band hits a practice figure and says so",
+        "status": "passed",
+        "note": "24 damage"
+      },
+      {
+        "name": "stapler hits a practice figure and says so",
+        "status": "passed",
+        "note": "24 damage"
+      },
+      {
+        "name": "punch hits a practice figure and says so",
+        "status": "passed",
+        "note": "14 damage"
+      },
+      {
+        "name": "compass hits a practice figure and says so",
+        "status": "passed",
+        "note": "112 damage"
+      },
+      {
+        "name": "wax hits a practice figure and says so",
+        "status": "passed",
+        "note": "77 damage"
+      },
+      {
+        "name": "the bell starts a drill that scores and keeps a best",
+        "status": "passed",
+        "note": "best 340"
+      },
+      {
+        "name": "a wall stands on the frame its key goes down",
+        "status": "passed",
+        "note": "folded on frame 1"
+      },
+      {
+        "name": "the wall is refolded into a window and shut again",
+        "status": "passed"
+      },
+      {
+        "name": "paper can be swapped, and a weapon key puts the sheet away",
+        "status": "passed"
+      },
+      {
+        "name": "running up its own slopes reaches the high ring and saves the time",
+        "status": "passed",
+        "note": "2.55 s"
+      },
+      {
+        "name": "shooting the leg brings the whole tower down, and it folds back up",
+        "status": "passed",
+        "note": "14 pieces"
+      },
+      {
+        "name": "a struck match sets the field alight",
+        "status": "passed",
+        "note": "12 squares alight after 2.5 s"
+      },
+      {
+        "name": "the fan answers on the next frame, blows flames out, and shows what it has left",
+        "status": "passed",
+        "note": "3 of 7 squares blown out"
+      },
+      {
+        "name": "fire on yourself is announced, and a slide puts it out",
+        "status": "passed"
+      },
+      {
+        "name": "the wind rose announces a turn before it happens",
+        "status": "passed",
+        "note": "Wind turns in 6 s"
+      },
+      {
+        "name": "the tide floods the flat, and a blotter keeps you dry in it",
+        "status": "passed"
+      },
+      {
+        "name": "the course starts at its first gate and points to the next",
+        "status": "passed"
+      },
+      {
+        "name": "a defeat is shown again from the start of the fight, and play goes on after it",
+        "status": "passed",
+        "note": "5.0 s and 2 blows"
+      },
+      {
+        "name": "being defeated shows who, what and from where, then play goes on",
+        "status": "passed",
+        "note": "back in play"
+      },
+      {
+        "name": "pause holds the world and resume continues it",
+        "status": "passed"
+      },
+      {
+        "name": "every settings page opens and a key can be changed",
+        "status": "passed"
+      },
+      {
+        "name": "colours, motion and volume apply at once",
+        "status": "passed"
+      },
+      {
+        "name": "leaves to the title and starts again",
+        "status": "passed",
+        "note": "1.3 s to full control"
+      },
+      {
+        "name": "plays with a gamepad and names its buttons",
+        "status": "passed"
+      },
+      {
+        "name": "settings survive a reload",
+        "status": "passed"
+      },
+      {
+        "name": "one click from the title to the top of the lighthouse",
+        "status": "passed",
+        "note": "100 in the match"
+      },
+      {
+        "name": "leaps on the first frame, glides, and lands on its feet",
+        "status": "passed",
+        "note": "gliding 1.7 s after the click, 336 m flown in 14 s"
+      },
+      {
+        "name": "tears an envelope open and picks up what falls out",
+        "status": "passed"
+      },
+      {
+        "name": "slips on laminate, throws the ribbon and sends a decoy",
+        "status": "passed"
+      },
+      {
+        "name": "the map shows the next rise, on its sheet and on the pause page",
+        "status": "passed"
+      },
+      {
+        "name": "the ink rises, warns and says where to go",
+        "status": "passed"
+      },
+      {
+        "name": "the whole field in one view stays within the draw call budget",
+        "status": "passed",
+        "note": "96 drawn in 107 calls, 1 after turning away, 6 fallen or decoys put aside"
       },
       {
         "name": "the news tells of your own fights and of those nearby, not of all 99",
@@ -1345,7 +1457,12 @@
       {
         "name": "starts the next match within 10 seconds, and wins it",
         "status": "passed",
-        "note": "flying again 0.3 s after the click"
+        "note": "flying again 1.1 s after the click"
+      },
+      {
+        "name": "what was earned can be worn, what was not cannot, and it is kept",
+        "status": "passed",
+        "note": "11 earned in this session"
       },
       {
         "name": "no errors or warnings in the console",
@@ -1387,6 +1504,10 @@
         "status": "passed"
       },
       {
+        "name": "after a defeat, one tap skips the replay and the next starts another match",
+        "status": "passed"
+      },
+      {
         "name": "no errors or warnings in the console",
         "status": "passed"
       }
@@ -1395,87 +1516,87 @@
   "cost": {
     "range": {
       "draws": 212,
-      "triangles": 239377,
+      "triangles": 252417,
       "size": "960x540"
     },
     "course": {
       "draws": 206,
-      "triangles": 218057,
+      "triangles": 222947,
       "size": "960x540"
     },
     "aerial": {
       "draws": 221,
-      "triangles": 246045,
+      "triangles": 259085,
       "size": "960x540"
     },
     "fort": {
       "pieces": 363,
       "draws": 221,
-      "triangles": 463345
+      "triangles": 474763
     },
     "cpu": {
-      "frameLogicMs": 0.902,
-      "simTickMs": 0.164
+      "frameLogicMs": 0.87,
+      "simTickMs": 0.12
     },
     "blaze": {
       "squares": 490,
       "pieces": 252,
       "draws": 219,
-      "triangles": 490541,
-      "frameLogicMs": 1.876
+      "triangles": 500331,
+      "frameLogicMs": 1.725
     },
     "island": {
       "lamp north": {
-        "draws": 201,
-        "triangles": 810335
+        "draws": 197,
+        "triangles": 811209
       },
       "lamp east": {
-        "draws": 161,
-        "triangles": 618400
+        "draws": 158,
+        "triangles": 640914
       },
       "lamp south": {
-        "draws": 157,
-        "triangles": 633048
+        "draws": 154,
+        "triangles": 657558
       },
       "lamp west": {
-        "draws": 209,
-        "triangles": 871748
+        "draws": 207,
+        "triangles": 927808
       },
       "flight": {
-        "draws": 211,
-        "triangles": 806071
+        "draws": 220,
+        "triangles": 847563
       },
       "harbor": {
         "draws": 140,
-        "triangles": 423015
+        "triangles": 413562
       },
       "index": {
-        "draws": 142,
-        "triangles": 415006
+        "draws": 139,
+        "triangles": 403585
       },
       "orchard": {
-        "draws": 155,
-        "triangles": 451594
+        "draws": 162,
+        "triangles": 466837
       },
       "marsh": {
         "draws": 150,
-        "triangles": 431500
+        "triangles": 456328
       },
       "lanterns": {
-        "draws": 153,
-        "triangles": 554688
+        "draws": 158,
+        "triangles": 577155
       },
       "quarry": {
-        "draws": 138,
-        "triangles": 478975
+        "draws": 149,
+        "triangles": 491640
       },
       "corrugate": {
-        "draws": 129,
-        "triangles": 531528
+        "draws": 140,
+        "triangles": 536118
       },
       "roost": {
-        "draws": 165,
-        "triangles": 488506
+        "draws": 172,
+        "triangles": 515172
       }
     }
   }

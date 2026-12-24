@@ -45,10 +45,11 @@ class Session {
     await this.page.screenshot({ path: `${OUT}${this.label}-${name}.png` });
   }
 
-  async open(query: string): Promise<void> {
+  /** Opens the game and takes its clock over, so that it moves only by `advance`. With `hold` off it runs by itself until then. */
+  async open(query: string, hold = true): Promise<void> {
     await this.page.goto(`http://localhost:${PORT}/?${query}`);
     await this.page.waitForFunction('globalThis.creasefallReady', undefined, { timeout: 60000 });
-    await this.advance(1);
+    if (hold) await this.advance(1);
   }
 
   async enter(): Promise<void> {
@@ -171,6 +172,19 @@ async function journey(s: Session, query: string): Promise<void> {
     await page.mouse.up();
     expect(after.mag === before.mag - 1, 'the shot did not leave on the first frame');
     return 'fired on frame 1';
+  });
+
+  await s.check('a weapon at rest lies across the chest, and comes level on the frame it fires', async () => {
+    await page.keyboard.press('1'); await s.place(0, 2, -8, 0); await s.advance(200);
+    const end = () => page.evaluate(() => { const g = creasefall, f = g.player, m = (g as unknown as { fighters: { muzzle(id: number): { x: number; y: number; z: number } } }).fighters.muzzle(f.id); return { side: m.x - f.pos.x, up: m.y - f.pos.y, ahead: f.pos.z - m.z }; });
+    const rest = await end();
+    await page.mouse.down(); await s.advance(1);
+    const fired = await end();
+    await page.mouse.up(); await s.advance(1);
+    const next = await end();
+    expect(rest.side < -0.15, `at rest the muzzle is ${rest.side.toFixed(2)} m to the side`);
+    for (const m of [fired, next]) expect(m.side > 0 && m.ahead > 0.9, `fired from ${m.side.toFixed(2)} m to the side, ${m.ahead.toFixed(2)} m ahead`);
+    return `muzzle ${rest.ahead.toFixed(2)} m ahead at rest, ${fired.ahead.toFixed(2)} m on the first frame`;
   });
 
   for (const [slot, name] of [[1, 'band'], [2, 'stapler'], [3, 'punch'], [4, 'compass'], [5, 'wax']] as const) {
@@ -593,14 +607,18 @@ async function island(s: Session): Promise<void> {
       line(8); const shown = drawn(), draws = g.view.stats().calls;
       // Close ones are kept even out of view, for the shadow they may throw into it. At 60 m they are not.
       line(60); const far = drawn();
+      // Decoys and those just unfolded lie where they fell, which may be in view. They are put aside, so that only you may be left.
+      const rest = g.sim.fighters.filter((b) => b !== f && !b.away && !crowd.some((c) => c.b === b));
+      for (const b of rest) b.away = true;
       f.yaw = yaw + Math.PI; const turned = drawn();
+      for (const b of rest) b.away = false;
       for (const c of crowd) { c.b.away = c.away; c.b.flight = c.flight; c.b.motion = c.motion; c.b.place(c.x, c.y, c.z, c.b.yaw); }
-      return { crowd: crowd.length, shown, draws, far, turned };
+      return { crowd: crowd.length, shown, draws, far, turned, aside: rest.length };
     });
     expect(r.crowd >= 70 && r.shown >= r.crowd, `${r.shown} of ${r.crowd} drawn`);
     expect(r.draws < 300, `${r.draws} draw calls`);
-    expect(r.far >= r.crowd && r.turned <= 3, `${r.far} drawn at 60 m, ${r.turned} with them behind the camera`);
-    return `${r.shown} drawn in ${r.draws} calls, ${r.turned} after turning away`;
+    expect(r.far >= r.crowd && r.turned === 1, `${r.far} drawn at 60 m, ${r.turned} with them behind the camera`);
+    return `${r.shown} drawn in ${r.draws} calls, ${r.turned} after turning away, ${r.aside} fallen or decoys put aside`;
   });
   await s.check('the news tells of your own fights and of those nearby, not of all 99', async () => {
     const r = await page.evaluate(() => {
@@ -935,7 +953,7 @@ try {
       await load(gl, 'WebGL 2', 'webgl&q=low&fixed');
       await gl.page.goto('about:blank');
       await load(gpu, 'WebGPU', 'q=low&fixed');
-      await Promise.all([journey(gpu, 'q=low&fixed'), thumbs(touch).then(() => gl.open('webgl&q=low&fixed')).then(() => journey(gl, 'webgl&q=low&fixed'))]);
+      await Promise.all([journey(gpu, 'q=low&fixed'), thumbs(touch).then(() => gl.open('webgl&q=low&fixed', false)).then(() => journey(gl, 'webgl&q=low&fixed'))]);
     }
     failed = [...gpu.results, ...gl.results, ...touch!.results].filter((r) => !r.ok).length;
   }

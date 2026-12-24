@@ -5,9 +5,10 @@ textures, lettering, interface, sounds and music. There are no downloaded images
 
 **Play it now:** https://creasefall.onrender.com, on a computer or on a phone held sideways.
 
-**Where it stands:** stages 0 to 5 are finished, and 6 and 7 are to come. You can play a full match: leap from the lighthouse, glide to one
+**Where it stands:** stages 0 to 6 are finished, and 7 (performance, balance and polish) is to come. You can play a full match: leap from the lighthouse, glide to one
 of eight landmarks, scavenge, fold cover, and outlast 99 opponents while the ink closes in. There is also a practice yard with
-every weapon, fire, ink, wind, a scored target drill and two timed runs. A replay of every defeat and looks to earn come next. [PROGRESS.md](PROGRESS.md) has the detail.
+every weapon, fire, ink, wind, a scored target drill and two timed runs. Every defeat is shown again from the other side, and
+there are 26 looks to earn, only by playing. [PROGRESS.md](PROGRESS.md) has the detail.
 
 ## Play
 
@@ -54,7 +55,7 @@ reloading, the four pieces and the fan or blotter sit under the right thumb, and
 |---|---|
 | `npm run dev` | Development server |
 | `npm run build` | Type check, then a production build in `dist/` |
-| `npm test` | Simulation, folding, fire, ink, wind, bot, input, settings, sound and governor tests |
+| `npm test` | Simulation, folding, fire, ink, wind, bot, replay, looks, light, input, settings, sound and governor tests |
 | `npm run test:browser` | Plays the built game in real Chromium on WebGPU, on WebGL 2 and on a phone-sized touch screen, then measures its cost. Build first. |
 | `npm run check` | All of the above, and rewrites `tests.json` from the results |
 | `npm run font` | Rebuilds the display font from `src/type/glyphs.ts` |
@@ -70,6 +71,8 @@ Address options: `?q=low`, `?q=medium` or `?q=high` fixes the picture quality, `
 |---|---|
 | `src/sim/` | The game itself. Fixed 60 Hz, seeded, driven only by input commands. Imports nothing from rendering, sound or the browser. |
 | `src/config/balance.ts` | Every balance value, typed |
+| `src/replay/` | The tape of the last seconds, and the show that plays it back |
+| `src/looks/` | What can be worn, and what has to be done for it |
 | `src/render/` | three.js: the paper material, fighters, weapons, effects, sky, sea |
 | `src/audio/` | Web Audio synthesis: effects, ambience, music |
 | `src/ui/` | HUD, menus, lessons |

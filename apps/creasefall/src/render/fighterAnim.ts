@@ -98,6 +98,11 @@ export class FighterAnim {
   private moveK = 0;
   private mantleK = 0;
   private reloadK = 0;
+  /** Carried across the chest, 0-1: nobody is being aimed at. */
+  private restK = 0;
+  /** Where the muzzle would be right now if it were not at rest: a shot begins there, on its own frame. */
+  private readonly levelMuzzle = new Vector3();
+  private readonly levelEject = new Vector3();
   /** 1 with a sheet of paper in hand instead of the weapon. */
   foldK = 0;
   /** Seconds this one has been celebrating, or -1. */
@@ -158,6 +163,9 @@ export class FighterAnim {
   }
 
   onShot(gun: GunModel, scale: number): void {
+    // Level on the same frame, however it was held before.
+    if (this.restK > 0.01) { this.muzzle.copy(this.levelMuzzle); this.eject.copy(this.levelEject); }
+    this.restK = 0;
     // An impulse that peaks at the wanted offset for these springs.
     this.kickBack.v += gun.kick[0] * scale * 34;
     this.kickUp.v += gun.kick[1] * scale * 30;
@@ -235,6 +243,8 @@ export class FighterAnim {
     this.moveK = lerp(this.moveK, onGround && speed > 0.5 && f.motion !== 'slide' ? 1 : 0, damp(15, dt));
     this.crouchK = lerp(this.crouchK, f.crouched && f.motion !== 'slide' ? 1 : 0, damp(16, dt));
     this.reloadK = lerp(this.reloadK, f.reloadLeft > 0 ? 1 : 0, damp(13, dt));
+    const ready = view.ads > 0.02 || f.sinceShot < 1.3 || f.reloadLeft > 0 || this.equipT < 1;
+    this.restK = lerp(this.restK, ready ? 0 : 1, damp(ready ? 26 : 6, dt));
     this.rise = lerp(this.rise, f.vel.y, damp(16, dt));
     const foldRate = dt / BALANCE.glide.foldTime;
     this.glideK = clamp01(this.glideK + (f.motion === 'glide' ? foldRate : -foldRate * 1.1));
@@ -424,7 +434,7 @@ export class FighterAnim {
       s.set(0, BODY.shoulderY - 0.015, 0).applyMatrix4(mTorso);
       frame(mAim, s, yaw + swayYaw, pitch + swayPitch, 0);
       const hip = model.hip, aim = model.ads;
-      const carry = this.sprintK * (1 - view.ads);
+      const carry = this.sprintK * (1 - view.ads), rest = this.restK * (1 - carry) * (1 - ads);
       const draw = 1 - easeOut(this.equipT);
       const pumped = w.id === 'punch' ? plateau(f.sinceShot, 0.2, 0.36, 0.46, 0.72) : 0;
       s.set(
@@ -437,6 +447,12 @@ export class FighterAnim {
       const yawG = 0.035 * (1 - ads) + 0.95 * carry + this.reloadK * 0.24 + draw * 0.5;
       const rollG = kickRoll + tilt * -0.75 + 0.5 * carry - draw * 0.4 + Math.sin(beat) * 0.02 * this.moveK;
       mGun.multiplyMatrices(mAim, frame(mLocal, s, yawG, pitchG, rollG));
+      if (rest > 0.01) {
+        this.levelMuzzle.set(...model.muzzle).applyMatrix4(mGun); this.levelEject.set(0.05, 0.03, 0.02).applyMatrix4(mGun);
+        // At rest it lies across the chest with its far end up, where its shape can be seen from behind as well.
+        s.x = lerp(s.x, 0.17, rest); s.y = lerp(s.y, -0.28, rest); s.z = lerp(s.z, -0.28, rest);
+        mGun.multiplyMatrices(mAim, frame(mLocal, s, yawG + 1.14 * rest, pitchG + 0.6 * rest, rollG));
+      }
       const shown = fold > 0.02 && this.foldK < 0.45 && this.cheerK < 0.45;
       if (gun && shown) {
         // A freshly drawn weapon folds out of a flat strip.
