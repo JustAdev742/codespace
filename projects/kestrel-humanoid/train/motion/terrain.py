@@ -20,7 +20,8 @@ from . import sonic as S
 LEG = {"left": np.arange(6), "right": np.arange(6, 12)}
 SOLE = np.array([0.035, 0.0, -0.035])
 AHEAD, ASIDE = 0.085, 0.032                         # half the length and width of the sole's contact points
-SAME = 0.012                                        # m: heights closer than this are one level
+SAME = 0.02                                         # m: heights closer than this are one level. Rugs and door strips are best walked
+#                                                     over as if flat (34 doorways: 2 falls; bent onto a 1.5 cm strip, 5 in 29)
 RISER = 0.15                                        # m: the most one step goes up or down
 MARGINS = (0.03, 0.012, 0.0)                        # m the sole keeps from an edge, if there is room
 CLEAR = 0.08                                        # m a swinging foot is told to keep over what it crosses (it stays a few cm lower)

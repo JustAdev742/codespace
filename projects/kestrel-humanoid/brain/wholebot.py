@@ -43,7 +43,6 @@ def about(axis, a):
 
 
 class WholeBot(HB.HouseBot):
-    EDGE = 0.013                                    # a door strip too: caught with the toes while turning, it trips
     STEP_SPEED = 0.32
     LOOK = 0.9
     SQUARE = True
@@ -360,9 +359,9 @@ class WholeBot(HB.HouseBot):
             if obj in O3.FIRM:                          # a handle at the side: rather from that side
                 u = hd[:2] - h.obj_pos(obj)[:2]
                 face = math.atan2(-u[1], -u[0])
-            st = self.spot_for(hd[:2], hd[2] - h.floor_z(*hd[:2]), prefer=face)
+            st = self.find_spot(lambda: self.spot_for(hd[:2], hd[2] - h.floor_z(*hd[:2]), prefer=face), hd[:2])
             if st is None:
-                self.say("pick_fail", obj=name, why="there's nowhere to stand next to it")
+                self.say("pick_fail", obj=name, why=self.why_no_spot(hd[:2]))
                 return False
             if not self.goto(st[0], face=st[1], stop=0.15, speed=0.6):
                 continue
@@ -524,9 +523,9 @@ class WholeBot(HB.HouseBot):
         aside = beside if callable(beside) else lambda yaw: beside
         off = Rz(-h.robot_pose()[2]) @ self.load_offset()
         beside = aside(h.robot_pose()[2])
-        st = self.spot_for(xy, z_top + half_h + off[2] - h.floor_z(*xy), off - [0, beside, 0], cost=cost)
+        st = self.find_spot(lambda: self.spot_for(xy, z_top + half_h + off[2] - h.floor_z(*xy), off - [0, beside, 0], cost=cost), xy)
         if st is None:
-            self.say("cant", why="there's nowhere to stand to reach it")
+            self.say("cant", why=self.why_no_spot(xy))
             return False
         bottom = low(st[1])
         hook_z = bottom + half_h + off[2]

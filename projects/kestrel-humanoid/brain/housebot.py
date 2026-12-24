@@ -548,8 +548,8 @@ class HouseBot:
     def edge_near(self, x, y, r=0.45):
         """Is there a change of level within r of a floor point?"""
         h = self.h
-        z = [h.floor_z(x + k * math.cos(a), y + k * math.sin(a)) for k in (r / 2, r) for a in np.arange(8) * math.pi / 4]
-        return max(z) - min(z) > self.EDGE
+        k, a = np.meshgrid(np.arange(1, 7) * r / 6, np.arange(12) * math.pi / 6)
+        return np.ptp(h.level(x + (k * np.cos(a)).ravel(), y + (k * np.sin(a)).ravel())) > self.EDGE
 
     def edge_across(self, course):
         """The edge that the robot's way crosses, from just behind it to LOOK ahead: (heading straight across it, x, y)
@@ -558,15 +558,15 @@ class HouseBot:
         x, y, _ = h.robot_pose()
         ux, uy = math.cos(course), math.sin(course)
         s = np.arange(-0.30, self.LOOK + 0.02, 0.02)
-        z = np.array([h.floor_z(x + k * ux, y + k * uy) for k in s])
+        z = h.level(x + s * ux, y + s * uy)                 # (floor_z blurs an edge over 5 cm: a door strip vanishes)
         cut = np.flatnonzero(np.abs(np.diff(z)) > self.EDGE)
         if not len(cut):
             return None
         k = s[cut[np.argmin(np.abs(s[cut]))]] + 0.01        # the crossing nearest to the robot
         ex, ey = x + k * ux, y + k * uy
         a = np.arange(24) * math.pi / 12                    # a small ring round it: the middle of the arc on the far
-        r = np.array([h.floor_z(ex + 0.12 * math.cos(t), ey + 0.12 * math.sin(t)) for t in a])      # level is square to it
-        near, far = h.floor_z(ex - 0.03 * ux, ey - 0.03 * uy), h.floor_z(ex + 0.03 * ux, ey + 0.03 * uy)
+        r = h.level(ex + 0.12 * np.cos(a), ey + 0.12 * np.sin(a))       # level is square to it
+        near, far = h.level(np.array([ex - 0.03 * ux, ex + 0.03 * ux]), np.array([ey - 0.03 * uy, ey + 0.03 * uy]))
         on = np.abs(r - far) < np.abs(r - near)
         to = course if on.all() or not on.any() else math.atan2(np.sin(a[on]).sum(), np.cos(a[on]).sum())
         return to, ex, ey
@@ -728,6 +728,29 @@ class HouseBot:
             if best is None or score < best[0]:
                 best = (score, (sx, sy), yaw)
         return None if best is None else (best[1], best[2])
+
+    def find_spot(self, search, xy):
+        """search() -> a place to stand, or None. If only a person is in the way, ask, wait a little and look again."""
+        st = search()
+        who = [n for n in self.h.b.people if math.dist(self.h.person_xy(n), xy) < 2.0]
+        if st is None and who:
+            self.say("Excuse me, I need to get in there for a moment.")
+            t0 = self.h.t
+            while st is None and self.h.t - t0 < 12.0:
+                self.stand_still(1.0)
+                st = search()
+        return st
+
+    def why_no_spot(self, xy):
+        """What keeps the robot from standing where it could reach xy, in words (Claude decides what to do about it)."""
+        h = self.h
+        for x, y, r in getattr(h, "hazards", []):
+            if math.dist((x, y), xy) < r + 0.8:
+                return "the floor in front of it is wet"
+        for n in h.b.people:
+            if math.dist(h.person_xy(n), xy) < 2.0:
+                return "you're standing right there" if n == "you" else f"{n.capitalize()} is standing right there"
+        return "there's nowhere to stand next to it"
 
     # ================================================================== places
     def resolve_place(self, name):
@@ -1010,7 +1033,7 @@ class HouseBot:
                     hd = h.handle_of(obj)
                     st, fwd = stand_for(hd)
             if st is None:
-                self.say("pick_fail", obj=name, why="there's nowhere to stand next to it")
+                self.say("pick_fail", obj=name, why=self.why_no_spot(hd[:2]))
                 return False
             (sx, sy), yaw = st
             if not self.goto((sx, sy), face=yaw, stop=0.15, speed=0.6):
@@ -1770,13 +1793,10 @@ class HouseBot:
         # how far ahead the hook reaches at this height (measured: 0.36 m at 0.8 m up ... 0.6 m from 1.1 m up)
         rel = hook_z - h.floor_z(*xy)
         max_fwd = float(np.interp(rel, [0.8, 0.84, 0.9, 1.0, 1.1], [0.32, 0.38, 0.45, 0.53, 0.58]))
-        st = None
-        for fwd in sorted({min(0.42, max_fwd), max_fwd, max(0.3, max_fwd - 0.08)}, reverse=True):
-            st = self.stand_point(xy, fwd, REACH_RIGHT)
-            if st is not None:
-                break
+        reach = sorted({min(0.42, max_fwd), max_fwd, max(0.3, max_fwd - 0.08)}, reverse=True)
+        st = self.find_spot(lambda: next(filter(None, (self.stand_point(xy, fwd, REACH_RIGHT) for fwd in reach)), None), xy)
         if st is None:
-            self.say("cant", why="there's nowhere to stand to reach it")
+            self.say("cant", why=self.why_no_spot(xy))
             return False
         (sx, sy), yaw = st
         pre = (sx - 0.4 * math.cos(yaw), sy - 0.4 * math.sin(yaw))     # stop short, raise the load, step in

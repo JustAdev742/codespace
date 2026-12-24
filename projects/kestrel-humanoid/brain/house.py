@@ -65,6 +65,7 @@ Z0 = 0.14                     # house floor (slab top) above the garden
 WALL_H = 2.5
 TEX_DIR = HERE / "data" / "house_tex"
 TEX_VERSION = "v2"
+VAC_HOME = (5.8, 0.9)         # where the robot vacuum starts
 GRID = 0.10                   # occupancy grid cell (m)
 MAP_X, MAP_Y = (-11.2, 18.0), (-4.0, 13.0)
 # 12 risers of 10 cm: the S1's walking policy climbs those every time held straight at 0.6 m/s (12 cm: 3 in 5;
@@ -941,10 +942,19 @@ def build():
     person(b, "alex", 12.6, 8.9, Z0, (0.30, 0.45, 0.65, 1))
     person(b, "jordan", 3.0, 4.2, Z0, (0.62, 0.35, 0.45, 1), mocap=True)
     person(b, "you", 8.95, 2.8, Z0, (0.35, 0.55, 0.35, 1), mocap=True)
-    # ---- robot vacuum (mocap disk)
-    b.bodies.append(f'<body name="vacuum" mocap="true" pos="5.8 0.9 {Z0 + 0.045}">'
-                    f'<geom name="vacuum_body" type="cylinder" size="0.17 0.045" rgba="0.15 0.15 0.17 1"/>'
-                    f'<geom type="cylinder" size="0.05 0.005" pos="0.07 0 0.047" rgba="0.2 0.8 0.3 1" contype="0" conaffinity="0"/></body>')
+    # ---- robot vacuum: a real 3.5 kg machine on its own wheels (see _drive_vacuum); a foot can shove it aside
+    v = 'contype="0" conaffinity="0" group="2"'
+    b.bodies.append(
+        f'<body name="vacuum" pos="{VAC_HOME[0]} {VAC_HOME[1]} {Z0 + 0.052}"><joint name="vacuum_joint" type="free"/>'
+        f'<inertial pos="0 0 -0.01" mass="3.5" diaginertia="0.028 0.028 0.05"/>'
+        f'<geom name="vacuum_body" type="cylinder" size="0.17 0.040" rgba="0.13 0.13 0.15 1"/>'
+        f'<geom name="vacuum_wheels" type="cylinder" size="0.13 0.010" pos="0 0 -0.042" friction="0.05 0.001 0.0001" priority="2" rgba="0.05 0.05 0.05 1"/>'
+        f'<geom type="cylinder" size="0.173 0.018" pos="0.004 0 -0.008" rgba="0.24 0.24 0.27 1" {v}/>'           # bumper
+        f'<geom type="cylinder" size="0.158 0.002" pos="0 0 0.041" rgba="0.19 0.19 0.21 1" {v}/>'                 # lid
+        f'<geom type="cylinder" size="0.042 0.009" pos="-0.035 0 0.050" rgba="0.10 0.10 0.12 1" {v}/>'            # laser turret
+        f'<geom type="cylinder" size="0.040 0.0015" pos="-0.035 0 0.060" rgba="0.33 0.33 0.36 1" {v}/>'
+        f'<geom type="cylinder" size="0.011 0.0015" pos="0.075 0.018 0.043" rgba="0.30 0.85 0.45 1" {v}/>'        # buttons
+        f'<geom type="cylinder" size="0.008 0.0015" pos="0.075 -0.014 0.043" rgba="0.85 0.86 0.88 1" {v}/></body>')
 
     # ---- rooms: extents, a free point near the middle, and words that name them
     b.rooms = {
@@ -1065,7 +1075,10 @@ class House(SK.World):
         self.obj_eq = {n: nm(m, mujoco.mjtObj.mjOBJ_EQUALITY, f"hook_{n}") for n in OBJECTS}
         self.door_qadr = {n: m.jnt_qposadr[nm(m, mujoco.mjtObj.mjOBJ_JOINT, f"{n}_hinge")] for n in self.b.doors}
         self.mocap = {n: m.body_mocapid[nm(m, mujoco.mjtObj.mjOBJ_BODY, n)]
-                      for n in ("jordan", "you", "vacuum", "sam", "rex", "spill", "card_tray")}
+                      for n in ("jordan", "you", "sam", "rex", "spill", "card_tray")}
+        self.vac_body = nm(m, mujoco.mjtObj.mjOBJ_BODY, "vacuum")
+        k = nm(m, mujoco.mjtObj.mjOBJ_JOINT, "vacuum_joint")
+        self.vac_q, self.vac_v = int(m.jnt_qposadr[k]), int(m.jnt_dofadr[k])
         self.walls_v = [g for g in range(mv.ngeom) if (mujoco.mj_id2name(mv, mujoco.mjtObj.mjOBJ_GEOM, g) or "").startswith("wall_")]
         self.wall_full = (mv.geom_size[self.walls_v].copy(), mv.geom_pos[self.walls_v].copy())
         root = m.body_rootid[self.pelvis]
@@ -1124,7 +1137,7 @@ class House(SK.World):
         if n in self.b.people and 1e-4 < math.hypot(x - px, y - py) < 0.5:     # a walking person faces the way they go
             yaw = math.atan2(y - py, x - px)
             d.mocap_quat[k] = (math.cos(yaw / 2), 0, 0, math.sin(yaw / 2))
-        d.mocap_pos[k] = (x, y, self.floor_z(x, y) + (0.045 if n == "vacuum" else 0.0))
+        d.mocap_pos[k] = (x, y, self.floor_z(x, y))
 
     def reset(self, x=7.0, y=5.9, yaw=0.0):
         """Robot standing in the hall; objects, people and doors as built (mj_resetData restores them)."""
@@ -1132,7 +1145,10 @@ class House(SK.World):
         for n, p in self.b.people.items():
             if p["mocap"]:
                 self.set_mocap(n, *p["xy"])
-        self.set_mocap("vacuum", 5.8, 0.9)
+        d = self.e.d[0]
+        d.qpos[self.vac_q:self.vac_q + 7] = (*VAC_HOME, self.floor_z(*VAC_HOME) + 0.052, 1, 0, 0, 0)
+        d.qvel[self.vac_v:self.vac_v + 6] = 0.0
+        self.vac_stuck, self.vac_back = 0.0, 0.0
         self.walk_k, self.walk_pause = 1, 0.0
         self.holding = None
         self.grasp = {}
@@ -1476,15 +1492,43 @@ class House(SK.World):
             else:
                 s = min(dist, 0.9 * E.DT)
                 self.set_mocap("jordan", x + dx / dist * s, y + dy / dist * s)
-        if self.vacuum_on:                      # the vacuum wanders the kitchen and dining area
-            x, y = d.mocap_pos[self.mocap["vacuum"]][:2]
-            for _ in range(8):
-                nx, ny = x + math.cos(self.vac_heading) * 0.25 * E.DT, y + math.sin(self.vac_heading) * 0.25 * E.DT
-                if (0.9 < nx < 8.4 and 0.9 < ny < 5.0 and not self.occupied(nx, ny, 0.2, static=True)
-                        and math.hypot(nx - rx, ny - ry) > 0.45):
-                    self.set_mocap("vacuum", nx, ny)
-                    break
-                self.vac_heading += self.vac_rng.uniform(1.0, 3.0)
+        self._drive_vacuum(rx, ry)
+
+    def _drive_vacuum(self, rx, ry, speed=0.25, force=12.0):
+        """The robot vacuum's wheels: it wanders the kitchen and dining area, sees furniture and legs coming, and when its
+        bumper meets something it backs off and turns. Its wheels push with a few newtons; a kick moves it."""
+        d, k, v = self.e.d[0], self.vac_q, self.vac_v
+        f = d.xfrc_applied[self.vac_body]
+        f[:] = 0.0
+        x, y = d.qpos[k:k + 2]
+        want = 0.0
+        if self.vacuum_on:
+            if self.vac_back > 0:                           # backing off after a bump
+                self.vac_back -= E.DT
+                want = -0.5 * speed
+                if self.vac_back <= 0:
+                    self.vac_heading += self.vac_rng.uniform(1.2, 2.8)
+            else:
+                here = math.hypot(x - rx, y - ry)
+                for _ in range(8):
+                    nx, ny = x + math.cos(self.vac_heading) * 0.06, y + math.sin(self.vac_heading) * 0.06
+                    r = math.hypot(nx - rx, ny - ry)
+                    if 0.9 < nx < 8.4 and 0.9 < ny < 5.0 and not self.occupied(nx, ny, 0.2, static=True) and (r > 0.7 or r > here):
+                        want = speed
+                        break
+                    self.vac_heading += self.vac_rng.uniform(1.0, 3.0)
+        c, s = math.cos(self.vac_heading), math.sin(self.vac_heading)
+        vx, vy = d.qvel[v:v + 2]
+        self.vac_stuck = self.vac_stuck + E.DT if want > 0 and vx * c + vy * s < 0.3 * want else 0.0
+        if self.vac_stuck > 0.6:
+            self.vac_stuck, self.vac_back = 0.0, 0.8
+        push = 3.5 * (np.array([want * c - vx, want * s - vy])) / 0.08
+        n = math.hypot(*push)
+        f[:2] = push * min(1.0, force / max(n, 1e-9))
+        q = d.qpos[k + 3:k + 7]
+        yaw = math.atan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] ** 2 + q[3] ** 2))
+        e = (self.vac_heading - yaw + math.pi) % (2 * math.pi) - math.pi
+        f[5] = max(-0.8, min(0.8, 1.2 * e - 0.35 * d.qvel[v + 5]))
 
     # ---------------------------------------------------------------- the robot's map
     def occ_static(self):
