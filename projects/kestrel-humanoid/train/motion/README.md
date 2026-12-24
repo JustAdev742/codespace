@@ -6,7 +6,10 @@ The G1 in the house (`brain/live.py --robot g1`) moves with two of NVIDIA's publ
 |---|---|---|
 | [MotionBricks](https://github.com/NVlabs/motionbricks) | plans the next second or so of whole-body movement: walking to a command, to a mark, through a pose, reaching | `bricks.py` |
 | [SONIC](https://huggingface.co/nvidia/GEAR-SONIC) | the tracker: 50 times a second, joint targets that keep the real, falling-over robot on that plan | `sonic.py` |
-| Terrain | MotionBricks plans for a flat floor; this bends its plan onto door strips, doorsteps and rugs | `terrain.py` |
+| Terrain | MotionBricks plans for a flat floor; this bends its plan onto door strips and rugs | `terrain.py` |
+| Climbing | stairs and steps, one balanced step after another, without either network (nothing trained: least squares on the forces under the feet) | `climb.py` |
+| Poses | a whole-body pose from what it should achieve: feet here, a hand there, balanced; about 5 ms | `pose.py` |
+| Rehearsal | tries a movement on a private copy of the body before doing it for real | `rehearse.py` |
 | Body | one interface over all of it: `walk`, `stand_at` a mark, `reach` and `track` a hand, `sit_on`, `footsteps`, `follow` any 29-joint movement, leaning against a load | `body.py` |
 | Download | the models, once, checked by SHA-256, with the weights moved beside the model so it takes half the memory | `fetch_bricks.py` |
 
@@ -24,8 +27,20 @@ python -m motion.fetch_bricks       # from train/, about 790 MB; live.py --robot
 downloaded from NVIDIA and never committed here. The motion samples bundled with MotionBricks are for evaluation only and
 are not used. Fighting styles are left out on purpose.
 
-**Limits, measured.** It takes door strips, 7 cm doorsteps and the lounge's 14 cm step (up 23 of 26, down 11 of 12
-without a fall), but not a whole flight of stairs: in tests it never reached the top, so it says so instead of trying.
+**Stairs and steps, measured.** MotionBricks plans for flat floors, and SONIC feels only joints and tilt, so for a change
+of level over 4.5 cm the robot switches to `climb.py`: it stands square to the step, shifts its weight, moves one foot,
+and goes on only when that foot really stands. On a test bench, with random sideways nudges on the way:
+
+| Steps | Up | Down |
+|---|---|---|
+| A flight of 12, 10 cm each (the house's stairs) | 4 of 4 | 4 of 4 |
+| 2 of 7 cm (a doorstep) | 12 of 12 | 12 of 12 |
+| 14 cm (the sunken lounge) | 11 of 12 | 12 of 12 |
+| 3 of 10 cm, nudges half as hard again | 9 of 12 | 8 of 12 |
+
+It is slow (a flight of 12 takes about 50 s), and a real shove on the stairs still brings it down: a sole is only 5 cm
+wide, and it does not yet step to catch itself there. Steps of 18 cm, as in many real houses, are too high for it (0 of
+6 up, with an earlier version).
 
 # Moving without training (works now, on an ordinary PC)
 

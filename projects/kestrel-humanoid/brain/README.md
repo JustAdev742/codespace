@@ -501,6 +501,9 @@ python live.py
 
 `python live.py --robot g1` puts Unitree's G1 in the house. The first time, it downloads NVIDIA's MotionBricks and
 SONIC models (about 790 MB), which it moves with; see [`train/motion/README.md`](../train/motion/README.md).
+Its skills use the whole body (`wholebot.py`: this hand to that point, the load level, and all 29 joints work out the
+rest), it takes the stairs one careful step at a time, and it can make up movements nobody wrote, from words or from poses
+Claude works out, which it tries in its head first (`moves.py`).
 
 Then open http://localhost:8765. `python live.py --host 0.0.0.0 --phone` makes it reachable from a phone on the same
 Wi-Fi, at your computer's address.
