@@ -154,7 +154,7 @@ class World(A.Arena):
         act = np.array([m.actuator(j).id for j in joints])
         S.Sonic.tune(m, va, act)
         zero = np.array([math.pi / 2 if j.endswith("_elbow") else 0.0 for j in joints])     # 0 = straight in the house
-        self.body = Body(m, e.d[0], qa, va, floor_z=self.floor_under, zero=zero)
+        self.body = Body(m, e.d[0], qa, va, floor_z=self.floor_under, zero=zero, heights=lambda x, y: self.e.hs(np.asarray(x), np.asarray(y)))
         self.body.act_id = act
         self.body.hand_body = {s: m.jnt_bodyid[m.joint(named[f"{s}_wrist_yaw_joint"]).id] for s in ("left", "right")}
         ctrl = np.zeros(m.nu)

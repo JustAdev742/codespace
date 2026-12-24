@@ -155,10 +155,30 @@ class Stream:
         self.line = np.repeat(np.asarray(pose, float)[None], self.PAST + 2, 0)
         self.i = self.PAST
         self.feet = None
+        self.bent = self.moved = None               # on uneven floor: leg angles for every pose of the line, and what
+        #                                             they moved (terrain.py). The line itself stays as for a flat floor
 
     @property
     def now(self):
-        return self.line[self.i]
+        return self._legs(self.line[self.i], self.i)
+
+    @property
+    def last(self):
+        return self._legs(self.line[-1], -1)
+
+    def _legs(self, pose, i):
+        if self.bent is None:
+            return pose
+        pose = pose.copy()
+        pose[7:19] = self.bent[i]
+        return pose
+
+    def bake(self):
+        """Make the bent legs part of the line: from here on somebody else says where the feet are."""
+        if self.bent is not None:
+            self.line = self.line.copy()
+            self.line[:, 7:19] = self.bent
+            self.bent = self.moved = None
 
     @property
     def left(self):
@@ -170,6 +190,9 @@ class Stream:
             self.i += 1
         else:                                       # nothing planned: hold the last pose
             self.line = np.concatenate([self.line[1:], self.line[-1:]])
+            if self.bent is not None:
+                self.bent = np.concatenate([self.bent[1:], self.bent[-1:]])
+                self.moved = np.concatenate([self.moved[1:], self.moved[-1:]])
 
     def anchor(self, pose):
         """Move the whole timeline on the floor so that the present wanted pose stands where the robot stands."""
@@ -194,6 +217,7 @@ class Stream:
         a = max(0, self.i - self.PAST)
         self.line = np.concatenate([self.line[a:k], pad[:max(0, k - len(self.line))], new])
         self.i -= a
+        self.bent = self.moved = None               # whoever plans over uneven floor bends the new plan too (Body._bend)
         return T
 
     def reference(self):
@@ -202,5 +226,7 @@ class Stream:
         nxt = np.minimum(k + 1, len(self.line) - 1)
         prv = np.where(nxt > k, k, np.maximum(k - 1, 0))
         done = k >= len(self.line) - 1              # past the end the robot is meant to hold still
-        dq = (self.line[nxt, 7:] - self.line[prv, 7:]) * S.RATE * ~done[:, None]
-        return self.line[k, 7:], dq, self.line[k, 3:7]
+        q = self.line[:, 7:]
+        if self.bent is not None:
+            q = np.concatenate([self.bent, q[:, 12:]], 1)
+        return q[k], (q[nxt] - q[prv]) * S.RATE * ~done[:, None], self.line[k, 3:7]

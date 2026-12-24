@@ -22,6 +22,7 @@ import numpy as np
 from . import bricks as B
 from . import sonic as S
 from .pose import HAND, Poser, rot_err
+from .terrain import Terrain
 
 DT = 1.0 / S.RATE
 # walking: 30 walks of 5 s at 0.35 to 0.9 m/s over loose boards with a shove every second. A new plan every 0.3 s, taking
@@ -50,15 +51,18 @@ def ease(x):
 
 
 class Body:
-    def __init__(self, m, d, qpos_adr, qvel_adr, floor_z=lambda x, y: 0.0, zero=None, bricks=None, sonic=None):
+    def __init__(self, m, d, qpos_adr, qvel_adr, floor_z=lambda x, y: 0.0, zero=None, bricks=None, sonic=None,
+                 heights=None):
         """zero: what to add to the simulation's joint angles to get Unitree's (the house's elbows count from straight)."""
         self.m, self.d, self.qa, self.va, self.floor_z = m, d, np.asarray(qpos_adr), np.asarray(qvel_adr), floor_z
         self.zero = np.zeros(29) if zero is None else np.asarray(zero, float)
         self.leg_gain = 0.8
+        self.lift = 0.6                             # how hard hip and knee are helped to follow while a foot crosses an edge
         self.load = lambda side: None               # what that hand carries: (kg, where its middle is), or None
         self.act_id = None                          # the 29 position actuators, to stiffen the arms (else they stay soft)
         self.guard = None                           # the safety supervisor: a walking speed in, the allowed one out
         self.poser = Poser()
+        self.terrain = Terrain(self.poser, heights or (lambda xs, ys: np.array([floor_z(x, y) for x, y in zip(xs, ys)])))
         self.bricks = bricks or B.Bricks()
         self.sonic = sonic or S.Sonic()
         self.stream = B.Stream(self.bricks, self.poser.stand)
@@ -89,6 +93,7 @@ class Body:
         self.hands, self.fix, self.kw, self.tries, self.halting = {}, {}, {}, 0, False
         self.corr = {"left": np.zeros(7), "right": np.zeros(7)}     # what the arm adds to bring the hand home
         self.stiff = {"left": 0.0, "right": 0.0}    # 0 SONIC's own soft arm .. 1 a working arm
+        self.aims = {}                              # on uneven floor: where each foot is to come down next
         self.miss, self.landing = {}, None          # how far each foot's last step landed off, the step being taken
         self.slips = 0                              # times it had to step to stay up while its feet were meant to stay
         self.seated = False
@@ -108,12 +113,14 @@ class Body:
                 self.mode = "still"
             return
         if self.mode != "walk":
+            self._level()
             self.mode, self.mark, self.wait = "walk", np.array(self.where()), 0.0
         self.cmd = c
 
     def stand_at(self, x, y, yaw, tol=0.04, tol_yaw=0.07):
         """Step onto a mark and stand still there."""
         if self.mode != "walk":
+            self._level()
             self.mark, self.wait = np.array(self.where()), 0.0
         self.mode, self.goal_mark, self.tol = "mark", np.array([x, y, yaw], float), (tol, tol_yaw)
         self.halting, self.tries, self.since = False, 0, 0.0
@@ -125,6 +132,7 @@ class Body:
         pose = np.asarray(pose, float)
         self.mode = "pose"
         self.goal = pose
+        self.stream.bake()
         if via == "bricks":
             t = [B.tokens_for(secs)] if secs else tokens or range(8, 15)
             return self.stream.plan(np.repeat(pose[None], 4, 0), t)
@@ -155,7 +163,7 @@ class Body:
                 load = self.load(s)
                 if load is not None:
                     kw["com"] = mid - load[0] / 35.0 * (np.asarray(load[1])[:2] - mid)
-        q = self.poser.solve(self.stream.line[-1], **goals, **kw)
+        q = self.poser.solve(self.stream.last, **goals, **kw)
         off = self.kw.get("offset", HAND)
         return q, max([self.poser.miss(q, s, p, off) for s, p in goals.items()] or [0.0])
 
@@ -306,6 +314,7 @@ class Body:
     def play(self, keys, smooth=True):
         """Put keyframes [(seconds, pose), ...] on the timeline, one after another; smooth: coming to rest at each."""
         s = self.stream
+        s.bake()
         a, new = s.now.copy(), []
         for secs, g in keys:
             n = max(2, int(round(secs * S.RATE)))
@@ -375,7 +384,56 @@ class Body:
         st = self.stream
         fade = np.clip(1 - np.arange(len(st.line) - st.i) / 25, 0, 1)[:, None]
         st.line[st.i:, 7:] += REAL * (p[7:] - st.now[7:]) * fade
-        self.stream.plan(tg, [T])
+        self._plan(tg, [T])
+
+    def _plan(self, target, tokens):
+        """A new stretch of walking, bent onto the floor that is there (terrain.py)."""
+        st = self.stream
+        was = None if st.moved is None else st.moved[st.i].copy()
+        T = st.plan(target, tokens)
+        self._bend(was)
+        return T
+
+    def _bend(self, was):
+        st = self.stream
+        q = self.d.qpos
+        real = []
+        for p, yaw in self.poser.feet(np.concatenate([q[:7], q[self.qa] + self.zero])):
+            h = self.terrain.under(p[0], p[1], yaw)[0]
+            real.append(float(h[np.argmin(np.abs(h - p[2]))]))      # the level each sole is on, or nearest to
+        legs, moved, self.aims = self.terrain.bend(st.line[st.i:], real, was, self.aims)
+        if legs is not None:
+            st.bent, st.moved = np.concatenate([st.line[:st.i, 7:19], legs]), np.concatenate([np.repeat(moved[:1], st.i, 0), moved])
+        else:
+            st.bent = st.moved = None
+
+    def _reaim(self):
+        """On steps, between plans: the tracker does not know when the body has fallen behind (it climbs slower than it
+        walks), and then the feet come down short. Every 0.1 s the plan is laid where the body is and the legs are solved
+        again for the same footfalls."""
+        st = self.stream
+        was = st.moved[st.i].copy()
+        now, (x, y, _) = st.line[st.i], self.where()
+        st.line = B.move(st.line, now[:2].copy(), 0.0, (x, y))
+        self._bend(was)
+
+    def _level(self):
+        """Before walking off from a stance with the feet on two levels: the same stance as if the floor were flat, and
+        what is moved to get from there to the real one."""
+        st = self.stream
+        if st.bent is not None:
+            return
+        f = self.planted(True)
+        z = [p[2] for p, _ in f]
+        if abs(z[0] - z[1]) < 0.012:
+            return
+        now = st.now
+        flat = self.poser.solve(now, feet=[(np.array([p[0], p[1], 0.0]), y) for p, y in f], com=False)
+        flat[19:] = now[19:]
+        st.start(flat)
+        level = float(self.d.qpos[2] - flat[2])
+        moved = np.array([0, 0, z[0], 0, 0, 0, z[1], 0, 0, 0, level, 0, 0])
+        st.bent, st.moved = np.repeat(self.pose()[None, 7:19], len(st.line), 0), np.repeat(moved[None], len(st.line), 0)
 
     def _to_mark(self):
         """Walk onto the mark under feedback and aim the stop at it. Below about 0.15 m/s a planned step is so small that
@@ -424,7 +482,7 @@ class Body:
         v = self.d.qvel[:2]
         g = self.poser.standing(*(at if at is not None else (x + 0.2 * v[0], y + 0.2 * v[1], yaw)))
         self.stream.anchor(p)
-        self.wait = self.stream.plan(np.repeat(g[None], 4, 0), range(8, 12)) + 0.3
+        self.wait = self._plan(np.repeat(g[None], 4, 0), range(8, 12)) + 0.3
 
     def act(self):
         """Joint targets (29, the simulation's own zero) for the next 20 ms."""
@@ -445,6 +503,8 @@ class Body:
                 self.wait = REPLAN
         elif self.mode == "steps" and self.wait <= 0:
             self._next_step()
+        if self.stream.moved is not None and self.mode in ("walk", "mark") and self.k % 5 == 0 and self.stream.left > 0.1:
+            self._reaim()
         elif self.mode == "reach" and self.wait <= 0 and self.hands:
             self._servo()
         if self.mode in ("reach", "pose") and not self.seated:
@@ -483,6 +543,11 @@ class Body:
                 self.trim[i] = np.clip(self.trim[i] + (2.0 * DT * (rq[0] - q) + DT / 0.5 * self.trim)[i], -0.6, 0.6)
         out = self.sonic.act(q, d.qvel[self.va], d.qpos[3:7], d.qvel[3:6], rq, rdq, rquat) + self.trim
         self._work_arms(out, rq[0], rdq[0], q)
+        if self.stream.moved is not None:           # a foot going over an edge: the tracker lets it hang toes down (45
+            for k, w in enumerate(self.stream.moved[self.stream.i, 11:13]):     # degrees, whatever it is shown), which
+                a = 6 * k                                                       # catches the edge. Hold it as planned
+                out[a + 4] += w * (rq[0, a + 4] - out[a + 4])
+                out[[a, a + 3]] += w * self.lift * (rq[0] - q)[[a, a + 3]]
         self.stream.step()
         self.k += 1
         return out - self.zero
