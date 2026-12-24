@@ -51,7 +51,7 @@ Start here, then read [DECISIONS.md](DECISIONS.md), [`scorecard.json`](../scorec
 ## Next
 
 1. Open the Unreal and Unity adapters in their engines and fix what the real compilers and editors say.
-2. Make crashes cheaper: longer substeps for members that have come to rest, and one pass over all bodies instead of one per kind of force.
+2. Make crashes cheaper: one pass over all bodies instead of one per kind of force, and members that cost less while they do not yield. Longer substeps do not help (DECISIONS section 62).
 3. Real captures from BeamNG.drive next to ours.
 
 ## How to find your way

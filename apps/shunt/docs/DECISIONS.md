@@ -525,6 +525,7 @@ Profiled on the saloon at 56 km/h into a wall, 400 Hz (instruction counts and ti
 - **Each step adds its own share**, about 45 us at the height of the crash: looking for ground and walls, moving the skin, loading and storing the members. At 200 Hz this halves, which is why 200 Hz is so much cheaper.
 - **The savings come before and after.** Metal folds for 0.3 s and swings out for another 0.3 s; then the wreck goes back to being one body, and costs a third of the baseline.
 
-Even a crash that cost nothing beyond driving would only be 4 to 5 times cheaper at 400 Hz. What could still be had: members that are softer along their axis and take 1 ms substeps (a sixth to a quarter less, but every crash
-result would have to be validated again), and moving the bodies in SIMD (a few percent). A solver that takes one long implicit step instead was tried in the bake-off and in section 9: folding changes the stiffness so
+Even a crash that cost nothing beyond driving would only be 4 to 5 times cheaper at 400 Hz. Tried: joints that are soft enough for substeps of 1 ms. The metal
+springs back more, so the wreck swings for longer, and the whole crash costs the same (16.9 ms against 16.2 ms at 400 Hz, 9.9 ms against 10.4 ms at 200 Hz), with 9 % more crush. What could still be had is moving the bodies in SIMD, a few
+percent. A solver that takes one long implicit step instead was tried in the bake-off and in section 9: folding changes the stiffness so
 abruptly that its iterations cost more than the substeps do.
