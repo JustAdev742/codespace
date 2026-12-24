@@ -98,6 +98,11 @@ GESTURES = {
 }
 
 
+SWAY = (1.0, 0.4, 0.5)            # balance in planned moves: ankle lean per metre and per m/s the weight is off its
+#                                   mark, and the hips' share of it (an integral correction here swayed itself over)
+SWAY_SIDE = (2.0, 0.6)            # and sideways: hip and ankle roll
+
+
 def keyframes(kf, t):
     """Smooth (cosine) interpolation through [(time, values), ...] at time t."""
     for (t0, a), (t1, b) in zip(kf, kf[1:]):
@@ -445,44 +450,41 @@ class World(A.Arena):
         r = d.subtree_com[1] - mid
         return r[0] * math.cos(yaw) + r[1] * math.sin(yaw)
 
-    def _run_balanced(self, legs_kf, arms_kf, secs, gate_from=0.0, lo=-0.04, hi=0.08, gain=1.2, max_s=16.0,
-                      gate_until=None, release_stiff=True):
-        """Play a leg trajectory, but between gate_from and gate_until only let its clock advance while the centre of
-        mass is over the feet (between lo behind and hi ahead of the ankles); while it is outside, hold, and lean forward
-        or back (hip flexion and ankle angle in proportion to the error). This is what lets the robot stand up without a
-        backrest, and crouch to a seat without tipping back before it gets there."""
+    def _run_balanced(self, legs_kf, arms_kf, secs, gate_from=0.0, lo=-0.04, hi=0.08, max_s=16.0, gate_until=None,
+                      release_stiff=True):
+        """Play a leg trajectory, and between gate_from and gate_until keep the balance: lean the ankles and hips against
+        how far off the middle of the window (lo behind to hi ahead of the ankles) the centre of mass is and how fast it
+        moves, roll them against a sideways lean, and let the trajectory's clock advance only while the weight is over
+        the feet. This is what lets the robot stand up without a backrest, squat, and bend over a table."""
         gate_until = secs if gate_until is None else gate_until
         self.stiff(True)
         try:
             tau, t_wall = 0.0, 0.0
-            hip = [LEG[f"{sd}_hip_pitch"] for sd in "lr"]
-            ank = [LEG[f"{sd}_ankle_pitch"] for sd in "lr"]
+            hip, ank, hroll, aroll = ([LEG[f"{sd}_{j}"] for sd in "lr"] for j in ("hip_pitch", "ankle_pitch", "hip_roll", "ankle_roll"))
             (h_lo, h_hi), (a_lo, a_hi) = self.gate_ranges()
             lo, hi = lo + self.sole_shift(), hi + self.sole_shift()     # the gate was set on KESTREL's foot
-            corr = 0.0
-            c_prev = self.com_ahead()
+            c_prev, v, v_side = self.com_ahead(), 0.0, 0.0
+            kp, kd, share = SWAY
             while tau < secs and t_wall < max_s:
                 legs = keyframes(legs_kf, tau).copy()
-                c_now = self.com_ahead()
-                c = c_now + 0.35 * (c_now - c_prev) / E.DT      # where the weight is heading (0.35 s ahead)
-                c_prev = c_now
-                if tau >= gate_until:                         # past the gated part: let the correction fade
-                    corr -= math.copysign(min(abs(corr), 0.6 * E.DT), corr)
-                    legs[hip] = np.clip(legs[hip] - corr, h_lo, h_hi)
-                    legs[ank] = np.clip(legs[ank] - 0.6 * corr, a_lo, a_hi)
-                    tau += E.DT
-                elif tau >= gate_from:
-                    err = max(0.0, lo - c) - max(0.0, c - hi)    # > 0: weight too far back; < 0: too far forward
-                    corr = max(-0.35, min(0.45, corr + gain * err * E.DT * 5))
-                    if err == 0.0:
-                        corr -= math.copysign(min(abs(corr), 0.3 * E.DT), corr)     # relax back to the plan
-                    legs[hip] = np.clip(legs[hip] - corr, h_lo, h_hi)
-                    legs[ank] = np.clip(legs[ank] - 0.6 * corr, a_lo, a_hi)
-                    tau += E.DT if lo - 0.02 <= c <= hi + 0.03 else 0.0
-                else:
-                    tau += E.DT
+                c = self.com_ahead()
+                v += ((c - c_prev) / E.DT - v) * 0.3
+                c_prev = c
+                side, vside = self.com_side()
+                v_side += (vside - v_side) * 0.3
+                go = True
+                on = max(0.0, min(1.0, 1.0 - (tau - gate_until) / 0.6))          # past the gated part it fades
+                tip = on * float(np.clip(SWAY_SIDE[0] * side + SWAY_SIDE[1] * v_side, -0.15, 0.15))
+                legs[hroll] += tip
+                legs[aroll] -= tip
+                if tau >= gate_from:
+                    push = on * float(np.clip(kp * (c - 0.5 * (lo + hi)) + kd * v, -0.25, 0.25))
+                    legs[hip] = np.clip(legs[hip] + share * push, h_lo, h_hi)
+                    legs[ank] = np.clip(legs[ank] + push, a_lo, a_hi)
+                    go = tau >= gate_until or lo - 0.02 <= c + 0.2 * v <= hi + 0.02
+                tau += E.DT if go else 0.0
                 t_wall += E.DT
-                if self.step(legs=legs, arms=keyframes(arms_kf, tau)):
+                if self.step(legs=legs, arms=arms_kf(tau) if callable(arms_kf) else keyframes(arms_kf, tau)):
                     return False
             return tau >= secs
         finally:
@@ -515,7 +517,7 @@ class World(A.Arena):
         # the crouch is balance-gated down to hips 13 cm above the seated height (2.3 s); below that the plan moves the
         # weight back onto the seat
         if not self._run_balanced(legs, arms, 5.2 * ts, gate_from=0.0, gate_until=2.3 * ts, lo=-0.03, hi=0.09,
-                                  max_s=12.0 * ts, gain=sp.get("gain", 1.2)):
+                                  max_s=12.0 * ts):
             return False
         return self.pelvis_z() < SEAT_TOP + 0.25 and self.upright() > 0.8
 
@@ -654,7 +656,7 @@ class World(A.Arena):
                 (t_up, [-0.8, -0.8, -0.2, -0.2]), (t_up + 0.8, [0.0, 0.0, -0.2, -0.2])]
         legs.append((t_up + 2.0, self.e.default.copy()))   # hold the standing pose, still balanced, before the hand-off
         arms.append((t_up + 2.0, [0.0, 0.0, -0.2, -0.2]))
-        if not self._run_balanced(legs, arms, t_up + 2.0, gate_from=1.8, max_s=t_up + 10.0, gain=rise.get("gain", 1.2)):
+        if not self._run_balanced(legs, arms, t_up + 2.0, gate_from=1.8, max_s=t_up + 10.0):
             self.stand_note = f"lost balance standing up (pelvis {self.pelvis_z():.2f} m)"
             return False
         for _ in range(50):                  # hand back to the walking policy, standing still
@@ -669,37 +671,55 @@ class World(A.Arena):
         d = self.e.d[0]
         if arms is None:
             return d.xpos[self.hand] + d.xmat[self.hand].reshape(3, 3) @ np.array(HOOK)
-        dd = mujoco.MjData(self.e.m)
-        dd.qpos[:] = d.qpos
-        for a, v in zip(self.arm_qadr, arms):
-            dd.qpos[a] = v
-        mujoco.mj_kinematics(self.e.m, dd)
-        return dd.xpos[self.hand] + dd.xmat[self.hand].reshape(3, 3) @ np.array(HOOK)
+        return self._hook_at(np.array([arms[1]]), np.array([arms[3]]))[0]
+
+    def _hook_at(self, sh, el):
+        """The hook's world positions for arrays of right shoulder and elbow angles: the arm's chain of bodies from the
+        chest to the hand, worked out directly (a whole new physics state per guess made planning a reach take 0.45 s)."""
+        m, d = self.e.m, self.e.d[0]
+        if getattr(self, "_arm_chain", None) is None:
+            chain, b = [], self.hand
+            want = {m.joint(KM.ARM_JOINTS[1]).id: 0, m.joint(KM.ARM_JOINTS[3]).id: 1}
+            while want:
+                js = [k for k in range(m.body_jntadr[b], m.body_jntadr[b] + m.body_jntnum[b])] if m.body_jntnum[b] else []
+                R = np.zeros(9)
+                mujoco.mju_quat2Mat(R, m.body_quat[b])
+                chain.append((m.body_pos[b].copy(), R.reshape(3, 3), [
+                    (want.pop(k), m.jnt_axis[k] / np.linalg.norm(m.jnt_axis[k]), m.jnt_pos[k].copy(), float(m.qpos0[m.jnt_qposadr[k]]))
+                    for k in js if k in want]))
+                b = int(m.body_parentid[b])
+            self._arm_chain = chain[::-1], b
+        chain, base = self._arm_chain
+        n = len(sh)
+        P, R = np.repeat(d.xpos[base][None], n, 0), np.repeat(d.xmat[base].reshape(1, 3, 3), n, 0)
+        for pos, Rb, joints in chain:
+            P, R = P + R @ pos, R @ Rb
+            for which, ax, at, q0 in joints:
+                q = (sh, el)[which] - q0
+                K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
+                T = np.eye(3) + np.sin(q)[:, None, None] * K + (1 - np.cos(q))[:, None, None] * (K @ K)
+                P = P + np.einsum("nij,nj->ni", R, at - T @ at)
+                R = R @ T
+        return P + R @ np.array(HOOK)
 
     def ik_right(self, target):
         """Right shoulder and elbow angles that bring the hook nearest a world point (grid search, then refine)."""
-        cur = self.arms_now()
-        best = (1e9, cur[1], cur[3])
-        for sh in np.linspace(-2.6, 0.4, 31):
-            for el in np.linspace(-2.1, 0.0, 22):
-                a = cur.copy()
-                a[1], a[3] = sh, el
-                dist = np.linalg.norm(self.hook_world(a) - target)
-                if dist < best[0]:
-                    best = (dist, sh, el)
-        _, sh, el = best
-        for step in (0.04, 0.01):
+        target = np.asarray(target, float)
+        _, sh, _, el = self.arms_now()
+        gs, ge = np.meshgrid(np.r_[np.linspace(-2.6, 0.4, 31)], np.linspace(-2.1, 0.0, 22), indexing="ij")
+        gs, ge = np.r_[sh, gs.ravel()], np.r_[el, ge.ravel()]
+        err = np.linalg.norm(self._hook_at(gs, ge) - target, axis=1)
+        k = int(err.argmin())
+        sh, el, best = float(gs[k]), float(ge[k]), float(err[k])
+        ds, de = (a.ravel() for a in np.meshgrid([-1, 0, 1], [-1, 0, 1], indexing="ij"))
+        for step in (0.04, 0.01, 0.0025):
             for _ in range(30):
-                moved = False
-                for dsh, de in ((step, 0), (-step, 0), (0, step), (0, -step)):
-                    a = cur.copy()
-                    a[1], a[3] = sh + dsh, el + de
-                    dist = np.linalg.norm(self.hook_world(a) - target)
-                    if dist < best[0] - 1e-5:
-                        best, sh, el, moved = (dist, sh + dsh, el + de), sh + dsh, el + de, True
-                if not moved:
+                err = np.linalg.norm(self._hook_at(sh + step * ds, el + step * de) - target, axis=1)
+                k = int(err.argmin())
+                if err[k] >= best - 1e-5:
                     break
-        return sh, el, best[0]
+                sh, el, best = sh + step * float(ds[k]), el + step * float(de[k]), float(err[k])
+        return sh, el, best
 
     def handle_world(self):
         d = self.e.d[0]

@@ -343,10 +343,6 @@ class WholeBot(HB.HouseBot):
         c, s = math.cos(down), math.sin(down)
         return Rz(to) @ np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
 
-    def firm(self, obj):
-        """Does the hand keep it level (a mug by its side handle, anything with water in it) or does it hang?"""
-        return obj in O3.FIRM or obj in HS.WATER_CAP
-
     def step(self, *a, **kw):
         if self.h.holding is not None and self.turns(self.h.holding) and not self.tipping:
             self._turn_grip()
@@ -380,7 +376,6 @@ class WholeBot(HB.HouseBot):
     def _attach(self, obj):
         super()._attach(obj)
         self._took = self.h.t
-        self.h.e.m.eq_data[self.h.obj_eq[obj], 10] = 1.0 if self.firm(obj) else 0.05
 
     def level(self):
         """The hand's rotation that has the load upright, turned as it is now (None: it hangs, or there is none)."""
@@ -740,6 +735,10 @@ class WholeBot(HB.HouseBot):
         return True, "lifted"
 
     # ================================================================== putting down
+    def turns(self, obj):
+        """A handle across the top turns in the fingers; what is held at the side is levelled by the wrist's joints."""
+        return obj in HS.WATER_CAP and obj not in O3.FIRM
+
     def place(self, where):
         """Put what it holds on a surface, in a room, on the floor here ('floor'), or hand it to a person."""
         h = self.h

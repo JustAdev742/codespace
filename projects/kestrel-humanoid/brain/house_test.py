@@ -299,9 +299,8 @@ def new_suite(suite, k, h, bot, rng, stats):
         room = ["dining room", "living room", "kids room", "bedroom", "study"][k % 5]
         return c.vacuum(room, seed=k)
     if suite in CHORES:
-        if suite not in ("visitor", "laundry"):          # start somewhere different each trial (same floor as you)
-            x, y = random_spot(h, rng)
-            h.place_robot(x, y, rng.uniform(-m_.pi, m_.pi))
+        x, y = random_spot(h, rng)                       # start somewhere different each trial (same floor as you)
+        h.place_robot(x, y, rng.uniform(-m_.pi, m_.pi))
         fn = dict(tea=c.make_tea, pasta=c.cook_pasta, table=c.set_table, laundry=c.laundry, trash=c.take_out_trash,
                   plants=c.water_plants, visitor=c.greet_visitor, uno=lambda: c.play_uno(seed=k), saturday=c.saturday)[suite]
         return fn()

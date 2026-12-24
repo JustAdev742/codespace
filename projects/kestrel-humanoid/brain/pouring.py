@@ -381,7 +381,10 @@ class Liquid:
             for n, top, rad in recv:
                 if n == self.src[k]:
                     continue
-                if prev[2] >= top[2] >= p[2] and math.hypot(p[0] - top[0], p[1] - top[1]) < rad:
+                if not prev[2] >= top[2] >= p[2]:
+                    continue
+                at = p + (prev - p) * (top[2] - p[2]) / max(prev[2] - p[2], 1e-9)       # where it crosses the rim's height
+                if math.hypot(at[0] - top[0], at[1] - top[1]) < rad:
                     caught = n
                     break
             if caught is not None:

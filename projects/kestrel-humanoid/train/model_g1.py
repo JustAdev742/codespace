@@ -67,15 +67,14 @@ HEAD_POS = "0.05 0 0.40"   # where the head body goes in the torso frame (head m
 STAND_HIP, REACH_FWD, CROUCH_FWD, LOW_HANDLE, LOW_REACH = 0.70, 0.30, 0.18, 0.75, 0.25
 CROUCH = [(0.55, (0.58, 0.2)), (0.45, (0.51, 0.4)), (0.35, (0.45, 0.5)), (0.0, (0.40, 0.6))]
 CALM_S = 3.0
-GATE_GAIN = 1.5
 REACH_SOLVE = True
 ARM_GRAVITY_COMP = False
 SIT_Z = 0.50               # seated on the 46 cm chair: high for a 1.3 m robot (its knees are about 0.35 m up)
 STIFF_ANKLE = 2.0
-SIT = {"gain": 1.5}
+SIT = {}
 RISE = {"lean_pose": [0.0, 0.35, -0.15], "knees_pose": [0.0, 0.65, -0.02],
         "path": [[0.04, 0.6, -0.02], [0.09, 0.55, -0.02], [0.15, 0.42, -0.02]],
-        "dt": 1.4, "gain": 1.2, "com_up": 0.0}
+        "dt": 1.4, "com_up": 0.0}
 WALK_POLICY, BODY_NAME = "g1b", "Unitree G1"        # walking policy (train/runs/g1b: g1 plus 1.5 h more)
 # a low-pass on its joint targets (env.ACTION_SMOOTH): g1b's own output shakes (77 % of the leg joints' motion above
 # 5 Hz, smooth_eval.py); with 0.5 that is 60 % for 7.1 m walked in 12 s instead of 7.6 m

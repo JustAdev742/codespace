@@ -939,14 +939,15 @@ class HouseBot:
     # ================================================================== manipulation
     CROUCH = KM.CROUCH                          # handle height above the floor -> crouch pose (per robot)
     TUCK = [0.0, -0.3, -0.2, -0.4]
-    GATE = dict(lo=-0.015, hi=0.085, gain=getattr(KM, "GATE_GAIN", 1.0))   # balance window for the crouch (narrower and
-    #                                                     wider both fail sometimes); a faster correction on the H2-X
+    GATE = dict(lo=-0.015, hi=0.085)            # balance window for the crouch (narrower and wider both fail sometimes)
 
     def reach_offset(self, handle_rel, low):
         """(ahead, right) of the robot where a handle this high above the floor should be, for the hook to take it.
         KESTREL's arm swings in a plane 20 cm right of its centre, so fixed numbers do. The H2-X's shoulder pitch axis is
         tilted, so its hook moves sideways as the arm reaches (about -9 to +19 cm): sweep its arm in the pose it will be
         in (standing, or the crouch for this height) and stand where the hook reaches that height well inside its range."""
+        if low and self.bends(handle_rel):
+            return KM.BEND[2], REACH_RIGHT
         if not getattr(KM, "REACH_SOLVE", False):
             return (KM.CROUCH_FWD if low else REACH_FWD), REACH_RIGHT
         key = (round(handle_rel, 2), bool(low))
@@ -993,6 +994,32 @@ class HouseBot:
         cache[key] = out
         return out
 
+    @staticmethod
+    def bends(handle_rel):
+        """Is a handle this high reached by bending over at the hips (a low table) rather than squatting?"""
+        return KM.BEND is not None and handle_rel >= KM.BEND[0]
+
+    def arm_through(self, points):
+        """Arm targets for a whole-body motion: the hook goes smoothly through [(time, world point), ...] while the body
+        moves under it, the other arm hanging. A function of the motion's time."""
+        h = self.h
+        kf = [(0.0, h.hook_world())] + [(t, np.asarray(q, float)) for t, q in points]
+        last = [np.array(h.arms_now(), float)]
+
+        def arms(t):
+            sh, el, _ = h.ik_right(SK.keyframes(kf, t))
+            lean = 2 * math.asin(max(-1.0, min(1.0, math.sqrt(max(0.0, (1 - h.upright()) / 2)))))
+            goal = np.array([-0.6 * lean, sh, -0.2, el])
+            last[0] = last[0] + np.clip(goal - last[0], -4.0 * E.DT, 4.0 * E.DT)
+            return last[0].copy()
+        return arms
+
+    def ahead(self, fwd, z, right=REACH_RIGHT, base=None):
+        """The world point this far ahead of (and right of) where the robot stands, at height z above its floor."""
+        x, y, yaw = base or self.h.robot_pose()
+        return np.array([x + fwd * math.cos(yaw) + right * math.sin(yaw), y + fwd * math.sin(yaw) - right * math.cos(yaw),
+                         self.h.floor_under(x, y) + z])
+
     def crouch_to(self, handle_rel):
         """Balanced crouch deep enough for a handle this high above the floor (lowest reach 0.34 m: the ankles and hips
         are at their limits). The legs stay stiff and balanced afterwards, for the reach."""
@@ -1000,6 +1027,16 @@ class HouseBot:
         z, tp = next((pose for lim, pose in self.CROUCH if handle_rel >= lim), self.CROUCH[-1][1])
         if not w.settle():
             return False
+        self._bent = None
+        if self.bends(handle_rel):                         # over a low table: the hand (and its load) out over it first,
+            z, tp = KM.BEND[1]                             # then down as the body bends
+            base = w.robot_pose()
+            legs = [(0.0, w.legs_now())] + w._pose_path([(1.6, KM.STAND_HIP - 0.04, 0.30, 0.035), (4.0, z, tp, 0.03)])
+            self._crouch_pose, self._bent = legs[-1][1], base
+            arms = self.arm_through([(1.6, self.ahead(0.40, max(0.80, handle_rel + 0.30), base=base)),
+                                     (4.0, self.ahead(KM.BEND[2] - 0.03, handle_rel + 0.14, base=base))])
+            return w._run_balanced(legs + [(4.4, legs[-1][1])], arms, 4.4, max_s=14.0, release_stiff=False,
+                                   **self.GATE)
         # slowly, weight kept a little forward: a fast crouch pushes the feet backwards, and on tiles they slide
         dip = [(2.0, KM.STAND_HIP - 0.11, 0.20, 0.035)] if z < KM.STAND_HIP - 0.11 else []   # standing reaches: no dip
         legs = [(0.0, w.legs_now())] + w._pose_path(dip + [(4.0, z, tp, 0.03)])
@@ -1017,6 +1054,23 @@ class HouseBot:
 
     def rise(self):
         w = self.h
+        if getattr(self, "_bent", None) is not None:       # up from a low table: the hand up first, still out over it
+            base, self._bent = self._bent, None
+            hook = w.hook_world()
+            up = hook[2] - w.floor_under(*base[:2])
+            legs = [(0.0, w.legs_now())] + w._pose_path([(1.6, KM.STAND_HIP - 0.07, 0.60, 0.04), (3.0, KM.STAND_HIP - 0.04, 0.25, 0.045),
+                                                         (4.4, KM.STAND_HIP - 0.03, 0.0, 0.045)])       # slowly: it went over backwards
+            legs.append((5.2, w.e.default.copy()))
+            top = max(up + 0.25, 0.88)
+            arms = self.arm_through([(1.0, hook + [0, 0, 0.12]), (3.6, self.ahead(0.38, top, base=base)),
+                                     (5.2, self.ahead(0.36, top, base=base))])
+            ok = w._run_balanced(legs, arms, 5.2, max_s=14.0, **self.GATE)
+            self.arms = list(w.arms_now())
+            if not ok:
+                return False
+            self.stand_still(0.5)
+            self.back_off(0.25)
+            return True
         legs = [(0.0, w.legs_now())] + w._pose_path([(1.6, KM.STAND_HIP - 0.15, 0.25, 0.04), (2.8, KM.STAND_HIP - 0.03, 0.0, 0.04)])
         legs.append((3.4, w.e.default.copy()))
         arms = [(0.0, w.arms_now()), (3.4, self.arms)]
@@ -1159,7 +1213,10 @@ class HouseBot:
                 self.rise()
             return False, "it didn't come up with the hook"
         self.arms = [0.0, sh2, -0.2, el2]
-        if low:
+        if low and getattr(self, "_bent", None) is not None:
+            if not self.rise():
+                return False, "lost balance standing up"
+        elif low:
             # standing up from a crouch, a load held rigidly at its side swings with the arm's arc and can catch the
             # table's edge and shove the robot over: hold it loosely until standing, then firmly again
             eq = h.obj_eq[obj]
@@ -1303,9 +1360,10 @@ class HouseBot:
             m.eq_data[eq, 0:3] = R.T @ (hook - d.xpos[b])        # the hold point in the object's frame
             m.eq_data[eq, 3:6] = R1.T @ (hook - d.xpos[hb])      # ... and in the hand's (MuJoCo 4 weld data layout)
             m.eq_data[eq, 6:10] = rq
-            m.eq_data[eq, 10] = 1.0 if obj in O3.FIRM else 0.05
+            m.eq_data[eq, 10] = 1.0 if self.firm(obj) else 0.05
             # turning held softly: a rigid grip made a brush pressed on a surface kick itself away instead of rubbing.
-            # Firmly, like a wrist, for things held by a handle at their side (a mug, the pot): they'd tip over
+            # Firmly, like a wrist, for things held by a handle at their side (a mug, the pot), which would tip over, and
+            # for anything with water in it: loose, a full can swung 20 cm to and fro in time with the steps
         else:
             m.eq_data[eq, 3:6] = R.T @ (h.hook_world() - d.xpos[b])
         d.eq_active[eq] = 1
@@ -1610,6 +1668,14 @@ class HouseBot:
             self.square_up(aim)                            # turn so the arm's plane passes through it
             for _ in range(2):                             # out of reach from here: shuffle to where it is in reach
                 off = self.load_offset()
+                if low and self.bends(top + half_h + hz - h.floor_z(*f["xy"])):
+                    if math.dist(reach_point(fwd, right), aim) < 0.07:      # (bent over it, it will be)
+                        target = aim
+                        break
+                    self.align((sx, sy), yaw, tol=0.03)
+                    self.square_up(aim)
+                    target = reach_point(fwd, right)
+                    continue
                 if h.ik_right(np.array([aim[0] + off[0], aim[1] + off[1], top + half_h + hz + 0.005]))[2] < 0.045:
                     target = aim
                     break
@@ -1631,7 +1697,12 @@ class HouseBot:
             if not self.crouch_to(hook_z - floor_here):
                 h.stiff(False)
                 return False
-            target = reach_point(*self.reach_offset(hook_z - floor_here, True))
+            off = self.load_offset()
+            if getattr(self, "_bent", None) is None or where == "floor" or \
+                    h.ik_right(np.array([aim[0] + off[0], aim[1] + off[1], hook_z]))[2] > 0.045:
+                target = reach_point(*self.reach_offset(hook_z - floor_here, True))
+            else:
+                target = aim
         off = self.load_offset()                         # the hook goes where the handle will be with the load set down
         target = (target[0] + off[0], target[1] + off[1])
         sh, el, err = h.ik_right(np.array([target[0], target[1], hook_z]))
@@ -1650,20 +1721,25 @@ class HouseBot:
         lower = [(0.0, cur), (2.2, [0.0, sh, -0.2, el]), (3.4, [0.0, sh, -0.2, el])]      # lower slowly, let it stop swinging
         back = [(0.0, [0.0, sh, -0.2, el]), (0.5, [0.0, sh_d, -0.2, el_d]), (1.0, [0.0, sh_b, -0.2, el_b]),
                 (2.0, self.TUCK if low else REST_ARMS)]
+        if getattr(self, "_bent", None) is not None:       # bent over it: up from the thing, not down to the thighs
+            sh_u, el_u, _ = h.ik_right(np.array([target[0] + 0.15 * out[0], target[1] + 0.15 * out[1], hook_z + 0.15]))
+            back[-1] = (2.0, [0.0, sh_u, -0.2, el_u])
 
         def run(kf, secs):
             if low:
                 return self.crouched_arms(kf, secs)
-            for k in range(int(secs / E.DT)):
+            for k in range(int(secs / E.DT)):                 # (the arm pushed the body away from the table)
                 self.arms = list(SK.keyframes(kf, k * E.DT))
-                self.step()
+                self.hold_step(stood)
             return True
+        stood = h.robot_pose()
         run(lower, 3.5)
         self.release()
         run(back, 2.1)
         self.arms = list(REST_ARMS)
         if low and not self.rise():
             return False
+        self.arms = list(REST_ARMS)
         self.stand_still(0.8)
         p = h.obj_pos(obj)
         upright = h.e.d[0].xmat[h.obj_body[obj]][8] > 0.9
@@ -1758,9 +1834,14 @@ class HouseBot:
             self.step()
         self.arms = list(target)
 
+    def firm(self, obj):
+        """Does the hand keep it level (a mug by its side handle, anything with water in it) or does it hang?"""
+        return obj in O3.FIRM or obj in HS.WATER_CAP
+
     def turns(self, obj):
-        """Does its handle turn in the fingers (a kettle's or a watering can's, across the top)?"""
-        return obj in HS.WATER_CAP and obj not in O3.FIRM
+        """Is it kept level as the forearm swings: a kettle's or watering can's handle turns in the fingers, and the
+        wrist levels what it holds by a handle at the side (a mug came down tilted 40 degrees with the forearm)?"""
+        return obj in HS.WATER_CAP or obj in O3.FIRM
 
     def _turn_grip(self):
         """A handle across the top turns in the fingers (about the hand's y axis), so what hangs from it stays upright
@@ -2035,8 +2116,15 @@ class HouseBot:
         rq0, ts0 = m.eq_data[eq, 6:10].copy(), float(m.eq_data[eq, 10])
         x, y, yaw = h.robot_pose()
         fwd = np.array([math.cos(yaw), math.sin(yaw), 0.0])
+        # Which way over: forwards, unless the forearm is level or comes up to the hook (a mug on a table): then the
+        # container would swing back into it and jam, so the wrist rolls it sideways, towards the body's middle.
+        fore = h.hook_world() - d.xpos[m.jnt_bodyid[m.joint(KM.ARM_JOINTS[3]).id]]
+        rolls = fore[2] > -0.2 * np.linalg.norm(fore)
+        if getattr(self, "debug", False):
+            self.log(f"  (tip: forearm {np.round(fore, 2)}, rolls sideways {bool(rolls)}, arms {np.round(h.arms_now(), 2)})")
+        down = np.array([-fwd[1], fwd[0], 0.0]) if rolls else fwd
         R = d.xmat[b].reshape(3, 3)
-        p_l = R.T @ fwd
+        p_l = R.T @ down
         p_l[2] = 0.0
         p_l /= max(np.linalg.norm(p_l), 1e-9)
         axis = np.cross([0.0, 0.0, 1.0], p_l)                 # turning about this lowers the side facing forward
@@ -2060,7 +2148,13 @@ class HouseBot:
             if err < 0.06:
                 self.arms = [0.0, sh, -0.2, el]
 
-        q_s = 0.0
+        q_s, had = 0.0, h.water.get(dst, 0.0)
+        opening = not isinstance(dst, int) and has_water      # a mug or pot standing there, which it must not touch
+        box = HS.OBJECTS[src][1]
+        edge = np.array([[box[0] * math.cos(a), box[0] * math.sin(a), z] for z in (-box[-1], box[-1])
+                         for a in np.linspace(0, 2 * math.pi, 16, endpoint=False)])
+        sag = np.zeros(3)                                     # how far the loaded arm hangs from where it was sent
+        tilt0 = float(liq.geometry(src, toward=down)[2])
         aim_from, aim_to, aim_k = None, None, 0
         liq.aim_z, liq.cross = z_top, []
         self.tipping = True
@@ -2075,7 +2169,7 @@ class HouseBot:
                 miss += sum(sp.values()) + sum(v for k, v in into.items() if k != dst)
                 if has_water and (got >= litres - 1e-6 or h.water.get(src, 0.0) < 0.004):
                     break
-                g_lip, g_out, tilt, spill, head = liq.geometry(src, toward=fwd)
+                g_lip, g_out, tilt, spill, head = liq.geometry(src, toward=down)
                 if not has_water:                             # food: tip it well over, and it slides out
                     if getattr(self, "debug", False) and int(round(t / E.DT)) % 25 == 0:
                         self.log(f"  (tip t={t:.1f}: tilt {math.degrees(tilt):.0f} deg, wrist {math.degrees(phi):.0f})")
@@ -2084,18 +2178,30 @@ class HouseBot:
                     if food is not None and t > 1.0:
                         break
                     phi = min(phi_max, phi + math.radians(30) * E.DT)
+                elif max(q, q_s) > 0.15:                      # too much: back, the faster the more it gushes
+                    phi = max(0.0, min(phi, tilt - tilt0 + math.radians(8)) - math.radians(6 if q < 0.3 else 40) * E.DT)
                 elif q_s < 0.02:                              # not running yet: quickly to just short of the lip,
-                    gap = spill - tilt                        # then slowly over it
-                    phi = min(phi_max, phi + math.radians(40 if gap > math.radians(10) else 4) * E.DT)
+                    gap = spill - tilt                        # then slowly over it. Never far ahead of the container:
+                    lead = phi - (tilt - tilt0)               # it lags, then went over all at once
+                    rate = 40 if gap > math.radians(10) else 4
+                    phi = min(phi_max, phi + math.radians(rate if lead < math.radians(12) else min(rate, 6)) * E.DT)
                 elif q_s < 0.06:
                     phi = min(phi_max, phi + math.radians(2.5) * E.DT)
-                elif q_s > 0.15:
-                    phi = max(0.0, phi - math.radians(6) * E.DT)
+                hook = h.hook_world()
+                low = float((d.xmat[b].reshape(3, 3) @ edge.T)[2].min() + d.xpos[b][2] - hook[2])
+                if opening:                                   # upright: its bottom well over the rim, and only then tip
+                    if tilt < math.radians(50):               # it; leaning, its side is out of the way: the lip close
+                        z = z_top + 0.045 - low
+                        if hook[2] + low < z_top + 0.03 and t < 3.0:
+                            phi = min(phi, math.radians(12))
+                    else:
+                        z = z_top + max(0.08 - float(g_lip[2] - hook[2]), -0.05 - low)
+                    goal[2] += float(np.clip(z - goal[2], -0.05 * E.DT, 0.10 * E.DT))
                 set_tilt(phi)
                 # watch the stream (where it crosses the rim's height; before it runs, where it will): steer it over the
                 # opening - forward and back with the arm, sideways by turning the body a little (the arm can't reach
                 # sideways)
-                land = liq.landing(g_lip, g_out, max(q, 0.05), z_top)
+                land = liq.landing(g_lip, g_out, max(q, 0.15), z_top)
                 k_ = int(round(t / E.DT))
                 if k_ % LOOK_EVERY == 0:                          # a look: where is the stream going?
                     seen = None
@@ -2119,10 +2225,11 @@ class HouseBot:
                         aim_k = 0
                 if aim_from is not None and aim_k < LOOK_EVERY:   # the correction, spread over until the next look
                     aim_k += 1
-                    goal = aim_from + (aim_to - aim_from) * (aim_k / LOOK_EVERY)
-                    arm_to(goal)
-                if getattr(self, "debug", False) and lip is not None and int(t / E.DT) % 10 == 0:
-                    self.log(f"  (pour t={t:.1f}: q {q:.2f} l/s, tilt {math.degrees(tilt):.0f}, lands {np.round(land, 3)}, "
+                    goal[:2] = (aim_from + (aim_to - aim_from) * (aim_k / LOOK_EVERY))[:2]
+                sag = np.clip(sag + 0.8 * E.DT * (goal - hook), -0.06, 0.06)
+                arm_to(goal + sag)
+                if getattr(self, "debug", False) and int(t / E.DT) % 10 == 0:
+                    self.log(f"  (pour t={t:.1f}: q {q:.2f} l/s, wrist {math.degrees(phi):.0f}, tilt {math.degrees(tilt):.0f}, lands {np.round(land, 3)}, "
                              f"in {got:.3f}, missed {miss:.3f}, lip {np.round(g_lip, 3)}, drops {liq.flying()})")
                 if lip is not None and not logged and getattr(self, "debug", False):
                     logged = True
@@ -2130,8 +2237,11 @@ class HouseBot:
                              f"lands {np.round(land, 3)} for a target at {np.round(xy, 3)})")
                 self.hold_step((ax, ay, ayaw))
                 t += E.DT
-            for k in range(int(1.0 / E.DT)):                  # tip it back, and let the last drops land
-                set_tilt(phi * max(0.0, 1.0 - (k + 1) * E.DT / 0.6))
+            back_z = z_top + 0.06 + 2 * box[-1] + HS.OBJECTS[src][4] - box[-1] if opening else goal[2]
+            for k in range(int(1.4 / E.DT)):                  # tip it back, and let the last drops land. Up and towards
+                u = min(1.0, (k + 1) * E.DT / 0.8)            # the body as it turns: upright its bottom hangs lower, and
+                set_tilt(phi * (1.0 - u))                     # it swung into the mug and knocked it over
+                arm_to(goal + sag + u * (np.array([0.0, 0.0, max(0.08, back_z - goal[2])]) - 0.05 * fwd))
                 self.hold_step((ax, ay, ayaw))
                 into, sp = liq.take()
                 got += into.get(dst, 0.0)
@@ -2152,6 +2262,8 @@ class HouseBot:
         if isinstance(dst, int):
             return dst in h.watered
         h.poured(src, dst, "; ".join(what) or None)
+        if has_water and dst in h.water and h.water[dst] < had + 0.6 * litres:
+            return False                                      # it went in, but it isn't there now: knocked over
         return (got >= 0.6 * litres) if has_water else bool(food)
 
     def fill(self, obj, litres):
