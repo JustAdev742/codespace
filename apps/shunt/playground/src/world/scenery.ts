@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { World } from 'shunt-physics';
 import { FIELD, type Ground } from './ground';
-import { COURSE_HALF, GRAVEL, HILL, MUD, SKIDPAD, STRIP, fbm, noise } from './layout';
+import { COURSE_HALF, GRAVEL, HILL, LAMPS, MUD, POLE, SKIDPAD, STRIP, fbm, noise } from './layout';
 import { canvas, finishTex, grey, normalMap, rng, tileNoise } from '../gfx/textures';
 import { worldMaterial } from './material';
 import { Mud } from './mud';
@@ -103,7 +103,8 @@ export class Scenery {
     const white = std(0xd9d6cf, 0.7), dark = std(0x23262b, 0.5), glass = std(0x0d151b, 0.08, 0.2), red = std(0xb3261a, 0.55);
     add(new THREE.BoxGeometry(46, 7, 16), white, -120, 3.4, 118); add(new THREE.BoxGeometry(47, 0.5, 17), dark, -120, 7.1, 118); for (let i = 0; i < 5; ++i) add(new THREE.BoxGeometry(6.4, 4.6, 0.2), i % 2 ? dark : std(0x3a3f46, 0.45, 0.4), -138 + 9 * i, 2.35, 109.95);
     add(new THREE.BoxGeometry(7, 12, 7), white, -76, 6, 118); add(new THREE.BoxGeometry(9.5, 3.2, 9.5), glass, -76, 13.4, 118); add(new THREE.BoxGeometry(10.5, 0.5, 10.5), dark, -76, 15.2, 118); add(new THREE.CylinderGeometry(0.06, 0.1, 9, 6), dark, -76, 19.8, 118);
-    const pole = new THREE.CylinderGeometry(0.13, 0.24, 18, 8), head = new THREE.BoxGeometry(2.8, 0.7, 0.4); for (let x = -400; x <= 400; x += 100) { add(pole, std(0x8b9096, 0.45, 0.7), x, 9, 17); add(head, dark, x, 18, 16.7).rotation.x = 0.5; }
+    const L = LAMPS, post = new THREE.CylinderGeometry(L.r1, L.r0, L.height, 12), head = new THREE.BoxGeometry(2.8, 0.7, 0.4), grey = std(0x8b9096, 0.45, 0.7); for (let x = L.x0; x <= L.x1; x += L.step) { add(post, grey, x, L.height / 2, L.z); add(head, dark, x, L.height, L.z - 0.3).rotation.x = 0.5; }
+    const bands = canvas(64, 256, c => { for (let i = 0; i < 8; ++i) { c.fillStyle = i % 2 ? '#1a1b1f' : '#e8b400'; c.fillRect(0, i * 32, 64, 32); } }); add(new THREE.CylinderGeometry(POLE.r, POLE.r, POLE.height, 24), new THREE.MeshStandardMaterial({ map: bands, roughness: 0.5, metalness: 0.3 }), POLE.x, POLE.height / 2, POLE.z); add(new THREE.CylinderGeometry(0.42, 0.42, 0.02, 24), std(0x77766f, 0.9), POLE.x, 0.012, POLE.z);
     // Gantry over the start line and banners with the engine's name.
     const banner = canvas(1024, 128, c => { c.fillStyle = '#b3261a'; c.fillRect(0, 0, 1024, 128); c.fillStyle = '#f3efe6'; c.font = '800 96px "Barlow Condensed", "Arial Narrow", Arial, sans-serif'; c.textBaseline = 'middle'; c.textAlign = 'center'; c.fillText('SHUNT PROVING GROUND', 512, 70, 960); }); const bm = new THREE.MeshStandardMaterial({ map: banner, roughness: 0.7 });
     for (const z of [-90.6, -105.4]) add(new THREE.BoxGeometry(0.5, 7, 0.5), dark, -154, 3.5, z); add(new THREE.BoxGeometry(1, 1.9, 15.4), red, -154, 6.6, -98); for (const s of [-1, 1]) add(new THREE.PlaneGeometry(15, 1.8), bm, -154 + 0.52 * s, 6.6, -98, (s * Math.PI) / 2); add(new THREE.PlaneGeometry(26, 3.2), bm, -120, 5.6, 109.8, Math.PI);

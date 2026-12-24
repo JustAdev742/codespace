@@ -1,5 +1,5 @@
 // Where a session can start, and what else is on the road there.
-import { GRAVEL, HILL, JUMP, MUD, ROUGH, SKIDPAD, WALL, WET, CRASH_LANE } from '../world/layout';
+import { GRAVEL, HILL, JUMP, MUD, POLE, ROUGH, SKIDPAD, WALL, WET, CRASH_LANE } from '../world/layout';
 
 export interface Spawn { x: number; z: number; heading: number; speed?: number }
 export interface Place {
@@ -25,6 +25,7 @@ export const places: Place[] = [
   { id: 'wet', name: 'Wet and ice', hint: 'Left wheels wet, right wheels on ice', spawn: { x: WET.x0 - 26, z: WET.z + 0.4, heading: EAST } },
   { id: 'gravel', name: 'Gravel yard', hint: 'Slide it on the throttle', spawn: { x: GRAVEL.x + GRAVEL.hx + 8, z: GRAVEL.z + 8, heading: WEST } },
   { id: 'wall', name: 'Crash wall', hint: 'Rolls in at 56 km/h', spawn: { x: WALL.x - 46, z: 0, heading: EAST, speed: 56 / 3.6 } },
+  { id: 'pole', name: 'Steel pole', hint: '30 cm wide, met at 50 km/h', spawn: { x: POLE.x - 34, z: POLE.z, heading: EAST, speed: 50 / 3.6 } },
   { id: 'duel', name: 'Car to car', hint: 'Half-overlap at 50 km/h each', spawn: { x: -38, z: CRASH_LANE.z - 0.45, heading: EAST, speed: 50 / 3.6 }, other: { x: 38, z: CRASH_LANE.z + 0.45, heading: WEST, speed: 50 / 3.6, car: 'sedan' } },
   { id: 'versus', name: 'Side by side', hint: 'The same car as nodes and beams, 56 km/h', spawn: { x: WALL.x - 46, z: -2.7, heading: EAST, speed: 56 / 3.6 }, versus: true },
   { id: 'tow', name: 'Trailers', hint: 'Tow, jackknife, uncouple', spawn: { x: -330, z: 0, heading: EAST }, tow: true },

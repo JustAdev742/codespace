@@ -1,7 +1,7 @@
 // Builds the proving ground once and hands the same triangles to the physics world and the renderer.
 import * as THREE from 'three';
 import { surfaces, type SurfaceName, type World } from 'shunt-physics';
-import { COURSE, COURSE_HALF, CRASH_LANE, GRAVEL, HILL, JUMP, MUD, ROUGH, SKIDPAD, STRIP, WALL, WET, fbm, noise, sampleLoop, smooth, type Sample } from './layout';
+import { COURSE, COURSE_HALF, CRASH_LANE, BLOCKS, GRAVEL, HILL, JUMP, LAMPS, MUD, POLE, ROUGH, SKIDPAD, STRIP, WALL, WET, fbm, noise, sampleLoop, smooth, type Sample } from './layout';
 
 const sid = (n: SurfaceName): number => surfaces.indexOf(n);
 
@@ -18,6 +18,8 @@ export const FIELD = { x0: -720, z0: -760, nx: 361, nz: 331, cell: 4 };
 
 export class Ground {
   readonly course: Sample[]; readonly road = new Soup(); readonly paint = new Soup(); readonly kerb = new Soup(); readonly block = new Soup();
+  /** Posts and buildings: drawn by the scenery, solid here. */
+  readonly solid = new Soup();
   readonly heights: Float32Array; readonly surf: Uint8Array;
 
   constructor() {
@@ -61,12 +63,19 @@ export class Ground {
     const l = Math.hypot(x1 - x0, z1 - z0), nx = (-(z1 - z0) / l) * w * 0.5, nz = ((x1 - x0) / l) * w * 0.5, P = this.paint, a = P.v(x0 - nx, y, z0 - nz, c), b = P.v(x0 + nx, y, z0 + nz, c), d = P.v(x1 + nx, y, z1 + nz, c), e = P.v(x1 - nx, y, z1 - nz, c); P.quad(a, b, d, e, 0);
   }
   private ring(cx: number, cz: number, r: number, w: number, c: readonly number[] = [1, 1, 1], dash = false): void { const n = 3 * Math.ceil(r * 2.2); for (let i = 0; i < n; ++i) { if (dash && i % 18 > 8) continue; const a = (2 * Math.PI * i) / n, b = (2 * Math.PI * (i + 1)) / n; this.line(cx + r * Math.cos(a), cz + r * Math.sin(a), cx + r * Math.cos(b), cz + r * Math.sin(b), w, 0.006, c); } }
-  box(x: number, y: number, z: number, hx: number, hy: number, hz: number, c: readonly number[], surface: SurfaceName = 'concrete', yaw = 0): void {
-    const B = this.block, cs = Math.cos(yaw), sn = Math.sin(yaw), P = (a: number, b: number, d: number) => B.v(x + a * hx * cs + d * hz * sn, y + b * hy, z - a * hx * sn + d * hz * cs, c), f = (q: number[][]) => { const i = q.map(p => P(p[0], p[1], p[2])); B.quad(i[0], i[1], i[2], i[3], sid(surface)); };
+  box(x: number, y: number, z: number, hx: number, hy: number, hz: number, c: readonly number[], surface: SurfaceName = 'concrete', yaw = 0, B = this.block): void {
+    const cs = Math.cos(yaw), sn = Math.sin(yaw), P = (a: number, b: number, d: number) => B.v(x + a * hx * cs + d * hz * sn, y + b * hy, z - a * hx * sn + d * hz * cs, c), f = (q: number[][]) => { const i = q.map(p => P(p[0], p[1], p[2])); B.quad(i[0], i[1], i[2], i[3], sid(surface)); };
     f([[-1, 1, 1], [1, 1, 1], [1, 1, -1], [-1, 1, -1]]); f([[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]]); f([[1, -1, -1], [-1, -1, -1], [-1, 1, -1], [1, 1, -1]]); f([[1, -1, 1], [1, -1, -1], [1, 1, -1], [1, 1, 1]]); f([[-1, -1, -1], [-1, -1, 1], [-1, 1, 1], [-1, 1, -1]]);
   }
 
+  private post(x: number, z: number, r0: number, r1: number, h: number, n = 12): void {
+    const S = this.solid, s = sid('metal'), top = S.v(x, h, z), ring = (r: number, y: number) => Array.from({ length: n }, (_, i) => S.v(x + r * Math.cos((2 * Math.PI * i) / n), y, z - r * Math.sin((2 * Math.PI * i) / n))), a = ring(r0, -0.3), b = ring(r1, h);
+    for (let i = 0; i < n; ++i) { const j = (i + 1) % n; S.quad(a[i], a[j], b[j], b[i], s); S.idx.push(top, b[i], b[j]); S.surf.push(s); }
+  }
+
   private build(): void {
+    this.post(POLE.x, POLE.z, POLE.r, POLE.r, POLE.height, 16); for (let x = LAMPS.x0; x <= LAMPS.x1; x += LAMPS.step) this.post(x, LAMPS.z, LAMPS.r0, LAMPS.r1, LAMPS.height);
+    for (const b of BLOCKS) this.box(b.x, b.y, b.z, b.hx, b.hy, b.hz, [0, 0, 0], 'concrete', 0, this.solid);
     // Launch strip with distance marks; the crash wall stands at its east end.
     this.strip(STRIP.x0, STRIP.x1 + 6, STRIP.z, STRIP.half, 'asphalt'); const Y = [1, 0.78, 0.12] as const;
     for (const s of [-1, 1]) this.line(STRIP.x0 + 3, s * (STRIP.half - 0.5), STRIP.x1 - 14, s * (STRIP.half - 0.5), 0.16); for (let x = STRIP.x0 + 10; x < STRIP.x1 - 40; x += 12) this.line(x, 0, x + 4, 0, 0.14);
@@ -127,7 +136,7 @@ export class Ground {
   }
 
   addTo(world: World): void {
-    for (const s of [this.road, this.kerb, this.block]) world.addMesh({ positions: s.pos, indices: s.idx, surfaces: s.surf });
+    for (const s of [this.road, this.kerb, this.block, this.solid]) world.addMesh({ positions: s.pos, indices: s.idx, surfaces: s.surf });
     // Core heightfields run along -z (north), so rows are written south to north.
     const field = (nx: number, nz: number, cell: number, x0: number, z0: number, h: Float32Array, surf: Uint8Array | null, surface: SurfaceName) => { const H = new Float32Array(nx * nz), S = surf ? new Uint8Array((nx - 1) * (nz - 1)) : undefined; for (let j = 0; j < nz; ++j) H.set(h.subarray((nz - 1 - j) * nx, (nz - j) * nx), j * nx); if (S && surf) for (let j = 0; j < nz - 1; ++j) S.set(surf.subarray((nz - 2 - j) * (nx - 1), (nz - 1 - j) * (nx - 1)), j * (nx - 1)); world.addHeightfield({ nx, ny: nz, cell, heights: H, surfaces: S, surface, origin: { x: x0, y: 0, z: z0 + (nz - 1) * cell } }); };
     field(FIELD.nx, FIELD.nz, FIELD.cell, FIELD.x0, FIELD.z0, this.heights, this.surf, 'grass'); const m = this.mudField(); field(m.nx, m.nz, m.cell, m.x0, m.z0, m.heights, null, 'mud');

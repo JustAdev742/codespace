@@ -10,6 +10,13 @@ export const ROUGH = { x0: -230, x1: -20, z: 78, half: 9 };
 export const WET = { x0: 20, x1: 210, z: 78, half: 9 };
 export const MUD = { x: 90, z: 150, hx: 54, hz: 30 };
 export const HILL = { x: 285, z0: 78, lane: 13, height: 9, grades: [0.2, 0.3, 0.45], top: 372 };
+/** A steel pole of 305 mm in the crash lane, as in the pole tests of the US road administration. */
+export const POLE = { x: 150, z: 45, r: 0.1525, height: 3.4 };
+/** Things that stand about and that a car can hit: round posts, and boxes with their centres and half sizes. */
+export const LAMPS = { x0: -400, x1: 400, step: 100, z: 17, r0: 0.24, r1: 0.13, height: 18 };
+export const BLOCKS: { x: number; y: number; z: number; hx: number; hy: number; hz: number }[] = [
+  { x: -120, y: 3.4, z: 118, hx: 23, hy: 3.5, hz: 8 }, { x: -76, y: 6, z: 118, hx: 3.5, hy: 6, hz: 3.5 }, { x: -154, y: 3.5, z: -90.6, hx: 0.25, hy: 3.5, hz: 0.25 }, { x: -154, y: 3.5, z: -105.4, hx: 0.25, hy: 3.5, hz: 0.25 },
+];
 export const GRAVEL = { x: -95, z: 150, hx: 60, hz: 30 };
 
 /** Handling course, driven in this order (starts eastwards). */

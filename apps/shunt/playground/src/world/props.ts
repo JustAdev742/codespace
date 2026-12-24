@@ -33,7 +33,7 @@ export class Props {
 
   private build(shunt: World, ground: Ground, tick: number): void {
     const w = (this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 })); w.timestep = tick;
-    for (const s of [ground.road, ground.block, ground.kerb]) w.createCollider(RAPIER.ColliderDesc.trimesh(new Float32Array(s.pos), new Uint32Array(s.idx)).setFriction(0.8));
+    for (const s of [ground.road, ground.block, ground.kerb, ground.solid]) w.createCollider(RAPIER.ColliderDesc.trimesh(new Float32Array(s.pos), new Uint32Array(s.idx)).setFriction(0.8));
     const { nx, nz, cell, x0, z0 } = FIELD, columns = new Float32Array(nx * nz);       // Rapier wants column-major heights, centred
     for (let i = 0; i < nx; ++i) for (let j = 0; j < nz; ++j) columns[i * nz + j] = ground.heights[j * nx + i];
     const sx = (nx - 1) * cell, sz = (nz - 1) * cell;
