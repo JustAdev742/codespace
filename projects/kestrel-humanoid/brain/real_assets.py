@@ -12,6 +12,7 @@ from __future__ import annotations
 import io
 import json
 import math
+import os
 import sys
 import urllib.request
 from pathlib import Path
@@ -150,6 +151,16 @@ def read_gltf(path):
     return out, g
 
 
+def in_one_go(path, write):
+    """write(tmp) then move it into place: another run starting up at the same time never reads half a file."""
+    tmp = path.with_name(f".{os.getpid()}_{path.name}")
+    write(tmp)
+    try:
+        os.replace(tmp, path)
+    except PermissionError:                 # Windows: another run has it open, with the same contents
+        tmp.unlink(missing_ok=True)
+
+
 def _write_obj(path, v, n, uv, f):
     vt = np.column_stack([uv[:, 0], 1.0 - uv[:, 1]])                   # glTF's texture origin is top left, OBJ's bottom left
     f1 = f + 1
@@ -157,7 +168,9 @@ def _write_obj(path, v, n, uv, f):
              "\n".join(f"vt {a:.5f} {b:.5f}" for a, b in vt),
              "\n".join(f"vn {a:.4f} {b:.4f} {c:.4f}" for a, b, c in n),
              "\n".join(f"f {a}/{a}/{a} {b}/{b}/{b} {c}/{c}/{c}" for a, b, c in f1)]
-    path.write_text("\n".join(lines) + "\n")
+    text = "\n".join(lines) + "\n"
+    if not (path.exists() and path.read_text() == text):
+        in_one_go(path, lambda tmp: tmp.write_text(text))
 
 
 def convert_model(src, out, px=1024):

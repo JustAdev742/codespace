@@ -123,6 +123,7 @@ class HouseBot:
         self.memory = {}             # object -> dict(xyz, t, room)
         self.arms = list(REST_ARMS)
         self.seated = False
+        self.tipping = False                # pouring: the fingers hold the handle tight
         self.fatigue = 0.0
         self.interrupt = None
         self.alarm = False
@@ -153,6 +154,8 @@ class HouseBot:
                     house.body.limp = True
                     return step0()
                 return step0(legs=house.legs_now(), arms=house.arms_now())
+            if house.body is None and house.holding is not None and not self.tipping and self.turns(house.holding):
+                self._turn_grip()
             fell = step0(*a, **kw)
             self.k += 1
             if self.k % 10 == 0:
@@ -1755,6 +1758,24 @@ class HouseBot:
             self.step()
         self.arms = list(target)
 
+    def turns(self, obj):
+        """Does its handle turn in the fingers (a kettle's or a watering can's, across the top)?"""
+        return obj in HS.WATER_CAP and obj not in O3.FIRM
+
+    def _turn_grip(self):
+        """A handle across the top turns in the fingers (about the hand's y axis), so what hangs from it stays upright
+        whether the hand points down at the floor or level at head height. To tip it, the fingers close (tip)."""
+        h = self.h
+        eq = h.e.m.eq_data[h.obj_eq[h.holding]]
+        w = h.e.d[0].xmat[h.hand].reshape(3, 3)[2]                  # up, seen from the hand
+        q = eq[6:10]
+        u = np.array([2 * (q[1] * q[3] + q[0] * q[2]), 0.0, 1 - 2 * (q[1] ** 2 + q[2] ** 2)])     # the load's up, there
+        if math.hypot(w[0], w[2]) < 0.3 or math.hypot(u[0], u[2]) < 0.3:
+            return
+        a = float(np.clip(wrap(math.atan2(w[0], w[2]) - math.atan2(u[0], u[2])), -3 * E.DT, 3 * E.DT)) / 2
+        c, s = math.cos(a), math.sin(a)
+        eq[6:10] = c * q[0] - s * q[2], c * q[1] + s * q[3], c * q[2] + s * q[0], c * q[3] - s * q[1]
+
     def load_offset(self):
         """Where the hook is from the centre of what it holds (world): straight up by the handle's height for a load
         hanging from a handle on top; for one held firmly by a handle at its side, that handle's place, turned as the
@@ -2042,6 +2063,7 @@ class HouseBot:
         q_s = 0.0
         aim_from, aim_to, aim_k = None, None, 0
         liq.aim_z, liq.cross = z_top, []
+        self.tipping = True
         try:
             m.eq_data[eq, 10] = 1.0                           # a firm wrist while tipping
             ax, ay, ayaw = anchor
@@ -2117,6 +2139,7 @@ class HouseBot:
         finally:
             m.eq_data[eq, 6:10] = rq0
             m.eq_data[eq, 10] = ts0
+            self.tipping = False
             liq.aim_z, liq.cross = None, []
         what = []
         if got > 0:
@@ -2228,7 +2251,7 @@ class HouseBot:
                 for i, q in zip(left, pts):
                     p = q - ahead * f - right * r
                     if h.occupied(*p, HS.ROBOT_R + 0.5 * self.VAC_ROOM, static=True) or h.read(h.edge_dist, *p) < 0.45 \
-                            or abs(h.floor_z(*p) - lvl) > 0.03 or any(math.dist(p, h.person_xy(n)) < 1.4 for n in h.b.people):
+                            or abs(h.floor_z(*p) - lvl) > 0.03 or any(math.dist(p, h.person_xy(n)) < 1.15 for n in h.b.people):
                         continue
                     e = pts - q
                     n = int(((np.abs(e @ r) < 0.14) & (e @ f < 0.12) & (e @ f > -0.5)).sum())
@@ -2249,8 +2272,16 @@ class HouseBot:
             if math.dist(h.robot_pose()[:2], back) > 0.5:
                 continue
             self.vac_pose()
-            if back is not p:
-                self.goto(tuple(p), face=a, stop=0.08, speed=0.35, max_s=10.0)
+            for _ in range(3):                          # look where the head is and bring it onto the dust
+                x, y, yaw = h.robot_pose()
+                head = h.obj_pos("hoover")[:2]
+                off = head - np.array([x, y])
+                ahead += 0.3 * (off @ [math.cos(yaw), math.sin(yaw)] - ahead)
+                right += 0.3 * (off @ [math.sin(yaw), -math.cos(yaw)] - right)
+                to = np.array([x, y]) + h.dirt_xy[i] - head
+                if not h.dirt_on[i] or h.occupied(*to, HS.ROBOT_R, static=True) or h.read(h.edge_dist, *to) < 0.35:
+                    break
+                self.goto(tuple(to), face=a, stop=0.05, speed=0.35, max_s=10.0)
         self.to_carry()
 
     def vac_pose(self):
@@ -2268,6 +2299,29 @@ class HouseBot:
         self.arms = [0.0, sh, -0.2, el]
 
     # ================================================================== sitting
+    TRAY_FWD = 0.47                         # how far ahead of where it sits a tray is handy (m)
+
+    def seat_off(self):
+        """How far it sits from how it sat down (m, over 0.1: worth doing something about). This robot's arm only swings
+        straight ahead, so what counts is how far it has turned: 5 degrees puts a card 5 cm to the side."""
+        return 0.02 * abs(math.degrees(wrap(self.h.robot_pose()[2] - self.h.seat_yaw)))
+
+    def sit_better(self):
+        self.h.seat_yaw = self.h.robot_pose()[2]            # it stays as it is; whoever helps puts the table straight
+        return True
+
+    def hand_up(self, up):
+        """Seated: the hand off the lap, so that a table can come in over it."""
+        h = self.h
+        x, y, yaw = h.robot_pose()
+        p = [x + 0.36 * math.cos(yaw) + REACH_RIGHT * math.sin(yaw), y + 0.36 * math.sin(yaw) - REACH_RIGHT * math.cos(yaw),
+             h.floor_under(x, y) + up]
+        sh, el, _ = h.ik_right(np.array(p))
+        cur = h.arms_now()
+        kf = [(0.0, cur), (0.6, [cur[0], cur[1], cur[2], -2.0]), (1.4, [cur[0], sh, cur[2], el])]    # forearm up first
+        for k in range(int(1.6 / E.DT)):
+            h.step(legs=h.legs_held(), arms=SK.keyframes(kf, k * E.DT))
+
     def touch(self, p, lift=0.08):
         """Seated: the hand down onto a point within reach, and back to where it was. Returns how near it came (m)."""
         h = self.h
@@ -2278,7 +2332,7 @@ class HouseBot:
         kf = [(0.0, cur), (0.9, over), (1.5, on), (1.8, on), (2.4, over), (3.0, cur)]
         best = 9.0
         for k in range(int(3.1 / E.DT)):
-            h.step(legs=h.legs_now(), arms=SK.keyframes(kf, k * E.DT))
+            h.step(legs=h.legs_held(), arms=SK.keyframes(kf, k * E.DT))
             best = min(best, float(np.linalg.norm(h.hook_world() - p)))
         return best
 
@@ -2304,19 +2358,22 @@ class HouseBot:
             return False
         self.seated = True
         self.seat_chair = chair
+        h.seat_legs, h.seat_yaw = h.legs_now(), h.robot_pose()[2]
         h.stiff(True)
         return True
 
     def rest(self, secs):
         h = self.h
+        arms = h.arms_now()
         for _ in range(int(secs / E.DT)):
-            h.step(legs=h.legs_now(), arms=h.arms_now())
+            h.step(legs=h.legs_held(), arms=arms)
         self.fatigue = max(0.0, self.fatigue - secs / 20.0)
 
     def stand(self):
         if not self.seated:
             return True
         self.h.stiff(False)
+        self.h.seat_legs = None
         ok = self.h.stand_up()
         self.seated = not ok
         self.say("stand") if ok else self.say("cant", why=self.h.stand_note)
@@ -2345,7 +2402,7 @@ class HouseBot:
         held = self.h.holding
         self.release()
         self.h.place_robot(x, y, yaw)
-        self.seated = False
+        self.seated, self.h.seat_legs = False, None
         self.arms = list(REST_ARMS)
         self.sup.reset_by_operator()
         self.stand_still(0.6)

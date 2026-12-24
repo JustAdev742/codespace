@@ -99,7 +99,8 @@ def make_textures():
     rng = np.random.default_rng(7)
 
     def save(name, a):
-        Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(TEX_DIR / f"{name}.png")
+        from real_assets import in_one_go
+        in_one_go(TEX_DIR / f"{name}.png", lambda tmp: Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(tmp))
 
     def noise(n, blur, amp):
         img = Image.fromarray((rng.random((n, n)) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(blur))
@@ -748,8 +749,8 @@ def build_extras(b):
     # the card tray "you" pull up in front of the robot's chair for a game (mocap: placed when needed)
     tray = [b.geom("box", (0, 0, 0.705), (0.24, 0.18, 0.015), "wood_light", name="tray_top", dst=[]),
             b.geom("cylinder", (0, 0, 0.35), (0.02, 0.345), "wood_dark", dst=[]),
-            b.geom("box", (-0.09, 0, 0.732), (0.035, 0.05, 0.012), rgba=(0.12, 0.12, 0.14, 1), name="uno_deck", col=False, dst=[]),
-            b.geom("box", (0.08, 0, 0.724), (0.035, 0.05, 0.004), rgba=(0.85, 0.1, 0.1, 1), name="uno_pile", col=False, dst=[])]
+            b.geom("box", (-0.07, 0, 0.732), (0.035, 0.05, 0.012), rgba=(0.12, 0.12, 0.14, 1), name="uno_deck", col=False, dst=[]),
+            b.geom("box", (0.07, 0, 0.724), (0.035, 0.05, 0.004), rgba=(0.85, 0.1, 0.1, 1), name="uno_pile", col=False, dst=[])]
     b.bodies.append(f'<body name="card_tray" mocap="true" pos="20 21 -5">{"".join(tray)}</body>')
     # hazards and visitors, parked out of sight until a test uses them
     b.bodies.append('<body name="spill" mocap="true" pos="20 22 -5">' + PHYS[0] + '<geom name="spill_geom" type="box" '

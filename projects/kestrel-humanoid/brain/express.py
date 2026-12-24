@@ -83,7 +83,7 @@ def express(bot, text, seconds=4.0, seed=None):
 
     def tick(a):                                                     # one control step with these arm targets
         if bot.seated:
-            h.step(legs=h.legs_now(), arms=list(a))
+            h.step(legs=h.legs_held(), arms=list(a))
         else:
             bot.arms = list(a)
             bot.stand_still(E.DT)

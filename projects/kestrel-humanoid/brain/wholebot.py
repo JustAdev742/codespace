@@ -217,10 +217,10 @@ class WholeBot(HB.HouseBot):
                 p = spot(c + min(0.145, run / 2), k)
                 steps.append((f, np.array([*p, z0(p)]), heading))
         rise = steps[-1][1][2] - self.h.floor_z(*self.h.robot_pose()[:2])
-        long = rise > 0.04 and self.h.holding is not None and self.drop() > 0.6
+        long = abs(rise) > 0.04 and self.h.holding is not None and self.drop() > 0.6
         if long:                                        # (a vacuum cleaner by its handle: hanging down it catches on the stairs)
             self.carry_at(0.14 if rise > 0.25 else 0.2, 0.34 if rise > 0.25 else 0.27,
-                          min(1.35, self.drop() + min(rise, 0.25) + 0.13))
+                          min(1.35, self.drop() + min(abs(rise), 0.25) + 0.13))
         b.climb(steps)
         told = 0.0
         while b.mode == "climb":
@@ -338,6 +338,8 @@ class WholeBot(HB.HouseBot):
         u = np.asarray(p[:2]) - sh
         to = yaw + float(np.clip(HB.wrap(math.atan2(u[1], u[0]) - yaw), -0.6, 0.6)) if np.linalg.norm(u) > 0.15 else yaw
         down = float(np.interp(p[2] - self.h.floor_z(x, y), [0.2, 0.9, 1.15, 1.35], [0.8, 0.5, 0.3, 0.0]))
+        if self.seated:                             # over a table, the closer to the body the steeper
+            down = max(down, float(np.interp(np.linalg.norm(u), [0.35, 0.5], [1.1, 0.6])))
         c, s = math.cos(down), math.sin(down)
         return Rz(to) @ np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
 
@@ -345,28 +347,10 @@ class WholeBot(HB.HouseBot):
         """Does the hand keep it level (a mug by its side handle, anything with water in it) or does it hang?"""
         return obj in O3.FIRM or obj in HS.WATER_CAP
 
-    def turns(self, obj):
-        """Does its handle turn in the fingers (a kettle's or a watering can's, across the top)?"""
-        return obj in HS.WATER_CAP and obj not in O3.FIRM
-
     def step(self, *a, **kw):
         if self.h.holding is not None and self.turns(self.h.holding) and not self.tipping:
             self._turn_grip()
         return super().step(*a, **kw)
-
-    def _turn_grip(self):
-        """A handle across the top turns in the fingers (about the hand's y axis), so what hangs from it stays upright
-        whether the hand points down at the floor or level at head height. To tip it, the fingers close (tip)."""
-        h = self.h
-        eq = h.e.m.eq_data[h.obj_eq[h.holding]]
-        w = h.e.d[0].xmat[h.hand].reshape(3, 3)[2]                  # up, seen from the hand
-        q = eq[6:10]
-        u = np.array([2 * (q[1] * q[3] + q[0] * q[2]), 0.0, 1 - 2 * (q[1] ** 2 + q[2] ** 2)])     # the load's up, there
-        if math.hypot(w[0], w[2]) < 0.3 or math.hypot(u[0], u[2]) < 0.3:
-            return
-        a = float(np.clip(HB.wrap(math.atan2(w[0], w[2]) - math.atan2(u[0], u[2])), -3 * E.DT, 3 * E.DT)) / 2
-        c, s = math.cos(a), math.sin(a)
-        eq[6:10] = c * q[0] - s * q[2], c * q[1] + s * q[3], c * q[2] + s * q[0], c * q[3] - s * q[1]
 
     def _load(self, side):
         """What a hand carries, as its wrist feels it: (kg, where its middle is), taken up over 0.3 s. What stands on a
@@ -444,6 +428,28 @@ class WholeBot(HB.HouseBot):
             if self.h.t - t0 >= secs and np.linalg.norm(p - self.h.hook_world()) <= tol:
                 break
         return float(np.linalg.norm(p - self.h.hook_world()))
+
+    TRAY_FWD = 0.42
+
+    def sit(self, chair=None):
+        return super().sit(chair) and (self.seat_off() < 0.08 or self.sit_better())
+
+    def seat_off(self):
+        """How far it sits from the middle of its chair (m); reaching out, it creeps about a centimetre a time."""
+        c = self.h.b.chairs[self.seat_chair]
+        u = np.array([math.cos(c["face"]), math.sin(c["face"])])
+        d = np.array(self.h.robot_pose()[:2]) - np.array(c["xy"])
+        return math.hypot(d @ [-u[1], u[0]], max(0.0, abs(d @ u - 0.11) - 0.06))
+
+    def sit_better(self):
+        """Shift back to the middle of the seat, as people do: weight over the feet, across, and down again."""
+        h, c = self.h, self.h.b.chairs[self.seat_chair]
+        x, y = c["xy"][0] + 0.11 * math.cos(c["face"]), c["xy"][1] + 0.11 * math.sin(c["face"])
+        self.run(self.b.sit_on(x, y, c["z"] + SK.SEAT_TOP) + 0.4)
+        return h.pelvis_z() < SK.SEAT_TOP + 0.25 and h.upright() > 0.8
+
+    def hand_up(self, up):
+        self.move_hand(0.24, up, 1.2, right=0.26)
 
     def touch(self, p, lift=0.08):
         """The hand down onto a point, seated (leaning over from the hips as far as it takes) or standing where it is, and

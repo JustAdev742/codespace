@@ -186,7 +186,32 @@ class Chores:
         return bool(ok and there and closest[0] >= 1.2), f"Sam in the {h.room_of(*h.person_xy('sam'))}, closest {closest[0]:.2f} m"
 
     # ------------------------------------------------------------------------------------------ Uno
-    TRAY_FWD, TRAY_RIGHT = 0.48, 0.2
+    TRAY_RIGHT = 0.2
+
+    def tray_up(self, chair):
+        """You pull the card tray up to where the robot sits (its hands out of the way first) and sit down opposite.
+        Returns where the deck and the pile are."""
+        b, h = self.bot, self.h
+        c = h.b.chairs[chair]
+        b.hand_up(0.88)
+        x, y, f = h.robot_pose()
+        if math.dist((x, y), c["xy"]) > 0.3:
+            x, y = c["xy"]
+        if abs(HB.wrap(f - c["face"])) > 0.3:
+            f = c["face"]
+        fx, fy = math.cos(f), math.sin(f)
+        rx, ry = math.sin(f), -math.cos(f)                    # the robot's right
+        tx = x + b.TRAY_FWD * fx + self.TRAY_RIGHT * rx
+        ty = y + b.TRAY_FWD * fy + self.TRAY_RIGHT * ry
+        h.place_tray(tx, ty, f)
+        h.set_mocap("you", c["xy"][0] + 2.2 * fx, c["xy"][1] + 2.2 * fy)
+        top = h.floor_z(tx, ty) + 0.72
+        return (np.array([tx - 0.07 * fx, ty - 0.07 * fy, top + 0.04]),
+                np.array([tx + 0.07 * fx, ty + 0.07 * fy, top + 0.01]))
+
+    def tray_away(self):
+        self.h.place_tray(20.0, 21.0)
+        self.h.e.d[0].mocap_pos[self.h.mocap["card_tray"]][2] = -5.0
 
     def play_uno(self, games=1, seed=0, opponent=None, chair="dining chair 3", you_move=None):
         """Sit at the table; you pull the card tray up; play Uno. The robot reaches to the deck to draw and to the pile
@@ -195,22 +220,17 @@ class Chores:
         b, h = self.bot, self.h
         if not b.sit(chair):
             return False, "couldn't sit down"
-        c = h.b.chairs[chair]
-        f = c["face"]
-        fx, fy = math.cos(f), math.sin(f)
-        rx, ry = math.sin(f), -math.cos(f)                    # the robot's right
-        tx = c["xy"][0] + self.TRAY_FWD * fx + self.TRAY_RIGHT * rx
-        ty = c["xy"][1] + self.TRAY_FWD * fy + self.TRAY_RIGHT * ry
-        h.place_tray(tx, ty, f)
-        h.set_mocap("you", c["xy"][0] + 2.2 * fx, c["xy"][1] + 2.2 * fy)
-        top = h.floor_z(tx, ty) + 0.72
-        deck = np.array([tx - 0.09 * fx, ty - 0.09 * fy, top + 0.02])
-        pile = np.array([tx + 0.08 * fx, ty + 0.08 * fy, top + 0.01])
+        deck, pile = self.tray_up(chair)
         b.say("Uno. I warn you, I've calculated every card.")
         stats = dict(games=0, robot_wins=0, reaches=0, reach_ok=0, uno_calls=0, caught=0, illegal=0, turns=0)
 
-        def reach(target):
-            best = b.touch(target)
+        def reach(on_pile):
+            nonlocal deck, pile
+            if b.seat_off() > 0.1:                      # you hold the tray back while it shifts in its seat
+                self.tray_away()
+                b.sit_better()
+                deck, pile = self.tray_up(chair)
+            best = b.touch(pile if on_pile else deck)
             stats["reaches"] += 1
             stats["reach_ok"] += best < 0.06
             return best
@@ -219,11 +239,11 @@ class Chores:
             stats["turns"] += 1
             if p == robot:
                 if action[0] == "draw":
-                    reach(deck)
+                    reach(False)
                     b.say("I'll draw.")
                 else:
                     card, colour = action[1], action[2]
-                    reach(pile)
+                    reach(True)
                     h.set_pile(U.RGB[g.colour])
                     b.say(U.say_play(card, colour or g.colour))
                     if len(g.hands[p]) == 1:
@@ -265,8 +285,7 @@ class Chores:
             stats["robot_wins"] += w == robot
             stats["illegal"] += g.illegal
             b.say("I win. As calculated." if w == robot else "You win. I'll allow it, this once.")
-        h.place_tray(20.0, 21.0)
-        h.e.d[0].mocap_pos[h.mocap["card_tray"]][2] = -5.0
+        self.tray_away()
         stood = b.stand()
         ok = (stats["illegal"] == 0 and stats["reach_ok"] >= 0.9 * stats["reaches"] and stood and not b.sup.latched)
         return ok, (f"{stats['games']} game(s), robot won {stats['robot_wins']}; {stats['turns']} turns, reaches "

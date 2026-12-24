@@ -108,7 +108,6 @@ def setup(seed, walker=True, vacuum=True):
 
 
 def random_spot(h, rng, inside=True):
-    import house as HS
     for _ in range(500):
         x, y = rng.uniform(0.6, 13.4), rng.uniform(0.6, 9.4)
         if h.read(h.edge_dist, x, y) < 0.35:           # with one foot on a step nobody would start

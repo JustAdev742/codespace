@@ -223,6 +223,18 @@ class World(A.Arena):
     def legs_now(self):
         return np.array(self.e.d[0].qpos[self.e.qadr])
 
+    seat_legs = None                        # how the legs were when it had sat down
+
+    def legs_held(self):
+        """Seated: the pose it sat down in, held (following the legs wherever they sag, it crept off the chair a
+        centimetre a reach). Otherwise the legs as they are."""
+        if self.seat_legs is None:
+            return self.legs_now()
+        legs, turned = self.seat_legs.copy(), self.robot_pose()[2] - self.seat_yaw      # (swinging its arm turns it in the seat)
+        for sd in "lr":
+            legs[LEG[f"{sd}_hip_yaw"]] += 2.0 * math.atan2(math.sin(turned), math.cos(turned))
+        return legs
+
     def arms_now(self):
         return np.array([self.e.d[0].qpos[a] for a in self.arm_qadr])
 
@@ -553,13 +565,13 @@ class World(A.Arena):
                 if self.step(cmd=None):
                     return False
             return self.pelvis_z() > KM.STAND_HIP - 0.05 and self.upright() > 0.95
-        names = ("standup7", "standup6", "standup5", "standup4", "standup3", "standup2")
+        names = ("standup6", "standup5", "standup4", "standup3", "standup2")     # best first
         if KM.VARIANT == "h2x":                                # the learned stand-ups were trained on KESTREL's body
             names = ()
         if os.environ.get("KESTREL_STANDUP"):                  # pick a run, e.g. KESTREL_STANDUP=standup6
             names = (os.environ["KESTREL_STANDUP"],)
         import policy                                          # train/policy.py (the simulator put train/ on the path)
-        for name in names:     # the newest stand-up policy trained within the motor limits
+        for name in names:     # (standup7 is a later run, but it shoots up and stumbles: 4 of 10 where standup6 had 10)
             run = policy.find(HERE.parent / "train" / "runs" / name)
             if run.exists():
                 return self.stand_up_learned(run)

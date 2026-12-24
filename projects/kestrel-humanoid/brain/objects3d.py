@@ -207,7 +207,8 @@ def _tex(name, make, size=256):
     if not p.exists():
         from PIL import Image
         p.parent.mkdir(parents=True, exist_ok=True)
-        Image.fromarray(np.clip(make(size), 0, 255).astype(np.uint8)).save(p)
+        from real_assets import in_one_go
+        in_one_go(p, lambda tmp: Image.fromarray(np.clip(make(size), 0, 255).astype(np.uint8)).save(tmp))
     return p.as_posix()
 
 
@@ -537,7 +538,7 @@ def fetch(name, size, rgba, hz):
     parts = design(name, size, rgba, hz)
     if parts is None:
         return None
-    from real_assets import _write_obj
+    from real_assets import _write_obj, in_one_go
     out.mkdir(parents=True, exist_ok=True)
     rec = []
     for k, (key, (mesh, mat)) in enumerate(parts.items()):
@@ -546,5 +547,5 @@ def fetch(name, size, rgba, hz):
         f = f"{key}.obj"
         _write_obj(out / f, mesh.V, mesh.N, mesh.UV, mesh.F)
         rec.append(dict(obj=f, mat=mat))
-    meta.write_text(json.dumps(dict(version=VERSION, parts=rec)))
+    in_one_go(meta, lambda tmp: tmp.write_text(json.dumps(dict(version=VERSION, parts=rec))))
     return [(str(out / p["obj"]), p["mat"]) for p in rec]
