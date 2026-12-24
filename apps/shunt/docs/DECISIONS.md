@@ -543,5 +543,5 @@ hold; at 1200, 2400, 3200 and 6400 Hz one of them lets go, and the traction cont
 | baseline 2000 Hz against 16000 Hz | 1.1 % | 2.4 % | 0.5 % | 36 % |
 
 The scenario stays as it is. It is the better one for the baseline, whose wheels of nodes and beams follow a gentle slalom badly at 2000 Hz, and both solvers stay within 3 % of their finer runs except for
-that swing (22 % at full throttle). The finding "200 Hz is as exact as the baseline" does not depend on which way the tires tip, because the baseline's swing is the larger error by far, but it is a
-close call for the other three numbers.
+that swing (22 % at full throttle). "200 Hz is as exact as the baseline" is a close call: by the largest of the four errors the engine is far ahead either way, but the benchmark asks for each of the
+four on its own. That holds in the scenario as it is (0.3 to 0.7 % against 0.7 to 0.9 %) and fails at 65 % throttle on the braking distance alone (0.8 % against 0.5 %).
