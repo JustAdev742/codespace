@@ -1,26 +1,14 @@
 // Materials for the proving ground, plus trees, grass, masts and buildings.
 import * as THREE from 'three';
+import type { World } from 'shunt-physics';
 import { FIELD, type Ground } from './ground';
 import { COURSE_HALF, GRAVEL, HILL, MUD, SKIDPAD, STRIP, fbm, noise } from './layout';
 import { canvas, finishTex, grey, normalMap, rng, tileNoise } from '../gfx/textures';
-
-/** Adds world-space texturing to a standard material: `albedo(p)` style GLSL runs on world position. */
-function worldMaterial(params: THREE.MeshStandardMaterialParameters, uniforms: Record<string, THREE.IUniform>, body: string): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial(params);
-  m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, uniforms);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying vec3 vWN;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position,1.)).xyz; vWN = normalize(mat3(modelMatrix) * normal);');
-    s.fragmentShader = s.fragmentShader.replace('void main() {', `varying vec3 vW; varying vec3 vWN; ${Object.keys(uniforms).map(k => `uniform ${uniforms[k].value instanceof THREE.Texture ? 'sampler2D' : typeof uniforms[k].value === 'number' ? 'float' : 'vec3'} ${k};`).join(' ')}
-      vec3 gAlb; float gRough; vec3 gNrm; vec4 tx(sampler2D t, float s){ return texture2D(t, vW.xz*s); }
-      void surfaceAt(){ ${body} }\nvoid main() {`)
-      .replace('#include <color_fragment>', 'surfaceAt(); diffuseColor.rgb = gAlb;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
-      .replace('#include <normal_fragment_maps>', '{ vec3 wn = normalize(vWN); vec3 ref = abs(wn.x) > .8 ? vec3(0.,0.,1.) : vec3(1.,0.,0.); vec3 t = normalize(ref - wn*dot(ref,wn)), b = cross(wn, t); vec3 n2 = normalize(t*gNrm.x - b*gNrm.y + wn*gNrm.z); normal = normalize((viewMatrix * vec4(n2,0.)).xyz); }');
-  };
-  m.customProgramCacheKey = () => body; return m;
-}
+import { worldMaterial } from './material';
+import { Mud } from './mud';
 
 export class Scenery {
-  readonly group = new THREE.Group(); private grass: THREE.InstancedMesh; private grassU = { cam: { value: new THREE.Vector3() }, time: { value: 0 } }; readonly mud: THREE.Mesh;
+  readonly group = new THREE.Group(); private grass: THREE.InstancedMesh; private grassU = { cam: { value: new THREE.Vector3() }, time: { value: 0 } }; private mud: Mud | null = null; private readonly tex: Record<string, THREE.IUniform>;
 
   constructor(g: Ground, quality: 'low' | 'medium' | 'high') {
     const S = 512, fine = tileNoise(S, 128, 3, 2), mid = tileNoise(S, 16, 11, 5), big = tileNoise(256, 4, 23, 5);
@@ -57,11 +45,13 @@ export class Scenery {
       float slope = 1.-vWN.y; float bare = clamp(k.r*(.55+m) + smoothstep(.10,.24,slope+m*.05), 0., 1.); gAlb = mix(gr, di, bare); gAlb = mix(gAlb, gv, k.g); gRough = .95; vec3 n = tx(nMid,.16).xyz*2.-1., n2 = tx(nFine,.6).xyz*2.-1.; gNrm = normalize(vec3(n.xy*.5+n2.xy*.45,1.));`);
     add(tg, terrain); this.far(terrain);
 
-    const md = g.mudField(), mg = new THREE.PlaneGeometry(1, 1, md.nx - 1, md.nz - 1), mp = mg.attributes.position as THREE.BufferAttribute; for (let j = 0; j < md.nz; ++j) for (let i = 0; i < md.nx; ++i) mp.setXYZ(j * md.nx + i, md.x0 + i * md.cell, md.heights[j * md.nx + i], md.z0 + j * md.cell); mg.computeVertexNormals();
-    this.mud = add(mg, worldMaterial({}, tex, /* glsl */ 'float m = tx(tMid,.16).r, f = tx(tFine,.8).r; float wet = smoothstep(.40,.66, tx(tMid,.05).r + clamp((-.42-vW.y)*2.2,-.25,.35)); gAlb = mix(vec3(.135,.092,.058), vec3(.075,.052,.034), wet)*(.65+.6*f*m*2.); gRough = mix(.88,.14,wet); vec3 n = tx(nMid,.22).xyz*2.-1., n2 = tx(nFine,.9).xyz*2.-1.; gNrm = normalize(vec3((n.xy*.8+n2.xy*.4)*(1.-.75*wet),1.));'));
+    this.tex = tex;
 
     this.trees(g); this.props(); this.grass = this.blades(g, quality === 'low' ? 5000 : quality === 'medium' ? 14000 : 26000); this.group.add(this.grass);
   }
+
+  /** The mud pit, with the ruts of this world in it. */
+  showMud(g: Ground, world: World, quality: 'low' | 'medium' | 'high'): void { this.mud = new Mud(g, world, this.tex, quality); this.group.add(this.mud.group); }
 
   /** Red: worn earth. Green: gravel. Blue: no grass blades. */
   private groundMask(g: Ground): THREE.DataTexture {
@@ -118,5 +108,5 @@ export class Scenery {
     const banner = canvas(1024, 128, c => { c.fillStyle = '#b3261a'; c.fillRect(0, 0, 1024, 128); c.fillStyle = '#f3efe6'; c.font = '800 96px "Barlow Condensed", "Arial Narrow", Arial, sans-serif'; c.textBaseline = 'middle'; c.textAlign = 'center'; c.fillText('SHUNT PROVING GROUND', 512, 70, 960); }); const bm = new THREE.MeshStandardMaterial({ map: banner, roughness: 0.7 });
     for (const z of [-90.6, -105.4]) add(new THREE.BoxGeometry(0.5, 7, 0.5), dark, -154, 3.5, z); add(new THREE.BoxGeometry(1, 1.9, 15.4), red, -154, 6.6, -98); for (const s of [-1, 1]) add(new THREE.PlaneGeometry(15, 1.8), bm, -154 + 0.52 * s, 6.6, -98, (s * Math.PI) / 2); add(new THREE.PlaneGeometry(26, 3.2), bm, -120, 5.6, 109.8, Math.PI);
   }
-  update(cam: THREE.Vector3, time: number): void { this.grassU.cam.value.copy(cam); this.grassU.time.value = time; }
+  update(renderer: THREE.WebGLRenderer, cam: THREE.Vector3, time: number): void { this.grassU.cam.value.copy(cam); this.grassU.time.value = time; this.mud?.update(renderer); }
 }

@@ -86,8 +86,8 @@ struct Pit { Allocator al = heapAlloc(); Sim S; CarRig rig; int id;
 
 TEST(soil, a_car_stands_in_it_and_falls_asleep) {
   for (const int surf : {kMud, kSand, kSnow}) {
-    Pit p("sedan", surf); p.car().controls.handbrake = 1; p.S.run(2000); const d3 a = p.car().worldPoint({0, 0, 0}); double F = 0; for (int i = 0; i < p.rig.m.wheels.n; ++i) F += p.car().tw[i].force.z;
-    CHECK_NEAR(F / (p.rig.m.totalMass * kGravity), 1, 0.001); p.S.run(4000); const d3 b = p.car().worldPoint({0, 0, 0}); METRIC("moved in 10 s", len(tof(b - a)) * 1000, 0, 1, "mm"); METRIC("sunk", -a.z * 1000, 5, 250, "mm"); CHECK(p.car().s->asleep);
+    Pit p("sedan", surf); p.car().controls.handbrake = 1; p.S.run(3200); const d3 a = p.car().worldPoint({0, 0, 0}); double F = 0; for (int i = 0; i < p.rig.m.wheels.n; ++i) F += p.car().tw[i].force.z;
+    CHECK_NEAR(F / (p.rig.m.totalMass * kGravity), 1, 0.001); p.S.run(4000); const d3 b = p.car().worldPoint({0, 0, 0}); METRIC("moved in 10 s", len(tof(b - a)) * 1000, 0, 0.5, "mm"); METRIC("sunk", -a.z * 1000, 5, 250, "mm"); CHECK(p.car().s->asleep);
   }
 }
 

@@ -35,7 +35,7 @@ export class Session {
   /** A window or lamp of a car has just broken. */
   onBreak: ((e: Entry, at: THREE.Vector3, panel: string, size: number) => void) | null = null;
 
-  constructor(shunt: Shunt, readonly scene: THREE.Scene, readonly ground: Ground) { this.world = shunt.createWorld({ stepHz: STEP_HZ, maxVehicles: 32 }); ground.addTo(this.world); }
+  constructor(shunt: Shunt, readonly scene: THREE.Scene, readonly ground: Ground) { this.world = shunt.createWorld({ stepHz: STEP_HZ, maxVehicles: 32, rutArea: 1024 }); ground.addTo(this.world); }
   async init(): Promise<void> { this.props = await Props.create(this.world, this.ground, TICK); this.scene.add(this.props.group); }
 
   addCar(id: string, spawn: Spawn, paint?: number): Entry {

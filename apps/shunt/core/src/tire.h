@@ -106,7 +106,7 @@ struct TireWork {
   TireBrush brush;
   RibContact rib[3];
   bool contact = false, soft = false;   // soft: on ground that gives way
-  SoilRib soil[3]; float bank[2];       // resistance of the soil on either side of the tire (left, right) against being pushed aside [N]
+  SoilRib soil[3]; float bank[2] = {0, 0};       // resistance of the soil on either side of the tire (left, right) against being pushed aside [N]
   v3 n, fwd, lat, p;         // load-weighted averages
   float Fz = 0, Fx = 0, Fy = 0, Mz = 0;
   float R_l = 0.3f, R_e = 0.3f;

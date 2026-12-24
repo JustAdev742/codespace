@@ -63,8 +63,17 @@ int sh_world_set_surface(sh_world* w, int id, const sh_surface* in) { if (id < 0
 
 int sh_world_get_ruts(const sh_world* w, uint64_t since, int* next, sh_rut_tile* o, int max) {
   const Soil& G = w->sim->world.soil; int n = 0, k = next ? maxi(*next, 0) : 0;
-  for (; k < G.used && n < max; ++k) if (const SoilTile& t = G.tile[k]; t.last > since) { o[n].x = t.x; o[n].y = t.y; for (int i = 0; i < 256; ++i) o[n].depth[i] = t.c[i].w; ++n; }
+  for (; k < G.used && n < max; ++k) if (const SoilTile& t = G.tile[k]; t.last > since) { if (o) { o[n].x = t.x; o[n].y = t.y; for (int i = 0; i < 256; ++i) o[n].depth[i] = t.c[i].w; } ++n; }
   if (next) *next = k < G.used ? k : -1; return n;
+}
+int sh_world_read_ruts(const sh_world* w, int i0, int j0, int nx, int ny, float* o) {
+  const Soil& G = w->sim->world.soil; int n = 0; if (nx <= 0 || ny <= 0) return 0;
+  std::memset(o, 0, sizeof(float) * (size_t)nx * (size_t)ny); if (!G.used) return 0;
+  for (int y = j0 >> 4; y <= (j0 + ny - 1) >> 4; ++y) for (int x = i0 >> 4; x <= (i0 + nx - 1) >> 4; ++x) if (const SoilTile* t = G.find(x, y)) {
+    const int a = maxi(16 * x, i0), b = mini(16 * x + 16, i0 + nx); ++n;
+    for (int j = maxi(16 * y, j0); j < mini(16 * y + 16, j0 + ny); ++j) for (int i = a; i < b; ++i) o[(size_t)(j - j0) * nx + (i - i0)] = t->c[(j & 15) * 16 + (i & 15)].w;
+  }
+  return n;
 }
 float sh_world_rut_depth(const sh_world* w, double x, double y) { return (float)w->sim->world.soil.depth(x, y); }
 void sh_world_clear_ruts(sh_world* w) { World& W = w->sim->world; W.soil.clear(); W.changed = true; }

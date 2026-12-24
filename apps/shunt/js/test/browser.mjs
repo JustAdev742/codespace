@@ -29,6 +29,8 @@ await test('three.js example', url(plain, '/examples/three/'), p => drive(p, 'th
 await test('Babylon.js example, physics in a worker', url(plain, '/examples/babylon/'), p => drive(p, 'babylon'));
 await test('an ordinary page gets the build without threads', url(plain, '/js/package.json'), async p => { const r = await hashes(p, onPage(4)); assert.equal(r.threads, 1); want = r.hashes; assert.equal(new Set(want).size, 3); });
 await test('a worker gives the same hashes', url(plain, '/js/package.json'), async p => assert.deepEqual(await hashes(p, inWorker(1)), { threads: 1, hashes: want }));
+const mud = (page, code) => page.evaluate(async code => { const { ruts } = await import('/js/test/scene.mjs'), { world } = await new Function('return (async () => {' + code + '})()')(), r = await ruts(world, await fetch('/vehicles/sedan.json').then(r => r.text())); return { surface: r.surface, deepest: r.deepest, highest: r.highest, sum: r.sum, hash: r.hash }; }, code);
+await test('ruts are the same on the page and from a worker', url(plain, '/js/package.json'), async p => { const a = await mud(p, onPage(1)); assert.ok(a.deepest > 0.02 && a.highest < 0 && a.surface === 'clay'); assert.deepEqual(await mud(p, inWorker(1)), a); });
 await test('an isolated page gets four threads and the same hashes', url(isolated, '/js/package.json'), async p => assert.deepEqual(await hashes(p, onPage(4)), { threads: 4, hashes: want }));
 await test('a worker with threads of its own, too', url(isolated, '/js/package.json'), async p => assert.deepEqual(await hashes(p, inWorker(3)), { threads: 3, hashes: want }));
 await browser.close(); plain.close(); isolated.close(); console.log('BROWSER CHECKS PASSED');

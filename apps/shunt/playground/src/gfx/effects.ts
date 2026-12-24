@@ -94,7 +94,7 @@ export class Effects {
       F.set(1, 0, 0).applyQuaternion(v.rotation as THREE.Quaternion); const slide = w.slideSpeed, kW = w.slidePower / 1000, soft = loose[w.surface], sp = Math.hypot(v.velocity.x, v.velocity.z), spinBack = w.spin * info.radius - v.speed;
       const back = () => new THREE.Vector3(F.x, 0, F.z).multiplyScalar(-Math.max(-6, Math.min(9, spinBack * 0.5))).add(new THREE.Vector3((R() - 0.5) * 1.4, 0.3 + R() * 0.7, (R() - 0.5) * 1.4));
       if (soft) {
-        const a = Math.min(0.85, (w.surface === 'grass' ? 0.12 : 0.22) + slide * 0.09) * Math.min(1, w.load / 1500); this.marks.add(id, P, A, N, info.width, sp > 0.3 || slide > 0.5 ? a : 0, soft.map(x => x * 0.42));
+        const a = Math.min(0.85, (w.surface === 'grass' ? 0.12 : 0.22) + slide * 0.09) * Math.min(1, w.load / 1500); this.marks.add(id, P, A, N, info.width, w.surface !== 'mud' && (sp > 0.3 || slide > 0.5) ? a : 0, soft.map(x => x * 0.42));      // in mud the ground itself shows them
         const dusty = w.surface === 'mud' ? 0.15 : w.surface === 'grass' ? 0.35 : 1, act = Math.min(1, slide / 6) + Math.min(1, sp / 28) * 0.7;
         if (act > 0.08) emit(id + 'd', 46 * act * dusty, () => this.puffs.add(P.clone().addScaledVector(N, 0.15), back().multiplyScalar(0.8), soft, 0.22 + 0.25 * R(), 1.1 + 1.3 * R(), 1.5 + 1.4 * R(), 0.30 * Math.min(1, act + 0.2), 0.12));
         if (slide > 1.5 || sp > 12) emit(id + 'g', (slide * 5 + sp * 0.6) * (w.surface === 'grass' ? 0.4 : 1), () => { V.copy(back()).multiplyScalar(1.4 + R()); V.y += 1 + 2.4 * R(); const shade = 0.35 + 0.4 * R(); this.streaks.add(P.clone().addScaledVector(N, 0.06), V, soft.map(x => x * shade), 0.008 + 0.018 * R(), 0.7 + 0.5 * R(), 0.012, 0, P.y); });

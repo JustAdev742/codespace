@@ -1,6 +1,6 @@
 // The state of a vehicle as a game sees it: filled in from the core's memory, or from what a worker has sent.
 import { State, Wheel } from './layout';
-import { q4, surfaces, v3, type Assists, type Controls, type Frame, type Vec3, type VehicleInfo, type WheelState } from './types';
+import { q4, v3, type Assists, type Controls, type Frame, type Vec3, type VehicleInfo, type WheelState } from './types';
 
 /** @internal Views of the memory that holds the states. */
 export interface Heaps { HEAPF32: Float32Array; HEAPF64: Float64Array; HEAP32: Int32Array }
@@ -60,7 +60,7 @@ export class VehicleState {
       k.slideSpeed = g(Wheel.slide_speed); k.slidePower = g(Wheel.slide_power); k.spin = g(Wheel.spin); k.suspension = g(Wheel.suspension);
       vec(k.contact, b + Wheel.contact); k.contact.x += this.position.x; k.contact.y += this.position.y; k.contact.z += this.position.z; vec(k.normal, b + Wheel.normal);
       k.treadTemp = g(Wheel.tread_temp); k.coreTemp = g(Wheel.core_temp); k.pressure = g(Wheel.pressure); k.wear = g(Wheel.wear); k.brakeTemp = g(Wheel.brake_temp);
-      k.onGround = !!u(Wheel.on_ground); k.surface = surfaces[u(Wheel.surface)]; k.flat = !!u(Wheel.flat);
+      k.onGround = !!u(Wheel.on_ground); k.surface = fr.surfaces[u(Wheel.surface)]; k.flat = !!u(Wheel.flat);
     }
   }
 }

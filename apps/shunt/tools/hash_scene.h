@@ -1,5 +1,5 @@
-// A fixed 60-second scene for determinism checks: every sample vehicle drives with scripted inputs over asphalt, rough soft ground,
-// a ramp and a kerb, hits crates and ends against a wall; in the last part two cars meet head-on at 110 km/h each.
+// A fixed 60-second scene for determinism checks: every sample vehicle drives with scripted inputs over asphalt, rough dirt, mud
+// and sand, a ramp and a kerb, hits crates and ends against a wall; in the last part two cars meet head-on at 110 km/h each.
 #pragma once
 #include "embedded_vehicles.h"
 
@@ -11,9 +11,10 @@ struct HashScene {
     sh_world_desc d{}; w = sh_world_create(&d);
     const float g[] = {-2000, -2000, 0, 2000, -2000, 0, 2000, 2000, 0, -2000, 2000, 0}; const int32_t gi[] = {0, 1, 2, 0, 2, 3}; const double o[3] = {0, 0, 0};
     sh_world_add_mesh(w, o, g, 4, gi, 2, nullptr, SH_ASPHALT);
-    // Rolling dirt field from x = 150 to 278.
+    // Rolling field from x = 150 to 278: dirt, then mud, then sand.
     static float h[65 * 129]; for (int j = 0; j < 129; ++j) for (int i = 0; i < 65; ++i) { int a = (i * 7 + j * 13) % 17, b = i < 4 || i > 60 ? 0 : 1; h[j * 65 + i] = b * (0.02f * (float)a - 0.05f); }
-    const double ho[3] = {150, -128, 0}; sh_world_add_heightfield(w, ho, 65, 129, 2.0f, h, nullptr, SH_DIRT);
+    const double ho[3] = {150, -128, 0}; static uint8_t s[64 * 128]; for (int k = 0; k < 64 * 128; ++k) s[k] = k % 64 < 32 ? SH_DIRT : k % 64 < 48 ? SH_MUD : SH_SAND;
+    sh_world_add_heightfield(w, ho, 65, 129, 2.0f, h, s, SH_DIRT);
     // Ramp, then a wall 3 m high at x = 700.
     const float r[] = {330, -120, 0, 350, -120, 1.6f, 350, 120, 1.6f, 330, 120, 0, 700, -400, 0, 700, 400, 0, 700, 400, 3, 700, -400, 3}; const int32_t ri[] = {0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6};
     sh_world_add_mesh(w, o, r, 8, ri, 4, nullptr, SH_CONCRETE);

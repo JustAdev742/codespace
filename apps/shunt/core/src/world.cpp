@@ -11,7 +11,7 @@ void defaultSurfaces(Surface* s) {
   s[kDirt] = {.mu = 0.65f, .muSlide = 0.90f, .rolling = 0.015f, .rough = 0.008f, .roughLen = 0.5f};
   s[kGrass] = {.mu = 0.42f, .muSlide = 0.80f, .rolling = 0.035f, .rough = 0.010f, .roughLen = 0.6f};
   s[kMud] = {.mu = 0.45f, .muSlide = 0.95f, .rolling = 0.01f,
-             .kc = 13.2e3f, .kphi = 692.2e3f, .n = 0.5f, .cohesion = 4140, .tanPhi = 0.2309f, .shearK = 0.01f, .density = 1350, .depth = 0.35f};
+             .kc = 4.0e3f, .kphi = 200e3f, .n = 0.3f, .cohesion = 9000, .tanPhi = 0.2309f, .shearK = 0.01f, .density = 1700, .depth = 0.35f};
   s[kSand] = {.mu = 0.55f, .muSlide = 0.95f, .rolling = 0.01f,
               .kc = 0.99e3f, .kphi = 1528.4e3f, .n = 1.1f, .cohesion = 1040, .tanPhi = 0.5317f, .shearK = 0.025f, .density = 1650};
   s[kSnow] = {.mu = 0.28f, .muSlide = 0.80f, .rolling = 0.012f,

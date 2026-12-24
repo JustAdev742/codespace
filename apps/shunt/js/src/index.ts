@@ -19,11 +19,13 @@ import { ABI, Info, State, Damage as DamageLayout, Member as MemberLayout } from
 import { VehicleState } from './state';
 import {
   Frame, VehicleFileError, materials, memberKinds, panels, q4, surfaces, v3,
-  type Axes, type BodyOptions, type Damage, type Deforming, type InputDevice, type Member, type MeshData, type MeshPart, type ModelMesh, type Quat, type RayHit, type SurfaceName, type Vec3, type VehicleInfo,
+  type Axes, type BodyOptions, type Damage, type Deforming, type InputDevice, type Member, type MeshData, type MeshPart, type ModelMesh, type Quat, type RayHit, type Surface, type SurfaceName, type Vec3, type VehicleInfo,
 } from './types';
-export { VehicleState };
+import { RutMap, type RutTiles } from './ruts';
+export { RutMap, VehicleState };
+export type { RutTiles } from './ruts';
 export { VehicleFileError, materials, panels, surfaces } from './types';
-export type { Assists, Axes, BodyOptions, Controls, Damage, Deforming, DrawableVehicle, InputDevice, Member, MeshData, MeshPart, ModelMesh, PanelName, Quat, RayHit, SurfaceName, Vec3, VehicleInfo, WheelState } from './types';
+export type { Assists, Axes, BodyOptions, Controls, Damage, Deforming, DrawableVehicle, InputDevice, Member, MeshData, MeshPart, ModelMesh, PanelName, Quat, RayHit, Surface, SurfaceName, Vec3, VehicleInfo, WheelState } from './types';
 
 type Module = Record<string, (...a: number[]) => number> & { HEAPU8: Uint8Array; HEAPF32: Float32Array; HEAPF64: Float64Array; HEAP32: Int32Array; HEAPU32: Uint32Array };
 
@@ -37,7 +39,10 @@ export interface LoadOptions {
    */
   threads?: number | 'auto';
 }
-export interface WorldOptions { stepHz?: number; maxStepsPerFrame?: number; maxVehicles?: number; axes?: Axes }
+export interface WorldOptions {
+  /** Fixed steps per second. Default 400. */ stepHz?: number; maxStepsPerFrame?: number; maxVehicles?: number; axes?: Axes;
+  /** How many square metres of soft ground keep their ruts; the oldest go first. 2 KB each. Default 4096. */ rutArea?: number;
+}
 
 /** Can this page use more than one thread? */
 export function threadsAvailable(): boolean { return typeof SharedArrayBuffer !== 'undefined' && (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated !== false; }
@@ -60,6 +65,8 @@ export class Shunt {
 }
 
 const enc = new TextEncoder(), dec = new TextDecoder();
+// In the order of sh_surface.
+const surfaceFields: (keyof Surface)[] = ['grip', 'slide', 'rolling', 'roughness', 'roughnessLength', 'water', 'kc', 'kphi', 'n', 'cohesion', 'tanPhi', 'shearK', 'density', 'depth'];
 export class World {
   /** @internal */ readonly frame: Frame;
   /** @internal */ readonly ptr: number;
@@ -67,12 +74,12 @@ export class World {
   readonly bodies: Body[] = [];
   private readonly scratch: number;
   /** @internal */ get axesId(): number { return this.frame.axes === 'z-up' ? 0 : this.frame.axes === 'y-up' ? 1 : 2; }
-  private types = new Map<string, number>();
-  private ids = 0; private states = 0; private capacity = 0;
+  private types = new Map<string, number>(); private readonly rutArea: number;
+  private ids = 0; private states = 0; private capacity = 0; private readonly rate: number;
 
   /** @internal */ constructor(/** @internal */ readonly m: Module, o: WorldOptions, crew = 0) {
-    this.frame = new Frame(o.axes ?? 'y-up');
-    this.ptr = m._shw_world_create(o.stepHz ?? 400, o.maxStepsPerFrame ?? 0, o.maxVehicles ?? 0, crew);
+    this.frame = new Frame(o.axes ?? 'y-up'); this.rate = o.stepHz || 400;
+    this.ptr = m._shw_world_create(o.stepHz ?? 400, o.maxStepsPerFrame ?? 0, o.maxVehicles ?? 0, this.rutArea = o.rutArea || 4096, crew);
     this.scratch = m._malloc(8192);
   }
   dispose(): void { for (const v of [...this.vehicles]) v.remove(); for (const t of this.types.values()) this.m._sh_vehicle_type_destroy(this.ptr, t); this.m._sh_world_destroy(this.ptr); this.m._free(this.scratch); if (this.ids) { this.m._free(this.ids); this.m._free(this.states); } }
@@ -103,7 +110,7 @@ export class World {
   addMesh(o: { positions: ArrayLike<number>; indices?: ArrayLike<number>; surfaces?: ArrayLike<number>; surface?: SurfaceName; origin?: Vec3 }): number {
     const v = this.vertices(o.positions), n = v.length / 3, idx = o.indices ? Int32Array.from(o.indices) : Int32Array.from({ length: n }, (_, i) => i);
     const pv = this.copyIn(v, 'f'), pi = this.copyIn(idx, 'i'), ps = o.surfaces ? this.copyIn(o.surfaces, 'b') : 0;
-    const id = this.m._sh_world_add_mesh(this.ptr, this.d3(o.origin ?? v3()), pv, n, pi, idx.length / 3, ps, surfaces.indexOf(o.surface ?? 'asphalt'));
+    const id = this.m._sh_world_add_mesh(this.ptr, this.d3(o.origin ?? v3()), pv, n, pi, idx.length / 3, ps, this.frame.surfaceId(o.surface ?? 'asphalt'));
     this.m._free(pv); this.m._free(pi); if (ps) this.m._free(ps);
     if (id < 0) throw new Error('addMesh: the mesh is empty or an index is out of range');
     return id;
@@ -115,9 +122,43 @@ export class World {
   addHeightfield(o: { nx: number; ny: number; cell: number; heights: ArrayLike<number>; surfaces?: ArrayLike<number>; surface?: SurfaceName; origin?: Vec3 }): number {
     if (o.heights.length !== o.nx * o.ny) throw new Error(`addHeightfield: expected ${o.nx * o.ny} heights, got ${o.heights.length}`);
     const ph = this.copyIn(o.heights, 'f'), ps = o.surfaces ? this.copyIn(o.surfaces, 'b') : 0;
-    const id = (this.m._sh_world_add_heightfield as (...a: number[]) => number)(this.ptr, this.d3(o.origin ?? v3()), o.nx, o.ny, o.cell, ph, ps, surfaces.indexOf(o.surface ?? 'grass'));
+    const id = (this.m._sh_world_add_heightfield as (...a: number[]) => number)(this.ptr, this.d3(o.origin ?? v3()), o.nx, o.ny, o.cell, ph, ps, this.frame.surfaceId(o.surface ?? 'grass'));
     this.m._free(ph); if (ps) this.m._free(ps); return id;
   }
+  /** Take ground away again when a part of your level is unloaded. */
+  removeMesh(id: number): void { this.m._sh_world_remove_mesh(this.ptr, id); }
+  removeHeightfield(id: number): void { this.m._sh_world_remove_heightfield(this.ptr, id); }
+  surface(name: SurfaceName): Surface {
+    const p = this.m._malloc(64); this.m._sh_world_get_surface(this.ptr, this.frame.surfaceId(name), p); const s = {} as Surface; surfaceFields.forEach((k, i) => { s[k] = this.m.HEAPF32[(p >> 2) + i]; }); this.m._free(p); return s;
+  }
+  /**
+   * Changes a surface, or makes one of your own that starts as a copy of `like`. Its name then works wherever a surface is asked for;
+   * the number returned is for the `surfaces` arrays.
+   *
+   * `world.setSurface('clay', { cohesion: 9000 }, 'mud')`
+   */
+  setSurface(name: SurfaceName, values: Partial<Surface>, like: SurfaceName = 'asphalt'): number {
+    const s = { ...this.surface(this.frame.surfaces.includes(name) ? name : like), ...values }, id = this.frame.surfaceSlot(name), p = this.copyIn(surfaceFields.map(k => s[k]), 'f'); this.m._sh_world_set_surface(this.ptr, id, p); this.m._free(p); return id;
+  }
+
+  // ---- ruts in soft ground (mud, sand, snow)
+  /** Keeps the depth of the ruts in a rectangle up to date, for a texture. `corner` is where it begins, `nx` and `ny` are its metres along the core's x and y axes, as in addHeightfield. */
+  rutMap(o: { corner: Vec3; nx: number; ny: number }): RutMap { return new RutMap(this.frame, o.corner, o.nx, o.ny, (since, epoch) => this.ruts(since, epoch)); }
+  /** The tiles that have changed since step `since`. A RutMap does this for you. */
+  ruts(since = -1, epoch = -1): RutTiles {
+    const m = this.m, step = m._shw_steps(this.ptr), rate = this.rate, size = 4 * 258, most = 64;
+    // Once the store is full, old ruts vanish without a word: look at everything once a second.
+    const all = since < 0 || epoch !== this.epoch || (Math.floor(step / rate) !== Math.floor(since / rate) && m._shw_get_ruts(this.ptr, 0, 0, 0, 1 << 30) >= this.rutArea), from = all ? 0 : since;
+    const count = !all && step === since ? 0 : m._shw_get_ruts(this.ptr, from, 0, 0, 1 << 30), out: RutTiles = { step, epoch: this.epoch, all, count, at: new Int32Array(2 * count), depth: new Float32Array(256 * count) }; if (!count) return out;
+    const p = m._malloc(4 + most * size), t = p + 4; m.HEAP32[p >> 2] = 0;
+    for (let k = 0; m.HEAP32[p >> 2] >= 0;) { const n = m._shw_get_ruts(this.ptr, from, p, t, most); for (let i = 0; i < n; ++i, ++k) { const b = (t + i * size) >> 2; out.at[2 * k] = m.HEAP32[b]; out.at[2 * k + 1] = m.HEAP32[b + 1]; out.depth.set(m.HEAPF32.subarray(b + 2, b + 258), 256 * k); } }
+    m._free(p); return out;
+  }
+  /** How far the ground lies below where you made it at this place [m]. */
+  rutDepth(p: Vec3): number { const [x, y] = this.frame.toCore(p); return this.m._sh_world_rut_depth(this.ptr, x, y); }
+  /** Makes all ground even again. */
+  clearRuts(): void { this.m._sh_world_clear_ruts(this.ptr); ++this.epoch; }
+
   setGravity(g: Vec3): void { this.m._sh_world_set_gravity(this.ptr, ...this.frame.toCore(g)); }
   setAir(wind: Vec3, density = 1.204, temperatureC = 20): void { this.m._sh_world_set_air(this.ptr, ...this.frame.toCore(wind), density, temperatureC); }
 
@@ -166,11 +207,11 @@ export class World {
   hash(): string { const h = (x: number) => (x >>> 0).toString(16).padStart(8, '0'); return h(this.m._shw_hash_hi(this.ptr)) + h(this.m._shw_hash_lo(this.ptr)); }
   /** Copies the whole state, for rollback or replay. Pass the previous array to reuse it. */
   save(into?: Uint8Array): Uint8Array { const n = this.m._sh_world_snapshot_size(this.ptr), p = this.m._malloc(n); this.m._sh_world_save(this.ptr, p); const out = into && into.length === n ? into : new Uint8Array(n); out.set(this.m.HEAPU8.subarray(p, p + n)); this.m._free(p); return out; }
-  restore(state: Uint8Array): void { const p = this.m._malloc(state.length); this.m.HEAPU8.set(state, p); const ok = this.m._sh_world_restore(this.ptr, p); ++this.epoch; this.m._free(p); if (!ok) throw new Error('restore: this snapshot was taken with different vehicles or bodies'); this.refresh(); }
+  restore(state: Uint8Array): void { const p = this.m._malloc(state.length); this.m.HEAPU8.set(state, p); const ok = this.m._sh_world_restore(this.ptr, p, state.length); ++this.epoch; this.m._free(p); if (!ok) throw new Error('restore: this snapshot was taken with different vehicles or bodies, or with a larger rutArea'); this.refresh(); }
   raycast(from: Vec3, to: Vec3): RayHit | null {
     const f = this.d3(from, 0), d = this.f3({ x: to.x - from.x, y: to.y - from.y, z: to.z - from.z }, 1), o = this.at(2);
     if (!this.m._sh_world_raycast(this.ptr, f, d, o, o + 4, o + 16)) return null;
-    const F = this.m.HEAPF32, t = F[o >> 2]; return { fraction: t, point: { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, z: from.z + (to.z - from.z) * t }, normal: this.frame.fromCore(v3(), F[(o >> 2) + 1], F[(o >> 2) + 2], F[(o >> 2) + 3]), surface: surfaces[this.m.HEAP32[(o + 16) >> 2]] };
+    const F = this.m.HEAPF32, t = F[o >> 2]; return { fraction: t, point: { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, z: from.z + (to.z - from.z) * t }, normal: this.frame.fromCore(v3(), F[(o >> 2) + 1], F[(o >> 2) + 2], F[(o >> 2) + 3]), surface: this.frame.surfaces[this.m.HEAP32[(o + 16) >> 2]] };
   }
   /** @internal */ mesh(p: number): MeshData {
     const I = this.m.HEAP32, b = p >> 2, nv = I[b + 5], ni = I[b + 6], np = I[b + 7], uv = I[b + 2] >> 2;
@@ -286,7 +327,7 @@ export class Body {
     I[i] = o.shape === 'box' ? 0 : o.shape === 'sphere' ? 1 : 2;
     // Half extents have no sign, only an order.
     F[i + 1] = o.shape === 'box' ? h.x : (o.radius ?? 0.5); F[i + 2] = up ? h.z : h.y; F[i + 3] = o.shape === 'cylinder' ? (o.halfHeight ?? 0.5) : up ? h.y : h.z;
-    F[i + 4] = o.mass; F[i + 5] = o.friction ?? 0.6; I[i + 6] = surfaces.indexOf(o.surface ?? 'concrete'); this.id = w.m._sh_world_add_body(w.ptr, p);
+    F[i + 4] = o.mass; F[i + 5] = o.friction ?? 0.6; I[i + 6] = w.frame.surfaceId(o.surface ?? 'concrete'); this.id = w.m._sh_world_add_body(w.ptr, p);
   }
   set(position: Vec3, rotation: Quat, velocity: Vec3, angularVelocity: Vec3): void {
     const w = this.w, a = w.frame.axes === 'y-up-left' ? { x: -angularVelocity.x, y: -angularVelocity.y, z: -angularVelocity.z } : angularVelocity;

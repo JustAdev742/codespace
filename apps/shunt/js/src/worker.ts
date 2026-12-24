@@ -14,7 +14,8 @@
 import { State } from './layout';
 import { VehicleState, type Heaps } from './state';
 import type { World } from './index';
-import { Frame as AxesFrame, VehicleFileError, q4, v3, type Axes, type BodyOptions, type Damage, type Deforming, type InputDevice, type Member, type MeshData, type ModelMesh, type Quat, type RayHit, type Vec3 } from './types';
+import { RutMap, type RutTiles } from './ruts';
+import { Frame as AxesFrame, VehicleFileError, q4, v3, type Axes, type BodyOptions, type Damage, type Deforming, type InputDevice, type Member, type MeshData, type ModelMesh, type Quat, type RayHit, type Surface, type SurfaceName, type Vec3 } from './types';
 import type { Added, Answer, Call, Frame, RemoteOptions, StepInput } from './protocol';
 export type { RemoteOptions } from './protocol';
 
@@ -71,8 +72,18 @@ export class RemoteWorld {
 
   addGround(...a: Parameters<World['addGround']>): void { this.tell('addGround', ...a); }
   /** See `World.addMesh`. The arrays are copied. */
-  addMesh(...a: Parameters<World['addMesh']>): void { this.tell('addMesh', ...a); }
-  addHeightfield(...a: Parameters<World['addHeightfield']>): void { this.tell('addHeightfield', ...a); }
+  addMesh(...a: Parameters<World['addMesh']>): number { this.tell('addMesh', ++this.keys, ...a); return this.keys; }
+  addHeightfield(...a: Parameters<World['addHeightfield']>): number { this.tell('addHeightfield', ++this.keys, ...a); return this.keys; }
+  removeMesh(id: number): void { this.tell('removeMesh', id); }
+  removeHeightfield(id: number): void { this.tell('removeHeightfield', id); }
+  /** See `World.setSurface`. */
+  setSurface(name: SurfaceName, values: Partial<Surface>, like: SurfaceName = 'asphalt'): number { this.tell('setSurface', name, values, like); return this.axes.surfaceSlot(name); }
+  /** See `World.rutMap`. The depths arrive a frame or two after the wheel. */
+  rutMap(o: { corner: Vec3; nx: number; ny: number }): RutMap {
+    let news: RutTiles | null = null, asked = false;
+    return new RutMap(this.axes, o.corner, o.nx, o.ny, (since, epoch) => { const r = news; news = null; if (!r && !asked) { asked = true; this.ask<RutTiles>('ruts', since, epoch).then(x => { news = x; asked = false; }, () => { asked = false; }); } return r; });
+  }
+  clearRuts(): void { this.tell('clearRuts'); }
   setGravity(g: Vec3): void { this.tell('setGravity', plain(g)); }
   setAir(wind: Vec3, density?: number, temperatureC?: number): void { this.tell('setAir', plain(wind), density, temperatureC); }
   addBody(o: BodyOptions): RemoteBody { const b = new RemoteBody(this, ++this.keys); this.bodies.push(b); this.tell('addBody', b.key, o.halfExtents ? { ...o, halfExtents: plain(o.halfExtents) } : o); return b; }

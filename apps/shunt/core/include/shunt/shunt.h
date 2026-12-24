@@ -101,8 +101,11 @@ typedef struct sh_rut_tile {
   float depth[256];         /* how far the ground lies below where it was made; heaps are below zero [m] */
 } sh_rut_tile;
 /* Copies up to `max` tiles that were marked after the world had taken `since` steps. *next is where to look, 0 at first; it is set to where
- * to go on, or to -1 when there are no more. Returns the number of tiles. */
+ * to go on, or to -1 when there are no more. Returns the number of tiles. With `out` NULL they are only counted. */
 SH_API int sh_world_get_ruts(const sh_world* w, uint64_t since, int* next, sh_rut_tile* out, int max);
+/* The same depths for a rectangle of nx x ny cells, x fastest, to be put into a texture for example. Cell (i, j) reaches from i / 16 to
+ * (i + 1) / 16 metres along x, and from j / 16 to (j + 1) / 16 along y. Returns the number of tiles with ruts in it. */
+SH_API int sh_world_read_ruts(const sh_world* w, int i, int j, int nx, int ny, float* out);
 SH_API float sh_world_rut_depth(const sh_world* w, double x, double y);
 SH_API void sh_world_clear_ruts(sh_world* w); /* makes all ground even again */
 

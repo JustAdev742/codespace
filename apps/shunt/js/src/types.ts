@@ -4,8 +4,19 @@ export interface Vec3 { x: number; y: number; z: number }
 export interface Quat { x: number; y: number; z: number; w: number }
 export type Axes = 'y-up' | 'y-up-left' | 'z-up';
 
-export const surfaces = ['asphalt', 'asphalt-wet', 'concrete', 'gravel', 'dirt', 'mud', 'sand', 'grass', 'snow', 'ice', 'metal', 'rumble'] as const;
-export type SurfaceName = (typeof surfaces)[number];
+const builtIn = ['asphalt', 'asphalt-wet', 'concrete', 'gravel', 'dirt', 'mud', 'sand', 'grass', 'snow', 'ice', 'metal', 'rumble'] as const;
+/** One of the built-in surfaces, or one that you have made with `setSurface`. */
+export type SurfaceName = (typeof builtIn)[number] | (string & {});
+/** The built-in surfaces, in the order of their numbers. */
+export const surfaces: readonly SurfaceName[] = builtIn;
+/** What the ground is made of. Everything after `water` is for soft ground: Bekker's pressure-sinkage and Mohr-Coulomb's shear strength. */
+export interface Surface {
+  /** Peak friction, compared with dry asphalt. */ grip: number; /** Sliding friction / peak friction. */ slide: number; /** Extra rolling resistance coefficient. */ rolling: number;
+  /** Height and wavelength of the bumps that tires feel [m]. */ roughness: number; roughnessLength: number; /** Depth of the water on it [m]. */ water: number;
+  /** Stiffness of the soil [N/m^(n+1)], [N/m^(n+2)]; both 0: hard ground. */ kc: number; kphi: number; n: number;
+  /** Shear strength [Pa], and the tangent of the friction angle. */ cohesion: number; tanPhi: number; /** How far soil moves before it is as strong as that [m]. */ shearK: number;
+  density: number; /** Of the soft layer, with hard ground below it [m]; 0: no bottom. */ depth: number;
+}
 export type InputDevice = 'keyboard' | 'gamepad' | 'wheel';
 
 /** What the player is doing. Change the fields at any time; they are read on the next step. */
@@ -99,7 +110,11 @@ export const q4 = (): Quat => ({ x: 0, y: 0, z: 0, w: 1 });
 
 /** @internal Moves vectors and rotations between the host's axes and the core's (z up). */
 export class Frame {
+  /** Names of the surfaces by their number in the core. */ readonly surfaces: SurfaceName[] = [...surfaces];
   constructor(readonly axes: Axes) {}
+  surfaceId(s: SurfaceName): number { const i = this.surfaces.indexOf(s); if (i < 0) throw new Error(`there is no surface "${s}"; the built-in ones are ${surfaces.join(', ')}, and setSurface makes your own`); return i; }
+  /** The number of a surface that may be new. */
+  surfaceSlot(s: SurfaceName): number { let i = this.surfaces.indexOf(s); if (i < 0) { if (this.surfaces.length >= 32) throw new Error('setSurface: there can be 32 surfaces at most'); i = this.surfaces.push(s) - 1; } return i; }
   toCore(v: Vec3): [number, number, number] { return this.axes === 'z-up' ? [v.x, v.y, v.z] : this.axes === 'y-up' ? [v.x, -v.z, v.y] : [v.x, v.z, v.y]; }
   fromCore(o: Vec3, x: number, y: number, z: number): Vec3 { if (this.axes === 'z-up') { o.x = x; o.y = y; o.z = z; } else if (this.axes === 'y-up') { o.x = x; o.y = z; o.z = -y; } else { o.x = x; o.y = z; o.z = y; } return o; }
   // A mirrored frame reverses the sense of rotation, so the vector part changes sign.

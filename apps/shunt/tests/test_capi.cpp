@@ -18,10 +18,10 @@ static void threads(void (*job)(void*, int), void* ctx, int n, void*) {   // wor
 
 struct Host {
   sh_world* w; std::vector<sh_vehicle_type*> types; std::vector<int> cars;
-  explicit Host(bool jobs = false, int n = 1, const char* car = "sedan") {
+  void ground(int surface) { const float v[] = {-500, -500, 0, 500, -500, 0, 500, 500, 0, -500, 500, 0}; const int32_t t[] = {0, 1, 2, 0, 2, 3}; sh_world_add_mesh(w, nullptr, v, 4, t, 2, nullptr, surface); }
+  explicit Host(bool jobs = false, int n = 1, const char* car = "sedan", int surface = SH_ASPHALT) {
     sh_world_desc d{}; d.allocator = {countAlloc, countFree, nullptr}; if (jobs) d.jobs.run = threads;
-    w = sh_world_create(&d);
-    const float v[] = {-500, -500, 0, 500, -500, 0, 500, 500, 0, -500, 500, 0}; const int32_t t[] = {0, 1, 2, 0, 2, 3}; sh_world_add_mesh(w, nullptr, v, 4, t, 2, nullptr, SH_ASPHALT);
+    w = sh_world_create(&d); ground(surface);
     std::string js = file(car); char err[1024]; types.push_back(sh_vehicle_type_create(w, js.data(), js.size(), err, sizeof err)); if (!types[0]) std::printf("    %s\n", err);
     for (int i = 0; i < n; ++i) { double p[3] = {0, 4.0 * i, 0}; cars.push_back(sh_vehicle_create(w, types[0], p, nullptr)); }
   }
@@ -50,6 +50,27 @@ TEST(capi, rollback_reproduces_the_same_future) {
 TEST(capi, results_do_not_depend_on_threads) {
   Host a(false, 6), b(true, 6); for (Host* h : {&a, &b}) for (int i = 0; i < 6; ++i) h->drive(i, 0.1f * i - 0.2f, 1);
   sh_world_step_fixed(a.w, 400); sh_world_step_fixed(b.w, 400); CHECK(sh_world_hash(a.w) == sh_world_hash(b.w));
+}
+
+// A host draws the ruts: from the tiles that have changed, or from a rectangle that it puts into a texture.
+TEST(capi, ruts_reach_the_host_without_allocating) {
+  Host h(false, 1, "sedan", SH_MUD); sh_surface mud; CHECK(sh_world_get_surface(h.w, SH_MUD, &mud) == 1); sh_vehicle_state s; const double at[3] = {0.3, 0.2, 0}; const float v0[3] = {15, 0, 0}; sh_vehicle_place(h.w, h.cars[0], at, nullptr, v0);
+  h.drive(0, 0.05f, 0.5f); sh_world_step(h.w, 0.1f); const long before = gAllocs; for (int i = 0; i < 300; ++i) sh_world_step(h.w, 1 / 60.f); CHECK(gAllocs == before);
+  const int all = sh_world_get_ruts(h.w, 0, nullptr, nullptr, 1 << 30); INFO("capi/rutted_tiles_after_5_s", all, ""); CHECK(all > 40);
+  // Nothing is lost when the tiles come in pieces, and both ways to read them agree.
+  std::vector<sh_rut_tile> tile(all); int n = 0; for (int next = 0; next >= 0;) n += sh_world_get_ruts(h.w, 0, &next, tile.data() + n, std::min(7, all - n + 1)); CHECK(n == all);
+  const int i0 = -40, j0 = -56, nx = 1900, ny = 400; std::vector<float> map((size_t)nx * ny, 9.0f); const int inside = sh_world_read_ruts(h.w, i0, j0, nx, ny, map.data()); int wrong = 0, seen = 0; float deepest = 0, highest = 0;
+  for (const auto& t : tile) { bool in = false; for (int j = 0; j < 16; ++j) for (int i = 0; i < 16; ++i) { const int x = 16 * t.x + i - i0, y = 16 * t.y + j - j0; if (x < 0 || y < 0 || x >= nx || y >= ny) continue; in = true; const float d = t.depth[16 * j + i]; wrong += map[(size_t)y * nx + x] != d; deepest = std::max(deepest, d); highest = std::min(highest, d); } seen += in; }
+  CHECK(wrong == 0); CHECK(seen == inside); double sum = 0; for (float x : map) sum += std::fabs(x); double sum2 = 0; for (const auto& t : tile) for (float x : t.depth) sum2 += std::fabs(x); if (seen == all) CHECK_NEAR(sum, sum2, 1e-3 * sum2);
+  METRIC("capi/deepest_rut", deepest * 1000, 8, 350, "mm"); METRIC("capi/highest_wall", -highest * 1000, 2, 160, "mm");
+  sh_vehicle_get_state(h.w, h.cars[0], &s); CHECK(s.wheel[3].surface == SH_MUD); CHECK(sh_world_rut_depth(h.w, s.wheel[3].pose.position[0], s.wheel[3].pose.position[1]) > 0.003f);
+  // Only what has been marked since then comes again.
+  const uint64_t now = sh_world_steps(h.w); CHECK(sh_world_get_ruts(h.w, now, nullptr, nullptr, 1 << 30) == 0); sh_world_step(h.w, 1 / 60.f); const int fresh = sh_world_get_ruts(h.w, now, nullptr, nullptr, 1 << 30); CHECK(fresh > 0 && fresh < 20);
+  sh_world_clear_ruts(h.w); CHECK(sh_world_get_ruts(h.w, 0, nullptr, nullptr, 1 << 30) == 0); CHECK(sh_world_rut_depth(h.w, 5, 0) == 0);
+  // Your own surface: the same mud over hard ground 5 cm down.
+  mud.depth = 0.05f; mud.kphi *= 0.1f; CHECK(sh_world_set_surface(h.w, SH_USER_SURFACE, &mud) == 1); CHECK(sh_world_set_surface(h.w, 32, &mud) == 0); CHECK(sh_world_remove_mesh(h.w, 0) == 1); h.ground(SH_USER_SURFACE);
+  sh_vehicle_place(h.w, h.cars[0], at, nullptr, v0); for (int i = 0; i < 60; ++i) sh_world_step(h.w, 1 / 60.f); sh_vehicle_get_state(h.w, h.cars[0], &s); CHECK(s.wheel[3].surface == SH_USER_SURFACE); double most = 0; for (int i = 0; i < 160; ++i) for (int j = -16; j < 32; ++j) most = std::max(most, (double)sh_world_rut_depth(h.w, i / 16.0, j / 16.0));
+  METRIC("capi/rut_down_to_hard_ground", most * 1000, 40, 51, "mm");
 }
 
 // A part of the level is unloaded and another one takes its place, while cars are asleep on the ground.

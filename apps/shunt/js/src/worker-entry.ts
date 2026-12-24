@@ -4,7 +4,7 @@ import { VehicleFileError, type BodyOptions, type ModelMesh, type Quat, type Vec
 import type { Added, Answer, Call, Frame, RemoteOptions, StepInput } from './protocol';
 
 const port = globalThis as unknown as { postMessage(m: unknown, transfer?: Transferable[]): void; onmessage: ((e: MessageEvent<Call>) => void) | null };
-let world: World; const bodies = new Map<number, Body>(), meshes = new Map<number, { car: Vehicle; mesh: DeformingMesh }>(), spare: ArrayBuffer[] = [];
+let world: World; const ground = new Map<number, number>(), bodies = new Map<number, Body>(), meshes = new Map<number, { car: Vehicle; mesh: DeformingMesh }>(), spare: ArrayBuffer[] = [];
 const car = (id: number): Vehicle => { const v = world.vehicles.find(x => x.id === id); if (!v) throw new Error('this vehicle has been removed'); return v; };
 /** A buffer of exactly this size, used again if one has come back. */
 const buffer = (size: number): ArrayBuffer => { const i = spare.findIndex(b => b.byteLength === size); return i < 0 ? new ArrayBuffer(size) : spare.splice(i, 1)[0]; };
@@ -23,8 +23,13 @@ function frame(steps: number): void {
 const table: Record<string, (...a: never[]) => unknown> = {
   async load(o: RemoteOptions) { const s = await loadShunt(o); world = s.createWorld(o); return s.threads; },
   addGround: (...a: Parameters<World['addGround']>) => world.addGround(...a),
-  addMesh: (...a: Parameters<World['addMesh']>) => world.addMesh(...a),
-  addHeightfield: (...a: Parameters<World['addHeightfield']>) => world.addHeightfield(...a),
+  addMesh: (key: number, ...a: Parameters<World['addMesh']>) => void ground.set(key, world.addMesh(...a)),
+  addHeightfield: (key: number, ...a: Parameters<World['addHeightfield']>) => void ground.set(key, world.addHeightfield(...a)),
+  removeMesh: (key: number) => { world.removeMesh(ground.get(key) ?? -1); ground.delete(key); },
+  removeHeightfield: (key: number) => { world.removeHeightfield(ground.get(key) ?? -1); ground.delete(key); },
+  setSurface: (...a: Parameters<World['setSurface']>) => world.setSurface(...a),
+  ruts: (since: number, epoch: number) => world.ruts(since, epoch),
+  clearRuts: () => world.clearRuts(),
   setGravity: (g: Vec3) => world.setGravity(g),
   setAir: (...a: Parameters<World['setAir']>) => world.setAir(...a),
   raycast: (a: Vec3, b: Vec3) => world.raycast(a, b),
