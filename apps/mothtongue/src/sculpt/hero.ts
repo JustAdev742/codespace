@@ -142,8 +142,9 @@ export function heroFigure(): Figure & { seam: P3[] } {
     lump((x, y, z) => inside(x, y, z) - 0.007, BONE.head, felted('madderDeep', 0.9), 0, { dab: true }),
     // The rim, turned over.
     lump(ring(lip, 0.108, 0.158, 0.021, [Math.PI / 2 + slope, 0, 0]), BONE.head, wool('moorit', 1.35), 0.02),
-    // A toggle at the throat.
-    lump(limb([-0.05, 1.325, 0.196], [0.05, 1.335, 0.194], 0.014, 0.014), BONE.chest, timber('timberPale', 1.1), 0.006),
+    // A toggle at the throat, whittled out of something, and what holds it.
+    lump(limb([-0.034, 1.322, 0.194], [0.04, 1.331, 0.192], 0.0095, 0.0115), BONE.chest, timber('bark', 1.2), 0.003),
+    lump(limb([0.004, 1.352, 0.188], [0.002, 1.3, 0.197], 0.0072, 0.0072), BONE.chest, leather('bark', 0.6), 0.003),
     // Mended, and mended again.
     patch([0.27, 0.62, 0.12], [0.09, 0.08, 0.16], [0, 0.6, 0.2], 'indigo', BONE.coatFL),
     patch([-0.2, 0.7, -0.24], [0.075, 0.1, 0.14], [0, 0.5, -0.12], 'oatDark', BONE.coatBR),
@@ -177,7 +178,7 @@ export function heroFigure(): Figure & { seam: P3[] } {
       // What the Tongue hangs on: over one shoulder, under the other arm, and round behind, where it is tied to it twice.
       const leather_ = { ...leather('bark', 0.92), rough: 0.62 };
       const worn: Field = (x, y, z) => Math.min(coat(x, y, z), cape(x, y, z));
-      const [top, foot]: [P3, P3] = [[-0.135, 1.425, -0.02], [0.215, 1.0, 0.0]];
+      const [top, foot]: [P3, P3] = [[-0.2, 1.392, -0.012], [0.215, 1.0, 0.0]];
       baldric(out, worn, top, foot, 0.026, leather_, metal('ironWorn', 0.85), far);
     },
     tone: (p, n, c) => {

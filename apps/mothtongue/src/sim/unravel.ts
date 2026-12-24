@@ -84,7 +84,9 @@ const NEVER_SHOUTED = new Set(['back', 'asleep', 'up']);
 function sightOf(d: Detail): Sight {
   const { truth } = d;
   const cry = truth.deed === 'bonfire' && !NEVER_SHOUTED.has(truth.prop) ? CRY_OF[d.thing] : undefined;
-  return { detail: d, truth, shout: cry ? CRIES[cry].shout : null, who: truth.witness, place: truth.place, really: IT_WAS[truth.prop] ?? '' };
+  // The first of them all: she shouted that before anybody had made it into anything.
+  const shout = cry ? CRIES[cry].shout : truth.deed === 'ferry' && truth.prop === 'goat' ? CRIES.horns.shout : null;
+  return { detail: d, truth, shout, who: truth.witness, place: truth.place, really: IT_WAS[truth.prop] ?? '' };
 }
 
 /** The reel for one story, as one town has it. */

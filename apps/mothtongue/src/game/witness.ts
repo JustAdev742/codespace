@@ -1,6 +1,7 @@
 // What is sewn under the pictures when the night is over: who said so, and how far they can be trusted.
 
 import { ANSEL, BRAM, DUNSTAN, HOB, JESSOP, MAUD, NAN, NOB, PERKIN, PYM, RECRUITS, SORREL, TOBIT, WILF } from '../sim/folk.ts';
+import { idOf } from '../sim/souls.ts';
 import type { Ending } from '../sim/types.ts';
 
 export const TRUSTED: Record<number, readonly string[]> = {
@@ -17,6 +18,7 @@ export const TRUSTED: Record<number, readonly string[]> = {
   [WILF]: ['Wilf, who has a weak chest', 'Wilf, who doesn’t do Thursdays', 'Wilf, from further off than he’ll admit'],
   [SORREL]: ['Sorrel, who doesn’t miss much', 'Sorrel, who nearly saw how it was done', 'Sorrel, who looked twice'],
   [PYM]: ['The Herald, who was never here', 'The Herald, who had a cold', 'The Herald, who has a list'],
+  [idOf('wherry')]: ['The ferrywoman, with the sun in her eyes', 'The ferrywoman, who had just lost a ferry', 'The ferrywoman, up to her neck in it'],
 };
 
 /** `*` stands for whoever was last. */

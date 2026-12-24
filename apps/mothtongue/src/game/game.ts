@@ -1,7 +1,8 @@
 // The whole evening: the title being sewn while the clay dries, the field, stopping, and what was said.
 
 import * as THREE from 'three';
-import { lineIn } from '../audio/chorus.ts';
+import { homeLine, lineIn } from '../audio/chorus.ts';
+import { ahead } from '../player/ahead.ts';
 import { Sound } from '../audio/sound.ts';
 import { arrange } from '../input/glass.ts';
 import { Input, type Nav } from '../input/input.ts';
@@ -13,10 +14,13 @@ import { Title } from '../render/title.ts';
 import { PYM, isTruth } from '../sim/lines.ts';
 import type { SimEvent, World } from '../sim/types.ts';
 import { AWAY, START, ground } from '../sim/bonfire.ts';
-import { evening } from '../sim/country.ts';
+import { homeIndex, type ClayEvent } from '../sim/clay.ts';
+import { duskRoad, evening } from '../sim/country.ts';
 import { idOf } from '../sim/souls.ts';
 import { songOf } from '../sim/town.ts';
 import { clamp, forward, lerp, rightOf, smooth, wrap, yawTo } from '../sim/vec.ts';
+import { POURED } from '../sim/words/home.ts';
+import { NAMES } from '../sim/words/names.ts';
 import { Captions } from '../ui/captions.ts';
 import { glassCard, handsCard } from '../ui/hands.ts';
 import { Menu, capSize, type Page } from '../ui/menu.ts';
@@ -26,14 +30,20 @@ import { LINEN, PALE, badge, bare, clapper, tape, weave } from '../ui/sewn.ts';
 import { keepSettings, readSettings, type Settings } from '../ui/settings.ts';
 import { Album } from './album.ts';
 import { FOV, type Eye } from './camera.ts';
+import { ClayRoom, makeClay } from './clay.ts';
 import { Film } from './film.ts';
 import { makeCast, makeCountry, makeHome, type Country } from './cast.ts';
+import { Hearth } from './hearth.ts';
+import { keepLife, readLife, type Kept } from './keep.ts';
 import { nameOf } from './names.ts';
 import { Night } from './night.ts';
 import { Show, type Cast, type Shot } from './show.ts';
 import type { Take } from './take.ts';
 
 const WHERRY = idOf('wherry');
+const MARL = idOf('marl');
+/** The first time anybody calls her anything: how long after that it begins to be sewn, how long that takes, and when it comes undone again. */
+const CROWN = { from: 0.95, sewn: 1.5, off: 4.5, gone: 9 } as const;
 /** How long it takes the camera to come round behind her when the night begins. */
 const ROUND = 3;
 
@@ -66,7 +76,7 @@ const pullTag = (key: string): HTMLCanvasElement =>
     },
   }, 2, 9);
 
-export type Stage = 'sewing' | 'title' | 'play' | 'stopped' | 'closing' | 'album';
+export type Stage = 'dark' | 'clay' | 'sewing' | 'title' | 'play' | 'stopped' | 'closing' | 'album';
 
 /** Sharpness gives way before smoothness does, and smooth edges after that. How many dots there are for each of the page's, and how many times the edges are gone over. */
 const DESK = [[1, 4], [0.85, 4], [0.72, 4], [0.6, 4], [0.52, 2]] as const;
@@ -136,12 +146,28 @@ export class Game {
   private dim = 0;
   private shut = 0;
   private turning: (() => void) | null = null;
+  /** How long it takes to shut, and to open again; and whether it is being kept shut until something is ready. */
+  private lids: readonly [number, number] = [0.34, 0.8];
+  private asleep = false;
   /** Whether it was being held shut, a moment ago, until there was somewhere to go. */
   private waited = false;
   /** When the rest of the country is finished. */
   private abroad: Promise<void> = Promise.resolve();
   /** And the village, from when anybody first asked for it. */
   private built: Promise<void> | null = null;
+  /** The bench that everything starts at, while there is anybody sitting at it, and the dark on either side of that. */
+  room: ClayRoom | null = null;
+  readonly hearth = new Hearth();
+  /** Which life this is, if it is one that anybody would want back. */
+  private life: Kept | null = null;
+  /** Everybody, out of clay; from when anybody first asked for them. */
+  private sculpted: Promise<Cast> | null = null;
+  /** How long since they first called her something. */
+  private crown = -1;
+  /** Whoever is waiting for so many seconds to have gone by. */
+  private waits: { t: number; go: () => void }[] = [];
+  /** A scrap of cloth with a key on it, for the bench: nothing there is big enough to tie one to. */
+  private readonly scrap = document.createElement('div');
   private village: Country | null = null;
   private cast: Cast | null = null;
   private closed = 0;
@@ -190,7 +216,9 @@ export class Game {
     this.lie();
     this.words = new Captions(nameOf);
     this.words.portrait = (id) => this.show?.portrait(id) ?? null;
-    sheet.append(h1, c, this.words.el, this.album.el, this.patches.el, this.motto, this.menu.el);
+    this.scrap.style.cssText = 'position:absolute;left:0;top:0;z-index:2;opacity:0;transition:opacity .25s ease;pointer-events:none;transform-origin:50% 0';
+    this.scrap.setAttribute('aria-hidden', 'true');
+    sheet.append(h1, c, this.scrap, this.hearth.el, this.words.el, this.album.el, this.patches.el, this.motto, this.menu.el);
     const { w, h } = this.pixels();
     r.setSize(w, h, false);
     this.print = new Print(r, w, h);
@@ -248,6 +276,7 @@ export class Game {
     this.r.setSize(w, h, false);
     if (this.show) this.show.resize(w, h);
     else this.print.resize(w, h);
+    this.room?.resize(w / h);
     this.over.aspect = w / h;
     this.over.updateProjectionMatrix();
     this.album.layout();
@@ -266,12 +295,35 @@ export class Game {
     this.sound.to(s);
   }
 
-  /** Mixes the paint, sews the title, sculpts everybody, and opens. */
-  async load(): Promise<void> {
+  private async mix(): Promise<void> {
     light.uStuff.value = await mixed();
     this.print.uniforms.uStuff.value = light.uStuff.value;
+  }
+
+  private people(most?: number): Promise<Cast> {
+    return (this.sculpted ??= makeCast((n, of) => (this.made = n / of), most));
+  }
+
+  /** Whoever it is only wants to look at one thing, and hasn't come to pick up where they left off. */
+  private loose = false;
+
+  /** Mixes the paint, sews the title, sculpts everybody, and opens. */
+  async load(loose = false): Promise<void> {
+    this.loose = loose;
+    await this.mix();
     this.r.domElement.style.opacity = '1';
-    const cast = await makeCast((n, of) => (this.made = n / of));
+    await this.prepare();
+    this.toTitle();
+    const { cast, show } = this;
+    if (!cast || !show) return;
+    // Somebody who stopped in the village will be wanting the village.
+    const first = !loose && readLife()?.chapter === 'home' ? this.raise() : Promise.resolve();
+    this.abroad = first.then(() => this.beyond(cast, show));
+  }
+
+  /** Stands everybody up in the field, and has a look at all of it, with nobody watching. */
+  private async prepare(): Promise<void> {
+    const cast = await this.people();
     this.cast = cast;
     this.made = 1;
     const { w, h } = this.pixels();
@@ -291,18 +343,167 @@ export class Game {
     // Everything is drawn once behind the cloth, so that nothing has to be made ready in front of anybody.
     show.scene.add(this.title.group);
     await show.warm(night.world);
-    this.toTitle();
-    this.abroad = this.beyond(cast, show);
   }
 
   /** The village, and everybody in it. Nobody makes it until somebody is going there. */
   private raise(): Promise<void> {
     return (this.built ??= (async () => {
       if (!this.cast || !this.show) return;
-      this.village = await makeHome(this.cast, Math.min(6, navigator.hardwareConcurrency || 4));
+      this.village ??= await makeHome(this.cast, Math.min(6, navigator.hardwareConcurrency || 4));
       await this.show.house(this.village);
     })());
   }
+
+  // ------------------------------------------------------------------ before any of it
+
+  /** From the very beginning: the dark, and somebody to light the lamp. */
+  async fresh(): Promise<void> {
+    this.to('dark');
+    this.hearth.light();
+    if (!light.uStuff.value) await this.mix();
+    const room = new ClayRoom(await makeClay(() => undefined));
+    room.resize(page.w / page.h);
+    await room.warm(this.r, this.print);
+    this.room = room;
+    this.r.domElement.style.opacity = '1';
+    // While somebody is busy with that, everything else there is gets made, by as many hands as can be spared.
+    const spare = clamp((navigator.hardwareConcurrency || 4) - 1, 1, 4);
+    if (!this.village) void this.people(spare).then(async (cast) => (this.village ??= await makeHome(cast, spare)));
+    this.menu.open({ name: 'In the dark', at: 'foot', items: [{ kind: 'go', label: 'Light the lamp', act: () => this.lamp() }] });
+  }
+
+  private lamp(): void {
+    this.menu.close();
+    this.hearth.out(1.5);
+    this.fade = this.linen = this.dim = this.shut = 0;
+    this.input.live = this.input.free = true;
+    if (this.input.device === 'touch') this.fill();
+    this.to('clay');
+  }
+
+  /** So many seconds, by the clock on the wall. */
+  private wait(t: number): Promise<void> {
+    return new Promise((go) => this.waits.push({ t, go }));
+  }
+
+  /** She is poured, and has to be left alone. That takes as long as it takes to make everything else. */
+  private async pour(home: number): Promise<void> {
+    this.life = { chapter: 'home', part: 'yard', home, seed: CLEAR[home % CLEAR.length] as number };
+    keepLife(this.life);
+    this.input.live = this.input.free = false;
+    this.menu.close();
+    this.hearth.light(true);
+    this.sound.pour();
+    this.to('dark');
+    let ready = false;
+    const talk = (async () => {
+      await this.wait(1.7);
+      for (const text of POURED.first) {
+        this.mutter(text);
+        await this.wait(3.6);
+      }
+      for (let i = 0; !ready; i++) {
+        await this.wait(1.9);
+        if (ready) break;
+        this.mutter(POURED.waiting[i % POURED.waiting.length] as string);
+        for (let k = 0; k < 9 && !(ready && k > 5); k++) await this.wait(0.6);
+      }
+      this.mutter(POURED.cold);
+      await this.wait(3.1);
+    })();
+    await this.wait(1);
+    this.room?.dispose();
+    this.room = null;
+    if (!this.show) await this.prepare();
+    await this.raise();
+    const { cast, show } = this;
+    ready = true;
+    await talk;
+    await this.skipTo(ahead('yard', NAMES[home] as string, this.life.seed));
+    this.hearth.out(1.6);
+    if (cast && show && !show.valley) this.abroad = this.beyond(cast, show);
+  }
+
+  /** Marl, from somewhere in the dark. */
+  private mutter(text: string): void {
+    this.words.say(MARL, text, 'talk', 'tape', null, []);
+    this.sound.mutter(MARL, text);
+  }
+
+  private heed(room: ClayRoom, e: ClayEvent): void {
+    switch (e.type) {
+      case 'say':
+        room.say(e.text);
+        this.words.say(MARL, e.text, 'talk', 'tape', null, []);
+        this.sound.mutter(MARL, e.text);
+        break;
+      case 'hum': {
+        const line = homeLine('', e.text, false);
+        this.words.say(MARL, e.text, 'sing', 'tape', line, []);
+        this.sound.mutter(MARL, e.text, line);
+        break;
+      }
+      case 'stage':
+        if (e.stage === 'ask') this.sound.clay('turned');
+        if (e.stage === 'over') void this.pour(homeIndex(room.clay));
+        break;
+      default:
+        this.sound.clay(e.type);
+        if (e.type === 'lean') this.input.thump(0.25, 0.15, 500);
+        if (e.type === 'pressed') this.input.thump(0.7, 0.5, 220);
+    }
+  }
+
+  /** All of the pictures there are before there is anything to take a picture of. */
+  private bench(real: number, draw: boolean): void {
+    const dt = Math.min(0.1, real);
+    const { room, stage, print } = this;
+    if (room && stage === 'clay') {
+      room.update(dt, room.touch(this.input));
+      for (const e of room.clay.events.splice(0)) this.heed(room, e);
+    }
+    this.linen += ((stage === 'stopped' ? 1 : 0) - this.linen) * (1 - Math.exp(-dt * 9));
+    this.words.hidden = stage === 'stopped';
+    this.words.calm = true;
+    const face = room?.face();
+    this.words.update(
+      dt,
+      (id) => {
+        const p = stage === 'dark' ? null : (room?.headOf(id) ?? null);
+        if (stage === 'dark') return { x: page.w * 0.5, y: page.h * 0.42, r: page.h * 0.05, mouth: null, far: 2, behind: false };
+        return p && { x: p.x * page.w, y: p.y * page.h, r: p.r * page.h, mouth: p.mouth && { x: p.mouth.x * page.w, y: p.mouth.y * page.h }, far: p.far, behind: p.behind };
+      },
+      null,
+      [],
+      [],
+      [],
+      face ? [{ x: face.x * page.w, y: face.y * page.h, w: face.r * 2.4 * page.h, h: face.r * 3.4 * page.h }] : [],
+    );
+    this.tie(room);
+    this.sound.bench(room && stage !== 'dark' ? room.noise : null, dt);
+    if (!draw || !room || this.hearth.shut) return;
+    const u = print.uniforms;
+    u.uFade.value = u.uDim.value = u.uShut.value = 0;
+    u.uLinen.value = 0.8 * this.linen;
+    u.uDrain.value = 0.7 * this.linen;
+    room.draw(this.r, print);
+  }
+
+  private tied = '';
+  /** What to press, for anybody who has been looking at it for a while without pressing anything. */
+  private tie(room: ClayRoom | null): void {
+    const at = room && this.stage === 'clay' && this.input.device !== 'touch' ? room.wants : null;
+    const key = at ? this.input.pointing ? 'Click' : (this.input.keyFor('ring') ?? '') : '';
+    this.scrap.style.opacity = key ? '1' : '0';
+    if (!key || !at) return;
+    if (key !== this.tied) {
+      this.tied = key;
+      this.scrap.replaceChildren(tape([key], { size: capSize() * 0.9, padX: capSize() * 0.5, padY: capSize() * 0.5, fray: 5 }, Math.min(2, devicePixelRatio), 5 + key.length));
+    }
+    this.scrap.style.transform = `translate(${(at.x * page.w).toFixed(1)}px, ${(at.y * page.h).toFixed(1)}px) translateX(-50%) rotate(${(2.4 * Math.sin(this.t * 1.9)).toFixed(2)}deg)`;
+  }
+
+  // ------------------------------------------------------------------ somewhere else
 
   /** Somewhere further on, with no title and no waiting for the rest of the world to be made on the way there. */
   async skipTo(world: World): Promise<void> {
@@ -323,7 +524,7 @@ export class Game {
 
   /** While somebody is busy in the field, everything on the other side of the gate is made, by as many hands as can be spared. */
   private async beyond(cast: Cast, show: Show): Promise<void> {
-    await show.settle(await makeCountry(cast, (navigator.hardwareConcurrency || 4) > 5 ? 3 : 2));
+    await show.settle(await makeCountry(cast, (navigator.hardwareConcurrency || 4) > 5 ? 3 : 2, this.village));
     const { rumour, tellers } = show;
     if (!rumour || !tellers) return;
     const film = new Film(this.r, rumour.spare, tellers, rumour.moth, (d) => this.album.find(d));
@@ -412,6 +613,8 @@ export class Game {
   private toTitle(): void {
     const { night, show } = this;
     if (!night || !show) return;
+    this.life = null;
+    this.crown = -1;
     night.again(this.seed, true);
     this.sound.again();
     night.shot = () => titleShot(this.t);
@@ -437,17 +640,40 @@ export class Game {
   // ------------------------------------------------------------------ pages
 
   private front(first = 0): Page {
+    const life = this.loose ? null : readLife();
+    const start: Page['items'] = life
+      ? [
+          { kind: 'go', label: 'Carry on', act: () => this.resume(life) },
+          { kind: 'go', label: 'Begin again', act: () => this.turn(() => void this.fresh()) },
+        ]
+      : [{ kind: 'go', label: 'Begin', act: () => this.begin() }];
+    const n = start.length;
     return {
       name: 'Mothtongue',
       at: 'foot',
       across: true,
       first,
       items: [
-        { kind: 'go', label: 'Begin', act: () => this.begin() },
-        { kind: 'go', label: 'Controls', act: () => this.menu.open(this.hands(() => this.menu.open(this.front(1)), 'lower')) },
-        { kind: 'go', label: 'Sound and camera', act: () => this.menu.open(this.dials(() => this.menu.open(this.front(2)), 'lower')) },
+        ...start,
+        { kind: 'go', label: 'Controls', act: () => this.menu.open(this.hands(() => this.menu.open(this.front(n)), 'lower')) },
+        { kind: 'go', label: 'Sound and camera', act: () => this.menu.open(this.dials(() => this.menu.open(this.front(n + 1)), 'lower')) },
       ],
     };
+  }
+
+  /** Wherever she had got to. */
+  private resume(life: Kept): void {
+    this.life = life;
+    if (life.chapter === 'night') return this.begin();
+    this.turn(() => {
+      const go = async (): Promise<void> => {
+        this.asleep = true;
+        await (life.chapter === 'home' ? this.raise() : this.abroad);
+        await this.skipTo(life.chapter === 'home' ? ahead(life.part, NAMES[life.home] as string, life.seed) : duskRoad(life.seed));
+        this.asleep = false;
+      };
+      void go();
+    });
   }
 
   /** Both of these keep clear of the title when they are opened under it. */
@@ -485,7 +711,7 @@ export class Game {
       back: () => this.carryOn(),
       items: [
         { kind: 'go', label: 'Carry on', act: () => this.carryOn() },
-        { kind: 'go', label: 'Start the night again', act: () => this.turn(() => this.anew()) },
+        ...this.back(),
         { kind: 'go', label: 'Controls', act: () => this.menu.open(this.hands(() => this.menu.open(this.rest(2)))) },
         { kind: 'go', label: 'Sound and camera', act: () => this.menu.open(this.dials(() => this.menu.open(this.rest(3)))) },
         { kind: 'go', label: 'Quit', act: () => this.turn(() => this.toTitleAgain()) },
@@ -493,8 +719,19 @@ export class Game {
     };
   }
 
+  /** For anybody who would like another go at it. */
+  private back(): Page['items'] {
+    const life = this.life;
+    if (!life || life.chapter === 'night') return [{ kind: 'go', label: 'Start the night again', act: () => this.turn(() => this.anew()) }];
+    return [{ kind: 'go', label: life.chapter === 'dusk' ? 'Start the road again' : 'Go back a little', act: () => this.resume(life) }];
+  }
+
   private nav(n: Nav): void {
     if (this.turning) return;
+    if (this.stage === 'clay') {
+      if (n === 'pause') this.pause();
+      return;
+    }
     if (this.stage === 'play') {
       if (n === 'pause') this.stop();
       return;
@@ -546,16 +783,57 @@ export class Game {
   }
 
   /** The eye shuts, and when it opens there is something else in front of it. */
-  private turn(then: () => void): void {
+  private turn(then: () => void, shuts = 0.34, opens = 0.8): void {
     if (this.turning) return;
     this.menu.close();
     this.turning = then;
+    this.lids = [shuts, opens];
+  }
+
+  /** Stops for a minute, at the bench. */
+  private pause(): void {
+    const { input } = this;
+    input.live = input.free = false;
+    this.to('stopped');
+    const again = (first: number) => (): void => this.menu.open(rest(first));
+    const on = (): void => {
+      this.menu.close();
+      input.live = input.free = true;
+      this.to('clay');
+    };
+    const rest = (first = 0): Page => ({
+      name: 'Stopped',
+      at: 'side',
+      first,
+      back: on,
+      items: [
+        { kind: 'go', label: 'Carry on', act: on },
+        { kind: 'go', label: 'Controls', act: () => this.menu.open(this.hands(again(1))) },
+        { kind: 'go', label: 'Sound and camera', act: () => this.menu.open(this.dials(again(2))) },
+      ],
+    });
+    this.menu.open(rest());
+  }
+
+  /** She has walked out of the last evening, and it is later, and there is a road. */
+  private dusk(): void {
+    const { night } = this;
+    if (!night) return;
+    const seed = this.life?.seed ?? this.seed;
+    if (this.life) keepLife((this.life = { ...this.life, chapter: 'dusk' }));
+    this.words.clear();
+    this.scene = null;
+    night.enter(duskRoad(seed));
+    this.sound.again();
+    this.opened = 9;
   }
 
   /** Straight into another night. */
   anew(): void {
     const { night } = this;
     if (!night) return;
+    this.crown = -1;
+    if (this.life) keepLife((this.life = { ...this.life, chapter: 'night' }));
     this.seed = 1 + Math.floor(Math.random() * 1_000_000);
     this.album.clear();
     this.words.clear();
@@ -618,12 +896,23 @@ export class Game {
         if (this.show) this.album.add(this.show, world, e.cry, e.shouter);
         break;
       case 'say':
-        this.words.say(e.who, e.text, e.how, e.who === PYM && isTruth(e.text) ? 'board' : e.how === 'shout' && e.who === this.crier ? 'banner' : 'tape', e.how === 'sing' ? lineIn(songOf(world), e.text)?.line : null, e.with);
+        this.words.say(e.who, e.text, e.how, e.who === PYM && isTruth(e.text) ? 'board' : e.how === 'shout' && e.who === this.crier ? 'banner' : 'tape', e.how !== 'sing' ? null : world.first ? homeLine(world.first.home, e.text, (e.with?.length ?? 0) > 0) : lineIn(songOf(world), e.text)?.line, e.with);
         this.crier = -1;
         break;
       case 'sight':
         // Before anybody else ever did.
         this.crier = WHERRY;
+        if (this.show) this.album.ferry(this.show, world, e.who, e.cry);
+        break;
+      case 'part':
+        if (this.life?.chapter === 'home') keepLife((this.life = { ...this.life, part: e.part }));
+        break;
+      case 'named':
+        if (world.country?.dusk) this.crown = 0;
+        break;
+      case 'hush':
+        // The tune goes on until there is nobody humming it. Then it is where it is.
+        this.words.stop(MARL);
         break;
       case 'last':
         this.last = e.who;
@@ -650,6 +939,7 @@ export class Game {
         this.input.live = false;
         this.input.release();
         if (this.night) this.night.hands = false;
+        if (this.life) keepLife((this.life = { ...this.life, chapter: 'night' }));
         this.words.hush();
         this.closed = 0;
         this.to('closing');
@@ -699,6 +989,13 @@ export class Game {
     this.t += dt;
     this.opened += dt;
     this.input.poll(dt);
+    if (this.waits.length > 0) {
+      for (const w of this.waits) w.t -= real;
+      const over = this.waits.filter((w) => w.t <= 0);
+      this.waits = this.waits.filter((w) => w.t > 0);
+      for (const w of over) w.go();
+    }
+    if (this.stage === 'dark' || this.room) return this.bench(real, draw);
     const { night, show, print, title, album, stage } = this;
     const u = print.uniforms;
 
@@ -719,22 +1016,23 @@ export class Game {
       album.open(night.world, this.last);
       this.to('album');
     }
+    if (stage === 'play' && night?.world.first?.part === 'away') this.turn(() => this.dusk(), 2.2, 2.6);
     if (this.turning) {
-      this.shut = Math.min(1, this.shut + dt / 0.34);
+      this.shut = Math.min(1, this.shut + dt / this.lids[0]);
       if (this.shut >= 1) {
         const then = this.turning;
         this.turning = null;
         then();
       }
-    } else if (this.early) {
+    } else if (this.early || this.asleep) {
       this.shut = Math.min(1, this.shut + dt / 0.34);
       if (this.shut >= 1 && night) night.paused = true;
     } else {
       // Nobody will know how nearly it wasn't there.
       if (this.waited && night && stage === 'play') night.paused = false;
-      this.shut = Math.max(0, this.shut - dt / 0.8);
+      this.shut = Math.max(0, this.shut - dt / this.lids[1]);
     }
-    this.waited = this.early;
+    this.waited = this.early || this.asleep;
     if (stage === 'album' && album.finished && !this.menu.isOpen && !this.turning)
       this.menu.open({
         name: 'What they said',
@@ -760,7 +1058,9 @@ export class Game {
 
     const cam = night && show && !whole ? show.cam : this.over;
     // It hangs in front of whatever camera is looking, but not in front of the first thing that anybody shouts.
-    const hung = stage === 'sewing' || stage === 'title' || (this.opened < 4 && !night?.cut?.on);
+    if (this.crown >= 0 && stage === 'play' && !night?.paused) this.crown = this.crown + dt > CROWN.gone ? -1 : this.crown + dt;
+    const named = this.crown >= 0;
+    const hung = stage === 'sewing' || stage === 'title' || (this.opened < 4 && !night?.cut?.on) || named;
     title.group.visible = hung;
     if (hung) {
       const home = cam === this.over ? this.cloth : (show as Show).scene;
@@ -768,7 +1068,8 @@ export class Game {
       // On something small there isn't room for that and a page of anything else.
       const up = stage === 'title' && this.menu.isOpen && this.menu.name !== 'Mothtongue' && page.h < 560 ? 1.15 : 0;
       title.lift += (up - title.lift) * (1 - Math.exp(-dt * 10));
-      title.update(dt, cam, stage === 'play');
+      if (named) title.done = clamp((this.crown - CROWN.from) / CROWN.sewn, 0, 1);
+      title.update(dt, cam, named ? this.crown > CROWN.off : stage === 'play');
     }
     if (this.stage === 'album' && show) album.update(dt, show.cam);
     const { film } = this;

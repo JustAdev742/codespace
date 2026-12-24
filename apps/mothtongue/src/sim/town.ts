@@ -29,6 +29,8 @@ export const BAR = 1.5;
  * says who she is, somebody small says the only sensible thing anybody says, and then she can have her feet back.
  */
 export const TURNING = { first: 2 * BAR, sudden: BAR, each: 2 * BAR, lag: 1, named: 1.9, asked: 4.4, free: 5.6, loose: 8.2 } as const;
+/** The first time anybody ever calls her anything it is worth sewing, and everybody has to wait for that. */
+const SEWN = 3.4;
 /** Where she stops, when she sees them all. */
 export const MARK = inTown(0, 3.2);
 
@@ -189,7 +191,7 @@ function begin(world: World, h: Hero, gate: boolean): void {
   const said = arrive(tale, 'Slubwater');
   // The biggest of them first: that is the one they are all waiting for.
   const order = strongest(said);
-  c.town.becoming = { t: 0, hero: h.id, said: order, shade: 0, done: 0, gate, named: false, asked: false, room: 0 };
+  c.town.becoming = { t: 0, hero: h.id, said: order, shade: 0, done: 0, gate, named: false, asked: false, room: 0, wait: gate && c.dusk ? SEWN : 0 };
   h.said = [];
   h.state = 'held';
   h.st = 0;
@@ -259,11 +261,11 @@ function turning(world: World, h: Hero, i: Intent, dt: number): void {
     send(w, h.pos.x + Math.sin(a) * 1.35, h.pos.z + Math.cos(a) * 1.35, 'offer', a + Math.PI, 1.5);
     w.has = (b.said[0] as Saying).thing === 'fire' ? 'candle' : null;
   }
-  if (at(last + TURNING.asked)) {
+  if (at(last + TURNING.asked + b.wait)) {
     b.asked = true;
     say(world, soul(world, 'wick').id, CHILD[(b.said[0] as Saying).thing], 'talk');
   }
-  if (at(last + TURNING.free)) {
+  if (at(last + TURNING.free + b.wait)) {
     world.phase = 'town';
     world.phaseT = 0;
     h.state = 'move';
@@ -1083,7 +1085,7 @@ export function stepTown(world: World, intents: readonly Intent[], dt: number): 
     if (b) {
       b.t += dt;
       const last = (b.gate ? TURNING.first : TURNING.sudden) + (b.said.length - 1) * TURNING.each + TURNING.lag;
-      if (b.t > last + TURNING.loose) {
+      if (b.t > last + TURNING.loose + b.wait) {
         say(world, soul(world, 'wick').id, LOOSE, 'talk');
         t.becoming = null;
         soul(world, 'wick').busy = 3;

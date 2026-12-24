@@ -66,7 +66,7 @@ export interface Town {
   /** The gate of the town: how far open it is, and how far they have got with finding out who wants it opened. */
   gates: { open: number; t: number; asked: number };
   /** She is turning into it: how long for, what is still to come, whether she walked in through the gate to do it, and how much room they have given her. */
-  becoming: { t: number; hero: number; said: Tale['details']; shade: number; done: number; gate: boolean; named: boolean; asked: boolean; room: number } | null;
+  becoming: { t: number; hero: number; said: Tale['details']; shade: number; done: number; gate: boolean; named: boolean; asked: boolean; room: number; /** How long everybody is going to be lost for words. */ wait: number } | null;
   /** How far up the water-gate is, from jammed to right out of the way; what did it, and when. */
   /** `lift` while she has hold of it. */
   port: { up: number; how: string | null; t: number; by: number; lift: boolean };

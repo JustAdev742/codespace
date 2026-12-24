@@ -28,7 +28,7 @@ export function aloud(world: World, apart: number, speak: () => void): void {
   speak();
 }
 
-export function say(world: World, who: number, text: string | null, how: 'shout' | 'talk' | 'mutter' = 'talk'): void {
+export function say(world: World, who: number, text: string | null, how: 'shout' | 'talk' | 'mutter' | 'sing' = 'talk'): void {
   if (!text) return;
   emit(world, { type: 'say', who, text, how });
   const p = world.people.find((q) => q.id === who) ?? (world.first?.souls ?? world.country?.souls)?.find((q) => q.id === who);

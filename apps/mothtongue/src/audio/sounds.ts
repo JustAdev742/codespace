@@ -2,6 +2,7 @@
 // Iron is never a bell: whatever rings here is cracked, short, and quarrels with itself.
 
 import { Filter, RATE, between, body, breath, dice, ease, filter, finish, loop, mix, pluck, push, ring, silence, thud, type Mode, type Rand } from './dsp.ts';
+import { homely } from './homely.ts';
 import { outdoors } from './outdoors.ts';
 import { FLAW, grains, hump, one, punch, type Make, type Recipe } from './stuff.ts';
 import { HER, VOICES, hum, voiceOf, yell } from './voice.ts';
@@ -765,6 +766,7 @@ export const RECIPES = {
   ugh: { of: 3, make: (_r, n) => yell(HER, 'oof', n) } as Recipe,
   huff: { of: 3, make: (_r, n) => yell(HER, 'hup', n + 4) } as Recipe,
   ...outdoors(LONG),
+  ...homely,
 } satisfies Record<string, Recipe>;
 
 export type Name = keyof typeof RECIPES;

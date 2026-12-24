@@ -197,8 +197,9 @@ export function handle(world: World, h: Hero, i: Intent, dt: number): Intent {
     if (pressed('jump')) f.asked = f.clock;
     out.jump = out.dodge = out.strike = out.ring = false;
   }
-  // She has got nothing to swing or to ring until somebody ties it on her.
+  // She has got nothing to swing or to ring until somebody ties it on her. And it isn't an answer.
   if (h.bare) out.strike = out.ring = false;
+  if (f.part === 'asked' && f.uttered === null) out.ring = false;
   return out;
 }
 

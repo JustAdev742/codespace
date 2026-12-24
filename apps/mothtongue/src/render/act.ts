@@ -1478,7 +1478,7 @@ export class HeroActor {
           // In at the gate. They have all stopped talking.
           const first = being.gate ? TURNING.first : TURNING.sudden;
           const last = first + (being.said.length - 1) * TURNING.each + TURNING.lag;
-          if (speed < 0.4 && being.t > last + 1.72 && being.t < last + TURNING.asked - 0.5) {
+          if (speed < 0.4 && being.t > last + 1.72 && being.t < last + TURNING.asked + being.wait - 0.5) {
             // That is what they are calling her. She has never been called anything before, and stands up straight for it.
             this.proud(h, ramp(being.t, last + 1.72, last + 2.05), t);
             const f = forward(yaw);

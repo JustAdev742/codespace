@@ -17,7 +17,7 @@ import type { Tale } from './tale.ts';
 import type { BorneProp, Hero, World } from './types.ts';
 import { DEG, approach, clamp, flat, forward, lerp, rightOf, smooth, turn, v3, yawTo, type Vec3 } from './vec.ts';
 import {
-  APPLES, ASHORE, ASK_AGAIN, BATCH, CLANKED, CROSSING, GATHER, GET_ON, GO_ON, HENS, HORNS, LANDING, LIFTED, LOST, MARL_KNOWS, MOTH, NOT_YET, NO_IT_HASNT, ORRICE, OVERBOARD, PARSON_WAITS, SET_OFF, STILL_THERE,
+  APPLES, ASHORE, ASK_AGAIN, BATCH, CLANKED, CROSSING, GATHER, GET_ON, GO_ON, HENS, HORNS, HUM, LANDING, LIFTED, LOST, MARL_KNOWS, MOTH, NOT_YET, NO_IT_HASNT, ORRICE, OVERBOARD, PARSON_WAITS, RHYMES, SET_OFF, STILL_THERE,
   THOLE, TOAST, TOASTED, WEDGE as KNOCK, type Line,
 } from './words/home.ts';
 
@@ -51,7 +51,7 @@ export interface Tag extends Vec3 {
 interface Waiting {
   who: AnyKey;
   text: string;
-  how: 'talk' | 'shout' | 'mutter';
+  how: 'talk' | 'shout' | 'mutter' | 'sing';
   /** When they thought of it, and what it was about. */
   at: number;
   about: string;
@@ -81,6 +81,8 @@ export interface First {
   /** How far open the gate at the top of the lane is. */
   gate: number;
   humming: boolean;
+  /** How many lines of it, and when the last of them began. */
+  hum: { n: number; at: number };
   quiet: Quiet;
   ferry: Ferry;
   tag: Tag | null;
@@ -177,6 +179,7 @@ export function beginAtHome(world: World, home: string): World {
     apples: false,
     gate: 0,
     humming: false,
+    hum: { n: 0, at: -9 },
     quiet: { x: FROM.x, z: FROM.z, front: 0, red: 0, name: 0 },
     ferry: { f: 0, tilt: 0, x: FERRY.from.x, z: FERRY.from.z },
     tag: null,
@@ -244,7 +247,16 @@ function out(world: World, f: First, who: AnyKey, text: string, how: Waiting['ho
   say(world, s.id, filled(f, text), how);
   const e = world.events[world.events.length - 1];
   if (others.length && e?.type === 'say') e.with = others.map((k) => soulAt(f, k).id);
-  f.floor = f.clock + long(text) + 0.2;
+  // A line of a song takes as long as a line of a song takes.
+  f.floor = f.clock + (how === 'sing' ? LINE : long(text) + 0.2);
+}
+/** Two bars, whoever is singing it. */
+const LINE = 3;
+/** She does it all the time, and she has no idea that she does. */
+function hum(world: World, f: First): void {
+  if (!f.humming || f.queue.length || f.clock < f.floor + 0.12) return;
+  f.hum.at = f.clock;
+  out(world, f, 'marl', HUM[f.hum.n++ % HUM.length] as string, 'sing');
 }
 /** Says it when there is room. */
 function add(f: First, who: AnyKey, lines: readonly string[], how: Waiting['how'] = 'talk', about = ''): void {
@@ -261,13 +273,13 @@ function once(f: First, what: string): boolean {
   return true;
 }
 /** The next of these that hasn't been said, going round again when they all have. */
-function another(f: First, what: string, lines: readonly string[]): string {
+function another<T>(f: First, what: string, lines: readonly T[]): T {
   const n = f.said.filter((s) => s === what).length;
   f.said.push(what);
-  return lines[n % lines.length] as string;
+  return lines[n % lines.length] as T;
 }
 /** Whether they have all been said once already. */
-const spent = (f: First, what: string, lines: readonly string[]): boolean => f.said.filter((s) => s === what).length >= lines.length;
+const spent = (f: First, what: string, lines: readonly unknown[]): boolean => f.said.filter((s) => s === what).length >= lines.length;
 const quietFor = (f: First): number => (f.queue.length ? -1 : f.clock - f.floor);
 
 function talk(world: World, f: First, h: Hero): void {
@@ -280,12 +292,12 @@ function talk(world: World, f: First, h: Hero): void {
   out(world, f, w.who, w.text, w.how === 'talk' && far > 8 ? 'shout' : w.how);
 }
 /** Lines with a time on them. */
-function script(world: World, f: First, lines: readonly { at: number; who: AnyKey | readonly AnyKey[]; text: string }[], dt: number, from = 0): void {
+function script(world: World, f: First, lines: readonly { at: number; who: AnyKey | readonly AnyKey[]; text: string; sung?: true }[], dt: number, from = 0): void {
   for (const l of lines) {
     const at = from + l.at;
     if (f.t < at || f.t - dt >= at) continue;
     const [who, ...others] = (typeof l.who === 'string' ? [l.who] : l.who) as [AnyKey, ...AnyKey[]];
-    out(world, f, who, l.text, others.length || /[!]/.test(l.text) ? 'shout' : 'talk', others);
+    out(world, f, who, l.text, l.sung ? 'sing' : others.length || /[!]/.test(l.text) ? 'shout' : 'talk', others);
   }
 }
 
@@ -344,7 +356,7 @@ function errands(world: World, f: First, h: Hero, dt: number): void {
   const [tongue, hen, basket] = f.loads as [Load, Load, Load];
 
   // They have been skipping to it since they could skip.
-  if (f.hen === 'out' && h.arms !== 'hen' && quietFor(f) > (f.said.includes('rhyme') ? 3.2 : 0.4) && near('teasel') < 15 && !spent(f, 'rhyme', HENS.rhyme)) add(f, 'teasel', [another(f, 'rhyme', HENS.rhyme)], 'shout');
+  if (f.hen === 'out' && h.arms !== 'hen' && quietFor(f) > (f.said.includes('rhyme') ? 3.2 : 0.4) && near('teasel') < 15 && !spent(f, 'rhyme', RHYMES)) add(f, 'teasel', another(f, 'rhyme', RHYMES), 'sing');
 
   if (f.hen === 'out') {
     if (near('teasel') < 7.2 && h.arms !== 'hen' && once(f, 'hen')) add(f, 'teasel', HENS.help, 'talk', 'hen');
@@ -558,7 +570,6 @@ function marl(world: World, f: First, h: Hero, dt: number): void {
   const m = soulAt(f, 'marl');
   const tongue = f.loads[0] as Load;
   f.quiet.front = approach(f.quiet.front, 43, 0.5 * dt);
-  f.humming = true;
   if (h.bare) {
     if (h.arms) {
       // Whatever it was, it doesn't matter now.
@@ -575,6 +586,7 @@ function marl(world: World, f: First, h: Hero, dt: number): void {
         m.to = null;
         m.act = 'tie';
         m.st = 0;
+        f.humming = true;
         h.state = 'tied';
         h.st = 0;
         h.vel = v3();
@@ -625,7 +637,11 @@ function marl(world: World, f: First, h: Hero, dt: number): void {
     q.front += flat(GATE, AFTER_HER) - flat(GATE, q);
     Object.assign(q, AFTER_HER);
     go(world, f, 'leave');
-  } else if (f.t > 9 && quietFor(f) > 6 && !spent(f, 'go on', GO_ON)) add(f, 'marl', [another(f, 'go on', GO_ON)]);
+  } else if (f.t > 9 && f.dawdle > 6 && quietFor(f) > 0 && !spent(f, 'go on', GO_ON)) goOn(f);
+}
+function goOn(f: First): void {
+  f.dawdle = 0;
+  add(f, 'marl', [another(f, 'go on', GO_ON)]);
 }
 
 function leave(world: World, f: First, h: Hero, dt: number): void {
@@ -641,7 +657,10 @@ function leave(world: World, f: First, h: Hero, dt: number): void {
   f.quiet.front = approach(f.quiet.front, Math.max(f.quiet.front, reach), (m.act === 'pause' ? 6.2 : 2.4) * dt);
   if (m.act !== 'pause') {
     heading(m, h.pos);
-    if (from > 23 || f.t > 46) hush(world, f, h); else if (quietFor(f) > 5 && f.dawdle > 4 && !spent(f, 'go on', GO_ON)) add(f, 'marl', [another(f, 'go on', GO_ON)]);
+    // Not between one line and the next, where anybody might stop. In the middle of one.
+    const into = f.clock - f.hum.at;
+    if ((from > 20 || f.t > 46) && into > 0.85 && into < 2.4) hush(world, f, h);
+    else if (from < 20 && quietFor(f) > 0 && f.dawdle > 6 && !spent(f, 'go on', GO_ON)) goOn(f);
   }
   // She would have to be made of something else not to look round.
   if (h.state === 'look') {
@@ -917,6 +936,7 @@ export function stepFirst(world: World, dt: number): void {
   const marlGone = soulAt(f, 'marl');
   if (f.part === 'evening' && !marlGone.to && marlGone.act === 'stand' && f.t > 3) marlGone.act = 'gone';
   talk(world, f, h);
+  hum(world, f);
 }
 
 /** Everybody but the goat. */

@@ -61,10 +61,23 @@ export const SOULS: readonly Voice[] = [
   /* Old Sallow */ v(152, 1.04, 0.8, 0.42, 1, 0.3, 0.76, 1.3),
 ];
 const FIRST = 100;
+/** Everybody on the hill, in the order they are written down in `souls.ts`, and the woman with the ferry. */
+export const HOMEFOLK: readonly Voice[] = [
+  /* Marl */ v(150, 1.02, 0.48, 0.28, 0.1, 0.12, 0.9, 0.95),
+  /* Batch */ v(98, 0.9, 0.3, 0.2, 0, 0.12, 0.98, 1.42),
+  /* Teasel */ v(330, 1.32, 0.03, 0.16, 0, 0.1, 1.18, 1.5),
+  /* Fitch */ v(300, 1.28, 0.1, 0.26, 0, 0.5, 1.08, 1.3),
+  /* Thole */ v(90, 0.89, 0.6, 0.22, 0.12, 0.2, 0.74, 0.8),
+  /* Pomfrey */ v(200, 1.07, 0.16, 0.32, 0.05, 0.14, 1.02, 1.38),
+  /* Swithin */ v(141, 1.03, 0.1, 0.32, 0.16, 0.62, 1, 1.12),
+  /* Orrice */ v(178, 1.05, 0.72, 0.32, 0.8, 0.36, 0.84, 1.2),
+  /* Wherry */ v(188, 1.03, 0.45, 0.12, 0, 0.32, 0.96, 0.86),
+];
+const FIRST_HOME = 120;
 /** Whoever is nearest the other side of the inn door. */
 const DOORMAN: Voice = v(108, 0.94, 0.42, 0.2, 0, 0.25, 1.02, 1.2);
 
-export const voiceOf = (who: number): Voice => (who < 0 ? HER : who >= FIRST ? (SOULS[who - FIRST] ?? DOORMAN) : (VOICES[who % VOICES.length] as Voice));
+export const voiceOf = (who: number): Voice => (who < 0 ? HER : who >= FIRST_HOME ? (HOMEFOLK[who - FIRST_HOME] ?? DOORMAN) : who >= FIRST ? (SOULS[who - FIRST] ?? DOORMAN) : (VOICES[who % VOICES.length] as Voice));
 
 export type Manner = 'shout' | 'talk' | 'mutter' | 'hero' | 'scream' | 'sing';
 
@@ -579,25 +592,57 @@ export function laugh(who: Voice, n: number): Float32Array {
   return level(blow(t, who, r, { push: 0.5, breath: Math.min(1, who.breath + 0.15) }), 0.13);
 }
 
-/** Something woolly with a complaint. */
-export function bleat(n: number): Float32Array {
-  const r = dice(n * 37 + 5);
-  const who: Voice = { pitch: between(r, 235, 330), throat: between(r, 0.95, 1.1), rough: 0.4, breath: 0.2, shake: 0, nose: 0.9, pace: 1, tune: 1 };
-  const long = between(r, 0.62, 0.95);
+/** Something woolly with a complaint; or something with a beard, that has an opinion. */
+export function bleat(n: number, goat = false): Float32Array {
+  const r = dice(n * 37 + (goat ? 19 : 5));
+  const who: Voice = { pitch: goat ? between(r, 345, 420) : between(r, 235, 330), throat: goat ? between(r, 1.12, 1.24) : between(r, 0.95, 1.1), rough: goat ? 0.2 : 0.4, breath: 0.2, shake: 0, nose: 0.9, pace: 1, tune: 1 };
+  const long = goat ? between(r, 0.42, 0.78) : between(r, 0.62, 0.95);
   const t = track(Math.ceil((long + 0.12) * FPS));
   const m = (REST.m as Stop).f;
   const e = VOWELS.a as readonly [number, number, number];
-  const rate = between(r, 7.6, 9.4);
+  const rate = goat ? between(r, 10.4, 12.6) : between(r, 7.6, 9.4);
   for (let i = 0; i < t.n; i++) {
     const s = i / FPS;
     const u = Math.min(1, s / long);
     const open = Math.min(1, Math.max(0, (s - 0.05) / 0.07));
-    const goat = Math.sin(s * rate * 6.283);
-    t.f0[i] = who.pitch * (1.06 + 0.1 * Math.sin(Math.PI * u) - 0.16 * u * u) * (1 + 0.055 * goat);
+    const wobble = Math.sin(s * rate * 6.283);
+    t.f0[i] = who.pitch * (1.06 + 0.1 * Math.sin(Math.PI * u) - 0.16 * u * u) * (1 + 0.055 * wobble);
     for (let j = 0; j < 3; j++) (t.f[j] as Float32Array)[i] = ((m[j] as number) + ((e[j] as number) - (m[j] as number)) * open) * who.throat;
-    t.av[i] = s < long ? Math.min(1, s * 22) * Math.min(1, (long - s) * 9) * (0.62 + 0.38 * goat) * (0.4 + 0.6 * open) : 0;
+    t.av[i] = s < long ? Math.min(1, s * 22) * Math.min(1, (long - s) * 9) * (0.62 + 0.38 * wobble) * (0.4 + 0.6 * open) : 0;
   }
   return level(blow(t, who, r, { push: 0.5, breath: 0.25 }), 0.14);
+}
+
+/** Dorothy. The first four are what she thinks, the fifth is what she thinks of that, and the last is being picked up. */
+export function cluck(n: number): Float32Array {
+  const r = dice(n * 53 + 11);
+  const who: Voice = { pitch: between(r, 400, 440), throat: 1.62, rough: 0.55, breath: 0.12, shake: 0, nose: 0.8, pace: 1, tune: 1 };
+  /** When, how long, and where it goes from and to. */
+  const notes: [number, number, number, number][] = [];
+  let at = 0.02;
+  const small = n === 5 ? 1 : 2 + (n % 3);
+  for (let i = 0; i < small; i++) {
+    notes.push([at, 0.05 + 0.02 * r(), 1.05, 0.82]);
+    at += between(r, 0.13, 0.21);
+  }
+  if (n >= 4) {
+    notes.push([at, n === 5 ? 0.62 : 0.34, 1.1, n === 5 ? 2.1 : 1.75]);
+    at += n === 5 ? 0.7 : 0.42;
+  }
+  const t = track(Math.ceil((at + 0.06) * FPS));
+  const a = VOWELS.V as readonly [number, number, number];
+  const b = VOWELS.a as readonly [number, number, number];
+  t.f0.fill(who.pitch);
+  for (let j = 0; j < 3; j++) (t.f[j] as Float32Array).fill((a[j] as number) * who.throat);
+  for (const [from, long, low, high] of notes)
+    for (let i = Math.floor(from * FPS); i < Math.min(t.n, Math.ceil((from + long) * FPS)); i++) {
+      const u = Math.min(1, Math.max(0, (i / FPS - from) / long));
+      const up = long > 0.2 ? Math.sin(Math.min(1, u * 1.35) * Math.PI * 0.5) : u;
+      t.f0[i] = who.pitch * (low + (high - low) * up) * (1 + (long > 0.3 ? 0.05 * Math.sin(u * 60) : 0));
+      for (let j = 0; j < 3; j++) (t.f[j] as Float32Array)[i] = ((a[j] as number) + ((b[j] as number) - (a[j] as number)) * (long > 0.2 ? up : 0.25)) * who.throat;
+      t.av[i] = Math.min(1, u * 9) * Math.min(1, (1 - u) * 5);
+    }
+  return level(blow(t, who, r, { push: 0.75, breath: 0.15 }), n === 5 ? 0.16 : 0.11);
 }
 
 export type Yell = 'flee' | 'hup' | 'hah' | 'oof' | 'gasp' | 'ooh' | 'cheer';

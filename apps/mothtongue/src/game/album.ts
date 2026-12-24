@@ -5,7 +5,7 @@ import type { Detail } from '../sim/tale.ts';
 import { FEET, type Hoop, type Keepsake, type Span } from '../render/hoop.ts';
 import { LongCloth } from '../render/longcloth.ts';
 import { CRIES } from '../sim/cries.ts';
-import type { CryId, Deed, World } from '../sim/types.ts';
+import type { CryId, Deed, Person, World } from '../sim/types.ts';
 import { smooth } from '../sim/vec.ts';
 import { wrapLines } from '../ui/font.ts';
 import { capSize, lowTop } from '../ui/menu.ts';
@@ -86,6 +86,17 @@ export class Album {
     this.pages.push({ cry, who, deed: world.record.at(-1), keep, paint: show.truly(cam, who, fingers() ? 512 : 768) });
   }
 
+  /** Before there was ever a night: what one person saw, across a river, with the sun in her eyes. */
+  ferry(show: Show, world: World, who: number, cry: CryId): void {
+    const s = world.first?.souls.find((q) => q.id === who);
+    const h = world.heroes[0];
+    const told = show.told[0];
+    if (!s || !h || !told) return;
+    const p = { id: s.id, name: s.name, pos: s.pos, yaw: s.yaw } as unknown as Person;
+    const keep = show.hoop.keep(show.r, world, h, told, cry, p);
+    this.pages.push({ cry, who, deed: world.record.at(-1), keep, paint: show.truly(show.hoop.cam, who, fingers() ? 512 : 768) });
+  }
+
   /** If nobody said anything all night, there is still what the last of them saw from where he was lying. */
   lying(show: Show, world: World, who: number): void {
     const p = world.people.find((q) => q.id === who);
@@ -114,6 +125,12 @@ export class Album {
   /** What was sewn when that was first said, and what was there. */
   find(d: Detail): Kept | null {
     const { truth } = d;
+    if (truth.deed === 'ferry') {
+      const p = this.pages.find((q) => q.deed?.prop === 'goat');
+      if (!p) return null;
+      // Nobody ever sewed the river. It was only ever there.
+      return { keep: truth.prop === 'goat' ? p.keep : null, paint: p.paint.texture, broad: p.paint.width / p.paint.height };
+    }
     if (truth.deed !== 'bonfire') return null;
     // He was asleep at the time.
     if (truth.prop === 'asleep') return { keep: null, paint: null, broad: 1 };

@@ -303,6 +303,8 @@ export class SoulActor {
   private readonly before = new THREE.Vector3();
   /** Near enough to be there at all. */
   here = false;
+  /** Something they do only here, instead of what they do everywhere. */
+  habit: ((a: Now) => void) | null = null;
 
   constructor(made: Puppet, mat: THREE.Material, hard: THREE.Material, key: AnyKey, things: Partial<Record<Held, THREE.BufferGeometry>>, layer: number, like: SoulActor | null = null) {
     this.key = key;
@@ -478,7 +480,7 @@ export class SoulActor {
         q.gripR = 0;
         q.shaft(-0.19, 1.19 + drop, 0.06, -0.34, 0.5, 0.75, 'right');
         q.handL(0.26, 0.66 + drop, 0.3, 0.5);
-      } else me.rest(a);
+      } else (this.habit ?? me.rest)(a);
     };
     const swing = (): void => {
       const c = Math.cos(phase);

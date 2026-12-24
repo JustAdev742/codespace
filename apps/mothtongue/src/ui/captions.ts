@@ -162,7 +162,7 @@ export class Captions {
 
   /** `song` is where in the tune it comes, if there is one, and `others` is whoever joins in. */
   say(who: number, text: string, how: How, on: On = 'tape', song: SungLine | null = null, others: readonly number[] = []): void {
-    this.live.textContent = `${others.length ? 'Everybody' : this.name(who)}${song ? ', singing' : ''}: ${text.replaceAll('*', '')}`;
+    this.live.textContent = `${others.length ? 'Everybody' : this.name(who)}${song ? (song.by === 'marl' ? ', humming' : ', singing') : ''}: ${text.replaceAll('*', '')}`;
     if (!this.on) return;
     if (on === 'tape' && how !== 'hero' && !song) text = text.replace(/\*([^*]+)\*/g, (all, w: string) => (TOLD.test(w) ? all : `~${w}~`));
     for (const c of this.list.filter((c) => c.who === who)) this.drop(c);
@@ -263,6 +263,16 @@ export class Captions {
   /** Whoever was in the middle of saying something isn't any more. */
   hush(): void {
     for (const c of this.list) c.life = Math.min(c.life, c.t + 0.1);
+  }
+
+  /** Whoever was in the middle of singing something. The knot stops where it is, and nobody comes along to finish the line. */
+  stop(who: number): void {
+    for (const c of this.list) {
+      if (c.who !== who || !c.hop) continue;
+      const at = c.t;
+      c.hop.to = c.hop.to.filter((p) => p.t <= at);
+      c.life = at + 3.4;
+    }
   }
 
   /** The picture has changed under them, so nobody's words slide across it to where they are now. */

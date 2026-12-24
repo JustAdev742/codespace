@@ -99,7 +99,7 @@ export class Kit {
   }
   /** A roomful of people singing something. */
   sing(line: SungLine): Promise<Float32Array> {
-    return this.once(`${line.thing}|${line.mood}|${line.text}`, () => (this.worker ? this.ask(this.worker, { kind: 'sing', id: ++this.ids, line }) : import('./chorus.ts').then((c) => c.chorus(line))));
+    return this.once(`${line.by ?? ''}|${line.thing}|${line.mood}|${line.text}`, () => (this.worker ? this.ask(this.worker, { kind: 'sing', id: ++this.ids, line }) : import('./chorus.ts').then((c) => c.chorus(line))));
   }
 
   private once(key: string, make: () => Promise<Float32Array>): Promise<Float32Array> {

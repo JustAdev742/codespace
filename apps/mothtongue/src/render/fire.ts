@@ -37,7 +37,8 @@ export class Flames {
   private readonly at: THREE.InstancedBufferAttribute;
   private readonly size: THREE.InstancedBufferAttribute;
 
-  constructor(max: number) {
+  /** `near` is as close as anybody can get to one before they are looking through it. */
+  constructor(max: number, near = 2) {
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3));
     g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -111,7 +112,7 @@ void main() {
   edge -= (1.0 - uLevel) * 0.8;
   float a = smoothstep(0.0, 0.34 + 0.3 * y, edge) * smoothstep(1.0, 0.86, y) * smoothstep(0.0, 0.2, y);
   // Nobody ever has to look for her behind a fire.
-  a *= parted(vSpot, 1.15, 2.0, 4.2);
+  a *= parted(vSpot, 1.15, ${near.toFixed(2)}, ${(near * 2.1).toFixed(2)});
   if (a < 0.006) discard;
 #ifdef ONLY_DEPTH
   if (a < 0.55) discard;

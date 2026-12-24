@@ -136,6 +136,24 @@ export class Band {
     this.scene = 'off';
   }
 
+  /** A bar of it, once, for as long as anybody could have thought that they saw it. */
+  glimpse(cry: CryId, t: number, long: number): void {
+    this.hush(t);
+    const p = phraseOf(cry);
+    const o = Math.min(0, p.octave);
+    this.low(t, 1, 0.8, 0);
+    this.beat('dum', 0, t, 0.8);
+    for (const n of lay(p.notes)) {
+      const at = n.at * EIGHTH;
+      if (at >= long) break;
+      this.pluck(midi(n.step, this.mood, o), t + at, 0.72, 0);
+      if (p.lead !== 'gut') this.hold(p.lead, midi(n.step, this.mood, o), t + at, Math.min(n.long * EIGHTH, long - at), 0.3, 0);
+    }
+    // And whatever it had been going to say next.
+    this.pluck(midi(7, this.mood, -1), t + long, 0.42, 0);
+    this.pluck(midi(4, this.mood, 0), t + long + 0.09, 0.26, 0);
+  }
+
   /** What he runs off singing: a bar for everything he saw, each as long as it takes him to shout it, and home again. */
   tell(cries: readonly CryId[], t: number, line: number): void {
     this.song = [];

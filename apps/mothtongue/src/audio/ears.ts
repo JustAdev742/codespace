@@ -7,19 +7,20 @@ import { PYM } from '../sim/folk.ts';
 import { LINE, TELLS } from '../sim/step.ts';
 import type { CryId, SimEvent, World } from '../sim/types.ts';
 import { pooled } from '../render/tracks.ts';
-import { FIRST_SOUL } from '../sim/souls.ts';
+import { FIRST_SOUL, idOf } from '../sim/souls.ts';
 import { THE_INN } from '../sim/town.ts';
 import { SINGING } from '../sim/valley.ts';
 import { clamp } from '../sim/vec.ts';
 import { Abroad } from './abroad.ts';
 import { Band } from './band.ts';
 import type { SungLine } from './chorus.ts';
+import { Hillside } from './hillside.ts';
 import { RATE } from './dsp.ts';
 import { Kit } from './kit.ts';
 import type { Name } from './sounds.ts';
 import type { Manner } from './voice.ts';
 
-export type Where = 'sewing' | 'title' | 'play' | 'stopped' | 'closing' | 'album';
+export type Where = 'dark' | 'clay' | 'sewing' | 'title' | 'play' | 'stopped' | 'closing' | 'album';
 
 /** Where the camera is, which way it looks, and how much of the way to her the ears are. */
 export interface View {
@@ -54,6 +55,7 @@ const OF: Partial<Record<Name, number>> = {
   clank: 5, hit: 4, heavy: 3, step: 8, board: 4, cloth: 4, roll: 2, land: 3, flame: 3, fwoomp: 2, wing: 3, lift: 2, thock: 3, snort: 2, boom: 3, slashes: 3, caw: 5, birds: 2, peck: 3,
   snap: 6, sew: 2, sewing: 2, rip: 3, crash: 2, splinter: 2, stick: 4, creak: 4, mud: 2, heave: 2, gasps: 3, dismay: 3, cough: 2, flutter: 2, ugh: 3, huff: 3,
   dirt: 6, cobble: 6, clop: 5, sheep: 3, splash: 2, hiss: 2, puff: 2, wedge: 2, strain: 4, knuckles: 2, crocks: 2, spoon: 4, gaspOne: 15, oohs: 3, cheers: 2, laughs: 3, spoons: 3,
+  tock: 5, squash: 2, suck: 2, tink: 5, iron: 3, skip: 3, cluck: 4, apples: 2, goat: 4, linen: 6, lap: 4,
 };
 
 interface Loop {
@@ -83,7 +85,8 @@ export class Ears {
   /** The inn, from outside it. */
   private readonly house: { low: BiquadFilterNode; pan: StereoPannerNode };
   private readonly abroad: Abroad;
-  private loops: Partial<Record<'blaze' | 'windL' | 'windR' | 'crickets' | 'mutters' | 'wheel' | 'river' | 'frogs' | 'dawn' | 'snug', Loop>> = {};
+  private readonly hillside: Hillside;
+  private loops: Partial<Record<'potter' | 'slick' | 'blaze' | 'windL' | 'windR' | 'crickets' | 'mutters' | 'wheel' | 'river' | 'frogs' | 'dawn' | 'snug', Loop>> = {};
   private view: View = { x: 0, z: 0, yaw: 0, hx: 0, hz: 0 };
   private last = new Map<Name, number>();
   private recent = new Map<string, number>();
@@ -96,6 +99,7 @@ export class Ears {
   private nextOwl = 9;
   private stage: Where = 'sewing';
   private count = 0;
+  private readonly wherry = idOf('wherry');
 
   constructor(ctx: BaseAudioContext, kit: Kit) {
     this.ctx = ctx;
@@ -141,6 +145,7 @@ export class Ears {
     this.send = g(1, this.echo);
     this.band = new Band((name, n, o) => this.start(name, { n, wait: o.at - this.now, gain: o.gain, rate: o.rate, pan: o.pan, long: o.long, back: o.back, bus: 'music', echo: 0.12 }));
     this.abroad = new Abroad(this, new Band((name, n, o) => this.start(name, { n, wait: o.at - this.now, gain: o.gain, rate: o.rate, pan: o.pan, long: o.long, bus: 'inn' })));
+    this.hillside = new Hillside(this);
   }
 
   /** How far ahead anybody has to have made their mind up. */
@@ -299,8 +304,8 @@ export class Ears {
     g.setTargetAtTime(1, this.now + long, back * (long > 0.2 ? 0.5 : 1));
   }
 
-  private speak(who: number, text: string, how: Manner, at: { x: number; z: number } | null): void {
-    const t = this.now;
+  private speak(who: number, text: string, how: Manner, at: { x: number; z: number } | null, late = 0): void {
+    const t = this.now + late;
     const s = at ? this.spot(at.x, at.z, how === 'scream' ? 16 : how === 'shout' ? 12 : 8) : { gain: 1, pan: 0, low: 14000, d: 0 };
     // Through two inches of oak.
     const low = who === THE_INN ? 1500 : s.low * 1.3;
@@ -313,6 +318,10 @@ export class Ears {
   /** Everybody in the inn. If they come in late they come in where they should have got to. */
   chorus(line: SungLine, gain: number): void {
     this.wait(this.kit.sing(line), this.now, { gain, bus: 'inn', late: true });
+  }
+  /** Or whoever it is, out in the open, for as long as they are allowed to. */
+  sing(line: SungLine, o: Cue): () => void {
+    return this.wait(this.kit.sing(line), this.now, { late: true, ...o });
   }
   private wait(p: Promise<Float32Array>, t: number, o: Cue & { turned?: boolean; late?: boolean }): () => void {
     let src: AudioBufferSourceNode | null = null;
@@ -347,20 +356,25 @@ export class Ears {
     const hero = world.heroes['hero' in e && typeof e.hero === 'number' ? e.hero : 0] ?? world.heroes[0];
     if (!hero) return;
     const me = hero.pos;
-    const them = (id: number): { x: number; z: number } => world.people.find((p) => p.id === id)?.pos ?? world.country?.souls.find((s) => s.id === id)?.pos ?? (id === THE_INN ? SINGING : me);
+    const them = (id: number): { x: number; z: number } => world.people.find((p) => p.id === id)?.pos ?? world.country?.souls.find((s) => s.id === id)?.pos ?? world.first?.souls.find((s) => s.id === id)?.pos ?? (id === THE_INN ? SINGING : me);
     this.abroad.event(world, e);
+    this.hillside.event(world, e);
     switch (e.type) {
       case 'say': {
         if (e.how === 'sing') {
-          this.abroad.sung(world, e.text);
+          if (world.first) this.hillside.sung(world, e.who, e.text, (e.with?.length ?? 0) > 0);
+          else this.abroad.sung(world, e.text);
           break;
         }
+        if (world.first?.sight && e.who === this.wherry && world.first.t < 1) this.crier = e.who;
         const how: Manner = e.how === 'shout' && e.who === this.crier ? 'scream' : e.how;
         if (e.how === 'shout') this.crier = -1;
         if (how === 'scream' || how === 'hero' || e.who === PYM) this.dip(how === 'hero' ? 0.4 : 0.7, 0.5);
         // Down here they are used to talking over a band. It is the band that stops to listen.
         else if (e.who >= FIRST_SOUL && this.spot(them(e.who).x, them(e.who).z, 8).gain > 0.4) this.dip(0.45, 0.9, 0.5 + e.text.length * 0.055);
         this.speak(e.who, e.text, how, e.who < 0 ? null : them(e.who));
+        // Two more will do for all of them, and nobody has ever managed to say anything at the same time as anybody else.
+        e.with?.slice(0, 2).forEach((id, i) => this.speak(id, e.text, how, them(id), 0.05 + 0.06 * i));
         break;
       }
       case 'clank':
@@ -457,7 +471,9 @@ export class Ears {
         this.start('huff', { gain: 0.35, bus: 'near' });
         break;
       case 'step':
-        if (world.country?.open && Math.hypot(me.x, me.z) > world.radius - 1) {
+        if (world.first) {
+          if (e.who === 'hero') this.hillside.foot(world, hero);
+        } else if (world.country?.open && Math.hypot(me.x, me.z) > world.radius - 1) {
           if (e.who === 'hero') this.abroad.foot(hero);
           else {
             const p = world.people.find((q) => q.id === e.id);
@@ -668,6 +684,14 @@ export class Ears {
     const was = this.stage;
     this.stage = stage;
     const { band, now } = this;
+    if (stage === 'dark') return this.off();
+    if (stage === 'clay') {
+      if (was === 'dark') {
+        this.start('hiss', { gain: 0.3, rate: 1.4, bus: 'near' });
+        this.start('fwoomp', { gain: 0.34, rate: 1.7, wait: 0.12, bus: 'near' });
+      } else this.start('linenOut', { gain: 0.2, rate: 1.35, bus: 'near' });
+      return;
+    }
     if (stage === 'title') {
       if (was !== 'title') band.title(now + 0.8);
       if (was === 'sewing') this.start('sewing', { gain: 0.3, bus: 'near' });
@@ -693,6 +717,7 @@ export class Ears {
     this.band.mood = 'plain';
     this.band.many = 0;
     this.abroad.again();
+    this.hillside.again();
     if (this.stage === 'stopped') this.band.title(this.now + 0.6);
   }
 
@@ -723,7 +748,7 @@ export class Ears {
         if (world.phase === 'fight') band.fight(now);
         else if (world.phase === 'last') band.last(now);
         // Anywhere past that, it is somebody else's tune by now.
-        else if (world.phase !== 'cornered' && !world.waiting) band.hush(now);
+        else if (world.first ? !this.hillside.tune(world) : world.phase !== 'cornered' && !world.waiting) band.hush(now);
       }
       // He has gone, and taken the tune with him. She has whatever she can remember of it.
       if (stage === 'play' && band.scene === 'off' && world.phase === 'road' && world.country && world.phaseT > 3) band.road(now + 1.2);
@@ -732,15 +757,18 @@ export class Ears {
       const fire = this.spot(0, 0, 7);
       const wind = clamp(0.5 + 1.1 * Math.max(world.wind.strength, 1 - Math.abs(now - this.gust - 0.7) / 1.5), 0, 1.6);
       const quiet = shut ? 0.35 : 1;
-      this.hold(this.loop('blaze', 'blaze', 0, 'world'), 0.5 * fire.gain * quiet, fire.pan, 0.5 + 0.5 * pace);
-      this.hold(this.loop('windL', 'wind', 0, 'world'), (0.035 + 0.19 * wind) * quiet, -0.75, 0.6 + 0.4 * pace, 0.4);
-      this.hold(this.loop('windR', 'wind', 1, 'world'), (0.03 + 0.18 * wind) * quiet, 0.75, 0.6 + 0.4 * pace, 0.5);
+      // Before any of it there was a hill, and then there was somewhere without any weather.
+      const air = world.first ? this.hillside.air(world) : 1;
+      if (world.first) this.hillside.update(world, dt, quiet);
+      else this.hold(this.loop('blaze', 'blaze', 0, 'world'), 0.5 * fire.gain * quiet, fire.pan, 0.5 + 0.5 * pace);
+      this.hold(this.loop('windL', 'wind', 0, 'world'), (0.035 + 0.19 * wind) * quiet * air, -0.75, 0.6 + 0.4 * pace, 0.4);
+      this.hold(this.loop('windR', 'wind', 1, 'world'), (0.03 + 0.18 * wind) * quiet * air, 0.75, 0.6 + 0.4 * pace, 0.5);
       // Whoever is in charge of the crickets goes to bed at about the time everybody else gets up.
       const dark = (world.country?.day ?? 0) < 0.45;
       const still = now > this.hush && dark && (world.phase === 'cornered' || world.waiting || world.phase === 'after' || world.phase === 'last' || world.phase === 'road') ? 1 : 0;
       this.hold(this.loop('crickets', 'crickets', 0, 'world'), 0.028 * still * quiet, -0.4, 1, still ? 1.6 : 0.05);
       // Twelve people round a fire; or later on, however many there are of them in a square, until she comes in.
-      const town = this.abroad.crowd(world);
+      const town = this.abroad.crowd(world) ?? this.hillside.crowd(world);
       const m = town ? this.spot(town.x, town.z, 12) : this.spot(3, 0, 12);
       this.hold(this.loop('mutters', 'mutters', 0, 'world'), this.held || shut ? 0 : (town ? town.gain : 0.09 * Math.min(1, calm / 7)) * m.gain, m.pan, 1, this.held || world.phase === 'gate' ? 0.05 : 0.5);
       this.abroad.update(world, dt, quiet, pace);
@@ -762,8 +790,68 @@ export class Ears {
     this.muffle.frequency.setTargetAtTime(stage === 'stopped' ? 500 : 900 + 14100 * clamp((pace - 0.22) / 0.78, 0, 1), now, 0.05);
     // Indoors, in the dark, watching somebody else's life go by the wrong way.
     this.bus.world.gain.setTargetAtTime(this.quietly ? 0 : film ? 0.34 : 0.9, now, 0.08);
-    this.bus.music.gain.setTargetAtTime(this.held ? 0.26 : stage === 'stopped' ? 0.22 : band.scene === 'cry' || band.scene === 'become' ? 0.78 : band.scene === 'fight' ? 0.5 : 0.62, now, this.held ? 0.03 : 0.1);
+    this.bus.music.gain.setTargetAtTime(this.held ? 0.26 : stage === 'stopped' ? 0.22 : band.scene === 'cry' || band.scene === 'become' ? 0.78 : band.scene === 'fight' ? 0.5 : world?.first ? (band.scene === 'title' ? 0.36 : 0.78) : 0.62, now, this.held ? 0.03 : 0.1);
     if (stage !== 'stopped') band.tick(now, ctx instanceof OfflineAudioContext ? 0 : 0.14);
+  }
+
+  // ------------------------------------------------------------------ before there is anywhere to be
+
+  /** Nobody is anywhere, and nothing that goes round is going round. */
+  private off(): void {
+    this.band.hush(this.now);
+    this.humming?.();
+    this.humming = null;
+    for (const l of Object.values(this.loops)) this.hold(l ?? null, 0, 0, 1, 0.25);
+  }
+  private humming: (() => void) | null = null;
+  private ticking = 0;
+  private roared = -99;
+
+  /** Marl, from the other side of the wheel. */
+  mutter(who: number, text: string, line: SungLine | null = null): void {
+    this.humming?.();
+    this.humming = null;
+    if (line) this.humming = this.sing(line, { gain: 0.6, echo: 0.1, low: 5200 });
+    else this.voice(who, text, 'talk', { gain: LOUD.talk * 1.3, echo: 0.16, low: 9000 });
+  }
+  /** Whatever has just been done to it. */
+  clay(what: 'slide' | 'take' | 'lean' | 'ease' | 'pressed' | 'lifted' | 'turned'): void {
+    if (what === 'slide') this.start('tock', { gain: 0.42, bus: 'near' });
+    else if (what === 'take') {
+      this.start('tock', { gain: 0.7, rate: 0.8, bus: 'near' });
+      this.start('board', { gain: 0.3, rate: 1.5, wait: 0.12, bus: 'near' });
+    } else if (what === 'lean') this.press = this.start('squash', { gain: 0.72, bus: 'near' });
+    else if (what === 'ease') {
+      this.press?.();
+      this.start('suck', { gain: 0.3, rate: 1.2, bus: 'near' });
+    } else if (what === 'pressed') {
+      this.start('tock', { gain: 0.5, rate: 0.62, bus: 'near' });
+      this.start('huff', { gain: 0.22, wait: 0.1, bus: 'near' });
+    } else if (what === 'lifted') this.start('suck', { gain: 0.55, rate: 0.85, bus: 'near' });
+    else this.start('creak', { gain: 0.24, rate: 0.7, bus: 'near' });
+  }
+  private press: (() => void) | null = null;
+  pour(): void {
+    this.roared = this.now;
+    this.start('pour', { gain: 0.9, wait: 0.5, bus: 'near' });
+  }
+  /** A small room with a fire in it. `spin` is how fast the wheel is going, and `rub` how much there is of a hand on it. */
+  bench(o: { spin: number; rub: number } | null, dt: number): void {
+    const { now, stage } = this;
+    const quiet = stage === 'stopped' ? 0.25 : 1;
+    const dark = stage === 'dark';
+    const since = now - this.roared;
+    const roar = since < 60 ? Math.exp(-Math.max(0, since - 5) / 9) : 0;
+    this.hold(this.loop('blaze', 'blaze', 0, 'near'), (0.13 + 0.3 * roar) * quiet, 0.2, 0.6, 0.5);
+    this.hold(this.loop('potter', 'potter', 0, 'near'), (o ? 0.3 * Math.min(1, o.spin * 1.4) : 0) * quiet, 0, Math.max(0.3, o?.spin ?? 0.3), 0.2);
+    this.hold(this.loop('slick', 'slick', 0, 'near'), (o ? 0.26 * o.rub : 0) * quiet, 0.1, 0.9 + 0.2 * (o?.rub ?? 0), 0.12);
+    this.ticking -= dt;
+    if (this.ticking < 0 && dark && since > 6 && since < 90) {
+      this.ticking = 0.25 + 1.3 * Math.abs(Math.sin(now * 5.1)) + since * 0.01;
+      this.start('tink', { gain: 0.1 + 0.12 * Math.abs(Math.sin(now * 2.7)), pan: 0.3 * Math.sin(now * 3), echo: 0.2, bus: 'near' });
+    }
+    this.bus.world.gain.setTargetAtTime(0.9, now, 0.08);
+    this.muffle.frequency.setTargetAtTime(stage === 'stopped' ? 500 : 15000, now, 0.05);
   }
 
   // ------------------------------------------------------------------ not in the field at all

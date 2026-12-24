@@ -1,0 +1,218 @@
+// Before any of it: a stool, a wheel, and a lump that is going to be a bell. What two hands do to it, how smooth that
+// leaves it, and which of forty names gets leant on. Nothing in here knows what any of it looks like.
+
+import { approach, clamp, smooth } from './vec.ts';
+import { CLAY, HUM } from './words/home.ts';
+import { FAMILIES, NAMES } from './words/names.ts';
+
+/** How many strips of clay there are between the lip of it and the crown. */
+export const STRIPS = 48;
+export const COLUMNS = 4;
+export const ROWS = FAMILIES.length;
+/** The names in the order they hang: four to a row, and the ones that could be taken for one another together. */
+export const RACKED: readonly string[] = FAMILIES.flat();
+
+/**
+ * `work` is making her smooth, `ask` is being asked, `choose` is the wall, `fetch` is bringing one back from it,
+ * `press` is leaning on it, and `done` is having a look at what that has done.
+ */
+export type Stage = 'work' | 'ask' | 'choose' | 'fetch' | 'press' | 'done' | 'over';
+
+export type ClayEvent =
+  | { type: 'say'; text: string }
+  /** One more line of it, on nothing but breath. */
+  | { type: 'hum'; text: string }
+  | { type: 'stage'; stage: Stage }
+  /** One of them has slid out a little way to be looked at. */
+  | { type: 'slide'; n: number }
+  | { type: 'take'; n: number }
+  | { type: 'lean' }
+  | { type: 'ease' }
+  | { type: 'pressed' }
+  | { type: 'lifted' };
+
+/** What somebody's hands are asking for. */
+export interface Touch {
+  /** Exactly how high up the clay, from 0 to 1, if they are pointing at it. */
+  at: number | null;
+  /** Or which way to push from where they are, and which way along the wall, from -1 to 1. */
+  up: number;
+  across: number;
+  /** The name they are pointing at, if they are pointing at one. */
+  on: number | null;
+  hold: boolean;
+}
+export const NOTHING: Touch = { at: null, up: 0, across: 0, on: null, hold: false };
+
+export interface Clay {
+  stage: Stage;
+  /** How long it has been that, and how long since the beginning. */
+  t: number;
+  clock: number;
+  /** How smooth each strip of it is, and how wet. */
+  smooth: Float32Array;
+  wet: Float32Array;
+  /** How much of it is done, from 0 to 1. */
+  done: number;
+  /** Where the hands are. */
+  hand: number;
+  /** Which one they are looking at, and which one they took. */
+  pick: number | null;
+  taken: number | null;
+  /** How far in it is being leant, and how far in it has been. */
+  lean: number;
+  dent: number;
+  /** She has started humming, and it hasn't been interrupted yet: how long ago. */
+  hum: number | null;
+  events: ClayEvent[];
+  /** Things only it has to know. */
+  held: boolean;
+  /** The button has been let go of since the last thing it did. */
+  free: boolean;
+  repeat: number;
+  said: number;
+  quiet: number;
+  idle: number;
+  /** How many lines of it she has got through. */
+  sung: number;
+}
+
+export function lump(): Clay {
+  return {
+    stage: 'work', t: 0, clock: 0, smooth: new Float32Array(STRIPS), wet: new Float32Array(STRIPS), done: 0, hand: 0.42, pick: null, taken: null, lean: 0, dent: 0, hum: null, events: [],
+    held: false, free: true, repeat: 0, said: 0, quiet: 0, idle: 0, sung: 0,
+  };
+}
+
+/** What she called it, once it is on there. */
+export const homeOf = (c: Clay): string | null => (c.taken === null ? null : (RACKED[c.taken] as string));
+/** And which of the forty that is. */
+export const homeIndex = (c: Clay): number => NAMES.indexOf(homeOf(c) ?? '');
+
+/** How far either side of a hand it is still being smoothed, and how long a hand has to stay somewhere. */
+const REACH = 0.075;
+const LINGER = 0.95;
+/** How long somebody has to lean on it. */
+const LEANING = 0.95;
+/** When, in each part of it, things happen. */
+export const WHEN = { asked: 2.7, wall: 4.0, took: 0.3, back: 1.7, lifted: 0.55, told: 1.35, over: 6.4 } as const;
+
+const go = (c: Clay, stage: Stage): void => {
+  c.stage = stage;
+  c.t = 0;
+  c.said = 0;
+  c.quiet = 0;
+  c.events.push({ type: 'stage', stage });
+};
+const say = (c: Clay, text: string): void => {
+  c.events.push({ type: 'say', text: text.replaceAll('{home}', homeOf(c) ?? '') });
+  c.quiet = 0;
+  // Nobody can do both.
+  c.hum = null;
+};
+/** Says each of these once, in order, whenever it is time for the next. */
+const next = (c: Clay, n: number, when: boolean, text: string): void => {
+  if (c.said !== n || !when) return;
+  c.said++;
+  say(c, text);
+};
+
+/** How long a line of it takes her, with a breath at the end. */
+const LINE = 3.14;
+
+export function stepClay(c: Clay, d: Touch, dt: number): void {
+  c.t += dt;
+  c.clock += dt;
+  c.quiet += dt;
+  if (c.hum !== null) {
+    if (c.hum === 0 || Math.floor(c.hum / LINE) < Math.floor((c.hum + dt) / LINE)) c.events.push({ type: 'hum', text: HUM[c.sung++ % HUM.length] as string });
+    c.hum += dt;
+  }
+  const pressed = d.hold && !c.held;
+  if (!d.hold) c.free = true;
+  c.held = d.hold;
+  for (let i = 0; i < STRIPS; i++) c.wet[i] = Math.max(0, (c.wet[i] as number) - dt * 0.13);
+
+  switch (c.stage) {
+    case 'work': {
+      if (d.at !== null) c.hand += (clamp(d.at, 0, 1) - c.hand) * (1 - Math.exp(-dt * 8));
+      c.hand = clamp(c.hand + d.up * dt * 0.62, 0, 1);
+      let sum = 0;
+      let least = 1;
+      for (let i = 0; i < STRIPS; i++) {
+        const w = Math.exp(-(((i / (STRIPS - 1) - c.hand) / REACH) ** 2));
+        // Nobody has to go looking for the one bit that they missed.
+        c.smooth[i] = Math.min(1, (c.smooth[i] as number) + dt * (w / LINGER + (c.done > 0.9 ? 0.5 : 0)));
+        c.wet[i] = Math.min(1, (c.wet[i] as number) + dt * 2.6 * w);
+        sum += c.smooth[i] as number;
+        least = Math.min(least, c.smooth[i] as number);
+      }
+      c.done = sum / STRIPS;
+      next(c, 0, c.t > 2.2, CLAY.first);
+      next(c, 1, c.quiet > 5 && c.done > 0.3, CLAY.more[0]);
+      next(c, 2, c.quiet > 5 && c.done > 0.62, CLAY.more[1]);
+      if (c.hum === null && c.quiet > 3.4 && c.said > 0) c.hum = 0;
+      if (c.done > 0.985 && least > 0.9 && c.t > 6) go(c, 'ask');
+      break;
+    }
+    case 'ask':
+      next(c, 0, c.t > 0.35, CLAY.there);
+      next(c, 1, c.t > WHEN.asked, CLAY.ask);
+      if (c.t > WHEN.wall) go(c, 'choose');
+      break;
+    case 'choose': {
+      const was = c.pick;
+      if (d.on !== null) c.pick = d.on;
+      c.repeat -= dt;
+      const [x, y] = [Math.abs(d.across) > 0.5 ? Math.sign(d.across) : 0, Math.abs(d.up) > 0.5 ? Math.sign(d.up) : 0];
+      if (!x && !y) c.repeat = 0;
+      else if (c.repeat <= 0) {
+        // The first time it only shows where they are.
+        const n = c.pick ?? ROWS * COLUMNS * 0.4 + 1;
+        const row = c.pick === null ? Math.floor(n / COLUMNS) : (Math.floor(n / COLUMNS) - y + ROWS) % ROWS;
+        const col = c.pick === null ? n % COLUMNS : ((n % COLUMNS) + x + COLUMNS) % COLUMNS;
+        c.repeat = c.repeat === 0 || c.pick === null ? 0.36 : 0.13;
+        c.pick = row * COLUMNS + col;
+      }
+      if (c.pick !== was && c.pick !== null) c.events.push({ type: 'slide', n: c.pick });
+      if (c.pick === null) next(c, 0, c.t > 4.2, CLAY.go);
+      else c.said = Math.max(c.said, 1);
+      if (c.quiet > 11) say(c, CLAY.idle[c.idle++ % CLAY.idle.length] as string);
+      if (c.hum === null && c.quiet > 3.6) c.hum = 0;
+      if (pressed && c.free && c.pick !== null && c.t > 0.9) {
+        c.free = false;
+        c.taken = c.pick;
+        c.events.push({ type: 'take', n: c.pick });
+        go(c, 'fetch');
+      }
+      break;
+    }
+    case 'fetch':
+      next(c, 0, c.t > WHEN.took, CLAY.taken);
+      if (c.t > WHEN.back) go(c, 'press');
+      break;
+    case 'press': {
+      next(c, 0, c.t > 1.7 && c.lean === 0, CLAY.press);
+      const on = d.hold && c.free;
+      if (on && c.lean === 0) c.events.push({ type: 'lean' });
+      if (!on && c.lean > 0.12 && c.lean === c.dent) c.events.push({ type: 'ease' });
+      c.lean = approach(c.lean, on ? 1 : 0, dt / (on ? LEANING : 0.55));
+      c.dent = Math.max(c.dent, c.lean);
+      if (c.lean >= 1) {
+        c.free = false;
+        c.events.push({ type: 'pressed' });
+        go(c, 'done');
+      }
+      break;
+    }
+    case 'done':
+      if (c.t - dt <= WHEN.lifted && c.t > WHEN.lifted) c.events.push({ type: 'lifted' });
+      next(c, 0, c.t > WHEN.told, CLAY.done);
+      if (c.t > WHEN.over) go(c, 'over');
+      break;
+    default:
+  }
+}
+
+/** How far the stamp has come away from the clay again. */
+export const lifted = (c: Clay): number => (c.stage === 'done' ? smooth((c.t - 0.35) / 0.9) : c.stage === 'over' ? 1 : 0);

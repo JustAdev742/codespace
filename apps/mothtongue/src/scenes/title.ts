@@ -1,4 +1,7 @@
-// The game itself, from its title.  ?scene=title&seed=3   and ?speed to be told how this machine is getting on
+// The game itself, from the very beginning; or, for anybody who has begun, from its title.
+//   ?at=clay                                    from the very beginning, whoever you are
+//   ?at=field                                   from the title, and straight into the fight
+//   ?speed                                      to be told how this machine is getting on
 // Or from somewhere further on:
 //   ?at=road&cries=fire:7,wings:4               he has just been let go, with that to tell
 //   ?at=gate&said=bull:3:sweet,river            she is outside the town, and that is what it has heard
@@ -8,6 +11,7 @@
 //   ?at=dusk                                    on the road that night
 
 import { CLEAR, Game } from '../game/game.ts';
+import { readLife } from '../game/keep.ts';
 import { ahead } from '../player/ahead.ts';
 import type { Errands } from '../player/villager.ts';
 import { duskRoad } from '../sim/country.ts';
@@ -25,14 +29,22 @@ function openIt(q: URLSearchParams): World | null {
   return openAt(q);
 }
 
+/** Nobody has asked to be anywhere. */
+const plain = (q: URLSearchParams): boolean => !['at', 'cries', 'said', 'deed', 'by', 'end', 'seed'].some((k) => q.has(k));
+
 export async function titleScene(q: URLSearchParams): Promise<void> {
   const seed = Number(q.get('seed') ?? CLEAR[0]);
   const game = new Game(document.body, seed);
   Object.assign(window, { mothtongue: { game, input: game.input, canvas: game.canvas } });
   if (!q.has('still')) game.run();
   if (q.has('speed')) speed(game);
+  if (q.get('at') === 'clay' || (plain(q) && !readLife())) {
+    await game.fresh();
+    document.documentElement.dataset.ready = 'dark';
+    return;
+  }
   const later = openIt(q);
-  await game.load();
+  await game.load(!plain(q));
   if (later) await game.skipTo(later);
   document.documentElement.dataset.ready = 'title';
 }

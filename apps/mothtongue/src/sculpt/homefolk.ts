@@ -35,7 +35,7 @@ const LOOKS: Record<HomeKey, Look> = {
       const hide = leather('timber', 0.66);
       const burnt = (s: 'L' | 'R', t: number, k: number, side: number): Lump => {
         const p = mix(r.joint[BONE[`fore${s}`]] as P3, r.joint[BONE[`hand${s}`]] as P3, t);
-        return lump(ball([p[0] + side * 0.03, p[1], p[2] + 0.05], k), BONE[`fore${s}`], flesh('madder', 0.95), 0.01, { dab: true });
+        return lump(ball([p[0] + side * 0.03, p[1], p[2] + 0.05], k), BONE[`fore${s}`], flesh('skinPale', 0.94), 0.01, { dab: true });
       };
       return {
         body: [
@@ -48,7 +48,6 @@ const LOOKS: Record<HomeKey, Look> = {
           flap(f, 0.8, 0.3, 0.262, hide, 9.5),
           belt(f.hip + 0.13, leather('bark', 0.9), { wide: 0.072, thick: 0.018, buckle: metal('ironWorn', 1.1) }),
           wrap(f, wool('rust', 1.0), { r: 0.152, thick: 0.036, up: 0.07, tilt: 0.1 }),
-          lump(pit(limb([0.03, f.shoulder + 0.05, 0.155], [0.075, f.shoulder - 0.09, 0.215], 0.036, 0.028), 0.006, 24, 1), BONE.chest, wool('rust', 1.0), 0.012),
           neck(f, flesh('skinTan', 1.04), 1.3),
           // What she takes hold of things with, when they are too hot for anybody else.
           drawn((into, worn, far) => {

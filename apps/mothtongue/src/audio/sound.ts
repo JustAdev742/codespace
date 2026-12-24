@@ -1,6 +1,7 @@
 // Plugs the ears in. A browser won't make a sound until somebody has touched something, so this waits to be touched.
 
 import type { CryId, SimEvent, World } from '../sim/types.ts';
+import type { SungLine } from './chorus.ts';
 import { RATE } from './dsp.ts';
 import { Ears, type View, type Where } from './ears.ts';
 import { Kit } from './kit.ts';
@@ -72,6 +73,19 @@ export class Sound {
   }
   again(): void {
     this.with((ears) => ears.again());
+  }
+  /** The room that everything starts in. */
+  bench(o: { spin: number; rub: number } | null, dt: number): void {
+    this.with((ears) => ears.bench(o, dt));
+  }
+  clay(what: Parameters<Ears['clay']>[0]): void {
+    this.with((ears) => ears.clay(what));
+  }
+  pour(): void {
+    this.with((ears) => ears.pour());
+  }
+  mutter(who: number, text: string, line: SungLine | null = null): void {
+    this.with((ears) => ears.mutter(who, text, line));
   }
   move(): void {
     this.with((ears) => ears.move());

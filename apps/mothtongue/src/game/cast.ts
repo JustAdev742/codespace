@@ -9,9 +9,9 @@ const JOBS: Job[] = [{ kind: 'hero' }, ...Array.from({ length: 13 }, (_, id): Jo
 type Things = Partial<Record<ThingName, Made>>;
 
 /** Sculpts everybody and everything in the field. Calls back as each one is finished. */
-export async function makeCast(done: (n: number, of: number) => void = () => undefined): Promise<Cast> {
+export async function makeCast(done: (n: number, of: number) => void = () => undefined, most = 6): Promise<Cast> {
   let n = 0;
-  const made = await sculptAll(JOBS, () => done(++n, JOBS.length));
+  const made = await sculptAll(JOBS, () => done(++n, JOBS.length), most);
   const puppets = made.filter(isPuppet);
   const things: Things = Object.fromEntries(NEAR.map((name, i) => [name, made[14 + i]]));
   return { hero: puppets[0] as Cast['hero'], folk: puppets.slice(1), things: things as Cast['things'] };

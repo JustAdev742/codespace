@@ -200,7 +200,7 @@ export class Arrival {
         return into < TURNING.lag + (s.thing === 'church' ? 0.1 : 0.72) ? ['behind', () => behind(s, n)] : ['before', () => before(s, n, on)];
       }
       const both = b.said.some((s) => s.thing === 'giant');
-      if (b.t < last + TURNING.asked - 0.75) return ['named', () => (!b.gate || (both && b.said.some((s) => BULKY.has(s.thing))) ? this.near(world, h, b.said.length) : both ? NAMING_BOTH : this.naming(world, h))];
+      if (b.t < last + TURNING.asked + b.wait - 0.75) return ['named', () => (!b.gate || (both && b.said.some((s) => BULKY.has(s.thing))) ? this.near(world, h, b.said.length) : both ? NAMING_BOTH : this.naming(world, h))];
       return ['child', () => this.child(world, h)];
     }
     if (world.phase !== 'town' && world.phase !== 'over') return null;

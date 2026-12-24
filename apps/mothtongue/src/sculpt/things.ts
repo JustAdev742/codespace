@@ -12,6 +12,7 @@ import { HELD, held, type Held } from './held.ts';
 import * as clutter from './clutter.ts';
 import { edge, gable, gableWood } from './ruin.ts';
 import { cottageRoom } from './indoors.ts';
+import * as bench_ from './bench.ts';
 import * as thrums from './thrums.ts';
 import { YARD_WALL } from '../sim/hill.ts';
 import { bench, breadBoat, cottage, cottageBack, cottageDoor, gateLeaf, inn, innSign, landing, portFrame, portLog, portcullis, quay, townWall, yard, yardDoor } from './slub.ts';
@@ -974,6 +975,12 @@ const ALL = {
   jettywest: drawn(thrums.jettyWest),
   ferry: drawn(thrums.ferry),
   ferryrope: drawn(thrums.ferryRope),
+  // Marl's bench.
+  clayroom: drawn(bench_.clayroom),
+  claywheel: { make: bench_.slop, thin: bench_.claywheel, cell: 0.0072, room: { min: [-0.46, 0.44, -0.46], max: [0.46, 0.5, 0.46] } },
+  clayleft: { make: bench_.leftovers, cell: 0.0095, room: { min: [-0.86, 0.41, -0.4], max: [0.86, 0.56, 0.34] } },
+  clayrack: drawn(bench_.clayrack),
+  claylamp: drawn(bench_.claylamp),
 } as const satisfies Record<string, Plan>;
 
 export type ThingName = keyof typeof ALL;
@@ -982,7 +989,9 @@ export const THINGS = Object.keys(ALL) as ThingName[];
 export const NEAR = THINGS.slice(0, THINGS.indexOf('townwall'));
 export const FAR = THINGS.slice(NEAR.length, THINGS.indexOf('foundry'));
 /** And what is only wanted by somebody who hasn't left home yet. */
-export const HOME = THINGS.slice(NEAR.length + FAR.length);
+export const HOME = THINGS.slice(NEAR.length + FAR.length, THINGS.indexOf('clayroom'));
+/** Or hasn't got the clay off yet. */
+export const BENCH = THINGS.slice(THINGS.indexOf('clayroom'));
 /** And what they have there that turns up again further on. */
 export const BORROWED: readonly ThingName[] = ['mooring', 'goat', 'goatslung', ...HELD.map((h) => h as ThingName)];
 

@@ -70,6 +70,10 @@ export class Input {
   onDevice: (d: Device) => void = () => undefined;
   /** The browser has given the mouse back. */
   onLost: () => void = () => undefined;
+  /** The mouse stays on the page: what counts is where it is on it, and the same for a finger. */
+  free = false;
+  /** Where that is, and whether it is down. `again` is for a finger that has come down where the last one went up. */
+  readonly point = { x: 0, y: 0, down: false, finger: false, again: false, at: -1e9 };
   /** Where fingers are, and where on the page a touch is. */
   readonly glass = new Glass(arrange(innerWidth, innerHeight));
   spot: (e: { clientX: number; clientY: number }) => { x: number; y: number } = (e) => ({ x: e.clientX, y: e.clientY });
@@ -88,6 +92,8 @@ export class Input {
   private loose = false;
   /** When a finger last did anything. For a little while afterwards there is a mouse that isn't there. */
   private touched = -9999;
+  /** And a key, or a stick. */
+  private keyed = -1e8;
 
   constructor(at: HTMLElement) {
     this.at = at;
@@ -98,6 +104,7 @@ export class Input {
       if (!this.live || e.defaultPrevented) return;
       if (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'Tab') e.preventDefault();
       if (e.repeat) return;
+      this.keyed = performance.now();
       if (KEYS.pause.includes(e.code)) {
         this.onNav('pause');
         return;
@@ -112,19 +119,26 @@ export class Input {
       this.use('keys');
       if (!this.live) return;
       e.preventDefault();
-      if (!this.locked && e.isTrusted) {
+      if (this.free) {
+        this.put(e, false);
+        this.point.down = true;
+      } else if (!this.locked && e.isTrusted) {
         const loose = this.loose;
         this.grab();
         if (!loose) return;
       }
       this.press(`Mouse${e.button}`);
     });
-    window.addEventListener('mouseup', (e) => this.down.delete(`Mouse${e.button}`));
+    window.addEventListener('mouseup', (e) => {
+      this.down.delete(`Mouse${e.button}`);
+      if (!this.ghost(e)) this.point.down = false;
+    });
     window.addEventListener('contextmenu', (e) => {
       if (this.live) e.preventDefault();
     });
     window.addEventListener('mousemove', (e) => {
       if (this.ghost(e)) return;
+      if (this.free) return this.put(e, false);
       if (!this.live || (!this.locked && !this.loose && e.isTrusted)) return;
       // Some browsers report one enormous jump as the pointer is taken.
       if (Math.abs(e.movementX) > 600 || Math.abs(e.movementY) > 600) return;
@@ -158,6 +172,13 @@ export class Input {
         if (!this.live) return;
         e.preventDefault();
         const { x, y } = this.spot(e);
+        if (this.free) {
+          const { point } = this;
+          point.again = point.finger && Math.hypot(point.x - x, point.y - y) < 34;
+          this.put(e, true);
+          point.down = true;
+          return;
+        }
         if (glass.down(e.pointerId, x, y) === 'pause') this.onNav('pause');
       },
       { capture: true },
@@ -167,16 +188,42 @@ export class Input {
       (e) => {
         if (!finger(e) || !this.live) return;
         const { x, y } = this.spot(e);
-        glass.move(e.pointerId, x, y);
+        if (this.free) this.put(e, true);
+        else glass.move(e.pointerId, x, y);
       },
       { capture: true },
     );
-    for (const end of ['pointerup', 'pointercancel'] as const) window.addEventListener(end, (e) => finger(e) && glass.up(e.pointerId), { capture: true });
+    for (const end of ['pointerup', 'pointercancel'] as const) window.addEventListener(end, (e) => finger(e) && (glass.up(e.pointerId), (this.point.down = false)), { capture: true });
     // Nor should it scroll, or zoom, or go back a page, or want to know whether anybody would like to look a word up.
     const no = (e: Event): void => {
       if (this.live && e.cancelable) e.preventDefault();
     };
     for (const t of ['touchstart', 'touchmove', 'gesturestart', 'dblclick'] as const) window.addEventListener(t, no, { passive: false });
+  }
+
+  private put(e: { clientX: number; clientY: number }, finger: boolean): void {
+    const { x, y } = this.spot(e);
+    Object.assign(this.point, { x, y, finger, at: performance.now() });
+  }
+
+  /** Whoever it is would sooner point at things than push them about. */
+  get pointing(): boolean {
+    return this.device !== 'pad' && this.point.at > this.keyed;
+  }
+
+  /** Which way somebody is pushing, with whatever they have. */
+  walk(): { x: number; y: number } {
+    const p = this.pad();
+    const l = p ? stick(p.axes[0] ?? 0, p.axes[1] ?? 0) : { x: 0, y: 0 };
+    const b = (n: number): number => (p?.buttons[n]?.pressed ? 1 : 0);
+    const k = (...a: Act[]): number => (a.some((x) => KEYS[x].some((c) => this.down.has(c) || this.fresh.has(c))) ? 1 : 0);
+    return { x: clamp(k('right', 'lookRight') - k('left', 'lookLeft') + l.x + b(15) - b(14), -1, 1), y: clamp(k('forward', 'lookUp') - k('back', 'lookDown') - l.y + b(12) - b(13), -1, 1) };
+  }
+
+  /** Leaning on something, with a button or a finger or a key. */
+  get pressing(): boolean {
+    const p = this.pad();
+    return this.is('strike', p) || this.is('ring', p) || this.is('jump', p) || this.down.has('Enter') || this.fresh.has('Enter') || (this.free && this.point.finger && this.point.down);
   }
 
   get locked(): boolean {
