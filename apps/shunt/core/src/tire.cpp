@@ -102,7 +102,6 @@ void tireContact(const TireDef& d, TireState& s, const TireInput& in, const Worl
   for (auto& r : o.rib) r = RibContact{};
   o.contact = o.soft = false; o.Fz = 0; o.R_l = o.R_e = d.R0; o.raised = 0;
   float before[3], skipped[3], press[3]; for (int r = 0; r < 3; ++r) { before[r] = s.deep[r]; skipped[r] = s.skip[r]; press[r] = s.press[r]; s.deep[r] = s.skip[r] = s.press[r] = 0; }
-  if (s.flags & kTireGone) return;
 
   // Triangles near this wheel.
   int list[TriSoup::kMax], nl = 0, nSoft = 0;

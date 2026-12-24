@@ -27,7 +27,7 @@ void driverStep(const DriverDef& d, const Assists& as, DriverState& s, const Con
 
   // ---- steering ----------------------------------------------------------------------
   float target = clampf(c.steer, -1, 1);
-  if (d.rider) ride(d, s, c, in, dt, o);
+  if (d.rider) { ride(d, s, c, in, dt, o); if (s.down) s.throttle = s.brake = s.handbrake = 0; }      // nobody holds the grips of a machine that lies on its side
   else if (c.device == kWheel) {
     // Direct: the driver is the filter. Nobody turns a steering wheel faster than this [rad/s], only a reset or a dropped packet does.
     constexpr float kHands = 25; const float most = kHands / maxf(d.steerLock * d.steerRatio, 0.1f) * dt; s.steer = approach(s.steer, target, most, most);

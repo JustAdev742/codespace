@@ -87,7 +87,6 @@ struct PowertrainDef {
   float battery = 0;                    // capacity [J], 0 = none
   int hybridMotor = 0; EngineDef hybrid;// motor on the gearbox input
   float coolerUA = 900;                 // radiator conductance per sqrt(m/s) [W/K]
-  float fuelTank = 50;                  // [kg]
 };
 
 struct EngineState {

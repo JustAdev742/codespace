@@ -607,7 +607,7 @@ void impact(const World& w, Vehicle* const* car, int n, const Meeting* met, int 
     H.busy += c.x0 + dot(c.v0, c.n) * 0.5f * h < 0;
   }
   for (int k = 0; k < n; ++k) for (CarContact& t : car[k]->bumps) { Contact& c = t.c; c.sum = {0, 0, 0}; c.push = c.all = 0; if (c.pressed && *c.pressed > 0 && c.x0 < 0) { c.was = c.k; c.wasHard = c.hard; } }
-  for (int k = 0; k < hitches; ++k) for (double& p : hitch[k].impulse) p = 0;
+  for (int k = 0; k < hitches; ++k) { hitch[k].worst = 0; for (double& p : hitch[k].impulse) p = 0; }
   for (int i = 0; i < count; ++i) {
     const float moved = i ? h : 0.5f * h;
     for (int k = 0; k < n; ++k) {

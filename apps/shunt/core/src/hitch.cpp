@@ -55,6 +55,8 @@ bool solveTrain(Vehicle* const* car, int n, Hitched* h, int hitches) {
   }
   for (int c = 0; c < rows; ++c) { const double d = 1 / M[c][c]; for (int r = c + 1; r < rows; ++r) if (const double q = M[r][c] * d; q != 0) for (int k = c; k <= rows; ++k) M[r][k] -= q * M[c][k]; }      // positive definite: no pivoting needed
   for (int c = rows - 1; c >= 0; --c) { double s = M[c][rows]; for (int k = c + 1; k < rows; ++k) s -= M[c][k] * row[k]->f; row[c]->f = (float)(s / M[c][c]); }
+  // No more than the coupling is built for: beyond that it tears while it is pulled, and the rest of the motion stays where it is.
+  for (int q = 0; q < hitches; ++q) { HitchRow* w = h[q].row; const float F = len(v3{w[0].f, w[1].f, w[2].f}); h[q].worst = F; if (F > h[q].strength) for (int k = 0; k < h[q].n; ++k) w[k].f *= h[q].strength / F; }
   for (int i = 0; i < n; ++i) {
     Vehicle& v = *car[i]; bool any = false; for (int b = 0; b < v.sys.n; ++b) y[b].zero();
     for (int j = 0; j < rows; ++j) { if (of[j]->front.v == &v) { load(row[j]->a, row[j]->f, y); any = true; } if (of[j]->rear.v == &v) { load(row[j]->b, row[j]->f, y); any = true; } }
@@ -86,6 +88,7 @@ void hitchForce(Hitched& h, float dt) {
     const v3 left = rotate(a.q, {0, 1, 0}), up = rotate(b.q, {0, 0, 1}), turn = cross(up, left), w = b.w - a.w; const float yaw = dot(w, up);
     h.t = turn * (-kr * dot(up, left) - cr * dot(w, turn)) - up * (minf(h.grip / maxf(absf(yaw), 0.04f), 0.25f / (dt * (A.ij + B.ij))) * yaw);
   }
+  const float F = len(h.f); h.worst += F * dt; if (F > h.strength) { h.f *= h.strength / F; h.t *= h.strength / F; }
   push(h.rear, b.r, h.f, h.t); push(h.front, a.r, -h.f, -h.t); h.rear.v->s->led.bushing -= 0.5 * (double)(dot(h.f, b.v - a.v) + dot(h.t, b.w - a.w)) * dt;
   for (int i = 0; i < 3; ++i) h.impulse[i] += h.f[i] * dt;
 }
@@ -94,7 +97,7 @@ void hitchBook(Hitched& h, float dt) { const Now a = now(h.front), b = now(h.rea
 void hitchEnd(Hitched& h, float dt, bool impact) {
   const v3 f{(float)(h.impulse[0] / dt), (float)(h.impulse[1] / dt), (float)(h.impulse[2] / dt)}; const float F = len(f); Vehicle &a = *h.front.v, &b = *h.rear.v; b.s->tel.hitchForce = f;
   if (impact && F > 0.45f * h.strength) { a.rouse(a.m->hitch.at.node); b.rouse(b.m->drawbar.at.node); }
-  if (F > h.strength) { a.s->tows = b.s->towedBy = 0; b.s->quiet = a.s->quiet = 0; }
+  if ((impact ? h.worst / dt : h.worst) > h.strength) { a.s->tows = b.s->towedBy = 0; b.s->quiet = a.s->quiet = 0; }
 }
 
 // ---- who may touch ------------------------------------------------------------------------------------------------

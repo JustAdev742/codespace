@@ -40,6 +40,14 @@ TEST(capi, steps_any_frame_time_without_allocating) {
   METRIC("capi/interpolation_error", worst * 1000, 0, 8, "mm");
 }
 
+// Nor does a crash: everything that a wreck needs was set aside when the vehicle was made.
+TEST(capi, a_crash_allocates_nothing) {
+  Host h(false, 3); const float X = 6, q[12] = {X, -20, -1, X, 20, -1, X, 20, 6, X, -20, 6}; const int32_t t[6] = {0, 2, 1, 0, 3, 2}; sh_world_add_mesh(h.w, nullptr, q, 4, t, 2, nullptr, SH_CONCRETE); sh_world_step(h.w, 0.1f);
+  const double at[3][3] = {{0, 0, 0}, {-8, 0.5, 0}, {-16, -3, 0}}; const float v[3][3] = {{30, 0, 0}, {40, 0, 0}, {45, 5, 0}}; for (int i = 0; i < 3; ++i) sh_vehicle_place(h.w, h.cars[i], at[i], nullptr, v[i]);
+  const long before = gAllocs; for (int i = 0; i < 120; ++i) sh_world_step(h.w, 1 / 60.f); CHECK(gAllocs == before);
+  for (int c : h.cars) { sh_damage d; sh_vehicle_get_damage(h.w, c, &d); CHECK(d.energy > 2e5f); }
+}
+
 TEST(capi, rollback_reproduces_the_same_future) {
   Host h(false, 2); h.drive(0, 0.2f, 1); h.drive(1, -0.3f, 0.7f); sh_world_step_fixed(h.w, 500);
   std::vector<char> snap(sh_world_snapshot_size(h.w)); sh_world_save(h.w, snap.data()); INFO("capi/snapshot_bytes_per_car", snap.size() / 2.0, "B");
@@ -69,7 +77,9 @@ TEST(capi, ruts_reach_the_host_without_allocating) {
   const uint64_t now = sh_world_steps(h.w); CHECK(sh_world_get_ruts(h.w, now, nullptr, nullptr, 1 << 30) == 0); sh_world_step(h.w, 1 / 60.f); const int fresh = sh_world_get_ruts(h.w, now, nullptr, nullptr, 1 << 30); CHECK(fresh > 0 && fresh < 20);
   sh_world_clear_ruts(h.w); CHECK(sh_world_get_ruts(h.w, 0, nullptr, nullptr, 1 << 30) == 0); CHECK(sh_world_rut_depth(h.w, 5, 0) == 0);
   // Your own surface: the same mud over hard ground 5 cm down.
-  mud.depth = 0.05f; mud.kphi *= 0.1f; CHECK(sh_world_set_surface(h.w, SH_USER_SURFACE, &mud) == 1); CHECK(sh_world_set_surface(h.w, 32, &mud) == 0); CHECK(sh_world_remove_mesh(h.w, 0) == 1); h.ground(SH_USER_SURFACE);
+  mud.depth = 0.05f; mud.kphi *= 0.1f; CHECK(sh_world_set_surface(h.w, SH_USER_SURFACE, &mud) == 1); CHECK(sh_world_set_surface(h.w, 32, &mud) == 0);
+  for (float sh_surface::*x : {&sh_surface::grip, &sh_surface::kphi, &sh_surface::depth, &sh_surface::n}) for (float bad : {-1.0f, NAN}) { sh_surface no = mud; no.*x = bad; CHECK(sh_world_set_surface(h.w, SH_USER_SURFACE, &no) == 0); }
+  CHECK(sh_world_remove_mesh(h.w, 0) == 1); h.ground(SH_USER_SURFACE);
   sh_vehicle_place(h.w, h.cars[0], at, nullptr, v0); for (int i = 0; i < 60; ++i) sh_world_step(h.w, 1 / 60.f); sh_vehicle_get_state(h.w, h.cars[0], &s); CHECK(s.wheel[3].surface == SH_USER_SURFACE); double most = 0; for (int i = 0; i < 160; ++i) for (int j = -16; j < 32; ++j) most = std::max(most, (double)sh_world_rut_depth(h.w, i / 16.0, j / 16.0));
   METRIC("capi/rut_down_to_hard_ground", most * 1000, 40, 51, "mm");
 }
@@ -125,6 +135,15 @@ TEST(capi, members_show_the_suspension_and_its_loads) {
     char n[96]; std::snprintf(n, sizeof n, "%s: largest load at rest", name); METRIC(n, most, 0.01, 0.7, "of yield"); std::snprintf(n, sizeof n, "%s: farthest arm from its hub", name); METRIC(n, far, 0, 0.6, "m");
     for (int i = 0; i < s.wheels; ++i) CHECK(held[i] > 0 || name[0] == 't' || name[0] == 'p');      // the second wheel of a solid axle hangs on the first
   }
+}
+
+// A spike strip on a car that sleeps: it wakes, sinks onto the rim, and leans to that side. The wrong wheel number does nothing.
+TEST(capi, a_host_cuts_a_tire) {
+  Host h(false, 1, "sedan"); sh_vehicle_state s; sh_world_step_fixed(h.w, 2400); sh_vehicle_get_state(h.w, h.cars[0], &s); CHECK(s.asleep && !s.wheel[1].flat); const double z = s.pose.position[2];
+  sh_vehicle_cut_tire(h.w, h.cars[0], 4); sh_vehicle_cut_tire(h.w, h.cars[0], -1); sh_vehicle_cut_tire(h.w, 7, 0); sh_world_step_fixed(h.w, 400); sh_vehicle_get_state(h.w, h.cars[0], &s); CHECK(s.asleep);
+  sh_vehicle_cut_tire(h.w, h.cars[0], 1); sh_world_step_fixed(h.w, 1600); sh_vehicle_get_state(h.w, h.cars[0], &s); sh_damage d; sh_vehicle_get_damage(h.w, h.cars[0], &d);
+  CHECK(s.wheel[1].flat && !s.wheel[0].flat && d.tires == 2); const float *q = s.pose.rotation, lean = 2 * (q[1] * q[2] + q[3] * q[0]);      // height of the car's left
+  METRIC("lean onto the flat tire", lean, 0.004, 0.05, "rad"); METRIC("the middle of the front axle sinks by", z - s.pose.position[2], 0.005, 0.06, "m");
 }
 
 // What a host reads after a crash: the mesh follows, triangles stay valid, damage is reported, and placing the car repairs it.

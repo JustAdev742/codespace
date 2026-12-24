@@ -59,7 +59,14 @@ void sh_world_set_air(sh_world* w, float x, float y, float z, float density, flo
 
 static_assert(sizeof(sh_surface) == sizeof(Surface) && (int)SH_USER_SURFACE == (int)kRumble + 1 && (int)SH_SURFACE_COUNT == (int)kSurfaceCount);
 int sh_world_get_surface(const sh_world* w, int id, sh_surface* o) { if (id < 0 || id >= kSurfaceCount) return 0; std::memcpy(o, &w->sim->world.surfaces[id], sizeof *o); return 1; }
-int sh_world_set_surface(sh_world* w, int id, const sh_surface* in) { if (id < 0 || id >= kSurfaceCount) return 0; std::memcpy((void*)&w->sim->world.surfaces[id], in, sizeof *in); w->sim->world.changed = true; w->sim->world.findSoft(); return 1; }
+int sh_world_set_surface(sh_world* w, int id, const sh_surface* in) {
+  if (id < 0 || id >= kSurfaceCount) return 0;
+  const auto within = [](float x, float lo, float hi) { return x >= lo && x <= hi; };      // no for NaN
+  const float rest[] = {in->grip, in->slide, in->rolling, in->roughness, in->roughness_length, in->water_depth, in->kc, in->kphi, in->n, in->cohesion, in->tan_phi, in->shear_k, in->density, in->depth}; for (float x : rest) if (!within(x, 0, 1e9f)) return 0;
+  if (in->grip > 10 || in->slide > 1.5f || (in->roughness > 0 && in->roughness_length < 0.01f)) return 0;
+  if ((in->kc > 0 || in->kphi > 0) && !(within(in->n, 0.05f, 3) && in->shear_k >= 1e-4f && in->density >= 1)) return 0;
+  std::memcpy((void*)&w->sim->world.surfaces[id], in, sizeof *in); w->sim->world.changed = true; w->sim->world.findSoft(); return 1;
+}
 
 int sh_world_get_ruts(const sh_world* w, uint64_t since, int* next, sh_rut_tile* o, int max) {
   const Soil& G = w->sim->world.soil; int n = 0, k = next ? maxi(*next, 0) : 0;
@@ -184,6 +191,7 @@ void sh_vehicle_place(sh_world* w, int id, const double p[3], const float q[4], 
 
 int sh_vehicle_hitch(sh_world* w, int front, int rear, int bring) { return w->sim->hitch(front, rear, bring != 0); }
 void sh_vehicle_unhitch(sh_world* w, int vehicle, int now) { w->sim->unhitch(vehicle, now != 0); }
+void sh_vehicle_cut_tire(sh_world* w, int id, int wheel) { if (Vehicle* v = w->sim->get(id); v && wheel >= 0 && wheel < v->m->wheels.n) v->cutTire(wheel); }
 void sh_vehicle_add_force(sh_world* w, int id, const float f[3], const double at[3]) {
   if (Vehicle* v = w->sim->get(id)) { const v3 F = V(f); if (!(len2(F) < 1e18f)) return; v->pushF += F; v->pushT += cross(tof(D(at) - v->s->origin) - v->s->chassis().p, F); }
 }
@@ -224,7 +232,7 @@ void sh_vehicle_get_state(const sh_world* w, int id, sh_vehicle_state* o) {
     k.slide_speed = std::sqrt(sq(T.slipX[i]) + sq(T.slipY[i])); k.slide_power = T.slidePower[i]; k.spin = s.pt.w[i]; k.suspension = T.compression[i];
     out(k.contact, tof(s.origin + T.patch[i] - p)); out(k.normal, T.patchN[i]);
     k.tread_temp = (t.Tsurf[0] + t.Tsurf[1] + t.Tsurf[2]) / 3; k.core_temp = t.Tcore; k.pressure = tirePressure(td, t, w->sim->world.ambientC); k.wear = (t.wear[0] + t.wear[1] + t.wear[2]) / 3; k.brake_temp = s.pt.brakeTemp[i];
-    k.on_ground = T.onGround[i]; k.surface = T.surface[i]; k.flat = t.air < 0.3f;
+    k.on_ground = T.onGround[i]; k.surface = T.surface[i]; k.flat = t.air < 0.3f ? t.flags & kDebeaded ? 2 : 1 : 0;
     const quat hub = nlerp(sl.prev.hub[i], sl.cur.hub[i], a); k.mount[0] = hub.x; k.mount[1] = hub.y; k.mount[2] = hub.z; k.mount[3] = hub.w;
   }
 }

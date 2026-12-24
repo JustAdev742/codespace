@@ -81,7 +81,7 @@ typedef struct sh_surface {
   float depth;              /* of the soft layer, with hard ground below it [m]; 0: no bottom */
 } sh_surface;
 SH_API int sh_world_get_surface(const sh_world* w, int id, sh_surface* out);
-SH_API int sh_world_set_surface(sh_world* w, int id, const sh_surface* in);
+SH_API int sh_world_set_surface(sh_world* w, int id, const sh_surface* in); /* 0 if a value makes no sense: below zero, or soft ground without n, shear_k or density */
 
 /* ---- static world: copied into the core ------------------------------------------------ */
 /* indices: 3 per triangle, counter-clockwise seen from outside. surfaces: one id per triangle, or NULL. Returns an id or -1. */
@@ -188,6 +188,8 @@ SH_API void sh_vehicle_place(sh_world* w, int vehicle, const double position[3],
 SH_API int sh_vehicle_hitch(sh_world* w, int front, int rear, int bring);
 /* Uncouples the trailer that this vehicle is or, if nothing pulls it, that it pulls. now: 0 lowers the legs first, 1 lets go at once. */
 SH_API void sh_vehicle_unhitch(sh_world* w, int vehicle, int now);
+/* Cuts a tire, as a spike strip or a shot does: its air is gone within seconds. */
+SH_API void sh_vehicle_cut_tire(sh_world* w, int vehicle, int wheel);
 
 /* A force from the game on the car: a push, a rocket, a magnet, a winch. Newtons at a point in the world, for the time of the
  * next sh_world_step or sh_world_step_fixed. Forces add up. */
@@ -226,7 +228,8 @@ typedef struct sh_wheel_state {
   float suspension;         /* compression from design height, m */
   float contact[3], normal[3];                          /* contact relative to the vehicle origin transform's position, world axes */
   float tread_temp, core_temp, pressure, wear, brake_temp;  /* C, C, Pa gauge, 0..1, C */
-  int on_ground, surface, flat;
+  int on_ground, surface;
+  int flat;                 /* 1: without air, on its rim; 2: off its bead as well */
   float mount[4];           /* rotation of what the wheel turns on: the pose without the spin */
 } sh_wheel_state;
 typedef struct sh_vehicle_state {

@@ -72,7 +72,7 @@ struct alignas(16) TireState {
   float press[3];            // speed at which the wheel pressed each rib into the ground then [m/s]
   float skip[3];             // the part of it that no motion has pressed in, and which therefore pushes nobody [m]
 };
-enum { kPuncture = 1, kDebeaded = 2, kRimContact = 4, kTireGone = 8 };
+enum { kPuncture = 1, kDebeaded = 2, kRimContact = 4 };
 
 struct RibContact {
   bool on = false;

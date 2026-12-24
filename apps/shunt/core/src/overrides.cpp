@@ -96,7 +96,7 @@ void motor(Reader& r, EngineDef& g) {
 
 void Overrides::drive(PowertrainDef& p) {
   if (!d || !p.engine.kind) return; char b[8];
-  { Reader r(*d, at("engine"), "overrides", "engine"); motor(r, p.engine); r.num("radiator", p.coolerUA, 1, 1e5f, "W/K per sqrt(m/s)"); r.num("fuel", p.fuelTank, 0, 2000, "kg"); r.num("battery", p.battery, 0, 5e9f, "J"); r.finish(); }
+  { Reader r(*d, at("engine"), "overrides", "engine"); motor(r, p.engine); r.num("radiator", p.coolerUA, 1, 1e5f, "W/K per sqrt(m/s)"); r.num("battery", p.battery, 0, 5e9f, "J"); r.finish(); }
   { Reader r(*d, at("gearbox"), "overrides", "gearbox"); GearboxDef& g = p.box; r.num("inertia", g.J, 1e-4f, 10, "kg m^2"); r.num("efficiency", g.eff, 0.3f, 1, "share");
     if (g.kind != 4) r.num("clutchCapacity", g.clutchCap, 5, 50000, "Nm"); if (g.kind == 1) { r.num("converterFactor", g.converterK, 1e-6f, 1, "Nm s^2"); r.num("stallRatio", g.stallRatio, 1, 4, "ratio"); } if (g.kind == 3) { r.num("lowestRatio", g.cvtMin, 0.1f, 2, "ratio"); r.num("highestRatio", g.cvtMax, 0.5f, 10, "ratio"); } r.finish(); }
   if (p.hybridMotor) { Reader r(*d, at("hybridMotor"), "overrides", "hybridMotor"); motor(r, p.hybrid); r.finish(); }

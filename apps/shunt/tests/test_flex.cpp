@@ -1,5 +1,7 @@
 // The undamaged frame as a rigid body with a few vibrations (flex.h), and the two solvers a car changes between.
 #include "test.h"
+#include <cstring>
+#include <vector>
 #include "car_rig.h"
 #include "frame_rig.h"
 using namespace sh;
@@ -15,6 +17,17 @@ void motion(const Vehicle& v, double P[3], double L[3]) {          // momentum o
   const auto add = [&](v3 x, v3 u, float mass, v3 h) { const v3 p = u * mass, l = cross(x, p) + h; for (int k = 0; k < 3; ++k) { P[k] += p[k]; L[k] += l[k]; } };
   for (int i = 0; i < v.m->frame.nodes.n; ++i) { const BodyState b = v.nodeWorld(i); add(b.p, b.v, v.m->frame.nodes[i].m, b.w * v.m->frame.nodes[i].J); }
   for (int i = 0; i < v.m->carriers.n; ++i) { const BodyState& b = v.carrier[i]; const m3 R = tomat(b.q); const v3 I = v.m->carriers[i].inertia, w = tmul(R, b.w); add(b.p, b.v, v.m->carriers[i].mass, R * v3{I.x * w.x, I.y * w.y, I.z * w.z}); }
+}
+// Turn of node `to` about `axis` under a unit moment there, with node `from` held: the whole frame, all members. Gauss, no exchange of
+// rows needed for a matrix like this.
+double turnOf(const Structure& F, int from, int to, v3 axis) {
+  const int N = 6 * F.nodes.n; std::vector<double> A((size_t)N * (N + 1), 0.0); const auto at = [&](int r, int c) -> double& { return A[(size_t)r * (N + 1) + c]; };
+  for (const BeamDef& D : F.beams) { const Element e = elementOf(F, D); const int g[2] = {6 * e.a, 6 * e.b}; for (int r = 0; r < 12; ++r) for (int c = 0; c < 12; ++c) at(g[r / 6] + r % 6, g[c / 6] + c % 6) += e.k[r][c]; }
+  for (int k = 0; k < 6; ++k) at(6 * from + k, 6 * from + k) += 1e13;
+  for (int k = 0; k < 3; ++k) at(6 * to + 3 + k, N) = axis[k];
+  for (int p = 0; p < N; ++p) for (int r = p + 1; r < N; ++r) { const double f = at(r, p) / at(p, p); if (f != 0) for (int c = p; c <= N; ++c) at(r, c) -= f * at(p, c); }
+  for (int p = N - 1; p >= 0; --p) { for (int c = p + 1; c < N; ++c) at(p, N) -= at(p, c) * at(c, N); at(p, N) /= at(p, p); }
+  double turn = 0; for (int k = 0; k < 3; ++k) turn += axis[k] * at(6 * to + 3 + k, N); return turn;
 }
 }  // namespace
 
@@ -44,6 +57,15 @@ TEST(flex, generated_bodies) {
     const double tf = s[0]->a.r.y - s[1]->a.r.y, tr = s[2]->a.r.y - s[3]->a.r.y, F[4] = {1 / tf, -1 / tf, -1 / tr, 1 / tr}; double turn = 0; for (int i = 0; i < 4; ++i) for (int j = 0; j < 4; ++j) turn += F[i] * F[j] * giveOf(m, s[i]->a, s[j]->a);
     std::snprintf(n, sizeof n, "flex/%s_torsional_stiffness", c); const bool car = r.spec.style != kTruck && r.spec.style != kBus && r.spec.style != kBuggy; METRIC(n, kPi / 180 / turn / 1000, car ? 17 : 0, car ? 40 : 1e9, "kN m/deg");
   }
+}
+
+// The engine is a stressed member of a sports motorcycle's frame. Between steering head and power unit Sharp, Evangelou and Limebeer
+// (Advances in the modelling of motorcycle dynamics, Multibody System Dynamics 12, 2004) take 1e5 N m/rad for a Suzuki GSX-R1000,
+// which is 3.5 times what was measured on a Yamaha of the seventies. A frame much softer than that weaves whatever the rider does.
+TEST(flex, motorcycle_frame) {
+  CarRig r("bike"); CHECK(r.ok); const Structure& F = r.m.frame; int head = -1; for (int i = 0; i < F.nodes.n; ++i) if (!std::strcmp(F.nodes[i].name, "steeringHead")) head = i;
+  CHECK(head >= 0 && r.m.engineNode >= 0); METRIC("stiffness of the steering head against twist", 1 / turnOf(F, r.m.engineNode, head, {std::sqrt(0.84f), 0, 0.4f}) / 1000, 30, 200, "kN m/rad");
+  float low = 1e9f; for (int k = 0; k < r.m.flex.n; ++k) low = minf(low, std::sqrt(r.m.flex.k[k]) / (2 * kPi)); METRIC("lowest vibration", low, 10, 60, "Hz"); METRIC("steady give covered by the modes", r.m.flex.part, 0.6, 1, "");
 }
 
 // Waking the structure hands the motion of the modes to the nodes. Nothing may appear or vanish.

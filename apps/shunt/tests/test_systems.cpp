@@ -52,8 +52,52 @@ TEST(assists, traction_control_limits_the_spin_and_stability_control_the_slide) 
 }
 
 // Air lets go, the tire runs on its carcass and rim, a hard corner pulls it off the rim, and rubber that has been worn to the cords bursts.
+// Aquaplaning: braking grip on a film a millimetre deep hardly changes with speed, in water as deep as the tread it is gone at the speed
+// that Horne and Dreher give for a smooth tire (NASA TN D-2056: 6.35 sqrt(p[kPa]) km/h), and worn tread gets there earlier.
+TEST(tire, aquaplaning_comes_with_speed_depth_and_wear) {
+  auto grip = [](float kmh, float water, float worn) {
+    TireRig r(kAsphaltWet); r.w.surfaces[kAsphaltWet].wet = water; for (float& x : r.s.wear) x = worn; r.Vx = kmh / 3.6f; float best = 0;
+    for (float slip = 0.02f; slip < 0.4f; slip *= 1.4f) { r.omega = r.Vx * (1 - slip) / r.d.R0; float F = 0; for (int i = 0; i < 160; ++i) { r.step(); if (i >= 120) F += -r.o.Fx / r.o.Fz / 40; } best = maxf(best, F); } return best;
+  };
+  const TireDef d; const float critical = 6.35f * std::sqrt(d.pNom * 1e-3f), dry = grip(40, 0.001f, 0); INFO("critical speed", critical, "km/h");
+  METRIC("1 mm of water, 100 over 40 km/h", grip(100, 0.001f, 0) / dry, 0.75, 1.0, ""); METRIC("8 mm, 60 km/h over the thin film", grip(60, 0.008f, 0) / dry, 0.3, 0.9, "");
+  METRIC("8 mm, at the critical speed", grip(critical, 0.008f, 0) / dry, 0.05, 0.2, ""); METRIC("3 mm at 80 km/h: worn over new", grip(80, 0.003f, d.tread - 0.0016f) / grip(80, 0.003f, 0), 0.05, 0.75, "");
+}
 TEST(tire, puncture_debeading_and_worn_through) {
   TireRig r; r.Vx = 20; r.omega = 20 / r.d.R0; for (int i = 0; i < 400; ++i) r.step(true); r.s.flags |= kPuncture; r.s.leak = 1; float t = 0; while (r.s.air > 0.05f && t < 60) { r.step(true); t += r.dt; } METRIC("time to go flat", t, 0.5, 30, "s"); CHECK(!(r.s.flags & kDebeaded));
   r.z = r.d.R0 - 0.06f; r.yaw = 0.15f; for (int i = 0; i < 400; ++i) r.step(true); CHECK(r.s.flags & kDebeaded); CHECK(r.o.Fz > 100);
   TireRig q; q.Vx = 0; q.omega = 60; float worn = 0; while (!(q.s.flags & kPuncture) && worn < 300) { q.step(true); worn += q.dt; } CHECK(q.s.flags & kPuncture); METRIC("burnout until the tire bursts", worn, 10, 300, "s");
+}
+
+// "antiRoll" is the force per metre at each wheel when one goes up and the other down, so a bar adds k t^2 / 2 to the roll stiffness of
+// its axle. A pure roll moment on a standing car, so that the height of the roll axis plays no part.
+TEST(suspension, anti_roll_bars_carry_their_share) {
+  auto car = [](float bar) {
+    char b[700]; std::snprintf(b, sizeof b, R"({ "format": "shunt-vehicle/1", "name": "test car", "style": "sedan", "mass": 1500, "dimensions": { "length": 4.7, "width": 1.82, "height": 1.44, "wheelbase": 2.75 },
+      "front": { "suspension": "double-wishbone", "tire": "225/50R17", "antiRoll": %g }, "rear": { "suspension": "double-wishbone", "tire": "225/50R17", "antiRoll": %g }, "engine": { "type": "petrol", "power": 140 }, "drive": "rwd" })", bar, bar); return std::string(b);
+  };
+  auto stiffness = [&](float bar) {                          // the moment over the roll of the body against its wheels
+    CarRig r(car(bar)); CHECK(r.ok); if (!r.ok) return 0.0f; const float M = 1500; float roll[2] = {}; r.reset(); r.car.controls.gear = 0;
+    for (int push = 0; push < 2; ++push) { r.car.s->asleep = 0; r.car.pushT = {push * M, 0, 0}; r.run(6); for (int k = 0; k < 2; ++k) roll[push] += (r.car.s->tel.compression[2 * k + 1] - r.car.s->tel.compression[2 * k]) / (2 * r.spec.axle[k].track); }
+    return M / absf(roll[1] - roll[0]);
+  };
+  const float with = stiffness(20000), without = stiffness(0); CarRig r(car(0)); const float t = 0.5f * (r.spec.axle[0].track + r.spec.axle[1].track);
+  INFO("roll stiffness without bars", without, "N m/rad"); METRIC("what two bars of 20 kN/m add, over k t^2", (with - without) / (20000 * t * t), 0.85, 1.15, "");
+}
+// "frequency" is that of the body on its springs: the wheel rate that every type of suspension delivers, from a weight laid on the car,
+// against (2 pi f)^2 times the mass it carries. On ice, where the tires do not hold the wheels as they move sideways.
+TEST(suspension, rides_at_the_frequency_it_is_given) {
+  for (const char* type : {"double-wishbone", "macpherson", "multilink", "trailing-arm", "torsion-beam", "solid-links", "solid-leaf"}) {
+    char b[700]; std::snprintf(b, sizeof b, R"({ "format": "shunt-vehicle/1", "name": "test car", "style": "sedan", "mass": 1500, "dimensions": { "length": 4.7, "width": 1.82, "height": 1.44, "wheelbase": 2.75 },
+      "front": { "suspension": "macpherson", "tire": "225/50R17" }, "rear": { "suspension": "%s", "tire": "225/50R17", "frequency": 1.4 }, "engine": { "type": "petrol", "power": 140 }, "drive": "fwd" })", type);
+    CarRig r(b); CHECK(r.ok); if (!r.ok) continue; r.w.surfaces[kAsphalt].mu = 0.002f; r.reset(); r.car.controls.gear = 0; const Telemetry& t = r.car.s->tel; float F[2], x[2];
+    for (int q = 0; q < 2; ++q) { r.car.s->asleep = 0; r.car.pushF = {0, 0, q * -1500.0f}; r.run(5); F[q] = (t.Fz[2] + t.Fz[3]) * 0.5f; x[q] = (t.compression[2] + t.compression[3]) * 0.5f; }
+    const WheelDef& W = r.m.wheels[2]; const bool solid = W.carrier == r.m.wheels[3].carrier; const float mass = F[0] / 9.80665f - r.m.carriers[W.carrier].mass * (solid ? 0.5f : 1.0f);
+    char n[64]; std::snprintf(n, sizeof n, "%s", type); METRIC(n, std::sqrt((F[1] - F[0]) / (x[1] - x[0]) / mass) / (2 * kPi), 1.4 * 0.95, 1.4 * 1.07, "Hz");
+  }
+}
+// Dropped on its wheels from 0.3 m, the car goes into its bump stops: they end the travel, softly enough that nothing bends.
+TEST(suspension, bump_stops_end_the_travel) {
+  CarRig r("sedan"); r.reset(); r.car.place({0, 0, 0.3}, {}, {0, 0, 0}); float most = 0, g = 0; r.car.controls.handbrake = 1; for (int i = 0; i < 1600; ++i) { r.step(); for (int k = 0; k < 4; ++k) most = maxf(most, r.car.s->tel.compression[k]); g = maxf(g, r.car.s->tel.az); }
+  METRIC("compression beyond the free travel", (most - r.spec.axle[0].bump) * 1000, 2, 60, "mm"); INFO("largest acceleration", g / kGravity, "g"); CHECK(!r.car.s->shape); METRIC("comes to rest", len(r.car.s->chassis().v) * 1000, 0, 1, "mm/s");
 }

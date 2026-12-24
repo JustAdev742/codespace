@@ -16,6 +16,7 @@ struct Hitched {
   HitchEnd front, rear; v3 shift; float strength, k, c, kRoll, cRoll, grip;      // shift: from the origin of the rear vehicle to that of the front one
   int n = 0; HitchRow row[5];
   float used = 1; v3 f, t; double impulse[3];                        // in an impact: share of the stiffness a substep can follow; force and torque on the rear one; sum over the substeps
+  float worst = 0;                                                   // force that it would take to hold on, before the coupling's strength cuts it off [N; in an impact N s, summed]
 };
 
 constexpr int kMaxTrain = 8;                                         // couplings among cars that are solved together

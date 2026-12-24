@@ -4,6 +4,17 @@ namespace sh {
 
 // ---- finding the modes, once per model -----------------------------------------------------------------------------------
 
+Element elementOf(const Structure& F, const BeamDef& D) {
+  Element e; e.a = D.a; e.b = D.b; BeamState S; beamInit(D, S, F.nodes[D.a].x, F.nodes[D.b].x); float d[6], L; BeamB J; v3 along;
+  beamDeform(F.nodes[D.b].x - F.nodes[D.a].x, {rotate(S.qa, {0, 1, 0}), rotate(S.qa, {0, 0, 1})}, {rotate(S.qb, {0, 1, 0}), rotate(S.qb, {0, 0, 1})}, S.L0, d, J, along, L);
+  double B[6][12], CB[6][12]; for (int i = 0; i < 6; ++i) for (int k = 0; k < 3; ++k) { B[i][k] = -J.p[i][k]; B[i][3 + k] = J.ta[i][k]; B[i][6 + k] = J.p[i][k]; B[i][9 + k] = J.tb[i][k]; }
+  const BeamStiffness& k = D.k; for (int c = 0; c < 12; ++c) {
+    CB[0][c] = k.a * B[0][c]; CB[1][c] = k.t * B[1][c]; CB[2][c] = k.ya * B[2][c] + k.yc * B[4][c]; CB[4][c] = k.yc * B[2][c] + k.yb * B[4][c]; CB[3][c] = k.za * B[3][c] + k.zc * B[5][c]; CB[5][c] = k.zc * B[3][c] + k.zb * B[5][c];
+  }
+  for (int r = 0; r < 12; ++r) for (int c = 0; c < 12; ++c) { double s = 0; for (int i = 0; i < 6; ++i) s += B[i][r] * CB[i][c]; e.k[r][c] = s; }
+  return e;
+}
+
 namespace {
 constexpr int kMostCases = 32;
 constexpr double kShift = 10;                   // [1/s^2] keeps the stiffness matrix of a free frame regular: 0.5 Hz
@@ -21,18 +32,6 @@ struct Rigid {                                  // the frame as a rigid body, to
   void motion(const double p[6], double v[3], double w[3]) const { for (int i = 0; i < 3; ++i) { v[i] = p[i] / M; w[i] = iI[i][0] * p[3] + iI[i][1] * p[4] + iI[i][2] * p[5]; } }
 };
 void cross3(const double a[3], const double b[3], double o[3]) { o[0] = a[1] * b[2] - a[2] * b[1]; o[1] = a[2] * b[0] - a[0] * b[2]; o[2] = a[0] * b[1] - a[1] * b[0]; }
-
-struct Element { int a, b; double k[12][12]; };
-Element elementOf(const Structure& F, const BeamDef& D) {
-  Element e; e.a = D.a; e.b = D.b; BeamState S; beamInit(D, S, F.nodes[D.a].x, F.nodes[D.b].x); float d[6], L; BeamB J; v3 along;
-  beamDeform(F.nodes[D.b].x - F.nodes[D.a].x, {rotate(S.qa, {0, 1, 0}), rotate(S.qa, {0, 0, 1})}, {rotate(S.qb, {0, 1, 0}), rotate(S.qb, {0, 0, 1})}, S.L0, d, J, along, L);
-  double B[6][12], CB[6][12]; for (int i = 0; i < 6; ++i) for (int k = 0; k < 3; ++k) { B[i][k] = -J.p[i][k]; B[i][3 + k] = J.ta[i][k]; B[i][6 + k] = J.p[i][k]; B[i][9 + k] = J.tb[i][k]; }
-  const BeamStiffness& k = D.k; for (int c = 0; c < 12; ++c) {
-    CB[0][c] = k.a * B[0][c]; CB[1][c] = k.t * B[1][c]; CB[2][c] = k.ya * B[2][c] + k.yc * B[4][c]; CB[4][c] = k.yc * B[2][c] + k.yb * B[4][c]; CB[3][c] = k.za * B[3][c] + k.zc * B[5][c]; CB[5][c] = k.zc * B[3][c] + k.zb * B[5][c];
-  }
-  for (int r = 0; r < 12; ++r) for (int c = 0; c < 12; ++c) { double s = 0; for (int i = 0; i < 6; ++i) s += B[i][r] * CB[i][c]; e.k[r][c] = s; }
-  return e;
-}
 
 // Sparse Cholesky factor in double precision with 6 x 6 blocks, on the pattern that BlockSys finds.
 struct Factor {

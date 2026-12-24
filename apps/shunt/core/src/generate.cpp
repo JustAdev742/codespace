@@ -79,6 +79,20 @@ struct Builder {
     return p.z + (zi - p.z) / (yi - p.y) * (y - p.y);
   }
 
+  // How far the point `at` of a carrier goes along `dir` when its hub goes up, one unit, on the links, bushes and struts that guide it: they are springs,
+  // and a small push at the hub finds the way they leave open.
+  float follows(int c, v3 hub, v3 at, v3 dir) const {
+    double K[6][7] = {}; const v3 o = m.carriers[c].x; const auto add = [&](v3 p, v3 d, double k, bool turn) { const v3 t = turn ? d : cross(p - o, d); const float J[6] = {turn ? 0 : d.x, turn ? 0 : d.y, turn ? 0 : d.z, t.x, t.y, t.z}; for (int i = 0; i < 6; ++i) for (int j = 0; j < 6; ++j) K[i][j] += k * J[i] * J[j]; };
+    const v3 e[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}; const auto place = [&](const Attach& a) { return a.body < 0 ? a.r : m.carriers[a.body].x + a.r; };
+    for (const LinkDef& L : m.links) if (L.a.body == c || L.b.body == c) { const v3 a = place(L.a), b = place(L.b); add(L.a.body == c ? a : b, norm(b - a), L.k, false); }
+    for (const SliderDef& L : m.sliders) if (L.body == c || L.a.body == c) { const v3 u = perp(L.axis); add(place(L.a), u, L.k, false); add(place(L.a), cross(L.axis, u), L.k, false); }
+    for (const BushDef& L : m.bushes) if (L.a.body == c || L.b.body == c) for (int k = 0; k < 3; ++k) { add(place(L.a), e[k], L.k[k], false); add(place(L.a), e[k], L.kr[k], true); }
+    for (int k = 0; k < 6; ++k) K[k][k] += 10;
+    const v3 t = cross(hub - o, e[2]); K[2][6] = 1; K[3][6] = t.x; K[4][6] = t.y; K[5][6] = t.z;
+    for (int p = 0; p < 6; ++p) for (int q = 0; q < 6; ++q) if (q != p) { const double f = K[q][p] / K[p][p]; for (int j = p; j < 7; ++j) K[q][j] -= f * K[p][j]; }      // positive definite: no exchange of rows
+    double u[6]; for (int p = 0; p < 6; ++p) u[p] = K[p][6] / K[p][p]; const auto way = [&](v3 p, v3 d) { const v3 r = cross(p - o, d); return u[0] * d.x + u[1] * d.y + u[2] * d.z + u[3] * r.x + u[4] * r.y + u[5] * r.z; };
+    return (float)(way(at, dir) / way(hub, e[2]));
+  }
   void strut(int c, v3 top, v3 low, float kw, float cw, const AxleSpec& a, int corner, float mr) {
     StrutDef S; S.a = ch(top); S.b = at(c, low); S.rest = len(top - low);
     float i2 = 1 / (mr * mr);
@@ -102,7 +116,8 @@ struct Builder {
     float J = t.mass * sq(0.88f * t.R0) + rimMass * 0.62f * sq(t.rimR) + (s.style == kMotorcycle || s.style == kKartBody ? 0.01f : 0.09f * fpow(scale, 4));
     float Jd = 0.5f * J + 0.01f;
     bool solid = a.susp == kSolidLinks || a.susp == kLeaf;
-    float msc = maxf(gross[i] / kGravity / (single ? 1 : 2) - cm, 10.0f);           // sprung mass per side
+    const float beam = solid ? 55 * scale * scale * scale * (perSide > 1 ? 1.6f : 1.0f) : 0;      // of a solid axle, without wheels [kg]
+    float msc = maxf(gross[i] / kGravity / (single ? 1 : 2) - cm - 0.5f * beam, 10.0f);           // sprung mass per side
     float kw = sq(2 * kPi * a.frequency) * msc, cw = 2 * a.damping * std::sqrt(kw * msc);
     bool driven = s.drive == 2 || (s.drive == 0 && i == 0) || (s.drive == 1 && i > 0);
     (void)driven;
@@ -123,7 +138,7 @@ struct Builder {
           float k = 55 * msc * kGravity / 0.01f; k = maxf(k, 1.2e5f); b.k = {4 * k, 4 * k, k}; b.c = b.k * 0.004f; b.kr = {9e3f, 2.5e4f, 2.5e4f}; b.kr *= maxf(msc / 45, 1.0f); b.cr = b.kr * 0.003f; b.part = {"axleMount", (int16_t)i, (int16_t)sg}; m.bushes.push(b);
         }
       } else {
-        CarrierDef c; c.x = {x, 0, R}; c.mass = 2 * cm + 55 * scale * scale * scale * (perSide > 1 ? 1.6f : 1.0f);
+        CarrierDef c; c.x = {x, 0, R}; c.mass = 2 * cm + beam;
         float It = 2 * cm * sq(h) + 2 * Jd * perSide + (c.mass - 2 * cm) * sq(h) * 0.33f;
         c.inertia = {It, 0.6f * scale * scale * scale, It};
         m.carriers.push(c); cL = cR = m.carriers.n - 1;
@@ -157,7 +172,7 @@ struct Builder {
           const float tilt = s.rake * kPi / 180; const v3 ax{-fsin(tilt), 0, fcos(tilt)}, lo = H + ax * (0.36f + a.bump), hi = lo + ax * 0.20f;
           for (int q2 = 0; q2 < 2; ++q2) { SliderDef sl; sl.a = ch(q2 ? hi : lo); sl.body = id; sl.p = {0, 0, 0}; sl.axis = ax; sl.k = 5e6f; sl.c = 5e3f; sl.yield = 1.6e4f; sl.corner = corner; sl.part = part(q2 ? "forkUpper" : "forkLower"); m.sliders.push(sl); }
           BushDef b; b.a = ch(lo); b.b = at(id, lo); b.k = b.c = {0, 0, 0}; b.kr = {0, 0, 2.5e4f}; b.cr = {0, 0, 40}; b.corner = corner; b.part = part("steeringHead"); m.bushes.push(b);
-          strut(id, hi, H, kw, cw, a, corner, 1.0f);
+          strut(id, hi, H, kw, cw, a, corner, follows(id, H, H, ax));
         } else if (a.susp == kMacPherson) {
           v3 L = P(0.004f, off, -0.115f), top = P(-0.048f, 0.185f, 0.0f); top.z = H.z + 0.52f + a.bump * 0.4f;
           v3 f{x + 0.03f, sg * yIn, L.z + 0.012f}, r{x - 0.29f, sg * yIn, L.z + 0.020f};
@@ -167,7 +182,7 @@ struct Builder {
           v3 to = P(-0.135f, off + 0.025f, -0.045f), perpUp{top.x, top.y + ax.z, top.z - ax.y};
           float yr = sg * (yIn + 0.02f); v3 ti2{x - 0.140f, yr, zToward(to, yr, f, L, top, perpUp)};
           link(rack >= 0 ? "tieRod" : "toeLink", ti2, id, to, kb, yl * 0.75f, corner, rack);
-          strut(id, top, low, kw, cw, a, corner, 0.97f * ax.z);
+          strut(id, top, low, kw, cw, a, corner, follows(id, H, low, ax));
         } else if (a.susp == kDoubleWishbone || a.susp == kMultilink) {
           bool ml = a.susp == kMultilink; float dx = ml ? 0.045f : 0.0f;
           float zu = minf(0.17f * scale, 0.24f) / scale;
@@ -181,17 +196,18 @@ struct Builder {
           v3 ti2{x - 0.138f, yr, zToward(to, yr, lf, Lo, uf, Up)};
           link(rack >= 0 ? "tieRod" : "toeLink", ti2, id, to, kb, yl * 0.75f, corner, rack);
           v3 low = Lo + v3{0, -sg * 0.05f, 0.05f}, top{x - 0.015f, sg * (absf(low.y) - 0.10f), low.z + 0.42f * scale + a.bump * 0.5f};
-          strut(id, top, low, kw, cw, a, corner, 0.96f * norm(top - low).z);
+          strut(id, top, low, kw, cw, a, corner, follows(id, H, low, norm(top - low)));
         } else {                                                           // trailing arm or torsion beam
-          float arm_ = 0.42f * scale;
+          float arm_ = 0.42f * scale; v3 pivot{};
           if (a.susp == kTrailingArm || single) {
             float yb = single ? 0.09f : 0.13f;
             for (int k = 0; k < 2; ++k) { BushDef b; v3 p{x + arm_, H.y + (single ? (k ? yb : -yb) : -sg * (0.10f + (k ? 2 * yb : 0.0f))), R + 0.02f}; b.a = ch(p); b.b = at(id, p); b.k = {9e6f, 7e6f, 9e6f}; b.c = b.k * 0.0016f; b.corner = corner; b.part = part(k ? "armPivot2" : "armPivot1"); m.bushes.push(b); }
           } else {
-            BushDef b; v3 p{x + arm_, sg * (h - 0.20f), R + 0.03f}; b.a = ch(p); b.b = at(id, p); b.k = {5e6f, 4.0e6f, 6e6f}; b.c = b.k * 0.0016f; b.corner = corner; b.part = part("armPivot"); m.bushes.push(b);
+            BushDef b; v3 p{x + arm_, sg * (h - 0.20f), R + 0.03f}; pivot = p; b.a = ch(p); b.b = at(id, p); b.k = {5e6f, 4.0e6f, 6e6f}; b.c = b.k * 0.0016f; b.corner = corner; b.part = part("armPivot"); m.bushes.push(b);
           }
           v3 low = P(-0.04f, single ? 0.0f : 0.13f, -0.02f), top = low + v3{0.03f, single ? 0.0f : -sg * 0.02f, 0.36f + a.bump * 0.6f};
-          strut(id, top, low, kw, cw, a, corner, 0.99f * (arm_ + 0.04f) / arm_);
+          const v3 y{0, 1, 0};                                              // with both wheels a torsion beam swings about the line through its two pivots
+          strut(id, top, low, kw, cw, a, corner, a.susp == kTorsionBeam && !single ? dot(cross(y, low - pivot), norm(top - low)) / cross(y, H - pivot).z : follows(id, H, low, norm(top - low)));
         }
       }
       if (a.susp == kTorsionBeam && !single) {
@@ -208,8 +224,8 @@ struct Builder {
     if (!single && a.susp != kRigid) {
       float kr = a.antiRoll >= 0 ? a.antiRoll : (i == 0 ? 0.95f : (a.susp == kTorsionBeam ? 0.0f : 0.45f)) * kw;
       if (kr > 0) {
-        ArbDef r; sideNow = 0; r.part = part("antiRollBar"); float yb = h - t.width * perSide * 0.5f - 0.05f; r.axle = i; r.k = kr * sq(h / yb);
-        v3 l{x - 0.05f, yb, R}, q{x - 0.05f, -yb, R}; r.aL = ch(l); r.aR = ch(q); r.bL = at(cL, l); r.bR = at(cR, q); m.arbs.push(r);
+        ArbDef r; sideNow = 0; r.part = part("antiRollBar"); float yb = h - t.width * perSide * 0.5f - 0.05f; r.axle = i; v3 l{x - 0.05f, yb, R}, q{x - 0.05f, -yb, R}; r.k = kr / sq(cL == cR ? yb / h : follows(cL, {x, h, R}, l, {0, 0, 1}));
+        r.aL = ch(l); r.aR = ch(q); r.bL = at(cL, l); r.bR = at(cR, q); m.arbs.push(r);
       }
     }
     // Wheels, left first.

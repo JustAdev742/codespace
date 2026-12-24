@@ -62,6 +62,13 @@ TEST(trailer, uncouple_and_couple) {
   CHECK(back); c.throttle = 0; c.brake = 1; t.run(6); CHECK(t.B->s->legs == 0 && !t.A->s->shape && !t.B->s->shape); METRIC("stretch of the coupling", t.gap() * 1000, 0, 12, "mm");
 }
 
+// Pulled harder than it is built for, the coupling lets go: at the force that it is given, and with no momentum or energy out of nowhere.
+TEST(trailer, an_overloaded_coupling_tears) {
+  Train t("pickup", "caravan", 400, true); CHECK(t.ok); const float strength = minf(t.A->m->hitch.strength, t.B->m->drawbar.strength); BodyState& C = t.A->s->cl[0].b; C.v = {12, 0, 0}; for (int i = 0; i < t.A->m->carriers.n; ++i) t.A->carrier[i].v = C.v;
+  double m0[3] = {}, m1[3] = {}; Pair::momentum(*t.A, m0); Pair::momentum(*t.B, m0); const double E0 = t.energy(), K0 = t.A->kinetic(); float F = 0; for (int i = 0; i < 200; ++i) { t.S.stepOnce(); F = maxf(F, len(t.B->s->tel.hitchForce)); } Pair::momentum(*t.A, m1); Pair::momentum(*t.B, m1);
+  CHECK(!t.A->s->tows && !t.B->s->towedBy); METRIC("force at which it tore, over its strength", F / strength, 0.9, 1.15, ""); METRIC("momentum gained", 100 * std::fabs(m1[0] - m0[0]) / m0[0], 0, 0.1, "%"); METRIC("energy unaccounted for", 100 * (t.energy() - E0) / K0, -1, 1, "%");
+}
+
 // Into a wall with a trailer behind: the energy books close, whether the coupling holds or not.
 static void crash(const char* front, const char* rear, float kmh) {
   Train t(front, rear); CHECK(t.ok); float nose = 0; for (const SkinPoint& p : t.a.m.frame.skin) nose = maxf(nose, p.x.x); const float X = nose + 0.5f, q[12] = {X, -20, -1, X, 20, -1, X, 20, 6, X, -20, 6}; const int32_t i[6] = {0, 2, 1, 0, 3, 2}; t.S.world.addMesh({0, 0, 0}, q, 4, i, 2, nullptr, kConcrete);

@@ -332,7 +332,7 @@ struct Vehicle {
   Contact* newContact(ContactKind kind, int id, v3 n, v3 at); void rest(Contact& c, float distance, float* pressed) const; v3 holdSkin(int i, v3 p, ContactSide& side, bool& asleep) const; v3 holdTriangle(const SkinTri& t, const float w[3], v3 p, ContactSide& side) const;
   float crushRoom(int i) const { return maxf(0.4f * m->frame.nodes[i].r - node[i].crush, 0.0f); }
   float paneLeft(int i) const { const int p = m->frame.skin[i].panel; return isPane(p) && s->glass >> p & 1 ? 0.15f : 1.0f; }   // what a broken pane still resists
-  void cutTire(int wheel) { TireState& t = tire[wheel]; if (!(t.flags & kPuncture)) { t.flags |= kPuncture; t.leak = 2.5f; } }
+  void cutTire(int wheel) { TireState& t = tire[wheel]; if (!(t.flags & kPuncture)) { t.flags |= kPuncture; t.leak = 2.5f; s->asleep = 0; s->quiet = 0; } }
   void wakeSkin(int i) { const SkinPoint& p = m->frame.skin[i]; for (int k = 0; k < 3; ++k) if (p.w[k] > 0) rouse(p.node[k]); }
   // One car's share of a step cut into substeps (impact.cpp).
   void bookDrive(); void strainFlex();

@@ -110,15 +110,15 @@ void cageFrame(FrameKit& f) {
 }
 
 void bikeFrame(FrameKit& f) {
-  const Spec& s = f.s; const float wb = s.wheelbase, R = f.m.tires[0].R0, tilt = s.rake * kPi / 180, xf = f.b.xf, xr = f.b.xr; const Sec spine = boxSec(0.09f, 0.05f, 0.003f), sub = tubeSec(0.028f, 0.002f); const float alloy = 280e6f, E = 70e9f; const v3 ax{-fsin(tilt), 0, fcos(tilt)}, hub{0, 0, R}, head = hub + ax * 0.60f; (void)xf;
+  const Spec& s = f.s; const float wb = s.wheelbase, R = f.m.tires[0].R0, tilt = s.rake * kPi / 180, xf = f.b.xf, xr = f.b.xr; const Sec spine = boxSec(0.12f, 0.10f, 0.003f), sub = tubeSec(0.028f, 0.002f); const float alloy = 280e6f, E = 70e9f; const v3 ax{-fsin(tilt), 0, fcos(tilt)}, hub{0, 0, R}, head = hub + ax * 0.60f; (void)xf;
   const int h = f.node(head, 9, kNodeBody, kShell, 0.05f), pv = f.node({-wb + 0.44f, 0, R + 0.05f}, 14, kNodeBody, kShell, 0.06f), st = f.node({-0.70f * wb, 0, 0.80f}, 14, kNodeBody, kShell, 0.10f), tl = f.node({xr + 0.24f, 0, 0.92f}, 5, kNodeBody, kShell, 0.07f), nose = f.node({0.10f, 0, 0.93f}, 4, kNodeBody, kShell, 0.10f);
   const int bars = f.pair(head.x - 0.03f, 0.33f, head.z + 0.12f, 1.6f, kNodeBody, kShell, kShell, 0.03f), pegs = f.pair(-wb + 0.47f, 0.24f, 0.33f, 1.4f, kNodeBody, kShell, kShell, 0.03f); f.F.anchor = pv;
   const float rider = 0.29f * s.mass; const int body = f.node({-0.60f * wb, 0, 1.12f}, rider, kNodeBody, kShell, 0.20f, rider * 0.05f), feet = f.node({-0.63f * wb, 0, 0.62f}, 6, kNodeBody, kShell, 0.09f, 0.3f);
   f.F.nodes[body].own = f.F.nodes[feet].own = 1; const float me = minf(f.m.pt.engine.mass, 0.36f * f.m.mass); const int en = f.node({-0.47f * wb, 0, 0.44f}, me, kNodeEngine, kShell, 0.16f, me * 0.02f); f.m.engineNode = en;
   f.names({{h, "steeringHead"}, {pv, "swingArmPivot"}, {st, "seat"}, {tl, "tail"}, {nose, "nose"}, {bars, "handlebar"}, {pegs, "footrest"}, {body, "rider"}, {feet, "riderFeet"}, {en, "engine"}});
   f.beam(h, st, spine, alloy, {0, 0, 1}, E); f.beam(h, pv, spine, alloy, {0, 0, 1}, E); f.beam(st, pv, spine, alloy, {1, 0, 0}, E); f.beam(st, tl, sub, 300e6f); f.beam(pv, tl, sub, 300e6f); f.beam(h, nose, sub, 300e6f); for (int sd = 0; sd < 2; ++sd) { f.beam(bars + sd, h, sub, 300e6f); f.beam(pegs + sd, pv, sub, 300e6f); }
-  f.joint(en, h, kMount, 5e6f, 4e3f, 4e4f); f.joint(en, pv, kMount, 6e6f, 4e3f, 5e4f); f.joint(en, st, kMount, 4e6f, 3e3f, 4e4f);
-  f.joint(body, st, kBond, 4e5f, 6e2f, 5.5e3f); f.joint(body, h, kBond, 1.5e5f, 2e2f, 4e3f); f.joint(feet, st, kMount, 4e5f, 3e2f, 6e3f); f.joint(feet, pv, kMount, 4e5f, 3e2f, 6e3f);
+  f.joint(en, h, kMount, 5e6f, 5e4f, 4e4f); f.joint(en, pv, kMount, 6e6f, 5e4f, 5e4f); f.joint(en, st, kMount, 4e6f, 5e4f, 4e4f);
+  f.joint(body, st, kBond, 4e5f, 1e4f, 5.5e3f); f.joint(body, h, kBond, 1.5e5f, 5e3f, 4e3f); f.joint(feet, st, kMount, 4e5f, 3e2f, 6e3f); f.joint(feet, pv, kMount, 4e5f, 3e2f, 6e3f);
 }
 
 }  // namespace sh

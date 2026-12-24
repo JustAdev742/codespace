@@ -41,7 +41,9 @@ struct FlexDef {
   explicit FlexDef(const Allocator* al) : node(al), strain(al) { k.zero(); c.zero(); rest.zero(); }
 };
 
-struct Model;
+struct Model; struct Structure; struct BeamDef;
 void findModes(Model& m);
+struct Element { int a, b; double k[12][12]; };  // stiffness of one member between its two nodes: x y z and three turns of each
+Element elementOf(const Structure& F, const BeamDef& D);
 
 }  // namespace sh
