@@ -85,27 +85,29 @@ void Vehicle::spreadWheels() {
 
 void Vehicle::beginSuspension() {
   VehicleState& S = *s; const Model& M = *m; const float h = wk.h; ap.n = 0;
-  float rackCmd[4]; for (int i = 0; i < M.steerAxles; ++i) { rackCmd[i] = wk.cmd.steer * M.steer[i].lockTravel; S.rack[i] = rackCmd[i]; S.rackForce[i] = 0; }
+  float rackCmd[4]; for (int i = 0; i < M.steerAxles; ++i) { rackCmd[i] = wk.cmd.steer * M.steer[i].lockTravel; S.rackForce[i] = 0; }
   struct Tie { Row r; float e, rate, g; int id; } tie[4][2]; int nTie[4] = {};
   for (int i = 0; i < M.links.n; ++i) {
     const LinkDef& L = M.links[i]; if (link[i].broken) continue;
     Joint a = jointAt(L.a), b = jointAt(L.b); v3 rd{0, 0, 0};
-    if (L.rack >= 0) { rd = axesAt(L.a) * M.steer[L.rack].dir; const v3 out = rd * rackCmd[L.rack]; a.r += out; a.p += out; }
+    if (L.rack >= 0) { rd = axesAt(L.a) * M.steer[L.rack].dir; const v3 out = rd * S.rack[L.rack]; a.r += out; a.p += out; }
     v3 d = b.p - a.p; const float l = len(d); if (l < 1e-4f) continue; d = d * (1 / l);
     const float e = l - link[i].L0, rate = dot(d, b.v - a.v);
     Row r; hold(r, a, a.r, d, -1); hold(r, b, b.r, d, 1);
-    if (L.rack >= 0 && nTie[L.rack] < 2) { Tie& t = tie[L.rack][nTie[L.rack]++]; t.r = r; t.e = e; t.rate = rate; t.g = -dot(d, rd); t.id = i; continue; }
+    if (L.rack >= 0 && nTie[L.rack] < 2) { Tie& t = tie[L.rack][nTie[L.rack]++]; t.r = r; t.rate = rate; t.g = -dot(d, rd); t.e = e - t.g * (S.rack[L.rack] - rackCmd[L.rack]); t.id = i; continue; }
     applyRow(r, -L.k * e, -L.c * rate, rate, L.c, L.k, L.yield, kRowLink, i, 0);
   }
   // Tie rods share a rack that is held by the steering column through a spring. The massless rack is condensed exactly. Moving
   // together, the rods are in series with the column; moving in opposition, the rack stands still. In terms of the two rods
-  // that is a 2 x 2 stiffness, so each rod can still bend on its own.
+  // that is a 2 x 2 stiffness, so each rod can still bend on its own. Under load the rack stands centimetres away from where the
+  // driver wants it. The rods are looked at from where it was a step ago, and their stretch is what it would be, along their present
+  // directions, with the rack where it is wanted: a rod that swings round then works with the lever arm it really has.
   for (int a = 0; a < M.steerAxles; ++a) {
     if (nTie[a] == 0) continue;
     if (nTie[a] == 1) {
       const Tie& t = tie[a][0]; const LinkDef& L = M.links[t.id]; const float k = 1 / (1 / L.k + sq(t.g) / M.steer[a].ks);
       applyRow(t.r, -k * t.e, -L.c * t.rate, t.rate, L.c, k, L.yield, kRowLink, t.id, 0);
-      S.rackForce[a] = clampf(-k * t.e, -L.yield, L.yield) * t.g; S.rack[a] += S.rackForce[a] / M.steer[a].ks; continue;
+      const float F = clampf(-k * t.e, -L.yield, L.yield) * t.g; S.rackForce[a] = -F; S.rack[a] = rackCmd[a] + F / M.steer[a].ks; continue;
     }
     const Tie &A = tie[a][0], &B = tie[a][1]; const LinkDef& L = M.links[A.id]; const float gg = std::sqrt(sq(A.g) + sq(B.g)) + 1e-6f, ca = A.g / gg, cb = B.g / gg;
     const float ks = 1 / (1 / L.k + sq(gg) / M.steer[a].ks), cs = L.c * ks / L.k + 2 * std::sqrt(ks * 4.0f) * 0.4f;
@@ -114,7 +116,7 @@ void Vehicle::beginSuspension() {
     SuspRow& q = applyRow(B.r, -kB * B.e - kX * A.e, -cB * B.rate - cX * A.rate, B.rate, cB, kB, L.yield, kRowLink, B.id, 0); q.pair = -1; q.cx = cX; q.kx = kX * h;
     addStiffness(p.r, q.r, cX + kX * h);
     const float F = clampf(p.f, -L.yield, L.yield) * A.g + clampf(q.f, -L.yield, L.yield) * B.g;            // of the tie rods on the rack along its travel
-    S.rackForce[a] = -F; S.rack[a] -= F / M.steer[a].ks;
+    S.rackForce[a] = -F; S.rack[a] = rackCmd[a] + F / M.steer[a].ks;
   }
   for (int i = 0; i < M.sliders.n; ++i) {
     const SliderDef& L = M.sliders[i]; if (slider[i].broken) continue;
@@ -300,9 +302,9 @@ double Vehicle::relaxSuspension() {
   const Model& M = *m; double work = 0; const auto keep = [&](float& off, float e, float strength, float k) { const float over = absf(e) - strength / k; if (over > 0) { off += signf(e) * over; work += (double)strength * over; } };
   const auto turnOf = [&](const Attach& a) { return a.body >= 0 ? carrier[a.body].q : nodeWorld(a.node < 0 ? 0 : a.node).q; };
   for (int i = 0; i < M.links.n; ++i) if (link[i].broken != 1) {
-    const LinkDef& L = M.links[i]; v3 a = attachPoint(L.a); const v3 b = attachPoint(L.b); float soft = 1 / L.k;
-    if (L.rack >= 0) { const v3 rd = rotate(turnOf(L.a), M.steer[L.rack].dir); a += rd * (s->drv.steer * M.steer[L.rack].lockTravel); soft += 2 / M.steer[L.rack].ks; }
-    keep(link[i].L0, len(b - a) - link[i].L0, L.yield, 1 / soft);
+    const LinkDef& L = M.links[i]; v3 d = attachPoint(L.b) - attachPoint(L.a); float soft = 1 / L.k, moved = 0;
+    if (L.rack >= 0) { const v3 rd = rotate(turnOf(L.a), M.steer[L.rack].dir); d -= rd * s->rack[L.rack]; moved = -dot(d, rd) / len(d) * (s->rack[L.rack] - s->drv.steer * M.steer[L.rack].lockTravel); soft += 2 / M.steer[L.rack].ks; }
+    keep(link[i].L0, len(d) - link[i].L0 - moved, L.yield, 1 / soft);
   }
   for (int i = 0; i < M.sliders.n; ++i) if (slider[i].broken != 1) {
     const SliderDef& L = M.sliders[i]; const BodyState& c = L.body < 0 ? s->chassis() : carrier[L.body]; const v3 ax = rotate(c.q, L.axis), u = rotate(c.q, perp(L.axis)), r = attachPoint(L.a) - (c.p + rotate(c.q, L.p));
@@ -378,8 +380,8 @@ double Vehicle::tieEnergy() const {
   const Model& M = *m; double E = 0; struct T { float e = 0, g = 0; int id = -1; } tie[4][2]; int nt[4] = {};
   for (int i = 0; i < M.links.n; ++i) if (const LinkDef& L = M.links[i]; L.rack >= 0 && link[i].broken != 1) {
     const quat q = L.a.body >= 0 ? carrier[L.a.body].q : L.a.node < 0 ? s->chassis().q : nodeWorld(L.a.node).q; const v3 rd = rotate(q, M.steer[L.rack].dir);
-    const v3 d = attachPoint(L.b) - attachPoint(L.a) - rd * (s->drv.steer * M.steer[L.rack].lockTravel); const float l = len(d), e = l - link[i].L0;
-    if (nt[L.rack] < 2) tie[L.rack][nt[L.rack]++] = {e, -dot(d, rd) / l, i}; else E += 0.5 * L.k * e * e;
+    const v3 d = attachPoint(L.b) - attachPoint(L.a) - rd * s->rack[L.rack]; const float l = len(d), g = -dot(d, rd) / l, e = l - link[i].L0 - g * (s->rack[L.rack] - s->drv.steer * M.steer[L.rack].lockTravel);
+    if (nt[L.rack] < 2) tie[L.rack][nt[L.rack]++] = {e, g, i}; else E += 0.5 * L.k * e * e;
   }
   for (int a = 0; a < M.steerAxles; ++a) if (nt[a]) {
     const T &A = tie[a][0], &B = tie[a][1]; const float k = M.links[A.id].k, gg = std::sqrt(sq(A.g) + sq(B.g)) + 1e-6f, ca = A.g / gg, cb = B.g / gg;

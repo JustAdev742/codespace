@@ -475,3 +475,7 @@ The 600 runs that go with every change had no fault left; 10,000 had seven. Each
   its belt has. Reverse also stays out now until the car has all but stopped, whatever the box: it has no synchroniser, and control units refuse.
 - **A bus on its roof** sank into the road. It had folded in the middle, and the box in which a car looks for the ground was that of the bus from the factory. It
   follows the skin and the wheels as they are now, and so does the box by which cars find each other.
+- **A second run of 10,000** on that core had one fault left: a buggy dropped on one front wheel, 2.1 % too much energy. The rack of the steering stands on the
+  column, which is a spring, and 47 kN from the tie rods pushed it 5 cm away from where the driver held it. The rods' lever arms were taken with the rack where the
+  driver wanted it, so a rod that swung round did work that its spring did not lose: up to 100 J in a step. They are taken now with the rack where it is. The
+  drawing of a loaded rack also had it move the wrong way.
