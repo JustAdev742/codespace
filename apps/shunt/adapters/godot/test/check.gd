@@ -373,6 +373,27 @@ func trailers() -> void:
 	await run(6)
 	check(truck.global_position.z > 5 and absf(trailer.global_position.x) < 1, "truck at %s, trailer at %s" % [truck.global_position, trailer.global_position])
 	check(bike.get_wheels().size() == 2 and bike.global_basis.y.y > 0.98 and drawn(bike, "ShuntFork").size() > 0, "bike %s" % bike.global_basis.y)
+	var tracked := car("crawler", Transform3D(Basis(), Vector3(-40, 0, 0)))
+	var belts: Array[MultiMeshInstance3D] = []
+	for child in tracked.get_children(true):
+		if child is MultiMeshInstance3D:
+			belts.append(child)
+	check(belts.size() == 2 and belts[0].multimesh.instance_count == 68 and belts[0].multimesh.mesh.get_surface_count() > 0, "%d belts" % belts.size())
+	tracked.throttle = 1
+	await run(2)
+	var low := INF
+	var high := -INF
+	var side := 0.0
+	var places := belts[0].multimesh.buffer      # a server without a screen keeps the buffer, but does not read transforms from it
+	for i in 68:
+		var at := tracked.global_transform * Vector3(places[12 * i + 3], places[12 * i + 7], places[12 * i + 11])
+		low = minf(low, at.y)
+		high = maxf(high, at.y)
+		side += (at.x + 40) / 68
+	check(tracked.global_position.z > 3 and low > 0 and low < 0.08 and high > 0.6 and high < 1.1 and absf(side - 1.08) < 0.05, "shoes between %.3f and %.3f m, %.2f m to the left" % [low, high, side])
+	tracked.cut_tire(4)
+	await run(0.2)
+	check(belts[0].multimesh.visible_instance_count == 0 and belts[1].multimesh.visible_instance_count == 68, "the left track is off")
 	trailer.unhitch(true)
 	truck.queue_free()      # a vehicle that goes while others stay
 	await run(0.3)

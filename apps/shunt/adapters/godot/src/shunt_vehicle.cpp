@@ -6,6 +6,7 @@
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/file_access.hpp>
 #include <godot_cpp/classes/input.hpp>
+#include <godot_cpp/classes/multi_mesh_instance3d.hpp>
 #include <godot_cpp/classes/standard_material3d.hpp>
 
 #include <cstring>
@@ -99,6 +100,7 @@ void ShuntVehicle::leave() {
   }
   for (Node *n : made) if (n->get_parent() == this || !is_inside_tree()) n->queue_free();
   made.clear(); skins.clear(); wheel_nodes.clear(); mounts.clear();
+  belts[0].unref(); belts[1].unref();
   body = nullptr; type = nullptr; world = nullptr; id = -1;
 }
 
@@ -200,6 +202,7 @@ void ShuntVehicle::read_state() {
     if (wheel_nodes[i] && wheel_nodes[i]->is_inside_tree()) { const Vector3 size = wheel_nodes[i]->get_scale(); wheel_nodes[i]->set_global_transform(shunt_axes::pose(s.pose)); wheel_nodes[i]->set_scale(size); }
     if (mounts[i] && mounts[i]->is_inside_tree()) mounts[i]->set_global_transform(Transform3D(Basis(shunt_axes::rotation(s.mount)), shunt_axes::point(s.pose.position)));
   }
+  lay_belts(world->core());
 }
 
 void ShuntVehicle::after_step() {
@@ -312,14 +315,17 @@ void ShuntVehicle::draw(sh_world *w) {
     for (int k = 0; k < all.size(); ++k) if (Node3D *n = Object::cast_to<Node3D>(all[k]); n && n->is_in_group(group)) wheel_nodes[i] = n;
   }
   LocalVector<MeshInstance3D *> found, own;
+  Ref<Mesh> own_shoe;
   find_meshes(this, found);
   for (MeshInstance3D *m : found) {
     bool of_wheel = false;
     for (Node *n = m; n != this; n = n->get_parent()) for (Node3D *wheel : wheel_nodes) of_wheel = of_wheel || n == wheel;
-    if (!of_wheel && m->is_visible()) own.push_back(m);
+    if (m->is_in_group("shunt_shoe")) { own_shoe = m->get_mesh(); if (!Engine::get_singleton()->is_editor_hint()) m->set_visible(false); }
+    else if (!of_wheel && m->is_visible()) own.push_back(m);
   }
   if (own.size()) draw_own(w, own); else draw_generated(w);
   for (int i = 0; i < state.wheels; ++i) if (!wheel_nodes[uint32_t(i)]) draw_wheel(i);
+  draw_belts(w, own_shoe);
 }
 
 // Asks the core for the present shape. When the metal has torn, the triangles across the tear are left out.
@@ -473,36 +479,82 @@ void ShuntVehicle::draw_own(sh_world *w, const LocalVector<MeshInstance3D *> &al
   }
 }
 
+// A mesh of the engine, with a surface for each of its materials. Null if none of its parts is wanted.
+Ref<ArrayMesh> ShuntVehicle::build(const sh_mesh &from, bool (*wanted)(const sh_mesh_part &)) {
+  LocalVector<int> kind;
+  LocalVector<PackedInt32Array> faces, vertices;
+  split(from, wanted, kind, faces, vertices);
+  Ref<ArrayMesh> mesh;
+  if (kind.is_empty()) return mesh;
+  mesh.instantiate();
+  for (uint32_t s = 0; s < kind.size(); ++s) {
+    PackedVector3Array at, normal;
+    PackedVector2Array uv;
+    for (int64_t i = 0; i < vertices[s].size(); ++i) {
+      const int v = vertices[s][i];
+      at.push_back(shunt_axes::vector(from.positions + 3 * v));
+      normal.push_back(shunt_axes::vector(from.normals + 3 * v));
+      uv.push_back(Vector2(from.uvs[2 * v], from.uvs[2 * v + 1]));
+    }
+    Array arrays;
+    arrays.resize(Mesh::ARRAY_MAX);
+    arrays[Mesh::ARRAY_VERTEX] = at; arrays[Mesh::ARRAY_NORMAL] = normal; arrays[Mesh::ARRAY_TEX_UV] = uv; arrays[Mesh::ARRAY_INDEX] = faces[s];
+    mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, arrays);
+    mesh->surface_set_material(int(s), material_of(kind[s]));
+  }
+  return mesh;
+}
+
+static bool carries(const sh_mesh_part &p) { return !std::strcmp(p.name, "fork") || !std::strcmp(p.name, "arm"); }
+static bool turns_round(const sh_mesh_part &p) { return !carries(p); }
+
+// The belts of a tracked vehicle: one shoe, drawn many times along the way around the wheels.
+void ShuntVehicle::draw_belts(sh_world *w, const Ref<Mesh> &own_shoe) {
+  sh_mesh from;
+  sh_vehicle_type_shoe_mesh(type, &from);
+  if (!from.index_count) return;
+  const Ref<Mesh> shoe = own_shoe.is_valid() ? own_shoe : Ref<Mesh>(build(from, [](const sh_mesh_part &) { return true; }));
+  for (int side = 0; side < 2; ++side) {
+    belts[side].instantiate();
+    belts[side]->set_transform_format(MultiMesh::TRANSFORM_3D);
+    belts[side]->set_mesh(shoe);
+    belts[side]->set_instance_count(sh_vehicle_get_shoes(w, id, side, -1, nullptr, 0));
+    MultiMeshInstance3D *node = memnew(MultiMeshInstance3D);
+    node->set_name(side ? "ShuntTrackRight" : "ShuntTrackLeft");
+    node->set_multimesh(belts[side]);
+    add_child(node, false, INTERNAL_MODE_BACK);
+    made.push_back(node);
+  }
+  lay_belts(w);
+}
+
+void ShuntVehicle::lay_belts(sh_world *w) {
+  for (int side = 0; side < 2; ++side) {
+    if (belts[side].is_null()) continue;
+    sh_shoe at[128];
+    const int count = sh_vehicle_get_shoes(w, id, side, -1, at, MIN(128, belts[side]->get_instance_count()));
+    belts[side]->set_visible_instance_count(count);      // none once it has come off
+    if (!count) continue;
+    shoes.resize(12 * belts[side]->get_instance_count());
+    float *out = shoes.ptrw();
+    for (int i = 0; i < count; ++i, out += 12) {
+      const Basis turn(shunt_axes::rotation(at[i].rotation));
+      const Vector3 origin = shunt_axes::vector(at[i].position);
+      for (int r = 0; r < 3; ++r) { for (int c = 0; c < 3; ++c) out[4 * r + c] = float(turn.rows[r][c]); out[4 * r + 3] = float(origin[r]); }
+    }
+    belts[side]->set_buffer(shoes);
+  }
+}
+
 // Tire and rim turn with the wheel; the fork or arm of a motorcycle only follows what the wheel turns on.
 void ShuntVehicle::draw_wheel(int wheel) {
   sh_mesh from;
   sh_vehicle_type_wheel_mesh(type, wheel, &from);
   sh_vehicle_info info;
   sh_vehicle_type_info(type, &info);
-  const auto carries = [](const sh_mesh_part &p) { return !std::strcmp(p.name, "fork") || !std::strcmp(p.name, "arm"); };
   for (const bool mount : {false, true}) {
-    LocalVector<int> kind;
-    LocalVector<PackedInt32Array> faces, vertices;
-    if (mount) split(from, carries, kind, faces, vertices);
-    else split(from, [](const sh_mesh_part &p) { return std::strcmp(p.name, "fork") != 0 && std::strcmp(p.name, "arm") != 0; }, kind, faces, vertices);
-    if (kind.is_empty()) continue;
-    Ref<ArrayMesh> mesh;
-    mesh.instantiate();
-    for (uint32_t s = 0; s < kind.size(); ++s) {
-      PackedVector3Array at, normal;
-      PackedVector2Array uv;
-      for (int64_t i = 0; i < vertices[s].size(); ++i) {
-        const int v = vertices[s][i];
-        at.push_back(shunt_axes::vector(from.positions + 3 * v));
-        normal.push_back(shunt_axes::vector(from.normals + 3 * v));
-        uv.push_back(Vector2(from.uvs[2 * v], from.uvs[2 * v + 1]));
-      }
-      Array arrays;
-      arrays.resize(Mesh::ARRAY_MAX);
-      arrays[Mesh::ARRAY_VERTEX] = at; arrays[Mesh::ARRAY_NORMAL] = normal; arrays[Mesh::ARRAY_TEX_UV] = uv; arrays[Mesh::ARRAY_INDEX] = faces[s];
-      mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, arrays);
-      mesh->surface_set_material(int(s), material_of(kind[s]));
-    }
+    const Ref<ArrayMesh> mesh = build(from, mount ? carries : turns_round);
+    if (mesh.is_null()) continue;
     Node3D *turns = memnew(Node3D);
     turns->set_name(String(mount ? "ShuntFork" : "ShuntWheel") + String::num_int64(wheel));
     add_child(turns, false, INTERNAL_MODE_BACK);

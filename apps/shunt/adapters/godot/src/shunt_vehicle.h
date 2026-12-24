@@ -5,6 +5,7 @@
 #include <godot_cpp/classes/array_mesh.hpp>
 #include <godot_cpp/classes/material.hpp>
 #include <godot_cpp/classes/mesh_instance3d.hpp>
+#include <godot_cpp/classes/multi_mesh.hpp>
 #include <godot_cpp/classes/node3d.hpp>
 #include <godot_cpp/classes/physics_body3d.hpp>
 #include <godot_cpp/templates/local_vector.hpp>
@@ -87,9 +88,12 @@ private:
   void draw_generated(sh_world *w);
   void draw_own(sh_world *w, const godot::LocalVector<godot::MeshInstance3D *> &all);
   void draw_wheel(int wheel);
+  void draw_belts(sh_world *w, const godot::Ref<godot::Mesh> &own_shoe);
+  void lay_belts(sh_world *w);
   void prepare(Skin &skin);
   void bend(sh_world *w, Skin &skin);
   godot::Ref<godot::Material> material_of(int kind);
+  godot::Ref<godot::ArrayMesh> build(const sh_mesh &from, bool (*wanted)(const sh_mesh_part &));
   godot::MeshInstance3D *show(const godot::Ref<godot::ArrayMesh> &mesh, const char *name, godot::Node *parent);
 
   ShuntWorld *world = nullptr;
@@ -103,6 +107,8 @@ private:
   godot::LocalVector<Skin> skins;
   godot::LocalVector<godot::Node3D *> wheel_nodes, mounts;
   godot::LocalVector<godot::Node *> made;
+  godot::Ref<godot::MultiMesh> belts[2];     // the shoes of a tracked vehicle, left and right
+  godot::PackedFloat32Array shoes;
   godot::PhysicsBody3D *body = nullptr;      // for ray casts and characters
   godot::Ref<godot::Material> kinds[16];
 };
