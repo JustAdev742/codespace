@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 
@@ -30,10 +31,25 @@ const skyFragment = /* glsl */ `
     if (ground > 0.5 && d.y < 0.0) { vec3 g = mix(vec3(0.34,0.30,0.25), vec3(0.085,0.085,0.09), smoothstep(0.0,0.22,-d.y)); c = mix(sky(vec3(d.x,0.0,d.z))*0.8, g, smoothstep(0.0,0.035,-d.y)); }
     gl_FragColor = vec4(c, 1.0); }`;
 
+/** What the shaders of smoke and dust need to know about the picture that is already there. */
+export interface AirUniforms { [name: string]: THREE.IUniform; depth: { value: THREE.Texture | null }; pixel: { value: THREE.Vector2 }; lens: { value: THREE.Vector2 } }
+
+/** Draws smoke and dust into a picture of their own, at half size on fine screens and slow computers. They fade out where they reach into something solid. */
+class AirPass extends Pass {
+  constructor(readonly scene: THREE.Scene, readonly camera: THREE.PerspectiveCamera, readonly target: THREE.WebGLRenderTarget, readonly uniforms: AirUniforms, readonly coarse: () => number) { super(); this.needsSwap = false; }
+  setSize(w: number, h: number): void { const k = this.coarse(); this.target.setSize(Math.ceil(w / k), Math.ceil(h / k)); this.uniforms.pixel.value.set(1 / this.target.width, 1 / this.target.height); }
+  render(r: THREE.WebGLRenderer, _write: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget): void {
+    const color = r.getClearColor(new THREE.Color()), alpha = r.getClearAlpha(); this.uniforms.depth.value = read.depthTexture; this.uniforms.lens.value.set(this.camera.near, this.camera.far);
+    r.setRenderTarget(this.target); r.setClearColor(0, 0); r.clear(); r.render(this.scene, this.camera); r.setClearColor(color, alpha);
+  }
+}
+
 export interface StageOptions { quality?: 'low' | 'medium' | 'high' }
 
 export class Stage {
   readonly renderer: THREE.WebGLRenderer; readonly scene = new THREE.Scene(); readonly camera = new THREE.PerspectiveCamera(55, 1, 0.12, 6000);
+  /** Smoke and dust live in a scene of their own. */
+  readonly air = new THREE.Scene(); readonly airUniforms: AirUniforms = { depth: { value: null }, pixel: { value: new THREE.Vector2(1, 1) }, lens: { value: new THREE.Vector2(0.1, 1000) } };
   readonly sun: THREE.DirectionalLight; readonly composer: EffectComposer; readonly grade: ShaderPass; private bloom: UnrealBloomPass; private target: THREE.WebGLRenderTarget; quality: 'low' | 'medium' | 'high';
 
   constructor(canvasEl: HTMLCanvasElement, o: StageOptions = {}) {
@@ -48,21 +64,23 @@ export class Stage {
     this.scene.fog = new THREE.FogExp2(0xc9b9a6, 0.00055);
     const sun = (this.sun = new THREE.DirectionalLight(0xffe2ba, 4.2)); sun.castShadow = true; const sz = this.quality === 'low' ? 1024 : this.quality === 'medium' ? 2048 : 4096; sun.shadow.mapSize.set(sz, sz);
     const c = sun.shadow.camera; c.left = c.bottom = -42; c.right = c.top = 42; c.near = 10; c.far = 360; sun.shadow.bias = -0.00025; sun.shadow.normalBias = 0.035; this.scene.add(sun, sun.target);
-    this.target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: this.quality === 'low' ? 0 : 4 });
-    this.composer = new EffectComposer(r, this.target); this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: this.quality === 'low' ? 0 : 4, depthTexture: new THREE.DepthTexture(4, 4) });
+    this.composer = new EffectComposer(r, this.target); const smoke = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.composer.addPass(new RenderPass(this.scene, this.camera)); this.composer.addPass(new AirPass(this.air, this.camera, smoke, this.airUniforms, () => (this.quality !== 'high' || this.renderer.getPixelRatio() > 1.4 ? 2 : 1)));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.55, 1.15); if (this.quality !== 'low') this.composer.addPass(this.bloom);
     this.grade = new ShaderPass({
-      uniforms: { tDiffuse: { value: null }, exposure: { value: 0.86 }, speed: { value: 0 }, time: { value: 0 }, flash: { value: 0 } },
+      uniforms: { tDiffuse: { value: null }, smoke: { value: null }, exposure: { value: 0.86 }, speed: { value: 0 }, time: { value: 0 }, flash: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
       // ACES fit by Stephen Hill (as in three.js), then vignette, a trace of grain and speed streaks near the frame edge.
-      fragmentShader: /* glsl */ `varying vec2 vUv; uniform sampler2D tDiffuse; uniform float exposure, speed, time, flash;
+      fragmentShader: /* glsl */ `varying vec2 vUv; uniform sampler2D tDiffuse, smoke; uniform float exposure, speed, time, flash;
         vec3 aces(vec3 c){ const mat3 a = mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777), b = mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602); c = a*c; c = (c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081); return clamp(b*c,0.,1.); }
         void main(){ vec2 d = vUv-.5; float r2 = dot(d,d); vec3 c = vec3(0.);
           float k = speed*smoothstep(.05,.42,r2)*.055; if (k > .0005) { for (int i=0;i<8;i++) c += texture2D(tDiffuse, vUv-d*k*(float(i)/7.)).rgb; c /= 8.; } else c = texture2D(tDiffuse, vUv).rgb;
+          vec4 air = texture2D(smoke, vUv); c = c*(1.-air.a) + air.rgb;
           c = aces(c*exposure/.6*(1.+flash)); c *= 1.-.55*smoothstep(.12,.75,r2)*.8;
           c = mix(vec3(dot(c,vec3(.2126,.7152,.0722))), c, 1.08); c = pow(c, vec3(1./2.2)); c += (fract(sin(dot(vUv*vec2(1913.,1721.)+time, vec2(12.9898,78.233)))*43758.5453)-.5)*.012; gl_FragColor = vec4(c,1.); }`,
     });
-    this.composer.addPass(this.grade); this.resize();
+    this.grade.uniforms.smoke.value = smoke.texture; this.composer.addPass(this.grade); this.resize();
   }
   resize(): void { const el = this.renderer.domElement, w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight, dpr = Math.min(devicePixelRatio || 1, this.quality === 'low' ? 1 : this.quality === 'medium' ? 1.5 : 2); this.renderer.setPixelRatio(dpr); this.renderer.setSize(w, h, false); this.composer.setPixelRatio(dpr); this.composer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   /** Keeps the sharp shadow area around a point, snapped to texels so shadows do not crawl. */

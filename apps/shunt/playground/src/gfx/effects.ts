@@ -2,7 +2,7 @@
 // numbers the physics reports (sliding power, surface, contact force), never by input.
 import * as THREE from 'three';
 import type { SurfaceName, Vehicle } from 'shunt-physics';
-import { sunDirection } from './stage';
+import { sunDirection, type AirUniforms } from './stage';
 import { canvas, tileNoise } from './textures';
 
 const MARKS = 6000, PUFFS = 1400, STREAKS = 900;
@@ -38,13 +38,13 @@ class SkidMarks {
 /** Soft billboards lit by the sun: smoke, dust and spray. */
 class Puffs {
   readonly mesh: THREE.InstancedMesh | THREE.Mesh; private a: Float32Array; private b: Float32Array; private vel = new Float32Array(PUFFS * 4); private life = new Float32Array(PUFFS * 3); private next = 0; private geo: THREE.InstancedBufferGeometry;
-  constructor() {
+  constructor(air: AirUniforms) {
     const g = (this.geo = new THREE.InstancedBufferGeometry()); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); this.a = new Float32Array(PUFFS * 4); this.b = new Float32Array(PUFFS * 4);
     g.setAttribute('ia', new THREE.InstancedBufferAttribute(this.a, 4).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('ib', new THREE.InstancedBufferAttribute(this.b, 4).setUsage(THREE.DynamicDrawUsage)); g.instanceCount = 0;
     const N = 128, n = tileNoise(N, 5, 91, 4), tex = canvas(N, N, c => { const d = c.createImageData(N, N); for (let y = 0; y < N; ++y) for (let x = 0; x < N; ++x) { const u = x / 63.5 - 1, v = y / 63.5 - 1, r = Math.hypot(u, v), k = 4 * (y * N + x), q = n[y * N + x]; const al = Math.max(0, Math.min(1, (1 - r) * 1.9 - (1 - q) * 0.95)); d.data[k] = 255 * (0.5 + 0.5 * u * 0.9); d.data[k + 1] = 255 * (0.5 - 0.5 * v * 0.9); d.data[k + 2] = 255 * q; d.data[k + 3] = 255 * al * al * (3 - 2 * al); } c.putImageData(d, 0, 0); }, { srgb: false });
-    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { map: { value: tex }, sun: { value: sunDirection }, ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog) },
-      vertexShader: 'attribute vec4 ia, ib; varying vec2 vU; varying vec4 vC; varying vec3 vL; uniform vec3 sun; void main(){ float s = ia.w, r = ib.w*37.; float al = fract(ib.w)*1.001; float c = cos(r), q = sin(r); vec2 p = mat2(c,q,-q,c)*position.xy; vec4 mv = viewMatrix*vec4(ia.xyz,1.); mv.xy += p*s; vU = position.xy*.5+.5; vC = vec4(ib.rgb, al); vec3 l = (viewMatrix*vec4(sun,0.)).xyz; vL = vec3(mat2(c,-q,q,c)*l.xy, l.z); gl_Position = projectionMatrix*mv; }',
-      fragmentShader: 'uniform sampler2D map; varying vec2 vU; varying vec4 vC; varying vec3 vL; void main(){ vec4 t = texture2D(map, vU); float a = t.a*vC.a; if (a < .004) discard; vec3 n = vec3(t.rg*2.-1., .55); float d = clamp(dot(normalize(n), vL)*.5+.55, 0., 1.); vec3 c = vC.rgb*(vec3(.42,.47,.55)*(.8+.4*t.b) + vec3(1.75,1.42,1.05)*d*d); gl_FragColor = vec4(c, a); }' });
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, uniforms: { map: { value: tex }, sun: { value: sunDirection }, ...air },
+      vertexShader: 'attribute vec4 ia, ib; varying vec2 vU, vZ; varying vec4 vC; varying vec3 vL; uniform vec3 sun; void main(){ float s = ia.w, r = ib.w*37.; float al = fract(ib.w)*1.001; float c = cos(r), q = sin(r); vec2 p = mat2(c,q,-q,c)*position.xy; vec4 mv = viewMatrix*vec4(ia.xyz,1.); mv.xy += p*s; vZ = vec2(-mv.z, s); vU = position.xy*.5+.5; vC = vec4(ib.rgb, al); vec3 l = (viewMatrix*vec4(sun,0.)).xyz; vL = vec3(mat2(c,-q,q,c)*l.xy, l.z); gl_Position = projectionMatrix*mv; }',
+      fragmentShader: 'uniform sampler2D map, depth; uniform vec2 pixel, lens; varying vec2 vU, vZ; varying vec4 vC; varying vec3 vL; void main(){ vec4 t = texture2D(map, vU); float room = lens.x*lens.y/(lens.y - texture2D(depth, gl_FragCoord.xy*pixel).r*(lens.y - lens.x)) - vZ.x; float a = t.a*vC.a*clamp(room/(.6*vZ.y + .02), 0., 1.)*clamp(vZ.x*1.2 - .3, 0., 1.); if (a < .004) discard; vec3 n = vec3(t.rg*2.-1., .55); float d = clamp(dot(normalize(n), vL)*.5+.55, 0., 1.); vec3 c = vC.rgb*(vec3(.42,.47,.55)*(.8+.4*t.b) + vec3(1.75,1.42,1.05)*d*d); gl_FragColor = vec4(c, a); }' });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;
   }
   /** size, growth [m/s], life [s], opacity; `lift` is buoyancy [m/s^2], negative for spray. */
@@ -81,8 +81,8 @@ class Streaks {
 }
 
 export class Effects {
-  readonly group = new THREE.Group(); private marks = new SkidMarks(); private puffs = new Puffs(); private streaks = new Streaks(); private debt = new Map<string, number>(); wind = new THREE.Vector3(0.9, 0, 0.4);
-  constructor() { this.group.add(this.marks.mesh, this.puffs.mesh, this.streaks.mesh); }
+  readonly group = new THREE.Group(); private marks = new SkidMarks(); private puffs: Puffs; /** Drawn after everything solid, see Stage.air. */ readonly air: THREE.Object3D; private streaks = new Streaks(); private debt = new Map<string, number>(); wind = new THREE.Vector3(0.9, 0, 0.4);
+  constructor(air: AirUniforms) { this.puffs = new Puffs(air); this.air = this.puffs.mesh; this.group.add(this.marks.mesh, this.streaks.mesh); }
 
   /** Turns one vehicle's state into marks and particles for a frame of `dt` simulated seconds. */
   vehicle(key: string, v: Vehicle, dt: number): void {
