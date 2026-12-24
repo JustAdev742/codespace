@@ -1,0 +1,16 @@
+<!-- Runs the package's scripts, and the real physics library, in a stand-in for Unity (UnityEngine.cs). -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants>UNITY_6000_0_OR_NEWER;UNITY_2022_2_OR_NEWER;ENABLE_INPUT_SYSTEM;SHUNT_INPUT_SYSTEM;UNITY_EDITOR</DefineConstants>
+    <NoWarn>CS0649;CS0067;CS0660;CS0661;CS0169;CS0414</NoWarn>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../com.shunt.physics/Runtime/*.cs;../com.shunt.physics/Editor/*.cs;UnityEngine.cs;Check.cs" />
+  </ItemGroup>
+</Project>

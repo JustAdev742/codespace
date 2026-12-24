@@ -1,0 +1,17 @@
+{
+  "format": "shunt-vehicle/1",
+  "name": "Hauler 1500",
+  "style": "pickup",
+  "mass": 2350,
+  "dimensions": { "length": 5.88, "width": 2.03, "height": 1.94, "wheelbase": 3.68, "frontOverhang": 0.95, "track": [1.72, 1.72], "clearance": 0.24 },
+  "weight": { "front": 0.57, "cgHeight": 0.73 },
+  "front": { "suspension": "double-wishbone", "tire": "275/65R18", "compound": "all-terrain", "frequency": 1.35, "bump": 0.11, "droop": 0.11 },
+  "rear": { "suspension": "solid-leaf", "tire": "275/65R18", "compound": "all-terrain", "frequency": 1.6, "bump": 0.13, "droop": 0.12 },
+  "engine": { "type": "petrol", "turbo": true, "power": 298, "torque": 678, "redline": 6000, "layout": "longitudinal" },
+  "gearbox": { "type": "automatic", "gears": [4.70, 2.99, 2.15, 1.77, 1.52, 1.28, 1.0, 0.85, 0.69, 0.64] },
+  "drive": "awd",
+  "differentials": { "centre": "clutch", "centreSplit": 0.4 },
+  "aero": { "cd": 0.40 },
+  "steering": { "lock": 36, "ratio": 17 },
+  "hitch": { "type": "ball" }
+}

@@ -1,0 +1,8 @@
+build/
+node_modules/
+dist/
+*.log
+results/
+js/vehicles/
+js/schema/
+.sconsign*

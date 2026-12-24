@@ -1,0 +1,11 @@
+{
+  "name": "shunt-workspace",
+  "private": true,
+  "type": "module",
+  "workspaces": ["js", "playground"],
+  "scripts": {
+    "build:js": "npm run build -w js",
+    "dev": "node tools/unpack.mjs && npm run dev -w playground",
+    "build": "node tools/unpack.mjs && npm run build -w playground"
+  }
+}

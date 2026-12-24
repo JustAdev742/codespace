@@ -1,0 +1,15 @@
+{
+  "format": "shunt-vehicle/1",
+  "name": "Sprint Kart",
+  "style": "kart",
+  "mass": 178,
+  "front": { "suspension": "rigid", "tire": "255/40R5", "compound": "kart", "pressure": 80, "track": 1.05 },
+  "rear": { "suspension": "rigid", "tire": "280/40R5", "compound": "kart", "pressure": 80, "track": 1.10 },
+  "weight": { "front": 0.43, "cgHeight": 0.24 },
+  "engine": { "type": "petrol", "power": 34, "torque": 26, "redline": 14000, "idle": 2500 },
+  "gearbox": { "type": "manual", "gears": [2.55, 1.94, 1.57, 1.32, 1.14, 1.0], "final": 5.1, "shiftTime": 0.06 },
+  "drive": "rwd",
+  "differentials": { "rear": "locked" },
+  "brakes": { "capacity": 1.6, "bias": 0.6 },
+  "steering": { "lock": 28, "ratio": 1.5 }
+}

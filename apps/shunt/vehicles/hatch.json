@@ -1,0 +1,15 @@
+{
+  "format": "shunt-vehicle/1",
+  "name": "Pika GT",
+  "style": "hatchback",
+  "mass": 1430,
+  "dimensions": { "length": 4.29, "width": 1.79, "height": 1.46, "wheelbase": 2.63, "frontOverhang": 0.88, "track": [1.54, 1.52], "clearance": 0.13 },
+  "weight": { "front": 0.62, "cgHeight": 0.53 },
+  "front": { "suspension": "macpherson", "tire": "225/40R18", "compound": "sport", "frequency": 1.55 },
+  "rear": { "suspension": "torsion-beam", "tire": "225/40R18", "compound": "sport", "frequency": 1.7 },
+  "engine": { "type": "petrol", "turbo": true, "power": 180, "torque": 370, "redline": 6500 },
+  "gearbox": { "type": "dual-clutch", "gears": [3.45, 2.25, 1.52, 1.10, 0.86, 0.70] },
+  "drive": "fwd",
+  "differentials": { "front": "clutch" },
+  "hitch": { "type": "ball" }
+}

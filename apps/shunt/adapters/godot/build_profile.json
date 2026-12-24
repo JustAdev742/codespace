@@ -1,0 +1,7 @@
+{
+	"enabled_classes": [
+		"AnimatableBody3D", "ArrayMesh", "BoxShape3D", "Camera3D", "CapsuleShape3D", "CollisionShape3D", "ConcavePolygonShape3D", "ConvexPolygonShape3D", "CylinderShape3D", "Engine", "FileAccess",
+		"HeightMapShape3D", "Input", "MeshInstance3D", "MultiMesh", "MultiMeshInstance3D", "Node3D", "PhysicsBody3D", "PhysicsServer3D", "PhysicsDirectSpaceState3D", "PhysicsShapeQueryParameters3D", "ProjectSettings", "RigidBody3D", "SceneTree", "SphereShape3D", "StandardMaterial3D",
+		"StaticBody3D", "Time", "Viewport", "Window", "WorkerThreadPool", "World3D", "WorldBoundaryShape3D"
+	]
+}

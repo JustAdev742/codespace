@@ -1,0 +1,10 @@
+{
+  "format": "shunt-vehicle/1",
+  "name": "Metro 12",
+  "style": "bus",
+  "mass": 13800,
+  "dimensions": { "length": 12.0, "width": 2.55, "height": 3.05, "wheelbase": 5.90, "frontOverhang": 2.72 },
+  "weight": { "front": 0.37, "cgHeight": 1.15 },
+  "engine": { "type": "diesel", "power": 220, "torque": 1200, "redline": 2400, "idle": 600 },
+  "gearbox": { "type": "automatic", "gears": [3.36, 1.91, 1.42, 1.0, 0.72, 0.62], "reverse": 4.2, "final": 5.74 }
+}

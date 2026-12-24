@@ -1,0 +1,19 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "0.1.0",
+  "FriendlyName": "Shunt Vehicle Physics",
+  "Description": "Vehicles that drive, flex, crumple and break: real tires, suspension and drivelines on a structure that bends and tears.",
+  "Category": "Physics",
+  "CreatedBy": "Shunt contributors",
+  "CanContainContent": true,
+  "Installed": false,
+  "Modules": [
+    { "Name": "ShuntCore", "Type": "Runtime", "LoadingPhase": "Default" },
+    { "Name": "Shunt", "Type": "Runtime", "LoadingPhase": "Default" },
+    { "Name": "ShuntEditor", "Type": "Editor", "LoadingPhase": "Default" }
+  ],
+  "Plugins": [
+    { "Name": "ProceduralMeshComponent", "Enabled": true }
+  ]
+}
