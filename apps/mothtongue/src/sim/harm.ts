@@ -31,15 +31,15 @@ export function aloud(world: World, apart: number, speak: () => void): void {
 export function say(world: World, who: number, text: string | null, how: 'shout' | 'talk' | 'mutter' = 'talk'): void {
   if (!text) return;
   emit(world, { type: 'say', who, text, how });
-  const p = world.people.find((q) => q.id === who);
+  const p = world.people.find((q) => q.id === who) ?? world.country?.souls.find((q) => q.id === who);
   if (p) p.hush = 2.2 + text.length * 0.03;
 }
 
 /** Recruits still in it. */
 export const standing = (world: World): Person[] =>
-  world.people.filter((p) => p.kind === 'recruit' && p.state !== 'flee' && p.state !== 'gone' && p.state !== 'released' && p.state !== 'cold');
+  world.people.filter((p) => p.kind === 'recruit' && p.state !== 'flee' && p.state !== 'gone' && p.state !== 'released' && p.state !== 'cold' && p.state !== 'puffed' && p.state !== 'sat');
 
-const FINISHED = new Set<Person['state']>(['flee', 'gone', 'released', 'cold', 'beaten', 'leave']);
+const FINISHED = new Set<Person['state']>(['flee', 'gone', 'released', 'cold', 'beaten', 'leave', 'puffed', 'sat']);
 export const outOfIt = (p: Person): boolean => FINISHED.has(p.state);
 
 /** How much of their courage a crowd this size can lend each other. */

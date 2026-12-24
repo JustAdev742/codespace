@@ -1,4 +1,5 @@
 import type { Solid, World } from './types.ts';
+import { holdIn, within } from './valley.ts';
 import { clamp, forward, rightOf, type Vec3 } from './vec.ts';
 
 /** How high a ledge can be and still count as a step rather than a wall. */
@@ -82,8 +83,11 @@ export function pushOut(world: Pick<World, 'solids'>, pos: Vec3, radius: number,
   return hit;
 }
 
-/** Keeps a body inside the field. Returns true when it was stopped by the edge. */
-export function keepIn(world: Pick<World, 'radius'>, pos: Vec3, radius: number): boolean {
+type Edges = Pick<World, 'radius'> & Partial<Pick<World, 'country'>>;
+
+/** Keeps a body inside the field, or once the gate has been opened, anywhere on the road and in the town. Returns true when it was stopped by the edge. */
+export function keepIn(world: Edges, pos: Vec3, radius: number, wading = false): boolean {
+  if (world.country?.open) return holdIn(pos, radius, wading);
   const d = Math.hypot(pos.x, pos.z);
   const max = world.radius - radius;
   if (d <= max) return false;
@@ -93,8 +97,8 @@ export function keepIn(world: Pick<World, 'radius'>, pos: Vec3, radius: number):
 }
 
 /** Whether a standing body fits here without touching anything. */
-export function clear(world: Pick<World, 'solids' | 'radius'>, x: number, z: number, y: number, radius: number): boolean {
-  if (Math.hypot(x, z) > world.radius - radius) return false;
+export function clear(world: Edges & Pick<World, 'solids'>, x: number, z: number, y: number, radius: number): boolean {
+  if (world.country?.open ? within(x, z) < radius : Math.hypot(x, z) > world.radius - radius) return false;
   for (const s of world.solids) {
     if (s.low || y >= s.y1 - 0.02 || y + 1.7 <= s.y0) continue;
     if (over(s, x, z, radius)) return false;

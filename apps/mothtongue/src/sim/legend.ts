@@ -1,0 +1,88 @@
+// What it is like to have it be true. Everything here is about her own body: how fast it goes, how much
+// room it takes, what it does on wet stone. What it does to a town is in `town.ts`.
+
+import { CRIES } from './cries.ts';
+import { scaleOf } from './sayings.ts';
+import { PARTS, begin, partOf, type Detail, type Saying, type Size, type Tale, type ThingId, type Truth } from './tale.ts';
+import type { CryId, Deed, Hero, Person, World } from './types.ts';
+
+/** Everything that has been said of one hero, from the first bonfire on. The last hour of the game is made out of this. */
+export interface Life {
+  hero: number;
+  tales: Tale[];
+  /** Who she is in each place: the Sayings she has there, and what they call her. */
+  known: { town: string; name: string | null; said: Saying[]; gaps: Tale['gaps'] }[];
+}
+
+/** What she has of this, if she has it, and if it isn't out just now. */
+export const has = (h: Hero, thing: ThingId): Saying | null => {
+  const s = h.said.find((d) => d.thing === thing) ?? null;
+  return s && s.part === 'back' && s.thing === 'fire' && h.damp > 0 ? null : s;
+};
+/** How much of it: about one, for the thing itself, and up from there. Nought if there isn't any. */
+export const much = (h: Hero, thing: ThingId): number => {
+  const s = has(h, thing);
+  return s ? scaleOf(s.size) : 0;
+};
+
+/** How fast she goes, how quickly she gets there, and how quickly she can stop. */
+export function gait(h: Hero): { run: number; go: number; stop: number } {
+  const seven = much(h, 'strides');
+  const heavy = h.cry?.id === 'giant' ? 0.86 : much(h, 'church') > 0 ? 0.9 : 1;
+  // A field to a step is a fine thing until what you want is to be stood in front of a door.
+  return { run: (1 + 0.62 * seven) * heavy, go: seven > 0 ? 0.42 : 1, stop: seven > 0 ? 0.2 : 1 };
+}
+
+// ---------------------------------------------------------------- what they saw in the field
+
+export const MISTAKEN: Record<CryId, ThingId> = { fire: 'fire', wings: 'wings', horns: 'bull', giant: 'giant', arms: 'arms', crows: 'crows' };
+/** What every one of them really was. */
+export const REALLY: Record<string, string> = {
+  bonfire: 'a bonfire', brazier: 'a brazier', moon: 'the moon', thorn: 'a thorn tree', lantern: 'a lantern on the ground', scythes: 'a rack of scythes', crows: 'some crows',
+  goat: 'a goat', river: 'a river', back: 'he was lying on his back', asleep: 'he was asleep at the time', up: 'she got up when they had gone',
+};
+export const FIELD_NAME = 'the stubble field';
+
+/** One or two of them is a flicker. Six of them, all shouting it, is as sure as anybody needs to be. */
+const sureness = (believed: number): Size => (believed >= 6 ? 3 : believed >= 3 ? 2 : 1);
+
+const from = (d: Deed): Truth => ({ deed: 'bonfire', prop: d.prop, place: FIELD_NAME, x: d.heroPos.x, z: d.heroPos.z, at: d.at, witness: d.witnessName });
+const detail = (thing: ThingId, size: Size, truth: Truth): Detail => ({ thing, part: partOf(thing), size, mood: 'plain', lent: null, touched: false, truth });
+
+/**
+ * The story as he will tell it: whatever he fell for himself, as big as the crowd made it. He only has the
+ * one word for each part of her, so of two things in the same place he says the bigger.
+ */
+export function taleOfTheField(world: World, who: number, last: Person): Tale {
+  const found: Detail[] = [];
+  for (const d of world.record) {
+    if (d.hero !== who || !last.spent.includes(d.cry)) continue;
+    const thing = MISTAKEN[d.cry];
+    const size = sureness(d.believed);
+    const i = found.findIndex((f) => f.part === partOf(thing));
+    if (i < 0) found.push(detail(thing, size, from(d)));
+    else if ((found[i] as Detail).size < size) found[i] = detail(thing, size, from(d));
+  }
+  const h = world.heroes[who] as Hero;
+  const here = (prop: string, witness: string): Truth => ({ deed: 'bonfire', prop, place: FIELD_NAME, x: h.pos.x, z: h.pos.z, at: world.t, witness });
+  // Nobody comes back from a field at night and says that nothing happened.
+  if (world.ending === 'dead') found.unshift(detail('unseen', 3, here('up', last.name)));
+  else if (world.ending === 'silent') found.unshift(detail('unseen', 2, here('asleep', last.name)));
+  else if (found.length === 0) found.push(detail('giant', 2, here('back', last.name)));
+  const one = found.filter((d, i) => found.findIndex((e) => e.part === d.part) === i);
+  return begin({ id: `${world.seed}:bonfire:${who}`, who, deed: 'bonfire', place: FIELD_NAME, carrier: last.name, details: one });
+}
+
+/** The other true thing that ever happened to her: it was dusk, and the ferry tipped, and there was a goat. */
+export function taleOfTheFerry(who = 0): Tale {
+  const truth = (prop: string): Truth => ({ deed: 'ferry', prop, place: 'the ferry', x: -88, z: -70, at: 0, witness: 'the ferrywoman' });
+  return begin({ id: `ferry:${who}`, who, deed: 'ferry', place: 'the ferry', carrier: 'the ferrywoman', details: [detail('goat', 2, truth('goat')), detail('river', 1, truth('river'))] });
+}
+
+/** Whatever is wanted, for looking at. */
+export function taleOf(things: readonly { thing: ThingId; size?: Size; mood?: Detail['mood'] }[], who = 0): Tale {
+  return begin({ id: `made:${who}`, who, deed: 'bonfire', place: FIELD_NAME, carrier: 'nobody', details: things.map((t) => ({ ...detail(t.thing, t.size ?? 2, { deed: 'bonfire', prop: 'bonfire', place: FIELD_NAME, x: 0, z: 0, at: 0, witness: 'nobody' }), mood: t.mood ?? 'plain' })) });
+}
+
+export const partsInOrder = PARTS;
+export const partOfCry = (c: CryId): string => CRIES[c].part;

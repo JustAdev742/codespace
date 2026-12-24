@@ -1,0 +1,88 @@
+// Somebody who can find their way about: down a road, round a well, up to a door. Like the other test
+// player, it only has a stick and some buttons. It knows where the ground is because anybody can see that.
+
+import { floorAt, over } from '../sim/solids.ts';
+import type { Hero, Intent, World } from '../sim/types.ts';
+import { inTown, toTown, treadY, wet, within } from '../sim/valley.ts';
+import { flat, wrap, yawTo } from '../sim/vec.ts';
+
+const CELL = 0.3;
+const SIDE = 96;
+
+/** A way across the town on foot, from here to there, round whatever is in the way. */
+export function wayTo(world: World, from: { x: number; z: number }, to: { x: number; z: number }, wading = false): { x: number; z: number }[] {
+  const a = toTown(from.x, from.z);
+  const b = toTown(to.x, to.z);
+  const [u0, v0] = [-17, -15.5];
+  const cell = (p: { u: number; v: number }): number => Math.max(0, Math.min(SIDE - 1, Math.round((p.u - u0) / CELL))) + SIDE * Math.max(0, Math.min(SIDE - 1, Math.round((p.v - v0) / CELL)));
+  const at = (k: number): { x: number; z: number } => inTown(u0 + (k % SIDE) * CELL, v0 + Math.floor(k / SIDE) * CELL);
+  const solids = world.solids.filter((s) => !s.low && s.y1 > -30 && flat(s, at(SIDE * (SIDE >> 1) + (SIDE >> 1))) < 40);
+  const height = new Float32Array(SIDE * SIDE);
+  const free = new Uint8Array(SIDE * SIDE);
+  for (let k = 0; k < SIDE * SIDE; k++) {
+    const p = at(k);
+    height[k] = treadY(p.x, p.z);
+    // Nobody walks into a dock on purpose.
+    free[k] = within(p.x, p.z, wading) > 0.28 && (wading || !wet(p.x, p.z)) && !solids.some((s) => s.y1 > (height[k] as number) + 0.35 && s.y0 < (height[k] as number) + 1.6 && over(s, p.x, p.z, 0.33)) ? 1 : 0;
+  }
+  const [start, goal] = [cell(a), cell(b)];
+  // Wherever they are, that is how high they are.
+  height[start] = treadY(from.x, from.z);
+  const cost = new Float32Array(SIDE * SIDE).fill(Infinity);
+  const back = new Int32Array(SIDE * SIDE).fill(-1);
+  const open: number[] = [start];
+  cost[start] = 0;
+  const far = (k: number): number => Math.hypot((k % SIDE) - (goal % SIDE), Math.floor(k / SIDE) - Math.floor(goal / SIDE));
+  let best = start;
+  while (open.length > 0) {
+    let i = 0;
+    for (let j = 1; j < open.length; j++) if ((cost[open[j] as number] as number) + far(open[j] as number) < (cost[open[i] as number] as number) + far(open[i] as number)) i = j;
+    const k = open.splice(i, 1)[0] as number;
+    if (far(k) < far(best)) best = k;
+    if (k === goal) break;
+    const [cx, cy] = [k % SIDE, Math.floor(k / SIDE)];
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+      const [nx, ny] = [cx + dx, cy + dy];
+      if (nx < 0 || ny < 0 || nx >= SIDE || ny >= SIDE) continue;
+      const n = nx + SIDE * ny;
+      if (!free[n] && n !== goal) continue;
+      if (dx !== 0 && dy !== 0 && (!free[cx + dx + SIDE * cy] || !free[cx + SIDE * (cy + dy)])) continue;
+      const step = Math.abs((height[n] as number) - (height[k] as number));
+      if (step > 0.42) continue;
+      const c = (cost[k] as number) + Math.hypot(dx, dy) + step;
+      if (c >= (cost[n] as number) - 1e-6) continue;
+      if (cost[n] === Infinity) open.push(n);
+      cost[n] = c;
+      back[n] = k;
+    }
+  }
+  const out: { x: number; z: number }[] = [];
+  for (let k = best; k >= 0 && k !== start; k = back[k] as number) out.push(at(k));
+  return out.reverse();
+}
+
+/** One walk, a stick at a time. */
+export class Walker {
+  private way: { x: number; z: number }[] = [];
+  private to: { x: number; z: number } | null = null;
+  private lost = 0;
+
+  /** Holds the stick towards it. Says when they are there. */
+  go(world: World, h: Hero, to: { x: number; z: number }, near = 0.35, wading = false): Partial<Intent> & { there: boolean } {
+    const d = flat(h.pos, to);
+    if (d < near) return { mx: 0, my: 0, there: true };
+    this.lost += Math.hypot(h.vel.x, h.vel.z) < 0.3 ? 1 : 0;
+    if (!this.to || flat(this.to, to) > 0.4 || this.lost > 40) {
+      this.to = { ...to };
+      this.lost = 0;
+      this.way = wayTo(world, h.pos, to, wading);
+    }
+    while (this.way.length > 1 && flat(h.pos, this.way[0] as { x: number; z: number }) < 0.45) this.way.shift();
+    // Somebody walking looks a stride ahead, not at their feet.
+    const next = this.way.length > 1 ? (this.way[Math.min(this.way.length - 1, 1)] as { x: number; z: number }) : to;
+    const a = wrap(yawTo(h.pos, next) - h.view);
+    const m = d < 0.8 ? 0.55 : 1;
+    return { mx: -Math.sin(a) * m, my: Math.cos(a) * m, there: false };
+  }
+}
+export { floorAt };

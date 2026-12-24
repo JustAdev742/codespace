@@ -1,4 +1,6 @@
+import type { Country } from './country.ts';
 import type { Rng } from './rng.ts';
+import type { Habit, Saying, ThingId } from './tale.ts';
 import type { Vec3 } from './vec.ts';
 
 /** The whole game runs on this step. Slow motion scales the world's share of it, never the step itself. */
@@ -147,6 +149,9 @@ export type PersonState =
   | 'beaten'
   | 'released'
   | 'cold'
+  // and when he has got where he was going
+  | 'puffed'
+  | 'sat'
   // the Herald
   | 'enter'
   | 'stroll'
@@ -226,7 +231,11 @@ export type HeroState =
   | 'snag'
   | 'pinned'
   // the last word
-  | 'speak';
+  | 'speak'
+  // in front of everybody
+  | 'held'
+  | 'wedged'
+  | 'sit';
 
 /** What a player's hands are doing, however they are doing it. */
 export interface Intent {
@@ -276,6 +285,8 @@ export interface Hero {
   st: number;
   combo: number;
   struck: number[];
+  /** And whatever else that swing has been through: a lamp, a moth, a gate. */
+  touched: string[];
   /** Five stitches hold the coat together. A blow takes one. */
   stitches: number;
   safe: number;
@@ -289,6 +300,10 @@ export interface Hero {
   knots: Knot[];
   /** Nobody is in a mood to be fooled again until this time. */
   shy: number;
+  /** What this valley says she is, as much of it as has been sewn on yet. */
+  said: Saying[];
+  /** Seconds until something that has had a bucket of water over it is going again. */
+  damp: number;
   /** The knot she was last on, and how long ago. A clank a stride late still counts. */
   onKnot: { id: number; ago: number } | null;
   /** Seconds each press is still remembered for. */
@@ -300,6 +315,8 @@ export interface Hero {
   /** Direction of a dodge, charge, climb or burst already started. */
   aim: number;
   climb: { from: Vec3; to: Vec3 } | null;
+  /** The last dry place she stood. */
+  dry: Vec3 | null;
   /** How long she has been pushing against the edge of something high. */
   edge: number;
   moving: number;
@@ -322,7 +339,7 @@ export interface Deed {
   routed: number;
 }
 
-export type Phase = 'cornered' | 'fight' | 'last' | 'word' | 'after' | 'over';
+export type Phase = 'cornered' | 'fight' | 'last' | 'word' | 'after' | 'road' | 'gate' | 'town' | 'over';
 export type Ending = 'told' | 'silent' | 'dead';
 
 /** Travelling harm: a wave of flame, a wingbeat, a giant's fist. */
@@ -348,7 +365,7 @@ export interface Blow {
 }
 
 export type SimEvent =
-  | { type: 'say'; who: number; text: string; how: 'shout' | 'talk' | 'mutter' | 'hero' }
+  | { type: 'say'; who: number; text: string; how: 'shout' | 'talk' | 'mutter' | 'hero' | 'sing' }
   | { type: 'clank'; hero: number; heard: number }
   | { type: 'pose'; hero: number; cry: CryId | null }
   | { type: 'fizzle'; hero: number; broke: boolean }
@@ -397,7 +414,31 @@ export type SimEvent =
   | { type: 'unheard' }
   /** They have agreed on what to say. */
   | { type: 'home' }
-  | { type: 'end'; ending: Ending };
+  | { type: 'end'; ending: Ending }
+  // ---- the road
+  /** She has set off down it. */
+  | { type: 'road' }
+  | { type: 'gasp'; who: number }
+  | { type: 'lamp'; stop: number; lit: boolean; hers: boolean }
+  /** Somebody has started to tell it, and this is the word that changes it. */
+  | { type: 'telling'; stop: number }
+  | { type: 'retold'; stop: number; habit: Habit; did: Habit }
+  | { type: 'lift'; stop: number | null }
+  | { type: 'swat' }
+  | { type: 'rung'; stop: number }
+  // ---- the town
+  /** In through the gate, with it or without it. */
+  | { type: 'gate'; known: boolean }
+  | { type: 'shade'; hero: number; part: PartId; thing: ThingId }
+  | { type: 'become'; hero: number; part: PartId; thing: ThingId; n: number; of: number }
+  | { type: 'named'; hero: number; name: string }
+  | { type: 'mishap'; what: string; hero: number; x: number; z: number }
+  | { type: 'heave'; hero: number; n: number }
+  | { type: 'door'; act: 'jam' | 'free' | 'off' | 'weld' | 'shut' | 'through' }
+  | { type: 'port'; how: ThingId }
+  | { type: 'breakfast' }
+  | { type: 'knock' }
+  | { type: 'sit'; hero: number };
 
 export interface World {
   seed: number;
@@ -439,6 +480,8 @@ export interface World {
   record: Deed[];
   /** Whoever does the talking once she is down for good. */
   mourners: number[];
+  /** Everything there is past the gate. Null, and there is only the field. */
+  country: Country | null;
   used: Set<string>;
   ids: number;
   events: SimEvent[];

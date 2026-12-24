@@ -6,7 +6,7 @@ import { wrapLines } from './font.ts';
 import { page } from './page.ts';
 import { INK, RED, badge, notice, tape } from './sewn.ts';
 
-export type How = 'shout' | 'talk' | 'mutter' | 'hero';
+export type How = 'shout' | 'talk' | 'mutter' | 'hero' | 'sing';
 /** What it is written on: tape; tape twice the size, for whoever saw it; and a board, for the truth. */
 export type On = 'tape' | 'banner' | 'board';
 

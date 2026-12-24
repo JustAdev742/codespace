@@ -1,6 +1,6 @@
 // The lie of the land, from the field out to the hills: where feet and eyes both find it.
 
-import { ground } from './bonfire.ts';
+import { ground } from './place.ts';
 import { fbm3, noise3 } from './noise.ts';
 import { lerp, smooth } from './vec.ts';
 

@@ -44,7 +44,7 @@ export const HER: Voice = v(168, 1.07, 0.35, 0.55, 0.05, 0.05, 0.86, 0.7);
 
 export const voiceOf = (who: number): Voice => (who < 0 ? HER : (VOICES[who % VOICES.length] as Voice));
 
-export type Manner = 'shout' | 'talk' | 'mutter' | 'hero' | 'scream';
+export type Manner = 'shout' | 'talk' | 'mutter' | 'hero' | 'scream' | 'sing';
 
 // ---------------------------------------------------------------- from letters to sounds
 

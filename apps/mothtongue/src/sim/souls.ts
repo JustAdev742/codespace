@@ -1,0 +1,188 @@
+// Everybody between the field and the far side of the square who isn't trying to hit anybody. The first
+// eight live on the road at night and come in to town in the morning. The rest never left it.
+
+import { MILES, beside, inTown, milesAt, townYaw } from './valley.ts';
+import type { Habit, Loan, Teller, Truth } from './tale.ts';
+import { flat, v3, yawTo, type Vec3 } from './vec.ts';
+
+export type SoulKey = 'mump' | 'comfit' | 'tib' | 'odo' | 'sculley' | 'marrow' | 'crake' | 'tunnock' | 'lovage' | 'wick' | 'bannock' | 'clout' | 'peg' | 'reeve' | 'sallow';
+
+/** What a body can be doing. */
+export type SoulAct =
+  | 'stand' | 'sit' | 'sleep' | 'walk'
+  // with a story
+  | 'tell' | 'listen'
+  // about her
+  | 'gape' | 'point' | 'kneel' | 'offer' | 'shy' | 'cheer' | 'haul' | 'wave' | 'aside'
+  | 'gone';
+
+export interface Post {
+  x: number;
+  z: number;
+  yaw: number;
+  /** How high whatever they are sitting on is. Nought, and they are standing. */
+  seat: number;
+}
+
+export interface Soul {
+  id: number;
+  key: SoulKey;
+  name: string;
+  pos: Vec3;
+  vel: Vec3;
+  yaw: number;
+  /** Where they belong at the moment. */
+  post: Post;
+  act: SoulAct;
+  st: number;
+  /** Where they are on their way to, and what they will do when they get there. */
+  to: { x: number; z: number; yaw: number | null; act: SoulAct; pace: number } | null;
+  /** What they are looking at. */
+  eyes: Vec3 | null;
+  /** Seconds before they will say anything else. */
+  hush: number;
+  /** What is in their hands, if it isn't what is always in their hands. */
+  has: 'candle' | 'loaf' | 'bucket' | 'bowl' | 'letter' | 'carrot' | 'cup' | 'baby' | null;
+  /** Until when they are on some errand to her. */
+  busy: number;
+  stride: number;
+  stuck: number;
+  /** How often they have had a turn. */
+  turns: number;
+}
+
+/** Nobody in the valley has a number that belongs to anybody in the field. */
+export const FIRST_SOUL = 100;
+const NAMES: Record<SoulKey, string> = {
+  mump: 'Gaffer Mump',
+  comfit: 'Mistress Comfit',
+  tib: 'Tib',
+  odo: 'Odo',
+  sculley: 'Sculley',
+  marrow: 'Marrow',
+  crake: 'Widow Crake',
+  tunnock: 'Master Tunnock',
+  lovage: 'Goody Lovage',
+  wick: 'Wick',
+  bannock: 'Mother Bannock',
+  clout: 'Joan Clout',
+  peg: 'Dorcas Peg',
+  reeve: 'Reeve Ponder',
+  sallow: 'Old Sallow',
+};
+export const SOUL_KEYS = Object.keys(NAMES) as SoulKey[];
+export const CHILDREN: ReadonlySet<SoulKey> = new Set<SoulKey>(['tib', 'odo', 'wick']);
+
+// ---------------------------------------------------------------- the six who tell it
+
+/** The innkeeper's own story, best bit first. It was his uncle, and a hen-house, and it was going downhill. */
+const uncle = (what: string): Truth => ({ deed: 'henhouse', prop: what, place: 'the hill behind the Walking Church', ...inTown(0, -22), at: 0, witness: 'Master Tunnock’s uncle' });
+const TUNNOCKS: readonly Loan[] = [
+  { thing: 'church', size: 2, truth: uncle('a hen-house, sliding down a hill') },
+  { thing: 'strides', size: 2, truth: uncle('a hill, with a hen-house going down it') },
+  { thing: 'river', size: 1, truth: uncle('a ditch in August') },
+];
+
+export type LampKind = 'lantern' | 'jars' | 'fire' | 'window';
+
+/** Somewhere with a light, and somebody sitting up by it. */
+export interface Stop {
+  key: SoulKey;
+  /** Whoever they tell it to, if it is a person. */
+  to: SoulKey | null;
+  habit: Habit;
+  lamp: LampKind;
+  /** How far along the road, and how far to the river's side of it. */
+  at: number;
+  off: number;
+  /** Where the lamp is from there, along the road and to the river's side; and how high. */
+  light: readonly [number, number, number];
+  story?: readonly Loan[];
+}
+
+export const STOPS: readonly Stop[] = [
+  { key: 'mump', to: null, habit: 'forget', lamp: 'lantern', at: 9, off: -3.7, light: [0.9, 0.35, 0.62] },
+  { key: 'comfit', to: null, habit: 'sweeten', lamp: 'lantern', at: 17.4, off: 3.5, light: [1.15, 0.45, 1.75] },
+  { key: 'tib', to: 'odo', habit: 'swap', lamp: 'jars', at: 26.6, off: -3.5, light: [0.75, 0.55, 0.3] },
+  { key: 'marrow', to: 'sculley', habit: 'grow', lamp: 'fire', at: 34.8, off: -4.3, light: [0.95, 0.55, 0.35] },
+  { key: 'crake', to: null, habit: 'sour', lamp: 'window', at: 42.2, off: -2.9, light: [0.35, 0.8, 1.5] },
+  { key: 'tunnock', to: null, habit: 'join', lamp: 'lantern', at: 56.4, off: 2.5, light: [0.7, -0.5, 1.15], story: TUNNOCKS },
+];
+export const tellerOf = (s: Stop): Teller => ({ id: s.key, habit: s.habit, ...(s.story ? { story: s.story } : {}) });
+/** Which nights which of them are sitting up with a light. There are always three, or nearly. */
+export const VIGILS: readonly (readonly SoulKey[])[] = [
+  ['mump', 'tib', 'marrow', 'tunnock'],
+  ['comfit', 'marrow', 'crake'],
+  ['mump', 'comfit', 'tib', 'crake'],
+  ['tib', 'marrow', 'tunnock'],
+  ['comfit', 'tib', 'crake', 'tunnock'],
+  ['mump', 'marrow', 'crake'],
+];
+
+/** How far from the field gate somebody's place on the road is, in metres. */
+export const milesOf = (s: Stop): number => milesAt(s.at);
+export const HOME = MILES[61] as number;
+
+// ---------------------------------------------------------------- where everybody goes
+
+const onRoad = (at: number, off: number, face: number, seat = 0): Post => {
+  const p = beside(at, off);
+  // Nought is along the road, back towards the field; a quarter is across it.
+  return { x: p.x, z: p.z, yaw: p.yaw + Math.PI + face, seat };
+};
+const post = (u: number, v: number, face = 0, seat = 0): Post => ({ ...inTown(u, v), yaw: townYaw(face), seat });
+
+export const NIGHT_POST: Partial<Record<SoulKey, Post>> = {
+  mump: onRoad(9, -3.7, -0.75, 0.46),
+  comfit: onRoad(17.4, 3.5, 0.9, 0.44),
+  tib: onRoad(26.6, -3.5, -0.9),
+  odo: onRoad(27.9, -3.1, 2.1, 0.24),
+  marrow: onRoad(34.8, -4.3, -0.6, 0.42),
+  sculley: onRoad(36.6, -3.9, -2.5, 0.42),
+  crake: onRoad(42.2, -2.9, -1.2),
+  tunnock: onRoad(56.4, 2.5, 0.8, 0.5),
+};
+
+/** Where they stand to see her come in: on either side, out of the light. */
+export const CROWD_POST: Record<SoulKey, Post> = {
+  reeve: post(-2.5, 4.0, 0.5),
+  sallow: post(-2.9, 2.6, 0.6),
+  bannock: post(-2.6, 1.1, 0.4),
+  marrow: post(-3.1, -0.5, 0.35),
+  sculley: post(-2.3, -1.5, 0.25),
+  odo: post(-1.9, 0.1, 0.25),
+  tib: post(2.0, -0.9, -0.25),
+  tunnock: post(-1.0, -5.9, 0.05),
+  lovage: post(2.6, 3.7, -0.55),
+  comfit: post(3.0, 2.3, -0.6),
+  clout: post(2.7, 0.9, -0.45),
+  peg: post(3.4, -0.3, -0.5),
+  wick: post(1.8, 1.9, -0.3),
+  mump: post(2.4, -3.9, -0.2),
+  crake: post(-3.6, 4.9, 0.9),
+};
+
+/** And where they are the rest of the day. */
+export const DAY_POST: Record<SoulKey, Post> = {
+  reeve: post(-2.7, 5.35, Math.PI + 0.5),
+  sallow: post(-2.35, -6.55, 0.1, 0.46),
+  bannock: post(-3.25, 0.7, -Math.PI / 2 - 0.1),
+  marrow: post(-3.2, 2.0, -Math.PI / 2 + 0.2),
+  sculley: post(-3.4, -0.5, -Math.PI / 2 - 0.4),
+  odo: post(1.2, -1.2, 0.4),
+  tib: post(1.9, -3.9, 1.2),
+  tunnock: post(1.5, -6.6, 0.1),
+  lovage: post(5.55, 0.95, -Math.PI / 2 + 0.25),
+  comfit: post(2.7, 4.9, Math.PI - 0.5),
+  clout: post(7.6, -5.6, -0.6),
+  peg: post(4.2, -3.0, -2.2),
+  wick: post(3.4, 1.7, -1.0),
+  mump: post(-4.3, -5.8, 0.6, 0.4),
+  crake: post(-1.9, 5.5, 0.3),
+};
+
+export function makeSoul(key: SoulKey, at: Post, act: SoulAct = 'stand'): Soul {
+  return { id: FIRST_SOUL + SOUL_KEYS.indexOf(key), key, name: NAMES[key], pos: v3(at.x, 0, at.z), vel: v3(), yaw: at.yaw, post: { ...at }, act: at.seat > 0 && act === 'stand' ? 'sit' : act, st: 0, to: null, eyes: null, hush: 0, has: null, busy: 0, stride: 0, stuck: 0, turns: 0 };
+}
+export const faceFrom = (s: Soul, to: { x: number; z: number }): number => yawTo(s.pos, to);
+export const apart = (s: Soul, to: { x: number; z: number }): number => flat(s.pos, to);

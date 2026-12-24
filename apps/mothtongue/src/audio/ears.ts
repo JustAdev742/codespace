@@ -53,7 +53,7 @@ interface Loop {
   pan: StereoPannerNode;
 }
 
-const LOUD: Record<Manner, number> = { scream: 1.5, shout: 0.62, talk: 0.56, mutter: 0.62, hero: 1 };
+const LOUD: Record<Manner, number> = { scream: 1.5, shout: 0.62, talk: 0.56, mutter: 0.62, hero: 1, sing: 0.5 };
 
 export class Ears {
   readonly ctx: BaseAudioContext;

@@ -8,7 +8,9 @@ import { eyeOf } from './knots.ts';
 import { glimpse } from './glimpse.ts';
 import { ALONE, BACK_AGAIN, BEATEN, CHARGE_YELL, LAST_YELL, MISSED, SHIELD, SHIELD_OF, TAUNT, take } from './lines.ts';
 import { mightOf, topple } from './powers.ts';
+import { wayOf } from './road.ts';
 import { clear, floorAt, keepIn, pushOut } from './solids.ts';
+import { beside } from './valley.ts';
 import type { AttackKind, Hero, Person, World } from './types.ts';
 import { DEG, approach, clamp, flat, forward, lerp, offWay, turn, wrap, yawTo } from './vec.ts';
 
@@ -616,7 +618,24 @@ export function stepPerson(world: World, p: Person, dt: number): void {
       steer(p, Math.sin(a) * v, Math.cos(a) * v, 6, dt);
       break;
     }
+    case 'puffed':
+      // Bent double, with his hands on his knees.
+      steer(p, 0, 0, 14, dt);
+      if (p.st >= p.hold) {
+        setState(p, 'released');
+        p.st = 2;
+      }
+      break;
+    case 'sat':
+      steer(p, 0, 0, 14, dt);
+      break;
     case 'released': {
+      const way = world.country && p.st > 0.9 ? wayOf(world, p) : null;
+      if (way) {
+        walkTo(world, p, way.x, way.z, lerp(Math.min(3, way.pace), way.pace, clamp((p.st - 0.9) / 0.8, 0, 1)), dt);
+        if (Math.hypot(p.vel.x, p.vel.z) > 0.5) p.yaw = turn(p.yaw, Math.atan2(p.vel.x, p.vel.z), 10 * dt);
+        break;
+      }
       // One of them runs. All of them together only walk, when they are ready, talking.
       const slow = world.ending === 'dead';
       // He has something to ask first.
@@ -628,9 +647,13 @@ export function stepPerson(world: World, p: Person, dt: number): void {
       // Out by the gate, and down the road to town.
       const { road } = world;
       const past = Math.hypot(p.pos.x, p.pos.z) > world.radius - 1.2;
-      const to = road[past ? Math.min(road.length - 1, Math.floor(offWay(road, p.pos.x, p.pos.z).i) + 3) : 0] ?? world.gate;
+      const on = offWay(road, p.pos.x, p.pos.z);
+      // They live up the hill. It isn't only one house.
+      const home = world.country && past && on.i > 23 + (p.id % 5) * 2 ? downHill(on.i) : null;
+      const to = home ?? road[past ? Math.min(road.length - 1, Math.floor(on.i) + 3) : 0] ?? world.gate;
+      if (home && on.d > 11) setState(p, 'gone');
       const go = clamp((p.st - from) / 0.8, 0, 1);
-      walkTo(world, p, to.x, to.z, slow ? lerp(0.6, 2.25 + 0.14 * (p.id % 4), go) : lerp(3, 6.8, go), dt);
+      walkTo(world, p, to.x, to.z, slow ? lerp(0.6, (world.country ? 3.1 : 2.25) + 0.14 * (p.id % 4), go) : lerp(3, 6.8, go), dt);
       if (Math.hypot(p.vel.x, p.vel.z) > 0.5) p.yaw = turn(p.yaw, Math.atan2(p.vel.x, p.vel.z), 10 * dt);
       break;
     }
@@ -672,6 +695,9 @@ export function stepPerson(world: World, p: Person, dt: number): void {
 }
 
 /** States in which somebody's feet are their own. */
+/** Off the road, away from the river, and home. */
+const downHill = (i: number): { x: number; z: number } => beside(i, -15);
+
 const ON_FOOT = new Set<Person['state']>(['watch', 'approach', 'believe', 'awed', 'errand', 'fetch', 'return', 'flee', 'released', 'leave']);
 
 /** Walked into a corner. Back out of it by whichever side is clear. */
