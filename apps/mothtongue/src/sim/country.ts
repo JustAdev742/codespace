@@ -2,9 +2,10 @@
 // what there is and who is in it. What happens on the road is in `road.ts`, and in the town, in `town.ts`.
 
 import { bonfire } from './bonfire.ts';
+import type { Camp } from './camp.ts';
 import type { Life } from './legend.ts';
 import { floorAt, pushOut } from './solids.ts';
-import { CROWD_POST, DAY_POST, DUSK_STOPS, DUSK_VIGIL, SOUL_KEYS, STOPS, VIGILS, duchessOf, furnitureOf, makeSoul, nightPosts, type AnyKey, type LampKind, type Post, type Soul, type SoulAct, type SoulKey, type Stop } from './souls.ts';
+import { CROWD_POST, DAY_POST, DUSK_STOPS, DUSK_VIGIL, SOUL_KEYS, STOPS, VIGILS, duchessOf, furnitureOf, isStray, makeSoul, nightPosts, type AnyKey, type LampKind, type Post, type Soul, type SoulAct, type SoulKey, type Stop, type StrayKey } from './souls.ts';
 import { taleOfTheFerry } from './legend.ts';
 import { setState } from './harm.ts';
 import type { Tale } from './tale.ts';
@@ -89,6 +90,8 @@ export interface Town {
   taken: number;
   /** Whoever has got here. */
   here: AnyKey[];
+  /** Whichever of the heroes have been told who they are. */
+  turned: number[];
 }
 
 export interface Country {
@@ -101,6 +104,8 @@ export interface Country {
   lamps: Lamp[];
   souls: Soul[];
   tale: Tale | null;
+  /** One for everybody anybody has got a story about, when there is more than one of them. */
+  tales: Tale[];
   moth: Moth | null;
   speech: Speech | null;
   runner: Runner | null;
@@ -115,6 +120,8 @@ export interface Country {
   day: number;
   town: Town;
   life: Life[];
+  /** The night, if it is one with a fire in it, and company. */
+  camp: Camp | null;
 }
 
 const freshTown = (): Town => ({
@@ -136,6 +143,7 @@ const freshTown = (): Town => ({
   slip: 0,
   taken: 0,
   here: [],
+  turned: [],
 });
 
 /** Where a lamp is: so far along from whoever sits by it, and so far to the river's side of them, and so high. */
@@ -199,6 +207,7 @@ export function openCountry(world: World, dusk = false): World {
     lamps: stops.map((s, i) => ({ stop: i, kind: s.lamp, pos: lampAt(i, stops), lit: vigil.includes(s.key), t: 99 })),
     souls,
     tale: null,
+    tales: [],
     moth: null,
     speech: null,
     runner: null,
@@ -210,6 +219,7 @@ export function openCountry(world: World, dusk = false): World {
     day: 0,
     town: freshTown(),
     life: world.heroes.map((h) => ({ hero: h.id, tales: [], known: [] })),
+    camp: null,
   };
   return world;
 }
@@ -239,7 +249,10 @@ export function duskRoad(seed: number): World {
   return world;
 }
 
-export const soul = (world: World, key: SoulKey): Soul => (world.country as Country).souls[SOUL_KEYS.indexOf(key)] as Soul;
+export const soul = (world: World, key: SoulKey | StrayKey): Soul => {
+  const { souls } = world.country as Country;
+  return (isStray(key) ? souls.find((s) => s.key === key) : souls[SOUL_KEYS.indexOf(key)]) as Soul;
+};
 export const soulBy = (world: World, id: number): Soul | undefined => (world.first?.souls ?? world.country?.souls)?.find((s) => s.id === id);
 
 // ---------------------------------------------------------------- walking about
@@ -283,6 +296,8 @@ export function assemble(world: World, posts: Record<SoulKey, Post>, who: readon
 export { CROWD_POST, DAY_POST };
 
 const RADIUS = 0.28;
+/** Where each of them was when anybody last looked to see how high the ground was. It hasn't moved, if they haven't. */
+const STOOD = new WeakMap<Soul, { x: number; z: number }>();
 
 export function stepSoul(world: World, s: Soul, dt: number): void {
   s.st += dt;
@@ -329,6 +344,9 @@ export function stepSoul(world: World, s: Soul, dt: number): void {
     const meant = Math.hypot(s.vel.x, s.vel.z) * dt;
     s.stuck = meant > 0.6 * dt && went < meant * 0.5 ? s.stuck + dt : Math.max(0, s.stuck - 0.5 * dt);
   }
+  const was = STOOD.get(s);
+  if (was && !world.first && Math.abs(was.x - s.pos.x) + Math.abs(was.z - s.pos.z) < 1e-4) return;
+  STOOD.set(s, { x: s.pos.x, z: s.pos.z });
   s.pos.y = floorAt(world, s.pos.x, s.pos.z, world.ground(s.pos.x, s.pos.z) + 0.2);
   const v = Math.hypot(s.vel.x, s.vel.z);
   if (s.to && !s.to.facing && v > 0.4) s.yaw = turn(s.yaw, Math.atan2(s.vel.x, s.vel.z), 7 * dt);

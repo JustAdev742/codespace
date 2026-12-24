@@ -4,6 +4,7 @@ import { skinOf, shadeOf, type Figure } from './figure.ts';
 import { isHome, type AnyKey } from '../sim/souls.ts';
 import { folkFigure } from './folk.ts';
 import { handFigure } from './hands.ts';
+import { friendFigure } from './friend.ts';
 import { heroFigure } from './hero.ts';
 import { homeFigure } from './homefolk.ts';
 import { soulFigure } from './souls.ts';
@@ -56,11 +57,12 @@ export const pack = (s: Skinned): Baked => ({
 
 const puppet = (f: Figure & { seam?: P3[] }, far: boolean): Puppet => ({ skin: pack(skinOf(f)), far: far ? pack(skinOf(f, true)) : null, shade: pack(shadeOf(f)), frame: f.frame, rest: f.rest, seam: f.seam ?? [] });
 
-export type Job = { kind: 'hero' } | { kind: 'folk'; id: number } | { kind: 'soul'; key: AnyKey } | { kind: 'thing'; name: ThingName } | { kind: 'hands' } | { kind: 'paint'; layer: number };
+export type Job = { kind: 'hero' } | { kind: 'friend' } | { kind: 'folk'; id: number } | { kind: 'soul'; key: AnyKey } | { kind: 'thing'; name: ThingName } | { kind: 'hands' } | { kind: 'paint'; layer: number };
 
 export function run(job: Job): Made | Puppet | Paint {
   if (job.kind === 'paint') return { paint: layerOf(job.layer) };
   if (job.kind === 'hero') return puppet(heroFigure(), true);
+  if (job.kind === 'friend') return puppet(friendFigure(), true);
   if (job.kind === 'folk') return puppet(folkFigure(job.id), true);
   if (job.kind === 'soul') return puppet(isHome(job.key) ? homeFigure(job.key) : soulFigure(job.key), true);
   const t = job.kind === 'hands' ? handFigure() : thingOf(job.name);

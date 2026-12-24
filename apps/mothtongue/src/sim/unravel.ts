@@ -11,7 +11,7 @@ import type { SoulKey } from './souls.ts';
 import type { Detail, Tale, Telling, Truth } from './tale.ts';
 import { DT, type CryId, type Hero, type Intent, type PartId, type World } from './types.ts';
 import { changeLine } from './words/road.ts';
-import { ADDRESS, IT_WAS } from './words/unravel.ts';
+import { ADDRESS, IT_WAS, PASSING_THROUGH, ROUND_THE_FIRE } from './words/unravel.ts';
 
 /** A set-up, up to three lies, and a punchline: fifteen seconds of it at the very most. */
 export const FILM = {
@@ -79,20 +79,21 @@ export interface Reel {
 
 const CRY_OF: Readonly<Record<string, CryId>> = Object.fromEntries(Object.entries(MISTAKEN).map(([cry, thing]) => [thing, cry as CryId]));
 /** Nobody screamed any of these. He had nothing else to go on, and told it anyway. */
-const NEVER_SHOUTED = new Set(['back', 'asleep', 'up']);
+const NEVER_SHOUTED = new Set(['back', 'asleep', 'up', 'aside']);
 
 function sightOf(d: Detail): Sight {
   const { truth } = d;
   const cry = truth.deed === 'bonfire' && !NEVER_SHOUTED.has(truth.prop) ? CRY_OF[d.thing] : undefined;
   // The first of them all: she shouted that before anybody had made it into anything.
-  const shout = cry ? CRIES[cry].shout : truth.deed === 'ferry' && truth.prop === 'goat' ? CRIES.horns.shout : null;
+  const shout = cry ? (truth.shout ?? CRIES[cry].shout) : truth.deed === 'ferry' && truth.prop === 'goat' ? CRIES.horns.shout : null;
   return { detail: d, truth, shout, who: truth.witness, place: truth.place, really: IT_WAS[truth.prop] ?? '' };
 }
 
 /** The reel for one story, as one town has it. */
 export function reelFrom(tale: Tale, hero: number, town: string, name: string | null): Reel {
   const undoings = [...tale.tellings].reverse().map((telling, i, all): Undoing => {
-    const [who, where] = ADDRESS[telling.teller as SoulKey] ?? [telling.teller, ''];
+    const [name, home] = ADDRESS[telling.teller as SoulKey] ?? [PASSING_THROUGH[telling.teller] ?? telling.teller, ''];
+    const [who, where] = [name, telling.fire ? ROUND_THE_FIRE : home];
     // Whatever had already been forgotten by the time it got to them.
     const gaps = all[i + 1]?.gaps ?? [];
     return { telling, who, where, line: changeLine(telling), was: { details: telling.after, gaps: telling.gaps }, is: { details: telling.before, gaps } };
@@ -114,7 +115,7 @@ export function reelFrom(tale: Tale, hero: number, town: string, name: string | 
 export function reelOf(life: Life | undefined): Reel | null {
   const here = life?.known.at(-1);
   const most = here && strongest(here.said)[0];
-  const tale = most && life?.tales.find((t) => t.id === most.tale);
+  const tale = most && life?.tales.findLast((t) => t.id === most.tale);
   return life && here && tale ? reelFrom(tale, life.hero, here.town, here.name) : null;
 }
 

@@ -47,13 +47,14 @@ export const MISTAKEN: Record<CryId, ThingId> = { fire: 'fire', wings: 'wings', 
 export const REALLY: Record<string, string> = {
   bonfire: 'a bonfire', brazier: 'a brazier', moon: 'the moon', thorn: 'a thorn tree', lantern: 'a lantern on the ground', scythes: 'a rack of scythes', crows: 'some crows',
   goat: 'a goat', river: 'a river', back: 'he was lying on his back', asleep: 'he was asleep at the time', up: 'she got up when they had gone',
+  aside: 'somebody was over by the wall, shouting', dark: 'somebody came in out of the dark and sat down',
 };
 export const FIELD_NAME = 'the stubble field';
 
 /** One or two of them is a flicker. Six of them, all shouting it, is as sure as anybody needs to be. */
 const sureness = (believed: number): Size => (believed >= 6 ? 3 : believed >= 3 ? 2 : 1);
 
-const from = (d: Deed): Truth => ({ deed: 'bonfire', prop: d.prop, place: FIELD_NAME, x: d.heroPos.x, z: d.heroPos.z, at: d.at, witness: d.witnessName });
+const from = (d: Deed): Truth => ({ deed: 'bonfire', prop: d.prop, place: FIELD_NAME, x: d.heroPos.x, z: d.heroPos.z, at: d.at, witness: d.witnessName, ...(d.shout ? { shout: d.shout } : {}) });
 const detail = (thing: ThingId, size: Size, truth: Truth): Detail => ({ thing, part: partOf(thing), size, mood: 'plain', lent: null, touched: false, truth });
 
 /**
@@ -75,9 +76,18 @@ export function taleOfTheField(world: World, who: number, last: Person): Tale {
   // Nobody comes back from a field at night and says that nothing happened.
   if (world.ending === 'dead') found.unshift(detail('unseen', 3, here('up', last.name)));
   else if (world.ending === 'silent') found.unshift(detail('unseen', 2, here('asleep', last.name)));
+  // There were two of them, and he only had eyes for one.
+  else if (found.length === 0 && world.heroes.length > 1) found.push(detail('unseen', 2, here('aside', last.name)));
   else if (found.length === 0) found.push(detail('giant', 2, here('back', last.name)));
   const one = found.filter((d, i) => found.findIndex((e) => e.part === d.part) === i);
   return begin({ id: `${world.seed}:bonfire:${who}`, who, deed: 'bonfire', place: FIELD_NAME, carrier: last.name, details: one });
+}
+
+/** Somebody who wasn't there at all. All anybody can say about them is that they have come in and sat down. */
+export function taleOfTheDark(world: World, who: number): Tale {
+  const h = world.heroes[who] as Hero;
+  const truth: Truth = { deed: 'fire', prop: 'dark', place: 'the boatmen’s fire', x: h.pos.x, z: h.pos.z, at: world.t, witness: 'Marrow' };
+  return begin({ id: `${world.seed}:dark:${who}`, who, deed: 'fire', place: 'the boatmen’s fire', carrier: 'Marrow', details: [detail('unseen', 1, truth)] });
 }
 
 /** The other true thing that ever happened to her: it was dusk, and the ferry tipped, and there was a goat. */

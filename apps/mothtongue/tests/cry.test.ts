@@ -7,7 +7,7 @@ import { Rng } from '../src/sim/rng.ts';
 import { clear } from '../src/sim/solids.ts';
 import { ground } from '../src/sim/bonfire.ts';
 import { flat } from '../src/sim/vec.ts';
-import type { SimEvent, World } from '../src/sim/types.ts';
+import type { Hero, SimEvent, World } from '../src/sim/types.ts';
 import { calm, run } from './help/play.ts';
 
 const of = <T extends SimEvent['type']>(list: SimEvent[], type: T): Extract<SimEvent, { type: T }>[] =>
@@ -104,7 +104,10 @@ describe('the Cry', () => {
   test('alone, the world slows while she holds still; with a friend it does not', () => {
     for (const [heroes, slow] of [[1, true], [2, false]] as const) {
       const w = calm(bonfire(5, heroes));
-      onKnot(w, 'bonfire');
+      // Nobody with a friend is shown their own. It is the same field, though, and the same place to stand in it.
+      const alone = calm(bonfire(5));
+      onKnot(alone, 'bonfire');
+      (w.heroes[0] as Hero).pos = { ...(alone.heroes[0] as Hero).pos };
       let least = 1;
       for (let i = 0; i < 40; i++) {
         run(w, 1 / 60, () => ({ ring: i < 3 }));
@@ -139,9 +142,9 @@ describe('the Herald', () => {
   test('the truth takes about three seconds, unless somebody stops him', () => {
     const hold = (w: World): void => {
       const h = w.heroes[0]!;
-      h.cry = { id: 'horns', since: w.t - 5, shouter: 0, prop: 'thorn', strength: 9, peak: 9, next: Infinity };
+      h.cry = { id: 'horns', since: w.t - 5, shouter: 0, prop: 'thorn', strength: 9, peak: 9, next: Infinity, loud: null, lasts: 9 };
       w.people.filter((p) => p.kind === 'recruit').slice(0, 9).forEach((p) => {
-        p.belief = { hero: 0, cry: 'horns', until: w.t + 60, from: null };
+        p.belief = { hero: 0, cry: 'horns', since: w.t, until: w.t + 60, from: null };
         p.state = 'believe';
       });
     };

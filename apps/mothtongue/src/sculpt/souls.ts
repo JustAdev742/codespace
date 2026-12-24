@@ -4,13 +4,13 @@
 
 import { noise3 } from '../render/noise.ts';
 import type { Tint } from '../render/palette.ts';
-import type { SoulKey } from '../sim/souls.ts';
+import type { SoulKey, StrayKey } from '../sim/souls.ts';
 import type { Figure } from './figure.ts';
 import { F, figureOf, hair, locks, on, overlay, pit, span, torso, type Head, type Look } from './folk.ts';
 import { ball, below, blend, both, drum, egg, legs, limb, lump, mix, neck, ring, rough, shapeHang as hang, slab, sleeve, within, without, type Field, type Lump, type P3, type Skin } from './kit.ts';
 import { BONE, coatBones, type Frame, type Rest } from './rig.ts';
 import { felted, flesh, knitted, leather, metal, straws, timber, wool } from './skins.ts';
-import { cord, pole, strap, through } from './sweep.ts';
+import { coin, cord, pole, strap, through } from './sweep.ts';
 import { badge, belt, buttons, medal, rope, STRAW, type Trim } from './trim.ts';
 
 type Cuffs = Parameters<typeof sleeve>[3];
@@ -64,7 +64,7 @@ export const tied = (at: P3, r: number, skin: Skin, bone: number, turn = 0): Tri
   },
 });
 
-const LOOKS: Record<SoulKey, Look> = {
+const LOOKS: Record<SoulKey | StrayKey, Look> = {
   // Gaffer Mump: a sheepskin, a sheep, and a knot in everything that he mustn't forget.
   mump: {
     frame: F(0.74, 1.17, 1.2, 1.475, 0.165, { hipWide: 0.086, arm: 0.56, stoop: 0.13 }),
@@ -596,6 +596,74 @@ const LOOKS: Record<SoulKey, Look> = {
       };
     },
   },
+
+  // Pell: eleven. From the waist down she is the back half of a horse, and from the waist up she is a hussar, with one arm
+  // off somebody else. She was going to give it all back.
+  pell: {
+    frame: F(0.61, 0.955, 1.01, 1.272, 0.128, { hipWide: 0.086, arm: 0.425, stoop: 0.03 }),
+    skin: 'skinPale',
+    face: { skin: 'skinPale', light: 0.98, width: 1.0, cheeks: 1.08, jaw: 0.96, chin: 0.9, nose: 0.66, noseWide: 0.95, noseDrop: -0.4, ears: 1.5, brow: 0.95, browColor: 'timber', browTilt: -0.35, blush: 0.9, eye: 1.1, mouthWide: 1.08, lips: 0.7, chinLight: 1.06 },
+    eyes: { size: 1.2, pupil: 1.02, iris: 'indigoPale' },
+    hands: 0.8,
+    dress: (f, r, h) => {
+      const hide = felted('oatPale', 0.86);
+      const patch = felted('bark', 1.35);
+      const jacket = torso(f, { chest: [0.158, 0.134], waist: [0.17, 0.148], hem: [0.222, 0.204], to: 0.47, fold: 0.032, count: 6, skin: felted('slate', 0.86), seed: 61.7, lap: 0.012 });
+      const dab = (c: P3, s: P3, bone: number): Lump => lump(egg(c, s), bone, patch, 0, { dab: true });
+      const shag = (d: Field, deep: number): Field => rough(d, (x, y, z) => noise3(x * 34, y * 15, z * 34) * deep);
+      const [thighL, thighR, shinL, shinR] = [BONE.thighL, BONE.thighR, BONE.shinL, BONE.shinR];
+      return {
+        body: [
+          // Padded, for somebody larger, who was going to be kicked.
+          ...legs(r, { cloth: hide, boot: hide, boots: 0.9, thick: 0.98, high: 0.2 }).filter((l) => l.bone !== BONE.footL && l.bone !== BONE.footR),
+          dab([0.135, 0.47, 0.07], [0.072, 0.095, 0.075], thighL),
+          dab([0.06, 0.31, -0.07], [0.075, 0.075, 0.07], shinL),
+          dab([-0.13, 0.36, 0.05], [0.085, 0.1, 0.08], thighR),
+          dab([-0.13, 0.33, 0.05], [0.08, 0.08, 0.08], shinR),
+          dab([-0.045, 0.23, 0.07], [0.045, 0.05, 0.05], shinR),
+          // Feet the size of buckets, with a fringe.
+          ...SIDES.flatMap((s, i) => {
+            const m = i ? -1 : 1;
+            const x = f.hipWide * m;
+            const [foot, shin] = [BONE[`foot${s}`], BONE[`shin${s}`]];
+            return [
+              lump(both(blend([limb([x, 0.125, 0.0], [x + m * 0.006, 0.055, 0.03], 0.052, 0.084), egg([x + m * 0.006, 0.026, 0.04], [0.092, 0.05, 0.112])], 0.03), (_x, y) => 0.004 - y), foot, { ...leather('black', 2.6), scale: 3 }, 0.012),
+              lump(shag(blend([ring([x, 0.158, -0.004], 0.062, 0.066, 0.036, [0.1, 0, 0.06 * m]), ring([x, 0.122, 0.004], 0.072, 0.078, 0.026, [0.1, 0, 0.06 * m]), limb([x, 0.13, -0.055], [x + m * 0.012, 0.06, -0.1], 0.04, 0.02)], 0.03), 0.018), shin, straws('oatPale', 0.82), 0.012),
+            ];
+          }),
+          // It was the best part of it. She used to do it with a string.
+          lump(shag(blend([limb([0.0, 0.67, -0.135], [0.004, 0.62, -0.232], 0.034, 0.036), limb([0.004, 0.62, -0.232], [0.02, 0.44, -0.262], 0.036, 0.06), limb([0.02, 0.44, -0.262], [0.045, 0.17, -0.228], 0.06, 0.03)], 0.035), 0.02), BONE.hips, straws('stubbleDark', 0.95), 0.012, { bones: coatBones(f, 0.34) }),
+          jacket,
+          ...sleeves(r, [wool('rust', 1.02), felted('slate', 0.86)], { top: 0.07, elbow: 0.064, cuff: 0.064, short: 0.99, fold: 0.013, band: 0.05 }, wool('stubble', 0.82)),
+          // It did up once, all the way to the top.
+          lump(pit(ring([0, f.shoulder + 0.036, 0.018], 0.088, 0.082, 0.027, [0.14, 0, 0.05]), 0.005, 26, 3), BONE.chest, wool('rust', 0.86), 0.01),
+          braid(f),
+          rope(f.hip + 0.075, straws('hay', 0.7), { thick: 0.014, knot: 0.5, ends: [0.17, 0.12], bone: BONE.hips }),
+          neck(f, flesh('skinPale'), 0.72),
+        ],
+        face: [
+          // She cut it herself, so that nobody would know her, with the thing that they cut the ropes with.
+          ...hair(h, straws('stubble', 0.8), { long: 0.34, fringe: 0.7, tight: true }),
+          // Thatch, going round, with the ends of it turned up. None of it in her eyes, or not by much.
+          ...Array.from({ length: 34 }, (_, i) => {
+            const down = Math.acos(1 - ((i + 0.6) / 34) * 1.3);
+            const a = i * 2.399 + 0.5;
+            const by = (t: number, to: number, out: number): P3 => h.at(Math.sin(t) * Math.sin(to) * (0.36 + out), 0.645 + Math.cos(t) * (0.35 + out), Math.sin(t) * Math.cos(to) * (0.385 + out) - 0.045);
+            const front = Math.cos(a) > 0.3;
+            if (front && down > 0.95) return null;
+            const long = (front ? 0.36 : 0.5) * span(i, 0.8, 1.2);
+            const [from, mid, to] = [by(down, a, 0.0), by(down + long * 0.55, a + 0.16, 0.035), by(down + long, a + 0.3, span(i + 9, 0.05, 0.14))];
+            const lock = { ...straws('stubble', span(i + 5, 0.74, 1.04)), way: [to[0] - from[0], to[1] - from[1], to[2] - from[2]] as P3 };
+            return on(blend([limb(from, mid, h.s(0.066), h.s(0.056)), limb(mid, to, h.s(0.056), h.s(0.014))], 0.01), lock, 0.009);
+          }).filter((l) => l !== null),
+          // And the part of it that has never once lain down.
+          ...([[0.03, 0.1, 1.27, 0.02, 0.05], [-0.05, -0.1, 1.23, -0.12, 0.045], [0.06, 0.2, 1.17, -0.16, 0.042], [0.0, -0.02, 1.2, -0.24, 0.04]] as const).map(([ax, bx, by, bz, t]) =>
+            on(blend([limb(h.at(ax, 0.93, -0.1), h.at((ax + bx) / 2, (0.99 + by) / 2, (bz - 0.12) / 2), h.s(t * 1.25), h.s(t)), limb(h.at((ax + bx) / 2, (0.99 + by) / 2, (bz - 0.12) / 2), h.at(bx, by, bz), h.s(t), h.s(t * 0.28))], 0.01), { ...straws('stubble', 1), way: [bx - ax, by - 0.93, bz + 0.1] }, 0.009),
+          ),
+        ],
+      };
+    },
+  },
 };
 
 /** The old man's sheepskin: over the shoulders, open down the front, and half way down his back. */
@@ -683,6 +751,23 @@ const keys = (f: Frame): Trim => ({
   },
 });
 
+/** Rows of it, straight across, as if she were in the cavalry. One and a half of them have come off. */
+const braid = (f: Frame): Trim => ({
+  on: (into, worn, far) => {
+    const old = { ...straws('stubble', 0.84), scale: 5 };
+    [0, 1, 2, 3].forEach((i) => {
+      const y = f.shoulder - 0.075 - i * 0.062;
+      const half = 0.088 - i * 0.008;
+      const from = i === 2 ? 0.1 : -1;
+      const line = through([-1, -0.5, 0, 0.5, 1].filter((u) => u >= from).map((u) => worn.at(Math.asin(Math.max(-0.95, Math.min(0.95, (u * half) / 0.15))), y + 0.004 * Math.sin(u * 5 + i), 0.008)));
+      cord(into, line, 0.0085, old, BONE.chest, { turns: 7, steps: far ? 6 : 16, sides: 5 });
+      for (const m of i === 2 ? [1] : [-1, 1]) coin(into, worn.at(Math.asin((m * half) / 0.15), y, 0.014), worn.face(worn.at(Math.asin((m * half) / 0.15), y, 0.014)), 0.013, metal('ironWorn', 1.1), BONE.chest, far ? 6 : 10);
+    });
+    // And the thread it was hanging by.
+    pole(into, through([worn.at(-0.35, f.shoulder - 0.2, 0.008), worn.at(-0.38, f.shoulder - 0.235, 0.012), worn.at(-0.33, f.shoulder - 0.27, 0.012)]), () => 0.0035, old, BONE.chest, { sides: 4, steps: far ? 3 : 7 });
+  },
+});
+
 /** Along her apron string, where she can get at them. */
 const pegs = (f: Frame, wood: Skin): Trim => ({
   on: (into, worn, far) => {
@@ -696,7 +781,7 @@ const pegs = (f: Frame, wood: Skin): Trim => ({
 });
 
 export const SOUL_LOOKS = LOOKS;
-export function soulFigure(key: SoulKey): Figure {
+export function soulFigure(key: SoulKey | StrayKey): Figure {
   // People come up closer to these than anybody ever did to a recruit.
   return { ...figureOf(LOOKS[key], 40 + Object.keys(LOOKS).indexOf(key)), keen: 0.84 };
 }

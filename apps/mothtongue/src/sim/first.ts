@@ -851,7 +851,7 @@ function ashore(world: World, f: First, h: Hero, dt: number): void {
     w.act = 'point';
     w.st = 0;
   }
-  if (at(HEARTBEAT.on)) h.cry = { id: 'horns', since: world.t, shouter: w.id, prop: 'goat', strength: 3, peak: 3, next: Infinity };
+  if (at(HEARTBEAT.on)) h.cry = { id: 'horns', since: world.t, shouter: w.id, prop: 'goat', strength: 3, peak: 3, next: Infinity, loud: null, lasts: 9 };
   if (at(HEARTBEAT.off)) {
     h.cry = null;
     h.state = 'move';

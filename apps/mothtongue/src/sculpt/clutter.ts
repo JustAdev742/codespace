@@ -504,3 +504,72 @@ export const spiltStraw: Thin = (into, plain) => {
     straw(into, [[x - Math.cos(w) * l * 0.5, h + 0.012, z - Math.sin(w) * l * 0.5], [x, h + 0.03 + 0.03 * hash(i + 70), z], [x + Math.cos(w) * l * 0.5, h + 0.014, z + Math.sin(w) * l * 0.5]], UP, span(i + 20, 0.014, 0.026), straws(i % 3 ? 'hay' : 'raffia', 0.86), span(i + 40, 0.7, 1.15), { flat: true });
   }
 };
+
+// ---------------------------------------------------------------- round the boatmen's fire, when there is somebody to tell about
+
+/** Half a trunk, flat side up. It has been sat on for so long that it has dips in it. */
+export const log = (long: number, r: number): Thin => (into, plain) => {
+  const bark = timber('bark', 0.92);
+  const dip = (u: number): number => 0.012 * Math.sin(u * 11) + 0.01 * Math.sin(u * 5 + 1);
+  pole(into, through([[-long / 2, r * 0.9, 0.02], [-long * 0.17, r * 0.94, -0.015], [long * 0.2, r * 0.92, 0.012], [long / 2, r * 0.96, -0.01]]), (u) => r * (1.02 - 0.08 * u + 0.03 * Math.sin(u * 17)), bark, 0, { sides: plain ? 6 : 14, steps: plain ? 2 : 16, plain, seed: long * 3 });
+  const [a, b]: [P3, P3] = [[-long / 2 + 0.02, r * 1.82, 0], [long / 2 - 0.02, r * 1.84, 0]];
+  board(into, a, b, [0, 0, 1], r * 1.62, 0.07, tinted({ ...timber('raffia', 0.55), scale: 2.6 }, 1), { steps: plain ? 1 : 12, plain, seed: 5 });
+  if (plain) return;
+  for (const m of [-1, 1]) {
+    const at = m * (long / 2 + r * 0.42);
+    coin(into, [at, r * 0.94, 0], [m, 0.04, 0], r * 0.8, timber('raffia', 0.5), 0, 16);
+    for (const k of [0.25, 0.47, 0.66]) loop(into, (t) => [at + m * 0.003, r * 0.94 + Math.sin(t) * r * k, Math.cos(t) * r * k], 0.004, false, 14);
+  }
+  // Somewhere to hang a mug.
+  pole(into, through([[long * 0.27, r * 1.3, -r * 0.7], [long * 0.29, r * 1.6, -r * 1.35], [long * 0.3, r * 2.1, -r * 1.6]]), (u) => 0.042 - 0.018 * u, bark, 0, { sides: 7, steps: 5, seed: 8 });
+  coin(into, [long * 0.3, r * 2.12, -r * 1.6], [0.1, 0.9, -0.3], 0.025, timber('raffia', 0.5), 0, 8);
+  for (let i = 0; i < 5; i++) cobble(into, [mix(-0.42, 0.42, i / 4) * long, dip(i) + 0.01, (i % 2 ? 1 : -1) * r * 0.95], [0.06, 0.035, 0.05], tinted(rock('stoneDark', 0.9), span(i + 60, 0.7, 1.2)), { seed: i + 20, turn: [0, i, 0] });
+};
+
+/** How high up the middle of it is, whatever is hung there, and how far across. */
+export const HUNG = { y: 2.34, r: 1.0 } as const;
+/** What the nets are dried on. Four oars and a spar; and tonight there is something else on it. */
+export const rack: Thin = (into, plain) => {
+  const grey = tinted(GREY, 1.05);
+  const top = 3.62;
+  const foot = (m: number, z: number): P3 => [m * 1.62, -0.25, z];
+  for (const m of [-1, 1]) {
+    for (const z of [-0.62, 0.62]) {
+      const lean: P3 = [m * 1.42, top + 0.2 + (z > 0 ? 0.1 : 0), -z * 0.09];
+      // They are oars. The blades are up in the air.
+      pole(into, through([foot(m, z), [m * 1.5, top * 0.5, z * 0.45], lean]), (u) => 0.038 - 0.008 * u, tinted(grey, span(m * 3 + z, 0.8, 1.15)), 0, { sides: plain ? 5 : 8, steps: plain ? 1 : 8, plain, seed: m + z });
+      if (z > 0) board(into, [lean[0] - m * 0.01, lean[1] - 0.1, lean[2]], [lean[0] - m * 0.045, lean[1] + 0.62, lean[2] - 0.05], [1, 0.05, 0], 0.17, 0.028, tinted(grey, 0.92), { steps: plain ? 1 : 4, plain, seed: m * 7 });
+    }
+    if (plain) continue;
+    for (let i = 0; i < 4; i++) cord(into, (u) => [m * 1.43 + Math.cos(u * TAU) * 0.085, top - 0.05 + i * 0.03 + 0.03 * Math.sin(u * TAU + i), Math.sin(u * TAU) * 0.085], 0.0125, ROPE, 0, { turns: 7, steps: 18 });
+  }
+  const spar = through([[-1.92, top + 0.03, 0.0], [-0.6, top - 0.035, 0.01], [0.7, top - 0.03, -0.01], [1.9, top + 0.02, 0.0]]);
+  pole(into, spar, (u) => 0.043 + 0.008 * Math.sin(u * 3), tinted(grey, 0.9), 0, { sides: plain ? 5 : 9, steps: plain ? 2 : 14, plain, seed: 11 });
+  if (plain) return;
+  const rim = (a: number, r = HUNG.r + 0.02): P3 => [Math.sin(a) * r, HUNG.y + Math.cos(a) * r, 0];
+  const tie = (from: P3, a: number, sag = 0): void => {
+    const to = rim(a);
+    cord(into, through([from, [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2 - sag, 0.012], to]), 0.0115, ROPE, 0, { turns: 14, steps: 14 });
+    // Round the edge of it, twice.
+    for (const k of [-0.028, 0.02]) cord(into, (u) => { const p = rim(a + k, HUNG.r + 0.012 + Math.cos(u * TAU) * 0.062); return [p[0], p[1], Math.sin(u * TAU) * 0.062]; }, 0.0105, ROPE, 0, { turns: 5, steps: 12 });
+  };
+  for (const [u, a] of [[0.33, -0.46], [0.485, -0.05], [0.64, 0.4]] as const) tie(spar(u), a);
+  for (const m of [-1, 1]) {
+    tie([m * 1.475, 2.16, 0.24], m * 1.62, 0.02);
+    tie([m * 1.55, 1.0, 0.4], m * 2.42, 0.03);
+  }
+  // Half of what is usually there, pushed along out of the way.
+  net(into, (u, v) => {
+    const x = -1.9 + 0.62 * u + 0.05 * Math.sin(v * 7 + u * 3);
+    const y = top + 0.055 - 0.02 * Math.sin(u * 6) - v * (1.35 + 0.24 * Math.sin(u * 4 + 1));
+    return [x - 0.05 * v, y, 0.06 + 0.09 * Math.sin(u * 13 + v * 2) * (0.35 + v) + 0.05 * v];
+  }, false);
+};
+
+/** Stoneware, with a finger-hole. Nought is where a hand goes round it. */
+export const flagon: Thin = (into, plain) => {
+  const clay: Skin = { ...glass('raffiaDark', 0.62), rough: 0.34 };
+  thrown(into, [[0, -0.2], [0.07, -0.198], [0.086, -0.17], [0.092, -0.1], [0.082, -0.03], [0.05, 0.02], [0.03, 0.05], [0.028, 0.085], [0.037, 0.096], [0.035, 0.106], [0.024, 0.1], [0.02, 0.07]], clay, { sides: plain ? 7 : 18, plain, seed: 4, tone: (u) => (u > 0.5 ? 0.62 : 1) });
+  if (plain) return;
+  pole(into, through([[0.03, 0.07, 0], [0.085, 0.066, 0], [0.1, 0.02, 0], [0.074, -0.022, 0]]), () => 0.0125, tinted(clay, 0.75), 0, { sides: 7, steps: 9 });
+};

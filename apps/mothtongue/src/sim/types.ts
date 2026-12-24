@@ -1,8 +1,10 @@
 import type { Country } from './country.ts';
+import type { Mien } from './fire.ts';
 import type { First, Part } from './first.ts';
 import type { LoadId } from './load.ts';
+import type { Pell } from './pell.ts';
 import type { Rng } from './rng.ts';
-import type { Habit, Saying, ThingId } from './tale.ts';
+import type { Doing, Habit, Saying, ThingId } from './tale.ts';
 import type { Pull } from './unravel.ts';
 import type { Vec3 } from './vec.ts';
 
@@ -109,6 +111,16 @@ export interface Solid {
 
 // ---------------------------------------------------------------- what people think they saw
 
+/** Anybody who could be looking at her: a recruit, or a child on a wall, or whoever she came with. */
+export interface Eyes {
+  id: number;
+  name: string;
+  pos: Vec3;
+  yaw: number;
+  /** How far off the ground they see from, if it isn't what most people do. */
+  high?: number;
+}
+
 /** One thing a witness could mistake the hero for, from where they stand. */
 export interface Sight {
   prop: string;
@@ -141,6 +153,7 @@ export interface Knot {
 export interface Belief {
   hero: number;
   cry: CryId;
+  since: number;
   until: number;
   /** Who told them. Null for the one who saw it. */
   from: number | null;
@@ -265,7 +278,9 @@ export type HeroState =
   | 'tied'
   | 'utter'
   // over her shoulder
-  | 'look';
+  | 'look'
+  // both hands round her mouth
+  | 'call';
 
 /** What a player's hands are doing, however they are doing it. */
 export interface Intent {
@@ -291,6 +306,10 @@ export interface ActiveCry {
   peak: number;
   /** When belief can next jump. */
   next: number;
+  /** For as long as it is still ringing in everybody's ears: a trumpet, or somebody eleven years old. From where, how far, and how fast. */
+  loud: { from: number; pos: Vec3; reach: number; every: number; until: number } | null;
+  /** How long anybody goes on believing it. */
+  lasts: number;
 }
 
 export interface Ring {
@@ -328,6 +347,13 @@ export interface Hero {
   /** Where the Tongue lies when it is not in hand. */
   tongue: Vec3 | null;
   knots: Knot[];
+  /** And the ones she can see that aren't for her. They are for whoever she came with, who can't. */
+  frames: Knot[];
+  /** Seconds until she has the breath to shout again, and until she next says which way. */
+  hoarse: number;
+  calls: number;
+  /** What her face and hands are saying, since it is all they will let her say it with. */
+  mien: { how: Mien; t: number; k: number } | null;
   /** Nobody is in a mood to be fooled again until this time. */
   shy: number;
   /** What this valley says she is, as much of it as has been sewn on yet. */
@@ -374,11 +400,13 @@ export interface Deed {
   witnessName: string;
   heroPos: Vec3;
   eye: Vec3;
+  /** What it was called, if that isn't what it is usually called. */
+  shout?: string;
   believed: number;
   routed: number;
 }
 
-export type Phase = 'home' | 'cornered' | 'fight' | 'last' | 'word' | 'after' | 'road' | 'gate' | 'town' | 'over';
+export type Phase = 'home' | 'camp' | 'cornered' | 'fight' | 'last' | 'word' | 'after' | 'road' | 'fire' | 'gate' | 'town' | 'over';
 export type Ending = 'told' | 'silent' | 'dead';
 
 /** Travelling harm: a wave of flame, a wingbeat, a giant's fist. */
@@ -465,6 +493,22 @@ export type SimEvent =
   | { type: 'lift'; stop: number | null }
   | { type: 'swat' }
   | { type: 'rung'; stop: number }
+  // ---- a night with company
+  /** Somebody has come over the wall. */
+  | { type: 'pell'; act: 'over' | 'sit' | 'wall' | 'oh' | 'late' | 'shout' | 'down' }
+  /** There are men, all of a sudden. */
+  | { type: 'men' }
+  /** Everybody has sat down. After that it is one stage of it after another. */
+  | { type: 'fire'; act: 'sit' | 'saw' | 'open' | 'answer' | 'settle' | 'off' | 'sleep' | 'morning'; who: number }
+  /** What she has done about it, and she has done it now. */
+  | { type: 'mien'; hero: number; how: Mien }
+  /** The word that changes it, with her sitting there. */
+  | { type: 'spun'; hero: number; habit: Doing; did: Doing }
+  /** That isn't how it went. */
+  | { type: 'sworn'; hero: number }
+  | { type: 'unsaid'; hero: number }
+  /** Somebody has cupped their hands. */
+  | { type: 'call'; hero: number; way: 'left' | 'right' | 'on' | 'back' | 'there' }
   // ---- the town
   /** In through the gate, with it or without it. */
   | { type: 'gate'; known: boolean }
@@ -550,6 +594,8 @@ export interface World {
   country: Country | null;
   /** And everything there was before any of it. Null, once there isn't. */
   first: First | null;
+  /** Whoever does the shouting, when there is nobody else. */
+  pell: Pell | null;
   used: Set<string>;
   ids: number;
   events: SimEvent[];

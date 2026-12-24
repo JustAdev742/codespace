@@ -72,6 +72,10 @@ export const A_CHILD: readonly string[] = ['There’s a *child* on that wall.', 
 
 /** He is lying on his back in the stubble, and she has climbed down to have a look at him. */
 export const CAN_I: readonly string[] = ['Can *I* tell them?', 'He’ll get it wrong. I’d get it wrong *better*.'];
+/** If it was her that was on her back. They have all gone home. */
+export const ARE_YOU_DEAD: readonly string[] = ['Are you *dead?* …You look a *bit* dead.', 'They said you were dead. I said, she’s only *lying* there.', 'Up you get. You’re not *supposed* to stay down.'];
+/** If she never let him go. */
+export const HAVING_A_SLEEP = '…Is he having a *sleep?*';
 /** Down the road, in the dark. */
 export const WALKING: readonly (readonly string[])[] = [
   ['There’s nobody’s lamp lit. They’re all down at the one *fire*.', 'If you were the front, and I was the back, we could be a *horse*.', 'It smells of fish. That’s *them*.', 'Do you mind it? When they do you all big?', '…*I’d* not mind it.'],
@@ -94,8 +98,8 @@ export const STOPS_HERE: readonly string[] = ['I’ll stop here. …You’re bet
 
 export function everyCampLine(): string[] {
   const out: string[] = [];
-  for (const pool of [IS_IT_YOU, WHO_I_AM, LET_ME, SOME_MEN, ...AGAIN, TWO_OF_YOU, ON_THE_WALL, OH, THAT_WILL_DO, TOO_LATE, DID_IT, A_CHILD, CAN_I, ...WALKING, GOODNIGHT, GET_UP, STOPS_HERE]) out.push(...pool);
-  out.push(...Object.values(THIS_MORNING), ...Object.values(COAT), ...Object.values(WRONG).map((w) => w.shout), STAND_THERE, GONE_NOW, SIT_DOWN, THATS_HER, IS_IT, WITH_ME, HE_IS_ASLEEP);
+  for (const pool of [IS_IT_YOU, WHO_I_AM, LET_ME, SOME_MEN, ...AGAIN, TWO_OF_YOU, ON_THE_WALL, OH, THAT_WILL_DO, TOO_LATE, DID_IT, A_CHILD, CAN_I, ARE_YOU_DEAD, ...WALKING, GOODNIGHT, GET_UP, STOPS_HERE]) out.push(...pool);
+  out.push(...Object.values(THIS_MORNING), ...Object.values(COAT), ...Object.values(WRONG).map((w) => w.shout), STAND_THERE, GONE_NOW, SIT_DOWN, THATS_HER, IS_IT, WITH_ME, HE_IS_ASLEEP, HAVING_A_SLEEP);
   return out;
 }
 

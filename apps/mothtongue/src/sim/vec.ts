@@ -64,19 +64,26 @@ export function bend(way: readonly { x: number; z: number }[], n: number): { x: 
 
 /** How far this is from the nearest bit of the way, and which bit that is. */
 export function offWay(way: readonly { readonly x: number; readonly z: number }[], x: number, z: number): { d: number; i: number } {
-  let d = Infinity;
+  // Everybody asks this, all the time, so it is done without a single square root until the end.
+  let least = Infinity;
   let i = 0;
+  let a = way[0] as { x: number; z: number };
   for (let k = 0; k < way.length - 1; k++) {
-    const a = way[k] as { x: number; z: number };
     const b = way[k + 1] as { x: number; z: number };
     const lx = b.x - a.x;
     const lz = b.z - a.z;
-    const t = clamp(((x - a.x) * lx + (z - a.z) * lz) / (lx * lx + lz * lz), 0, 1);
-    const e = Math.hypot(x - a.x - lx * t, z - a.z - lz * t);
-    if (e < d) {
-      d = e;
+    const px = x - a.x;
+    const pz = z - a.z;
+    let t = (px * lx + pz * lz) / (lx * lx + lz * lz);
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const ex = px - lx * t;
+    const ez = pz - lz * t;
+    const e = ex * ex + ez * ez;
+    if (e < least) {
+      least = e;
       i = k + t;
     }
+    a = b;
   }
-  return { d, i };
+  return { d: Math.sqrt(least), i };
 }

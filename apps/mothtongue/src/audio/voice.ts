@@ -74,10 +74,17 @@ export const HOMEFOLK: readonly Voice[] = [
   /* Wherry */ v(188, 1.03, 0.45, 0.12, 0, 0.32, 0.96, 0.86),
 ];
 const FIRST_HOME = 120;
+/** And whoever doesn't live anywhere. */
+const STRAYS: readonly Voice[] = [
+  /* Pell */ v(296, 1.25, 0.14, 0.24, 0, 0.18, 1.3, 1.62),
+];
+const FIRST_STRAY = 129;
+/** Whoever has come to keep her company. */
+const FRIEND: Voice = { ...HER, pitch: HER.pitch * 0.72, throat: HER.throat * 0.94, rough: 0.2 };
 /** Whoever is nearest the other side of the inn door. */
 const DOORMAN: Voice = v(108, 0.94, 0.42, 0.2, 0, 0.25, 1.02, 1.2);
 
-export const voiceOf = (who: number): Voice => (who < 0 ? HER : who >= FIRST_HOME ? (HOMEFOLK[who - FIRST_HOME] ?? DOORMAN) : who >= FIRST ? (SOULS[who - FIRST] ?? DOORMAN) : (VOICES[who % VOICES.length] as Voice));
+export const voiceOf = (who: number): Voice => (who === -1 ? HER : who < 0 ? FRIEND : who >= FIRST_STRAY ? (STRAYS[who - FIRST_STRAY] ?? DOORMAN) : who >= FIRST_HOME ? (HOMEFOLK[who - FIRST_HOME] ?? DOORMAN) : who >= FIRST ? (SOULS[who - FIRST] ?? DOORMAN) : (VOICES[who % VOICES.length] as Voice));
 
 export type Manner = 'shout' | 'talk' | 'mutter' | 'hero' | 'scream' | 'sing';
 

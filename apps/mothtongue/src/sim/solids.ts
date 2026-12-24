@@ -15,7 +15,15 @@ function local(s: Solid, x: number, z: number): { u: number; w: number } {
   return { u: dx * r.x + dz * r.z, w: dx * f.x + dz * f.z };
 }
 
+/** Too far off to be touching it, whichever way round it is. Nearly everything is, and this is the quick way to say so. */
+export function wide(s: Solid, x: number, z: number, margin: number): boolean {
+  const dx = x - s.x;
+  const dz = z - s.z;
+  return dx * dx + dz * dz > 2 * ((s.r > 0 ? s.r * s.r : s.hx * s.hx + s.hz * s.hz) + margin * margin);
+}
+
 export function over(s: Solid, x: number, z: number, margin = 0): boolean {
+  if (wide(s, x, z, margin)) return false;
   const { u, w } = local(s, x, z);
   if (s.r > 0) return Math.hypot(u, w) <= s.r + margin;
   return Math.abs(u) <= s.hx + margin && Math.abs(w) <= s.hz + margin;
@@ -35,7 +43,7 @@ export function pushOut(world: Pick<World, 'solids'>, pos: Vec3, radius: number,
   let hit: Solid | null = null;
   let deepest = 0;
   for (const s of world.solids) {
-    if (s.low || pos.y >= s.y1 - (s.stand ? STEP : 0.02) || pos.y + tall <= s.y0) continue;
+    if (s.low || pos.y >= s.y1 - (s.stand ? STEP : 0.02) || pos.y + tall <= s.y0 || wide(s, pos.x, pos.z, radius)) continue;
     const { u, w } = local(s, pos.x, pos.z);
     let nu: number;
     let nw: number;

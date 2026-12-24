@@ -2,10 +2,12 @@
 
 import { breatheOut, clank, preview, startCry } from './belief.ts';
 import { HOLD, SWING } from './cries.ts';
+import { SHOUTS, shoutAbout } from './friend.ts';
 import { emit, knock, outOfIt, say, scare, setState, standing, strike } from './harm.ts';
 import { KNOT_HOLDS, knotFor } from './knots.ts';
 import { gait, has, much } from './legend.ts';
 import { UP, take } from './lines.ts';
+import { PELL, pellShouts } from './pell.ts';
 import { cast, mightOf, scorch, shatter, throwBlow } from './powers.ts';
 import { rungOnRoad, struckOnRoad } from './road.ts';
 import { clear, floorAt, keepIn, ledge, over, pushOut } from './solids.ts';
@@ -174,8 +176,10 @@ function startJump(world: World, h: Hero, w: { x: number; z: number; m: number }
   emit(world, { type: 'jump', hero: h.id, big: winged });
 }
 
-function startRing(h: Hero): void {
+function startRing(world: World, h: Hero): void {
   h.want.ring = 0;
+  // One button. If there is something to be said about somebody, it is that.
+  if (shoutAbout(world, h)) return;
   if (h.tongue || h.ringWait > 0) return;
   const k = knotFor(h);
   h.ring = { phase: 'swing', t: 0, knot: k?.id ?? null, to: k ? copy(k.pos) : null, from: copy(h.pos), drift: 0 };
@@ -226,7 +230,8 @@ function stepRing(world: World, h: Hero, w: { m: number }, real: number): void {
   h.ring = null;
   h.ringWait = 0.35;
   setHero(h, 'move');
-  if (seen) startCry(world, h, seen);
+  if (seen?.who.id === PELL) pellShouts(world, h, seen.who, seen.sight);
+  else if (seen) startCry(world, h, seen);
   else emit(world, { type: 'fizzle', hero: h.id, broke });
   breatheOut(world, seen === null, h);
 }
@@ -460,7 +465,7 @@ export function stepHero(world: World, h: Hero, i: Intent, dt: number, real: num
         emit(world, { type: 'snag', hero: h.id, how: 'horns' });
         break;
       }
-      if (h.want.ring > 0 && h.grounded && !busyWithWord) startRing(h);
+      if (h.want.ring > 0 && h.grounded && !busyWithWord) startRing(world, h);
       else if (h.want.dodge > 0 && h.dodgeWait <= 0) startDodge(world, h, w);
       else if (h.want.strike > 0 && !busyWithWord) startStrike(world, h, w);
       else if (h.want.jump > 0 && (h.grounded || h.coyote > 0)) {
@@ -613,7 +618,7 @@ export function stepHero(world: World, h: Hero, i: Intent, dt: number, real: num
           break;
         }
         if (h.want.ring > 0) {
-          startRing(h);
+          startRing(world, h);
           break;
         }
       }
@@ -703,6 +708,14 @@ export function stepHero(world: World, h: Hero, i: Intent, dt: number, real: num
 
     case 'down':
       friction(h, 14, dt);
+      if (h.falls >= 3 && world.heroes.length > 1 && world.phase !== 'word') {
+        // It takes somebody else to get her up, by now. They only have to be there.
+        const friend = world.heroes.find((q) => q !== h && q.state !== 'down');
+        if (h.st < 1 || !friend || flat(friend.pos, h.pos) > 1.9) break;
+        h.falls = 2;
+        getUp(world, h);
+        break;
+      }
       if (h.st > 2.6 && world.phase !== 'after' && world.phase !== 'over') getUp(world, h);
       break;
 
@@ -710,6 +723,11 @@ export function stepHero(world: World, h: Hero, i: Intent, dt: number, real: num
       friction(h, 30, dt);
       // Alone at last, she takes her time about it.
       if (h.st > (world.ending === 'dead' ? 1.9 : 0.7)) setHero(h, 'move');
+      break;
+
+    case 'call':
+      friction(h, 60, dt);
+      if (h.st > SHOUTS) setHero(h, 'move');
       break;
 
     case 'speak':

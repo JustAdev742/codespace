@@ -56,7 +56,7 @@ export function arrange(world: World, cry: CryId, n: number, once: (i: Intent) =
   let hold = ring ? 5 : 0;
   for (let i = 0; i < (ring ? 90 : 40) && !h.cry; i++) once({ ...idle(view()), ring: hold-- > 0 });
   // Enough people for a good look at it.
-  if (n > 0 && h.cry) for (const p of world.people.filter((p) => p.kind === 'recruit' && !p.belief).sort((a, b) => flat(a.pos, h.pos) - flat(b.pos, h.pos)).slice(0, Math.max(0, n - 1))) p.belief = { hero: 0, cry, until: world.t + 9, from: h.cry.shouter };
+  if (n > 0 && h.cry) for (const p of world.people.filter((p) => p.kind === 'recruit' && !p.belief).sort((a, b) => flat(a.pos, h.pos) - flat(b.pos, h.pos)).slice(0, Math.max(0, n - 1))) p.belief = { hero: 0, cry, since: world.t, until: world.t + 9, from: h.cry.shouter };
   return hold;
 }
 

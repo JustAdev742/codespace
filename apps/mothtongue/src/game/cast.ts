@@ -1,7 +1,7 @@
 import type { Job, Made, Puppet } from '../sculpt/jobs.ts';
 import { BORROWED, FAR, HOME, NEAR, type ThingName } from '../sculpt/things.ts';
 import { isPuppet, sculptAll } from '../sculpt/workshop.ts';
-import { HOME_KEYS, SOUL_KEYS, type AnyKey } from '../sim/souls.ts';
+import { HOME_KEYS, SOUL_KEYS, STRAY_KEYS, type AnyKey } from '../sim/souls.ts';
 import type { Cast } from './show.ts';
 
 const JOBS: Job[] = [{ kind: 'hero' }, ...Array.from({ length: 13 }, (_, id): Job => ({ kind: 'folk', id })), ...NEAR.map((name): Job => ({ kind: 'thing', name }))];
@@ -38,7 +38,10 @@ async function make(cast: Cast, names: readonly ThingName[], keys: readonly AnyK
 const quietly = (): void => undefined;
 
 /** Everything on the other side of the field gate, and everybody down the road, by fewer hands, while somebody is busy in the field. */
-export const makeCountry = (cast: Cast, most = 6, have: Country | null = null): Promise<Country> => make(cast, FAR, SOUL_KEYS, most, quietly, have);
+export const makeCountry = (cast: Cast, most = 6, have: Country | null = null): Promise<Country> => make(cast, FAR, [...SOUL_KEYS, ...STRAY_KEYS], most, quietly, have);
+
+/** Somebody else who can't say it for themselves, for whenever there are two of you. */
+export const makeFriend = async (most = 6): Promise<Cast['hero']> => (await sculptAll([{ kind: 'friend' }], undefined, most))[0] as Cast['hero'];
 
 /** The village, and whoever has the ferry. */
 export const makeHome = (cast: Cast, most = 6, done: (n: number, of: number) => void = quietly): Promise<Country> => make(cast, [...HOME, ...BORROWED], [...HOME_KEYS, 'sculley', 'marrow'], most, done, null);

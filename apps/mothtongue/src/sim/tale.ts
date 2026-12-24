@@ -53,6 +53,8 @@ export interface Truth {
   at: number;
   /** Who saw it with their own eyes. */
   witness: string;
+  /** What they shouted, if it wasn't what anybody else would have. */
+  shout?: string;
 }
 
 export interface Detail {

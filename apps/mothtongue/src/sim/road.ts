@@ -8,11 +8,11 @@ import { downRoad, jointAt, lampAt, soul, stepSoul, type Country, type Moth, typ
 import { emit, say, setState } from './harm.ts';
 import { MISTAKEN, taleOfTheField } from './legend.ts';
 import { account, take } from './lines.ts';
-import { HOME, milesOf, tellerOf, type Stop } from './souls.ts';
+import { HOME, milesOf, tellerOf, type SoulKey, type Stop } from './souls.ts';
 import { fresh, tell, type Habit, type Tale } from './tale.ts';
 import type { Hero, Person, World } from './types.ts';
 import { milesAt, treadY } from './valley.ts';
-import { approach, flat, lerp, offWay, smooth, turn, wrap, yawTo, type Vec3 } from './vec.ts';
+import { approach, clamp, flat, lerp, offWay, smooth, turn, wrap, yawTo, type Vec3 } from './vec.ts';
 import { DOUSED, GASP, HEARD, KNOCKED, LIT, OPENERS, PASSING, RUNG, SAID_IT, SWATTED, WARNED, WATER_PLEASE, changeLine } from './words/road.ts';
 
 /** How fast he can go with that much to say, and how fast it goes without him. */
@@ -111,6 +111,8 @@ export function wayOf(world: World, p: Person): { x: number; z: number; pace: nu
   }
   if (r.mode !== 'run') return null;
   if (r.miles < 1) return { ...PLACE.gate, ...(flat(p.pos, PLACE.gate) < 1.4 ? downRoad(3) : {}), pace: 6.4 };
+  // There is only one fire, and somebody has kept him a place.
+  if (c.camp && r.miles > c.camp.miles - 5) return { ...c.camp.seat, pace: flat(p.pos, c.camp.seat) < 2.5 ? 2 : RUNS };
   const i = whoNext(world, r.miles);
   if (i !== null && milesOf(stopOf(world, i)) - r.miles < 4) return { ...spotAt(world, i), pace: RUNS };
   // It is shut at this time of night. He'll do it through the planks.
@@ -142,6 +144,13 @@ function stepRunner(world: World, dt: number): void {
       say(world, p.id, lines[r.said] as string, 'shout');
       emit(world, { type: 'moth', who: p.id });
       r.said++;
+    }
+    if (c.camp) {
+      if (flat(p.pos, c.camp.seat) > 0.7) return;
+      Object.assign(r, { mode: 'spent', t: 0, said: 99 });
+      setState(p, 'sat', Infinity);
+      p.hush = 0;
+      return;
     }
     const i = whoNext(world, r.miles);
     if (i !== null && flat(p.pos, spotAt(world, i)) < 0.7) {
@@ -249,12 +258,23 @@ function stepSpeech(world: World, dt: number): void {
   if (s.t >= s.long) c.speech = null;
 }
 
+/** How far along the night is, when it is one she has slept through. */
+function skyOf(world: World): number {
+  const { camp, far, day } = country(world);
+  if (!camp?.slept) return 0;
+  if (camp.part === 'sleep') return FIRST_LIGHT * smooth((camp.t - 0.8) / (SLEEPS - 1.2));
+  return Math.max(day, lerp(FIRST_LIGHT, 1, clamp((far - camp.miles - 1) / (HOME - camp.miles - 3), 0, 1)));
+}
+/** How light it is when she wakes up, and how long the night takes to go by when nobody is looking at it. */
+const FIRST_LIGHT = 0.42;
+export const SLEEPS = 5.4;
+
 /** It has got to the town. Whoever comes in at the gate after this is whoever it says. */
 export function getsThere(world: World): void {
   const c = country(world);
   if (c.town.heard !== null || !c.tale) return;
   c.town.heard = world.t;
-  c.life.find((l) => l.hero === (c.tale as Tale).who)?.tales.push(c.tale);
+  for (const t of c.tales.length > 0 ? c.tales : [c.tale]) c.life.find((l) => l.hero === t.who)?.tales.push(t);
   emit(world, { type: 'heard' });
 }
 
@@ -348,7 +368,8 @@ export function struckOnRoad(world: World, h: Hero, reach: number, arc: number, 
       // The only person who minds is about four feet high.
       if (flat(soul(world, 'tib').pos, h.pos) < 14) say(world, soul(world, 'tib').id, take(world, [SWATTED.swap as string], 0), 'shout');
     });
-  c.lamps.forEach((l, i) => {
+  // Nobody is going to be thanked for putting out the only one there is.
+  if (!c.camp) c.lamps.forEach((l, i) => {
     // She doesn't put a lamp out and light it again with the same swing.
     if (facing(l.pos, 0.15) && l.t > 0.3) once(`lamp${i}`, () => light(world, i, !l.lit, true));
   });
@@ -414,7 +435,7 @@ function company(world: World, dt: number): void {
     const near = world.heroes.find((h) => flat(h.pos, (pair[0] as { pos: Vec3 }).pos) < 6.5);
     const man = c.runner?.mode === 'gasp' && c.runner.stop === i ? world.people.find((p) => p.id === c.runner?.who) : null;
     pair.forEach((who, k) => {
-      if (who.to || c.town.here.includes(who.key)) return;
+      if (who.to || c.town.here.includes(who.key) || c.camp?.round.includes(who.key as SoulKey)) return;
       const other = pair[1 - k];
       const said = talking?.lines.filter((l) => l.at <= talking.t).at(-1);
       const act = !lamp.lit ? 'sleep' : talking && talking.t > 0 ? (said?.who === who.id ? 'tell' : 'listen') : man ? 'listen' : who.post.seat > 0 ? 'sit' : 'stand';
@@ -425,7 +446,7 @@ function company(world: World, dt: number): void {
       who.eyes = !lamp.lit ? null : man ? man.pos : talking && talking.t > 0 ? (other ? other.pos : near ? near.pos : null) : near ? near.pos : null;
     });
   });
-  for (const s of c.souls) stepSoul(world, s, dt);
+  for (const s of c.souls) if (!(s.key === 'pell' && world.pell?.up)) stepSoul(world, s, dt);
 }
 
 export function stepRoad(world: World, dt: number): void {
@@ -438,11 +459,12 @@ export function stepRoad(world: World, dt: number): void {
   // On the one evening that starts in daylight, that goes first.
   const light = c.dusk && c.far < DUSK ? (c.far - 3) / (DUSK - 3) - 1 : Math.max(0, (Math.min(c.far, HOME) - DAWN) / (HOME - DAWN));
   if (c.dusk && c.told.length === 0 && !c.speech && !c.moth) theyWereThere(world);
-  c.day = world.phase === 'town' || world.phase === 'gate' ? c.day + dt / 110 : approach(c.day, light, dt / 7);
+  if (c.camp && world.phase !== 'town' && world.phase !== 'gate') c.day = c.camp.part === 'sleep' ? skyOf(world) : approach(c.day, skyOf(world), dt / 5);
+  else c.day = world.phase === 'town' || world.phase === 'gate' ? c.day + dt / 110 : approach(c.day, light, dt / 7);
   stepRunner(world, dt);
   stepSpeech(world, dt);
   stepMoth(world, dt);
-  if (world.phase === 'road') goodEvening(world);
+  if (world.phase === 'road' && !c.camp) goodEvening(world);
   company(world, dt);
 }
 

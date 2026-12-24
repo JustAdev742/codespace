@@ -9,7 +9,9 @@ export type SoulKey = 'mump' | 'comfit' | 'tib' | 'odo' | 'sculley' | 'marrow' |
 
 /** And everybody she knew before any of them. */
 export type HomeKey = 'marl' | 'batch' | 'teasel' | 'fitch' | 'thole' | 'pomfrey' | 'swithin' | 'orrice' | 'wherry';
-export type AnyKey = SoulKey | HomeKey;
+/** And the ones who don't belong anywhere, and turn up. */
+export type StrayKey = 'pell';
+export type AnyKey = SoulKey | HomeKey | StrayKey;
 
 /** What a body can be doing. */
 export type SoulAct =
@@ -95,12 +97,19 @@ const AT_HOME: Record<HomeKey, string> = {
   wherry: 'Bess Wherry',
 };
 export const HOME_KEYS = Object.keys(AT_HOME) as HomeKey[];
+/** After them, whoever turns up. */
+export const FIRST_STRAY = FIRST_HOME + HOME_KEYS.length;
+const STRAYS: Record<StrayKey, string> = { pell: 'Pell' };
+export const STRAY_KEYS = Object.keys(STRAYS) as StrayKey[];
+export const isStray = (key: AnyKey): key is StrayKey => key in STRAYS;
 /** Whether this is one of the people off the hill. */
 export const isHome = (key: AnyKey): key is HomeKey => key in AT_HOME;
-export const idOf = (key: AnyKey): number => (isHome(key) ? FIRST_HOME + HOME_KEYS.indexOf(key) : FIRST_SOUL + SOUL_KEYS.indexOf(key));
+export const idOf = (key: AnyKey): number => (isStray(key) ? FIRST_STRAY + STRAY_KEYS.indexOf(key) : isHome(key) ? FIRST_HOME + HOME_KEYS.indexOf(key) : FIRST_SOUL + SOUL_KEYS.indexOf(key));
+const nameOf = (key: AnyKey): string => (isStray(key) ? STRAYS[key] : isHome(key) ? AT_HOME[key] : NAMES[key]);
 /** What anybody calls them, by their number. */
-export const soulName = (id: number): string | undefined => (id >= FIRST_HOME ? AT_HOME[HOME_KEYS[id - FIRST_HOME] as HomeKey] : NAMES[SOUL_KEYS[id - FIRST_SOUL] as SoulKey]);
-export const CHILDREN: ReadonlySet<AnyKey> = new Set<AnyKey>(['tib', 'odo', 'wick', 'teasel', 'fitch']);
+export const soulName = (id: number): string | undefined =>
+  id >= FIRST_STRAY ? STRAYS[STRAY_KEYS[id - FIRST_STRAY] as StrayKey] : id >= FIRST_HOME ? AT_HOME[HOME_KEYS[id - FIRST_HOME] as HomeKey] : NAMES[SOUL_KEYS[id - FIRST_SOUL] as SoulKey];
+export const CHILDREN: ReadonlySet<AnyKey> = new Set<AnyKey>(['tib', 'odo', 'wick', 'teasel', 'fitch', 'pell']);
 
 // ---------------------------------------------------------------- the six who tell it
 
@@ -248,7 +257,7 @@ export const DAY_POST: Record<SoulKey, Post> = {
 };
 
 export function makeSoul(key: AnyKey, at: Post, act: SoulAct = 'stand'): Soul {
-  return { id: idOf(key), key, name: isHome(key) ? AT_HOME[key] : NAMES[key], pos: v3(at.x, 0, at.z), vel: v3(), yaw: at.yaw, post: { ...at }, act: at.seat > 0 && act === 'stand' ? 'sit' : act, st: 0, to: null, eyes: null, hush: 0, has: null, busy: 0, stride: 0, stuck: 0, turns: 0 };
+  return { id: idOf(key), key, name: nameOf(key), pos: v3(at.x, 0, at.z), vel: v3(), yaw: at.yaw, post: { ...at }, act: at.seat > 0 && act === 'stand' ? 'sit' : act, st: 0, to: null, eyes: null, hush: 0, has: null, busy: 0, stride: 0, stuck: 0, turns: 0 };
 }
 export const faceFrom = (s: Soul, to: { x: number; z: number }): number => yawTo(s.pos, to);
 export const apart = (s: Soul, to: { x: number; z: number }): number => flat(s.pos, to);

@@ -6,7 +6,7 @@ import { HELD, type Held } from '../sculpt/held.ts';
 import type { Made, Puppet } from '../sculpt/jobs.ts';
 import type { ThingName } from '../sculpt/things.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
-import { idOf, SOUL_KEYS, type AnyKey, type Soul } from '../sim/souls.ts';
+import { idOf, isStray, SOUL_KEYS, type AnyKey, type Soul } from '../sim/souls.ts';
 import type { World } from '../sim/types.ts';
 import { lerp, wrap } from '../sim/vec.ts';
 import { since } from './hill.ts';
@@ -103,7 +103,8 @@ export class Locals {
   update(world: World, alpha: number, dt: number, wind: THREE.Vector3, eye: THREE.Vector3): void {
     const c = world.country;
     const f = world.first;
-    const souls = f || c?.open ? Locals.souls(world) : [];
+    // In a field with a wall round it, there is only ever whoever has come over the wall.
+    const souls = f || c?.open ? Locals.souls(world) : c?.camp ? c.souls.filter((s) => isStray(s.key)) : [];
     for (const [id, a] of this.actors) {
       const s = souls.find((q) => q.id === id);
       const n = this.now.get(id);

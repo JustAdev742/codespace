@@ -1,6 +1,7 @@
 // Straight to a later part of an evening, for looking at it, and for trying things out. Nothing in here is
 // anything that couldn't have happened by itself, given an hour and a bit of luck.
 
+import { FIRST_NIGHT, arriveAtFire, campNight, carryToFire, type Before } from './camp.ts';
 import { evening } from './country.ts';
 import { CRIES } from './cries.ts';
 import { glimpse } from './glimpse.ts';
@@ -44,8 +45,7 @@ function posed(w: World, prop: Prop, not: ReadonlySet<number>): { who: Person; p
 }
 
 /** A night that has already been won: these Cries, each believed by so many, and one man left who fell for all of them. */
-export function won(seed: number, cries: readonly (readonly [CryId, number])[]): World {
-  const w = evening(seed);
+export function won(seed: number, cries: readonly (readonly [CryId, number])[], w = evening(seed)): World {
   w.nextBlow = Infinity;
   w.wind.next = Infinity;
   const h = w.heroes[0] as Hero;
@@ -61,7 +61,7 @@ export function won(seed: number, cries: readonly (readonly [CryId, number])[]):
   cries.forEach(([cry, believed], i) => {
     const { who, pos, eye } = poses[i] ?? { who: w.people[(seed + i) % 12] as Person, pos: h.pos, eye: eyeOf(last) };
     last.spent.push(cry);
-    w.record.push({ at: w.t + i, hero: 0, cry, part: CRIES[cry].part, prop: PROP[cry], witness: who.id, witnessName: who.name, heroPos: { ...pos }, eye: { ...eye }, believed, routed: 1 } satisfies Deed);
+    w.record.push({ at: w.t + i, hero: i % w.heroes.length, cry, part: CRIES[cry].part, prop: PROP[cry], witness: who.id, witnessName: who.name, heroPos: { ...pos }, eye: { ...eye }, believed, routed: 1 } satisfies Deed);
   });
   h.pos.x = last.pos.x + 2;
   h.pos.z = last.pos.z;
@@ -75,6 +75,25 @@ export function released(seed: number, cries: readonly (readonly [CryId, number]
   let n = 0;
   wait(w, 9, () => (w.phase === 'after' ? null : { ring: n++ % 90 < 4 }));
   return w;
+}
+
+/** A night with company, as far as the men. */
+export function menHere(seed: number, before: Before = FIRST_NIGHT, heroes = 1): World {
+  const w = campNight(seed, before, heroes);
+  let n = 0;
+  for (let i = 0; i < 9000 && w.phase === 'camp'; i++) {
+    step(w, w.heroes.map((h) => ({ ...idle(h.view), jump: n++ % 40 < 4 })));
+    w.events.length = 0;
+  }
+  return w;
+}
+/** And as far as the fire, with everything that happened in between having happened. */
+export function atTheFire(seed: number, cries: readonly (readonly [CryId, number])[], before: Before = FIRST_NIGHT, heroes = 1, end: World['ending'] = 'told'): World {
+  const w = won(seed, cries, menHere(seed, before, heroes));
+  w.ending = end;
+  if (w.pell) w.pell.practice += Math.min(3, cries.length);
+  carryToFire(w, standing(w)[0] as Person);
+  return arriveAtFire(w);
 }
 
 /** `fire:3:sour,river` : what there is to say about her, how much of it, and how it is meant. */
@@ -100,6 +119,13 @@ export function openAt(q: URLSearchParams): World | null {
     const [id, n] = s.split(':');
     return [id as CryId, Number(n ?? 4)] as const;
   });
+  if (at === 'camp' || at === 'men' || at === 'fire') {
+    const before: Before = { night: Number(q.get('night') ?? 0), practice: Number(q.get('practice') ?? 0), knows: Number(q.get('knows') ?? 0), was: (q.get('was') ?? 'goat') as ThingId, two: q.has('two') };
+    const heroes = q.has('two') ? 2 : 1;
+    if (at === 'camp') return campNight(seed, before, heroes);
+    if (at === 'men') return menHere(seed, before, heroes);
+    return atTheFire(seed, q.has('cries') ? cries : [['fire', 7], ['wings', 4]], before, heroes, (q.get('end') ?? 'told') as World['ending']);
+  }
   if (at === 'road') return released(seed, cries);
   if (at !== 'gate' && at !== 'town') return null;
   const w = q.has('cries') ? won(seed, cries) : evening(seed);

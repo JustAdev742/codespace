@@ -229,7 +229,8 @@ export const SWATTED: Partial<Record<Habit, string>> = { swap: 'You can’t *hit
 export function changeLine(t: Telling): string {
   const was = t.before[t.was]?.thing;
   const now = t.after[t.now]?.thing;
-  if (t.fire || t.habit === 'true') return fireLine(t);
+  // There is only one of them who does it the same wherever he is, because he hasn't noticed where he is.
+  if ((t.fire && !(t.teller === 'mump' && t.did === 'forget')) || t.habit === 'true') return fireLine(t);
   if (t.did !== t.habit) return ANYWAY[t.habit];
   switch (t.habit) {
     case 'grow':

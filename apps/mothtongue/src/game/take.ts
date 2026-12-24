@@ -4,7 +4,7 @@
 import { blocked } from '../sim/glimpse.ts';
 import { eyeOf } from '../sim/knots.ts';
 import { over } from '../sim/solids.ts';
-import type { CryId, Hero, Person, Prop, Solid, World } from '../sim/types.ts';
+import type { CryId, Eyes, Hero, Prop, Solid, World } from '../sim/types.ts';
 import { forward, lerp, rightOf, smooth, yawTo, type Vec3 } from '../sim/vec.ts';
 import { looms } from './loom.ts';
 
@@ -236,7 +236,7 @@ export function room(world: World, p: Vec3): boolean {
  * The best place to see `w` seeing her as `cry`, or null if there isn't one worth cutting to. `from` is where
  * the camera is now: it would rather stay on that side of the two of them, so that left is still left.
  */
-export function compose(world: World, h: Hero, w: Person, cry: CryId, prop: Prop, aspect: number, from: { x: number; z: number }): Take | null {
+export function compose(world: World, h: Hero, w: Eyes, cry: CryId, prop: Prop, aspect: number, from: { x: number; z: number }): Take | null {
   const line = yawTo(w.pos, h.pos);
   const eye = eyeOf(w);
   const [wide, high] = GROWN[cry];

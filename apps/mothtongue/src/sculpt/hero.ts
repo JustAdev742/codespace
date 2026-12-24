@@ -11,7 +11,10 @@ import { ball, blend, egg, eyes, filled, hand, head, legs, limb, lump, neck, rin
 import { smooth } from '../sim/vec.ts';
 import { felted, knitted, leather, metal, straws, timber, wool } from './skins.ts';
 
-const F: Frame = { hip: 0.84, shoulder: 1.33, chin: 1.395, crown: 1.675, wide: 0.17, hipWide: 0.09, arm: 0.56, stoop: 0.045 };
+/** The build of anybody who can't say it for themselves. Whatever is sewn on to one of them has to fit the other. */
+export const HERO: Frame = { hip: 0.84, shoulder: 1.33, chin: 1.395, crown: 1.675, wide: 0.17, hipWide: 0.09, arm: 0.56, stoop: 0.045 };
+
+const F = HERO;
 
 /** Where the five stitches that hold her coat together are sewn, in rest pose. */
 export const SEAM = [0.9, 0.79, 0.68, 0.57, 0.46];

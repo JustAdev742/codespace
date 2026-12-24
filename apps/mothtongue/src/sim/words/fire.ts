@@ -27,6 +27,11 @@ export const ASKS: Record<string, readonly string[]> = {
 /** Once she has sat across enough fires from her. */
 export const PELL_ASKS: readonly string[] = ['I’ll say it how it was.', 'Shall I do it? I’ll do it *right*.', 'It was like this. I was there.'];
 
+/** There is somebody else here who was there. */
+export const GO_ON_THEN: readonly string[] = ['You with the hat. *You* were there. Go on.', 'And what did *you* make of it?', 'Let the other one say. They’ve not opened their *mouth*.', 'You came in together. *You’ll* know.'];
+/** That was one of them. */
+export const AND_THE_OTHER: readonly string[] = ['And then there was the *other* one.', 'That’s only the *one* of them.', 'I’ve not told you about the *hat*.'];
+
 /** They have got to the good part, and they look at her. */
 export const WAS_IT: readonly string[] = ['…Was it like that?', 'She’s not *saying*. Look at her.', 'Well? You’d *know*.', 'Go on. Nod, or something.', 'She’s only *looking* at us.', 'You’re putting me off, you know.'];
 
@@ -118,7 +123,7 @@ const NOTHING_LEFT: Record<'grow' | 'forget' | 'sweeten' | 'sour', string> = {
 };
 
 /** Pell. She was there, and it wasn't that, it was better. */
-const PELL_SAYS: Record<ThingId, string> = {
+export const PELL_SAYS: Record<ThingId, string> = {
   goat: 'It was a *goat*. It’d a beard. I could smell it from the *wall*.',
   bull: 'It was *horns*. I saw them. They were going like *this*.',
   king: 'It was a *crown*. It’d jewels on. One of them was *looking* at me.',
@@ -209,7 +214,7 @@ export const pushed = (d: Doing): d is Push => d === 'grow' || d === 'forget' ||
 
 export function everyFireLine(): string[] {
   const out: string[] = [];
-  for (const pool of [I_WAS_THERE, PELL_ASKS, WAS_IT, PELL_SMALLER, NOT_HOW, THEN_HOW, ALL_MOTHS, UNSAID, SETTLED, ...(Object.values(SAW) as (readonly string[])[]), ...Object.values(ASKS), ...Object.values(TAKEN)]) out.push(...pool);
+  for (const pool of [I_WAS_THERE, GO_ON_THEN, AND_THE_OTHER, PELL_ASKS, WAS_IT, PELL_SMALLER, NOT_HOW, THEN_HOW, ALL_MOTHS, UNSAID, SETTLED, ...(Object.values(SAW) as (readonly string[])[]), ...Object.values(ASKS), ...Object.values(TAKEN)]) out.push(...pool);
   for (const t of [LAUGHED, WINCED, POURED, LOOKED_DOWN, NOTHING_LEFT, PELL_SAYS, PELL_SETS_RIGHT, PELL_PLAIN, GIVES_AWAY] as readonly Partial<Record<string, string>>[]) out.push(...(Object.values(t) as string[]));
   out.push(PELL_NOT_HERS, PELL_ALL);
   return out;

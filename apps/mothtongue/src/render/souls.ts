@@ -100,6 +100,32 @@ const MANNER: Record<AnyKey, Manner> = {
       q.head(-0.12, 0.2 * Math.sin(t * 3), 0.1);
     },
   },
+  pell: {
+    style: { walk: 0.86, run: 1.8, bounce: 1.9, lift: 1.9, sway: 0.9, wide: 1.14 },
+    stoop: -0.02,
+    jig: 1.8,
+    brow: 0.3,
+    own: null,
+    rest: ({ q, low, t, sat, n }) => {
+      if (sat) {
+        // On her hands, because otherwise they get away from her.
+        q.handL(0.24, 0.42 + low * 0.2, 0.12 + 0.02 * n(3, 1.1), 0.9);
+        q.handR(-0.24, 0.42 + low * 0.2, 0.12 + 0.02 * n(5, 0.9), 0.9);
+      } else {
+        // One of them has got hold of the tail, so that it won't drag.
+        q.handR(-0.2, 0.62 + low + 0.015 * Math.sin(t * 2.6), -0.2, 0.8);
+        q.handL(0.3, 0.66 + low, 0.1 + 0.03 * n(2, 1.3), 0.7);
+      }
+    },
+    tell: ({ q, low, t, n }, k) => {
+      // She does all the parts, and there is never enough room for them.
+      const flap = Math.sin(t * 5.2);
+      q.handL(lerp(0.26, 0.7, k), lerp(0.92, 1.28, k) + low + (0.05 + 0.08 * k) * flap, lerp(0.4, 0.24, k), 0.95);
+      q.handR(lerp(-0.26, -0.7, k), lerp(0.96, 1.28, k) + low + (0.05 + 0.08 * k) * Math.sin(t * 5.2 - 0.7), lerp(0.4, 0.24, k), 0.95);
+      q.spine(0.04 - 0.1 * k, 0.12 * n(4, 0.8), 0.06 * Math.sin(t * 2.1));
+      q.head(-0.1 - 0.08 * k, 0.24 * n(6, 0.7), 0.12 * Math.sin(t * 1.9));
+    },
+  },
   odo: {
     style: { walk: 0.66, run: 1.4, bounce: 1.9, lift: 1.6, sway: 1.7 },
     stoop: 0.0,

@@ -8,8 +8,10 @@ import { SIGN_AT } from '../sculpt/slub.ts';
 import type { ThingName } from '../sculpt/things.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
 import { WATER } from '../sim/lie.ts';
-import { lampAt, type Lamp } from '../sim/country.ts';
-import { DUSK_STOPS, STOPS, duchessOf, furnitureOf, nightPosts, type SoulKey, type Stop } from '../sim/souls.ts';
+import { LOGS } from '../sim/camp.ts';
+import { lampAt, type Country, type Lamp } from '../sim/country.ts';
+import { RACK, RING, hearthOf } from '../sim/fire.ts';
+import { DUSK_STOPS, STOPS, duchessOf, furnitureOf, nightPosts, type SoulKey } from '../sim/souls.ts';
 import { ROAD } from '../sim/place.ts';
 import type { World } from '../sim/types.ts';
 import type { Vec3 } from '../sim/vec.ts';
@@ -163,8 +165,8 @@ interface Stretch {
   x: number;
   z: number;
   r: number;
-  /** Whose evening it belongs to, if it isn't there on all of them. */
-  of: readonly Stop[] | null;
+  /** Whether it is there tonight. */
+  when: (c: Country | null) => boolean;
 }
 
 const V1 = new THREE.Vector3();
@@ -308,12 +310,12 @@ export class ValleySet {
     };
     const by = (name: ThingName, p: { x: number; z: number; ground?: number }, yaw = 0, size = 1): Put => ({ made: made[name], x: p.x, y: p.ground ?? treadY(p.x, p.z), z: p.z, yaw, size });
     const hut = road(42.4, -4.15);
-    const stretch = (list: Put[], of: readonly Stop[] | null = null): void => {
+    const stretch = (list: Put[], when: Stretch['when'] = () => true): void => {
       const mesh = lot(list);
       const g = mesh.geometry;
       g.computeBoundingSphere();
       const b = g.boundingSphere as THREE.Sphere;
-      this.stretches.push({ mesh, x: b.center.x, z: b.center.z, r: b.radius, of });
+      this.stretches.push({ mesh, x: b.center.x, z: b.center.z, r: b.radius, when });
       this.group.add(mesh);
     };
     const stakes = (from: number, to: number, off: number): Put[] =>
@@ -336,12 +338,31 @@ export class ValleySet {
       const pedlars = [by('pedlar', cart, cart.yaw + Math.PI + 0.25), by('lampcart', lampOf('comfit'), cart.yaw + 0.6), seat('comfit', 'keg', 1.04)];
       const jars = [by('jars', lampOf('tib'), 0.8), seat('odo', 'stump', 0.55)];
       const boatmens = [by('hearthring', lampOf('marrow')), seat('marrow', 'keg'), seat('sculley', 'stump', 0.92), by('keelup', boat, boat.yaw), by('creel', road(...put.creel), 0.5, 0.9), by('mooring', road(...put.mooring), 1)];
+      const theirs = (c: Country | null): boolean => (c?.stops ?? STOPS) === stops && !c?.camp;
       if (stops === STOPS) {
-        stretch([...mumps, ...pedlars, ...stakes(3, 8, 4.6)], stops);
-        stretch([...jars, ...boatmens, ...stakes(21, 33, 4.9)], stops);
+        stretch([...mumps, ...pedlars], theirs);
+        stretch([...jars, ...boatmens], theirs);
+        stretch([...stakes(3, 8, 4.6), ...stakes(21, 33, 4.9)], (c) => (c?.stops ?? STOPS) === stops);
+        // On a night with company they have all gone to sit in the one place, and brought what there was to sit on.
+        const h = hearthOf(stops);
+        const along = (from: readonly [number, number], to: readonly [number, number]): Put => {
+          const [p, q] = [h.at(...from), h.at(...to)];
+          return by('log', { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 }, Math.atan2(-(q.z - p.z), q.x - p.x));
+        };
+        const frame = h.at(...RACK);
+        stretch(
+          [by('hearthring', lampOf('marrow')), along(RING.hers, RING.friend), along(RING.second, RING.first), by('keg', h.at(0.66, 1.84), 0.4, 0.86), by('rack', frame, h.yaw + Math.PI / 2), by('keelup', boat, boat.yaw), by('creel', road(...put.creel), 0.5, 0.9), by('mooring', road(...put.mooring), 1), by('jars', h.at(-2.95, -0.7), 0.8), by('stump', h.at(-2.95, 0.9), 0.4, 0.86)],
+          (c) => !!c?.camp,
+        );
+        kept.push({ ...frame, r: 1.9 }, ...[RING.hers, RING.friend, RING.pell, RING.first, RING.second, RING.him, ...RING.others].map((q) => ({ ...h.at(q[0], q[1]), r: 1.15 })), { ...h.at(0, 0), r: 2.4 });
+        // And one that somebody has pulled up to the fire in the field, with room at the other end of it.
+        const mid = (p: { x: number; z: number }, q: { x: number; z: number }): { x: number; z: number; ground: number } => ({ x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, ground: 0 });
+        const seat2 = { x: 2 * LOGS.friend.x - LOGS.hers.x, z: 2 * LOGS.friend.z - LOGS.hers.z };
+        const way = Math.atan2(-(LOGS.pell.z - LOGS.hers.z), LOGS.pell.x - LOGS.hers.x);
+        stretch([by('log', mid(LOGS.hers, LOGS.pell), way), by('log', mid(LOGS.friend, mid(LOGS.friend, mid(LOGS.friend, seat2))), way + 0.12)], (c) => c?.camp?.part === 'field');
       } else {
-        stretch([...boatmens, ...mumps, ...stakes(3, 8, 4.6)], stops);
-        stretch([...jars, ...pedlars, ...stakes(21, 33, 4.9)], stops);
+        stretch([...boatmens, ...mumps, ...stakes(3, 8, 4.6)], theirs);
+        stretch([...jars, ...pedlars, ...stakes(21, 33, 4.9)], theirs);
       }
       kept.push(...stops.map((_, i) => ({ ...lampAt(i, stops), r: 1 })), ...Object.values(posts).map((p) => ({ ...p, r: 1.1 })), { ...sheep, r: 0.9 }, { ...cart, r: 2.2 }, { ...boat, r: 2 });
       if (stops === STOPS) stretch([by('tollhut', hut, hut.yaw - Math.PI / 2), by('lamphigh', lampOf('tunnock'), 2.2), seat('tunnock', 'stump', 1.08), ...stakes(50.6, 55.6, -3.4)]);
@@ -399,7 +420,7 @@ export class ValleySet {
     this.bridge.visible = near(BRIDGE.x, BRIDGE.z, 44);
     this.smoke.visible = abroad;
     this.fluff.visible = this.town.visible && open && c.day > 0.4;
-    for (const s of this.stretches) s.mesh.visible = near(s.x, s.z, s.r + 26) && (s.of === null || s.of === (c?.stops ?? STOPS));
+    for (const s of this.stretches) s.mesh.visible = near(s.x, s.z, s.r + 26) && s.when(c);
     if (!c) return null;
     const t = night.uTime.value;
     const flick = (i: number): number => 1 + 0.08 * Math.sin(t * 9.1 + i * 2) + 0.06 * Math.sin(t * 15.7 + i) + 0.04 * Math.sin(t * 27.3 + i * 5);

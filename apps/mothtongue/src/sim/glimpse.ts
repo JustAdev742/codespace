@@ -57,8 +57,18 @@ export function blocked(
   bz: number,
   ignore: string | null,
 ): boolean {
+  const lx = bx - ax;
+  const lz = bz - az;
+  const long = lx * lx + lz * lz;
   for (const s of solids) {
     if (!s.blocks || s.id === ignore) continue;
+    // Nowhere near the line at all, whichever way round it is.
+    const cx = s.x - ax;
+    const cz = s.z - az;
+    const k = long > 0 ? Math.max(0, Math.min(1, (cx * lx + cz * lz) / long)) : 0;
+    const ox = cx - lx * k;
+    const oz = cz - lz * k;
+    if (ox * ox + oz * oz > (s.r > 0 ? s.r * s.r : s.hx * s.hx + s.hz * s.hz) + 1e-6) continue;
     // Work in the solid's own frame.
     const f = forward(s.yaw);
     const r = rightOf(s.yaw);

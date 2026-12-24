@@ -24,9 +24,9 @@ const INTERRUPTIBLE = new Set<Person['state']>(['watch', 'approach', 'windup', '
 /** People who need both hands for being frightened with. */
 const BUTTERFINGERS = new Set([ANSEL, JESSOP, WILF]);
 
-export function convert(world: World, h: Hero, p: Person, from: Person | null): void {
-  const cry = (h.cry as NonNullable<Hero['cry']>).id;
-  p.belief = { hero: h.id, cry, until: world.t + BELIEF_TIME, from: from?.id ?? null };
+export function convert(world: World, h: Hero, p: Person, from: number | null): void {
+  const { id: cry, lasts } = h.cry as NonNullable<Hero['cry']>;
+  p.belief = { hero: h.id, cry, since: world.t, until: world.t + lasts, from };
   p.spent.push(cry);
   p.errand = null;
   p.target = h.id;
@@ -38,8 +38,8 @@ export function convert(world: World, h: Hero, p: Person, from: Person | null): 
     p.vel.z = ((p.pos.z - h.pos.z) / d) * 3.4;
     if (BUTTERFINGERS.has(p.id)) fumble(p);
   }
-  emit(world, { type: 'believe', who: p.id, from: from?.id ?? null, cry });
-  if (from && p.hush <= 0) aloud(world, 0.72, () => say(world, p.id, take(world, CATCH[cry], p.id), 'shout'));
+  emit(world, { type: 'believe', who: p.id, from, cry });
+  if (from !== null && p.hush <= 0) aloud(world, 0.72, () => say(world, p.id, take(world, CATCH[cry], p.id), 'shout'));
 }
 
 export function doubt(world: World, p: Person, told: boolean): void {
@@ -54,12 +54,23 @@ export function doubt(world: World, p: Person, told: boolean): void {
   if (p.hush <= 0 && world.rng.chance(0.6)) aloud(world, 1, () => say(world, p.id, take(world, DOUBT, p.id), 'mutter'));
 }
 
+/** How somebody who isn't one of the crowd says it: in what words, how far that carries, and how long it is good for. */
+export interface Aloud {
+  text: string;
+  reach: number;
+  every: number;
+  lasts?: number;
+}
+/** For as long as it takes to look round. */
+const RINGS_OUT = 1.6;
+
 /** Somebody has seen it, and says so. */
-export function startCry(world: World, h: Hero, seen: Onlooker): void {
+export function startCry(world: World, h: Hero, seen: Onlooker, how: Aloud | null = null): void {
   const { who, sight } = seen;
   const rule = CRIES[sight.cry];
+  const man = world.people.find((p) => p.id === who.id);
   if (h.cry) endCry(world, h, false);
-  h.cry = { id: sight.cry, since: world.t, shouter: who.id, prop: sight.prop, strength: 0, peak: 0, next: world.t + BELIEF_JUMP };
+  h.cry = { id: sight.cry, since: world.t, shouter: who.id, prop: sight.prop, strength: 0, peak: 0, next: world.t + BELIEF_JUMP, loud: null, lasts: how?.lasts ?? BELIEF_TIME };
   world.cries++;
   world.record.push({
     at: world.t,
@@ -71,24 +82,35 @@ export function startCry(world: World, h: Hero, seen: Onlooker): void {
     witnessName: who.name,
     heroPos: { ...h.pos },
     eye: eyeOf(who),
+    ...(how && how.text !== rule.shout ? { shout: how.text } : {}),
     believed: 1,
     routed: 0,
   });
   // Nobody describes a legend with a torn coat.
   h.stitches = Math.min(5, h.stitches + 2);
   emit(world, { type: 'cry', hero: h.id, cry: sight.cry, shouter: who.id, prop: sight.prop });
-  who.yaw = yawTo(who.pos, h.pos);
-  if (who.kind === 'herald') {
+  if (!man) {
+    // It isn't somebody who has to be made to believe it. It only has to be heard.
+    const { text, reach, every } = how ?? { text: rule.shout, reach: EARSHOT, every: BELIEF_JUMP };
+    h.cry.loud = { from: who.id, pos: { ...who.pos }, reach, every, until: world.t + RINGS_OUT };
+    say(world, who.id, text, 'shout');
+    const first = spread(world, h);
+    const deed = world.record.at(-1);
+    // Whoever is only passing through can't be asked about it afterwards. Whoever they shouted it at can.
+    if (first && deed && who.id < 0) Object.assign(deed, { witness: first.id, witnessName: first.name });
+  } else if (man.kind === 'herald') {
+    man.yaw = yawTo(man.pos, h.pos);
     // The one man paid to say it isn't so. Everybody within reach of that horn takes his word for it.
-    setState(who, 'astonished');
-    who.spent.push(sight.cry);
+    setState(man, 'astonished');
+    man.spent.push(sight.cry);
     h.cry.next = world.t + 0.1;
     emit(world, { type: 'herald', act: 'astonished' });
-    say(world, who.id, ASTONISHED[sight.cry], 'shout');
+    say(world, man.id, ASTONISHED[sight.cry], 'shout');
   } else {
-    convert(world, h, who, null);
-    setState(who, 'shout', 0.75);
-    say(world, who.id, rule.shout, 'shout');
+    man.yaw = yawTo(man.pos, h.pos);
+    convert(world, h, man, null);
+    setState(man, 'shout', 0.75);
+    say(world, man.id, rule.shout, 'shout');
   }
   if (sight.cry === 'arms') {
     // Ten hands, and not one of them can hold on to anything.
@@ -108,9 +130,29 @@ export function endCry(world: World, h: Hero, sudden: boolean): void {
   h.shy = world.t + SHY;
 }
 
-const CAN_HEAR = new Set<Person['state']>([
+export const CAN_HEAR = new Set<Person['state']>([
   'watch', 'approach', 'windup', 'attack', 'recover', 'stagger', 'down', 'awed', 'errand', 'fetch', 'return',
 ]);
+
+/** It gets to one more of them: whoever is nearest to anybody who is saying it. */
+function spread(world: World, h: Hero): Person | null {
+  const c = h.cry as NonNullable<Hero['cry']>;
+  const telling: { id: number; pos: Person['pos']; reach: number; every: number }[] = believers(world, h).map((p) => ({ id: p.id, pos: p.pos, reach: EARSHOT, every: BELIEF_JUMP }));
+  const trumpet = world.people.find((p) => p.state === 'astonished' && p.id === c.shouter);
+  if (trumpet) telling.push({ id: trumpet.id, pos: trumpet.pos, reach: 26, every: 0.07 });
+  if (c.loud && world.t < c.loud.until) telling.push({ id: c.loud.from, pos: c.loud.pos, reach: c.loud.reach, every: c.loud.every });
+  let best: { from: number; to: Person; d: number } | null = null;
+  for (const to of world.people) {
+    if (to.kind !== 'recruit' || to.belief?.cry === c.id || to.spent.includes(c.id) || !CAN_HEAR.has(to.state)) continue;
+    for (const from of telling) {
+      const d = flat(from.pos, to.pos);
+      if (d <= from.reach && (!best || d < best.d)) best = { from: from.id, to, d };
+    }
+  }
+  if (best) convert(world, h, best.to, best.from);
+  c.next = world.t + (best ? Math.min(...telling.map((t) => t.every)) : 0.1);
+  return best?.to ?? null;
+}
 
 export function updateBelief(world: World): void {
   for (const p of world.people) {
@@ -120,29 +162,12 @@ export function updateBelief(world: World): void {
     const c = h.cry;
     if (!c) continue;
     // A giant is only as good as his lantern.
-    if (c.id === 'giant' && !world.props.find((q) => q.id === c.prop)?.on) {
+    const lamp = c.id === 'giant' ? world.props.find((q) => q.id === c.prop) : undefined;
+    if (lamp?.cry === 'giant' && !lamp.on) {
       endCry(world, h, true);
       continue;
     }
-    if (world.t >= c.next && world.phase !== 'last') {
-      const telling = believers(world, h);
-      const trumpet = world.people.find((p) => p.state === 'astonished' && p.id === c.shouter);
-      if (trumpet) telling.push(trumpet);
-      let best: { from: Person; to: Person; d: number } | null = null;
-      for (const to of world.people) {
-        if (to.kind !== 'recruit' || to.belief?.cry === c.id || to.spent.includes(c.id) || !CAN_HEAR.has(to.state)) continue;
-        for (const from of telling) {
-          const d = flat(from.pos, to.pos);
-          if (d <= (from === trumpet ? 26 : EARSHOT) && (!best || d < best.d)) best = { from, to, d };
-        }
-      }
-      if (best) {
-        convert(world, h, best.to, best.from);
-        c.next = world.t + (trumpet ? 0.07 : BELIEF_JUMP);
-      } else {
-        c.next = world.t + 0.1;
-      }
-    }
+    if (world.t >= c.next && world.phase !== 'last') spread(world, h);
     c.strength = believers(world, h).length;
     c.peak = Math.max(c.peak, c.strength);
     const deed = world.record.at(-1);
@@ -171,7 +196,10 @@ export function clank(world: World, h: Hero, something: boolean): void {
     }
   }
   emit(world, { type: 'clank', hero: h.id, heard });
-  // Crows never could stand it.
+  putUp(world, h);
+}
+/** Crows never could stand it. */
+export function putUp(world: World, h: Hero): void {
   for (const q of world.props) {
     if (q.cry === 'crows' && q.on && q.shape === 'standing' && flat(q, h.pos) < 12) {
       q.back = HOLD + 9;

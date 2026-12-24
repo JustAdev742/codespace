@@ -3,8 +3,10 @@ import { emit, outOfIt, say, setState, standing } from './harm.ts';
 import { stepHero } from './hero.ts';
 import { sendForHerald, stepHerald } from './herald.ts';
 import { updateKnots } from './knots.ts';
+import { pointFor } from './friend.ts';
 import { CORNERED, DEAD, DEAD_TRUTH, DOWN, LAST_WORD, RAISED, WHICH_BIT, account, take } from './lines.ts';
 import { START } from './bonfire.ts';
+import { carryToFire, stepCamp, stepField } from './camp.ts';
 import { stepFirst } from './first.ts';
 import { handle } from './load.ts';
 import { carry, letFly, stepRoad } from './road.ts';
@@ -83,6 +85,12 @@ export const WAKE = { first: 1.1, line: 1.6, home: 8.1, heard: 11, up: 11.9, end
 const lastOne = (world: World): Person | undefined =>
   world.people.find((p) => p.state === 'beaten' || p.state === 'released' || p.state === 'cold');
 
+/** Whoever it is has got something to say about her, and somewhere to go and say it. */
+function hasIt(world: World, p: Person, h: Hero): void {
+  if (world.country?.camp) carryToFire(world, p);
+  else if (world.country) carry(world, p, h);
+}
+
 function letGo(world: World, h: Hero, p: Person, spoken: boolean): void {
   setState(p, 'released');
   p.hush = 0;
@@ -90,7 +98,7 @@ function letGo(world: World, h: Hero, p: Person, spoken: boolean): void {
   world.phaseT = 0;
   world.ending = 'told';
   emit(world, { type: 'released', who: p.id, spoken });
-  if (world.country) carry(world, p, h);
+  hasIt(world, p, h);
   if (spoken) say(world, p.id, world.rng.pick(WHICH_BIT), 'talk');
 }
 
@@ -104,11 +112,13 @@ function theWord(world: World, h: Hero, i: Intent, dt: number): void {
   }
   const d = flat(h.pos, p.pos);
   const pressed = (k: 'strike' | 'ring'): boolean => i[k] && !h.held[k];
-  world.still = Math.hypot(i.mx, i.my) > 0.2 || i.strike ? 0 : world.still + dt;
+  // Whoever is nearest to him. The other one can do as they like.
+  const mine = !world.heroes.some((q) => q !== h && (flat(q.pos, p.pos) < d || (flat(q.pos, p.pos) === d && q.id < h.id)));
+  if (mine) world.still = Math.hypot(i.mx, i.my) > 0.2 || i.strike ? 0 : world.still + dt;
   // A last swing already on its way isn't a decision.
   if (world.phaseT < 0.9 || h.state !== 'move') return;
 
-  if (d < 7 && (pressed('ring') || world.still > 2.8)) {
+  if (d < 7 && (pressed('ring') || (mine && world.still > 2.8))) {
     h.state = 'speak';
     h.st = 0;
     h.vel.x = h.vel.z = 0;
@@ -126,12 +136,12 @@ function theWord(world: World, h: Hero, i: Intent, dt: number): void {
       world.phase = 'after';
       world.phaseT = 0;
       world.ending = 'silent';
-      if (world.country) carry(world, p, h);
+      hasIt(world, p, h);
       emit(world, { type: 'hit', hero: h.id, who: p.id, heavy: true, x: p.pos.x, y: p.pos.y + 0.5, z: p.pos.z });
     }
   } else if (p.hold > 0 && world.phaseT > p.hold) {
     p.hold = 0;
-  } else if (d > 9) {
+  } else if (mine && d > 9) {
     letGo(world, h, p, false);
   }
 }
@@ -179,13 +189,14 @@ function script(world: World, dt: number): void {
       if (near) say(world, near.id, take(world, DOWN, near.id), 'talk');
     }
   }
-  if (down && down.falls >= 3 && world.phase !== 'after' && world.phase !== 'over') {
+  // With somebody to pull her up again, it isn't over until it is over for both of them.
+  if (down && world.heroes.every((h) => h.state === 'down' && h.falls >= 3) && world.phase !== 'after' && world.phase !== 'over') {
     world.phase = 'after';
     world.phaseT = 0;
     world.ending = 'dead';
     gather(world, down);
     const first = world.people.find((p) => p.id === world.mourners[0]);
-    if (world.country && first) carry(world, first, down);
+    if (first) hasIt(world, first, down);
   }
 
   if (world.phase === 'after') {
@@ -199,7 +210,7 @@ function script(world: World, dt: number): void {
       if (p && world.ending === 'silent' && at(TALKS)) {
         // There is always somebody talking.
         say(world, p.id, GASP.unseen, 'mutter');
-        letFly(world, { x: p.pos.x, y: p.pos.y + 0.35, z: p.pos.z });
+        if (!world.country.camp) letFly(world, { x: p.pos.x, y: p.pos.y + 0.35, z: p.pos.z });
       }
       if (world.ending !== 'dead' && at(SETS_OFF)) return setOut(world);
     }
@@ -219,7 +230,6 @@ function script(world: World, dt: number): void {
       if (at(UNHEARD)) emit(world, { type: 'unheard' });
       if (at(UNHEARD + 5)) finish(world);
     } else if (world.ending === 'dead') {
-      const h = world.heroes[0] as Hero;
       const { mourners: m } = world;
       const pym = world.people.find((q) => q.kind === 'herald' && q.state === 'watch');
       // Whoever wanted to say something is the one who gets his way.
@@ -242,17 +252,18 @@ function script(world: World, dt: number): void {
         if (!at(WAKE.home + 0.1 + i * 0.7)) return;
         emit(world, { type: 'moth', who: id });
         const q = world.people.find((r) => r.id === id);
-        if (i === 0 && q && world.country) letFly(world, { x: q.pos.x, y: q.pos.y + 1.55, z: q.pos.z });
+        if (i === 0 && q && world.country && !world.country.camp) letFly(world, { x: q.pos.x, y: q.pos.y + 1.55, z: q.pos.z });
       });
       if (at(WAKE.heard) && !world.country) emit(world, { type: 'heard' });
-      if (at(WAKE.up)) {
-        // They have all got their backs to her.
-        h.state = 'rise';
-        h.st = 0;
-        h.stitches = 1;
-        h.yaw = Math.atan2(world.gate.x - h.pos.x, world.gate.z - h.pos.z);
-        emit(world, { type: 'rise', hero: h.id });
-      }
+      if (at(WAKE.up))
+        for (const h of world.heroes) {
+          // They have all got their backs to her.
+          h.state = 'rise';
+          h.st = 0;
+          h.stitches = 1;
+          h.yaw = Math.atan2(world.gate.x - h.pos.x, world.gate.z - h.pos.z);
+          emit(world, { type: 'rise', hero: h.id });
+        }
       if (at(world.country ? WAKE.up + 2.1 : WAKE.end)) {
         if (world.country) setOut(world);
         else finish(world);
@@ -327,7 +338,37 @@ export function step(world: World, intents: readonly Intent[]): void {
     return;
   }
 
+  const camp = world.country?.camp ?? null;
+  // Sitting down. Nothing she presses gets her up again; it only gets said to somebody.
+  const seated = (act: () => void): void => {
+    for (const h of world.heroes) stepHero(world, h, idle(h.view), dt, DT);
+    act();
+    world.heroes.forEach((h, n) => {
+      const i = intents[n] ?? idle(h.view);
+      h.view = i.view;
+      Object.assign(h.held, { jump: i.jump, dodge: i.dodge, strike: i.strike, ring: i.ring, glimpse: i.glimpse });
+    });
+  };
+  const given = world.heroes.map((h, n) => intents[n] ?? idle(h.view));
+  if (world.phase === 'camp') {
+    props(world, dt);
+    wind(world, dt);
+    world.phaseT += dt;
+    seated(() => stepField(world, given, dt));
+    return;
+  }
+
   const abroad = world.country?.open ?? false;
+  if (camp && (world.phase === 'fire' || camp.part === 'sleep')) {
+    wind(world, dt);
+    world.phaseT += dt;
+    for (const p of world.people) stepPerson(world, p, dt);
+    seated(() => {
+      stepRoad(world, dt);
+      stepCamp(world, given, dt);
+    });
+    return;
+  }
   if (!abroad) props(world, dt);
   wind(world, dt);
   if (!abroad) updateKnots(world, dt);
@@ -339,6 +380,7 @@ export function step(world: World, intents: readonly Intent[]): void {
     const busy = pulling(world, h, i);
     const now = busy ? idle(i.view) : i;
     stepHero(world, h, now, dt, DT);
+    if (!alone) pointFor(world, h, i.glimpse && !abroad, dt);
     if (busy) Object.assign(h.held, { jump: i.jump, dodge: i.dodge, strike: i.strike, ring: i.ring, glimpse: i.glimpse });
     return now;
   });
@@ -348,6 +390,7 @@ export function step(world: World, intents: readonly Intent[]): void {
     elbowRoom(world);
     updateBlows(world, dt);
     stepRoad(world, dt);
+    if (camp) stepCamp(world, given, dt);
     stepTown(world, hands, dt);
     moveSolids(world);
     return;
@@ -364,4 +407,5 @@ export function step(world: World, intents: readonly Intent[]): void {
   chatter(world, dt);
   script(world, dt);
   if (world.country && world.phase === 'after') stepRoad(world, dt);
+  if (camp) stepCamp(world, given, dt);
 }

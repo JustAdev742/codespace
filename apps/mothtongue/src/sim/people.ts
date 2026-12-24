@@ -1,6 +1,5 @@
 // The crowd. They keep a ragged ring, push each other forward, get in each other's way, and believe things.
 
-import { BELIEF_TIME } from './cries.ts';
 import { ANSEL, BRAM, DUNSTAN, HOB, MAUD, NAN, NOB, PERKIN, WILF } from './folk.ts';
 import { aloud, courage, emit, fumble, jostle, knock, outOfIt, rout, say, scare, setState, standing } from './harm.ts';
 import { hurt } from './hero.ts';
@@ -37,7 +36,9 @@ const heroOf = (world: World, p: Person): Hero => world.heroes[p.target] ?? (wor
 
 export function nearestHero(world: World, p: Person): Hero {
   let best = world.heroes[0] as Hero;
-  for (const h of world.heroes) if (flat(h.pos, p.pos) < flat(best.pos, p.pos)) best = h;
+  // There is no sport in somebody who is lying down, if there is one who isn't.
+  const far = (h: Hero): number => flat(h.pos, p.pos) + (h.state === 'down' ? 60 : 0);
+  for (const h of world.heroes) if (far(h) < far(best)) best = h;
   return best;
 }
 
@@ -337,7 +338,7 @@ function attack(world: World, p: Person, dt: number): void {
 }
 
 /** How long ago somebody started believing it. */
-export const sinceBelief = (world: World, p: Person): number => (p.belief ? BELIEF_TIME - (p.belief.until - world.t) : Infinity);
+export const sinceBelief = (world: World, p: Person): number => (p.belief ? world.t - p.belief.since : Infinity);
 
 /** Gets behind somebody, if this is one of those who would and there is anybody left to get behind. */
 function cower(world: World, p: Person, h: Hero, dt: number): boolean {

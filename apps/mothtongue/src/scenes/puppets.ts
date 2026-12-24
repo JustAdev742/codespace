@@ -21,7 +21,7 @@ export async function puppets(q: URLSearchParams): Promise<void> {
   const t0 = performance.now();
   const who = (q.get('who') ?? 'hero').split(',');
   const thing = (w: string): Job => ({ kind: 'thing', name: w as ThingName });
-  const jobs = who.map((w): Job => (w.startsWith('a.') ? thing(w.slice(2)) : w === 'hero' || w === 'hands' ? { kind: w } : /^\d+$/.test(w) ? { kind: 'folk', id: Number(w) } : { kind: 'soul', key: w as SoulKey }));
+  const jobs = who.map((w): Job => (w.startsWith('a.') ? thing(w.slice(2)) : w === 'hero' || w === 'friend' || w === 'hands' ? { kind: w } : /^\d+$/.test(w) ? { kind: 'folk', id: Number(w) } : { kind: 'soul', key: w as SoulKey }));
   const all = await sculptAll(jobs);
   const made = all.filter(isPuppet);
   const things = all.filter((m) => !isPuppet(m));

@@ -11,6 +11,10 @@ export const ADDRESS: Partial<Record<SoulKey, readonly [who: string, where: stri
   crake: ['Widow Crake', 'at the toll-hut window'],
   tunnock: ['Master Tunnock', 'at the town end of the bridge'],
 };
+/** Whoever only turned up. */
+export const PASSING_THROUGH: Record<string, string> = { pell: 'Pell', friend: 'The one with the hat' };
+/** Wherever they come from, when they told it there. */
+export const ROUND_THE_FIRE = 'at the boatmen’s fire';
 
 /** Over whoever they think has come in at the gate. */
 export const AS_THEY_HAVE_IT = 'as * has it';
@@ -19,6 +23,7 @@ export const AS_THEY_HAVE_IT = 'as * has it';
 export const FROM_THERE: Record<string, string> = {
   'the stubble field': 'in the stubble field',
   'the ferry': 'on the ferry',
+  'the boatmen’s fire': 'at the boatmen’s fire',
 };
 
 /** And what it was. Nobody says these. They are only so. */
@@ -35,6 +40,8 @@ export const IT_WAS: Record<string, string> = {
   back: 'He was lying on his back.',
   asleep: 'He was asleep at the time.',
   up: 'You got up when they had gone.',
+  aside: 'You were over by the wall, shouting.',
+  dark: 'You came in and sat down.',
 };
 
-export const everyFilmLine = (): string[] => [AS_THEY_HAVE_IT, ...Object.values(IT_WAS), ...Object.values(FROM_THERE), ...Object.values(ADDRESS).map(([who, where]) => `${who}, ${where}`)];
+export const everyFilmLine = (): string[] => [AS_THEY_HAVE_IT, ...Object.values(IT_WAS), ...Object.values(FROM_THERE), ...Object.values(ADDRESS).map(([who, where]) => `${who}, ${where}`), ...Object.values(PASSING_THROUGH).map((who) => `${who}, ${ROUND_THE_FIRE}`)];

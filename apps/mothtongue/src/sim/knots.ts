@@ -6,7 +6,9 @@
 import { CRIES } from './cries.ts';
 import { EYE, FORGIVE, GIANT, TOO_NEAR, glimpse, shadowOnWall } from './glimpse.ts';
 import { clear, over } from './solids.ts';
-import type { CryId, Hero, Knot, Person, Prop, ShadeProp, Sight, SkyProp, StandingProp, World } from './types.ts';
+import { tieFrames } from './friend.ts';
+import { PELL, herSights, looking } from './pell.ts';
+import type { CryId, Eyes, Hero, Knot, Person, Prop, ShadeProp, Sight, SkyProp, StandingProp, World } from './types.ts';
 import { clamp, flat, forward, rightOf, wrap, type Vec3 } from './vec.ts';
 
 export const KNOT_R = 1.2;
@@ -16,7 +18,7 @@ export const KNOT_HOLDS = 2;
 export const KNOTS_SHOWN = 4;
 const REFRESH = 0.16;
 
-export const eyeOf = (p: Person): Vec3 => ({ x: p.pos.x, y: p.pos.y + EYE, z: p.pos.z });
+export const eyeOf = (p: Pick<Eyes, 'pos' | 'high'>): Vec3 => ({ x: p.pos.x, y: p.pos.y + (p.high ?? EYE), z: p.pos.z });
 
 const STARING = new Set(['watch', 'awed', 'recover', 'approach', 'believe', 'return', 'windup', 'errand', 'fetch']);
 const HERALD_STARING = new Set(['enter', 'stroll', 'inhale', 'proclaim', 'silenced']);
@@ -37,7 +39,7 @@ export function fresh(world: World, cry: CryId): number {
 }
 
 export interface Onlooker {
-  who: Person;
+  who: Eyes;
   sight: Sight;
 }
 
@@ -62,6 +64,16 @@ export function whoWouldShout(world: World, hero: Hero, at: Vec3 = hero.pos): On
       }
     }
   }
+  // And there is somebody on the wall. If it is her knot, it is her that says it.
+  const up = looking(world);
+  if (up)
+    for (const s of herSights(world, up, hero, at)) {
+      const rank = s.dist + (on && s.prop !== on.prop ? 100 : 0) - (on?.witness === PELL ? 50 : 0) - s.slack * 0.05;
+      if (rank < bestRank) {
+        bestRank = rank;
+        best = { who: up, sight: s };
+      }
+    }
   return best;
 }
 
@@ -181,9 +193,31 @@ function sturdy(world: World, eye: Vec3, spot: Vec3, prop: string): number {
 
 interface Offer {
   prop: Prop;
+  cry: CryId;
   pos: Vec3;
-  witness: Person;
+  witness: number;
   score: number;
+}
+
+/** The one place in the field that would do for whoever is on the wall, by whatever name she would give it. */
+function herOffer(world: World, hero: Hero, taken: readonly Knot[]): Offer | null {
+  const up = looking(world);
+  if (!up) return null;
+  const eye = eyeOf(up);
+  let best: Offer | null = null;
+  for (const prop of world.props) {
+    if (!prop.on) continue;
+    for (const pos of spotsFor(world, eye, prop)) {
+      if (!clear(world, pos.x, pos.z, pos.y, 0.42)) continue;
+      if (taken.some((k) => flat(k.pos, pos) < KNOT_APART)) continue;
+      const sight = herSights(world, up, hero, pos).find((s) => s.prop === prop.id);
+      if (!sight) continue;
+      const away = flat(hero.pos, pos);
+      const score = 2.2 * sturdy(world, eye, pos, prop.id) + 0.12 * Math.min(sight.slack, 8) + prop.draw - (world.record.some((d) => d.cry === sight.cry) ? 1 : 0) - Math.max(0, away - 9) * 0.12 - (away < 3 ? 0.8 : 0);
+      if (!best || score > best.score) best = { prop, cry: sight.cry, pos, witness: PELL, score };
+    }
+  }
+  return best;
 }
 
 function offers(world: World, hero: Hero): Offer[] {
@@ -216,7 +250,7 @@ function offers(world: World, hero: Hero): Offer[] {
           (p.kind === 'herald' ? 1.4 : 0) -
           // Someone standing right on top of the spot makes it a poor place to pose.
           (p.state === 'watch' || p.state === 'awed' || p.kind === 'herald' ? 0 : 0.5);
-        if (!best || score > best.score) best = { prop, pos, witness: p, score };
+        if (!best || score > best.score) best = { prop, cry: prop.cry, pos, witness: p.id, score };
       }
     }
     if (best) out.push(best);
@@ -254,21 +288,34 @@ export function tieKnots(world: World, hero: Hero, dt: number): void {
   const foolish = !hero.cry && world.t < hero.shy;
   if (world.phase !== 'cornered' && world.phase !== 'fight') {
     hero.knots = [];
+    hero.frames = [];
+    return;
+  }
+  if (world.heroes.length > 1) {
+    // Nobody can see their own, when there is somebody else to see it for them.
+    hero.knots = [];
+    tieFrames(world, hero, dt);
     return;
   }
   const kept: Knot[] = [];
+  const up = looking(world);
   for (const k of hero.knots) {
     k.age += dt;
     const close = flat(k.pos, hero.pos) <= KNOT_HOLDS && Math.abs(k.pos.y - hero.pos.y) < 2.4;
     const prop = world.props.find((p) => p.id === k.prop);
-    if (!prop?.on || k.cry === hero.cry?.id || fresh(world, k.cry) === 0) continue;
+    if (!prop?.on || k.cry === hero.cry?.id || (fresh(world, k.cry) === 0 && k.witness !== PELL)) continue;
     if (!close && world.solids.some((s) => s.stand && alight(world, s.id) && over(s, k.pos.x, k.pos.z, 0) && k.pos.y > s.y0 + 0.5)) continue;
 
     // Does it still work, through its own witness's eyes or anybody else's?
     const works = (p: Person): boolean =>
       couldSee(p, k.cry) && glimpse(eyeOf(p), k.pos, world).some((s) => s.prop === k.prop && s.slack > (close ? 0 : 1));
     const mine = world.people.find((p) => p.id === k.witness);
-    if (!mine || !works(mine)) {
+    if (k.witness === PELL) {
+      // Hers is hers. If she can't see it any more, nobody else is going to do it for her.
+      const s = up && herSights(world, up, hero, k.pos).find((q) => q.prop === k.prop);
+      if (s) Object.assign(k, { cry: s.cry, part: s.part });
+      k.blind = s ? 0 : k.blind + dt + (up ? 0 : 9);
+    } else if (!mine || !works(mine)) {
       const other = world.people.filter(works).sort((a, b) => flat(a.pos, k.pos) - flat(b.pos, k.pos))[0];
       if (other) {
         k.witness = other.id;
@@ -289,10 +336,15 @@ export function tieKnots(world: World, hero: Hero, dt: number): void {
     hero.knots = next;
     return;
   }
-  for (const o of offers(world, hero)) {
+  // One of them is always for whoever is on the wall. She would be very disappointed otherwise.
+  const hers = kept.find((k) => k.witness === PELL);
+  const wants = hers ? null : herOffer(world, hero, next);
+  if (hers && !next.includes(hers) && next.every((k) => flat(k.pos, hers.pos) >= KNOT_APART)) next.push(hers);
+  for (const o of [...(wants ? [wants] : []), ...offers(world, hero)]) {
     if (next.length >= KNOTS_SHOWN) break;
-    if (next.some((k) => k.prop === o.prop.id)) continue;
-    const old = kept.find((k) => k.prop === o.prop.id);
+    const by = o.witness === PELL;
+    if (next.some((k) => k.prop === o.prop.id && (k.witness === PELL) === by)) continue;
+    const old = kept.find((k) => k.prop === o.prop.id && (k.witness === PELL) === by);
     // A knot that still works is left where it is. People have already started running for it.
     const pos = old ? old.pos : o.pos;
     if (next.some((k) => flat(k.pos, pos) < KNOT_APART)) continue;
@@ -303,10 +355,10 @@ export function tieKnots(world: World, hero: Hero, dt: number): void {
       next.push({
         id: ++world.ids,
         prop: o.prop.id,
-        cry: o.prop.cry,
-        part: CRIES[o.prop.cry].part,
+        cry: o.cry,
+        part: CRIES[o.cry].part,
         pos: o.pos,
-        witness: o.witness.id,
+        witness: o.witness,
         score: o.score,
         pinned: flat(o.pos, hero.pos) <= KNOT_HOLDS,
         blind: 0,

@@ -1,6 +1,8 @@
 // What somebody holding the controls can actually see. Test players get this and nothing else.
 
 import { preview } from './belief.ts';
+import { other, seesInFriend } from './friend.ts';
+import { whoLeans } from './fire.ts';
 import { KNOT_R, knotFor } from './knots.ts';
 import type { CryId, Hero, World } from './types.ts';
 import { DEG, flat, forward, wrap } from './vec.ts';
@@ -39,6 +41,11 @@ export interface Percept {
   onKnot: boolean;
   picture: CryId | null;
   people: SeenPerson[];
+  /** Knots that aren't for her, and whoever they are for. */
+  frames: { id: number; x: number; y: number; z: number; cry: CryId }[];
+  friend: { x: number; z: number; /** There is a picture of them hanging up. */ lined: CryId | null; legend: CryId | null } | null;
+  /** Sitting down. They are all looking at her, and it is her go. Or it isn't. */
+  sitting: { asked: boolean; done: number; spun: number } | null;
   /** Where the Tongue is lying, if she has dropped it. */
   tongue: { x: number; z: number } | null;
   over: boolean;
@@ -58,6 +65,9 @@ export function percept(world: World, h: Hero): Percept {
     return Math.abs(wrap(Math.atan2(p.x - cam.x, p.z - cam.z) - h.view)) < SEES;
   };
   const on = knotFor(h);
+  const you = other(world, h);
+  const camp = world.country?.camp ?? null;
+  const f0 = camp?.fire ?? null;
   return {
     x: h.pos.x,
     y: h.pos.y,
@@ -84,6 +94,9 @@ export function percept(world: World, h: Hero): Percept {
         onFeet: !FLOORED.has(p.state),
         beaten: p.state === 'beaten',
       })),
+    frames: h.frames.filter((k) => inShot(k.pos)).map((k) => ({ id: k.id, x: k.pos.x, y: k.pos.y, z: k.pos.z, cry: k.cry })),
+    friend: you ? { x: you.pos.x, z: you.pos.z, lined: h.hoarse > 0 ? null : (seesInFriend(world, h)?.sight.cry ?? null), legend: you.cry?.id ?? null } : null,
+    sitting: camp && (world.phase === 'camp' || world.phase === 'fire') ? { asked: camp.asking || (f0?.stage === 'wait' && whoLeans(f0) === h.id), done: h.mien?.k ?? 0, spun: f0?.tale.tellings.length ?? 0 } : null,
     tongue: h.tongue && inShot(h.tongue) ? { x: h.tongue.x, z: h.tongue.z } : null,
     over: world.phase === 'after' || world.phase === 'over',
   };

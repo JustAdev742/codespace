@@ -185,9 +185,32 @@ function onlookers(world: World, h: Hero): void {
   }
 }
 
+/** Whoever has come in at the gate and hasn't been told who they are yet. */
+const notYet = (world: World): Hero | undefined => world.heroes.find((h) => !town(world).turned.includes(h.id));
+/** Where the other one waits: under the arch until it is their turn, and to one side of it afterwards. */
+const UNDER_THE_ARCH = inTown(-0.62, 6.1);
+const TO_ONE_SIDE = inTown(-2.35, 2.75);
+
+/** The other one, while everybody is looking at the first. */
+function wait(world: World, h: Hero): void {
+  const b = town(world).becoming;
+  const done = notYet(world)?.id !== h.id;
+  const to = done ? TO_ONE_SIDE : UNDER_THE_ARCH;
+  h.state = 'held';
+  const d = flat(h.pos, to);
+  // Whoever has dawdled is only just coming up to it now.
+  if (d > 9) Object.assign(h.pos, { ...downRoad(HOME - 1.5, 0.5) });
+  const v = Math.min(2.3, d * 2);
+  const a = yawTo(h.pos, to);
+  h.vel.x = d > 0.1 ? Math.sin(a) * v : 0;
+  h.vel.z = d > 0.1 ? Math.cos(a) * v : 0;
+  const her = world.heroes.find((q) => q.id === b?.hero);
+  h.yaw = d > 0.4 ? a : her ? yawTo(h.pos, her.pos) : h.yaw;
+}
+
 function begin(world: World, h: Hero, gate: boolean): void {
   const c = country(world);
-  const tale = c.tale as Tale;
+  const tale = c.tales.find((t) => t.who === h.id) ?? (c.tale as Tale);
   const said = arrive(tale, 'Slubwater');
   // The biggest of them first: that is the one they are all waiting for.
   const order = strongest(said);
@@ -197,6 +220,7 @@ function begin(world: World, h: Hero, gate: boolean): void {
   h.st = 0;
   const life = c.life.find((l) => l.hero === h.id);
   life?.known.push({ town: 'Slubwater', name: nameFor(order), said: order, gaps: missing(tale) });
+  c.town.turned.push(h.id);
   world.phase = 'gate';
   world.phaseT = 0;
   for (const s of c.souls)
@@ -267,6 +291,18 @@ function turning(world: World, h: Hero, i: Intent, dt: number): void {
     say(world, soul(world, 'wick').id, CHILD[(b.said[0] as Saying).thing], 'talk');
   }
   if (at(last + TURNING.free + b.wait)) {
+    // There are two of them, and they have only heard about one so far.
+    const two = notYet(world);
+    if (two) {
+      for (const k of c.town.here) soul(world, k as SoulKey).busy = 0;
+      sendHome(soul(world, 'wick'), 2.4);
+      begin(world, two, true);
+      return;
+    }
+    for (const q of world.heroes) {
+      q.state = 'move';
+      q.st = 0;
+    }
     world.phase = 'town';
     world.phaseT = 0;
     h.state = 'move';
@@ -334,10 +370,14 @@ function ignore(world: World, h: Hero): void {
   say(world, who.id, text, 'talk');
 }
 
-function manners(world: World, h: Hero, dt: number): void {
+/** Whichever of them is nearest to it. */
+const nearest = (world: World, p: { x: number; z: number }): Hero => world.heroes.reduce((a, b) => (flat(b.pos, p) < flat(a.pos, p) ? b : a), world.heroes[0] as Hero);
+
+function manners(world: World, dt: number): void {
   const c = country(world);
   for (const s of c.souls) {
     if (!c.town.here.includes(s.key)) continue;
+    const h = nearest(world, s.pos);
     if (s.busy > 0) {
       s.busy -= dt;
       // They don't stay to be talked to. They only wanted to be able to say they had.
@@ -349,10 +389,11 @@ function manners(world: World, h: Hero, dt: number): void {
     } else if (!s.to && s.act !== 'gone') s.eyes = flat(s.pos, h.pos) < 7.5 && h.said.length > 0 && !has(h, 'unseen') ? h.pos : null;
   }
   // Something only one of them would say.
-  if (h.said.length > 0 && world.t > c.town.next - 1.6)
+  if (world.t > c.town.next - 1.6)
     for (const k of Object.keys(OWN) as SoulKey[]) {
       const s = soul(world, k);
-      if (s.hush > 0 || s.busy > 0 || flat(s.pos, h.pos) > 2.8 || c.town.becoming) continue;
+      const h = nearest(world, s.pos);
+      if (h.said.length === 0 || s.hush > 0 || s.busy > 0 || flat(s.pos, h.pos) > 2.8 || c.town.becoming) continue;
       const text = take(world, OWN[k] ?? [], s.id);
       if (!text) continue;
       say(world, s.id, text, 'talk');
@@ -442,7 +483,7 @@ function mischief(world: World, h: Hero, dt: number): void {
   }
 
   // The well. It only goes down when she comes near it, and it comes up again when she has gone.
-  const near = has(h, 'river') && flat(h.pos, WELL) < 3.4;
+  const near = world.heroes.some((q) => has(q, 'river') && flat(q.pos, WELL) < 3.4);
   if (near && t.well.dry === 0) owner(world, 'crake', MISHAP.well);
   if (near && t.well.dry === 0) spill(world, h, 'well', WELL);
   t.well.dry = approach(t.well.dry, near ? 1 : t.well.dry > 0 ? 0.001 : 0, dt * 0.9);
@@ -567,13 +608,16 @@ function openPort(world: World, h: Hero, how: ThingId): void {
 
 const RISES: Partial<Record<ThingId, number>> = { wings: 0, strides: 0, crows: 0, river: 0 };
 
-function port(world: World, h: Hero, dt: number): void {
+function port(world: World, dt: number): void {
   const c = country(world);
   const t = c.town;
   const p = t.port;
   if (!p.how) {
-    const there = opens(h, 'there');
-    if (there) openPort(world, h, there);
+    for (const q of world.heroes) {
+      const there = opens(q, 'there');
+      if (there) openPort(world, q, there);
+    }
+    const h = nearest(world, soul(world, 'bannock').pos);
     // It can smell itself being talked about.
     const b = soul(world, 'bannock');
     if (h.said.length > 0 && !t.becoming && b.hush <= 0 && b.busy <= 0 && flat(b.pos, h.pos) < 4.5 && world.t > t.next - 2) {
@@ -589,7 +633,7 @@ function port(world: World, h: Hero, dt: number): void {
   p.t += dt;
   const at = (s: number): boolean => before < s && p.t >= s;
   if (p.lift) {
-    const who = world.heroes.find((q) => q.id === p.by) ?? h;
+    const who = world.heroes.find((q) => q.id === p.by) ?? (world.heroes[0] as Hero);
     if (who.state !== 'held') {
       who.state = 'held';
       who.st = 0;
@@ -607,16 +651,15 @@ function port(world: World, h: Hero, dt: number): void {
     }
   }
   if (RISES[p.how as ThingId] === undefined) p.up = smooth((p.t - 0.35) / 1.5);
-  const river = has(h, 'river');
   const boat = t.boat;
   boat.t += dt;
   // In it comes, if there is still anything to come in on.
   const clearWay = p.up > 0.7;
-  const dry = river && flat(h.pos, inTown(boat.u, boat.v)) < 5.5;
+  const dry = world.heroes.find((q) => has(q, 'river') && flat(q.pos, inTown(boat.u, boat.v)) < 5.5);
   if (clearWay && !boat.aground) {
     if (dry && boat.u < -7.6) {
       boat.aground = true;
-      spill(world, h, 'aground', inTown(boat.u, boat.v));
+      spill(world, dry, 'aground', inTown(boat.u, boat.v));
       owner(world, 'marrow', MISHAP.aground);
     } else boat.u = approach(boat.u, -6.7, 1.25 * dt);
   } else if (boat.aground && !dry) boat.aground = false;
@@ -728,10 +771,13 @@ export const INSIDE = Math.atan2(ALONG.x, ALONG.z);
 
 const inside = (u: number, v: number): boolean => u > ROOM.u0 && u < ROOM.u1 && v > ROOM.v0 && v < ROOM.v1;
 
-function doorway(world: World, h: Hero, i: Intent, dt: number): void {
+function doorway(world: World, intents: readonly Intent[], dt: number): void {
   const c = country(world);
   const t = c.town;
   const d = t.door;
+  // Whoever is in it; and until somebody is, whoever is nearest to being.
+  const h = d.at === 'open' ? nearest(world, threshold) : (world.heroes[d.hero] ?? (world.heroes[0] as Hero));
+  const i = intents[h.id] as Intent;
   const lovage = soul(world, 'lovage');
   const { u, v } = toTown(h.pos.x, h.pos.z);
   const line = (n: 0 | 1): void => {
@@ -914,9 +960,10 @@ const push = (h: Hero, by: number): void => {
 export const SEAT = inTown(BENCH.u - 0.02, BENCH.v - 0.38);
 const HERS = inTown(BENCH.u - 0.02, BENCH.v + 0.38);
 
-function porridge(world: World, h: Hero, dt: number): void {
+function porridge(world: World, dt: number): void {
   const c = country(world);
   const p = c.town.porridge;
+  const h = nearest(world, SEAT);
   if (p.mode === 'no' || h.pull) return;
   const before = p.t;
   p.t += dt;
@@ -970,11 +1017,12 @@ function finish(world: World): void {
 // ---------------------------------------------------------------- everybody else
 
 /** The one who was there. He comes in at the gate when it is all over, and nobody asks him. */
-function lastIn(world: World, h: Hero): void {
+function lastIn(world: World): void {
   const c = country(world);
   const r = c.runner;
   if (!r) return;
   const p = world.people.find((q) => q.id === r.who) as Person;
+  const h = nearest(world, p.pos);
   if (r.mode === 'spent' && world.phase === 'town' && world.phaseT > 9) {
     const from = downRoad(HOME - 7);
     p.pos = { x: from.x, y: treadY(from.x, from.z), z: from.z };
@@ -1013,8 +1061,9 @@ export function songOf(world: World): VerseOf[] {
 }
 
 /** What they are singing in there. They have the tune already, and most of the facts. */
-function singing(world: World, h: Hero, dt: number): void {
+function singing(world: World, dt: number): void {
   const c = country(world);
+  const h = nearest(world, SINGING);
   const s = c.town.song;
   s.hush = Math.max(0, s.hush - dt);
   if (s.hush > 0 || c.town.becoming || h.pull || flat(h.pos, SINGING) > 7.5) return;
@@ -1050,12 +1099,12 @@ function caught(world: World, h: Hero): void {
 
 export function stepTown(world: World, intents: readonly Intent[], dt: number): void {
   const c = country(world);
-  const h = world.heroes[0] as Hero;
-  const i = intents[0] as Intent;
   const t = c.town;
-  const { u, v } = toTown(h.pos.x, h.pos.z);
 
   if (world.phase === 'road') {
+    // Whoever is furthest along. The other one is only ever a few steps behind.
+    const h = nearest(world, inTown(0, GATE.v));
+    const { u, v } = toTown(h.pos.x, h.pos.z);
     // Somebody hears her on the bridge.
     if (c.far > HOME - 15) gather(world);
     atTheGate(world, h, dt);
@@ -1078,13 +1127,20 @@ export function stepTown(world: World, intents: readonly Intent[], dt: number): 
     return;
   }
   if (world.phase === 'gate') {
-    if (t.becoming) turning(world, h, i, dt);
+    const b = t.becoming;
+    if (!b) return;
+    const h = world.heroes[b.hero] as Hero;
+    const any = intents.find((q) => q.strike || q.jump || q.ring) ?? (intents[b.hero] as Intent);
+    for (const q of world.heroes) if (q !== h) wait(world, q);
+    turning(world, h, any, dt);
     return;
   }
   if (world.phase !== 'town') return;
 
+  // They can only pester one of them at a time.
+  const h = world.heroes[world.clock % world.heroes.length] as Hero;
   // Back to whatever they were doing, once they have had a good look.
-  if (h.said.length > 0) {
+  if (world.heroes.some((q) => q.said.length > 0)) {
     const b = t.becoming;
     if (b) {
       b.t += dt;
@@ -1107,7 +1163,7 @@ export function stepTown(world: World, intents: readonly Intent[], dt: number): 
         sendHome(s, 1.4);
       }
     });
-    attend(world, h);
+    if (h.said.length > 0) attend(world, h);
   } else {
     if (c.moth && (c.moth.mode === 'seek' || (c.moth.mode === 'fly' && c.moth.miles > HOME - 14)) && !world.used.has(COMING[0] as string)) {
       COMING.forEach((text, n) => {
@@ -1121,14 +1177,16 @@ export function stepTown(world: World, intents: readonly Intent[], dt: number): 
   }
   t.gates.open = approach(t.gates.open, 1, dt / 0.9);
   stragglers(world);
-  manners(world, h, dt);
-  if (h.said.length > 0) mischief(world, h, dt);
-  port(world, h, dt);
-  doorway(world, h, i, dt);
-  porridge(world, h, dt);
-  singing(world, h, dt);
-  lastIn(world, h);
-  caught(world, h);
+  manners(world, dt);
+  world.heroes.forEach((q, n) => {
+    if (q.said.length > 0) mischief(world, q, n === 0 ? dt : 0);
+  });
+  port(world, dt);
+  doorway(world, intents, dt);
+  porridge(world, dt);
+  singing(world, dt);
+  lastIn(world);
+  caught(world, world.heroes[0] as Hero);
 }
 
 /** How she is getting on with being in the river. Nobody can swim in this valley; the boatmen are proud of it. */
