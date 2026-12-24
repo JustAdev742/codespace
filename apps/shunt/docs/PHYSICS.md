@@ -103,12 +103,13 @@ or pillar; long ones are divided into two or three. A kart or a motorcycle has 1
 - **Springback**: a crushed rail gives back part of its last deformation. **Pillars** are built slightly bowed, as real ones are, so a roof gives way sideways.
 - **Folding**: thin-walled sections in compression fold at the mean force of Wierzbicki and Abramowicz (*J. Appl. Mech.* 50, 1983) after a higher first peak; a
   bending hinge softens as the section collapses (Kecman, *Int. J. Mech. Sci.* 25, 1983).
-- **Fracture** when a member has been stretched or its hinge turned as far as the steel can take. Welds and bolts have their own limits of force. Doors, bonnet, boot, bumpers and glass hang
+- **Fracture** when a member has been stretched or its hinge turned as far as the steel can take: 180 degrees up to 400 MPa, 70 degrees at 900 MPa (bending angles to VDA 238-100; section 66 of
+  [DECISIONS.md](DECISIONS.md) has the source). Welds and bolts have their own limits of force. Doors, bonnet, boot, bumpers and glass hang
   on hinges and latches that let go; what comes off goes on as a body. The windscreen is bonded in and cracks without falling out.
 - **The power unit** is two lumps side by side, as wide as engine and gearbox are (with the gearbox behind them in the tunnel where it lies along the car), on
   mounts that can tear. It meets the members around it, folds the radiator flat and is pushed against the bulkhead.
-- **Panels** are triangles of skin between nodes. They dent and crease with the nodes and press back when they are pushed. Where an edge is stretched too far the drawn
-  sheet tears; the strength of the sheet is in braces between the nodes, which break on their own account.
+- **Panels** are triangles of skin between nodes. They dent with the nodes and press back when they are pushed. The drawn sheet keeps its length: squeezed, it stands up in creases;
+  stretched too far, it tears. The strength of the sheet is in braces between the nodes, which break on their own account.
 - **Undamaged**, the whole structure is one rigid body with six natural vibrations on top (`flex.cpp`), found once per vehicle type (at the full level of detail; none
   at the others). Waking it hands their motion to
   the nodes, so momentum and energy stay the same to rounding. When it has stopped deforming it settles back in its new shape.

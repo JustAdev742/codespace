@@ -175,7 +175,8 @@ const view = new CarView(car, { model: gltf.scene, wheels: [frontLeft, frontRigh
 ```
 
 The model must have its nose along +x, its tires on y = 0, the middle of the front axle at x = 0 and be in metres. The wheels are separate objects, each centred on its axle.
-Every mesh then bends, dents and tears with the car, with correct normals. If the shape of your model is far from the one in the vehicle file, set `dimensions` in the file to
+Every mesh then bends, dents and tears with the car, with correct normals. `vehicle.deform(mesh)` in the core API also gives you `wear` for each vertex, from 0 (as built)
+to 1 (crushed), should you want to scratch the paint. If the shape of your model is far from the one in the vehicle file, set `dimensions` in the file to
 match your model: that is what gets hit.
 
 ## In a worker

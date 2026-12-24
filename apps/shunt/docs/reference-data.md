@@ -509,6 +509,19 @@ At 500 /s the mild-steel constants give 2.65 and the high-tensile constants 1.69
 
 Elongation is not comparable between rows with different gauge lengths (A80, A50, total, uniform).
 
+### 6.6 How far sheet steel bends before it cracks [S]
+
+Bending angle to VDA 238-100, 1.5 mm, minimum values from [thyssenkrupp, product information MBW](https://www.thyssenkrupp-steel.com/media/content_1/publikationen/produktinformationen/mbw/thyssenkrupp_mbw_produktinformation_steel_de.pdf) (May 2025, German):
+
+| Grade | Yield strength, MPa | Angle, degrees |
+|---|---|---|
+| MBW 500 | 400 | 130, no crack when the test ended |
+| MBW 600 | 450 | 130, no crack when the test ended |
+| MBW 1200 | 900 | 70 |
+| MBW 1500 | 1000 | 50, or 55 after paint baking |
+| MBW-W/K 1500 | 1000 | 60, or 65 after paint baking |
+| MBW 1900 | 1250 | 35 |
+
 ---
 
 ## 7. BeamNG.drive, public facts

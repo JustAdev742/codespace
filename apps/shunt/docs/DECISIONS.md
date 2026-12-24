@@ -563,3 +563,29 @@ The playground runs on phones. The choices behind that:
 - **Resolution is measured, not guessed** (`playground/src/gfx/pace.ts`). A phone starts sharp, up to two pixels for each CSS pixel. When frames come late it tries 0.7 times as
   many in each direction. If that does not make them come faster, the pixels were not the reason, and it goes back. `playground/test/pace.mjs` runs it against made-up devices.
 - **In the side-by-side view the pads step aside.** Both cars roll in by themselves, and on a phone the table with the costs needs that room.
+
+## 66. Steel tears at the angle it is known for
+
+The first person to play the demo said that crashes looked "weird and broken". One reason was in the physics: every member thicker than 1 mm tore once its hinge had turned by 1.6 rad (92 degrees), whatever steel it
+was made of. The soft steels of a crumple zone do not do that; they fold flat. A car that rolled backwards into the wall at 50 km/h
+lost its tail, and the sheets that hung on torn rails were pulled into strips.
+
+The angle now follows from the yield strength: 180 degrees up to 400 MPa, falling in a straight line to 70 degrees at 900 MPa. The line goes through bending angles to VDA 238-100 at 1.5 mm from a maker's data sheet
+([thyssenkrupp, MBW](https://www.thyssenkrupp-steel.com/media/content_1/publikationen/produktinformationen/mbw/thyssenkrupp_mbw_produktinformation_steel_de.pdf), May 2025): 400 and 450 MPa without a crack at 130
+degrees, where the test ends; 900 MPa 70 degrees; 1000 MPa 50 to 60. What a soft steel does beyond 130 degrees is an assumption. All crash tests pass with the limits they had.
+
+## 67. A skin that folds instead of stretching
+
+The other reason was in the picture. The drawn body followed the nodes of the structure like a rubber sheet: squeezed panels just became shorter, corners were pulled into spikes, and what hung on two parted nodes was
+stretched between them. `fit.cpp` now treats it as sheet metal, which keeps its length:
+
+- **It folds.** From how much a sheet has become shorter in each direction follows how high its creases stand (Pythagoras on one flank). Where they run is part of the sheet, so a replay shows the same wreck.
+- **It stays in one piece** until an edge is far longer than built. A sheet whose nodes part goes with the larger share of them. Bonnet and boot are plates between their nodes.
+- **It does not go through a tire.** It is moved out through the tread or past the shoulder, in a way that fades in. A first version took the nearest side, and panels jumped by up to 40 cm from one frame to the next.
+- **It knows how it has suffered.** `wear`, 0 to 1 for each vertex, is there for hosts that want to scratch the paint. The playground uses it for scuffs, chips and bare metal.
+
+A mesh fine enough to show creases (6.5 cm between vertices) has 1.6 to 1.7 times as many of them for a car, and folding is work. So only the sheets that have moved are done again: by 0.8 mm for a node, 2.5 mm for a tire.
+`damage.mesh_shows_only_what_moved` holds that against doing all of them (4 mm apart at most in its two crashes). In WebAssembly on the Xeon at 2.1 GHz, bending the coupe takes 2.6 ms in most frames of a crash (1.7 ms before) and
+nothing once it rests. Where that takes longer than 5 ms, as on a processor slowed down four times, the playground bends the mesh in every other frame.
+
+Also tried: rounding the refined mesh between its corners (scalloped highlights on cars without damage), and tearing at twice the length (long drips of metal hung from the roof).

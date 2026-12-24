@@ -168,6 +168,22 @@ TEST(damage, mesh_follows) {
   METRIC("nose pushed back", nose0 - nose, 0.25, 0.85, "m"); METRIC("tail moved", tail, 0, 0.03, "m"); METRIC("normals off unit length", unit, 0, 1e-3, "");
 }
 
+// Only the sheets that have moved are drawn again. That must look the same as drawing all of them, in a crash and after it. The hatch
+// stays in one piece and must come to rest; the pickup rolls away from the bonnet it has lost, which is then all that is left to do.
+TEST(damage, mesh_shows_only_what_moved) {
+  float apart = 0, wear = 0; int torn = 0, late[2] = {};
+  for (const char* name : {"hatch", "pickup"}) {
+    CarRig r(name); Allocator al = heapAlloc(); Sim S(al, 400); addPlane(S.world, 6000, kAsphalt, 0); const int id = S.add(&r.m, {0, 0, 0}, {}); BodyMesh body(&al); generateBody(r.spec, r.m, body); Fit f(&al), g(&al); fitMesh(r.m, body, kZUp, f); fitMesh(r.m, body, kZUp, g);
+    const float q[12] = {5, -1, -1, 5, 20, -1, 5, 20, 6, 5, -1, 6}; const int32_t t[6] = {0, 2, 1, 0, 3, 2}; S.world.addMesh({0, 0, 0}, q, 4, t, 2, nullptr, kConcrete);      // a wall as wide as a little more than half the car
+    Vehicle* car = S.get(id); car->controls.gear = 0; car->controls.ignition = 0; S.place(car->slot, {0, 0, 0}, {}, {15, 0, 0}); std::vector<char> used(body.pos.n); for (int i : body.idx) used[i] = 1; int& busy = late[name[0] == 'p'];
+    for (int k = 0; k < 240; ++k) {
+      for (int i = 0; i < 7; ++i) S.stepOnce(); const uint32_t was = f.moves; S.deform(id, f, 1); g.posed = false; S.deform(id, g, 1); int off = 0; for (int i = 0; i < f.torn.n; ++i) off += f.torn[i] != g.torn[i]; torn = maxi(torn, off);
+      for (int i = 0; i < body.pos.n; ++i) if (used[i]) { apart = maxf(apart, len(f.out[i] - g.out[i])); wear = maxf(wear, absf(f.worn[i] - g.worn[i])); } if (k >= 210 && f.moves != was) { int n = 0; for (int s = 0; s < f.sheet.n; ++s) n += f.stirred[s]; busy = maxi(busy, n); }
+    }
+  }
+  METRIC("largest difference", apart * 1000, 0, 20, "mm"); METRIC("wear", wear, 0, 0.03, ""); METRIC("triangles that tear apart from the other", torn, 0, 12, ""); METRIC("sheets still moving after four seconds, hatch", late[0], 0, 0, ""); METRIC("pickup", late[1], 0, 3, "");
+}
+
 // Every contact with standing ground must know that the ground stands. One that takes the car's own speed at another place than where it
 // touches sees the ground move, and friction on moving ground drives the car: a spinning member on a kerb once gained 5 kJ that way.
 TEST(crash, the_ground_stands_still_for_every_contact) {
