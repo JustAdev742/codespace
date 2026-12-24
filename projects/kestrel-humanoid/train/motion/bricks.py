@@ -148,6 +148,7 @@ class Stream:
 
     def __init__(self, bricks, pose=STAND):
         self.b = bricks
+        self.fade = 15                              # control steps over which a new plan takes over
         self.start(pose)
 
     def start(self, pose):
@@ -182,6 +183,13 @@ class Stream:
         frames, feet = self.b.generate(ctx, target, tokens)
         T = (len(frames) - 1) / FPS
         new = sample(frames, FPS, np.arange(int(round(T * S.RATE)) + 1) / S.RATE)
+        n = min(self.fade, len(new) - 1, max(0, len(self.line) - k))        # fade from the old plan into the new one
+        if n > 1:
+            w = (np.arange(n) / n)[:, None]
+            old = self.line[k:k + n]
+            mix = old * (1 - w) + new[:n] * w
+            mix[:, 3:7] = slerp(old[:, 3:7], new[:n, 3:7], w)
+            new[:n] = mix
         pad = np.repeat(self.line[-1:], max(0, k + 1 - len(self.line)), 0)
         a = max(0, self.i - self.PAST)
         self.line = np.concatenate([self.line[a:k], pad[:max(0, k - len(self.line))], new])

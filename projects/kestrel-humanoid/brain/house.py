@@ -250,7 +250,7 @@ class Builder:
         return f"{base}_{self.n}"
 
     def geom(self, typ, c, size, mat=None, rgba=None, name=None, col=True, group=None, fr=None, pri=None,
-             euler=None, dst=None, mass=None):
+             euler=None, dst=None, mass=None, give=None):
         a = [f'type="{typ}"', f'pos="{f3(c)}"', f'size="{f3(size)}"']
         if name:
             a.insert(0, f'name="{name}"')
@@ -270,6 +270,8 @@ class Builder:
             a.append(f'euler="{f3(euler)}"')
         if mass is not None:
             a.append(f'mass="{mass}"')
+        if give:
+            a.append(give)
         s = "<geom " + " ".join(a) + "/>"
         (self.world if dst is None else dst).append(s)
         return s
@@ -280,9 +282,11 @@ class Builder:
                          ((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2), mat, rgba, **kw)
 
     def floor_box(self, x0, x1, y0, y1, top, mat, fr, kind="floor", bottom=None):
-        """A walkable surface: collision geometry with its own friction (priority over the feet's), and the height map."""
+        """A walkable surface: collision geometry with its own friction (priority over the feet's), and the height map.
+        A rug's pile gives under a foot (a few mm), so its edge is not a ledge."""
         b = top - 0.3 if bottom is None else bottom
-        self.box(x0, x1, y0, y1, b, top, mat, name=self.nm(kind), fr=fr, pri=1)
+        self.box(x0, x1, y0, y1, b, top, mat, name=self.nm(kind), fr=fr, pri=1,
+                 give='solref="0.03 1" solimp="0.4 0.95 0.007 0.5 2"' if kind == "rug" else None)
         self.floor.append((x0, x1, y0, y1, top))
 
     def body(self, name, pos, yaw, geoms, joint=None, extra=""):
@@ -664,7 +668,7 @@ def build_upper(b):
     b.floor_box(XI, X1, Y0, Y1, UP, "wood_floor", 0.8, bottom=0.0)                     # landing
     b.floor_box(X0, XI, 5.2, Y1, UP, "carpet", 1.0, bottom=0.0)                        # kids' room
     b.floor_box(X0, XI, Y0, 5.2, UP, "tile_floor", 0.7, bottom=0.0)                    # laundry
-    b.floor_box(-7.6 + o, -5.6 + o, 6.6, 8.2, UP + 0.012, "rug_blue", 1.0, kind="rug", bottom=UP - 0.001)
+    b.floor_box(-7.6 + o, -5.6 + o, 6.6, 8.2, UP + 0.009, "rug_blue", 1.0, kind="rug", bottom=UP - 0.001)
     U = dict(z0=UP)
     wall(b, "y", X0, Y0, Y1, 0.2, [(2.0, 3.2, "window", 1.0), (7.0, 8.4, "window", 0.9)], **U)
     wall(b, "x", Y1, X0, X1, 0.2, [(XI + 0.7, XI + 1.5, "window", 0.9)], **U)
@@ -760,9 +764,9 @@ def build():
     b.floor_box(14.0, 15.3, 5.0, 6.8, Z0, "deck", 0.9, kind="step")
     b.floor_box(15.3, 15.6, 5.0, 6.8, 0.07, "deck", 0.9, kind="step")
     b.floor_box(9.8, 12.6, -1.6, 0.0, 0.07, "deck", 0.9, kind="step")
-    # rugs (1.2 cm) and the bathroom door threshold (1.5 cm)
-    b.floor_box(10.0, 12.8, 1.85, 3.65, 0.014, "rug_red", 1.0, kind="rug", bottom=0.001)
-    b.floor_box(3.6, 12.4, 5.62, 6.18, Z0 + 0.012, "rug_blue", 1.0, kind="rug", bottom=Z0 - 0.001)
+    # rugs (9 mm pile) and the bathroom door threshold (1.5 cm)
+    b.floor_box(10.0, 12.8, 1.85, 3.65, 0.010, "rug_red", 1.0, kind="rug", bottom=0.001)
+    b.floor_box(3.6, 12.4, 5.62, 6.18, Z0 + 0.009, "rug_blue", 1.0, kind="rug", bottom=Z0 - 0.001)
     b.floor_box(0.55, 1.35, 7.9, 9.3, Z0 + 0.012, "rug_red", 1.0, kind="rug", bottom=Z0 - 0.001)
     b.floor_box(6.2, 7.1, 6.54, 6.66, Z0 + 0.015, "white", 0.8, kind="thr", bottom=Z0 - 0.001)
     b.floor_box(6.0, 6.9, 8.4, 8.9, Z0 + 0.01, "white", 1.0, kind="rug", bottom=Z0 - 0.001)          # bath mat

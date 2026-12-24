@@ -16,12 +16,17 @@ What changes from Unitree's file, and why:
 * feet: Unitree's four small spheres per foot become four corner spheres with a touch sensor; thighs and shanks get
   collision capsules; with SEAT_COLLISION, seat and back boxes for chairs;
 * a hook beyond each rubber hand (the house's carrying method);
+* WHOLE (the default once the MotionBricks and SONIC models are there, see motion/README.md): every one of the 29 joints
+  stays free, with the motors SONIC was trained with, and motion/body.py drives them all. The arms and torso then
+  also collide with the world (contype 2: with everything but the robot itself). KESTREL_G1=policy: the old way;
 * actuators: PD position servos with Unitree's joint torque limits (hip 88 N m, knee 139, ankle 50, shoulder and
   elbow 25). Gains and the standing pose follow Unitree's own G1 RL setup (unitree_rl_gym).
 """
 from __future__ import annotations
 
 import math
+import os
+import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -29,6 +34,23 @@ HERE = Path(__file__).resolve().parent
 G1_DIR = HERE.parent / "robots" / "unitree_g1"
 G1_XML = "g1_29dof.xml"
 
+sys.path.insert(0, str(HERE))
+from motion import sonic as S  # noqa: E402
+
+BRICKS = [S.MODELS / f for f in ("bricks_g1.onnx", "sonic_encoder.onnx", "sonic_decoder.onnx")]
+
+
+def _whole():
+    if os.environ.get("KESTREL_G1", "bricks") == "policy" or not all(f.exists() for f in BRICKS):
+        return False
+    try:
+        import onnxruntime  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+WHOLE = _whole()
 LEGS = ["hip_yaw", "hip_roll", "hip_pitch", "knee", "ankle_pitch", "ankle_roll"]
 ARMS = ["shoulder_pitch", "elbow"]
 DEFAULT = {"hip_yaw": 0.0, "hip_roll": 0.0, "hip_pitch": -0.10, "knee": 0.30, "ankle_pitch": -0.20, "ankle_roll": 0.0}
@@ -59,6 +81,10 @@ WALK_POLICY, BODY_NAME = "g1b", "Unitree G1"        # walking policy (train/runs
 # a low-pass on its joint targets (env.ACTION_SMOOTH): g1b's own output shakes (77 % of the leg joints' motion above
 # 5 Hz, smooth_eval.py); with 0.5 that is 60 % for 7.1 m walked in 12 s instead of 7.6 m
 WALK_SMOOTH = 0.5
+if WHOLE:
+    WALK_POLICY, WALK_SMOOTH = None, 0.0
+    GAIT = dict(period=0.8, stance=0.55, cmd_scale=1.0)
+    BASE_Z = 0.76
 W_NOLOAD = {"hip_yaw": 32.0, "hip_roll": 32.0, "hip_pitch": 32.0, "knee": 20.0, "ankle_pitch": 37.0, "ankle_roll": 37.0}
 
 
@@ -67,7 +93,17 @@ def _name_map():
     for side, s in (("left", "l"), ("right", "r")):
         for j in LEGS + ARMS:
             m[f"{side}_{j}_joint"] = f"{s}_{j}"
+    if WHOLE:                                       # the rest keep Unitree's names, sides shortened alike
+        for j in S.JOINTS:
+            m.setdefault(j, j.removesuffix("_joint").replace("left_", "l_").replace("right_", "r_"))
     return m
+
+
+def extra_joints():
+    """WHOLE: the 13 joints beyond the legs, shoulder pitches and elbows, in SONIC's order."""
+    named = _name_map()
+    main = {f"{s}_{j}" for s in "lr" for j in LEGS + ARMS}
+    return [named[j] for j in S.JOINTS if named[j] not in main] if WHOLE else []
 
 
 def joint_limits():
@@ -86,7 +122,9 @@ def robot_xml(visual, seat_collision, leg_joints, arm_joints):
     """(asset xml, worldbody xml, actuator xml, sensor xml) of the adapted G1."""
     root = ET.parse(G1_DIR / G1_XML).getroot()
     names = _name_map()
-    keep = set(leg_joints) | set(arm_joints)
+    extra = extra_joints()
+    keep = set(leg_joints) | set(arm_joints) | set(extra)
+    frc = {}
     assets = []
     if visual:
         for mesh in root.find("asset").iter("mesh"):
@@ -109,6 +147,7 @@ def robot_xml(visual, seat_collision, leg_joints, arm_joints):
                     body.remove(child)                  # locked at the zero pose
                     continue
                 child.set("name", new)
+                frc[new] = child.get("actuatorfrcrange")
                 for k in ("class",):                    # the G1 file sets damping/armature per motor class: set here
                     child.attrib.pop(k, None)
                 if new.endswith("_elbow"):              # 0 = straight, negative = bent forward (as on KESTREL)
@@ -166,9 +205,28 @@ def robot_xml(visual, seat_collision, leg_joints, arm_joints):
             rgba="0.3 0.3 0.3 0.0", friction="1 0.02 0.001", mass="0")
         add("torso", "geom", name="back_col", type="box", size="0.03 0.11 0.15", pos="-0.09 0 0.2", rgba="0.3 0.3 0.3 0.0",
             mass="0")
+    if WHOLE:                                           # arms, head and trunk are solid too
+        for s in "lr":
+            up, fore = ("left" if s == "l" else "right") + "_shoulder_yaw_link", ("left" if s == "l" else "right") + "_elbow_link"
+            add(up, "geom", name=f"{s}_upper_arm_col", type="capsule", fromto="0 0 0.02 0 0 -0.07", size="0.04",
+                rgba="0.3 0.3 0.3 0.0", mass="0")
+            add(fore, "geom", name=f"{s}_forearm_col", type="capsule", fromto="0.03 0 -0.01 0.12 0 -0.01", size="0.035",
+                rgba="0.3 0.3 0.3 0.0", mass="0")
+            add(f"{s}_hand", "geom", name=f"{s}_palm_col", type="capsule", fromto="-0.02 0 0 0.05 0 0", size="0.028",
+                rgba="0.3 0.3 0.3 0.0", mass="0")
+        add("torso", "geom", name="trunk_col", type="capsule", fromto="0 0 0.08 0 0 0.24", size="0.09",
+            rgba="0.3 0.3 0.3 0.0", mass="0")
+        for b in pelvis.iter("body"):
+            for g in b.findall("geom"):
+                if g.get("contype") != "0":             # with everything but the robot itself
+                    g.set("contype", "2"), g.set("conaffinity", "1")
     worldbody = ET.tostring(pelvis, encoding="unicode")
     T, _ = joint_limits()
     acts = []
+    if WHOLE:
+        for jn in list(leg_joints) + list(arm_joints) + extra:
+            acts.append(f'    <position name="{jn}" joint="{jn}" kp="1" kv="1" forcerange="{frc[jn]}" ctrlrange="-7 7"/>')
+        leg_joints = arm_joints = []                    # gains: Sonic.tune, once the model is built
     for jn in leg_joints:
         base = jn[2:]
         acts.append(f'    <position name="{jn}" joint="{jn}" kp="{KP[base]}" kv="{KD[base]}" '

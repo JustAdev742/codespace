@@ -112,6 +112,7 @@ class Envs:
         self.arm_src = np.array([KM.LEG_JOINTS.index("r_hip_pitch"), KM.LEG_JOINTS.index("l_hip_pitch")])
         nA = len(KM.ARM_JOINTS)
         self.arm_target = np.zeros((M, nA))     # shoulder L, R, elbow L, R (rad)
+        self.whole = None                       # whole-body control (motion/body.py): a function giving every motor's target
         self.arm_external = False               # True: the caller (brain/skills.py) sets arm_target
         self.min_height = 0.55                  # base height below which a robot counts as fallen (sitting: lower)
         self.ep_len = EP_LEN                    # steps per episode (skills: effectively unlimited)
@@ -263,7 +264,10 @@ class Envs:
                 self._arm_gen()
             for i, d in enumerate(self.d):
                 d.ctrl[ACT_DIM:ACT_DIM + 4] = self.arm_target[i]
-        if self.ts is None:
+        if self.whole is not None:
+            self.d[0].ctrl[:] = self.whole()
+            mujoco.mj_step(m, self.d[0], DECIM)
+        elif self.ts is None:
             for i, d in enumerate(self.d):
                 d.ctrl[:ACT_DIM] = target[i]
                 mujoco.mj_step(m, d, DECIM)

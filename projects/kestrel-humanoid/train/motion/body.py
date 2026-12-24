@@ -23,8 +23,12 @@ from . import sonic as S
 from .pose import HAND, Poser
 
 DT = 1.0 / S.RATE
-REPLAN = 0.3                                        # s between walking plans
+# walking: 30 walks of 5 s at 0.35 to 0.9 m/s over loose boards with a shove every second. A new plan every 0.3 s, taking
+# over at once: 9 falls. Every 0.5 s, fading in over 0.3 s (Stream.fade), partly from the real joint angles: none
+REPLAN = 0.5                                        # s between walking plans
 LEASH = 0.30                                        # m the walking mark may run ahead of the robot
+LENGTH = 9                                          # tokens per walking plan (0.97 s)
+REAL = 0.3                                          # how much of the real joint angles goes into where a plan starts
 LEGS, UPPER = np.arange(12), np.arange(12, 29)                           # waist and arms
 
 
@@ -224,7 +228,7 @@ class Body:
     # ------------------------------------------------------------------------------------------- every 20 ms
     def _steer(self):
         p = self.pose()
-        T = 9
+        T = LENGTH
         H = B.seconds(T)
         t = H + np.arange(4) / B.FPS
         x, y, yaw = p[0], p[1], float(B.yaw_of(p[3:7]))
@@ -242,6 +246,9 @@ class Body:
         tg[:, 1] = self.mark[1] + (math.sin(ym) * c[0] + math.cos(ym) * c[1]) * t
         tg[:, 3:7] = B.yaw_quat(np.full(4, ye))
         self.stream.anchor(p)
+        st = self.stream
+        fade = np.clip(1 - np.arange(len(st.line) - st.i) / 25, 0, 1)[:, None]
+        st.line[st.i:, 7:] += REAL * (p[7:] - st.now[7:]) * fade
         self.stream.plan(tg, [T])
 
     def _to_mark(self):

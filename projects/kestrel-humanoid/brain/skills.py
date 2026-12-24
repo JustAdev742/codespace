@@ -117,9 +117,13 @@ class World(A.Arena):
         KM.EXTRA_MJCF = EQ if top_xml is None else top_xml
         KM.SEAT_COLLISION = True
         super().__init__(seed=seed, chase_size=chase_size)
-        import play as PL
-        self.policy = PL.load_policy(policy)
         e = self.e
+        self.body = None
+        if KM.WHOLE:
+            self._whole_body()
+        else:
+            import play as PL
+            self.policy = PL.load_policy(policy)
         e.arm_external = True
         e.min_height = 0.25
         e.ep_len = 10 ** 9
@@ -137,6 +141,40 @@ class World(A.Arena):
         for n in A.NAMES:                       # the coloured objects are not part of this world
             self.mv.geom_pos[self.gid[n]] = (0, 0, -5)
 
+    def _whole_body(self):
+        """The G1 under MotionBricks and SONIC (train/motion/body.py): all 29 joints, one controller."""
+        from motion import sonic as S
+        from motion.body import Body
+        import model_g1 as G1
+        e, m = self.e, self.e.m
+        named = G1._name_map()
+        joints = [named[j] for j in S.JOINTS]
+        qa = np.array([m.joint(j).qposadr[0] for j in joints])
+        va = np.array([m.joint(j).dofadr[0] for j in joints])
+        act = np.array([m.actuator(j).id for j in joints])
+        S.Sonic.tune(m, va, act)
+        zero = np.array([math.pi / 2 if j.endswith("_elbow") else 0.0 for j in joints])     # 0 = straight in the house
+        self.body = Body(m, e.d[0], qa, va, floor_z=self.floor_under, zero=zero)
+        ctrl = np.zeros(m.nu)
+
+        def whole():
+            ctrl[act] = self.body.act()
+            return ctrl
+        e.whole = whole
+
+    def drive(self, arms, cmd):
+        """Whole body: cmd is a walking speed, or None to leave the body to what it was last told (a mark, a reach, a
+        pose). arms: the house's four arm angles (shoulder pitch L, R, elbow L, R) for gestures; None: as they are."""
+        b = self.body
+        if cmd is not None:
+            if any(cmd) or b.mode == "walk":
+                b.walk(*cmd)
+        if arms is not None:
+            rest = np.allclose(arms, [0.0, 0.0, -0.2, -0.2])
+            for k, side in enumerate(("left", "right")):
+                sgn = 1 if k == 0 else -1
+                b.hold_arm(side, None if rest else [arms[k], sgn * 0.15, 0.0, arms[2 + k] + math.pi / 2, 0.0, 0.0, 0.0])
+
     # ---------------------------------------------------------------- stepping
     def step(self, legs=None, arms=None, cmd=(0.0, 0.0, 0.0)):
         """One 50 Hz step. legs: 12 joint targets (rad) to bypass the walking policy; else the policy walks to cmd."""
@@ -146,14 +184,19 @@ class World(A.Arena):
         e.cmd[0] = cmd
         e.cmd_t[:] = 0
         e.push_t[:] = 10 ** 6
-        if getattr(KM, "ARM_GRAVITY_COMP", False):       # gravity compensation in the arm servos (the H2-X's heavy arms
+        if self.body is not None:
+            self.drive(arms, cmd)
+        elif getattr(KM, "ARM_GRAVITY_COMP", False):       # gravity compensation in the arm servos (the H2-X's heavy arms
             d = e.d[0]                                    # otherwise sag 10+ cm below where the hook was aimed)
             if not hasattr(self, "_arm_dof"):
                 self._arm_dof = [e.m.jnt_dofadr[e.m.joint(j).id] for j in KM.ARM_JOINTS]
                 self._arm_lim = [100.0 if "shoulder" in j else 45.0 for j in KM.ARM_JOINTS]
             for dof, lim in zip(self._arm_dof, self._arm_lim):
                 d.qfrc_applied[dof] = max(-lim, min(lim, d.qfrc_bias[dof]))
-        act = self.policy(self.obs) if legs is None else ((np.asarray(legs) - e.default) / E.ACTION_SCALE)[None]
+        if self.body is not None:
+            act = np.zeros((1, len(e.default)))
+        else:
+            act = self.policy(self.obs) if legs is None else ((np.asarray(legs) - e.default) / E.ACTION_SCALE)[None]
         self.obs, _, _, done, trunc = e.step(act.astype(np.float32))
         self.t += E.DT
         if self.frames is not None and round(self.t / E.DT) % self.frame_every == 0:
@@ -193,6 +236,13 @@ class World(A.Arena):
 
     def place_robot(self, x, y, yaw):
         self.reset_robot(x, y, yaw)
+        if self.body is not None:
+            b, d = self.body, self.e.d[0]
+            p = b.poser.standing(x, y, yaw, self.floor_under(x, y))
+            d.qpos[:7], d.qpos[b.qa] = p[:7], p[7:] - b.zero
+            d.qvel[:] = 0
+            mujoco.mj_forward(self.e.m, d)
+            b.reset()
         self.obs, _ = self.e.observe()
 
     # ---------------------------------------------------------------- balanced leg poses from the model itself
@@ -330,6 +380,8 @@ class World(A.Arena):
     def stiff(self, on, k=4.0, d=2.0):
         """Slow whole-body motions (sit, stand) use stiffer leg position control than walking: the walking policy
         offsets its own targets against gravity, a planned trajectory does not. Torque limits are unchanged."""
+        if self.body is not None:                # its motors are SONIC's, always
+            return
         m = self.e.m
         n = m.nu
         if not hasattr(self, "_kp0"):
