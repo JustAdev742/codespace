@@ -31,6 +31,8 @@ export type BodyShape = 'stand' | 'crouch' | 'slide';
 
 const IDENTITY = { x: 0, y: 0, z: 0, w: 1 };
 const SKIN = 0.015;
+/** The furthest a body is pushed out of something in one go. */
+const MAX_RELEASE = 0.4;
 const DOWN = { x: 0, y: -1, z: 0 };
 /** Wide enough to roll over a step edge smoothly, narrower than the body so walls stay walls. */
 const FOOT_RADIUS = 0.24;
@@ -278,6 +280,28 @@ export class Physics {
     return this.world.intersectionWithShape(
       { x: feet.x, y: feet.y + centre, z: feet.z }, IDENTITY, collider.shape, undefined, QUERY,
     ) === null;
+  }
+
+  /**
+   * Moves a body that ended up partly inside something back out, by the shortest way. A sweep along a wall can sink into it
+   * by a few centimetres a step. Returns whether it is free now.
+   */
+  release(shape: BodyShape, feet: Vec3): boolean {
+    const { collider, centre } = this.bodies[shape];
+    for (let n = 0; n < 4; n++) {
+      const at = { x: feet.x, y: feet.y + centre, z: feet.z };
+      collider.setTranslation(at);
+      let deep = -1e-4, nx = 0, ny = 0, nz = 0;
+      this.world.intersectionsWithShape(at, IDENTITY, collider.shape, (other) => {
+        const c = collider.contactCollider(other, 0);
+        if (c && c.distance < deep) { deep = c.distance; nx = c.normal1.x; ny = c.normal1.y; nz = c.normal1.z; }
+        return true;
+      }, undefined, QUERY);
+      if (deep === -1e-4) break;
+      const by = Math.min(MAX_RELEASE, SKIN - deep);
+      feet.x -= nx * by; feet.y -= ny * by; feet.z -= nz * by;
+    }
+    return this.fits(shape, feet);
   }
 
   dispose(): void { this.world.free(); }

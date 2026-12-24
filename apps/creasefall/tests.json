@@ -1,21 +1,15 @@
 {
-  "updated": "2026-12-24T02:14:11.480Z",
+  "updated": "2026-12-24T04:17:59.299Z",
   "summary": {
     "unit": {
-      "passed": 188,
+      "passed": 219,
       "failed": 0
     },
     "browser": {
-      "passed": 90,
+      "passed": 95,
       "failed": 0
     }
   },
-  "notWrittenYet": [
-    {
-      "stage": 5,
-      "area": "bot perception, reaction time and aim error"
-    }
-  ],
   "unit": [
     {
       "file": "tests/audio.test.ts",
@@ -46,6 +40,135 @@
         },
         {
           "name": "music plays the same score every time",
+          "status": "passed"
+        },
+        {
+          "name": "how many sounds play at once still plays a step behind you while a hundred fight across the island",
+          "status": "passed"
+        },
+        {
+          "name": "how many sounds play at once leaves out what nobody could hear",
+          "status": "passed"
+        },
+        {
+          "name": "how many sounds play at once keeps room for shots close by when small noises have used the rest, and never goes without end",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tests/bots.test.ts",
+      "tests": [
+        {
+          "name": "what a bot can see sees somebody standing in the open in front of it",
+          "status": "passed"
+        },
+        {
+          "name": "what a bot can see has no idea of somebody behind a wall who keeps still",
+          "status": "passed"
+        },
+        {
+          "name": "what a bot can see looks through vellum but not through card or foil",
+          "status": "passed"
+        },
+        {
+          "name": "what a bot can see cannot make anybody out through thick smoke, and can again once it has cleared",
+          "status": "passed"
+        },
+        {
+          "name": "what a bot can see does not see behind itself, and sees less at the edge, far off, or when somebody ducks",
+          "status": "passed"
+        },
+        {
+          "name": "what a bot can see remembers where it last saw somebody, and is not told where they went",
+          "status": "passed"
+        },
+        {
+          "name": "what a bot can hear hears running close by, but only roughly where",
+          "status": "passed"
+        },
+        {
+          "name": "what a bot can hear hears neither crouched steps at the same distance nor running far away",
+          "status": "passed"
+        },
+        {
+          "name": "how a bot aims takes 250 to 600 ms to react at every difficulty",
+          "status": "passed"
+        },
+        {
+          "name": "how a bot aims never fires sooner after first seeing somebody than its reaction time",
+          "status": "passed"
+        },
+        {
+          "name": "how a bot aims is less steady far away, against a moving target, on the move and under stress, and settles while it tracks",
+          "status": "passed"
+        },
+        {
+          "name": "how a bot aims gets better with difficulty in skill and judgement only",
+          "status": "passed"
+        },
+        {
+          "name": "nerve holds after one hit, breaks when a lot goes wrong at once, and comes back",
+          "status": "passed"
+        },
+        {
+          "name": "nerve gives each temperament its own habits",
+          "status": "passed"
+        },
+        {
+          "name": "finding the way climbs the stairs of every house that has any",
+          "status": "passed"
+        },
+        {
+          "name": "finding the way comes in by the door and up the stairs from outside",
+          "status": "passed"
+        },
+        {
+          "name": "finding the way crosses every bridge without getting its feet wet",
+          "status": "passed"
+        },
+        {
+          "name": "finding the way finds a real way between any two landmarks, however far apart, and never just a straight line through the sea",
+          "status": "passed"
+        },
+        {
+          "name": "finding the way gets on to a bridge at its near end, whichever side it comes from",
+          "status": "passed"
+        },
+        {
+          "name": "finding the way cuts its way out when somebody has folded it in",
+          "status": "passed"
+        },
+        {
+          "name": "walls, for bots and players alike never lets a body sink into a wall it runs along, nor jams it there with a new piece",
+          "status": "passed"
+        },
+        {
+          "name": "jetties and huts on stilts counts a floor that is a hop above the ground as ground, and gets out of such a hut again",
+          "status": "passed"
+        },
+        {
+          "name": "far from every player covers the same ground at the same speed, and never jumps",
+          "status": "passed"
+        },
+        {
+          "name": "far from every player switches over once clear of the player and back again before anybody could notice",
+          "status": "passed"
+        },
+        {
+          "name": "the world and the bots leaves dry grass before the flames arrive",
+          "status": "passed"
+        },
+        {
+          "name": "the world and the bots gets away from the ink in time, on every last hill",
+          "status": "passed"
+        },
+        {
+          "name": "the world and the bots burns somebody out who ducks behind card in the middle of a fight",
+          "status": "passed"
+        },
+        {
+          "name": "the world and the bots plays a hundred at once the same way twice",
           "status": "passed"
         }
       ]
@@ -836,17 +959,17 @@
     }
   ],
   "browser": {
-    "when": "2026-12-24T02:13:42.993Z",
+    "when": "2026-12-24T04:14:09.367Z",
     "webgpu": [
       {
         "name": "loads and is ready within 5 seconds",
         "status": "passed",
-        "note": "3732 ms on WebGPU"
+        "note": "2873 ms on WebGPU"
       },
       {
         "name": "the clock runs at 60 ticks a second and drops only stalls beyond 100 ms",
         "status": "passed",
-        "note": "6 ticks, 6 due over 1 software-drawn frames"
+        "note": "36 ticks, 36 due over 7 software-drawn frames"
       },
       {
         "name": "one click from the title to playing",
@@ -982,12 +1105,12 @@
       {
         "name": "one click from the title to the top of the lighthouse",
         "status": "passed",
-        "note": "11 in the match"
+        "note": "100 in the match"
       },
       {
         "name": "leaps on the first frame, glides, and lands on its feet",
         "status": "passed",
-        "note": "gliding 1.7 s after the click, 298 m flown in 13 s"
+        "note": "gliding 1.7 s after the click, 339 m flown in 14 s"
       },
       {
         "name": "tears an envelope open and picks up what falls out",
@@ -1006,18 +1129,32 @@
         "status": "passed"
       },
       {
+        "name": "the whole field in one view stays within the draw call budget",
+        "status": "passed",
+        "note": "98 drawn in 100 calls, 2 after turning away"
+      },
+      {
+        "name": "the news tells of your own fights and of those nearby, not of all 99",
+        "status": "passed"
+      },
+      {
+        "name": "ninety-nine opponents fight, fold and flee by themselves",
+        "status": "passed",
+        "note": "after 150 s: 47 left, 1951 shots, 163 folds, 1 lost to the ink, 3.02 ms a tick, 22 ms at worst"
+      },
+      {
         "name": "a defeat says who, with what and from where",
         "status": "passed"
       },
       {
         "name": "starts the next match within 10 seconds, and wins it",
         "status": "passed",
-        "note": "flying again 1.5 s after the click"
+        "note": "flying again 0.9 s after the click"
       },
       {
         "name": "a whole match runs to its end behind the title",
         "status": "passed",
-        "note": "5.3 minutes, 0.15 ms a tick, 12.3 ms at worst"
+        "note": "9.9 minutes, 0.22 ms a tick, 12.6 ms at worst"
       },
       {
         "name": "no errors or warnings in the console",
@@ -1028,7 +1165,7 @@
       {
         "name": "loads and is ready within 5 seconds",
         "status": "passed",
-        "note": "3998 ms on WebGL 2"
+        "note": "3581 ms on WebGL 2"
       },
       {
         "name": "the clock runs at 60 ticks a second and drops only stalls beyond 100 ms",
@@ -1084,7 +1221,7 @@
       {
         "name": "the bell starts a drill that scores and keeps a best",
         "status": "passed",
-        "note": "best 325"
+        "note": "best 340"
       },
       {
         "name": "a wall stands on the frame its key goes down",
@@ -1169,12 +1306,12 @@
       {
         "name": "one click from the title to the top of the lighthouse",
         "status": "passed",
-        "note": "11 in the match"
+        "note": "100 in the match"
       },
       {
         "name": "leaps on the first frame, glides, and lands on its feet",
         "status": "passed",
-        "note": "gliding 1.7 s after the click, 331 m flown in 14 s"
+        "note": "gliding 1.7 s after the click, 342 m flown in 14 s"
       },
       {
         "name": "tears an envelope open and picks up what falls out",
@@ -1193,13 +1330,22 @@
         "status": "passed"
       },
       {
+        "name": "the whole field in one view stays within the draw call budget",
+        "status": "passed",
+        "note": "98 drawn in 110 calls, 3 after turning away"
+      },
+      {
+        "name": "the news tells of your own fights and of those nearby, not of all 99",
+        "status": "passed"
+      },
+      {
         "name": "a defeat says who, with what and from where",
         "status": "passed"
       },
       {
         "name": "starts the next match within 10 seconds, and wins it",
         "status": "passed",
-        "note": "flying again 0.5 s after the click"
+        "note": "flying again 0.3 s after the click"
       },
       {
         "name": "no errors or warnings in the console",
@@ -1248,88 +1394,88 @@
   },
   "cost": {
     "range": {
-      "draws": 211,
-      "triangles": 233973,
+      "draws": 212,
+      "triangles": 239377,
       "size": "960x540"
     },
     "course": {
-      "draws": 205,
-      "triangles": 231009,
+      "draws": 206,
+      "triangles": 218057,
       "size": "960x540"
     },
     "aerial": {
-      "draws": 220,
-      "triangles": 240641,
+      "draws": 221,
+      "triangles": 246045,
       "size": "960x540"
     },
     "fort": {
       "pieces": 363,
-      "draws": 220,
-      "triangles": 461321
+      "draws": 221,
+      "triangles": 463345
     },
     "cpu": {
-      "frameLogicMs": 0.938,
-      "simTickMs": 0.167
+      "frameLogicMs": 0.902,
+      "simTickMs": 0.164
     },
     "blaze": {
       "squares": 490,
       "pieces": 252,
-      "draws": 218,
-      "triangles": 491899,
-      "frameLogicMs": 2.132
+      "draws": 219,
+      "triangles": 490541,
+      "frameLogicMs": 1.876
     },
     "island": {
       "lamp north": {
-        "draws": 195,
-        "triangles": 726139
+        "draws": 201,
+        "triangles": 810335
       },
       "lamp east": {
-        "draws": 155,
-        "triangles": 529828
+        "draws": 161,
+        "triangles": 618400
       },
       "lamp south": {
-        "draws": 151,
-        "triangles": 547312
+        "draws": 157,
+        "triangles": 633048
       },
       "lamp west": {
-        "draws": 208,
-        "triangles": 788078
+        "draws": 209,
+        "triangles": 871748
       },
       "flight": {
-        "draws": 217,
-        "triangles": 791937
+        "draws": 211,
+        "triangles": 806071
       },
       "harbor": {
-        "draws": 136,
-        "triangles": 436473
+        "draws": 140,
+        "triangles": 423015
       },
       "index": {
         "draws": 142,
-        "triangles": 419322
+        "triangles": 415006
       },
       "orchard": {
-        "draws": 158,
-        "triangles": 473252
+        "draws": 155,
+        "triangles": 451594
       },
       "marsh": {
         "draws": 150,
-        "triangles": 439580
+        "triangles": 431500
       },
       "lanterns": {
-        "draws": 156,
-        "triangles": 551796
+        "draws": 153,
+        "triangles": 554688
       },
       "quarry": {
-        "draws": 141,
-        "triangles": 470879
+        "draws": 138,
+        "triangles": 478975
       },
       "corrugate": {
-        "draws": 140,
-        "triangles": 531788
+        "draws": 129,
+        "triangles": 531528
       },
       "roost": {
-        "draws": 160,
-        "triangles": 507094
+        "draws": 165,
+        "triangles": 488506
       }
     }
   }

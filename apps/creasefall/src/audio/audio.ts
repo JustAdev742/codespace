@@ -5,6 +5,7 @@ import { RATE } from './dsp.ts';
 import { Music } from './music.ts';
 import { SOUNDS, render } from './sounds.ts';
 import type { SoundId, SoundSpec } from './sounds.ts';
+import { ROLLOFF, Voices } from './voices.ts';
 
 export type Bus = 'effects' | 'music' | 'ambience' | 'interface';
 
@@ -21,8 +22,6 @@ export interface PlayOptions {
   important?: boolean;
 }
 
-const MAX_VOICES = 44;
-
 /** Web Audio graph: voices, a short outdoor echo, four buses and a limiter. */
 export class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -30,7 +29,7 @@ export class AudioEngine {
   private readonly buses = {} as Record<Bus, GainNode>;
   private master!: GainNode;
   private echo!: GainNode;
-  private voices = 0;
+  private readonly voices = new Voices();
   private music: Music | null = null;
   private wind: { gain: GainNode; source: AudioBufferSourceNode } | null = null;
   private sea: GainNode | null = null;
@@ -146,12 +145,9 @@ export class AudioEngine {
     const ctx = this.ctx, list = this.buffers.get(id);
     if (!ctx || !list || ctx.state !== 'running') return;
     const spec: SoundSpec = SOUNDS[id];
-    let far = 0;
-    if (o.at) {
-      far = Math.hypot(o.at.x - this.ear.x, o.at.y - this.ear.y, o.at.z - this.ear.z);
-      if (far > 150 * (o.near ?? 4)) return;
-    }
-    if (this.voices >= MAX_VOICES && !o.important) return;
+    const far = o.at ? Math.hypot(o.at.x - this.ear.x, o.at.y - this.ear.y, o.at.z - this.ear.z) : 0;
+    const place = this.voices.take(far, o.near ?? 4, spec.gain * (o.gain ?? 1), o.important ?? false);
+    if (!place) return;
     const src = ctx.createBufferSource(), gain = ctx.createGain();
     src.buffer = list[(Math.random() * list.length) | 0]!;
     src.playbackRate.value = (o.rate ?? 1) * (o.bus === 'interface' ? 1 : 0.97 + Math.random() * 0.06);
@@ -165,7 +161,8 @@ export class AudioEngine {
         tail = tail.connect(f);
       }
       const p = ctx.createPanner();
-      p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = o.near ?? 4; p.rolloffFactor = 1.15; p.maxDistance = 500;
+      // Working out what each ear hears is dear, and only pays off up close.
+      p.panningModel = place === 'near' ? 'HRTF' : 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = o.near ?? 4; p.rolloffFactor = ROLLOFF; p.maxDistance = 500;
       p.positionX.value = o.at.x; p.positionY.value = o.at.y; p.positionZ.value = o.at.z;
       tail = tail.connect(p);
     }
@@ -176,8 +173,7 @@ export class AudioEngine {
       send.gain.value = 0.35 + clamp01(far / 60) * 0.65;
       tail.connect(send).connect(this.echo);
     }
-    this.voices++;
-    src.onended = () => { this.voices--; tail.disconnect(); };
+    src.onended = () => { this.voices.free(place); tail.disconnect(); };
     src.start(ctx.currentTime + (o.delay ?? 0));
   }
 
@@ -218,6 +214,6 @@ export class AudioEngine {
 
   /** For tests and the overlay. */
   get state(): { voices: number; running: boolean; loaded: number } {
-    return { voices: this.voices, running: this.ctx?.state === 'running', loaded: this.buffers.size };
+    return { voices: this.voices.count, running: this.ctx?.state === 'running', loaded: this.buffers.size };
   }
 }

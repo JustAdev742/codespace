@@ -81,6 +81,8 @@ export class MatchMode implements Mode {
   }
 
   step(sim: Sim): void {
+    // While most are still in the air there is time to look the land over.
+    Nav.of(sim.level).warm(24);
     for (const f of this.field) if (f.away && f.alive) this.hold(sim, f);
     this.flood.step(sim);
     this.stepCopies(sim);

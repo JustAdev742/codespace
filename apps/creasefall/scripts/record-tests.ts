@@ -29,10 +29,6 @@ writeFileSync(new URL('tests.json', root), `${JSON.stringify({
     unit: { passed: all.filter((t) => t.status === 'passed').length, failed: all.filter((t) => t.status !== 'passed').length },
     browser: { passed: runs.filter((c) => c.ok).length, failed: runs.filter((c) => !c.ok).length },
   },
-  // Tests the brief asks for that belong to later stages. They do not exist yet.
-  notWrittenYet: [
-    { stage: 5, area: 'bot perception, reaction time and aim error' },
-  ],
   unit: files,
   browser: play ? { when: play.when, webgpu: checks(play.webgpu), webgl2: checks(play.webgl2), touch: checks(play.touch) } : null,
   cost: cost?.cost ?? null,

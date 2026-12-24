@@ -3,6 +3,7 @@ import { RATE } from '../src/audio/dsp.ts';
 import { score } from '../src/audio/music.ts';
 import { SOUNDS, render } from '../src/audio/sounds.ts';
 import type { SoundId } from '../src/audio/sounds.ts';
+import { Voices } from '../src/audio/voices.ts';
 
 const ids = Object.keys(SOUNDS) as SoundId[];
 const rms = (d: Float32Array): number => Math.sqrt(d.reduce((a, x) => a + x * x, 0) / d.length);
@@ -84,5 +85,35 @@ describe('music', () => {
   });
   it('plays the same score every time', () => {
     expect(score(37, 0.5)).toEqual(score(37, 0.5));
+  });
+});
+
+describe('how many sounds play at once', () => {
+  it('still plays a step behind you while a hundred fight across the island', () => {
+    const v = new Voices();
+    let shots = 0;
+    for (let i = 0; i < 300; i++) if (v.take(90 + i % 200, 9, 0.8, true)) shots++;
+    expect(shots).toBeGreaterThan(4);
+    expect(shots).toBeLessThan(20);
+    expect(v.take(5, 3, 0.4, false)).toBe('near');
+  });
+  it('leaves out what nobody could hear', () => {
+    const v = new Voices();
+    expect(v.take(900, 9, 0.8, true)).toBeNull();
+    expect(v.take(80, 3, 0.3, false)).toBeNull();
+    expect(v.count).toBe(0);
+  });
+  it('keeps room for shots close by when small noises have used the rest, and never goes without end', () => {
+    const v = new Voices();
+    for (let i = 0; i < 200; i++) v.take(8, 4, 0.5, false);
+    const small = v.count;
+    expect(v.take(8, 9, 0.8, false)).toBeNull();
+    expect(v.take(8, 9, 0.8, true)).toBe('near');
+    for (let i = 0; i < 200; i++) v.take(8, 9, 0.8, true);
+    expect(v.count).toBeGreaterThan(small);
+    expect(v.count).toBeLessThan(90);
+    const full = v.count;
+    v.free('near');
+    expect(v.count).toBe(full - 1);
   });
 });

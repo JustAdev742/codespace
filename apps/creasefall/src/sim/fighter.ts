@@ -69,6 +69,8 @@ export class Fighter {
   peakFall = 0;
   /** Seconds spent hanging between things too steep to stand on. */
   wedged = 0;
+  /** Where it was when that began. */
+  readonly hung: Vec3 = { x: 0, y: 0, z: 0 };
   slideTime = 0;
   sinceSlide = 9;
   glideLeft: number = BALANCE.glide.charge;

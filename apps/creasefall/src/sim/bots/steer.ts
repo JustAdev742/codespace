@@ -120,7 +120,7 @@ function breach(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind, dx: number, dz
   const shoot = (): void => { if (f.weapon && f.weapon.mag > 0) cmd.buttons |= Button.Fire; else m.breach = Math.min(m.breach, tick + 20); };
   if (w.kind !== PANEL) {
     // Slopes and domes are cut wherever it stands.
-    if (look(f, cmd, m, yawOf(w.x - p.x, w.z - p.z), -0.34) < 0.12) { if (w.cut === 0 && tick - m.cutTick > 30) refold(sim, f, cmd, m, w.id); else shoot(); }
+    if (look(f, cmd, m, yawOf(w.x - p.x, w.z - p.z), clamp(Math.atan2(w.y + 1.4 - p.y - f.eye, Math.hypot(w.x - p.x, w.z - p.z)), -1.2, 0.6)) < 0.12) { if (w.cut === 0 && tick - m.cutTick > 30) refold(sim, f, cmd, m, w.id); else shoot(); }
     if (w.cut > 0) push(f, cmd, dx, dz);
     return true;
   }
@@ -194,8 +194,11 @@ function unstick(sim: Sim, f: Fighter, cmd: InputCommand, m: Mind): void {
       return;
     }
   }
+  // Boxed in by paper, its own or somebody else's: one sheet after another has to go.
+  const folded = m.stuck >= 3 ? [...sim.folds.near(p.x, p.z, 3)].filter((w) => w.fallAt < 0 && Math.abs(w.y - p.y) < 2.4) : [];
+  if (m.stuck >= 4 && beat === 8 && folded.length > 0) { m.wall = folded[m.rng.int(folded.length)]!.id; m.breach = tick + 200; m.wallSide = 0; return; }
   // Walls have an answer in this world.
-  if (m.stuck >= 3 && beat === 8 && f.sheets[f.stock]! >= BALANCE.fold.cost && f.grounded) { cmd.piece = SLOPE; cmd.buttons |= Button.Place; }
+  if (m.stuck >= 3 && folded.length < 2 && beat === 8 && f.sheets[f.stock]! >= BALANCE.fold.cost && f.grounded) { cmd.piece = SLOPE; cmd.buttons |= Button.Place; }
   if (f.folding >= 0 && beat > 14) cmd.piece = -2;
 }
 

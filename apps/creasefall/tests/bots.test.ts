@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { BALANCE, SKILLS, TEMPERS } from '../src/config/balance.ts';
 import type { Difficulty, Temper, WeaponId } from '../src/config/balance.ts';
 import { DEG } from '../src/core/math.ts';
+import { Rng } from '../src/core/rng.ts';
 import { aimError } from '../src/sim/bots/fight.ts';
 import { makeMind } from '../src/sim/bots/mind.ts';
 import type { Mind } from '../src/sim/bots/mind.ts';
@@ -12,13 +13,20 @@ import { heatAt } from '../src/sim/bots/decide.ts';
 import { walk } from '../src/sim/bots/steer.ts';
 import type { Fighter } from '../src/sim/fighter.ts';
 import { buildIsland } from '../src/sim/island/island.ts';
+import { LANDMARKS } from '../src/sim/island/plan.ts';
 import { MatchMode } from '../src/sim/matchMode.ts';
 import { initPhysics } from '../src/sim/physics.ts';
 import { PANEL } from '../src/sim/pieceShapes.ts';
-import { Sim } from '../src/sim/sim.ts';
+import { Sim as World } from '../src/sim/sim.ts';
 import { Button } from '../src/sim/types.ts';
 import type { InputCommand, Level, SimEvent } from '../src/sim/types.ts';
 import { DT, emptyCommand, fieldSim, quietMode, run } from './helpers.ts';
+
+/** Worlds live in memory that nobody clears up by itself, and these tests make hundreds. The last few are kept, the rest go. */
+const worlds: World[] = [];
+class Sim extends World {
+  constructor(...args: ConstructorParameters<typeof World>) { super(...args); worlds.push(this); while (worlds.length > 8) worlds.shift()!.physics.dispose(); }
+}
 
 const secs = (s: number): number => Math.round(s / DT);
 const none = new Map<number, InputCommand>();
@@ -227,6 +235,22 @@ describe('finding the way', () => {
     expect(missed).toEqual([]);
   }, 60000);
 
+  it('comes in by the door and up the stairs from outside', () => {
+    const nav = Nav.of(island), missed: string[] = [];
+    for (const h of island.houses!) {
+      const top = h.stairs.map((s) => s?.top).filter((t) => t).at(-1);
+      if (!top || h.y < 0.5 || !nav.climb(top.x, top.y!, top.z)) continue;
+      for (const a of [0, 1, 2, 3]) {
+        const x = h.x + Math.sin(h.ry + (a * Math.PI) / 2) * 15, z = h.z + Math.cos(h.ry + (a * Math.PI) / 2) * 15;
+        if (nav.solid(x, z) || Math.abs(nav.floor(x, z) - h.y) > 1.5 || nav.house(x, z)) continue;
+        const sim = new Sim(3, island, quietMode()); sim.ink.level = -50;
+        const f = sim.spawn('Walker', { kind: 'player' }, x, nav.floor(x, z) + 0.05, z, 0);
+        if (lead(sim, f, top.x, top.z, top.y, secs(45)) < 0) missed.push(`${h.x.toFixed(0)},${h.z.toFixed(0)} from ${a}`);
+      }
+    }
+    expect(missed).toEqual([]);
+  }, 60000);
+
   it('crosses every bridge without getting its feet wet', () => {
     const wet: string[] = [];
     for (const [n, b] of island.bridges!.entries()) for (const [from, to] of [[b.a, b.b], [b.b, b.a]] as const) {
@@ -237,6 +261,16 @@ describe('finding the way', () => {
     }
     expect(wet).toEqual([]);
   }, 60000);
+
+  it('finds a real way between any two landmarks, however far apart, and never just a straight line through the sea', () => {
+    const nav = Nav.of(island), sim = new Sim(3, island, quietMode()), lost: string[] = [];
+    for (const a of LANDMARKS) for (const b of LANDMARKS) {
+      if (a === b) continue;
+      const way = nav.route(sim.ink, sim.fire, a.x, a.z, b.x, b.z);
+      if (way.length < 2 && !nav.clear(sim.ink, a.x, a.z, b.x, b.z)) lost.push(`${a.id} to ${b.id}`);
+    }
+    expect(lost).toEqual([]);
+  });
 
   it('gets on to a bridge at its near end, whichever side it comes from', () => {
     const nav = Nav.of(island), sim = new Sim(3, island, quietMode()), off: string[] = [];
@@ -257,6 +291,45 @@ describe('finding the way', () => {
     expect(lead(sim, f, 2, -30, undefined, secs(20))).toBeGreaterThan(0);
     expect([...sim.folds.pieces.values()].some((p) => p.cut >= 1 && p.cut <= 3)).toBe(true);
   });
+});
+
+describe('walls, for bots and players alike', () => {
+  it('never lets a body sink into a wall it runs along, nor jams it there with a new piece', () => {
+    const rng = new Rng(5), sunk: string[] = [], jammed: string[] = [];
+    let folded = 0;
+    // Once with the full physics that anybody near a player gets, once with the shortcut for those far away.
+    for (const away of [false, true]) for (const h of island.houses!) for (let n = 0; n < 3; n++) {
+      const a = h.ry + (n % 4) * (Math.PI / 2), out = (n % 2 ? h.w : h.d) / 2 + 1.5, x = h.x + Math.sin(a) * out + rng.range(-2, 2) * Math.cos(a), z = h.z + Math.cos(a) * out - rng.range(-2, 2) * Math.sin(a);
+      if (h.y < 0.5 || Math.abs(island.heightAt(x, z) - h.y) > 0.8) continue;
+      const sim = new Sim(n + 1, island, { ...quietMode(), far: () => away }); sim.ink.level = -50;
+      const f = sim.spawn('Folder', { kind: 'player' }, x, h.y + 0.05, z, a);
+      f.giveAll(0); f.infiniteSheets = true; 
+      if (!sim.physics.fits('stand', f.pos)) continue;
+      // A head may graze a lintel by a few centimetres. That is not being in a wall.
+      const free = (): boolean => f.motion === 'mantle' || sim.physics.fits('stand', f.pos) || sim.physics.fits('stand', { ...f.pos, y: f.pos.y - 0.12 });
+      // Along the wall, leaning into it. Yaw 0 looks at -Z, so this looks at the house.
+      const at = `${h.x.toFixed(0)},${h.z.toFixed(0)} side ${n}${away ? ', far away' : ''}`;
+      let lean = 0, inside = 0, most = 0;
+      for (let t = 0; t < 300; t++) {
+        if (t % 12 === 0) lean = Math.atan2(f.pos.x - h.x, f.pos.z - h.z) + rng.range(-1.5, 1.5);
+        run(sim, f, 1, () => ({ lookYaw: lean - f.yaw, moveY: 1, buttons: t % 90 < 3 ? Button.Jump : 0 }));
+        inside = free() ? 0 : inside + 1; most = Math.max(most, inside);
+      }
+      // A quarter of a second would show.
+      if (most > 15) sunk.push(`${at}, ${most} ticks`);
+      const kind = n % 3 as 0 | 1 | 2, yaw = a + rng.range(-Math.PI, Math.PI);
+      const did = run(sim, f, 3, (t) => ({ lookYaw: yaw - f.yaw, piece: t === 0 ? kind : -1, buttons: Button.Place }));
+      if (!did.some((e) => e.type === 'fold')) continue;
+      folded++;
+      const { x: x0, y: y0, z: z0 } = f.pos;
+      let far = 0;
+      for (let d = 0; d < 8 && far < 0.8; d++) for (let t = 0; t < 40; t++) { run(sim, f, 1, () => ({ lookYaw: (d * Math.PI) / 4 - f.yaw, moveY: 1, buttons: t % 20 < 3 ? Button.Jump : 0 })); far = Math.max(far, Math.hypot(f.pos.x - x0, f.pos.y - y0, f.pos.z - z0)); }
+      if (far < 0.8) jammed.push(`${at}, kind ${kind}, got ${far.toFixed(2)} m`);
+    }
+    expect(folded).toBeGreaterThan(40);
+    expect(sunk).toEqual([]);
+    expect(jammed).toEqual([]);
+  }, 90000);
 });
 
 describe('jetties and huts on stilts', () => {

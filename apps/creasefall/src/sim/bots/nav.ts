@@ -14,6 +14,8 @@ const SWIM = 26;
 const WALLED = 34;
 /** And of one from the water on to the middle of a bridge, high above it. */
 const SIDEWAYS = 70;
+/** How strongly a search leans towards its goal. Over 1 it is quicker, and may miss the best way by as much at most. */
+const EAGER = 1.25;
 
 /** `y` marks a point that is not on the ground but on a stair or an upper floor: the way there is a straight line. */
 export interface Point { x: number; z: number; y?: number }
@@ -77,6 +79,7 @@ export class Nav {
   private readonly bridges: ReadonlyArray<Bridge>;
   private readonly heap = new Heap();
   private readonly gCoarse: Float32Array; private readonly fromCoarse: Int32Array; private readonly markCoarse: Int32Array;
+  private readonly done: Int32Array; private readonly known: Int32Array; private readonly price: Float32Array;
   private mark = 0;
 
   static of(level: Level): Nav {
@@ -100,6 +103,7 @@ export class Nav {
     const m = this.wide * this.deep;
     this.effort = new Float32Array(m); this.height = new Float32Array(m); this.deck = new Uint8Array(m); this.spot = new Float32Array(m * 2); this.tops = new Float32Array(m).fill(-1e9);
     this.gCoarse = new Float32Array(m); this.fromCoarse = new Int32Array(m); this.markCoarse = new Int32Array(m);
+    this.done = new Int32Array(m); this.known = new Int32Array(m); this.price = new Float32Array(m);
     this.joins = new Uint8Array(m * 9); this.built = new Uint8Array(m);
     this.summarise();
     this.skyline(level);
@@ -164,6 +168,17 @@ export class Nav {
     return null;
   }
 
+  /** The open metre inside a house that is nearest to a point, or null when the point itself is open. */
+  private within(h: HousePlan, p: Point): Point | null {
+    if (!this.solid(p.x, p.z)) return null;
+    let best: Point | null = null, least = 5;
+    for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) {
+      const x = Math.floor(p.x) + dx + 0.5, z = Math.floor(p.z) + dz + 0.5, d = Math.hypot(x - p.x, z - p.z);
+      if (d < least && !this.solid(x, z) && this.house(x, z) === h) { least = d; best = { x, z }; }
+    }
+    return best;
+  }
+
   /** The way up to a floor from the ground, or down again: stairs, one after the other. Null if there are none. */
   climb(x: number, y: number, z: number): Point[] | null {
     const h = this.house(x, z);
@@ -172,8 +187,14 @@ export class Nav {
     for (let n = 0; n < storey; n++) {
       const s = h.stairs[n];
       if (!s) return null;
-      // On the ground floor the usual search leads to the foot of the stairs; from there on it is straight ahead.
-      out.push(n === 0 ? { x: s.side.x, z: s.side.z } : { ...s.side }, { ...s.foot }, { ...s.top });
+      // On the ground floor the usual search leads into the room; from there on it is straight ahead. The foot of the stairs
+      // is often so close to a wall that the search would end on the wrong side of it.
+      if (n === 0) {
+        const near = this.within(h, s.side);
+        out.push(near ?? { x: s.side.x, z: s.side.z });
+        if (near) out.push({ ...s.side });
+      } else out.push({ ...s.side });
+      out.push({ ...s.foot }, { ...s.top });
     }
     return out;
   }
@@ -348,9 +369,25 @@ export class Nav {
     return this.joins[k] === 1;
   }
 
+  private warmed = 0;
+  /** Looks at a few more squares ahead of time, so that no single search has to look at them all. Changes no answer. */
+  warm(most: number): void {
+    const { wide, deep } = this;
+    for (let n = 0; n < most && this.warmed < wide * deep; this.warmed++) {
+      const i = this.warmed, c = i % wide, r = Math.floor(i / wide);
+      if (this.effort[i] === Infinity || this.deck[i]) continue;
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+        if ((dc === 0 && dr === 0) || c + dc < 0 || c + dc >= wide || r + dr < 0 || r + dr >= deep) continue;
+        const j = i + dr * wide + dc;
+        if (this.effort[j] === Infinity || (!this.built[i] && !this.built[j])) continue;
+        this.joined(i, dc, dr); n++;
+      }
+    }
+  }
+
   /** The way from one place to another over the whole map, as a few points to head for in turn. */
   route(ink: Ink, fire: Fire, ax: number, az: number, bx: number, bz: number, afloat = false): Point[] {
-    const { wide, deep, effort, height, heap, gCoarse, fromCoarse, markCoarse } = this;
+    const { wide, deep, effort, height, heap, gCoarse, fromCoarse, markCoarse, done, known, price } = this;
     const at = (x: number, z: number): number => Math.min(deep - 1, Math.max(0, Math.floor((z - this.z0) / COARSE))) * wide + Math.min(wide - 1, Math.max(0, Math.floor((x - this.x0) / COARSE)));
     const start = at(ax, az), goal = at(bx, bz), gc = goal % wide, gr = Math.floor(goal / wide), mark = ++this.mark;
     heap.clear();
@@ -358,28 +395,40 @@ export class Nav {
     heap.push(start, 0);
     let found = false;
     const hot = fire.burning.length > 0;
-    for (let guard = 0; heap.size > 0 && guard < 9000; guard++) {
+    while (heap.size > 0) {
       const i = heap.pop();
       if (i === goal) { found = true; break; }
+      if (done[i] === mark) continue;
+      done[i] = mark;
       const c = i % wide, r = Math.floor(i / wide), g = gCoarse[i]!;
       for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
         if ((dc === 0 && dr === 0) || c + dc < 0 || c + dc >= wide || r + dr < 0 || r + dr >= deep) continue;
         const j = i + dr * wide + dc;
-        let e = effort[j]!;
-        if (e === Infinity) { if (j !== goal) continue; e = 6; }
-        const x = this.x0 + (c + dc + 0.5) * COARSE, z = this.z0 + (r + dr + 0.5) * COARSE;
-        // Wading hurts and is slow, but it beats being cut off.
-        if (this.deck[j] ? this.sunk(ink, x, z) : height[j]! < ink.at(x, z) + 0.2) e += SWIM;
+        if (done[j] === mark) continue;
+        // What a square costs by itself is worked out once a search, and what a step into it adds below.
+        if (known[j] !== mark) {
+          known[j] = mark;
+          let v = effort[j]!;
+          if (v === Infinity && j === goal) v = 6;
+          if (v !== Infinity) {
+            const x = this.x0 + (c + dc + 0.5) * COARSE, z = this.z0 + (r + dr + 0.5) * COARSE;
+            // Wading hurts and is slow, but it beats being cut off.
+            if (this.deck[j] ? this.sunk(ink, x, z) : height[j]! < ink.at(x, z) + 0.2) v += SWIM;
+            if (hot && fire.burnsNear(x, z)) v += 6;
+          }
+          price[j] = v;
+        }
+        let e = price[j]!;
+        if (e === Infinity) continue;
         // On to a bridge, or off it, only at its ends.
         if (this.deck[i] !== this.deck[j] && !this.landing(this.deck[j] ? i : j, this.deck[j] ? j : i)) e += SIDEWAYS;
-        if (hot && fire.burnsNear(x, z)) e += 6;
         // The first step starts from where it really stands, which may be the other side of a wall.
         if (!(i === start && !this.deck[i] && !this.deck[j] ? this.reaches(ax, az, j) : this.joined(i, dc, dr))) e += WALLED;
         const climb = this.deck[i] || this.deck[j] ? 0 : Math.max(0, height[j]! - height[i]! - 2) * 0.35;
         const cost = g + (e + climb) * Math.hypot(dc, dr);
         if (markCoarse[j] === mark && gCoarse[j]! <= cost) continue;
         markCoarse[j] = mark; gCoarse[j] = cost; fromCoarse[j] = i;
-        heap.push(j, cost + Math.hypot(c + dc - gc, r + dr - gr));
+        heap.push(j, cost + Math.hypot(c + dc - gc, r + dr - gr) * EAGER);
       }
     }
     if (!found) return [{ x: bx, z: bz }];

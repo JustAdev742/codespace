@@ -5,9 +5,9 @@ textures, lettering, interface, sounds and music. There are no downloaded images
 
 **Play it now:** https://creasefall.onrender.com, on a computer or on a phone held sideways.
 
-**Where it stands:** stages 0 to 4 of 8 are finished. You can play a full match: leap from the lighthouse, glide to one
-of eight landmarks, scavenge, fold cover, and outlast ten opponents while the ink closes in. There is also a practice yard with
-every weapon, fire, ink, wind, a scored target drill and two timed runs. The 99 opponents come next. [PROGRESS.md](PROGRESS.md) has the detail.
+**Where it stands:** stages 0 to 5 are finished, and 6 and 7 are to come. You can play a full match: leap from the lighthouse, glide to one
+of eight landmarks, scavenge, fold cover, and outlast 99 opponents while the ink closes in. There is also a practice yard with
+every weapon, fire, ink, wind, a scored target drill and two timed runs. A replay of every defeat and looks to earn come next. [PROGRESS.md](PROGRESS.md) has the detail.
 
 ## Play
 
@@ -54,7 +54,7 @@ reloading, the four pieces and the fan or blotter sit under the right thumb, and
 |---|---|
 | `npm run dev` | Development server |
 | `npm run build` | Type check, then a production build in `dist/` |
-| `npm test` | Simulation, folding, fire, ink, wind, input, settings, sound and governor tests |
+| `npm test` | Simulation, folding, fire, ink, wind, bot, input, settings, sound and governor tests |
 | `npm run test:browser` | Plays the built game in real Chromium on WebGPU, on WebGL 2 and on a phone-sized touch screen, then measures its cost. Build first. |
 | `npm run check` | All of the above, and rewrites `tests.json` from the results |
 | `npm run font` | Rebuilds the display font from `src/type/glyphs.ts` |

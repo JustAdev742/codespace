@@ -22,6 +22,7 @@ const moved: MoveResult = { dx: 0, dy: 0, dz: 0 };
 const raised = vec();
 /** Landing a little short of a ledge still counts. */
 const AIR_CATCH = 0.3;
+const SIDE = BALANCE.body.radius + 0.08;
 const MIN_FLOOR = Math.cos((M.maxSlopeDeg * Math.PI) / 180);
 const DOWN = vec(0, -1, 0);
 const UP = vec(0, 1, 0);
@@ -210,7 +211,8 @@ function stepSlide(f: Fighter, crouchHeld: boolean): void {
 function stride(sim: Sim, f: Fighter, dx: number, dz: number): boolean {
   if (f.motion !== 'ground' || f.inInk) return false;
   const { level } = sim, nav = Nav.of(level), p = f.pos, x = p.x + dx, z = p.z + dz;
-  if (!nav.bare(x, z) || Math.abs(p.y - level.heightAt(p.x, p.z)) > 0.2) return false;
+  // The body is wider than the point it stands on, and a wall may begin right behind the next square.
+  if (!nav.bare(x - SIDE, z - SIDE) || !nav.bare(x + SIDE, z - SIDE) || !nav.bare(x - SIDE, z + SIDE) || !nav.bare(x + SIDE, z + SIDE) || Math.abs(p.y - level.heightAt(p.x, p.z)) > 0.2) return false;
   const y = level.heightAt(x, z);
   if (Math.abs(y - p.y) > 0.3 || y < sim.ink.at(x, z) + 0.05) return false;
   for (const _ of sim.folds.near(x, z, 2.5)) return false;
@@ -261,6 +263,12 @@ function integrate(sim: Sim, f: Fighter): void {
   const y0 = p.y;
   p.x += mx; p.z += mz;
   if (!wasGrounded) p.y += my;
+  if (want > 1e-6 && !sim.physics.fits(shape, p)) {
+    copy(raised, p);
+    // Out of the wall again, or not into it in the first place.
+    if (sim.physics.release(shape, raised)) { mx += raised.x - p.x; mz += raised.z - p.z; p.x = raised.x; p.z = raised.z; if (!wasGrounded) p.y = raised.y; }
+    else { p.x -= mx; p.z -= mz; mx = mz = 0; }
+  }
 
   // Find the floor. On foot it may be a step up or a slope down; in the air only a catch from above.
   let floor = null;
@@ -272,7 +280,8 @@ function integrate(sim: Sim, f: Fighter): void {
       const n = floor.normal;
       const into = v.x * n.x + v.y * n.y + v.z * n.z;
       if (into < 0) { v.x -= n.x * into; v.y -= n.y * into; v.z -= n.z * into; }
-      if (p.y < floor.y) p.y = floor.y;
+      // Up on to it only as far as the head has room.
+      if (p.y < floor.y) p.y += sim.physics.move(shape, p, 0, floor.y - p.y, 0, moved).dy;
       floor = null;
     }
   }
@@ -322,8 +331,11 @@ function integrate(sim: Sim, f: Fighter): void {
       f.jumpedFromGround = false;
     }
     // Caught between two steep things with nothing to stand on: that counts as standing, or nobody could ever leave.
-    f.wedged = !wasGrounded && dy < 0 && Math.hypot(p.x - f.prevPos.x, p.y - f.prevPos.y, p.z - f.prevPos.z) < 0.004 ? f.wedged + DT : 0;
-    if (f.wedged > 0.12) { f.wedged = 0; f.grounded = true; f.airTime = 0; f.jumpedFromGround = false; f.peakFall = 0; f.sinceLand = 9; v.y = 0; if (f.motion === 'air') f.motion = 'ground'; f.flight = false; return; }
+    // Trembling in one spot counts as well.
+    const { hung } = f, still = !wasGrounded && dy < 0 && Math.hypot(p.x - f.prevPos.x, p.y - f.prevPos.y, p.z - f.prevPos.z) < 0.004;
+    if (wasGrounded || Math.hypot(p.x - hung.x, p.y - hung.y, p.z - hung.z) > 0.12) { copy(hung, p); f.wedged = 0; }
+    else f.wedged += still ? DT * 3 : DT;
+    if (f.wedged > 0.36) { f.wedged = 0; f.grounded = true; f.airTime = 0; f.jumpedFromGround = false; f.peakFall = 0; f.sinceLand = 9; v.y = 0; if (f.motion === 'air' || f.motion === 'glide') f.motion = 'ground'; f.flight = false; return; }
     f.grounded = false;
     f.airTime += DT;
     f.peakFall = Math.max(f.peakFall, -v.y);

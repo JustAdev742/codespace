@@ -1,6 +1,6 @@
 # Creasefall: progress
 
-Plan: eight stages, each finished to a playable standard before the next one starts. Stages 0 to 4 are done.
+Plan: eight stages, each finished to a playable standard before the next one starts. Stages 0 to 5 are done.
 Play the current build at https://creasefall.onrender.com.
 
 | Stage | What | State |
@@ -10,8 +10,8 @@ Play the current build at https://creasefall.onrender.com.
 | 2 | Folding, refolding, damage, collapse. Also touch controls and hosting, added on request | Done |
 | 3 | Fire, ink and wind acting on everything, with the fan and the blotter | Done |
 | 4 | Island, loot, launch, closing zone, a full match with 10 simple bots | Done |
-| 5 | Real bot behaviour, then 99 of them | Next |
-| 6 | Art, animation, audio, menus, replay, cosmetics | Not started, though the look, menus and sound of what exists are meant to stay |
+| 5 | Real bot behaviour, then 99 of them | Done |
+| 6 | Art, animation, audio, menus, replay, cosmetics | Next, though the look, menus and sound of what exists are meant to stay |
 | 7 | Performance, balance, polish | Not started |
 
 ## What works now
@@ -24,6 +24,12 @@ Play the current build at https://creasefall.onrender.com.
 - **A match:** one click from the title to the top of the lighthouse, a leap, a glide to wherever you look, then the last
   one folded wins. The result says who, what, from where and what they had left, or how you won, and one button starts the next.
   After a defeat the camera follows whoever is left.
+- **Ninety-nine opponents:** they see and hear only what a player in their place could, and need 250 to 600 ms to react. They
+  scout, take cover, come round the side, fold walls and slopes, cut doors, mend, run out of rounds, lose their nerve, make
+  mistakes, burn people out from behind card and get off low ground before the ink comes. Four temperaments want different
+  things: hunters go looking, builders fold, scavengers collect, survivors keep away. Difficulty changes how well they see,
+  aim, react and decide, never health or damage.
+- **News that matters:** defeats nearby, your own, and all of them once twelve are left. A note says when 50, 25, 10 and 5 stand.
 - **Loot:** five rarities, refills, sheets, laminate sleeves, paste and gadgets lie about, and envelopes hold better things.
   Each landmark leans towards its own kind. Whoever goes down spills what they carried.
 - **Mending:** a sleeve adds laminate and paste heals, each in its own time. Shooting stops it and uses nothing up.
@@ -68,13 +74,15 @@ Taken on this build with `npm run test:browser`. The build machine has no graphi
 |---|---|
 | 60 fps at 1080p on a mid-range laptop | **Not measured.** Software drawing manages a few frames a second, which says nothing about a real card. Needs a run on a real laptop: press F3 in the game. |
 | Work per frame on the processor | 0.94 ms for simulation, animation and interface together with 363 pieces standing, and 2.1 ms with 490 squares of straw on fire, of a 16.7 ms budget |
-| One simulation tick with ten bots on the island | 0.15 to 0.18 ms on average, 12 to 15 ms at worst. The worst ones are to be spread out in stage 5. |
-| Under 300 draw calls | Island: 151 to 208 from the lamp, 217 in flight, 136 to 160 at the landmarks. Yard: 205 to 220. All at high quality. |
-| Triangles | 419,000 to 792,000 on the island |
-| Playable within 5 seconds of loading | 3.0 to 3.7 s on WebGPU and 4.0 to 4.8 s on WebGL 2, served from the same machine and drawn in software. Download is about 2 MB compressed, so a slow connection adds its own time. |
+| One simulation tick with 99 bots | 1.0 to 1.3 ms on average over the first 400 s, 99 of 100 under 4.1 ms. In 24,000 ticks 2 or 3 took over 12 ms and none over 16. In a browser drawing in software at the same time: 3 ms on average, 22 to 31 ms at worst. |
+| Under 300 draw calls | Island: 157 to 209 from the lamp, 211 in flight, 129 to 165 at the landmarks. Yard: 206 to 221. All at high quality. The whole field of 99 in one view adds bodies, not calls: 100 to 110 in all at low quality. |
+| Triangles | 415,000 to 872,000 on the island |
+| Playable within 5 seconds of loading | 2.9 to 3.0 s on WebGPU and 3.4 to 3.6 s on WebGL 2, served from the same machine and drawn in software. Download is about 2 MB compressed, so a slow connection adds its own time. |
 | Title to gliding within 15 seconds | 1.7 s after the click |
 | The next match within 10 seconds | In the air 0.5 to 1.5 s after the click |
-| Ten bots, a whole match | 5 to 9 minutes; the ink allows 10.3 |
+| A whole match lasts 10 to 12 minutes | 9.3 to 11.7 minutes with 99 bots. 15 of 17 matches fell inside the range, two ended early at 9.3 and 9.8. |
+| How a match goes | Of 100, about 85 stand after one minute, 55 after two, 38 after three, 18 after five. 2 to 8 are lost to the ink, 0 to 5 to a fall. |
+| Bots getting nowhere | 7 to 13 of about 20,000 bot-seconds in the last three matches |
 | Press to action | The same frame: a new press runs a simulation tick at once |
 | Time to defeat a full target at ideal range, perfect aim | Stapler 1.07 s, Band Repeater 1.33 s, Compass 1.67 s, Hole Punch 2.0 s, Wax Cannon 2.7 s |
 
@@ -105,6 +113,23 @@ Taken on this build with `npm run test:browser`. The build machine has no graphi
   player hears.
 - The land and buildings cast shadows through merged copies that are never drawn themselves. That took the view from the
   lamp from 332 draw calls to 208 without changing the picture.
+
+**Opponents**
+- A bot has a mind and a pair of thumbs. The mind knows only its contacts: who it saw, heard or was hit by, where, and how long
+  ago. The thumbs make the same input commands a player makes, with a turning speed and an aim error.
+- Seeing takes a clear line, a field of view and time. Being far, crouched, still, or behind vellum or smoke takes longer. What was
+  half noticed is kept between looks.
+- Aim error grows with distance, with how fast either of the two moves, and with stress. It shrinks the longer a target is watched.
+- Nerve is one number. Hits, near misses, numbers and fire lower it. When it breaks, the temperament decides what happens:
+  run, fold a box, freeze, or shoot wildly.
+- Whether to fight is a guess at the odds from what the bot has and what it saw, and it is sometimes wrong.
+- Far from the player (150 m, back at 135) bots think less often and walk without the physics engine, at the same speed and on the
+  same ground. Nothing else about them changes, and the switch happens where nobody can tell.
+- Finding the way uses two maps: 8 m squares for the whole island and 1 m squares close by. At most one long search runs in a tick.
+- The title screen plays a match of 24, because it is only a backdrop.
+- Everybody has a thin cut-paper edge that grows with distance, and clothes that nothing on the island is dyed in. Before this,
+  people at 60 m could not be told from straw.
+- Far sounds share twelve voices. A battle across the island is a murmur and never takes the place of the steps behind you.
 
 **Fire, ink and wind**
 - One rule set, applied to everything alike. Every flame gives heat to its neighbours each tenth of a second, multiplied by
@@ -167,6 +192,26 @@ Taken on this build with `npm run test:browser`. The build machine has no graphi
   release is started by hand and then checked in a browser.
 - `tests.json` is written from real results by `scripts/record-tests.ts` and is not edited by hand.
 
+## Fixed at the end of stage 5
+
+The three weakest things found by playing it and looking at the screenshots:
+1. People blended into the land. They now have a paper edge and dyed clothes.
+2. Bots got stuck: in cracks, behind stairs, in boxes of their own paper, and in the middle of the sea. The causes are below.
+3. The sound of 99 people was a pile. Every shot on the island took a full voice, and shots were let past the limit.
+
+What the new tests and long runs brought to light:
+- Strangers that a bot had half noticed were forgotten at the next look, so it almost never spotted anybody by eye.
+- Searches for a way across the island gave up too early, and the bot then set off in a straight line through the sea. 16 of the 56
+  ways between landmarks were lost like this. The search is now finished every time, with a fifteenth of the work, which also removed
+  nearly all slow ticks.
+- One bridge from stage 4 led nowhere. It was moved.
+- Far bots could walk partly into walls, because only the middle of the body was checked.
+- Under a low ceiling, jumping at a steep edge pushed the head into the ceiling. This one affected players as well.
+- Bots who panicked in the ink folded a box around themselves and drowned in it.
+
+Also fixed: on phones the warnings covered the news and pickup notes covered the prompt, and somebody caught trembling in a crack
+could stay there for minutes.
+
 ## Fixed at the end of stage 4
 
 The three weakest things found by playing it and looking at the screenshots:
@@ -222,11 +267,10 @@ tap off a ledge did not open it.
 - Gamepad support is tested with a simulated pad, not a physical one.
 - Nobody has listened to the sound yet. Checks confirm that all 75 sounds are generated without errors, not that they
   sound good.
-- Smoke hides things from people but not yet from bots. That comes with stage 5.
-- A match against ten bots is over in 5 to 9 minutes, because ten are not many. The ink itself allows 10.3 minutes. This is to be judged with 99.
+- Two of 17 matches ended a little before the 10 minutes asked for. Pacing is looked at again in stage 7.
+- The matches measured are bots among themselves. How hard they are for a person has not been judged by one yet.
 - The brief's 5-second defeat replay belongs to stage 6. The defeat card is there now, the replay is not.
 
-## Next: stage 5
+## Next: stage 6
 
-Bots that scout, flank, build, panic, retreat and make mistakes, that use fire and wind on purpose, and 99 of them, with a
-cheaper simulation far away. Tests for perception, reaction time and aim error written alongside.
+Art, animation and sound taken further, menus, the 5-second replay of every defeat, and looks to earn by playing.

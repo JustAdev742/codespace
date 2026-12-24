@@ -486,7 +486,7 @@ async function island(s: Session): Promise<void> {
     await page.click('text=Launch a match'); await s.advance(100);
     const r = await page.evaluate(() => ({ state: creasefall.state as string, away: creasefall.player.away, left: creasefall.match!.left, bots: creasefall.match!.options.bots}));
     expect(r.state === 'playing' && r.away, 'not waiting in the lamp');
-    expect(r.left === r.bots + 1, `${r.left} in the match`);
+    expect(r.bots === 99 && r.left === 100, `${r.left} in the match`);
     expect(/You leave in/.test(await text('.slip')), 'no countdown');
     await s.shot('lamp');
     return `${r.left} in the match`;
@@ -551,6 +551,61 @@ async function island(s: Session): Promise<void> {
     await s.advance(480); await s.shot('rising');
     const after = await page.evaluate(() => creasefall.sim.ink.at(-262, 300));
     expect(after > before.level + 0.05, 'the ink did not move');
+  });
+  await s.check('the whole field in one view stays within the draw call budget', async () => {
+    await stand(-150, 200, 2.5);
+    const r = await page.evaluate(() => {
+      const g = creasefall, f = g.player, H = g.sim.level.heightAt, seen = (g as unknown as { fighters: { shown: number } }).fighters, yaw = f.yaw;
+      const crowd = g.match!.field.filter((b) => b !== f && b.alive).map((b) => ({ b, x: b.pos.x, y: b.pos.y, z: b.pos.z, away: b.away, flight: b.flight, motion: b.motion }));
+      const line = (from: number): void => crowd.forEach(({ b }, n) => {
+        const ahead = from + Math.floor(n / 11) * 4, side = ((n % 11) - 5) * 1.2, x = f.pos.x - Math.sin(yaw) * ahead + Math.cos(yaw) * side, z = f.pos.z - Math.cos(yaw) * ahead - Math.sin(yaw) * side;
+        b.away = b.flight = false; b.motion = 'ground'; b.place(x, H(x, z) + 0.05, z, 0);
+      });
+      const drawn = (): number => { g.camera.snap(); g.advance(1); g.advance(0, true); return seen.shown; };
+      line(8); const shown = drawn(), draws = g.view.stats().calls;
+      // Close ones are kept even out of view, for the shadow they may throw into it. At 60 m they are not.
+      line(60); const far = drawn();
+      f.yaw = yaw + Math.PI; const turned = drawn();
+      for (const c of crowd) { c.b.away = c.away; c.b.flight = c.flight; c.b.motion = c.motion; c.b.place(c.x, c.y, c.z, c.b.yaw); }
+      return { crowd: crowd.length, shown, draws, far, turned };
+    });
+    expect(r.crowd >= 70 && r.shown >= r.crowd, `${r.shown} of ${r.crowd} drawn`);
+    expect(r.draws < 300, `${r.draws} draw calls`);
+    expect(r.far >= r.crowd && r.turned <= 3, `${r.far} drawn at 60 m, ${r.turned} with them behind the camera`);
+    return `${r.shown} drawn in ${r.draws} calls, ${r.turned} after turning away`;
+  });
+  await s.check('the news tells of your own fights and of those nearby, not of all 99', async () => {
+    const r = await page.evaluate(() => {
+      const g = creasefall, f = g.player, others = g.match!.field.filter((b) => b !== f && b.alive), off = (b: typeof f): number => Math.hypot(b.pos.x - f.pos.x, b.pos.z - f.pos.z);
+      const far = others.filter((b) => off(b) > 260).slice(0, 2), mine = others.find((b) => !far.includes(b))!;
+      g.sim.damage(far[0]!, 900, far[1]!.id, 'band', { ...far[0]!.pos }, { x: 0, y: 0, z: 1 }, false, 9);
+      g.sim.damage(mine, 900, f.id, 'band', { ...mine.pos }, { x: 0, y: 0, z: 1 }, false, 9);
+      g.advance(2);
+      return { far: far[0]!.name, mine: mine.name, feed: document.querySelector('.feed')!.textContent! };
+    });
+    expect(r.feed.includes(r.mine), 'your own is missing');
+    expect(!r.feed.includes(r.far), 'a defeat across the island is in the news');
+  });
+  if (s.label === 'webgpu') await s.check('ninety-nine opponents fight, fold and flee by themselves', async () => {
+    const r = await page.evaluate(async () => {
+      const g = creasefall, none = new Map(), t0 = performance.now();
+      g.playMatch();
+      const { sim } = g, m = g.match!, told = { shots: 0, folds: 0, downs: 0, ink: 0 };
+      let worst = 0;
+      for (let n = 0; n < 60 * 150; n++) {
+        const a = performance.now(); sim.step(none);
+        for (const ev of sim.drain()) { if (ev.type === 'shot') told.shots++; else if (ev.type === 'fold') told.folds++; else if (ev.type === 'out') { told.downs++; if (ev.cause === 'ink') told.ink++; } }
+        worst = Math.max(worst, performance.now() - a);
+        if (n % 1500 === 0) await new Promise((done) => setTimeout(done));
+      }
+      const left = m.left, tick = (performance.now() - t0) / 9000;
+      // The player only stood there, so the next check starts afresh.
+      g.playMatch();
+      return { ...told, left, tick, worst };
+    });
+    expect(r.shots > 500 && r.folds > 40 && r.downs > 15, JSON.stringify(r));
+    expect(r.ink < r.downs / 3, `${r.ink} of ${r.downs} lost to the ink`);
+    return `after 150 s: ${r.left} left, ${r.shots} shots, ${r.folds} folds, ${r.ink} lost to the ink, ${r.tick.toFixed(2)} ms a tick, ${r.worst.toFixed(0)} ms at worst`;
   });
   await s.check('a defeat says who, with what and from where', async () => {
     await stand(-150, 200, 2.5);
