@@ -19,8 +19,8 @@ Start here, then read [DECISIONS.md](DECISIONS.md), [`scorecard.json`](../scorec
 | Check | Command | Last result |
 |---|---|---|
 | Validation and unit tests | `./dev.sh test` | 200 tests with 913 measurements, all passed (24 December 2026, Xeon at 2.1 GHz, 4 threads) |
-| Address and undefined-behaviour checks | `./dev.sh asan` | the same 200 tests, all passed |
-| 10,000 random runs: drops, rollovers, kerbs, pile-ups, random inputs | `./dev.sh robust 10000` | no faults (nothing infinite, no explosion, no gain of energy) in 45,982 car seconds; 7,850 runs with bent or broken parts; energy books off by at most +1.1 % and -0.9 % |
+| Address and undefined-behaviour checks | `./dev.sh asan` | the same 200 tests with fewer random runs, all passed |
+| 10,000 random runs: drops, rollovers, kerbs, pile-ups, random inputs | `./dev.sh robust 10000` | no faults (nothing infinite, no explosion, no energy off by more than 2 %) in 45,982 car seconds; 7,850 runs with bent or broken parts; energy books off by at most +1.1 % and -0.9 % |
 | The same crash on x64 (clang and gcc), WebAssembly and ARM64 (emulated) | `./dev.sh hashes` | 360 of 360 hashes equal on all four |
 | npm package in node, a page and a worker, the quick start in an empty folder, and a drive through the playground | `./dev.sh web-test` | all passed, in Chromium 159 |
 | Unreal, Unity and Godot adapters | `./dev.sh unreal`, `unity`, `godot` | all parts passed: Godot 4.8 in the engine, Unity and Unreal against stand-ins (below) |
@@ -41,7 +41,7 @@ Start here, then read [DECISIONS.md](DECISIONS.md), [`scorecard.json`](../scorec
 - **Crash cost** misses its target by far: the first second is 1.2 times cheaper than the baseline's (1.9 times at 200 Hz) and not at equal error, because the baseline is closer to its own finer runs; its worst frame is 2.4 times longer.
   Against the baseline with half of its wheel nodes a crash costs slightly more. Folding metal needs the same 2000 substeps a second here, and a substep costs as much as a step of the baseline. DECISIONS section 62 has the profile and what could still be had.
 - **Driving at 400 Hz** costs about a quarter of the baseline, and three times as many cars fit into a frame. At 200 Hz, where the errors are no larger than the baseline's (a close call: DECISIONS section 63), driving is seven times
-  cheaper, and 4.7 to 5.2 times as many cars fit.
+  cheaper, and 4.6 to 5.2 times as many cars fit.
 - **Narrow poles** go a tenth to a fifth less deep into the pickup than in the published tests; the small car agrees with them. Members of the frame do not bend where they have no node.
 - Trucks, buses, buggies, karts and motorcycles have no published barrier test to be held against. Roofs are as strong as the strongest published ones.
 - The motorcycle needs about a seventh more distance to stop than the sports bike it is compared with. The kart grips far less than a racing kart on soft slicks.
