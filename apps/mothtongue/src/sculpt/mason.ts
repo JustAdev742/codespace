@@ -420,7 +420,7 @@ export function chimney(into: Skinned, x: number, z: number, from: number, to: n
   const w = wide;
   const four: [number, number, number, number][] = [[-w, w, w, w], [w, w, w, -w], [w, -w, -w, -w], [-w, -w, -w, w]];
   four.forEach(([ax, az, bx, bz], i) => masonry(into, faceOf(x + ax, z + az, x + bx, z + bz), { s0: 0, s1: w * 2, y0: from, y1: to, size: 0.78, seed: seed + i, deep: 0.1, green: 0.1 }));
-  coping(into, faceOf(x - w - 0.06, z, x + w + 0.06, z), 0, w * 2 + 0.12, to + 0.04, { wide: w * 2 + 0.16, thick: 0.07, long: 0.5, seed });
+  coping(into, faceOf(x - w - 0.06, z, x + w + 0.06, z), 0, w * 2 + 0.12, to + 0.04, { wide: w * 2 + 0.16, thick: 0.07, long: 0.5, seed, skin: rock('stone', 0.86) });
   const pot = { ...rock('madder', 0.55), layer: 'clay' as const, rough: 0.8 };
   pole(into, through([[x, to + 0.08, z], [x + 0.01, to + 0.24, z], [x, to + 0.42, z + 0.01]]), (u) => 0.15 - 0.05 * u + (u > 0.85 ? 0.03 : 0), pot, 0, { sides: 10, steps: 5, seed });
 }

@@ -12,6 +12,8 @@ import { HELD, held, type Held } from './held.ts';
 import * as clutter from './clutter.ts';
 import { edge, gable, gableWood } from './ruin.ts';
 import { cottageRoom } from './indoors.ts';
+import * as thrums from './thrums.ts';
+import { YARD_WALL } from '../sim/hill.ts';
 import { bench, breadBoat, cottage, cottageBack, cottageDoor, gateLeaf, inn, innSign, landing, portFrame, portLog, portcullis, quay, townWall, yard, yardDoor } from './slub.ts';
 import { RAFFIA, bale, baleEnds, hay, hayEnds, stook, stookEnds, straw } from './straw.ts';
 import { blade, board, cobble, core, feather, pole, through, type Side } from './sweep.ts';
@@ -839,6 +841,19 @@ const drawn = (thin: Plan['thin']): Plan => ({ make: () => [], thin, cell: 0.2, 
 
 /** Room for a tree to grow in. */
 const GROWN = { min: [-3.4, 0.2, -3.4] as P3, max: [3.4, 6.7, 3.4] as P3 };
+const ROUNDED = { min: [-2.4, 0.9, -2.4] as P3, max: [2.4, 3.9, 2.4] as P3 };
+
+/** The same thing, longer. */
+const stretched = (thin: NonNullable<Plan['thin']>, k: number): NonNullable<Plan['thin']> => (into, plain) => {
+  const from = into.position.length;
+  thin(into, plain);
+  for (let i = from; i < into.position.length; i += 3) {
+    into.position[i] = (into.position[i] as number) * k;
+    const n = [(into.normal[i] as number) / k, into.normal[i + 1] as number, into.normal[i + 2] as number];
+    const l = Math.hypot(...n) || 1;
+    for (const o of [0, 1, 2]) into.normal[i + o] = (n[o] as number) / l;
+  }
+};
 
 const ALL = {
   wain: { make: wain, cell: 0.06 },
@@ -913,13 +928,46 @@ const ALL = {
   goat: drawn(goat),
   goatslung: drawn(goatSlung),
   ...(Object.fromEntries(HELD.map((k) => [k, drawn(held(k))])) as Record<Held, Plan>),
+  // And the village on the hill.
+  foundry: drawn(thrums.foundry),
+  tholes: drawn(thrums.tholes),
+  bakery: drawn(thrums.bakery),
+  orrices: drawn(thrums.orrices),
+  hens: drawn(thrums.hens),
+  swithins: drawn(thrums.swithins),
+  empty: drawn(thrums.empty),
+  yardwall0: drawn(stretched(wall(0), (YARD_WALL[0].half + 0.02) / WALL.wide)),
+  yardwall1: drawn(stretched(wall(1), (YARD_WALL[1].half + 0.02) / WALL.wide)),
+  cart: drawn(thrums.cart),
+  cartwheel: drawn(thrums.cartWheel),
+  coop: drawn(thrums.coop),
+  feast: drawn(thrums.feast),
+  hogshead: drawn(thrums.hogshead),
+  settle: drawn(thrums.settle),
+  bellframe: drawn(thrums.bellFrame),
+  bell: drawn(thrums.theBell),
+  wedge: drawn(thrums.wedge),
+  homegate: drawn(thrums.homeGate),
+  flags: drawn(thrums.flags),
+  apple0: { make: () => thrums.appleCrown(0), thin: thrums.appleTree(0), cell: 0.27, room: ROUNDED },
+  apple1: { make: () => thrums.appleCrown(1), thin: thrums.appleTree(1), cell: 0.27, room: ROUNDED },
+  ladder: drawn(thrums.ladder),
+  basket: drawn(thrums.basket),
+  hen: drawn(thrums.hen(false)),
+  henflap: drawn(thrums.hen(true)),
+  jetty: drawn(thrums.jettyEast),
+  jettywest: drawn(thrums.jettyWest),
+  ferry: drawn(thrums.ferry),
+  ferryrope: drawn(thrums.ferryRope),
 } as const satisfies Record<string, Plan>;
 
 export type ThingName = keyof typeof ALL;
 export const THINGS = Object.keys(ALL) as ThingName[];
 /** What is in the field, which is wanted first, and what isn't wanted until she has left it. */
 export const NEAR = THINGS.slice(0, THINGS.indexOf('townwall'));
-export const FAR = THINGS.slice(NEAR.length);
+export const FAR = THINGS.slice(NEAR.length, THINGS.indexOf('foundry'));
+/** And what is only wanted by somebody who hasn't left home yet. */
+export const HOME = THINGS.slice(NEAR.length + FAR.length);
 
 const BOX = { min: [-5, -0.4, -2.4] as P3, max: [5, 6.6, 2.4] as P3 };
 

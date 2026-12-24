@@ -18,11 +18,11 @@ type Cuffs = Parameters<typeof sleeve>[3];
 const SIDES = ['L', 'R'] as const;
 /** Squirrel. */
 const FUR: Skin = { ...felted('timber', 1.05), scale: 7 };
-const sleeves = (r: Rest, skin: Skin | readonly [Skin, Skin], size: Cuffs, trim?: Skin): Lump[] =>
+export const sleeves = (r: Rest, skin: Skin | readonly [Skin, Skin], size: Cuffs, trim?: Skin): Lump[] =>
   SIDES.flatMap((s, i) => sleeve(r, s, 'color' in skin ? skin : (skin[i] as Skin), { shut: true, ...size }, trim));
 
 /** A forearm with nothing on it, for people who work for a living. */
-const bare = (r: Rest, c: Tint, light: number, thick: number): Lump[] =>
+export const bare = (r: Rest, c: Tint, light: number, thick: number): Lump[] =>
   SIDES.flatMap((s) => {
     const e = r.joint[BONE[`fore${s}`]] as P3;
     const w = r.joint[BONE[`hand${s}`]] as P3;
@@ -34,27 +34,27 @@ const bare = (r: Rest, c: Tint, light: number, thick: number): Lump[] =>
   });
 
 /** One of each. */
-const oddLegs = (r: Rest, look: Parameters<typeof legs>[1], left: Partial<Parameters<typeof legs>[1]>, right: Partial<Parameters<typeof legs>[1]>): Lump[] => {
+export const oddLegs = (r: Rest, look: Parameters<typeof legs>[1], left: Partial<Parameters<typeof legs>[1]>, right: Partial<Parameters<typeof legs>[1]>): Lump[] => {
   const LEFT: ReadonlySet<number> = new Set([BONE.thighL, BONE.shinL, BONE.footL]);
   return [...legs(r, { ...look, ...left }).filter((l) => LEFT.has(l.bone)), ...legs(r, { ...look, ...right }).filter((l) => !LEFT.has(l.bone))];
 };
 
 /** Something wound round the neck. */
-const wrap = (f: Frame, skin: Skin, o: { r?: number; thick?: number; up?: number; tilt?: number; bone?: number } = {}): Lump =>
+export const wrap = (f: Frame, skin: Skin, o: { r?: number; thick?: number; up?: number; tilt?: number; bone?: number } = {}): Lump =>
   lump(pit(ring([0, f.shoulder + (o.up ?? 0.04), 0.02], o.r ?? 0.115, (o.r ?? 0.115) * 0.94, o.thick ?? 0.034, [o.tilt ?? 0.12, 0, 0]), 0.007, 22, 5), o.bone ?? BONE.neck, skin, 0.012);
 
 /** A shawl over the shoulders, coming to a point behind and crossing in front. */
-const shawl = (base: Lump, f: Frame, skin: Skin, o: { front?: number; back?: number; off?: number } = {}): Lump =>
-  overlay(base, o.off ?? 0.032, (x, y, z) => f.shoulder - 0.09 - (z > 0 ? (o.front ?? 0.14) * Math.max(0, 1 - Math.abs(x) / 0.2) : (o.back ?? 0.2) * Math.max(0, 1 - Math.abs(x) / 0.24)) - y, skin, f, 0.4);
+export const shawl = (base: Lump, f: Frame, skin: Skin, o: { front?: number; back?: number; off?: number; top?: number } = {}): Lump =>
+  overlay(base, o.off ?? 0.032, (x, y, z) => Math.max(y - (o.top ?? 9), f.shoulder - 0.09 - (z > 0 ? (o.front ?? 0.14) * Math.max(0, 1 - Math.abs(x) / 0.2) : (o.back ?? 0.2) * Math.max(0, 1 - Math.abs(x) / 0.24)) - y), skin, f, 0.4);
 
-const apron = (base: Lump, f: Frame, skin: Skin, o: { to: number; top?: number; wide?: number; off?: number }): Lump =>
+export const apron = (base: Lump, f: Frame, skin: Skin, o: { to: number; top?: number; wide?: number; off?: number }): Lump =>
   overlay(base, o.off ?? 0.026, within((_x, y) => o.to - y, (_x, y) => y - (o.top ?? f.hip + 0.13), (_x, _y, z) => 0.05 - z, (x, y) => Math.abs(x) - (o.wide ?? 0.2) - Math.max(0, f.hip - y) * 0.12), skin, f, 0.4);
 
 /** Kept off the face by whatever is on top of it. */
-const under = (h: Head, l: Lump[], top: number): Lump[] => l.map((x) => ({ ...x, d: both(x.d, below(h.f.chin + h.s(top))) }));
+export const under = (h: Head, l: Lump[], top: number): Lump[] => l.map((x) => ({ ...x, d: both(x.d, below(h.f.chin + h.s(top))) }));
 
 /** A thread tied round something, with the ends left up, so that they will remember. */
-const tied = (at: P3, r: number, skin: Skin, bone: number, turn = 0): Trim => ({
+export const tied = (at: P3, r: number, skin: Skin, bone: number, turn = 0): Trim => ({
   on: (into, _worn, far) => {
     cord(into, (u) => [at[0] + Math.cos(u * 6.283) * r, at[1] + 0.004 * Math.sin(u * 6.283 + turn), at[2] + Math.sin(u * 6.283) * r], 0.0065, skin, bone, { turns: 9, steps: far ? 8 : 18, sides: 5 });
     for (const m of [-1, 1]) {
@@ -616,10 +616,10 @@ function fleece(base: Lump, f: Frame): Lump {
 }
 
 /** Every other hand's breadth in another colour. */
-const striped = (l: Lump, f: Frame, skin: Skin): Lump[] => [l, overlay(l, 0.004, (_x, y) => Math.abs((((y - f.hip) / 0.105) % 1 + 1) % 1 - 0.5) * 0.105 - 0.024, skin, f, 0.36, 0.003)];
+export const striped = (l: Lump, f: Frame, skin: Skin): Lump[] => [l, overlay(l, 0.004, (_x, y) => Math.abs((((y - f.hip) / 0.105) % 1 + 1) % 1 - 0.5) * 0.105 - 0.024, skin, f, 0.36, 0.003)];
 
 /** A cord laid round the bottom of a skirt, wherever the folds have taken it. */
-const hemmed = (y: number, skin: Skin, r: number): Trim => ({
+export const hemmed = (y: number, skin: Skin, r: number): Trim => ({
   on: (into, worn, far) => {
     const n = far ? 30 : 84;
     cord(into, (u) => worn.at(u * 6.2832, y, r * 0.6), r, skin, BONE.hips, { turns: 26, steps: n, sides: 5 });
