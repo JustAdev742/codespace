@@ -656,7 +656,10 @@ class WholeBot(HB.HouseBot):
         obj = self.h.holding
         need = 0.45 if obj is None else self._ahead(obj) + max(HS.OBJECTS[obj][1][:2]) + 0.08
         far = max(dist, need - self._free())
-        far = float(np.clip(far, 0.0, max(0.1, self._free(back=True) - 0.25)))
+        behind = self._free(back=True)
+        if behind < 0.3:                                # an armchair right behind it: stay (it sat down on the arm and fell)
+            return self.run(0.5)
+        far = float(np.clip(far, 0.0, max(0.1, behind - 0.25)))
         room = self._level_behind(far + 0.45) - 0.45    # (it needs most of that to come to a stand, on two feet)
         if room < 0.05:
             x, y, yaw = self.h.robot_pose()
