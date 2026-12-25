@@ -220,3 +220,4 @@ def full_xml(visual, seat_collision, leg_joints, arm_joints):
 TRIM = (-0.02, -0.07, -0.01)        # told to stand still, its walking policy slides sideways: this command really holds it
 BENDS = [(0.75, (0.86, 0.70), 0.53), (0.55, (0.76, 0.95), 0.52)]   # a dining table, a coffee table (see model.py)
 FRONT_ROOM = 0.27   # standing at furniture: its toes and thighs reach further forward than KESTREL's
+STEP_SPEED = 0.7    # m/s: any slower and its walk balances at the edge of a step down and never takes it (0.7: 3 of 3)

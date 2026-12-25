@@ -65,7 +65,7 @@ if _V in UNITREE:                    # Unitree H2-X (on the H2 model): model_h2x
     LOW_REACH, SIT_Z, STIFF_ANKLE, RISE, SIT = H2X.LOW_REACH, H2X.SIT_Z, H2X.STIFF_ANKLE, H2X.RISE, H2X.SIT
     REACH_SOLVE, ARM_GRAVITY_COMP, CALM_S = H2X.REACH_SOLVE, H2X.ARM_GRAVITY_COMP, H2X.CALM_S
     WALK_POLICY, BODY_NAME = H2X.WALK_POLICY, H2X.BODY_NAME
-    FRONT_ROOM = getattr(H2X, "FRONT_ROOM", 0.0)
+    FRONT_ROOM, STEP_SPEED = getattr(H2X, "FRONT_ROOM", 0.0), getattr(H2X, "STEP_SPEED", 0.4)
     TRIM, BENDS = getattr(H2X, "TRIM", (0.0, 0.0, 0.0)), getattr(H2X, "BENDS", [])
     WALK_SMOOTH = getattr(H2X, "WALK_SMOOTH", 0.0)
     WHOLE = getattr(H2X, "WHOLE", False)

@@ -107,7 +107,7 @@ def wrap(a):
 
 class HouseBot:
     EDGE = 0.03                     # m: a change of level it takes care over
-    STEP_SPEED = 0.4                # m/s over a doorstep
+    STEP_SPEED = getattr(KM, "STEP_SPEED", 0.4)     # m/s over a doorstep: slow, but not so slow that it won't step down
     LOOK = 0.6                      # m ahead that it starts to slow down and turn square to it
     stepped = -9.0                  # when it last took a step up or down with care: not stuck, just slow
     STEP_COST = 4.0                 # what crossing a change of level costs in the plan (per 10 cm cell near the edge)
@@ -448,16 +448,29 @@ class HouseBot:
         n = max(2, int(math.dist(a, b) / 0.05))
         return all(at((a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)) >= need for k in range(1, n))
 
+    def route(self, goal, keep=None):
+        """A path round the people in the way. If there is none, or only a long way round (out through the garden, for
+        someone who is just crossing the hall): the direct way, waiting for them or asking to pass."""
+        length = lambda q: sum(math.dist(a, b) for a, b in zip(q[:-1], q[1:]))      # noqa: E731
+        path = self.plan(goal, keep=keep)
+        x, y, _ = self.h.robot_pose()
+        usual = length(keep) if keep is not None and len(keep) > 1 else math.dist((x, y), goal)
+        if path is None or length(path) > usual + 3.0:
+            direct = self.plan(goal, people_hard=False)
+            if path is None or (direct is not None and length(path) > length(direct) + 4.0):
+                return direct
+        return path
+
     def goto(self, goal, face=None, stop=0.2, speed=0.7, max_s=120.0, target_person=None):
         """Walk to a floor point along a planned path; re-plan as things move. True on arrival."""
         h = self.h
-        path = self.plan(goal) or self.plan(goal, people_hard=False)     # someone in the way: plan, then wait for them
+        path = self.route(goal)
         if path is None:
             self.note = "no path"
             return False
         t0 = h.t
         last_plan = h.t
-        prog_t, prog_xy = h.t, h.robot_pose()[:2]
+        prog_t, prog_xy, prog_yaw, turned = h.t, h.robot_pose()[:2], h.robot_pose()[2], False
         waited = 0.0
         shuffles = i = 0
         while h.t - t0 < max_s:
@@ -480,7 +493,7 @@ class HouseBot:
                 if math.hypot(px - x, py - y) < self.sup.lim.person_target_gap + 0.05:
                     break
             if h.t - last_plan > 1.5:
-                p2 = self.plan(goal, keep=path[i:]) or self.plan(goal, people_hard=False)
+                p2 = self.route(goal, keep=path[i:])
                 if p2 is not None:
                     path = p2
                 last_plan = h.t
@@ -498,7 +511,7 @@ class HouseBot:
                 if not self.stairs(*fl):
                     return False
                 t0 += h.t - began                       # (its time is for the walk)
-                path = self.plan(goal) or self.plan(goal, people_hard=False)
+                path = self.route(goal)
                 if path is None:
                     return False
                 last_plan, prog_t, prog_xy = h.t, h.t, h.robot_pose()[:2]
@@ -511,7 +524,7 @@ class HouseBot:
             near = [h.floor_z(x + k * math.cos(yaw), y + k * math.sin(yaw)) for k in (-0.4, -0.2, 0.0, self.LOOK / 2, self.LOOK)]
             uneven = max(near) - min(near) > self.EDGE
             if uneven:
-                vmax = min(vmax, self.STEP_SPEED)
+                vmax = self.STEP_SPEED if self.STEP_SPEED > 0.4 and abs(b) < 0.4 else min(vmax, 0.4, self.STEP_SPEED)
             v = vmax * max(0.0, math.cos(b)) ** 2 * min(1.0, dgoal / 0.8 + 0.25)
             v = max(v, 0.18 * max(0.0, math.cos(b)) ** 4)
             if self.SQUARE and abs(b) > 0.6 and self.edge_near(x, y):       # beside a step: turn first, then go
@@ -541,20 +554,28 @@ class HouseBot:
             else:
                 waited = 0.0
             if h.t - max(prog_t, self.stepped) > 6.0:                                      # stuck: back off, mark the spot, re-plan
-                if math.hypot(x - prog_xy[0], y - prog_xy[1]) < 0.15 and not self.note.startswith("person"):
+                still = math.hypot(x - prog_xy[0], y - prog_xy[1]) < 0.15 and not self.note.startswith("person")
+                if still and not turned and abs(wrap(yaw - prog_yaw)) > 0.8:
+                    turned = True                       # it was turning round: that is getting on too, once
+                elif still:
                     if getattr(self, "debug", False):
                         self.log(f"  [{h.t:6.1f} s] (goal {goal[0]:.2f}, {goal[1]:.2f}, {dgoal:.2f} m away)")
                     self.log(f"  [{h.t:6.1f} s] (stuck at {x:.1f}, {y:.1f}; backing off and trying another way)")
-                    self.blocked = getattr(self, "blocked", []) + [(x + 0.35 * math.cos(yaw), y + 0.35 * math.sin(yaw), 0.25, h.t)]
+                    spot = x + 0.35 * math.cos(yaw), y + 0.35 * math.sin(yaw)
+                    if all(math.dist(spot, way[:2]) > 0.75 for way in h.b.ways):       # (half a doorway marked off, and
+                        self.blocked = getattr(self, "blocked", []) + [(*spot, 0.25, h.t)]      # it squeezed past the frame)
                     self.back_off(0.3)
-                    p2 = self.plan(goal) or self.plan(goal, people_hard=False)
+                    p2 = self.route(goal)
                     if p2 is None and self.blocked:             # the mark closed the only way (a doorway): drop the marks
                         self.blocked = []
-                        p2 = self.plan(goal) or self.plan(goal, people_hard=False)
+                        p2 = self.route(goal)
                     if p2 is None:
                         return False
                     path = p2
-                prog_t, prog_xy = h.t, h.robot_pose()[:2]
+                    turned = False
+                else:
+                    turned = False
+                prog_t, prog_xy, prog_yaw = h.t, h.robot_pose()[:2], h.robot_pose()[2]
         else:
             return False
         if face is not None:
@@ -1028,15 +1049,27 @@ class HouseBot:
         height, (hip height, pitch), how far ahead the hook works), or None."""
         return next((b for b in KM.BENDS if handle_rel >= b[0]), None)
 
-    def arm_through(self, points):
+    def arm_through(self, points, yaw):
         """Arm targets for a whole-body motion: the hook goes smoothly through [(time, world point), ...] while the body
-        moves under it, the other arm hanging. A function of the motion's time."""
+        moves under it, the other arm hanging. A function of the motion's time. The points are where they are for a body
+        facing yaw, and turn with it: an arm that chased points fixed in the room swung at every twist of the body, and
+        its swing twisted the body more, until it tipped over."""
         h = self.h
-        kf = [(0.0, h.hook_world())] + [(t, np.asarray(q, float)) for t, q in points]
+
+        def feet():
+            d, m = h.e.d[0], h.e.m
+            return 0.5 * (d.xpos[m.body("l_foot").id] + d.xpos[m.body("r_foot").id])[:2]
+
+        def turned(q, a):
+            c, s = math.cos(a), math.sin(a)
+            return np.array([q[0] * c - q[1] * s, q[0] * s + q[1] * c, q[2]])
+        mid = np.array([*feet(), 0.0])
+        kf = [(0.0, turned(h.hook_world() - mid, -h.robot_pose()[2]))] + [(t, turned(np.asarray(q, float) - mid, -yaw))
+                                                                          for t, q in points]
         last = [np.array(h.arms_now(), float)]
 
         def arms(t):
-            sh, el, _ = h.ik_right(SK.keyframes(kf, t))
+            sh, el, _ = h.ik_right(turned(SK.keyframes(kf, t), h.robot_pose()[2]) + np.array([*feet(), 0.0]))
             lean = 2 * math.asin(max(-1.0, min(1.0, math.sqrt(max(0.0, (1 - h.upright()) / 2)))))
             goal = np.array([-0.6 * lean, sh, -0.2, el])
             last[0] = last[0] + np.clip(goal - last[0], -4.0 * E.DT, 4.0 * E.DT)
@@ -1073,7 +1106,7 @@ class HouseBot:
             legs = [(0.0, w.legs_now())] + w._pose_path([(1.6, KM.STAND_HIP - 0.04, 0.30, 0.035), (4.0, z, tp, 0.03)], yaw)
             self._crouch_pose, self._bent = legs[-1][1], base
             arms = self.arm_through([(1.6, self.ahead(0.40, max(0.80, handle_rel + 0.30), right, base=base)),
-                                     (4.0, self.ahead(fwd - 0.03, handle_rel + 0.14, right, base=base))])
+                                     (4.0, self.ahead(fwd - 0.03, handle_rel + 0.14, right, base=base))], yaw)
             return w._run_balanced(legs + [(4.4, legs[-1][1])], arms, 4.4, max_s=14.0, release_stiff=False,
                                    **self.GATE)
         # slowly, weight kept a little forward: a fast crouch pushes the feet backwards, and on tiles they slide
@@ -1094,7 +1127,7 @@ class HouseBot:
     def rise(self):
         w = self.h
         if getattr(self, "_bent", None) is not None:       # up from a low table: the hand up first, still out over it
-            base, self._bent = self._bent, None
+            base, self._bent = (*self._bent[:2], w.robot_pose()[2]), None
             hook = w.hook_world()
             up = hook[2] - w.floor_under(*base[:2])
             legs = [(0.0, w.legs_now())] + w._pose_path([(1.6, KM.STAND_HIP - 0.07, 0.60, 0.04), (3.0, KM.STAND_HIP - 0.04, 0.25, 0.045),
@@ -1102,7 +1135,7 @@ class HouseBot:
             legs.append((5.2, w.e.default.copy()))
             top = max(up + 0.25, 0.88)
             arms = self.arm_through([(1.0, hook + [0, 0, 0.12]), (3.6, self.ahead(0.38, top, base=base)),
-                                     (5.2, self.ahead(0.36, top, base=base))])
+                                     (5.2, self.ahead(0.36, top, base=base))], base[2])
             ok = w._run_balanced(legs, arms, 5.2, max_s=14.0, **self.GATE)
             self.arms = list(w.arms_now())
             if not ok:

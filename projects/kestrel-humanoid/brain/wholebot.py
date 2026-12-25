@@ -131,6 +131,8 @@ class WholeBot(HB.HouseBot):
             e = HB.wrap(to - yaw)
             off = max(abs(side) - 0.05, 0.0) / 0.15 + max(abs(e) - 0.2, 0.0) / 0.4
             go = min(v, 0.4) if along > -0.25 else 0.4 * max(0.0, 1.0 - off) if along > -0.6 else 0.4 * max(0.3, 1.0 - off)
+            if -0.45 < along < 0.05 and abs(side) > wide / 2 - 0.24:
+                go = -0.2                               # a shoulder would meet the frame: back, and over to the middle first
             across = max(-0.2, min(0.2, -1.5 * side))
             return (go * math.cos(e) + across * math.sin(e), -go * math.sin(e) + across * math.cos(e),
                     max(-0.7, min(0.7, 1.5 * self.one_way(e))))

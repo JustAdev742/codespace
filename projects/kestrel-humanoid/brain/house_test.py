@@ -108,11 +108,14 @@ def setup(seed, walker=True, vacuum=True):
 
 
 def random_spot(h, rng, inside=True):
+    from scipy.ndimage import distance_transform_edt
+    import house as HS
+    room = distance_transform_edt(~h.occ_now()) * HS.GRID       # to the nearest thing, chairs and doors included
     for _ in range(500):
         x, y = rng.uniform(0.6, 13.4), rng.uniform(0.6, 9.4)
         if h.read(h.edge_dist, x, y) < 0.35:           # with one foot on a step nobody would start
             continue
-        if not h.occupied(x, y, 0.55) and all(math.dist((x, y), h.person_xy(n)) > 2.0 for n in h.b.people):
+        if h.read(room, x, y) > 0.45 and not h.occupied(x, y, 0.55) and all(math.dist((x, y), h.person_xy(n)) > 2.0 for n in h.b.people):
             return x, y
     return 7.0, 5.9
 
