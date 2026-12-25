@@ -1180,6 +1180,37 @@ class HouseBot:
         return np.array([x + fwd * math.cos(yaw) + right * math.sin(yaw), y + fwd * math.sin(yaw) - right * math.cos(yaw),
                          self.h.floor_under(x, y) + z])
 
+    def open_floor(self, goal, room=0.65):
+        """The last place on the way to goal, on its level, with this much room all round (m), or None."""
+        h = self.h
+        at = [p for p in self.plan(goal) or [] if abs(h.floor_z(*p) - h.floor_z(*goal)) < 0.03]
+        return next((p for p in reversed(at) if h.read(h.static_dist, *p) > room), None)
+
+    def raise_load(self, hook_z, clear_z, secs=1.3):
+        """Standing: the hook straight up to hook_z, close in front, and what hangs from it clear of clear_z before it goes
+        on. (Swung up, a stick vacuum went forward as it rose, and its foot caught under the table's edge.)"""
+        h, obj = self.h, self.h.holding
+        x, y, yaw = h.robot_pose()
+        hook = h.hook_world()
+        dx, dy = hook[0] - x, hook[1] - y
+        a0, r0, z0 = dx * math.cos(yaw) + dy * math.sin(yaw), dx * math.sin(yaw) - dy * math.cos(yaw), hook[2]
+        stood, t, lift = (x, y, yaw), 0.0, 0.0
+        while t < secs + 2.5:
+            s_ = min(1.0, t / secs)
+            s_ = s_ * s_ * (3 - 2 * s_)
+            ahead, right, z = a0 + s_ * (0.32 - a0), r0 + s_ * (REACH_RIGHT - r0), z0 + s_ * (hook_z - z0) + lift
+            x, y, yaw = h.robot_pose()
+            sh, el, _ = h.ik_right(np.array([x + ahead * math.cos(yaw) + right * math.sin(yaw), y + ahead * math.sin(yaw) - right * math.cos(yaw), z]))
+            now = np.array(self.arms, float)
+            self.arms = list(now + np.clip(np.array([0.0, sh, -0.2, el]) - now, -2.5 * E.DT, 2.5 * E.DT))
+            self.hold_step(stood)
+            t += E.DT
+            if t >= secs:
+                short = clear_z - (h.obj_pos(obj)[2] - HS.OBJECTS[obj][1][-1])
+                if short <= 0.0 or h.holding is None:
+                    break
+                lift = min(0.12, lift + 0.15 * E.DT)
+
     def load_room(self, pose, obj):
         """How far what hangs from the hook is from the furniture, with the robot standing there (m)."""
         x, y, yaw = pose
@@ -1911,19 +1942,18 @@ class HouseBot:
                     return False
             else:
                 pre = self.short_of((sx, sy), yaw, obj)          # stop short, raise the load, step in
-                if not self.goto(pre, face=yaw, stop=0.15, speed=0.6):
+                lift = top + 2 * half_h + hz + 0.08, top + 0.03
+                early = self.open_floor(pre) if 2 * half_h + hz > 0.6 else None
+                if early is not None:                            # something tall: raised where there is room all round
+                    if not self.goto(early, stop=0.25, speed=0.6):
+                        return False
+                    self.raise_load(*lift)
+                if not self.goto(pre, face=yaw, stop=0.15, speed=0.6 if early is None else 0.4):
                     return False
-                if self.load_room(h.robot_pose(), obj) < 0.02:   # still up against it
-                    self.align(pre, yaw, tol=0.06)
-                x, y, yaw = h.robot_pose()
-                over = np.array([x + 0.32 * math.cos(yaw) + REACH_RIGHT * math.sin(yaw),
-                                 y + 0.32 * math.sin(yaw) - REACH_RIGHT * math.cos(yaw), top + 2 * half_h + hz + 0.08])
-                sh, el, _ = h.ik_right(over)
-                raise_ = [(0.0, h.arms_now()), (1.2, [0.0, sh, -0.2, el])]
-                for k in range(int(1.3 / E.DT)):
-                    self.arms = list(SK.keyframes(raise_, k * E.DT))
-                    self.step()
-                self.arms = [0.0, sh, -0.2, el]
+                if early is None:
+                    if self.load_room(h.robot_pose(), obj) < 0.02:   # still up against it
+                        self.align(pre, yaw, tol=0.06)
+                    self.raise_load(*lift)
             self.align((sx, sy), yaw, tol=0.04)
             target = reach_point(fwd, right)
             fx, fy = f["xy"]
