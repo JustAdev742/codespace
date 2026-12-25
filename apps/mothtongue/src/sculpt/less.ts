@@ -3,6 +3,7 @@
 // wasn't a corner already, so all that comes out is another list of triangles over the same points.
 
 import type { Baked } from './jobs.ts';
+import { PRINT } from './sign.ts';
 
 /** For each corner, the first one there is in the same place. Along an edge there is one for each side of it. */
 function places(p: Float32Array): Int32Array {
@@ -107,6 +108,11 @@ export function less(b: Baked, steps: readonly number[]): Uint32Array[] {
     also[j] = i;
   }
   const faces = (was.length / 3) | 0;
+  /** How tall the letters are, if that is what it is. */
+  const letter = (f: number): number => {
+    const g = bake.length > 0 ? (bake[(was[f * 3] as number) * 2 + 1] as number) / PRINT : 0;
+    return g < 9 ? g : 0;
+  };
   const at = new Int32Array(faces * 3);
   const live = new Uint8Array(faces);
   // Which triangles meet at each place.
@@ -146,7 +152,7 @@ export function less(b: Baked, steps: readonly number[]): Uint32Array[] {
   let left = 0;
   for (let f = 0; f < faces; f++) {
     const [a, c, e] = [place[was[f * 3] as number] as number, place[was[f * 3 + 1] as number] as number, place[was[f * 3 + 2] as number] as number];
-    if (a === c || c === e || a === e) continue;
+    if (a === c || c === e || a === e || letter(f) > 0) continue;
     live[f] = 1;
     left++;
     at[f * 3] = a;
@@ -162,17 +168,18 @@ export function less(b: Baked, steps: readonly number[]): Uint32Array[] {
     const [x, y, z] = [(N[0] as number) / l, (N[1] as number) / l, (N[2] as number) / l];
     for (const i of [a, c, e]) plane(i, x, y, z, l / 2);
   }
-  // Where it comes to an end, the end stays where it is.
+  // Where it comes to an end, the end stays where it is. (What is on the back of a piece of cloth isn't what is next to it.)
+  const has = (g: number, i: number): boolean => at[g * 3] === i || at[g * 3 + 1] === i || at[g * 3 + 2] === i;
   for (let f = 0; f < faces; f++) {
     if (!live[f]) continue;
     for (let k = 0; k < 3; k++) {
       const a = at[f * 3 + k] as number;
       const c = at[f * 3 + ((k + 1) % 3)] as number;
+      const other = at[f * 3 + ((k + 2) % 3)] as number;
       let shared = false;
       for (let q = head[a] as number; q >= 0 && !shared; q = next[q] as number) {
         const g = (q / 3) | 0;
-        if (g === f) continue;
-        shared = at[g * 3] === c || at[g * 3 + 1] === c || at[g * 3 + 2] === c;
+        if (g !== f) shared = has(g, c) && !has(g, other);
       }
       if (shared) continue;
       const l = wayOf(a, c, at[f * 3 + ((k + 2) % 3)] as number);
@@ -273,19 +280,23 @@ export function less(b: Baked, steps: readonly number[]): Uint32Array[] {
     }
     return got;
   };
-  const list = (): Uint32Array => {
-    const out = new Uint32Array(left * 3);
+  // Writing is there to be read. As long as it is big enough for that it is left as it is, and after that it isn't there.
+  const read = (step: number): number[] => Array.from({ length: faces }, (_, f) => f).filter((f) => letter(f) > step * 4);
+  const list = (step: number): Uint32Array => {
+    const words = read(step);
+    const out = new Uint32Array((left + words.length) * 3);
     let o = 0;
     for (let f = 0; f < faces; f++) if (live[f]) for (let k = 0; k < 3; k++) out[o++] = best(was[f * 3 + k] as number, at[f * 3 + k] as number);
+    for (const f of words) for (let k = 0; k < 3; k++) out[o++] = was[f * 3 + k] as number;
     return out;
   };
   const out: Uint32Array[] = [];
   while (out.length < steps.length) {
-    const allowed = (steps[out.length] as number) ** 2;
-    if (!(queue.least <= allowed)) {
+    const step = steps[out.length] as number;
+    if (!(queue.least <= step ** 2)) {
       const last = out.at(-1);
       // Hardly any different from the one before: the one before will do.
-      out.push(last && left * 3 > last.length * 0.9 ? last : list());
+      out.push(last && left * 3 > last.length * 0.9 ? last : list(step));
       continue;
     }
     queue.pop();
