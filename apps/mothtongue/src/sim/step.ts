@@ -8,6 +8,7 @@ import { CORNERED, DEAD, DEAD_TRUTH, DOWN, LAST_WORD, RAISED, WHICH_BIT, account
 import { START } from './bonfire.ts';
 import { carryToFire, stepCamp, stepField } from './camp.ts';
 import { stepFirst } from './first.ts';
+import { stepUpland } from './gap.ts';
 import { handle } from './load.ts';
 import { carry, letFly, stepRoad } from './road.ts';
 import { stepTown, moveSolids } from './town.ts';
@@ -357,6 +358,24 @@ export function step(world: World, intents: readonly Intent[]): void {
     wind(world, dt);
     world.phaseT += dt;
     seated(() => stepField(world, given, dt));
+    return;
+  }
+
+  if (world.upland && (world.phase === 'pass' || world.phase === 'stage')) {
+    props(world, dt);
+    wind(world, dt);
+    world.phaseT += dt;
+    updateKnots(world, dt);
+    world.heroes.forEach((h, n) => {
+      const raw = given[n] as Intent;
+      stepHero(world, h, handle(world, h, raw, dt), dt, DT);
+      Object.assign(h.held, { jump: raw.jump, dodge: raw.dodge, strike: raw.strike, ring: raw.ring, glimpse: raw.glimpse });
+      if (!alone) pointFor(world, h, raw.glimpse, dt);
+    });
+    stepUpland(world, dt);
+    elbowRoom(world);
+    updateBlows(world, dt);
+    updateBelief(world);
     return;
   }
 

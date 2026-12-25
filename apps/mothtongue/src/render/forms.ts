@@ -26,6 +26,10 @@ export const THREAD: Record<CryId, readonly Rgb[]> = {
   giant: [tint('gold', 1.25), tint('indigoPale', 1.3), tint('madderBright', 1.1)],
   arms: [tint('oatPale', 1.1), tint('madderBright', 1.1), tint('indigoPale', 1.3)],
   crows: [tint('indigoPale', 1.1), tint('crow', 1.2), tint('oatPale', 0.9)],
+  iron: [mixTint('ironWorn', 'indigoPale', 0.3, 1.3), mixTint('iron', 'indigoDeep', 0.3, 1.5), mixTint('gold', 'goldPale', 0.5, 1.2)],
+  ghost: [mixTint('oatPale', 'indigoPale', 0.34, 1.02), mixTint('indigoPale', 'oatPale', 0.36, 0.86), mixTint('indigoPale', 'sage', 0.3, 0.6)],
+  water: [mixTint('indigoPale', 'oatPale', 0.45, 1.15), mixTint('indigo', 'indigoPale', 0.3, 1.1), tint('oatPale', 1.12)],
+  twin: [mixTint('madder', 'madderBright', 0.45, 1.05), mixTint('oat', 'oatmeal', 0.4, 0.98), tint('goldPale', 1.05)],
 };
 
 /** How threadbare a lie gets before it begins to lose its shape. */
@@ -1099,7 +1103,7 @@ export function strip(): Pattern {
  * Her face, in satin stitch, as somebody would sew it who had only seen it by firelight. It lies on the real one:
  * `like` is asked how far out her nose comes, and where the hollows are.
  */
-function face(o: Pattern, like: Baked, ord: number): void {
+export function face(o: Pattern, like: Baked, ord: number): void {
   const skin = tint('skinTan', 1.12);
   const shade = tint('skinDeep', 0.8);
   const dark = tint('crow', 0.55);

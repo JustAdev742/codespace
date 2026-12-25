@@ -79,12 +79,33 @@ const STRAYS: readonly Voice[] = [
   /* Pell */ v(296, 1.25, 0.14, 0.24, 0, 0.18, 1.3, 1.62),
 ];
 const FIRST_STRAY = 129;
+/** Up the hill, and down the other side of it, in the order they are written down in `souls.ts`. */
+const HILLFOLK: readonly Voice[] = [
+  /* Ounce */ v(166, 1.0, 0.5, 0.14, 0.12, 0.3, 0.92, 0.95),
+  /* Grutch */ v(74, 0.8, 0.62, 0.16, 0, 0.42, 0.88, 1.05),
+  /* Nettle */ v(292, 1.25, 0.18, 0.14, 0, 0.12, 1.16, 1.2),
+  /* Tup */ v(110, 0.94, 0.42, 0.3, 0, 0.24, 0.9, 1.15),
+  /* Rushen */ v(208, 1.09, 0.1, 0.42, 0.16, 0.12, 0.92, 1.15),
+  /* Colley */ v(120, 0.98, 0.46, 0.34, 0.24, 0.16, 0.84, 1.0),
+  /* Old Bede */ v(156, 1.05, 0.62, 0.52, 0.9, 0.24, 0.72, 1.05),
+  /* Hask */ v(96, 0.9, 0.3, 0.36, 0.1, 0.08, 0.8, 0.75),
+  /* Ivy */ v(182, 1.05, 0.26, 0.26, 0.1, 0.16, 0.9, 1.0),
+  /* Old Yarrow */ v(104, 0.95, 0.66, 0.36, 0.5, 0.22, 0.78, 1.1),
+  /* Fell */ v(80, 0.84, 0.3, 0.12, 0, 0.12, 1.0, 1.4),
+  /* Dagget */ v(150, 1.0, 0.18, 0.14, 0, 0.85, 0.92, 0.7),
+  /* Mab */ v(238, 1.13, 0.06, 0.34, 0, 0.1, 1.04, 1.5),
+  /* Quill */ v(140, 1.04, 0.08, 0.16, 0, 0.22, 1.12, 1.6),
+  /* Tethera */ v(160, 0.98, 0.36, 0.1, 0, 0.2, 1.0, 0.8),
+  /* Flint */ v(176, 1.03, 0.06, 0.1, 0, 0.05, 0.94, 0.45),
+  /* Hale */ v(108, 0.95, 0.08, 0.1, 0, 0.05, 0.92, 0.45),
+];
+const FIRST_HILL = 140;
 /** Whoever has come to keep her company. */
 export const FRIEND: Voice = { ...HER, pitch: HER.pitch * 0.72, throat: HER.throat * 0.94, rough: 0.2 };
 /** Whoever is nearest the other side of the inn door. */
 const DOORMAN: Voice = v(108, 0.94, 0.42, 0.2, 0, 0.25, 1.02, 1.2);
 
-export const voiceOf = (who: number): Voice => (who === -1 ? HER : who < 0 ? FRIEND : who >= FIRST_STRAY ? (STRAYS[who - FIRST_STRAY] ?? DOORMAN) : who >= FIRST_HOME ? (HOMEFOLK[who - FIRST_HOME] ?? DOORMAN) : who >= FIRST ? (SOULS[who - FIRST] ?? DOORMAN) : (VOICES[who % VOICES.length] as Voice));
+export const voiceOf = (who: number): Voice => (who === -1 ? HER : who < 0 ? FRIEND : who >= FIRST_HILL ? (HILLFOLK[who - FIRST_HILL] ?? DOORMAN) : who >= FIRST_STRAY ? (STRAYS[who - FIRST_STRAY] ?? DOORMAN) : who >= FIRST_HOME ? (HOMEFOLK[who - FIRST_HOME] ?? DOORMAN) : who >= FIRST ? (SOULS[who - FIRST] ?? DOORMAN) : (VOICES[who % VOICES.length] as Voice));
 
 export type Manner = 'shout' | 'talk' | 'mutter' | 'hero' | 'scream' | 'sing';
 

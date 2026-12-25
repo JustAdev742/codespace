@@ -258,7 +258,7 @@ export function stepField(world: World, intents: readonly Intent[], dt: number):
 // ---------------------------------------------------------------- down the road, and round the fire
 
 /** A step behind her, and to the left, talking. */
-function tagAlong(p: Soul, h: Hero): void {
+export function tagAlong(p: Soul, h: Hero): void {
   const d = flat(p.pos, h.pos);
   const [b, side] = [forward(h.yaw), rightOf(h.yaw)];
   const to = { x: h.pos.x - b.x * 0.5 - side.x * 1.25, z: h.pos.z - b.z * 0.5 - side.z * 1.25 };

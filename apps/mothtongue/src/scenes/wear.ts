@@ -4,6 +4,7 @@
 //   where=u,v,yaw      in the town's own measure           state=sit    or wedged, held, air
 //   run=0,5.5          metres a second, across and ahead   for=3        seconds before the picture
 //   at=.9  up=.3  fov=30   the camera: what height it looks at, how much higher it stands   cover=.4  how much is sewn
+//   cries=iron;twin    shouted, and not told                 with=1       somebody to be the other head
 //   hour=1             0 is the middle of the night        crowd=1      with everybody looking on
 
 import * as THREE from 'three';
@@ -13,13 +14,14 @@ import { evening } from '../sim/country.ts';
 import { taleFrom } from '../sim/later.ts';
 import { arriveWith } from '../sim/town.ts';
 import type { Saying } from '../sim/tale.ts';
-import { DT, type Hero, type PartId } from '../sim/types.ts';
+import { DT, type CryId, type Hero, type PartId } from '../sim/types.ts';
 import { SQUARE, inTown, townYaw, treadY } from '../sim/valley.ts';
 
 export async function wear(q: URLSearchParams): Promise<void> {
   const num = (k: string, d: number): number => Number(q.get(k) ?? d);
   const list = (k: string, d: string): number[] => (q.get(k) ?? d).split(',').map(Number);
-  const sets = (q.get('said') ?? 'goat').split(';');
+  const cries = (q.get('cries') ?? '').split(';').filter(Boolean) as CryId[];
+  const sets = cries.length ? cries : (q.get('said') ?? 'goat').split(';');
   // Where to look from: round her, or anywhere in the square: u,v,up, u,v,up, how wide.
   const spots = (q.get('cams') ?? '').split(';').filter(Boolean).map((s) => s.split(',').map(Number));
   const turns = spots.length ? spots.map((_, i) => i) : list('turn', '25');
@@ -56,7 +58,8 @@ export async function wear(q: URLSearchParams): Promise<void> {
   const lines: string[] = [];
   let n = 0;
   for (const set of sets) {
-    her.said = set ? (taleFrom(set).details.map((d) => ({ ...d, lent: q.has('lent') ? 'goat' : null })) as unknown as Saying[]) : [];
+    her.cry = cries.length ? { id: set as CryId, strength: 8, peak: 8, since: world.t, shouter: 0, prop: 'x', next: 99, loud: false, lasts: 9 } as unknown as Hero['cry'] : null;
+    her.said = set && !cries.length ? (taleFrom(set).details.map((d) => ({ ...d, lent: q.has('lent') ? 'goat' : null })) as unknown as Saying[]) : [];
     const gaps = (q.get('gaps') ?? '').split(',').filter(Boolean) as PartId[];
     life.known.push({ town: 'Slubwater', name: null, said: her.said, gaps });
     if (her.said.length === 0 && gaps.length > 0) her.said = [{ thing: 'none', part: 'none' } as unknown as Saying];
@@ -99,6 +102,7 @@ export async function wear(q: URLSearchParams): Promise<void> {
       }
     aim(turns[0] as number);
     for (let i = 0; i < steps; i++) {
+      if (her.cry) her.cry.since = world.t;
       world.t += DT;
       her.st += DT;
       her.pos.x += her.vel.x * DT;

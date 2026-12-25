@@ -9,6 +9,7 @@ import type { World } from '../sim/types.ts';
 import { clamp, lerp, smooth } from '../sim/vec.ts';
 import { Face, HEAD, TURN, hemOf, hump, ramp, styleOf } from './act.ts';
 import { Body, type Pose, type Style } from './body.ts';
+import { HILL_MANNER } from './hillfolk.ts';
 import { HOME_MANNER } from './homefolk.ts';
 import { noise3 } from './noise.ts';
 
@@ -47,6 +48,7 @@ const frac = (x: number): number => x - Math.floor(x);
 
 const MANNER: Record<AnyKey, Manner> = {
   ...HOME_MANNER,
+  ...HILL_MANNER,
   mump: {
     style: { walk: 0.82, run: 1.8, lift: 0.6, sway: 1.9, bounce: 0.7 },
     stoop: 0.12,
@@ -355,7 +357,7 @@ export class SoulActor {
     if (s.has) return s.has;
     if (s.act === 'pause') return this.kind;
     if (s.act === 'toast') return this.key === 'batch' || this.key === 'thole' ? 'tankard' : 'mug';
-    if (s.act === 'haul' || s.act === 'swim' || s.act === 'tie') return null;
+    if (s.act === 'haul' || s.act === 'swim' || s.act === 'tie' || s.act === 'lost') return null;
     // Nobody walks across a green with their skipping rope out, or their knitting.
     if (s.act === 'walk' && (this.key === 'teasel' || this.key === 'orrice')) return null;
     // He can't hear any of it.
@@ -909,6 +911,38 @@ export class SoulActor {
         wide = 0.7;
         gape = 0.05;
         brow = 0.2 + 0.3 * n(4, 0.6);
+        break;
+      }
+      case 'ride': {
+        // Up. She has gone up rather further than she meant to.
+        const jolt = 0.02 * Math.sin(t * 9 + this.seed);
+        q.snap = 1.4;
+        q.hips(0, 0.02 + jolt, 0, 0.12);
+        q.spine(0.14, 0.04 * n(3, 0.8));
+        q.feet(0.27, 0.36, 0.34, -0.27, 0.34, 0.36);
+        q.shaft(-0.2, 1.2, 0.62, 0.1, 1, 0.1, 'none');
+        q.handL(0.13, 0.99, 0.5, 0.8);
+        q.handR(-0.2, 1.06, 0.58, 0.8);
+        q.head(lookPitch * 0.5 - 0.06, lookYaw * 0.6, 0.08 * n(5, 0.7));
+        wide = 0.5;
+        gape = 0.05;
+        brow = 0.6;
+        break;
+      }
+      case 'lost': {
+        // It was there a moment ago. It is a word she has used every day.
+        const k = ramp(since, 0, 0.6);
+        const feel = 0.5 + 0.5 * n(9, 0.7);
+        q.shaft(-0.5, 0.4, -0.1, -0.1, 0.06, 1, 'none');
+        q.hips(0, drop - 0.012, -0.02);
+        q.spine(me.stoop * 0.5 - 0.03 * k, 0.05 * n(4, 0.4));
+        q.head(-0.16 * k, 0.24 * n(6, 0.35), 0.1 * k);
+        q.handL(0.24, lerp(0.7, 0.98 + 0.05 * feel, k) + drop, lerp(0.14, 0.42, k), 0.5);
+        q.handR(-0.24, 0.66 + drop, 0.08, 0.4);
+        b.gaze.set(at.x + Math.sin(yaw + 0.5) * 30, eye + 7, at.z + Math.cos(yaw + 0.5) * 30);
+        wide = 0.5;
+        gape = 0.06 + 0.05 * feel;
+        brow = 0.9;
         break;
       }
       case 'gone':

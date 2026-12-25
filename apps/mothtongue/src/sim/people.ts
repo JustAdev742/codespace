@@ -6,7 +6,7 @@ import { hurt } from './hero.ts';
 import { eyeOf } from './knots.ts';
 import { glimpse } from './glimpse.ts';
 import { ALONE, BACK_AGAIN, BEATEN, CHARGE_YELL, LAST_YELL, MISSED, SHIELD, SHIELD_OF, TAUNT, take } from './lines.ts';
-import { mightOf, topple } from './powers.ts';
+import { bodies, mightOf, topple } from './powers.ts';
 import { wayOf } from './road.ts';
 import { clear, floorAt, keepIn, pushOut } from './solids.ts';
 import { beside } from './valley.ts';
@@ -42,7 +42,7 @@ export function nearestHero(world: World, p: Person): Hero {
   return best;
 }
 
-function steer(p: Person, vx: number, vz: number, grip: number, dt: number): void {
+export function steer(p: Person, vx: number, vz: number, grip: number, dt: number): void {
   const dx = vx - p.vel.x;
   const dz = vz - p.vel.z;
   const d = Math.hypot(dx, dz);
@@ -51,7 +51,7 @@ function steer(p: Person, vx: number, vz: number, grip: number, dt: number): voi
   p.vel.z += dz * n;
 }
 
-function walkTo(world: World, p: Person, x: number, z: number, speed: number, dt: number): number {
+export function walkTo(world: World, p: Person, x: number, z: number, speed: number, dt: number): number {
   let dx = x - p.pos.x;
   let dz = z - p.pos.z;
   const d = Math.hypot(dx, dz);
@@ -82,7 +82,7 @@ function walkTo(world: World, p: Person, x: number, z: number, speed: number, dt
   return d;
 }
 
-const face = (p: Person, at: { x: number; z: number }, rate: number, dt: number): void => {
+export const face = (p: Person, at: { x: number; z: number }, rate: number, dt: number): void => {
   p.yaw = turn(p.yaw, yawTo(p.pos, at), rate * dt);
 };
 
@@ -718,7 +718,7 @@ function wayRound(world: World, p: Person): void {
 
 /** Nobody stands inside anybody else. */
 export function elbowRoom(world: World): void {
-  const here = world.people.filter((p) => p.state !== 'gone' && p.state !== 'tossed');
+  const here = world.people.filter((p) => p.state !== 'gone' && p.state !== 'tossed' && p.state !== 'lent');
   for (let i = 0; i < here.length; i++) {
     const a = here[i] as Person;
     for (let j = i + 1; j < here.length; j++) {
@@ -734,8 +734,9 @@ export function elbowRoom(world: World): void {
       b.pos.x += (dx / d) * push;
       b.pos.z += (dz / d) * push;
     }
-    for (const h of world.heroes) {
-      if (h.state === 'burst' || h.state === 'climb' || h.state === 'dodge' || Math.abs(h.pos.y - a.pos.y) > 1.2) continue;
+    for (const h of bodies(world)) {
+      // And nobody bumps into a ghost.
+      if (h.state === 'burst' || h.state === 'climb' || h.state === 'dodge' || h.cry?.id === 'ghost' || Math.abs(h.pos.y - a.pos.y) > 1.2) continue;
       const dx = a.pos.x - h.pos.x;
       const dz = a.pos.z - h.pos.z;
       const d = Math.hypot(dx, dz);

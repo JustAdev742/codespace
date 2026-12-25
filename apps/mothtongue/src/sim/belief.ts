@@ -8,6 +8,8 @@ import { aloud, courage, emit, fumble, outOfIt, say, setState, standing } from '
 import { ANSEL, JESSOP, WILF } from './folk.ts';
 import { ASTONISHED, CATCH, DOUBT, FIZZLE, take } from './lines.ts';
 import { eyeOf, knotFor, whoWouldShout, type Onlooker } from './knots.ts';
+import { bodies } from './powers.ts';
+import { joinOn, letGoOf } from './second.ts';
 import type { Hero, Person, World } from './types.ts';
 import { flat, yawTo } from './vec.ts';
 
@@ -117,14 +119,16 @@ export function startCry(world: World, h: Hero, seen: Onlooker, how: Aloud | nul
     h.tongue = { ...h.pos };
     emit(world, { type: 'drop', hero: h.id });
   }
+  if (sight.cry === 'twin') joinOn(world, h, sight.prop);
   // Two in, somebody goes for the Herald.
-  if (world.cries === 2) world.heraldDue = world.t + 6;
+  if (world.cries === 2 && !world.upland) world.heraldDue = world.t + 6;
 }
 
 export function endCry(world: World, h: Hero, sudden: boolean): void {
   if (!h.cry) return;
   const id = h.cry.id;
   if (sudden) for (const p of believers(world, h)) doubt(world, p, true);
+  letGoOf(world, h);
   emit(world, { type: 'cryEnd', hero: h.id, cry: id });
   h.cry = null;
   h.shy = world.t + SHY;
@@ -158,7 +162,7 @@ export function updateBelief(world: World): void {
   for (const p of world.people) {
     if (p.belief && (world.t >= p.belief.until || outOfIt(p))) doubt(world, p, false);
   }
-  for (const h of world.heroes) {
+  for (const h of bodies(world)) {
     const c = h.cry;
     if (!c) continue;
     // A giant is only as good as his lantern.
@@ -218,7 +222,7 @@ export function breatheOut(world: World, nothing: boolean, h: Hero): void {
   if (!nothing) return;
   world.dull = 3.5;
   const near = standing(world)
-    .filter((p) => p.hush <= 0)
+    .filter((p) => p.hush <= 0 && flat(p.pos, h.pos) < TONGUE_CARRIES)
     .sort((a, b) => flat(a.pos, h.pos) - flat(b.pos, h.pos))
     .slice(0, 4);
   if (near.length > 0) {

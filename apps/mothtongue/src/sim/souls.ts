@@ -11,7 +11,11 @@ export type SoulKey = 'mump' | 'comfit' | 'tib' | 'odo' | 'sculley' | 'marrow' |
 export type HomeKey = 'marl' | 'batch' | 'teasel' | 'fitch' | 'thole' | 'pomfrey' | 'swithin' | 'orrice' | 'wherry';
 /** And the ones who don't belong anywhere, and turn up. */
 export type StrayKey = 'pell';
-export type AnyKey = SoulKey | HomeKey | StrayKey;
+/** Over the pass: the ones who live up there, and the ones who are only on their way through. */
+export type HillKey =
+  | 'ounce' | 'grutch' | 'nettle' | 'tup' | 'rushen' | 'colley' | 'bede' | 'hask' | 'ivy'
+  | 'yarrow' | 'fell' | 'dag' | 'mab' | 'quill' | 'tether' | 'flint' | 'hale';
+export type AnyKey = SoulKey | HomeKey | StrayKey | HillKey;
 
 /** What a body can be doing. */
 export type SoulAct =
@@ -24,6 +28,10 @@ export type SoulAct =
   | 'gape' | 'point' | 'kneel' | 'offer' | 'shy' | 'cheer' | 'haul' | 'wave' | 'aside'
   // at the first sight of her
   | 'shield' | 'crane' | 'peer' | 'count' | 'mind' | 'stow' | 'seek'
+  // on somebody's back
+  | 'ride'
+  // when nobody has mentioned them for some time
+  | 'lost'
   | 'gone';
 
 export interface Post {
@@ -61,6 +69,8 @@ export interface Soul {
   stuck: number;
   /** How often they have had a turn. */
   turns: number;
+  /** How much of them there is, if somebody has said something. */
+  size?: number;
 }
 
 /** Nobody in the valley has a number that belongs to anybody in the field. */
@@ -101,15 +111,37 @@ export const HOME_KEYS = Object.keys(AT_HOME) as HomeKey[];
 export const FIRST_STRAY = FIRST_HOME + HOME_KEYS.length;
 const STRAYS: Record<StrayKey, string> = { pell: 'Pell' };
 export const STRAY_KEYS = Object.keys(STRAYS) as StrayKey[];
+export const FIRST_HILL = 140;
+const UP_THERE: Record<HillKey, string> = {
+  ounce: 'Ounce',
+  grutch: 'Grutch',
+  nettle: 'Nettle',
+  tup: 'Tup',
+  rushen: 'Rushen',
+  colley: 'Colley',
+  bede: 'Old Bede',
+  hask: 'Hask',
+  ivy: 'Ivy',
+  yarrow: 'Old Yarrow',
+  fell: 'Fell',
+  dag: 'Dagget',
+  mab: 'Mab',
+  quill: 'Quill',
+  tether: 'Tethera',
+  flint: 'Flint',
+  hale: 'Hale',
+};
+export const HILL_KEYS = Object.keys(UP_THERE) as HillKey[];
+export const isHill = (key: AnyKey): key is HillKey => key in UP_THERE;
 export const isStray = (key: AnyKey): key is StrayKey => key in STRAYS;
 /** Whether this is one of the people off the hill. */
 export const isHome = (key: AnyKey): key is HomeKey => key in AT_HOME;
-export const idOf = (key: AnyKey): number => (isStray(key) ? FIRST_STRAY + STRAY_KEYS.indexOf(key) : isHome(key) ? FIRST_HOME + HOME_KEYS.indexOf(key) : FIRST_SOUL + SOUL_KEYS.indexOf(key));
-const nameOf = (key: AnyKey): string => (isStray(key) ? STRAYS[key] : isHome(key) ? AT_HOME[key] : NAMES[key]);
+export const idOf = (key: AnyKey): number => (isHill(key) ? FIRST_HILL + HILL_KEYS.indexOf(key) : isStray(key) ? FIRST_STRAY + STRAY_KEYS.indexOf(key) : isHome(key) ? FIRST_HOME + HOME_KEYS.indexOf(key) : FIRST_SOUL + SOUL_KEYS.indexOf(key));
+const nameOf = (key: AnyKey): string => (isHill(key) ? UP_THERE[key] : isStray(key) ? STRAYS[key] : isHome(key) ? AT_HOME[key] : NAMES[key]);
 /** What anybody calls them, by their number. */
 export const soulName = (id: number): string | undefined =>
-  id >= FIRST_STRAY ? STRAYS[STRAY_KEYS[id - FIRST_STRAY] as StrayKey] : id >= FIRST_HOME ? AT_HOME[HOME_KEYS[id - FIRST_HOME] as HomeKey] : NAMES[SOUL_KEYS[id - FIRST_SOUL] as SoulKey];
-export const CHILDREN: ReadonlySet<AnyKey> = new Set<AnyKey>(['tib', 'odo', 'wick', 'teasel', 'fitch', 'pell']);
+  id >= FIRST_HILL ? UP_THERE[HILL_KEYS[id - FIRST_HILL] as HillKey] : id >= FIRST_STRAY ? STRAYS[STRAY_KEYS[id - FIRST_STRAY] as StrayKey] : id >= FIRST_HOME ? AT_HOME[HOME_KEYS[id - FIRST_HOME] as HomeKey] : NAMES[SOUL_KEYS[id - FIRST_SOUL] as SoulKey];
+export const CHILDREN: ReadonlySet<AnyKey> = new Set<AnyKey>(['tib', 'odo', 'wick', 'teasel', 'fitch', 'pell', 'nettle']);
 
 // ---------------------------------------------------------------- the six who tell it
 

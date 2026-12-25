@@ -48,7 +48,7 @@ const fresh = (): Pattern => {
 const between = (v: number, a: number, b: number, from: number, to: number): Hold => (v <= from ? { a } : v >= to ? { a: b } : { a, b, w: (v - from) / (to - from) });
 
 /** Stitch after stitch along a line, lying on whatever faces `n`. */
-function line(o: Pattern, pts: readonly P3[], w: number, c: Rgb, glow: number, ord: number, hold: Hold, n: P3, len = 0.045): void {
+export function line(o: Pattern, pts: readonly P3[], w: number, c: Rgb, glow: number, ord: number, hold: Hold, n: P3, len = 0.045): void {
   const f = through(pts);
   const l = lengthOf(f);
   const k = Math.max(1, Math.round(l / (len * 0.82)));
@@ -119,7 +119,7 @@ function panel(o: Pattern, p: Panel): void {
 }
 
 /** A curl of wool, or a rose: round and round from the outside in. */
-function curl(o: Pattern, p: P3, n: P3, r: number, c: Rgb, ord: number, hold: Hold, turn = 1): void {
+export function curl(o: Pattern, p: P3, n: P3, r: number, c: Rgb, ord: number, hold: Hold, turn = 1): void {
   const x = norm(cross(Math.abs(n[1]) > 0.8 ? [1, 0, 0] : [0, 1, 0], n));
   const y = cross(n, x);
   const steps = 11;
@@ -630,7 +630,7 @@ export function climb(like: Baked, joints: readonly P3[]): Piece {
 const WICKS = 9;
 
 /** Which bones of hers a corner of her own surface is fast to: the two that matter. */
-function holdsOf(b: Baked): Hold[] {
+export function holdsOf(b: Baked): Hold[] {
   return Array.from({ length: b.position.length / 3 }, (_, i) => {
     let [x, y, p, q] = [0, 0, -1, -1];
     for (let k = 0; k < 4; k++) {
@@ -641,7 +641,7 @@ function holdsOf(b: Baked): Hold[] {
     return { a: x, b: y, w: q > 0 ? q / (p + q) : 0 };
   });
 }
-const corner = (a: Float32Array, i: number): P3 => [a[i * 3] as number, a[i * 3 + 1] as number, a[i * 3 + 2] as number];
+export const corner = (a: Float32Array, i: number): P3 => [a[i * 3] as number, a[i * 3 + 1] as number, a[i * 3 + 2] as number];
 
 /**
  * Hands that have been in the fire so long they have stopped noticing: the same colours a poker goes, from

@@ -26,10 +26,14 @@ const FRAME: Record<CryId | 'none', readonly [number, number]> = {
   giant: [9.8, 4.05],
   arms: [3.7, 1.5],
   crows: [3.9, 1.5],
+  iron: [3.7, 1.55],
+  ghost: [3.7, 1.3],
+  water: [4.1, 1.25],
+  twin: [3.5, 1.5],
   none: [3.95, 1.32],
 };
 /** And how high a picture has to be for the Long Cloth, where everybody stands on the same line. */
-const TALL: Record<CryId, number> = { fire: 3.35, wings: 4.6, horns: 3.9, giant: 8.6, arms: 2.95, crows: 3.05 };
+const TALL: Record<CryId, number> = { fire: 3.35, wings: 4.6, horns: 3.9, giant: 8.6, arms: 2.95, crows: 3.05, iron: 2.9, ghost: 2.6, water: 2.5, twin: 2.8 };
 /** Where that line comes in the picture, down from the middle: −1 is the bottom edge. */
 export const FEET = -0.82;
 /** How far off somebody has to be to have all of themselves in a picture. */

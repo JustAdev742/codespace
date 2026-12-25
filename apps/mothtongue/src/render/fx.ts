@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { BONE } from '../sculpt/rig.ts';
 import type { P3 } from '../sculpt/shape.ts';
-import { PLACE, ground } from '../sim/bonfire.ts';
+import { PLACE, ground as field } from '../sim/bonfire.ts';
 import type { Blow, Hero, SimEvent, World } from '../sim/types.ts';
 import { HEARD, WAKE } from '../sim/step.ts';
 import { clamp, lerp, offWay, smooth } from '../sim/vec.ts';
@@ -159,6 +159,8 @@ function seam(points: readonly P3[]): Pattern {
 const SWARM = 15;
 
 export class Fx {
+  /** How high the ground is, wherever this is. */
+  private lie: (x: number, z: number) => number = field;
   readonly group = new THREE.Group();
   readonly puffs = new Puffs();
   readonly rings = new Rings();
@@ -211,6 +213,8 @@ export class Fx {
     };
     make('giant', THREAD.giant, 0.4, 2);
     make('wings', THREAD.wings, 0.3, 2, true);
+    make('iron', THREAD.iron, 0.14, 2);
+    make('water', THREAD.water, 0.3, 2);
     for (const h of heroes) this.add(h, points);
   }
 
@@ -247,7 +251,7 @@ export class Fx {
       const x = b.x + Math.sin(a) * r;
       const z = b.z + Math.cos(a) * r;
       // They are the same from both sides, so they may as well be seen.
-      w.rig.at(i).makeRotationY(Math.atan2(cam.x - x, cam.z - z)).scale(at.set(s, s * (1.08 - 0.3 * clamp((w.t - 0.5) / 0.6, 0, 1)), s)).setPosition(x, Math.max(ground(x, z), b.y - 0.4), z);
+      w.rig.at(i).makeRotationY(Math.atan2(cam.x - x, cam.z - z)).scale(at.set(s, s * (1.08 - 0.3 * clamp((w.t - 0.5) / 0.6, 0, 1)), s)).setPosition(x, Math.max(this.lie(x, z), b.y - 0.4), z);
     }
     w.e.seen(Math.hypot(b.x + Math.sin(b.yaw) * front - cam.x, b.y - cam.y, b.z + Math.cos(b.yaw) * front - cam.z), 8);
   }
@@ -274,7 +278,7 @@ export class Fx {
     if (!o) return;
     o.t = 0;
     o.r = r;
-    o.at.set(x, ground(x, z) + 0.03, z);
+    o.at.set(x, this.lie(x, z) + 0.03, z);
     o.e.clear();
   }
 
@@ -309,9 +313,9 @@ export class Fx {
   }
 
   /** A wingbeat: a cone of pale threads rolling outwards. */
-  private gust(b: Blow): void {
+  private gust(b: Blow, colors: readonly Rgb[] = THREAD.wings, many = 20, shake = 0.22): void {
     const at = new V(b.x, b.y + 1.1, b.z);
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < many; i++) {
       const a = b.yaw + (hash(i * 3 + b.id) - 0.5) * 2 * b.spread;
       const y = (hash(i * 5 + b.id) - 0.45) * 1.7;
       const far = b.reach * (0.75 + 0.4 * hash(i * 7));
@@ -320,7 +324,7 @@ export class Fx {
       let t = -0.1 - 0.12 * hash(i);
       this.floss.add({
         width: 0.02,
-        color: THREAD.wings[i % 3] as Rgb,
+        color: colors[i % 3] as Rgb,
         glow: 0.28,
         loose: 0.3,
         head: 0,
@@ -331,7 +335,7 @@ export class Fx {
           const put = (o: THREE.Vector3, back: number): void => {
             const q = Math.max(0.5, r - back);
             const w = a + curl * (q / far) ** 2;
-            o.set(at.x + Math.sin(w) * q, at.y + y * (0.4 + (0.6 * q) / far) + 0.22 * Math.sin(q * 2.2 + i), at.z + Math.cos(w) * q);
+            o.set(at.x + Math.sin(w) * q, at.y + y * (0.4 + (0.6 * q) / far) + shake * Math.sin(q * 2.2 + i), at.z + Math.cos(w) * q);
           };
           put(s.a, long);
           put(s.b, 0);
@@ -350,6 +354,7 @@ export class Fx {
   }
 
   event(world: World, e: SimEvent): void {
+    this.lie = world.ground;
     const P = this.puffs;
     const hero = 'hero' in e && typeof e.hero === 'number' ? world.heroes[e.hero] : undefined;
     const person = 'who' in e && typeof e.who === 'number' ? world.people.find((p) => p.id === e.who) : undefined;
@@ -373,7 +378,7 @@ export class Fx {
           const s = 1.2 + 2.6 * hash(i * 3 + e.x);
           P.tuft(e.x, e.y, e.z, { v: [(dx / l) * s + (hash(i + 2) - 0.5) * 2.4, 0.6 + 1.6 * hash(i + 5), (dz / l) * s + (hash(i + 8) - 0.5) * 2.4], size: 0.06 + 0.07 * hash(i), life: 0.5, color: i % 3 === 1 ? c : i % 2 ? 'oat' : 'linen', lighter: 1.3, fall: 2.4, drag: 2.2 });
         }
-        if (e.heavy) P.ring(e.x, ground(e.x, e.z), e.z, 8, 2.8, 0.14);
+        if (e.heavy) P.ring(e.x, this.lie(e.x, e.z), e.z, 8, 2.8, 0.14);
         break;
       }
       case 'raise':
@@ -441,18 +446,32 @@ export class Fx {
       }
       case 'break': {
         const s = PLACE.scythes;
-        for (let i = 0; i < 16; i++) P.tuft(s.x + (hash(i) - 0.5) * 2, ground(s.x, s.z) + 0.5 + hash(i + 3), s.z + (hash(i + 5) - 0.5), { v: [(hash(i + 7) - 0.5) * 5, 2 + hash(i + 9) * 2, (hash(i + 11) - 0.5) * 5], size: 0.09, life: 0.8, color: i % 2 ? 'timberPale' : 'hay', fall: 5, drag: 1.4, chaff: true });
+        for (let i = 0; i < 16; i++) P.tuft(s.x + (hash(i) - 0.5) * 2, this.lie(s.x, s.z) + 0.5 + hash(i + 3), s.z + (hash(i + 5) - 0.5), { v: [(hash(i + 7) - 0.5) * 5, 2 + hash(i + 9) * 2, (hash(i + 11) - 0.5) * 5], size: 0.09, life: 0.8, color: i % 2 ? 'timberPale' : 'hay', fall: 5, drag: 1.4, chaff: true });
         break;
       }
       case 'slam':
-        P.ring(e.x, ground(e.x, e.z), e.z, 22, 5.2, 0.26, { r: 0.6, life: 0.8 });
+        P.ring(e.x, this.lie(e.x, e.z), e.z, 22, 5.2, 0.26, { r: 0.6, life: 0.8 });
         this.ripple('giant', e.x, e.z, e.r * 1.25);
-        this.rings.start(e.x, ground(e.x, e.z), e.z, e.r * 2.2, 0.55);
+        this.rings.start(e.x, this.lie(e.x, e.z), e.z, e.r * 2.2, 0.55);
         break;
       case 'power': {
         const b = hero ? world.blows.findLast((q) => q.hero === hero.id) : undefined;
         if (e.act === 'wave' && b) this.wave(b);
         if (e.act === 'gust' && b) this.gust(b);
+        if (e.act === 'wail' && b) this.gust(b, THREAD.ghost, 34, 0.55);
+        if (e.act === 'stamp' && hero) {
+          P.ring(hero.pos.x, hero.pos.y, hero.pos.z, 18, 4.4, 0.22, { r: 0.5, life: 0.75 });
+          this.ripple('iron', hero.pos.x, hero.pos.z, (b?.reach ?? 3) * 1.05);
+          this.rings.start(hero.pos.x, hero.pos.y, hero.pos.z, (b?.reach ?? 3) * 1.7, 0.5);
+        }
+        if (e.act === 'ripple' && hero) {
+          this.ripple('water', hero.pos.x, hero.pos.z, (b?.reach ?? 4) * 1.05);
+          this.rings.start(hero.pos.x, hero.pos.y, hero.pos.z, (b?.reach ?? 4) * 1.4, 0.6);
+        }
+        if (e.act === 'both' && hero) for (const m of [1, -1]) this.star(new V(hero.pos.x + Math.sin(hero.yaw) * 1.1 * m, hero.pos.y + 1.05, hero.pos.z + Math.cos(hero.yaw) * 1.1 * m), THREAD.twin, 9, 0.8);
+        // It went in one side of her and out at the other, and brought some of her with it.
+        if (e.act === 'through' && hero) this.star(new V(hero.pos.x, hero.pos.y + 0.95, hero.pos.z), THREAD.ghost, 12, 0.95);
+        if (e.act === 'clang' && hero) this.star(new V(hero.pos.x + Math.sin(hero.yaw) * 0.3, hero.pos.y + 1.15, hero.pos.z + Math.cos(hero.yaw) * 0.3), THREAD.iron, 11, 0.6);
         if (e.act === 'burst' && hero) this.star(new V(hero.pos.x, hero.pos.y + 1, hero.pos.z), THREAD.crows, 14, 1.3);
         if (e.act === 'charge' && hero) P.ring(hero.pos.x, hero.pos.y, hero.pos.z, 8, 2.4, 0.16);
         if (e.act === 'stoop' && hero) this.rings.start(hero.pos.x, hero.pos.y, hero.pos.z, 3, 0.4);

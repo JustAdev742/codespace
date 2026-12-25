@@ -4,11 +4,11 @@
 // Glimpse that will judge the hero standing on it.
 
 import { CRIES } from './cries.ts';
-import { EYE, FORGIVE, GIANT, TOO_NEAR, glimpse, shadowOnWall } from './glimpse.ts';
+import { EYE, FORGIVE, GIANT, TOO_NEAR, glimpse, inPool, shadowOnWall } from './glimpse.ts';
 import { clear, over } from './solids.ts';
 import { tieFrames } from './friend.ts';
 import { PELL, herSights, looking } from './pell.ts';
-import type { CryId, Eyes, Hero, Knot, Person, Prop, ShadeProp, Sight, SkyProp, StandingProp, World } from './types.ts';
+import type { CryId, Eyes, Hero, Knot, Person, Phase, PoolProp, Prop, ShadeProp, Sight, SkyProp, StandingProp, World } from './types.ts';
 import { clamp, flat, forward, rightOf, wrap, type Vec3 } from './vec.ts';
 
 export const KNOT_R = 1.2;
@@ -128,7 +128,7 @@ function skySpots(world: World, eye: Vec3, p: SkyProp): Vec3[] {
   let miss = FORGIVE;
   for (const s of world.solids) {
     // Nobody ties anything to hay that is on fire.
-    if (!s.stand || s.y1 < 1.4 || alight(world, s.id)) continue;
+    if (!s.stand || s.y1 < eye.y - EYE + (world.upland ? 1 : 1.4) || alight(world, s.id)) continue;
     for (let t = 3.6; t < 22; t += 0.3) {
       const x = eye.x + f.x * t;
       const z = eye.z + f.z * t;
@@ -171,10 +171,48 @@ function shadeSpots(world: World, eye: Vec3, p: ShadeProp): Vec3[] {
   return best ? [best] : [];
 }
 
+/** Anywhere in the middle of the mist would do. With water it is the near bank of it, wherever they are looking from. */
+function poolSpots(world: World, eye: Vec3, p: PoolProp): Vec3[] {
+  const out: Vec3[] = [];
+  const put = (x: number, z: number): void => void out.push({ x, y: world.ground(x, z), z });
+  if (p.over) {
+    const far = 0.42 * (p.r || Math.min(p.hx, p.hz));
+    for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as const) put(p.x + a * far, p.z + b * far);
+    return out;
+  }
+  const [f, r] = [forward(p.yaw), rightOf(p.yaw)];
+  for (const share of [0, 0.3, -0.3, 0.6, -0.6]) {
+    const at = { x: p.x + r.x * p.hx * share, z: p.z + r.z * p.hx * share };
+    const d = Math.hypot(eye.x - at.x, eye.z - at.z) || 1;
+    const [ux, uz] = [(eye.x - at.x) / d, (eye.z - at.z) / d];
+    // Out of it, on the side they are on, and a step further.
+    let t = 0;
+    while (t < d && inPool(p, at.x + ux * t, at.z + uz * t) > 0) t += 0.15;
+    if (Math.abs((at.x + ux * t - p.x) * f.x + (at.z + uz * t - p.z) * f.z) < p.hz * 0.9) continue;
+    put(at.x + ux * (t + 0.55), at.z + uz * (t + 0.55));
+  }
+  return out;
+}
+
 /** Places a hero could stand to be mistaken for this prop by someone looking from `eye`. */
 export function spotsFor(world: World, eye: Vec3, p: Prop): Vec3[] {
-  return p.shape === 'standing' ? standingSpots(world, eye, p) : p.shape === 'sky' ? skySpots(world, eye, p) : p.shape === 'shade' ? shadeSpots(world, eye, p) : [];
+  switch (p.shape) {
+    case 'standing':
+      return standingSpots(world, eye, p);
+    case 'sky':
+      return skySpots(world, eye, p);
+    case 'shade':
+      return shadeSpots(world, eye, p);
+    case 'pool':
+      return poolSpots(world, eye, p);
+    default:
+      return [];
+  }
 }
+
+/** When there is a crowd to be taken for something in front of. */
+const CROWDED = new Set<Phase>(['cornered', 'fight', 'pass', 'stage']);
+export const crowded = (world: World): boolean => CROWDED.has(world.phase);
 
 const RING: readonly (readonly [number, number])[] = [0, 1, 2, 3, 4, 5].map((i) => {
   const a = (i / 6) * Math.PI * 2;
@@ -237,6 +275,7 @@ function offers(world: World, hero: Hero): Offer[] {
         const sight = glimpse(eye, pos, world).find((s) => s.prop === prop.id);
         if (!sight) continue;
         const away = flat(hero.pos, pos);
+        if (world.upland && away > 26) continue;
         const held = hero.knots.some((k) => k.prop === prop.id && k.witness === p.id);
         const score =
           2.2 * sturdy(world, eye, pos, prop.id) +
@@ -245,7 +284,8 @@ function offers(world: World, hero: Hero): Offer[] {
           prop.draw -
           (doneBefore ? 0.8 : 0) -
           // Not the one next door, if there is a better one across the field. This is meant to be a run.
-          (away < 6 ? 0.5 : 0) +
+          // In a queue forty metres long it had better be the one next door.
+          (world.upland ? 0.3 * Math.max(0, away - 4) : away < 6 ? 0.5 : 0) +
           (held ? 0.7 : 0) +
           (p.kind === 'herald' ? 1.4 : 0) -
           // Someone standing right on top of the spot makes it a poor place to pose.
@@ -286,7 +326,7 @@ export function tieKnots(world: World, hero: Hero, dt: number): void {
   // One person on their own has nobody to shout it to. That fight is only a fight. And a crowd that
   // has just been made to look silly takes a moment to be ready to do it again.
   const foolish = !hero.cry && world.t < hero.shy;
-  if (world.phase !== 'cornered' && world.phase !== 'fight') {
+  if (!crowded(world)) {
     hero.knots = [];
     hero.frames = [];
     return;
@@ -392,7 +432,7 @@ export function goodSeat(world: World, prop: Prop, knot: Vec3 | null, back: numb
     return { x: knot.x + (dx / d) * back, z: knot.z + (dz / d) * back };
   }
   if (prop.shape === 'sky') {
-    const top = world.solids.find((s) => s.stand && s.y1 >= 1.4);
+    const top = world.solids.find((s) => s.stand && s.y1 - world.ground(s.x, s.z) >= 1.4);
     if (!top) return null;
     const at = knot ?? { x: top.x, y: top.y1, z: top.z };
     const f = forward(prop.az);

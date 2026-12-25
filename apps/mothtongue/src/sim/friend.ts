@@ -5,7 +5,7 @@ import { CAN_HEAR, putUp, startCry } from './belief.ts';
 import { CRIES } from './cries.ts';
 import { glimpse } from './glimpse.ts';
 import { emit } from './harm.ts';
-import { KNOTS_SHOWN, KNOT_R, eyeOf, fresh, spotsFor } from './knots.ts';
+import { KNOTS_SHOWN, KNOT_R, crowded, eyeOf, fresh, spotsFor } from './knots.ts';
 import { clear } from './solids.ts';
 import type { CryId, Eyes, Hero, Knot, Sight, World } from './types.ts';
 import { flat, wrap, yawTo, type Vec3 } from './vec.ts';
@@ -27,7 +27,7 @@ export const other = (world: World, h: Hero): Hero | null => (world.heroes.lengt
 /** What she looks out of. */
 export const eyesOf = (h: Hero): Eyes => ({ id: -1 - h.id, name: 'a friend', pos: h.pos, yaw: h.yaw });
 
-const fighting = (world: World): boolean => world.phase === 'cornered' || world.phase === 'fight';
+const fighting = (world: World): boolean => crowded(world);
 
 /** What she sees when she looks across at the other one, as they are this minute. The best of it first. */
 export function seesInFriend(world: World, me: Hero): { hero: Hero; sight: Sight } | null {

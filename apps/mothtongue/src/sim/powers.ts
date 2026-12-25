@@ -4,11 +4,16 @@ import { might } from './cries.ts';
 import { believers } from './belief.ts';
 import { emit, knock, outOfIt, scare } from './harm.ts';
 import { over } from './solids.ts';
+import { THERE } from './there.ts';
 import type { Blow, Hero, Person, World } from './types.ts';
 import { DEG, flat, forward, wrap, yawTo } from './vec.ts';
 
 /** 0 for nobody, 1 for ten people who believe every word. */
 export const mightOf = (h: Hero): number => (h.cry ? might(h.cry.strength) : 0);
+
+/** Everybody a crowd could believe something about: whoever is being played, and whoever is only playing at it. */
+export const bodies = (world: World): Hero[] => (world.rival ? [...world.heroes, world.rival] : world.heroes);
+export const bodyBy = (world: World, id: number): Hero | undefined => (world.rival?.id === id ? world.rival : world.heroes[id]);
 
 export function throwBlow(
   world: World,
@@ -99,6 +104,26 @@ export function cast(world: World, h: Hero, yaw: number): number {
         throwBlow(world, h, 'peck', { x: p.pos.x, z: p.pos.z, reach: 1.7, delay: 0.18 + flat(p.pos, h.pos) * 0.035, power: 0.14 + 0.44 * k, toss: 1 });
       return 0.6;
     }
+    case 'iron':
+      // One foot, put down.
+      act('stamp');
+      throwBlow(world, h, 'stamp', { reach: 1.8 + 1.4 * k, delay: 0.24, speed: 18, power: 0.3 + 0.62 * k, toss: 3 });
+      return 0.84;
+    case 'ghost':
+      // She can't so much as brush against anybody. They can hear her, though.
+      act('wail');
+      throwBlow(world, h, 'wail', { yaw, spread: 56 * DEG, reach: 3.8 + 4.2 * k, delay: 0.16, speed: 13, power: 0.12 + 0.46 * k, toss: 0 });
+      return 0.7;
+    case 'water':
+      // It goes out from under her heel, and takes the ground with it.
+      act('ripple');
+      throwBlow(world, h, 'ripple', { reach: 2.8 + 3.2 * k, delay: 0.1, speed: 8, power: 0.14 + 0.42 * k, toss: 2.1 });
+      return 0.46;
+    case 'twin':
+      act('both');
+      throwBlow(world, h, 'both', { yaw, spread: 74 * DEG, reach: 2.3 + 0.9 * k, delay: 0.1, power: 0.22 + 0.56 * k, toss: 2.3 });
+      throwBlow(world, h, 'both', { yaw: yaw + Math.PI, spread: 74 * DEG, reach: 2.3 + 0.9 * k, delay: 0.17, power: 0.22 + 0.56 * k, toss: 2.3 });
+      return 0.5;
   }
 }
 
@@ -139,7 +164,7 @@ export function updateBlows(world: World, dt: number): void {
     const before = b.t;
     b.t += dt;
     if (b.t < b.delay) continue;
-    const h = world.heroes[b.hero];
+    const h = bodyBy(world, b.hero);
     if (!h) continue;
     if (before < b.delay && b.kind === 'flurry') {
       b.x = h.pos.x;
@@ -151,6 +176,7 @@ export function updateBlows(world: World, dt: number): void {
       for (const p of world.props) if (p.topples && p.shape !== 'sky' && Math.hypot(p.x - b.x, p.z - b.z) < b.reach * 0.7) topple(world, p.id, null);
     }
     const front = Math.min(b.reach, (b.t - b.delay) * b.speed + 0.6);
+    THERE.swung(world, h, b, front);
     for (const p of world.people) {
       // It is only there for people who believe in it.
       if (!p.belief || p.belief.hero !== b.hero || b.hit.includes(p.id) || outOfIt(p) || p.state === 'tossed') continue;

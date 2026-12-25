@@ -875,3 +875,36 @@ export function planted(geo: THREE.BufferGeometry, all: readonly Clump[], mat: T
     return mesh;
   });
 }
+
+/** Heather, on its way from one colour to the other. */
+export const heather = (): THREE.BufferGeometry =>
+  blades(
+    Array.from({ length: 9 }, (_, i) => {
+      const [a, d] = [hash(i + 1700) * Math.PI * 2, 0.05 + 0.2 * Math.sqrt(hash(i + 1720))];
+      return {
+        x: Math.cos(a) * d, z: Math.sin(a) * d, h: 0.15 + 0.17 * hash(i + 1740), lean: 0.05 + 0.13 * hash(i + 1760), dir: a + hash(i + 1780) - 0.5, w: 0.0075,
+        knob: 0.075 + 0.05 * hash(i + 1800),
+        husk: { fat: 0.95 + 0.4 * hash(i + 1820), color: i % 4 === 3 ? mixTint('moorit', 'rust', 0.4, 0.95) : mixTint('madder', 'slate', 0.42 + 0.2 * hash(i + 1840), 0.9), sides: 3 },
+      };
+    }),
+    tint('mossDark', 0.45),
+    tint('moorit', 0.7),
+    0.5,
+  );
+
+/** Bracken, gone over. */
+export const bracken = (): THREE.BufferGeometry => {
+  const list: Blade[] = [];
+  for (let i = 0; i < 6; i++) {
+    const dir = i * 1.05 + hash(i + 1900) * 0.7;
+    const [h, lean] = [0.34 + 0.24 * hash(i + 1910), 0.3 + 0.2 * hash(i + 1920)];
+    list.push({ x: 0, z: 0, h, lean, dir, w: 0.008 });
+    for (let k = 1; k <= 5; k++) {
+      const t = k / 6 + 0.08;
+      const [x, z] = [Math.cos(dir) * lean * t * t, Math.sin(dir) * lean * t * t];
+      const size = 0.19 * (1.15 - t);
+      for (const m of [-1, 1]) list.push({ x, z, y: h * t, h: 0.05 - 0.09 * t, lean: size, dir: dir + m * 1.25, w: 0.026 * (1.2 - t) });
+    }
+  }
+  return blades(list, mixTint('rust', 'moss', 0.55, 0.62), mixTint('rust', 'stubbleDark', 0.35, 0.95), 0.75);
+};

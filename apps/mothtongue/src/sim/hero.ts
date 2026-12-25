@@ -9,10 +9,12 @@ import { gait, has, much } from './legend.ts';
 import { UP, take } from './lines.ts';
 import { PELL, pellShouts } from './pell.ts';
 import { cast, mightOf, scorch, shatter, throwBlow } from './powers.ts';
+import { THERE } from './there.ts';
 import { rungOnRoad, struckOnRoad } from './road.ts';
 import { clear, floorAt, keepIn, ledge, over, pushOut } from './solids.ts';
 import { burstInTown, elbow, rungInTown, struckInTown, wetFeet } from './town.ts';
-import type { Hero, HeroState, Intent, Person, World } from './types.ts';
+import type { CryId, Hero, HeroState, Intent, Person, World } from './types.ts';
+import { surfaceAt } from './upland.ts';
 import { ALONG, OUT, wet } from './valley.ts';
 import { DEG, approach, clamp, copy, flat, forward, lerp, rightOf, smooth, turn, wrap, yawTo, type Vec3 } from './vec.ts';
 
@@ -45,6 +47,23 @@ const isWinged = (h: Hero): boolean => h.cry?.id === 'wings' || has(h, 'wings') 
 const isHorned = (h: Hero): boolean => h.cry?.id === 'horns' || has(h, 'bull') !== null || has(h, 'goat') !== null;
 const isCrows = (h: Hero): boolean => h.cry?.id === 'crows' || has(h, 'crows') !== null;
 
+/** What a lie does to her legs, when it is a lie about her legs, or about what they have to carry. */
+const LEGS: Partial<Record<CryId, { run: number; go: number; stop: number; up: number }>> = {
+  iron: { run: 0.72, go: 0.45, stop: 1, up: 0.62 },
+  ghost: { run: 1.08, go: 1, stop: 1, up: 1.06 },
+  // There is nothing under her but water, wherever she puts her feet. It is quick, and it doesn't stop.
+  water: { run: 1.22, go: 0.3, stop: 0.13, up: 1 },
+  twin: { run: 0.84, go: 0.6, stop: 1, up: 0.55 },
+};
+const SOUND = { run: 1, go: 1, stop: 1, up: 1 };
+const legsOf = (h: Hero): (typeof SOUND) => (h.cry && LEGS[h.cry.id]) || SOUND;
+/** Somebody that size takes a lot of steps to get anywhere. */
+const small = (h: Hero): number => 0.42 + 0.58 * h.size;
+/** How far round to the left she goes with two of those. */
+const VEERS = 30 * DEG;
+/** Somebody has said something, enough people laughed, and it hasn't worn off. */
+export const cursed = (world: World, h: Hero, id: NonNullable<Hero['curse']>['id']): boolean => h.curse?.id === id && world.t < h.curse.until;
+
 const setHero = (h: Hero, s: HeroState): void => {
   h.state = s;
   h.st = 0;
@@ -60,6 +79,10 @@ function wish(h: Hero, i: Intent): { x: number; z: number; m: number } {
   x /= m;
   z /= m;
   h.view = i.view;
+  if (h.curse?.id === 'feet') {
+    const [c, s] = [Math.cos(VEERS), Math.sin(VEERS)];
+    [x, z] = [x * c + z * s, z * c - x * s];
+  }
   return { x, z, m: Math.min(1, m) };
 }
 
@@ -133,6 +156,12 @@ function startDodge(world: World, h: Hero, w: { x: number; z: number; m: number 
     startBurst(world, h);
     return;
   }
+  if (h.cry?.id === 'twin') {
+    // One of them would have to let go.
+    h.dodgeWait = 0.5;
+    emit(world, { type: 'power', hero: h.id, cry: 'twin', act: 'stuck' });
+    return;
+  }
   if (w.m > 0) h.yaw = h.aim;
   setHero(h, 'dodge');
   emit(world, { type: 'dodge', hero: h.id });
@@ -165,7 +194,7 @@ function startJump(world: World, h: Hero, w: { x: number; z: number; m: number }
     emit(world, { type: 'power', hero: h.id, cry: 'wings', act: 'leap' });
   } else {
     // Four good feet go up better than two.
-    h.vel.y = JUMP * (1 + 0.16 * much(h, 'hooves'));
+    h.vel.y = JUMP * (1 + 0.16 * much(h, 'hooves')) * legsOf(h).up * (0.4 + 0.6 * h.size);
   }
   if (w.m > 0) {
     const speed = Math.max(Math.hypot(h.vel.x, h.vel.z), RUN * 0.9 * w.m);
@@ -181,6 +210,12 @@ function startRing(world: World, h: Hero): void {
   // One button. If there is something to be said about somebody, it is that.
   if (shoutAbout(world, h)) return;
   if (h.tongue || h.ringWait > 0) return;
+  if (h.size < 0.7) {
+    // It is taller than she is.
+    h.ringWait = 0.5;
+    emit(world, { type: 'giant', act: 'tink', x: h.pos.x, z: h.pos.z });
+    return;
+  }
   const k = knotFor(h);
   h.ring = { phase: 'swing', t: 0, knot: k?.id ?? null, to: k ? copy(k.pos) : null, from: copy(h.pos), drift: 0 };
   h.vel.x = h.vel.z = 0;
@@ -219,6 +254,7 @@ function stepRing(world: World, h: Hero, w: { m: number }, real: number): void {
     const will = preview(world, h);
     if (will) h.yaw = h.aim = yawTo(h.pos, will.who.pos);
     clank(world, h, will !== null);
+    THERE.rung(world, h);
     emit(world, { type: 'pose', hero: h.id, cry: will?.sight.cry ?? null });
     return;
   }
@@ -237,10 +273,23 @@ function stepRing(world: World, h: Hero, w: { m: number }, real: number): void {
 }
 
 /** A blow lands on the hero. Returns false when it finds nothing there. */
-export function hurt(world: World, h: Hero, by: Person, x: number, z: number): boolean {
+export function hurt(world: World, h: Hero, by: Person | { id: number; freeze: number }, x: number, z: number): boolean {
   if (h.safe > 0 || h.state === 'down' || h.state === 'rise' || h.state === 'burst' || h.state === 'climb') return false;
-  if (h.state === 'dodge' && h.st > DODGE.safeFrom && h.st < DODGE.safeTo) return false;
+  // Nobody can dive into something they are standing on.
+  if (h.state === 'dodge' && h.cry?.id !== 'water' && h.st > DODGE.safeFrom && h.st < DODGE.safeTo) return false;
   if (h.state === 'ring' || world.phase === 'after' || world.phase === 'over') return false;
+  if (h.cry?.id === 'ghost') {
+    h.safe = 0.3;
+    emit(world, { type: 'power', hero: h.id, cry: 'ghost', act: 'through' });
+    return false;
+  }
+  if (h.cry?.id === 'iron') {
+    h.safe = 0.3;
+    by.freeze = 0.12;
+    emit(world, { type: 'power', hero: h.id, cry: 'iron', act: 'clang' });
+    if ('state' in by) knock(by, -x, -z, 2.6, 'stagger');
+    return false;
+  }
   h.stitches--;
   h.safe = 1;
   h.freeze = 0.09;
@@ -276,7 +325,7 @@ function getUp(world: World, h: Hero): void {
     say(world, p.id, take(world, UP, p.id), 'shout');
   }
   // Word gets about that somebody got her. Two of the ones who ran come back for a look.
-  if (world.phase !== 'last') {
+  if (world.phase !== 'last' && !world.upland) {
     const away = world.people.filter((p) => p.state === 'gone' && p.kind === 'recruit').slice(-2);
     for (const p of away) {
       p.pos.x = world.gate.x;
@@ -372,14 +421,15 @@ function settle(world: World, h: Hero, dt: number): void {
   h.pos.x += h.vel.x * dt;
   h.pos.z += h.vel.z * dt;
   mindTheEdge(world, h, from, dt);
-  const wall = pushOut(world, h.pos, RADIUS);
-  elbow(world, h);
+  const wall = pushOut(world, h.pos, RADIUS * h.size, 1.7 * h.size);
+  if (h.cry?.id !== 'ghost') elbow(world, h);
   // Over the river is somewhere she can only be if she can walk on it, or isn't coming down yet.
   const aloft = has(h, 'river') !== null || (!h.grounded && (isWinged(h) || has(h, 'strides') !== null));
   if (keepIn(world, h.pos, RADIUS, aloft)) friction(h, 30, dt);
   if (abroad(world)) mindTheBank(world, h, from);
   else if (home(world)) mindTheSide(world, h, from);
-  const floor = floorAt(world, h.pos.x, h.pos.z, h.pos.y);
+  // Water is as good as a floor, to somebody they have just seen standing on it.
+  const floor = Math.max(floorAt(world, h.pos.x, h.pos.z, h.pos.y), h.cry?.id === 'water' && world.upland ? surfaceAt(h.pos.x, h.pos.z) : -Infinity);
   if (h.grounded) {
     if (floor < h.pos.y - 0.4) {
       h.grounded = false;
@@ -398,6 +448,11 @@ function settle(world: World, h: Hero, dt: number): void {
       h.vel.y = 0;
       h.grounded = true;
       emit(world, { type: 'land', hero: h.id, speed });
+      if (h.cry?.id === 'iron' && speed > 2) {
+        const k = mightOf(h);
+        throwBlow(world, h, 'stamp', { reach: 1.6 + 1.5 * k, speed: 18, power: 0.2 + 0.5 * k, toss: 3 });
+        emit(world, { type: 'power', hero: h.id, cry: 'iron', act: 'stamp' });
+      }
       if (h.state === 'air') {
         if (isWinged(h) && h.combo === 9) {
           const k = power(h, 'wings');
@@ -448,9 +503,11 @@ export function stepHero(world: World, h: Hero, i: Intent, dt: number, real: num
   switch (h.state) {
     case 'move': {
       const legs = gait(h);
-      const vx = w.x * RUN * w.m * legs.run;
-      const vz = w.z * RUN * w.m * legs.run;
-      const rate = (w.m > 0 ? ACCEL * legs.go : STOP * legs.stop) * dt;
+      const lie = legsOf(h);
+      const fast = RUN * w.m * legs.run * lie.run * small(h);
+      const vx = w.x * fast;
+      const vz = w.z * fast;
+      const rate = (w.m > 0 ? ACCEL * legs.go * lie.go : STOP * legs.stop * lie.stop) * dt;
       const dx = vx - h.vel.x;
       const dz = vz - h.vel.z;
       const d = Math.hypot(dx, dz);
@@ -469,7 +526,7 @@ export function stepHero(world: World, h: Hero, i: Intent, dt: number, real: num
       else if (h.want.dodge > 0 && h.dodgeWait <= 0) startDodge(world, h, w);
       else if (h.want.strike > 0 && !busyWithWord) startStrike(world, h, w);
       else if (h.want.jump > 0 && (h.grounded || h.coyote > 0)) {
-        const up = w.m > 0 && !winged ? ledge(world, h.pos, Math.atan2(w.x, w.z), 0.75, 1.15) : null;
+        const up = w.m > 0 && !winged ? ledge(world, h.pos, Math.atan2(w.x, w.z), 0.75, 1.15 * h.size) : null;
         if (up) {
           h.want.jump = 0;
           h.climb = { from: copy(h.pos), to: up };
@@ -483,7 +540,7 @@ export function stepHero(world: World, h: Hero, i: Intent, dt: number, real: num
     case 'air': {
       const k = power(h, 'wings');
       const gliding = winged && h.held.jump && h.vel.y < 1.5 && h.combo !== 9;
-      const top = gliding ? 6.5 + 2.5 * k : RUN * gait(h).run;
+      const top = gliding ? 6.5 + 2.5 * k : RUN * gait(h).run * small(h);
       const grip = (gliding ? 16 : 24) * dt;
       if (w.m > 0) {
         const dx = w.x * top * w.m - h.vel.x;
@@ -519,7 +576,7 @@ export function stepHero(world: World, h: Hero, i: Intent, dt: number, real: num
         emit(world, { type: 'power', hero: h.id, cry: 'wings', act: 'fold' });
       } else if (h.want.dodge > 0 && h.dodgeWait <= 0 && isCrows(h)) startDodge(world, h, w);
       else if (w.m > 0 && h.vel.y < 3.5) {
-        const up = ledge(world, h.pos, Math.atan2(w.x, w.z), 0.55, 1.2);
+        const up = ledge(world, h.pos, Math.atan2(w.x, w.z), 0.55, 1.2 * h.size);
         if (up) {
           h.climb = { from: copy(h.pos), to: up };
           setHero(h, 'climb');
@@ -610,6 +667,10 @@ export function stepHero(world: World, h: Hero, i: Intent, dt: number, real: num
           any = struckInTown(world, h, s.reach, s.arc, h.touched) || any;
           if (any) h.struck.push(-1);
         }
+        if (THERE.struck(world, h, s.reach, s.arc, h.touched)) {
+          any = true;
+          h.struck.push(-1);
+        }
         if (!any && h.struck.length === 0 && h.st + dt >= s.hit + 0.09) emit(world, { type: 'whiff', hero: h.id });
       }
       if (h.st > s.hit + 0.05) {
@@ -646,6 +707,7 @@ export function stepHero(world: World, h: Hero, i: Intent, dt: number, real: num
     case 'charge': {
       const k = Math.max(power(h, 'bull'), power(h, 'goat'));
       if (abroad(world)) struckInTown(world, h, 1.5, 60 * DEG, h.touched);
+      THERE.struck(world, h, 1.6, 60 * DEG, h.touched);
       if (w.m > 0) h.aim = turn(h.aim, Math.atan2(w.x, w.z), 2.6 * dt);
       h.yaw = h.aim;
       const f = forward(h.aim);
@@ -750,6 +812,7 @@ export function stepHero(world: World, h: Hero, i: Intent, dt: number, real: num
     case 'tied':
     case 'utter':
     case 'look':
+    case 'offer':
       friction(h, 60, dt);
       break;
 
@@ -783,7 +846,7 @@ export function stepHero(world: World, h: Hero, i: Intent, dt: number, real: num
 
   settle(world, h, dt);
 
-  if (h.tongue && h.cry?.id !== 'arms' && h.grounded && flat(h.tongue, h.pos) < 1.15) {
+  if (h.tongue && h.cry?.id !== 'arms' && !cursed(world, h, 'spoon') && h.grounded && flat(h.tongue, h.pos) < 1.15) {
     h.tongue = null;
     emit(world, { type: 'pickup', hero: h.id });
   }

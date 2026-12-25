@@ -17,7 +17,7 @@ import type { CryId, Deed, Hero, Intent, Person, Prop, World } from './types.ts'
 import { treadY, inTown } from './valley.ts';
 import type { Vec3 } from './vec.ts';
 
-const PROP: Record<CryId, string> = { fire: 'bonfire', wings: 'moon', horns: 'thorn', giant: 'lantern', arms: 'scythes', crows: 'crows' };
+const PROP: Record<CryId, string> = { fire: 'bonfire', wings: 'moon', horns: 'thorn', giant: 'lantern', arms: 'scythes', crows: 'crows', iron: 'oldgate', ghost: 'mist', water: 'ford', twin: 'somebody' };
 
 const wait = (w: World, seconds: number, hands: (h: Hero) => Partial<Intent> | null = () => ({})): void => {
   const h = w.heroes[0] as Hero;

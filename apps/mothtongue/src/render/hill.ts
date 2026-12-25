@@ -28,7 +28,7 @@ import { fbm3, hash } from './noise.ts';
 import { night, paint } from './paint.ts';
 import { mixTint, tint } from './palette.ts';
 import { SHADE_LAYER, merge, pair, shadeMat, spotsOf, type Lent, type Put } from './set.ts';
-import { ground } from './valley.ts';
+import { rolledOut, type Coat } from './terrain.ts';
 
 type Things = Record<ThingName, Made>;
 const OF: readonly HouseId[] = ['foundry', 'tholes', 'bakery', 'orrices', 'hens', 'swithins', 'empty'];
@@ -73,13 +73,6 @@ const offPath = (x: number, z: number): number => {
 
 // ---------------------------------------------------------------- the ground
 
-interface Coat {
-  color: [number, number, number];
-  bare: number;
-  rough: number;
-  fuzz: number;
-  shade: number;
-}
 function coat(x: number, z: number, y: number, ways: number): Coat {
   const rough = fbm3(x * 0.5, 3, z * 0.5, 3);
   const blot = fbm3(x * 0.09, 7, z * 0.09, 3);
@@ -114,106 +107,23 @@ function coat(x: number, z: number, y: number, ways: number): Coat {
   return { color: c, bare, rough: lerp(0.95, 0.88, bare), fuzz: lerp(0.85, 0.12, bare), shade: lerp(0.42, 1, smooth(out / 1.15)) };
 }
 
-/** So wide is a square of it, and so many of them there are either way from the corner. */
-const CELL = 16;
-const [X0, Z0, MANY] = [-296, -256, 32] as const;
 const waysOff = (x: number, z: number): number => Math.min(offWay(STREET, x, z).d, offWay(LANE, x, z).d, offWay(AWAY_WEST, x, z).d, Math.hypot(x + 72, (z - 4) * 0.7));
 
-/** Finer where anybody can stand, and coarser the further that is, with every edge tucked down behind its neighbour. */
-function makeHill(): THREE.Mesh[] {
-  const mud = { value: new THREE.Vector3(...mixTint('earthDark', 'earth', 0.62)) };
-  const mat = paint({ ground: 'land', bump: 1.15, key: 'land', uniforms: { uMud: mud } });
-  const fine = (i: number, j: number): number => {
-    const [x, z] = [X0 + (i + 0.5) * CELL, Z0 + (j + 0.5) * CELL];
-    const d = waysOff(x, z) - CELL * 0.7;
-    const res = d < 9 ? 0.5 : d < 24 ? 1 : d < 52 ? 2 : d < 100 ? 4 : 8;
-    // A river needs a proper edge as far off as anybody can make it out.
-    const o = Math.abs(Math.abs(offStream(x, z)) - BANKS);
-    return o < 14 ? Math.min(res, Math.abs(z) < 60 ? 1 : 2) : res;
-  };
-  const grid = Array.from({ length: MANY }, (_, j) => Array.from({ length: MANY }, (_2, i) => fine(i, j)));
-  const at = (i: number, j: number): number => grid[j]?.[i] ?? 99;
-  type Lot = { pos: number[]; nor: number[]; col: number[]; surf: number[]; bake: number[]; idx: number[] };
-  const lots = new Map<string, Lot>();
-  for (let j = 0; j < MANY; j++)
-    for (let i = 0; i < MANY; i++) {
-      const res = at(i, j);
-      const big = res <= 1 ? 2 : res <= 2 ? 4 : 8;
-      const key = `${big}/${Math.floor(i / big)}/${Math.floor(j / big)}`;
-      let l = lots.get(key);
-      if (!l) lots.set(key, (l = { pos: [], nor: [], col: [], surf: [], bake: [], idx: [] }));
-      const n = CELL / res;
-      const [x0, z0] = [X0 + i * CELL, Z0 + j * CELL];
-      const base = l.pos.length / 3;
-      // One further than it needs every way, so that it knows which way its own edges are leaning.
-      const w = n + 3;
-      const high = new Float32Array(w * w);
-      for (let b = 0; b < w; b++) for (let a = 0; a < w; a++) high[b * w + a] = hillY(x0 + (a - 1) * res, z0 + (b - 1) * res);
-      const h = (a: number, b: number): number => high[(b + 1) * w + a + 1] as number;
-      const cells = waysOff(x0 + CELL / 2, z0 + CELL / 2);
-      const v = (a: number, b: number, down: number): void => {
-        const [x, z, y] = [x0 + a * res, z0 + b * res, h(a, b)];
-        const [gx, gz] = [h(a - 1, b) - h(a + 1, b), h(a, b - 1) - h(a, b + 1)];
-        const len = Math.hypot(gx, 2 * res, gz);
-        const c = coat(x, z, y, cells < 40 ? waysOff(x, z) : cells);
-        l.pos.push(x, y - down, z);
-        l.nor.push(gx / len, (2 * res) / len, gz / len);
-        l.col.push(...c.color);
-        l.surf.push(c.bare, 0.92, c.rough, c.fuzz);
-        l.bake.push(c.shade, 0);
-      };
-      for (let b = 0; b <= n; b++)
-        for (let a = 0; a <= n; a++) {
-          v(a, b, 0);
-          if (a > 0 && b > 0) {
-            const q = base + b * (n + 1) + a;
-            l.idx.push(q - n - 2, q - 1, q - n - 1, q - n - 1, q - 1, q);
-          }
-        }
-      const hem = (next: number, spot: (k: number) => [number, number], turn: boolean): void => {
-        if (next === res) return;
-        const first = l.pos.length / 3;
-        for (let k = 0; k <= n; k++) {
-          const [a, b] = spot(k);
-          v(a, b, 0);
-          v(a, b, res * 0.4 + 0.1);
-          if (k === 0) continue;
-          const q = first + k * 2;
-          if (turn) l.idx.push(q - 2, q - 1, q, q, q - 1, q + 1);
-          else l.idx.push(q - 2, q, q - 1, q, q + 1, q - 1);
-        }
-      };
-      hem(at(i, j - 1), (k) => [k, 0], false);
-      hem(at(i, j + 1), (k) => [k, n], true);
-      hem(at(i - 1, j), (k) => [0, k], true);
-      hem(at(i + 1, j), (k) => [n, k], false);
-    }
-  // And past all that, more of it, or there would be an end to it.
-  const rest: Lot = { pos: [], nor: [], col: [], surf: [], bake: [], idx: [] };
-  const [STEP, WIDE] = [32, 1120];
-  const n = (WIDE * 2) / STEP;
-  const inside = (x: number, z: number): boolean => x > X0 + 4 && x < X0 + MANY * CELL - 4 && z > Z0 + 4 && z < Z0 + MANY * CELL - 4;
-  for (let b = 0; b <= n; b++)
-    for (let a = 0; a <= n; a++) {
-      const [x, z] = [X0 + 256 - WIDE + a * STEP, Z0 + 256 - WIDE + b * STEP];
-      const y = hillY(x, z);
-      const [gx, gz] = [hillY(x - 16, z) - hillY(x + 16, z), hillY(x, z - 16) - hillY(x, z + 16)];
-      const len = Math.hypot(gx, 32, gz);
-      rest.pos.push(x, y - (inside(x, z) ? 6 : 0.5), z);
-      rest.nor.push(gx / len, 32 / len, gz / len);
-      rest.col.push(...countryAt(x, z, y - 9));
-      rest.surf.push(0, 0.92, 0.95, 0.85);
-      rest.bake.push(1, 0);
-      if (a === 0 || b === 0 || (inside(x, z) && inside(x - STEP, z - STEP))) continue;
-      const q = b * (n + 1) + a;
-      rest.idx.push(q - n - 2, q - 1, q - n - 1, q - n - 1, q - 1, q);
-    }
-  return [...lots.values(), rest].map((l) => {
-    const m = ground(l.pos, l.nor, l.col, l.surf, l.bake, l.idx, mat);
-    m.geometry.computeBoundingSphere();
-    return m;
+const makeHill = (): THREE.Mesh[] =>
+  rolledOut({
+    corner: [-296, -256],
+    many: 32,
+    high: hillY,
+    coat,
+    ways: waysOff,
+    finer: (x, z, res) => {
+      // A river needs a proper edge as far off as anybody can make it out.
+      const o = Math.abs(Math.abs(offStream(x, z)) - BANKS);
+      return o < 14 ? Math.min(res, Math.abs(z) < 60 ? 1 : 2) : res;
+    },
+    far: (x, z, y) => countryAt(x, z, y - 9),
+    mat: paint({ ground: 'land', bump: 1.15, key: 'land', uniforms: { uMud: { value: new THREE.Vector3(...mixTint('earthDark', 'earth', 0.62)) } } }),
   });
-}
 
 // ---------------------------------------------------------------- what grows on it
 

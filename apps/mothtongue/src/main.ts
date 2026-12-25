@@ -5,6 +5,7 @@ if (scene === 'title') void import('./scenes/title.ts').then((m) => m.titleScene
 if (scene === 'puppets') void import('./scenes/puppets.ts').then((m) => m.puppets(q));
 if (scene === 'field') void import('./scenes/field.ts').then((m) => m.field(q));
 if (scene === 'hill') void import('./scenes/hill.ts').then((m) => m.hill(q));
+if (scene === 'gap') void import('./scenes/gap.ts').then((m) => m.pass(q));
 if (scene === 'clay') void import('./scenes/clay.ts').then((m) => m.clayScene(q));
 if (scene === 'bonfire') void import('./scenes/bonfire.ts').then((m) => m.bonfireScene(q));
 if (scene === 'wear') void import('./scenes/wear.ts').then((m) => m.wear(q));

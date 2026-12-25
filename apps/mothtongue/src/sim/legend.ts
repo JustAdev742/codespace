@@ -42,10 +42,11 @@ export function gait(h: Hero): { run: number; go: number; stop: number } {
 
 // ---------------------------------------------------------------- what they saw in the field
 
-export const MISTAKEN: Record<CryId, ThingId> = { fire: 'fire', wings: 'wings', horns: 'bull', giant: 'giant', arms: 'arms', crows: 'crows' };
+export const MISTAKEN: Record<CryId, ThingId> = { fire: 'fire', wings: 'wings', horns: 'bull', giant: 'giant', arms: 'arms', crows: 'crows', iron: 'grip', ghost: 'unseen', water: 'river', twin: 'giant' };
 /** What every one of them really was. */
 export const REALLY: Record<string, string> = {
   bonfire: 'a bonfire', brazier: 'a brazier', moon: 'the moon', thorn: 'a thorn tree', lantern: 'a lantern on the ground', scythes: 'a rack of scythes', crows: 'some crows',
+  antlers: 'some antlers over a door', oldgate: 'an old gate', mist: 'a bit of mist', ford: 'a puddle', somebody: 'somebody standing behind her',
   goat: 'a goat', river: 'a river', back: 'he was lying on his back', asleep: 'he was asleep at the time', up: 'she got up when they had gone',
   aside: 'somebody was over by the wall, shouting', dark: 'somebody came in out of the dark and sat down',
 };

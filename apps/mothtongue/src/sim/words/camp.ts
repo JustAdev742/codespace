@@ -63,6 +63,10 @@ export const WRONG: Record<CryId, { cry: CryId; shout: string }> = {
   crows: { cry: 'giant', shout: 'She’s *enormous!* She’s… *flapping!*' },
   horns: { cry: 'arms', shout: 'It’s got *arms!* On its *head!*' },
   arms: { cry: 'horns', shout: 'It’s got *horns!* All down the *side!*' },
+  iron: { cry: 'ghost', shout: 'She’s a *ghost!* A really *heavy* one!' },
+  ghost: { cry: 'water', shout: 'She’s walking on… on *clouds!*' },
+  water: { cry: 'ghost', shout: 'She’s come off at the *ankles!*' },
+  twin: { cry: 'giant', shout: 'She’s *enormous!* She goes all the way *round!*' },
 };
 export const THAT_WILL_DO: readonly string[] = ['…That’ll *do!*', '…I *meant* that!', '…It’s the *same thing!*'];
 export const TOO_LATE: readonly string[] = ['Oh. No. You *moved*.', 'It was there a *second* ago.', 'I was just *going* to say something.', 'Do it *again!* I wasn’t ready!'];

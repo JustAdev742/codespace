@@ -41,14 +41,14 @@ function onTheHill(world: World, from: { x: number; z: number }, to: { x: number
     cell: (p) => square((p.x - x0) / CELL, (p.z - z0) / CELL),
     at: (k) => ({ x: x0 + (k % SIDE) * CELL, z: z0 + Math.floor(k / SIDE) * CELL }),
     high: (x, z) => world.ground(x, z),
-    room: (x, z) => roomAt(x, z, (world.first as NonNullable<World['first']>).bounds),
+    room: (x, z) => (world.place ? world.place.within(x, z) : roomAt(x, z, (world.first as NonNullable<World['first']>).bounds)),
     wet: () => false,
   };
 }
 
 /** A way there on foot, from here, round whatever is in the way. */
 export function wayTo(world: World, from: { x: number; z: number }, to: { x: number; z: number }, wading = false): { x: number; z: number }[] {
-  const chart = world.first ? onTheHill(world, from, to) : IN_TOWN;
+  const chart = world.first || world.place ? onTheHill(world, from, to) : IN_TOWN;
   const { at } = chart;
   const solids = world.solids.filter((s) => !s.low && s.y1 > -30 && flat(s, at(SIDE * (SIDE >> 1) + (SIDE >> 1))) < 40);
   const height = new Float32Array(SIDE * SIDE);

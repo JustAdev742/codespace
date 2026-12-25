@@ -31,6 +31,8 @@ interface Window {
 }
 interface Cot {
   id: HouseId;
+  /** Its own size, if it isn't one of theirs. */
+  size?: { hx: number; hz: number };
   eave: number;
   ridge: number;
   seed: number;
@@ -46,8 +48,8 @@ interface Cot {
 }
 
 /** A house. One door, two rooms, and as much roof as there was straw for. */
-const cot = (o: Cot): Thin => (into, plain) => {
-  const { hx, hz } = HOUSES[o.id];
+export const cot = (o: Cot): Thin => (into, plain) => {
+  const { hx, hz } = o.size ?? HOUSES[o.id];
   const { eave, ridge, seed } = o;
   const top = { long: hx, deep: hz, eave, ridge, sag: o.sag ?? 0.16, seed, loose: o.loose ?? 330, turn: (p: P3): P3 => p };
   const front = faceOf(-hx, hz, hx, hz);
@@ -401,8 +403,12 @@ export const empty: Thin = (into, plain) => {
 // ---------------------------------------------------------------- the yard, and what is stuck in the way out of it
 
 /** On an axle that runs across. */
-function wheel(into: Skinned, c: P3, r: number, seed: number, plain: boolean, lie = false): void {
-  const at = (a: number, q: number, out = 0): P3 => (lie ? [c[0] + Math.cos(a) * q, c[1] + out + 0.05 * Math.sin(a + 0.6) * (q / r), c[2] + Math.sin(a) * q] : [c[0] + out, c[1] + Math.cos(a) * q, c[2] + Math.sin(a) * q]);
+export function wheel(into: Skinned, c: P3, r: number, seed: number, plain: boolean, lie = false, across = false): void {
+  const at = (a: number, q: number, out = 0): P3 => {
+    const p = as(a, q, out);
+    return across ? [p[2], p[1], p[0]] : p;
+  };
+  const as = (a: number, q: number, out: number): P3 => (lie ? [c[0] + Math.cos(a) * q, c[1] + out + 0.05 * Math.sin(a + 0.6) * (q / r), c[2] + Math.sin(a) * q] : [c[0] + out, c[1] + Math.cos(a) * q, c[2] + Math.sin(a) * q]);
   const skin = timber('timberPale', 0.72);
   pole(into, (u) => at(u * TAU, r - 0.034), () => 0.04, skin, 0, { sides: plain ? 4 : 8, steps: plain ? 10 : 28, seed, plain });
   if (plain) return;

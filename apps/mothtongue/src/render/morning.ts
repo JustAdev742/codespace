@@ -83,7 +83,7 @@ export function chimneySmoke(from: readonly Pot[] = breakfasts()): THREE.Mesh<TH
       blending: THREE.CustomBlending,
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
-      uniforms: { ...AIRS, uStuff: night.uStuff, uTime: night.uTime, uWind: night.uWind, uDay: night.uDay, uLow: night.uLow, uMid: night.uMid, uDrain: night.uDrain, uQuiet: night.uQuiet },
+      uniforms: { uMuch: { value: 1 }, ...AIRS, uStuff: night.uStuff, uTime: night.uTime, uWind: night.uWind, uDay: night.uDay, uLow: night.uLow, uMid: night.uMid, uDrain: night.uDrain, uQuiet: night.uQuiet },
       vertexShader: /* glsl */ `
 attribute vec4 aGo;
 attribute float aBig;
@@ -125,6 +125,7 @@ uniform float uDay;
 uniform vec3 uLow;
 uniform vec3 uMid;
 uniform float uDrain;
+uniform float uMuch;
 varying vec4 vGo;
 varying vec3 vAt;
 varying float vStill;
@@ -142,7 +143,7 @@ void main() {
   vec3 dir = normalize(vAt - cameraPosition);
   float toward = pow(clamp(dot(dir, uMoonDir) * 0.5 + 0.5, 0.0, 1.0), 3.0);
   vec3 c = mix(uAirDark * 2.0 + uAirMoon * 0.25, uMid * 0.62 + uAirMoon * (0.2 + 0.75 * toward), smoothstep(0.1, 0.9, uDay)) * (0.62 + 0.62 * hair + 0.25 * lock);
-  a *= mix(0.45, 1.0, smoothstep(0.2, 0.9, uDay));
+  a *= mix(0.45, 1.0, smoothstep(0.2, 0.9, uDay)) * uMuch;
   c = throughAir(c, vAt, cameraPosition);
   c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))), uDrain);
   gl_FragColor = vec4(c * a, a);

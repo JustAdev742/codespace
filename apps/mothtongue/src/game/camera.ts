@@ -33,9 +33,9 @@ const HOUSE: ReadonlySet<string> = new Set(['gable', 'hearth', 'joists', 'corner
 /** How finely it looks about for somewhere to stand. */
 const STEP = 0.2;
 /** How far round from behind the witness each lie looks its best. Wings and arms are nothing from the side; a giant is mostly side. */
-const FROM: Record<CryId, number> = { fire: 1, wings: 0.62, horns: 0.85, giant: 1.18, arms: 0.66, crows: 0.95 };
+const FROM: Record<CryId, number> = { fire: 1, wings: 0.62, horns: 0.85, giant: 1.18, arms: 0.66, crows: 0.95, iron: 0.62, ghost: 0.8, water: 0.95, twin: 0.6 };
 /** And how far off, while everybody is still finding out. */
-const WIDE: Record<CryId, number> = { fire: 7.6, wings: 8, horns: 7.4, giant: 10.8, arms: 7.2, crows: 7.8 };
+const WIDE: Record<CryId, number> = { fire: 7.6, wings: 8, horns: 7.4, giant: 10.8, arms: 7.2, crows: 7.8, iron: 7.2, ghost: 7.6, water: 7.8, twin: 7.2 };
 
 export class Eye {
   yaw: number;

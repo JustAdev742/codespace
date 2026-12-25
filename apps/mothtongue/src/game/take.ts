@@ -48,6 +48,10 @@ const GROWN: Record<CryId, readonly [number, number]> = {
   giant: [0.7, 1.9],
   arms: [1.4, 2.6],
   crows: [1.3, 3.0],
+  iron: [0.8, 2.2],
+  ghost: [1.0, 2.0],
+  water: [1.3, 2.0],
+  twin: [0.9, 2.1],
 };
 /** The middle of the bonfire. */
 export const BLAZE: Vec3 = { x: 0, y: 1.5, z: 0 };
@@ -194,6 +198,7 @@ function cause(world: World, p: Prop, h: Hero, view: number): Must[] {
       { ...at, y: h.pos.y + 0.4, half: 1.3 },
     ];
   }
+  if (p.shape === 'pool') return [{ x: h.pos.x, y: h.pos.y, z: h.pos.z, half: 0.8 }];
   const half = p.half * 0.75;
   return [
     { x: p.x, y: p.y + p.y0 + (p.y1 - p.y0) * 0.12, z: p.z, half },
@@ -317,7 +322,7 @@ export function compose(world: World, h: Hero, w: Eyes, cry: CryId, prop: Prop, 
         score -= 1.6 * Math.max(0, Math.max(0.3, (0.36 / close + 0.4 / off) / tx) - apart) + 0.4 * Math.max(0, 1.7 - close);
         // It has to be behind her for us as well as for him, or nobody could say what he was thinking of.
         // Only something small mustn't be so far behind her that it can't be seen.
-        if (prop.shape !== 'shade') {
+        if (prop.shape !== 'shade' && prop.shape !== 'pool') {
           const lap = prop.shape === 'sky' ? (Math.abs(px - hx) * tx * off) / 0.9 : (Math.abs(px - hx) * tx) / (prop.half / lens.off(middle) + 0.32 / off);
           const ideal = prop.shape === 'standing' && prop.half < 0.8 ? 0.55 : 0;
           score -= 1.1 * Math.min(1.4, Math.max(0, Math.abs(lap - ideal) - 0.3));

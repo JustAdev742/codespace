@@ -407,7 +407,7 @@ export function elbow(world: World, h: Hero): void {
   const c = world.country;
   if (!c || h.state === 'held') return;
   for (const s of c.souls) {
-    if (s.act === 'gone' || Math.abs(s.pos.y - h.pos.y) > 1.2) continue;
+    if (s.act === 'gone' || s.act === 'ride' || (world.upland && s.key === 'grutch') || h.cry?.id === 'ghost' || Math.abs(s.pos.y - h.pos.y) > 1.2) continue;
     const r = s.act === 'kneel' ? 0.78 : CHILDREN.has(s.key) ? 0.5 : 0.58;
     const d = flat(s.pos, h.pos);
     if (d >= r || d < 1e-4) continue;

@@ -861,6 +861,36 @@ function strikeAttitude(q: Pose, cry: CryId | null, t: number, st: number): void
       q.head(0.02, 0, 0.2);
       q.handL(0.58, lerp(0.8, 1.02, k), -0.14, 0.8);
       break;
+    case 'iron':
+      // Feet apart, fists in, and chin up: somebody has just been asked to move, and won't.
+      q.hips(0, -0.05, 0, -0.03);
+      q.spine(-0.12 * k);
+      q.head(-0.14, 0);
+      q.handL(0.34, lerp(0.8, 0.98, k) + quiver, 0.2, 1.3);
+      q.feet(0.19, 0, 0.03, -0.19, 0, -0.02);
+      break;
+    case 'ghost':
+      // On her toes, with everything hanging off her that will.
+      q.hips(0, 0.03, 0, 0.02);
+      q.spine(-0.06 * k, 0, 0.06);
+      q.head(-0.1, 0, 0.22);
+      q.handL(0.44, lerp(0.8, 1.16, k) + quiver, 0.34, 0.2);
+      break;
+    case 'water':
+      // One foot in front of the other. She is concentrating.
+      q.hips(0, 0.01, 0, 0, 0, 0.05);
+      q.spine(0.03, 0, -0.08 * k);
+      q.head(0.24, 0, 0.05);
+      q.handL(0.62, lerp(0.8, 0.98, k) + quiver, 0.04, 0.9);
+      q.feet(0.03, 0, 0.2, -0.03, 0, -0.14);
+      break;
+    case 'twin':
+      // As tall as she goes, and keeping to one side.
+      q.hips(-0.05, 0.02, 0, -0.03, 0, 0.04);
+      q.spine(-0.08 * k, 0, 0.12);
+      q.head(-0.04, -0.2, -0.24);
+      q.handL(0.46, lerp(0.76, 0.9, k), 0.14, 0.9);
+      break;
     default: {
       // Nothing is coming, and she can tell.
       const wilt = ramp(st, 0.22, 0.6);
@@ -1911,6 +1941,31 @@ export class HeroActor {
         } else if (cry === 'arms') {
           q.handL(0.4, 0.86, 0.26, 0.6);
           q.handR(-0.4, 0.86, 0.26, 0.6);
+        } else if (cry === 'iron') {
+          // She is carrying a gate. It isn't a run, it is a very long time falling over forwards.
+          q.hips(0, -0.045 + 0.03 * Math.abs(Math.sin(phase)) * run, 0, 0.06 * run, 0.12 * Math.sin(phase) * run);
+          q.spine(0.1 + run * 0.16, 0, 0.09 * Math.cos(phase) * run);
+          q.head(-0.06, this.look);
+          q.handL(0.42, 0.72, 0.06 + 0.16 * Math.cos(phase) * run, 1.1);
+          q.handR(-0.42, 0.72, 0.06 - 0.16 * Math.cos(phase) * run, 1.1);
+        } else if (cry === 'ghost') {
+          q.hips(0, 0.035 + 0.02 * Math.sin(t * 1.7), 0, 0.12 * run);
+          q.spine(0.06 + run * 0.14, 0, 0.04 * Math.sin(t * 1.1));
+          q.head(-0.12, this.look, 0.12 * Math.sin(t * 0.9));
+          q.handL(0.4, 0.92 + 0.05 * Math.sin(t * 1.9), 0.36 - 0.5 * run, 0.15);
+          q.handR(-0.4, 0.92 - 0.05 * Math.sin(t * 1.9), 0.36 - 0.5 * run, 0.15);
+        } else if (cry === 'water') {
+          // It won't go through. She has her arms out in case it does.
+          q.spine(0.02 + run * 0.1, 0, 0.05 * Math.sin(phase) * run);
+          q.head(0.2 - 0.14 * run, this.look);
+          q.handL(0.58, 0.86 + 0.06 * Math.sin(phase) * run, 0.04, 0.8);
+          q.handR(-0.58, 0.86 - 0.06 * Math.sin(phase) * run, 0.04, 0.8);
+        } else if (cry === 'twin') {
+          q.hips(0, -0.02, 0, 0.02, 0, 0.09 * Math.sin(phase) * run);
+          q.spine(0.02 + run * 0.06, 0, -0.1 * Math.sin(phase) * run);
+          q.head(0.02, this.look, -0.1);
+          q.handL(0.42, 0.74, 0.02 - 0.1 * run, 0.6);
+          q.handR(-0.42, 0.74, 0.02 - 0.1 * run, 0.6);
         } else if (cry === 'crows') {
           q.spine(0.16 + run * 0.12);
           q.head(0, this.look, 0.14);
@@ -2066,6 +2121,42 @@ export class HeroActor {
           q.head(-0.1 - 0.25 * sunk, 0);
           q.shaft(-0.03, lerp(1.16, 0.62, ramp(s, 0.33, 0.44)), 0.16 + 0.28 * ramp(s, 0.32, 0.43), tmp.x, tmp.y, tmp.z);
           this.swinging = s > 0.3 && s < 0.5 ? 1 : 0;
+        } else if (cry === 'iron') {
+          // Up on one leg, both fists over her head; and down.
+          const up = 1 - ramp(s, 0.2, 0.27);
+          const low = ramp(s, 0.22, 0.29) * (1 - ramp(s, 0.5, 0.8));
+          q.hips(0, 0.05 * up - 0.2 * low, 0, lerp(0.22, -0.12, up));
+          q.spine(lerp(0.42 * low, -0.28, up));
+          q.head(-0.16, 0);
+          q.handL(0.3, lerp(0.42, 1.45, up), lerp(0.3, 0.04, up), 1.2);
+          q.handR(-0.3, lerp(0.42, 1.45, up), lerp(0.3, 0.04, up), 1.2);
+          q.feet(0.17, 0, -0.02, -0.17, 0.36 * up, 0.16);
+        } else if (cry === 'ghost') {
+          // It is only the noise she has always wanted to make.
+          const out = ramp(s, 0.06, 0.2);
+          q.hips(0, 0.02, 0.05 * out, lerp(-0.1, 0.2, out));
+          q.spine(lerp(-0.25, 0.3, out));
+          q.head(lerp(-0.3, -0.42, out), 0, 0.12 * Math.sin(s * 30));
+          q.handL(lerp(0.3, 0.46, out), lerp(1.1, 1.32, out) + 0.02 * Math.sin(s * 34), lerp(0.1, 0.44, out), 0.15);
+          q.handR(lerp(-0.3, -0.46, out), lerp(1.1, 1.32, out) - 0.02 * Math.sin(s * 34), lerp(0.1, 0.44, out), 0.15);
+        } else if (cry === 'water') {
+          // Down goes one foot, flat, as anybody does in a puddle.
+          const up = 1 - ramp(s, 0.1, 0.17);
+          const low = ramp(s, 0.12, 0.18) * (1 - ramp(s, 0.32, 0.5));
+          q.hips(0, 0.03 * up - 0.1 * low, 0.02, 0.05);
+          q.spine(0.08 + 0.1 * low);
+          q.head(0.12, 0);
+          q.handL(lerp(0.4, 0.62, low), lerp(0.7, 1.12, low), 0.02, 0.7);
+          q.handR(lerp(-0.4, -0.62, low), lerp(0.7, 1.12, low), 0.02, 0.7);
+          q.feet(0.09, 0, -0.04, -0.12, 0.3 * up, 0.16);
+        } else if (cry === 'twin') {
+          // All the way round, with somebody on the end of it.
+          const a = lerp(-1.2, 1.5, ramp(s, 0.06, 0.32));
+          q.hips(0, -0.07, 0.02, 0.05, a * 0.4);
+          q.spine(0.14, a * 0.6);
+          q.head(0, -a * 0.3);
+          q.handL(0.56, 0.98, lerp(-0.1, 0.34, ramp(s, 0.06, 0.32)), 0.9);
+          q.handR(-0.56, 0.98, lerp(0.34, -0.1, ramp(s, 0.06, 0.32)), 0.9);
         } else if (cry === 'arms') {
           const a = s * 41;
           q.hips(0, -0.08, 0.05, 0, Math.sin(a) * 0.2);

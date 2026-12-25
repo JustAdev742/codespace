@@ -11,6 +11,7 @@ import { goat, goatSlung, sheep } from './beasts.ts';
 import { HELD, held, type Held } from './held.ts';
 import * as clutter from './clutter.ts';
 import { edge, gable, gableWood } from './ruin.ts';
+import * as heights from './heights.ts';
 import { cottageRoom } from './indoors.ts';
 import * as bench_ from './bench.ts';
 import * as thrums from './thrums.ts';
@@ -835,6 +836,8 @@ interface Plan {
   box?: number;
   /** Or the box itself. */
   room?: { min: P3; max: P3 };
+  /** Whatever the weather has done to the colour of it. */
+  tone?: (p: P3, n: P3, color: [number, number, number]) => void;
 }
 
 /** Something with no clay in it at all. */
@@ -978,6 +981,22 @@ const ALL = {
   jettywest: drawn(thrums.jettyWest),
   ferry: drawn(thrums.ferry),
   ferryrope: drawn(thrums.ferryRope),
+  // Up the hill, and over the other side of it.
+  northcrag: { make: heights.northCrag, cell: 0.27, room: heights.NORTH_ROOM, tone: heights.weathered },
+  southcrag: { make: heights.southCrag, cell: 0.24, room: heights.SOUTH_ROOM, tone: heights.weathered },
+  boulder0: { make: () => heights.boulders(3), cell: 0.085, box: 2.2, tone: heights.weathered },
+  boulder1: { make: () => heights.boulders(41), cell: 0.085, box: 2.2, tone: heights.weathered },
+  cairn: drawn(heights.cairn),
+  hut: drawn(heights.hut),
+  oldgate: drawn(heights.oldGate),
+  dray: { make: heights.drayWool, thin: heights.dray, cell: 0.062, box: 2.6 },
+  stool: drawn(heights.stool),
+  hem0: drawn(heights.hem0),
+  hem1: drawn(heights.hem1),
+  hem2: drawn(heights.hem2),
+  hurdle: drawn(heights.hurdle),
+  fold: drawn(heights.fold),
+  trough: drawn(heights.trough),
   // Marl's bench.
   clayroom: drawn(bench_.clayroom),
   claywheel: { make: bench_.slop, thin: bench_.claywheel, cell: 0.0072, room: { min: [-0.46, 0.44, -0.46], max: [0.46, 0.5, 0.46] } },
@@ -994,7 +1013,9 @@ export const THINGS = Object.keys(ALL) as ThingName[];
 export const NEAR = THINGS.slice(0, THINGS.indexOf('townwall'));
 export const FAR = THINGS.slice(NEAR.length, THINGS.indexOf('foundry'));
 /** And what is only wanted by somebody who hasn't left home yet. */
-export const HOME = THINGS.slice(NEAR.length + FAR.length, THINGS.indexOf('clayroom'));
+export const HOME = THINGS.slice(NEAR.length + FAR.length, THINGS.indexOf('northcrag'));
+/** What there is over the top of the hill, and what they have at home that turns up again there. */
+export const UPHILL: readonly ThingName[] = [...THINGS.slice(THINGS.indexOf('northcrag'), THINGS.indexOf('clayroom')), 'settle', 'ladder', 'keg'];
 /** Or hasn't got the clay off yet. */
 export const BENCH = THINGS.slice(THINGS.indexOf('clayroom'));
 /** And what they have there that turns up again further on. */
@@ -1003,10 +1024,10 @@ export const BORROWED: readonly ThingName[] = ['mooring', 'goat', 'goatslung', .
 const BOX = { min: [-5, -0.4, -2.4] as P3, max: [5, 6.6, 2.4] as P3 };
 
 export function thingOf(name: ThingName): { skin: Skinned; shade: Skinned } {
-  const { make, thin, cell, box, room: own }: Plan = ALL[name];
+  const { make, thin, cell, box, room: own, tone }: Plan = ALL[name];
   const l = make();
   const room = own ? own : box === undefined ? BOX : { min: [-box, -(name === 'hoop' ? box : Math.min(0.4, box)), -box] as P3, max: [box, box, box] as P3 };
-  const skin = sculpt(l, { ...room, cell, melt: 0.008 }, empty());
+  const skin = sculpt(l, { ...room, cell, melt: 0.008, tone }, empty());
   const shade = sculpt(l.filter((x) => !x.dab), { ...room, cell: Math.max(cell * 2, 0.055), plain: true, melt: 0.008 }, empty());
   thin?.(skin, false);
   thin?.(shade, true);

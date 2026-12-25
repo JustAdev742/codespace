@@ -86,7 +86,8 @@ const through = (world: World): number =>
 
 /** Takes some of a recruit's courage. When it is all gone they run, unless they are the only one left. */
 export function scare(world: World, p: Person, amount: number, hero: Hero): void {
-  if (p.kind === 'herald' || outOfIt(p)) return;
+  // There is nowhere for a queue to run to. They would lose their places.
+  if (p.kind === 'herald' || outOfIt(p) || world.upland) return;
   p.nerve -= amount * through(world);
   if (p.nerve > 0) return;
   if (world.phase === 'last') return;

@@ -4,15 +4,17 @@ import type { First, Part } from './first.ts';
 import type { LoadId } from './load.ts';
 import type { Pell } from './pell.ts';
 import type { Rng } from './rng.ts';
+import type { Place } from './rooms.ts';
 import type { Doing, Habit, Saying, ThingId } from './tale.ts';
 import type { Pull } from './unravel.ts';
+import type { Upland } from './gap.ts';
 import type { Vec3 } from './vec.ts';
 
 /** The whole game runs on this step. Slow motion scales the world's share of it, never the step itself. */
 export const DT = 1 / 60;
 
 export type PartId = 'head' | 'hands' | 'back' | 'feet' | 'shadow';
-export type CryId = 'fire' | 'wings' | 'horns' | 'giant' | 'arms' | 'crows';
+export type CryId = 'fire' | 'wings' | 'horns' | 'giant' | 'arms' | 'crows' | 'iron' | 'ghost' | 'water' | 'twin';
 
 // ---------------------------------------------------------------- the world's furniture
 
@@ -86,7 +88,22 @@ export interface BorneProp extends PropBase {
   far: number;
 }
 
-export type Prop = StandingProp | SkyProp | ShadeProp | BorneProp;
+/** Water lying about, or mist: something for her feet to be in, or to have right behind them. */
+export interface PoolProp extends PropBase {
+  shape: 'pool';
+  x: number;
+  y: number;
+  z: number;
+  /** Round when `r` is set, otherwise a turned box. */
+  yaw: number;
+  hx: number;
+  hz: number;
+  r: number;
+  /** It comes up over her ankles. Otherwise she has to be stood on this side of it. */
+  over: boolean;
+}
+
+export type Prop = StandingProp | SkyProp | ShadeProp | BorneProp | PoolProp;
 
 /** Anything that stops feet or eyes. Round when `r` is set, otherwise a turned box. */
 export interface Solid {
@@ -194,7 +211,11 @@ export type PersonState =
   | 'proclaim'
   | 'silenced'
   | 'astonished'
-  | 'leave';
+  | 'leave'
+  // somebody's other head
+  | 'lent'
+  // a queue that has at last been let through
+  | 'file';
 
 export type AttackKind = 'thrust' | 'sweep' | 'charge';
 export type Weapon = 'fork' | 'rake' | 'billhook' | 'flail' | 'crook' | 'club' | 'horn';
@@ -280,7 +301,9 @@ export type HeroState =
   // over her shoulder
   | 'look'
   // both hands round her mouth
-  | 'call';
+  | 'call'
+  // holding something up, for somebody else to be thanked for
+  | 'offer';
 
 /** What a player's hands are doing, however they are doing it. */
 export interface Intent {
@@ -385,7 +408,16 @@ export interface Hero {
   /** Nobody has hung the Tongue on her yet; or they have, and she isn't used to it. */
   bare: boolean;
   unused: number;
+  /** How much of her there is. It is only ever less than one because somebody said so. */
+  size: number;
+  /** Something rude that enough people laughed at. */
+  curse: { id: Rude; until: number } | null;
+  /** Whoever is being the other half of her. */
+  second: number | null;
 }
+
+/** Three things that he says to people. */
+export type Rude = 'feet' | 'small' | 'spoon';
 
 // ---------------------------------------------------------------- what happened
 
@@ -406,14 +438,14 @@ export interface Deed {
   routed: number;
 }
 
-export type Phase = 'home' | 'camp' | 'cornered' | 'fight' | 'last' | 'word' | 'after' | 'road' | 'fire' | 'gate' | 'town' | 'over';
+export type Phase = 'home' | 'camp' | 'cornered' | 'fight' | 'last' | 'word' | 'after' | 'road' | 'pass' | 'stage' | 'fire' | 'gate' | 'town' | 'over';
 export type Ending = 'told' | 'silent' | 'dead';
 
 /** Travelling harm: a wave of flame, a wingbeat, a giant's fist. */
 export interface Blow {
   id: number;
   hero: number;
-  kind: 'wave' | 'gust' | 'stoop' | 'slam' | 'flurry' | 'peck' | 'downbeat';
+  kind: 'wave' | 'gust' | 'stoop' | 'slam' | 'flurry' | 'peck' | 'downbeat' | 'stamp' | 'wail' | 'ripple' | 'both';
   x: number;
   y: number;
   z: number;
@@ -453,6 +485,11 @@ export type SimEvent =
   | { type: 'step'; who: 'hero' | 'person'; id: number }
   | { type: 'climb'; hero: number }
   | { type: 'power'; hero: number; cry: CryId; act: string }
+  | { type: 'curse'; hero: number; id: Rude; on: boolean }
+  /** Him, and what he has just done. */
+  | { type: 'giant'; act: string; x?: number; z?: number; n?: number }
+  | { type: 'settled'; how: string }
+  | { type: 'hem'; act: string; n?: number }
   | { type: 'blow'; blow: number; who: number }
   | { type: 'slam'; hero: number; x: number; z: number; r: number }
   | { type: 'tell'; who: number; attack: AttackKind }
@@ -596,6 +633,12 @@ export interface World {
   first: First | null;
   /** Whoever does the shouting, when there is nobody else. */
   pell: Pell | null;
+  /** The pass, and him in it, and three houses. Null, and she isn't there. */
+  upland: Upland | null;
+  /** How far anybody can go, where it isn't a field or a road or a hill with a village on it. */
+  place: Place | null;
+  /** Somebody else being her. Nobody is playing them. */
+  rival: Hero | null;
   used: Set<string>;
   ids: number;
   events: SimEvent[];

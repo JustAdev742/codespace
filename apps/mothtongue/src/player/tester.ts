@@ -191,7 +191,7 @@ export class Tester {
       return this.out(0, 0, p);
     }
     const d = Math.hypot(near.x - p.x, near.z - p.z);
-    const reach = { fire: 4.2, wings: 4.6, horns: 5.5, giant: 7.5, arms: 2.4, crows: 6.5 }[p.legend as CryId];
+    const reach = { fire: 4.2, wings: 4.6, horns: 5.5, giant: 7.5, arms: 2.4, crows: 6.5, iron: 2.8, ghost: 5, water: 3.8, twin: 2.8 }[p.legend as CryId];
     if (d < reach) {
       if ((p.legend === 'horns' || p.legend === 'crows') && d > 2.2 && this.t > this.nextHit) {
         this.nextHit = this.t + 0.55 + this.skill.mash;

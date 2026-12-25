@@ -7,7 +7,7 @@ export interface CryRule {
   shout: string;
 }
 
-/** The six lies this field has in it. */
+/** The six lies that field had in it, and the four there were in other places. */
 export const CRIES: Record<CryId, CryRule> = {
   fire: { id: 'fire', part: 'back', shout: 'She’s on fire!' },
   wings: { id: 'wings', part: 'back', shout: 'It’s got wings!' },
@@ -15,6 +15,10 @@ export const CRIES: Record<CryId, CryRule> = {
   giant: { id: 'giant', part: 'shadow', shout: 'Look at the size of it!' },
   arms: { id: 'arms', part: 'hands', shout: 'It’s got ten arms!' },
   crows: { id: 'crows', part: 'back', shout: 'He’s all crows!' },
+  iron: { id: 'iron', part: 'back', shout: 'He’s made of iron!' },
+  ghost: { id: 'ghost', part: 'feet', shout: 'It’s a ghost!' },
+  water: { id: 'water', part: 'feet', shout: 'She’s walking on it!' },
+  twin: { id: 'twin', part: 'head', shout: 'It’s got two heads!' },
 };
 
 export const CRY_IDS = Object.keys(CRIES) as CryId[];

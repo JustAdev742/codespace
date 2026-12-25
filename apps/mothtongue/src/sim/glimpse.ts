@@ -4,7 +4,7 @@
 // stitched picture and the tests all ask this and nothing else, so no picture can promise
 // something the rules would not deliver.
 
-import type { BorneProp, PartId, Prop, ShadeProp, Sight, SkyProp, Solid, StandingProp } from './types.ts';
+import type { BorneProp, PartId, PoolProp, Prop, ShadeProp, Sight, SkyProp, Solid, StandingProp } from './types.ts';
 import { DEG, clamp, forward, rightOf, wrap, type Vec3 } from './vec.ts';
 
 /** How far off a line-up can be, in the witness's view, and still fool them. */
@@ -128,8 +128,8 @@ function standing(eye: Vec3, hero: Vec3, p: StandingProp, solids: readonly Solid
 
   const foot = Math.atan2(p.y + p.y0 - eye.y, mid.d);
   const top = Math.atan2(p.y + p.y1 - eye.y, mid.d);
-  // Antlers have to grow out of the top of the head. Everything else only has to be behind.
-  const off = p.part === 'head' ? Math.abs(foot - part.el) : Math.max(0, foot - part.el, part.el - top);
+  // Antlers have to grow out of the top of the head, and another head has to be next to hers. Everything else only has to be behind.
+  const off = p.cry === 'twin' ? Math.abs(top - part.el) : p.part === 'head' ? Math.abs(foot - part.el) : Math.max(0, foot - part.el, part.el - top);
   if (off > FORGIVE) return null;
 
   if (blocked(solids, eye.x, eye.y, eye.z, p.x, p.y + (p.y0 + p.y1) / 2, p.z, p.solid)) return null;
@@ -216,6 +216,41 @@ function borne(eye: Vec3, hero: Vec3, p: BorneProp): Sight | null {
   return { prop: p.id, cry: p.cry, part: p.part, miss: deg(miss), slack: deg(allow - miss), dist: part.d };
 }
 
+/** How far inside a pool a place is, in metres. Less than nothing is how far outside. */
+export function inPool(p: PoolProp, x: number, z: number): number {
+  const dx = x - p.x;
+  const dz = z - p.z;
+  if (p.r > 0) return p.r - Math.hypot(dx, dz);
+  const [f, r] = [forward(p.yaw), rightOf(p.yaw)];
+  return Math.min(p.hx - Math.abs(dx * r.x + dz * r.z), p.hz - Math.abs(dx * f.x + dz * f.z));
+}
+/** Mist has to be round her ankles. */
+const ANKLE = 0.3;
+/** And water has to look as if it goes on for a bit, once it has started. */
+const GOES_ON = 1.8;
+
+/**
+ * What there is to be seen round her feet. Mist, she has to be standing in. Water, she has to be standing in
+ * front of, and near enough to the edge that nobody could tell from there which side of it she was.
+ */
+function pool(eye: Vec3, hero: Vec3, p: PoolProp): Sight | null {
+  const part = look(eye, hero.x, hero.y + PART_HEIGHT[p.part], hero.z);
+  const inside = inPool(p, hero.x, hero.z);
+  const seen = (miss: number, allow: number): Sight => ({ prop: p.id, cry: p.cry, part: p.part, miss: deg(miss), slack: deg(allow - miss), dist: part.d });
+  if (p.over) return inside < ANKLE || Math.abs(hero.y - p.y) > 0.9 ? null : seen(Math.max(0, 1.2 - inside) * 3 * DEG, FORGIVE);
+  if (inside > -0.05 || hero.y > p.y + 1.6) return null;
+  // Straight on past her feet from wherever they are looking from, until it is wet.
+  const [ux, uz] = [(hero.x - eye.x) / part.d, (hero.z - eye.z) / part.d];
+  for (let t = 0.1; t < 5; t += 0.1) {
+    if (inPool(p, hero.x + ux * t, hero.z + uz * t) <= 0) continue;
+    const edge = Math.atan2(p.y - eye.y, part.d + t);
+    const miss = Math.abs(edge - part.el);
+    if (miss > FORGIVE || inPool(p, hero.x + ux * (t + GOES_ON), hero.z + uz * (t + GOES_ON)) <= 0) return null;
+    return seen(miss, FORGIVE);
+  }
+  return null;
+}
+
 /**
  * Everything a witness could mistake the hero for, best first.
  *
@@ -237,7 +272,9 @@ export function glimpse(eye: Vec3, hero: Vec3, world: GlimpseWorld): Sight[] {
           ? sky(eye, hero, p, world.solids)
           : p.shape === 'borne'
             ? borne(eye, hero, p)
-            : shade(eye, hero, p, world.solids);
+            : p.shape === 'pool'
+              ? pool(eye, hero, p)
+              : shade(eye, hero, p, world.solids);
     if (s) seen.push(s);
   }
   return seen.sort((a, b) => b.slack - a.slack || (a.prop < b.prop ? -1 : 1));

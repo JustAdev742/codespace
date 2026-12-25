@@ -3,6 +3,7 @@
 // looks straight up the hill at everybody.
 
 import { fbm3, noise3 } from './noise.ts';
+import { placeOf, type Place, type Room } from './rooms.ts';
 import type { Solid } from './types.ts';
 import { bend, clamp, forward, lerp, offWay, rightOf, smooth, yawTo, type Vec3 } from './vec.ts';
 
@@ -194,10 +195,6 @@ export const depthAt = (x: number, z: number): number => (boardsAt(x, z) > -9 ? 
 // ---------------------------------------------------------------- how far anybody can go
 
 /** As far as anybody has any reason to be, and how much there is to spare: round the green, down the lane, in the river, up the beach. */
-interface Room {
-  way: readonly P[];
-  r: number;
-}
 const VILLAGE: Room = { way: [{ x: 9, z: -1 }, { x: -7, z: 0.4 }], r: 12.6 };
 const YARD: Room = { way: [{ x: 24.4, z: -5.8 }, { x: 25, z: -5.8 }], r: 5.4 };
 const GAP: Room = { way: [{ x: 22, z: -4.6 }, { x: 14, z: -2 }], r: 2.6 };
@@ -216,34 +213,7 @@ const ROOMS: Record<Bounds, readonly Room[]> = {
   blank: [BLANK, OUT_AT_THE_GATE, BANKSIDE, { way: [{ x: -58, z: 12 }, { x: -68, z: 11 }], r: 1.3 }],
   river: [WATERS, SHORE, WESTWARD],
 };
-const onWay = (way: readonly P[], x: number, z: number): { d: number; x: number; z: number } => {
-  let best = { d: Infinity, x, z };
-  for (let k = 0; k < way.length - 1; k++) {
-    const [a, b] = [way[k] as P, way[k + 1] as P];
-    const [lx, lz] = [b.x - a.x, b.z - a.z];
-    const t = clamp(((x - a.x) * lx + (z - a.z) * lz) / (lx * lx + lz * lz || 1), 0, 1);
-    const [px, pz] = [a.x + lx * t, a.z + lz * t];
-    const d = Math.hypot(x - px, z - pz);
-    if (d < best.d) best = { d, x: px, z: pz };
-  }
-  return best;
-};
-export function roomAt(x: number, z: number, where: Bounds): number {
-  return Math.max(...ROOMS[where].map((r) => r.r - onWay(r.way, x, z).d));
-}
+const PLACES: Record<Bounds, Place> = { evening: placeOf(ROOMS.evening), blank: placeOf(ROOMS.blank), river: placeOf(ROOMS.river) };
+export const roomAt = (x: number, z: number, where: Bounds): number => PLACES[where].within(x, z);
 /** Keeps somebody in. Returns whether they had to be. */
-export function keepOnHill(pos: Vec3, radius: number, where: Bounds): boolean {
-  let most = -Infinity;
-  let to = { x: pos.x, z: pos.z, d: 0, r: 0 };
-  for (const r of ROOMS[where]) {
-    const o = onWay(r.way, pos.x, pos.z);
-    if (r.r - o.d <= most) continue;
-    most = r.r - o.d;
-    to = { ...o, r: r.r };
-  }
-  if (most >= radius || to.d < 1e-6) return false;
-  const k = (to.r - radius) / to.d;
-  pos.x = to.x + (pos.x - to.x) * k;
-  pos.z = to.z + (pos.z - to.z) * k;
-  return true;
-}
+export const keepOnHill = (pos: Vec3, radius: number, where: Bounds): boolean => PLACES[where].hold(pos, radius);

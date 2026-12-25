@@ -101,6 +101,10 @@ const ROOM: Record<Exclude<CryId, 'giant'> | 'none', readonly [number, number]> 
   horns: [1.6, 2.6],
   arms: [2.6, 2.75],
   crows: [2.9, 3.3],
+  iron: [1.5, 2.3],
+  ghost: [1.9, 2.1],
+  water: [2.5, 2],
+  twin: [1.6, 2.1],
 };
 
 /** In the cottage, with the door shut or without. */

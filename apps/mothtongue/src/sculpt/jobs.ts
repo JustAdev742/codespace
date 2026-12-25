@@ -1,11 +1,12 @@
 // Everything that has to be sculpted before the curtain goes up, as jobs that can run side by side.
 
 import { skinOf, shadeOf, type Figure } from './figure.ts';
-import { isHome, type AnyKey } from '../sim/souls.ts';
+import { isHill, isHome, type AnyKey } from '../sim/souls.ts';
 import { folkFigure } from './folk.ts';
 import { handFigure } from './hands.ts';
 import { friendFigure } from './friend.ts';
 import { heroFigure } from './hero.ts';
+import { hillFigure } from './hillfolk.ts';
 import { homeFigure } from './homefolk.ts';
 import { soulFigure } from './souls.ts';
 import { less } from './less.ts';
@@ -74,7 +75,7 @@ export function run(job: Job): Made | Puppet | Paint {
   if (job.kind === 'hero') return puppet(heroFigure(), true);
   if (job.kind === 'friend') return puppet(friendFigure(), true);
   if (job.kind === 'folk') return puppet(folkFigure(job.id), true);
-  if (job.kind === 'soul') return puppet(isHome(job.key) ? homeFigure(job.key) : soulFigure(job.key), true);
+  if (job.kind === 'soul') return puppet(isHill(job.key) ? hillFigure(job.key) : isHome(job.key) ? homeFigure(job.key) : soulFigure(job.key), true);
   if (job.kind === 'hands' || (BENCH as readonly ThingName[]).includes(job.name)) {
     const t = job.kind === 'hands' ? handFigure() : thingOf(job.name);
     return { skin: pack(t.skin), shade: pack(t.shade) };

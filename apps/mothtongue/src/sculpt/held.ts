@@ -4,14 +4,15 @@
 import { noise3 } from '../render/noise.ts';
 import type { Skinned } from './mesh.ts';
 import type { P3, Skin } from './shape.ts';
-import { felted, flesh, glass, leather, metal, timber, toned, wool } from './skins.ts';
+import { felted, flesh, glass, leather, metal, straws, timber, toned, wool } from './skins.ts';
 import { coin, cord, pole, through, type Line } from './sweep.ts';
 import { tool } from './tools.ts';
 import { sheet } from './house.ts';
 
 export type Held =
   | 'crook' | 'mothnet' | 'mothjar' | 'mug' | 'oar' | 'horn' | 'tankard' | 'spoon' | 'candle' | 'pin' | 'hammer' | 'scroll' | 'stick'
-  | 'loaf' | 'bucket' | 'bowl' | 'letter' | 'carrot' | 'cup' | 'baby' | 'knitting' | 'rope';
+  | 'loaf' | 'bucket' | 'bowl' | 'letter' | 'carrot' | 'cup' | 'baby' | 'knitting' | 'rope'
+  | 'pie' | 'needle' | 'ledger' | 'ballad' | 'withy';
 
 type Thin = (into: Skinned, plain: boolean) => void;
 const TAU = Math.PI * 2;
@@ -227,6 +228,76 @@ const MAKE: Record<Held, Thin> = {
     const line = through([[-0.37, 0, 0], [-0.4, 0.12, 0], [-0.33, 0.42, 0], [-0.17, 0.625, 0], [0, 0.68, 0], [0.17, 0.625, 0], [0.33, 0.42, 0], [0.4, 0.12, 0], [0.37, 0, 0]]);
     cord(into, line, 0.0085, wool('oatDark', 1.1), B, { turns: plain ? 0 : 34, strands: plain ? 1 : 2, steps: plain ? 14 : 64, sides: plain ? 4 : 5 });
     for (const m of [1, -1]) turned(into, [m * 0.37, -0.055, 0], 0.1, (u) => 0.013 + 0.004 * Math.sin(u * 7), { ...timber('madderBright', 0.9), layer: 'brush', scale: 2 }, plain, { sides: 8, steps: 6 });
+  },
+
+  // Mutton. It has a cloth under it, and somebody's thumb all the way round the edge.
+  pie: (into, plain) => {
+    const crust = { ...leather('goldDeep', 1.35), rough: 0.7, fuzz: 0.2 };
+    turned(into, [0, -0.03, 0.03], 0.075, (u) => 0.118 + 0.022 * u, { ...leather('timber', 0.72) }, plain, { sides: 16, steps: 5, open: 0.3 });
+    pole(into, (u) => [0, 0.034 + 0.05 * Math.sin(u * Math.PI * 0.5), 0.03], (u) => 0.146 * Math.cos(Math.min(1, u) * Math.PI * 0.5) ** 0.62 + 0.002, crust, B, { sides: plain ? 8 : 18, steps: plain ? 3 : 8, plain, seed: 8 });
+    if (plain) return;
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * TAU;
+      pole(into, (u) => [Math.sin(a) * (0.136 + 0.02 * u), 0.045 - 0.006 * u, 0.03 + Math.cos(a) * (0.136 + 0.02 * u)], (u) => 0.017 * Math.sin(Math.PI * (0.2 + 0.6 * u)), { ...crust, color: toned(crust, 0.86 + 0.12 * (i % 3)).color }, B, { sides: 6, steps: 3 });
+    }
+    for (const x of [-0.045, 0, 0.045]) pole(into, through([[x - 0.02, 0.084, 0.0], [x, 0.09, 0.03], [x + 0.02, 0.083, 0.06]]), (u) => 0.0062 * Math.sin(u * Math.PI) + 0.001, { ...crust, color: toned(crust, 0.42).color }, B, { sides: 5, steps: 5 });
+    // The cloth, and four corners of it.
+    for (let i = 0; i < 4; i++) {
+      const a = i * 1.571 + 0.5;
+      const at = (r: number, y: number, s = 0): P3 => [Math.sin(a + s) * r, y, 0.03 + Math.cos(a + s) * r];
+      pole(into, through([at(0.08, -0.034), at(0.15, -0.045), at(0.19, -0.1, 0.1), at(0.185, -0.155, 0.05)]), (u) => 0.062 * (1 - u) ** 0.7 + 0.004, wool(i % 2 ? 'oatPale' : 'indigoPale', 0.95), B, { sides: 7, steps: 7 });
+    }
+  },
+
+  // As long as he is, with an eye in it. It has been all the way round the edge of everything.
+  needle: (into, plain) => {
+    const bone = { ...timber('oatPale', 1.0), rough: 0.5, scale: 3 };
+    pole(into, through([[0, -0.98, 0], [0.003, -0.4, 0.002], [-0.002, 0.3, 0], [0, 0.72, 0]]), (u) => 0.004 + 0.0135 * smoothly(u / 0.14), bone, B, { sides: plain ? 4 : 8, steps: plain ? 3 : 14, plain, seed: 12 });
+    for (const m of [-1, 1]) pole(into, through([[0, 0.7, 0], [m * 0.026, 0.78, 0], [m * 0.026, 0.92, 0], [0, 0.99, 0]]), () => 0.0105, bone, B, { sides: plain ? 4 : 7, steps: plain ? 3 : 9, plain });
+    // Threaded. That is most of the work.
+    cord(into, through([[-0.03, 0.62, 0.02], [-0.012, 0.8, 0.022], [0, 0.85, 0], [0.02, 0.8, -0.03], [0.045, 0.5, -0.035], [0.02, 0.2, -0.03], [0.05, -0.05, -0.028]]), plain ? 0.009 : 0.0065, wool('rust', 1.2), B, { turns: plain ? 0 : 12, strands: plain ? 1 : 2, steps: plain ? 7 : 30, sides: 4 });
+  },
+
+  // What he owes people, and what he doesn't think he does.
+  ledger: (into, plain) => {
+    const hide = leather('madderDeep', 1.0);
+    const page: Skin = { ...wool('linen', 0.95), layer: 'felt', scale: 2 };
+    for (const m of [-1, 1]) {
+      const [w, h] = [0.135, 0.105];
+      const row = (z: number, lift: number): P3[][] => [0, 1, 2, 3].map((i) => [0, 1].map((j) => [m * (0.004 + (w * i) / 3), lift + 0.018 * Math.sin((i / 3) * Math.PI) * (z > 0 ? 1 : 0.4) + 0.03 * (i / 3), (j ? h : -h) * (m > 0 ? 1 : -1)] as P3));
+      sheet(into, row(0, -0.012), hide);
+      if (!plain) sheet(into, row(1, 0.006), page);
+      if (!plain) for (let k = 0; k < 7; k++) pole(into, (u) => [m * (0.022 + 0.09 * u * (k % 3 === 2 ? 0.55 : 1)), 0.028 + 0.018 * Math.sin((0.16 + 0.68 * u) * Math.PI) + 0.022 * u, -0.078 + k * 0.026], () => 0.0018, k === 6 ? leather('madder', 1.2) : wool('bark', 1), B, { sides: 3, steps: 5 });
+    }
+    pole(into, through([[0, -0.014, -0.11], [0, -0.016, 0], [0, -0.014, 0.11]]), () => 0.012, hide, B, { sides: 5, steps: 3 });
+  },
+
+  // "The Lamentable History of", and then a picture of somebody else.
+  ballad: (into, plain) => {
+    const paper: Skin = { ...wool('linen', 0.98), layer: 'felt', scale: 2 };
+    const [half, long] = [0.105, 0.34];
+    const at = (x: number, u: number): P3 => [x, 0.2 - long * u, 0.02 + 0.035 * Math.sin(u * Math.PI) + 0.012 * Math.sin(x * 22 + u * 4) - 0.05 * u * u];
+    const n = plain ? 2 : 8;
+    for (const m of [1, -1]) sheet(into, Array.from({ length: n + 1 }, (_, i) => [0, 1, 2].map((j) => at(m * (-half + j * half), i / n))), paper, m > 0 ? undefined : () => 0.8);
+    if (plain) return;
+    const ink = wool('bark', 0.9);
+    const line = (x0: number, x1: number, u: number, r = 0.002, skin = ink): void => pole(into, (t) => { const p = at(x0 + (x1 - x0) * t, u); return [p[0], p[1] + 0.002 * Math.sin(t * 40 + u * 90), p[2] + 0.003]; }, () => r, skin, B, { sides: 3, steps: 8 });
+    line(-0.075, 0.075, 0.07, 0.004, leather('madder', 1.25));
+    for (let i = 0; i < 9; i++) line(-0.082, 0.02 + 0.05 * (((i * 5) % 4) / 4), 0.52 + i * 0.048);
+    // The picture: a person with their arms up. It has been used for all of them.
+    pole(into, (t) => { const p = at(0, 0.22 + 0.2 * t); return [p[0], p[1], p[2] + 0.004]; }, (t) => 0.007 + 0.016 * t, ink, B, { sides: 5, steps: 5 });
+    for (const m of [-1, 1]) pole(into, (t) => { const p = at(m * 0.05 * t, 0.29 - 0.1 * t); return [p[0], p[1], p[2] + 0.004]; }, () => 0.004, ink, B, { sides: 4, steps: 3 });
+    pole(into, (t) => { const p = at(0, 0.215 - 0.05 * t); return [p[0], p[1], p[2] + 0.004]; }, (t) => 0.012 * Math.sin(Math.PI * (0.1 + 0.8 * t)), ink, B, { sides: 6, steps: 4 });
+  },
+
+  // It will be a gate.
+  withy: (into, plain) => {
+    const green = timber('moss', 0.9);
+    for (let i = 0; i < 3; i++) {
+      const o = (i - 1) * 0.013;
+      pole(into, through([[-0.004 + o, -0.5 + 0.06 * i, 0.01], [0.008 + o, -0.1, -0.006 * i], [-0.006 + o, 0.3, 0.006], [0.03 * (i - 1), 0.62 - 0.07 * i, 0.03 * (i - 1)]]), (u) => 0.0085 * (1 - 0.6 * u), toned(green, 0.85 + 0.15 * i), B, { sides: plain ? 3 : 6, steps: plain ? 3 : 10, plain, seed: i });
+    }
+    if (!plain) cord(into, (u) => [Math.sin(u * TAU) * 0.024, 0.03, Math.cos(u * TAU) * 0.016], 0.006, straws('raffiaDark', 1), B, { turns: 5, steps: 14, sides: 4 });
   },
 
   // Asleep. It sleeps through all of it.

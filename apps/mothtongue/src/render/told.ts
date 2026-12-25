@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { Puppet } from '../sculpt/jobs.ts';
 import { BONE, BONES } from '../sculpt/rig.ts';
 import type { P3 } from '../sculpt/shape.ts';
+import { CRY_IDS } from '../sim/cries.ts';
 import { blocked } from '../sim/glimpse.ts';
 import { mightOf } from '../sim/powers.ts';
 import { gapsOf, has } from '../sim/legend.ts';
@@ -19,6 +20,7 @@ import { clamp, forward, lerp, smooth, wrap, yawTo } from '../sim/vec.ts';
 import type { Body } from './body.ts';
 import { ARM, ARMS, FLOCK, LICKS, PERCHES, SHOULDER, STRIP, WING, antlers, arms, crowCloak, crowRuff, flames, giant, strip, wings } from './forms.ts';
 import { Legend, SEWS, dye, mightOfSize, swellOf } from './legend.ts';
+import { RAGS, ROUNDS, coatForTwo, mist, otherHead, plates, pond, railings } from './others.ts';
 import { Shadow } from './shadow.ts';
 import { hash, noise3 } from './noise.ts';
 import { night } from './paint.ts';
@@ -53,6 +55,10 @@ const RAISED = [0.6, 0.1, 0.12, 0.02, -0.2, 0.05] as const;
 export const BEHIND = 2.4;
 const PORTRAIT = 4.1;
 
+/** Where the mist begins; and where another head would go, if it were where hers is. */
+const BELT: P3 = [0, 0.98, 0];
+const NAPE: P3 = [0, 1.38, 0.03];
+
 /** How long the crows are in the air when they all go somewhere else at once. */
 const BURST = 0.4;
 
@@ -64,7 +70,8 @@ const WEARS = 3.5;
  */
 const SEWN = [0, 0.4, 0.56, 0.68, 0.79, 0.85, 0.89, 0.92, 0.95, 0.98, 1] as const;
 /** How many loose threads there are ever to be seen, of each of them. Few enough to follow with the eye. */
-const LOOSE: Readonly<Record<CryId, number>> = { fire: 26, wings: 26, horns: 24, giant: 30, arms: 26, crows: 16 };
+const LOOSE: Readonly<Record<CryId, number>> = { fire: 26, wings: 26, horns: 24, giant: 30, arms: 26, crows: 16, iron: 22, ghost: 20, water: 16, twin: 22 };
+const all = (v: number): Record<CryId, number> => Object.fromEntries(CRY_IDS.map((c) => [c, v])) as Record<CryId, number>;
 const sewn = (n: number): number => {
   const i = Math.min(9, Math.floor(n));
   return lerp(SEWN[i] as number, SEWN[i + 1] as number, Math.min(1, n - i));
@@ -102,10 +109,10 @@ export class Told {
   /** Everything else that a town can make of her. */
   readonly legend: Legend;
   /** How strong each of them is, whoever is saying it; and how long it has been out. */
-  private readonly might: Record<CryId, number> = { fire: 0, wings: 0, horns: 0, giant: 0, arms: 0, crows: 0 };
+  private readonly might = all(0);
   /** What people have made of it since: how many times bigger, or smaller, than when it was only shouted. */
-  private readonly swell: Record<CryId, number> = { fire: 1, wings: 1, horns: 1, giant: 1, arms: 1, crows: 1 };
-  private readonly age: Record<CryId, number> = { fire: 0, wings: 0, horns: 0, giant: 0, arms: 0, crows: 0 };
+  private readonly swell = all(1);
+  private readonly age = all(0);
   private readonly blaze: Rig;
   private readonly wing: Rig;
   private readonly arm: Rig;
@@ -113,6 +120,15 @@ export class Told {
   private readonly horn: Rig;
   private readonly big: Rig;
   private readonly path: Rig;
+  private readonly gate: Rig;
+  private readonly haze: Rig;
+  private readonly ford: Rig;
+  private readonly pal: Rig;
+  private readonly pair: Rig;
+  /** Which way the mist is being left behind; and where her bit of river has got to. */
+  private readonly drift = new V();
+  private readonly pool = new V(0, -99, 0);
+  private spun = 0;
   private readonly rest: THREE.Vector3[];
   private readonly fan = new Float32Array(6);
   private readonly fanV = new Float32Array(6);
@@ -179,6 +195,11 @@ export class Told {
     this.horn = new Rig(made.rest.joint);
     this.big = new Rig(made.rest.joint);
     this.path = new Rig(Array.from({ length: STRIP }, (): P3 => [0, 0, 0]));
+    this.gate = new Rig([made.rest.joint[BONE.chest] as P3]);
+    this.haze = new Rig(Array.from({ length: RAGS + 1 }, (): P3 => BELT));
+    this.ford = new Rig(Array.from({ length: ROUNDS + 2 }, (): P3 => [0, 0, 0]));
+    this.pal = new Rig([NAPE]);
+    this.pair = new Rig([made.rest.joint[BONE.hips] as P3, made.rest.joint[BONE.chest] as P3]);
     const make = (id: CryId, i: number, p: () => Pattern, s: THREE.Skeleton, loose: number, shadow = true, vast = false): Embroidery => {
       const e = new Embroidery((real && vast ? null : like?.forms[id][i]) ?? p(), s, layer, { shadow, vast, loose, again: real, shade: vast ? undefined : this.shadow });
       this.yarns.watch(e, vast ? 2.6 : 1);
@@ -192,12 +213,17 @@ export class Told {
       giant: [make('giant', 0, () => giant(made.shade, made.far ?? made.skin, made.rest.joint, made.seam), this.big.skeleton, LOOSE.giant, true, true), make('giant', 1, strip, this.path.skeleton, 0, false)],
       arms: [make('arms', 0, arms, this.arm.skeleton, LOOSE.arms)],
       crows: [make('crows', 0, crowCloak, this.bird.skeleton, LOOSE.crows), make('crows', 1, crowRuff, own, 4)],
+      iron: [make('iron', 0, () => plates(made.far ?? made.skin, made.rest.joint), own, 8), make('iron', 1, railings, this.gate.skeleton, LOOSE.iron)],
+      ghost: [make('ghost', 0, mist, this.haze.skeleton, LOOSE.ghost)],
+      water: [make('water', 0, pond, this.ford.skeleton, LOOSE.water, false)],
+      twin: [make('twin', 0, () => otherHead(made.far ?? made.skin), this.pal.skeleton, LOOSE.twin), make('twin', 1, coatForTwo, this.pair.skeleton, LOOSE.twin)],
     };
     // Nobody has that much silk.
     (this.forms.giant[0] as Embroidery).sheen.value = 0.42;
     // And moonlight on red silk is pink.
     (this.forms.fire[0] as Embroidery).sheen.value = 0.25;
     for (const e of this.forms.crows) e.ash.value = 1;
+    for (const e of this.forms.ghost) e.sheen.value = 0.3;
     this.legend = new Legend(made, body, layer, this.yarns, this.shadow, like?.legend, real);
     this.group.add(this.legend.group);
     // Only the player is there to see it go.
@@ -231,7 +257,7 @@ export class Told {
 
   /** Whether there is any of it to be seen. */
   private out(id: CryId): boolean {
-    return (this.forms[id][0] as Embroidery).group.visible;
+    return this.forms[id].some((e) => e.group.visible);
   }
 
   /** They come down out of the dark, from wherever the real ones went. */
@@ -313,12 +339,14 @@ export class Told {
       this.swell[id] = was ? this.swell[id] + (big - this.swell[id]) * (1 - Math.exp(-dt * 6)) : big;
       if (mine > 0) this.might[id] = Math.max(cried, known > 0 ? this.might[id] : 0);
       const dusk = this.legend.dusk(id as ThingId);
-      for (const e of list) {
+      for (const [i, e] of list.entries()) {
         dye(e, mine > 0 ? null : s);
+        // Shouted, it is somebody's real head, and all that wants sewing is the coat they are both in.
+        const not = id === 'twin' && (i === 0 ? mine > 0 && known === 0 && h.second !== null : mine === 0 || h.second === null);
         // Only the one of them that has a shadow has it come first.
         e.ahead = dusk;
         e.aside = clamp(e.aside + (only && only !== id ? dt : -dt) / 0.2, 0, 1);
-        e.update(dt, Math.max(mine, known), world.first ? 3.4 : mine > 0 ? 2.3 : 1 / SEWS, h.damp > 0 ? 3 : world.first ? 1.1 : 0.45, lash);
+        e.update(dt, not ? 0 : Math.max(mine, known), world.first ? 3.4 : mine > 0 ? 2.3 : 1 / SEWS, h.damp > 0 ? 3 : world.first ? 1.1 : 0.45, lash);
       }
       if (known > 0 && (list[0] as Embroidery).cover >= known) this.legend.caught(id as ThingId);
       this.age[id] = this.out(id) && was ? this.age[id] + real : 0;
@@ -351,6 +379,10 @@ export class Told {
     if (this.out('crows')) this.birds(h, dt);
     if (this.out('giant')) this.loom(world, h, dt, might.giant);
     else this.giantHere = false;
+    if (this.out('iron')) this.stand(might.iron);
+    if (this.out('ghost')) this.trail(h, dt, might.ghost);
+    if (this.out('water')) this.wade(world, h, dt, might.water);
+    if (this.out('twin')) this.double(h, might.twin);
     this.yarns.update(dt, world.ground, this.puller);
   }
 
@@ -387,7 +419,7 @@ export class Told {
     const turned = wrap(this.body.yaw - to);
     const back = Math.abs(turned) > Math.PI / 2 ? Math.PI : 0;
     undo.push(this.body.face(to + back + clamp(wrap(turned - back), -0.35, 0.35)));
-    for (const r of [this.blaze, this.wing, this.arm, this.bird, this.horn, this.big, this.path]) undo.push(r.hold());
+    for (const r of [this.blaze, this.wing, this.arm, this.bird, this.horn, this.big, this.path, this.gate, this.haze, this.ford, this.pal, this.pair]) undo.push(r.hold());
     // As big as they would shout it, whatever else has been said about her.
     const grown = { ...this.swell };
     for (const id of Object.keys(grown) as CryId[]) this.swell[id] = 1;
@@ -397,6 +429,10 @@ export class Told {
     if (cry === 'crows') this.portrait(h, eye);
     if (cry === 'giant') this.behind(world, h, eye);
     if (cry === 'wings') this.pin(RAISED, 0.5);
+    if (cry === 'iron') this.stand(0.9);
+    if (cry === 'ghost') this.trail(null, 0, 0.9);
+    if (cry === 'water') this.wade(world, null, 0, 0.9);
+    if (cry === 'twin') this.double(null, 0.9);
     if (cry === 'arms') {
       const was = this.reach.map((r) => ({ a: r.a.clone(), b: r.b.clone(), s: r.s }));
       // Long enough for all of them to have settled.
@@ -481,6 +517,82 @@ export class Told {
       } else s.set(wide, (0.62 + 0.4 * k) * (0.86 + 0.28 * jump) * big * (l.on !== null && y > 0.8 ? crowned : 1), wide);
       this.blaze.at(i).compose(p, tilt.multiply(face).multiply(roll), s);
     });
+  }
+
+  /** She has the gate on her back. It is a very old one, and it was never hung straight. */
+  private stand(k: number): void {
+    const s = (0.88 + 0.2 * k) * lerp(1, this.swell.iron, 0.8);
+    const j = this.rest[BONE.chest] as THREE.Vector3;
+    this.gate.at(0).copy(this.body.boneMatrix(BONE.chest)).multiply(new M().makeTranslation(0, 1.24 - j.y, -0.27 - j.z)).scale(new V(s, s, s)).multiply(new M().makeTranslation(0, j.y - 1.24, j.z + 0.27));
+  }
+
+  /** From the belt down she is only weather, and most of it is still where she was a moment ago. */
+  private trail(h: Hero | null, dt: number, k: number): void {
+    if (h) this.drift.lerp(new V(h.vel.x * -0.105, 0, h.vel.z * -0.105).addScaledVector(night.uWind.value, 0.09), 1 - Math.exp(-dt * 3.6));
+    const at = this.body.joint(BONE.hips, new V());
+    at.y += BELT[1] - (this.rest[BONE.hips] as THREE.Vector3).y;
+    const face = new Q().setFromAxisAngle(UP, this.body.yaw);
+    const wide = (0.86 + 0.24 * k) * lerp(1, this.swell.ghost, 0.75);
+    this.haze.at(0).compose(at, face, new V(1, 1, 1));
+    const to = new V();
+    const tilt = new Q();
+    for (let i = 0; i < RAGS; i++) {
+      const t = this.clock * (0.5 + 0.3 * hash(i * 3)) + hash(i) * 20;
+      const sway = h ? 1 : 0;
+      const give = 0.75 + 0.5 * hash(i * 5 + 1);
+      to.set(-this.drift.x * give * sway - 0.1 * noise3(t, i * 2.1, 0), 1, -this.drift.z * give * sway - 0.1 * noise3(t, i * 2.1, 5)).normalize();
+      tilt.setFromUnitVectors(UP, to);
+      // They breathe, each of them out while the next is in.
+      const long = 0.97 + 0.07 * Math.sin(t * 1.9);
+      this.haze.at(i + 1).compose(at, tilt.multiply(face), new V(wide * (1 + 0.1 * Math.sin(t * 1.3 + 1)), long, wide * (1 + 0.1 * Math.sin(t * 1.3 + 1))));
+    }
+  }
+
+  /** As much of the river as will hold her up. It comes along behind, and lies down on whatever there is. */
+  private wade(world: World, h: Hero | null, dt: number, k: number): void {
+    const p = this.pool;
+    if (h) {
+      const on = h.grounded ? h.pos.y : Math.min(p.y, h.pos.y);
+      if (Math.hypot(p.x - h.pos.x, p.z - h.pos.z) > 3 || p.y < -90) p.set(h.pos.x, h.pos.y, h.pos.z);
+      const f = 1 - Math.exp(-dt * 13);
+      p.set(lerp(p.x, h.pos.x, f), lerp(p.y, on, 1 - Math.exp(-dt * 18)), lerp(p.z, h.pos.z, f));
+      this.spun += dt * 0.22;
+    } else p.set(this.body.pos.x, this.body.pos.y, this.body.pos.z);
+    const e = 0.55;
+    const g = (x: number, z: number): number => {
+      const y = world.ground(p.x + x, p.z + z);
+      // On the real thing it lies flat.
+      return y < p.y - 0.3 ? p.y : y;
+    };
+    const slope = new V(g(-e, 0) - g(e, 0), 2 * e, g(0, -e) - g(0, e)).normalize();
+    const lie = new Q().setFromUnitVectors(UP, slope);
+    const s = (0.78 + 0.34 * k) * this.swell.water;
+    const at = new V(p.x, p.y + 0.012, p.z);
+    const spin = (a: number): THREE.Quaternion => lie.clone().multiply(new Q().setFromAxisAngle(UP, a));
+    this.ford.at(0).compose(at, spin(this.spun), new V(s, 1, s));
+    this.ford.at(4).compose(at, spin(this.spun), new V(s, 0.9 + 0.22 * Math.sin(this.clock * 3.1), s));
+    for (let i = 0; i < ROUNDS; i++) {
+      const u = h ? (this.clock * 0.42 + i / ROUNDS) % 1 : (i + 0.8) / ROUNDS;
+      const r = s * lerp(0.35, 2, u);
+      this.ford.at(1 + i).compose(at, spin(-this.spun), new V(r, 1.1 - 0.5 * u, r));
+    }
+  }
+
+  /** It is looking at whatever she isn't. */
+  private double(h: Hero | null, k: number): void {
+    const j = this.rest[BONE.chest] as THREE.Vector3;
+    const t = this.clock;
+    const s = (0.86 + 0.12 * k) * lerp(1, this.swell.twin, 0.6);
+    const turn = h ? 0.55 + 0.5 * noise3(t * 0.6, 4, 1) + 0.25 * Math.sign(noise3(t * 0.35, 9, 2)) : 0.22;
+    const nod = h ? 0.12 * noise3(t * 0.9, 2, 7) : 0;
+    const e = new THREE.Euler(nod, turn, -0.2, 'ZYX');
+    this.pal.at(0).copy(this.body.boneMatrix(BONE.chest)).multiply(new M().makeTranslation(0.225 - j.x, 1.375 - j.y, 0.03 - j.z)).multiply(new M().makeRotationFromEuler(e)).scale(new V(s, s, s));
+    const face = new Q().setFromAxisAngle(UP, this.body.yaw);
+    for (const [i, b] of [BONE.hips, BONE.chest].entries()) {
+      // One steps left, and the other steps left.
+      const roll = new Q().setFromAxisAngle(AHEAD, (h ? 0.05 : 0) * Math.sin(this.body.phase * Math.PI * 2 + i) * clamp(Math.hypot(h?.vel.x ?? 0, h?.vel.z ?? 0) / 4, 0, 1));
+      this.pair.at(i).compose(this.body.joint(b, new V()), face.clone().multiply(roll), new V(1, 1, 1));
+    }
   }
 
   private horns(k: number): void {

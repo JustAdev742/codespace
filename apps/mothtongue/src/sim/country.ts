@@ -5,7 +5,7 @@ import { bonfire } from './bonfire.ts';
 import type { Camp } from './camp.ts';
 import type { Life } from './legend.ts';
 import { floorAt, pushOut } from './solids.ts';
-import { CROWD_POST, DAY_POST, DUSK_STOPS, DUSK_VIGIL, SOUL_KEYS, STOPS, VIGILS, duchessOf, furnitureOf, isStray, makeSoul, nightPosts, type AnyKey, type LampKind, type Post, type Soul, type SoulAct, type SoulKey, type Stop, type StrayKey } from './souls.ts';
+import { CROWD_POST, DAY_POST, DUSK_STOPS, DUSK_VIGIL, SOUL_KEYS, STOPS, VIGILS, duchessOf, furnitureOf, isHill, isStray, makeSoul, nightPosts, type AnyKey, type HillKey, type LampKind, type Post, type Soul, type SoulAct, type SoulKey, type Stop, type StrayKey } from './souls.ts';
 import { taleOfTheFerry } from './legend.ts';
 import { setState } from './harm.ts';
 import type { Tale } from './tale.ts';
@@ -252,9 +252,10 @@ export function duskRoad(seed: number): World {
   return world;
 }
 
-export const soul = (world: World, key: SoulKey | StrayKey): Soul => {
+export const soul = (world: World, key: SoulKey | StrayKey | HillKey): Soul => {
   const { souls } = world.country as Country;
-  return (isStray(key) ? souls.find((s) => s.key === key) : souls[SOUL_KEYS.indexOf(key)]) as Soul;
+  const there = isStray(key) || isHill(key) ? undefined : souls[SOUL_KEYS.indexOf(key)];
+  return (there?.key === key ? there : souls.find((s) => s.key === key)) as Soul;
 };
 export const soulBy = (world: World, id: number): Soul | undefined => (world.first?.souls ?? world.country?.souls)?.find((s) => s.id === id);
 
@@ -333,8 +334,9 @@ export function stepSoul(world: World, s: Soul, dt: number): void {
   s.pos.x += s.vel.x * dt;
   s.pos.z += s.vel.z * dt;
   if (s.to) {
-    pushOut(world, s.pos, RADIUS, 1.5);
-    if (!world.first) holdIn(s.pos, RADIUS);
+    pushOut(world, s.pos, RADIUS * (s.size ?? 1), 1.5 * (s.size ?? 1));
+    if (world.place) world.place.hold(s.pos, RADIUS);
+    else if (!world.first) holdIn(s.pos, RADIUS);
     for (const o of world.first?.souls ?? (world.country as Country).souls) {
       if (o === s || o.act === 'gone') continue;
       const d = flat(o.pos, s.pos);
