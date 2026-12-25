@@ -187,7 +187,7 @@ export class Game {
   private opened = 9;
   private seed: number;
   private last: number | null = null;
-  private crier = -1;
+  private crier: number | null = null;
   /** Which of the last pictures was up a moment ago. */
   private scene: Take | string | null = null;
   private made = 0;
@@ -1020,7 +1020,7 @@ export class Game {
         break;
       case 'say':
         this.words.say(e.who, e.text, e.how, e.who === PYM && isTruth(e.text) ? 'board' : e.how === 'shout' && e.who === this.crier ? 'banner' : 'tape', e.how !== 'sing' ? null : world.first ? homeLine(world.first.home, e.text, (e.with?.length ?? 0) > 0) : lineIn(songOf(world), e.text)?.line, e.with);
-        this.crier = -1;
+        this.crier = null;
         break;
       case 'sight':
         // Before anybody else ever did.
