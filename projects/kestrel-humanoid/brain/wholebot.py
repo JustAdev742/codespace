@@ -135,7 +135,7 @@ class WholeBot(HB.HouseBot):
                 # a shoulder would meet the frame: over to the middle first, and back if there is room behind (a bed was not
                 go = -0.2 if h.read(h.static_dist, x - 0.15 * c, y - 0.15 * s) > 0.32 else 0.0      # looked for: it fell on it)
             across = max(-0.2, min(0.2, -1.5 * side))
-            return (go * math.cos(e) + across * math.sin(e), -go * math.sin(e) + across * math.cos(e),
+            return (go * math.cos(e) - across * math.sin(e), go * math.sin(e) + across * math.cos(e),
                     max(-0.7, min(0.7, 1.5 * self.one_way(e))))
         return cmd
 
@@ -475,6 +475,11 @@ class WholeBot(HB.HouseBot):
         self.footing = b.slips
         self.hand_to(p + [0, 0, lift], 0.9, settle=0.6, tol=0.03)
         miss = self.hand_to(p, 0.5, settle=1.0)
+        if 0.04 < miss < 0.2:                       # beside it: up again, and as much further as it was off
+            off = p - self.h.hook_world()
+            self.hand_to(p + off + [0, 0, lift], 0.4, settle=0.2, tol=0.03)
+            self.hand_to(p + off, 0.5, settle=0.6)
+            miss = min(miss, float(np.linalg.norm(p - self.h.hook_world())))
         self.hand_to(p + [0, 0, lift], 0.5, settle=0.0)
         b.go_to_pose(was, 0.8, via="blend")
         self.run(0.8)
@@ -1071,26 +1076,31 @@ class WholeBot(HB.HouseBot):
             grip = (h.handle_of(dst) - h.obj_pos(dst))[:2]
             return beside + max(0.0, float(grip @ [math.sin(yaw), -math.cos(yaw)]) + 0.03 - r_dst)
 
+        ignore = set(h.robot_bodies) | {h.obj_body[n] for n in (src, dst) if not isinstance(n, int)}
+        seen = {}
+
         def under(yaw):
-            """The top of whatever is beside the opening when facing this way (its handle too), or the surface there."""
-            b, top = side(yaw), base
-            c = xy[0] + b * math.sin(yaw), xy[1] - b * math.cos(yaw)
-            for n in HS.OBJECTS:
-                q, grip = h.obj_pos(n), h.handle_of(n)
-                r = o[1][0] + max(HS.OBJECTS[n][1][:2]) + 0.03
-                if n not in (src, dst) and abs(q[2] - base) < 0.4 and min(math.dist(q[:2], c), math.dist(grip[:2], c)) < r:
-                    top = max(top, q[2] + HS.OBJECTS[n][1][-1], grip[2] + 0.015)
-            return top
+            """The top of what the container would hang over beside the opening when facing this way (a plate's handle
+            stands 10 cm up in its middle), or of the surface there."""
+            k = round(yaw, 2)
+            if k not in seen:
+                b, r = side(yaw), o[1][0] + 0.03
+                c = xy[0] + b * math.sin(yaw), xy[1] - b * math.cos(yaw)
+                pts = [c] + [(c[0] + q * r * math.cos(a), c[1] + q * r * math.sin(a))
+                             for q in (0.25, 0.5, 0.75, 1.0) for a in np.arange(12) * math.pi / 6]
+                seen[k] = max(base, max(self.height_at(*q, z_top + 0.3, ignore) for q in pts))
+            return seen[k]
 
         def bottom(yaw):
             """How low the container can hang there."""
             top = under(yaw)
-            return flat if top <= base else max(flat, min(z_top + lip_up, top + 0.02))
+            return flat if top < base + 0.005 else max(flat, top + 0.02)
         res = False
         for _ in range(3):
             slips = self.b.slips
+            seen.clear()
             ok = self.hold_over(xy, z_top, secs=0.6, near_ok=0.12, need=0.5, beside=side, bottom=bottom,
-                                cost=lambda yaw: 15.0 * (bottom(yaw) - flat) + 10.0 * (side(yaw) - beside))
+                                cost=lambda yaw: 40.0 * (bottom(yaw) - flat) + 10.0 * (side(yaw) - beside))
             reach = side(h.robot_pose()[2]) - o[1][0] - 0.02        # how far the mug (or its handle) sticks out on that side
             to, floor = xy, max(base, under(h.robot_pose()[2]))      # (tipped over a plate standing there, it caught on it)
             if isinstance(dst, int):                            # on the near half of the earth

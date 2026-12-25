@@ -33,11 +33,12 @@ from __future__ import annotations
 
 import argparse
 import math
+import multiprocessing
 import os
 import random
 import sys
 import time
-from multiprocessing import Pool
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -383,12 +384,34 @@ def new_suite(suite, k, h, bot, rng, stats):
     return False, "unknown suite"
 
 
+def _send(job, pipe):
+    pipe.send(trial(job))
+
+
+def alone(job):
+    """One trial in a process of its own."""
+    mp = multiprocessing.get_context("spawn")
+    for _ in range(2):
+        here, there = mp.Pipe(duplex=False)
+        p = mp.Process(target=_send, args=(job, there))
+        p.start()
+        there.close()
+        try:
+            return here.recv()
+        except EOFError:                                # it died without an answer
+            pass
+        finally:
+            p.join()
+    return dict(suite=job[0], k=job[1], seed=job[2], ok=False, note=f"(its process was killed twice, exit code {p.exitcode}: memory?)")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--procs", type=int, default=max(1, (os.cpu_count() or 2)))
     ap.add_argument("--n", type=int, default=1, help="multiplier on the number of trials per suite")
     ap.add_argument("--suites", default="language,nav,steps,fetch,sit,people,alarm,stairs,steep,tea,pasta,table,washup,tidy,"
                                         "laundry,trash,plants,vacuum,visitor,uno,dog,spill,push,dark,clutter,saturday")
+    ap.add_argument("--trials", help="only these, as suite:number,... (fetch:3,tea:2)")
     ap.add_argument("--seed", type=int, default=1000)
     ap.add_argument("--robot", choices=["kestrel", "h2x", "g1"], default="kestrel")
     a = ap.parse_args()
@@ -400,12 +423,17 @@ def main():
     for s in a.suites.split(","):
         for k in range(counts[s] * (1 if s == "language" else a.n)):
             jobs.append((s, k, a.seed + 97 * k + sum(map(ord, s))))          # fixed seeds: any trial can be re-run
+    if a.trials:
+        only = {(s, int(k)) for s, k in (t.split(":") for t in a.trials.split(","))}
+        jobs = [j for j in jobs if j[:2] in only]
+        a.suites = ",".join(dict.fromkeys(j[0] for j in jobs))
     t0 = time.time()
     # a fresh process per trial: each builds a whole house (and its renderers, which do not free all their memory),
-    # so a long-lived worker grows until the system kills it, and the pool then waits forever
-    with Pool(a.procs, maxtasksperchild=1) as pool:
+    # so a long-lived worker grows until the system kills it. One that is killed all the same is run once more
+    with ThreadPoolExecutor(a.procs) as pool:
         res = []
-        for r in pool.imap_unordered(trial, jobs, chunksize=1):
+        for f in as_completed([pool.submit(alone, j) for j in jobs]):
+            r = f.result()
             res.append(r)
             print(f"{len(res):3d}/{len(jobs)} {(time.time() - t0) / 60:5.1f} min  {r['suite']} {r['k']}: {'pass' if r['ok'] else 'FAIL'}"
                   f"{' (fell)' if r.get('fell') else ''}  {r['note']}"[:230], flush=True)
@@ -419,16 +447,16 @@ def main():
         rs = [r for r in res if r["suite"] == s]
         lines.append(f"| {s} | {sum(r['ok'] for r in rs)} of {len(rs)} | {sum(bool(r.get('fell')) for r in rs)} | "
                      f"{sum(r.get('bumps', 0) for r in rs)} |")
-    lines += ["", "## Every trial", "", "Re-run one: `python -c \"import house_test as T; print(T.trial(('fetch', 3, 1480)))\"` "
-              "with its suite, number and seed.", "",
+    lines += ["", "## Every trial", "", "Re-run one: `python house_test.py --trials fetch:3` (and `--robot`).", "",
               "| Suite | # | Seed | Result | Details | Simulated s | Bumps | Closest person (m) |", "|---|---|---|---|---|---|---|---|"]
     for r in res:
         lines.append(f"| {r['suite']} | {r['k']} | {r['seed']} | {'pass' if r['ok'] else 'FAIL'}{' (fell)' if r.get('fell') else ''} | "
                      f"{r['note']} | {r.get('sim_s', '')} | {r.get('bumps', '')} | {r.get('min_person', '')} |")
-    out = HERE / "runs" / ("house_report.md" if a.robot == "kestrel" else f"house_report_{a.robot}.md")
-    out.write_text("\n".join(lines) + "\n")
     print("\n".join(lines[:12 + len(a.suites.split(","))]))
-    print(f"wrote {out}")
+    if not a.trials:                                        # (a few trials are not the report)
+        out = HERE / "runs" / ("house_report.md" if a.robot == "kestrel" else f"house_report_{a.robot}.md")
+        out.write_text("\n".join(lines) + "\n")
+        print(f"wrote {out}")
 
 
 if __name__ == "__main__":
