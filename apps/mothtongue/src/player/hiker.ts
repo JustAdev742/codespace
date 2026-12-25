@@ -183,10 +183,11 @@ export class Hiker {
   private fight(world: World, h: Hero, out: Intent): void {
     const g = (world.upland as NonNullable<World['upland']>).grutch;
     // He is my size. Now.
-    if (g.k < 0.55 && h.cry) {
+    if (g.k < 0.62 && h.cry) {
       const at = gap(SEAT.s - 1, SEAT.q);
       const d = flat(h.pos, at);
-      const reach = 1.5 + 2 * g.k;
+      // Whatever part of him comes first will do.
+      const reach = 1.6 + 3 * g.k;
       if (d > reach) this.stick(h, yawTo(h.pos, at), out);
       else {
         this.stick(h, yawTo(h.pos, at), out, 0.25);

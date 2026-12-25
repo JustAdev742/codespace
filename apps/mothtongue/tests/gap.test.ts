@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Hiker, type Errand } from '../src/player/hiker.ts';
 import { spotsFor } from '../src/sim/knots.ts';
-import { HIM, LEAST, inHisHand, palmAt, theGap } from '../src/sim/gap.ts';
+import { HALF, HIM, LEAST, inHisHand, palmAt, theGap } from '../src/sim/gap.ts';
 import { HELD_UP } from '../src/sim/load.ts';
 import { glimpse } from '../src/sim/glimpse.ts';
 import { eyeOf } from '../src/sim/knots.ts';
@@ -66,7 +66,8 @@ describe('five answers', () => {
     const h = w.heroes[0]!;
     h.cry = { id: 'fire', strength: 8, since: w.t, shouter: 1, prop: 'x' } as never;
     for (let i = 0; i < 150; i++) step(w, [idle(0)]);
-    expect(w.upland!.grutch.k).toBeLessThan(0.35);
+    // The other half of him is people who have never been here. That half is what she has to knock off him.
+    expect(w.upland!.grutch.k).toBeLessThan(HALF + 0.1);
     for (let i = 0; i < 60 * 12; i++) step(w, [idle(0)]);
     expect(w.upland!.grutch.k).toBeGreaterThan(0.95);
   });

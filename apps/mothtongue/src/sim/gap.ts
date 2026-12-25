@@ -39,6 +39,10 @@ const STICKS = 6.5;
 const SOFT = 0.62;
 const SORE = 1.25;
 export const KNOCKS = 4;
+/** Half of him is people who aren't here. The other half is the queue. */
+export const HALF = 0.46;
+/** And what is left of whatever there was, each time somebody has been seen to knock some of it off him. */
+const KNOCKED = [1, 0.78, 0.6, 0.44, 0] as const;
 /** How much warning there is of his hand. */
 export const LIFTS = 1.0;
 /** How long it is before people up here have forgotten what they were shouting about. */
@@ -147,7 +151,7 @@ function fit(world: World): void {
   Object.assign(seat, { x: at.x, z: at.z, r: Math.max(0.34, 2.5 * k), y0: PASS - 1, y1: PASS + Math.max(1.1, 8.4 * k) });
   const big = k > 0.3;
   const under = PASS + (g.knee > 0.5 ? lerp(LOW, ARCH, (g.knee - 0.5) * 2) : k > 0.55 ? LOW : -1);
-  limb(legL, [0.2, SEAT.q + 1.6 * k], [-8.3 * k, SEAT.q + 3.4 * k], 0.95 * k);
+  limb(legL, [0.2, SEAT.q + 1.6 * k], [-6.9 * k, SEAT.q + 3.4 * k], 0.95 * k);
   Object.assign(legL, big ? { y0: PASS - 2, y1: PASS + 1.9 * k } : { y0: -99, y1: -99 });
   limb(legR, [0.2, SEAT.q - 1.6 * k], [-6.6 * k, SEAT.q - 4.4 * k], 0.95 * k);
   Object.assign(legR, big ? { y0: under, y1: PASS + 4.4 * k } : { y0: -99, y1: -99 });
@@ -170,8 +174,8 @@ export const palmAt = (k: number): Vec3 => {
 };
 /** And his eyes. */
 export const hisEyes = (k: number): Vec3 => {
-  const p = gap(SEAT.s - 1.1 * k, SEAT.q);
-  return { x: p.x, y: PASS + Math.max(1.2, 7.4 * k), z: p.z };
+  const p = gap(SEAT.s - 2.4 * k, SEAT.q);
+  return { x: p.x, y: PASS + Math.max(1.2, 6.1 * k), z: p.z };
 };
 
 // ---------------------------------------------------------------- the first evening up there
@@ -525,12 +529,14 @@ function stepHim(world: World, dt: number): void {
   const g = up.grutch;
   const n = minding(world).length;
   const over_ = up.answer === 'fought' || up.answer === 'insulted';
-  const want = over_ ? (up.answer === 'fought' ? LEAST : (ROWS[Math.min(ROWS.length - 1, g.said)] as number)) : up.answer !== null ? 1 : lerp(LEAST, 1, smooth(n / QUEUE.many));
+  const want = over_ ? (up.answer === 'fought' ? LEAST : (ROWS[Math.min(ROWS.length - 1, g.said)] as number)) : up.answer !== null ? 1 : Math.max(LEAST, lerp(HALF, 1, smooth(n / QUEUE.many)) * (KNOCKED[g.hits] ?? 0));
   const was = g.k;
   // He goes a good deal quicker than he comes back.
-  g.k = approach(g.k, want, (want < g.k ? 0.18 + 1.5 * Math.abs(want - g.k) : 0.06 + 0.62 * Math.abs(want - g.k)) * dt);
+  // And while it is only that they have looked away, there is time to be seen going.
+  const slow = up.answer === null ? 0.34 : 1;
+  g.k = approach(g.k, want, (want < g.k ? 0.18 + 1.5 * slow * Math.abs(want - g.k) : 0.06 + 0.62 * Math.abs(want - g.k)) * dt);
   if (up.answer === null) {
-    if (was > 0.5 && g.k <= 0.5) {
+    if (was > 0.6 && g.k <= 0.6) {
       emit(world, { type: 'giant', act: 'shrink' });
       if (g.act !== 'hurt') speak(world, W.HIM, nth(W.NOBODYS_LOOKING, up.behind + g.hits + g.said), 'shout');
       g.act = 'sit';

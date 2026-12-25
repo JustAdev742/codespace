@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { Made } from '../sculpt/jobs.ts';
 import type { ThingName } from '../sculpt/things.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
-import type { Upland } from '../sim/gap.ts';
+import { SEAT, type Upland } from '../sim/gap.ts';
 import { ROAD } from '../sim/place.ts';
 import type { Solid, World } from '../sim/types.ts';
 import { DRAY, FACE, FOLD, FORD, GONE, HEM, HOLLOW, HUT, LAMP, NORTH, OLD_GATE, STOOL, TRACK, gap, gapYaw, inGap, ridgeAt, solidsOfUpland, upAt, uplandY } from '../sim/upland.ts';
@@ -218,12 +218,12 @@ function haze(): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
   const at: number[] = [];
   const how: number[] = [];
   const idx: number[] = [];
-  const [SHEETS, RINGS_, ROUND] = [9, 7, 36];
+  const [SHEETS, RINGS_, ROUND] = [9, 9, 40];
   for (let k = 0; k < SHEETS; k++) {
     const base = at.length / 3;
     for (let j = 0; j <= RINGS_; j++)
       for (let i = 0; i < ROUND; i++) {
-        const [a, r] = [(i / ROUND) * Math.PI * 2, ((j / RINGS_) * 1.22 * HOLLOW.r)];
+        const [a, r] = [(i / ROUND) * Math.PI * 2, ((j / RINGS_) * 1.7 * HOLLOW.r)];
         const p = gap(HOLLOW.s + Math.sin(a) * r, HOLLOW.q + Math.cos(a) * r);
         at.push(p.x, uplandY(p.x, p.z) + 0.05 + (k / (SHEETS - 1)) ** 1.3 * 0.72, p.z);
         how.push(j / RINGS_, k / (SHEETS - 1));
@@ -269,14 +269,18 @@ void main() {
   vec2 p = vAt.xz * 0.085 + vec2(beat * 0.006, beat * 0.004) * (1.0 + vHow.y);
   float lock = lick(p + vHow.y * 0.31);
   float hair = brush(p * 3.1 + vHow.y * 0.7 - beat * 0.004);
-  // Thick at the bottom, and it comes off the top in rags.
-  float a = smoothstep(0.24 + 0.4 * vHow.y, 0.9, lock * 0.75 + hair * 0.4 + 0.22 * (1.0 - vHow.y));
-  a *= smoothstep(1.0, 0.55, vHow.x + (0.5 - lock) * 0.3) * (0.36 - 0.16 * vHow.y) * uMuch;
+  // Thick at the bottom, and it comes off the top in rags, and at the sides in fingers.
+  float finger = lick(vAt.xz * 0.043 + 4.7) * 0.62 + brush(vAt.xz * 0.11 + vHow.y * 0.4) * 0.5;
+  float in1 = 1.0 - smoothstep(0.24, 0.94, vHow.x + (0.56 - finger) * 0.72);
+  float a = smoothstep(0.42 + 0.34 * vHow.y, 1.02, lock * 0.72 + hair * 0.42 + 0.26 * in1);
+  a *= in1 * (0.3 - 0.13 * vHow.y) * uMuch;
   // Nobody has ever seen any with their nose in it.
   a *= smoothstep(0.3, 1.6, distance(vAt, cameraPosition));
   vec3 dir = normalize(vAt - cameraPosition);
   float toward = pow(clamp(dot(dir, uMoonDir) * 0.5 + 0.5, 0.0, 1.0), 2.0);
-  vec3 c = (uMid * 0.7 + uAirDark * 0.7 + uAirMoon * (0.24 + 0.5 * toward)) * (0.72 + 0.5 * hair);
+  // It has never been warm in its life.
+  float grey = dot(uMid, vec3(0.3, 0.55, 0.15));
+  vec3 c = (vec3(0.62, 0.8, 1.0) * grey * 0.52 + uMid * 0.1 + uAirDark * 0.6 + uAirMoon * (0.2 + 0.5 * toward)) * (0.62 + 0.62 * hair);
   c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))), uDrain);
   gl_FragColor = vec4(c * a, a);
 }`,
@@ -299,6 +303,23 @@ interface Standing {
 }
 const LAMPLIGHT = new THREE.Color('#ffbe74');
 const WINDOW = new THREE.Color('#ffb060');
+
+/** Somebody has been all over it with a brush, one handful of grass at a time. */
+const TUFTS = /* glsl */ `
+{
+  float off = distance(vSpot.xyz, cameraPosition);
+  float up = smoothstep(0.985, 0.8, normalize(cross(dFdx(vSpot.xyz), dFdy(vSpot.xyz))).y);
+  vec2 at = vec2(vSpot.x + vSpot.y * 0.6, vSpot.z - vSpot.y * 0.8);
+  float lock = texture(uStuff, vec3(at * 0.061, 7.0)).z;
+  float tuft = texture(uStuff, vec3(at * 0.23 + lock * 0.05, 0.0)).z;
+  float hair = texture(uStuff, vec3(at.yx * 0.47, 7.0)).z;
+  float k = smoothstep(9.0, 24.0, off) * (0.55 + 0.45 * up) * (1.0 - vBare * 0.6);
+  float dark = smoothstep(0.62, 0.36, tuft * 0.6 + hair * 0.4);
+  diffuseColor.rgb *= 1.0 + k * ((lock - 0.5) * 1.1 + (tuft - 0.5) * 0.9 - 0.34 * dark);
+  // Nothing up here is as red as all that.
+  float l = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(l) * vec3(0.98, 1.02, 0.78), k * (0.42 - 0.3 * smoothstep(0.5, 0.7, lock)));
+}`;
 
 export class UplandSet {
   readonly group = new THREE.Group();
@@ -323,7 +344,7 @@ export class UplandSet {
 
   /** Put up a bit at a time, by somebody who is doing something else. */
   static async raise(made: Things, breath: () => Promise<void>): Promise<UplandSet> {
-    const it = unrolled({ ...lie, mat: paint({ ground: 'land', bump: 1.15, key: 'land', uniforms: { uMud: { value: new THREE.Vector3(...mixTint('earthDark', 'stoneDark', 0.4)) } } }) });
+    const it = unrolled({ ...lie, mat: paint({ ground: 'land', bump: 1.15, key: 'moor', uniforms: { uMud: { value: new THREE.Vector3(...mixTint('earthDark', 'stoneDark', 0.4)) } }, tint: TUFTS }) });
     for (;;) {
       const n = it.next();
       if (n.done) return new UplandSet(made, n.value);
@@ -405,7 +426,7 @@ export class UplandSet {
     stays(lone('fold', middle.x, 0, middle.z, along));
 
     lone('hut', upAt(HUT.s, HUT.q).x, upAt(HUT.s, HUT.q).y, upAt(HUT.s, HUT.q).z, gapYaw(-Math.PI / 2));
-    lot([put('oldgate', OLD_GATE.s, OLD_GATE.q, -Math.PI / 2), put('stool', STOOL.s, STOOL.q, 0.4)]);
+    lot([put('oldgate', OLD_GATE.s, OLD_GATE.q, -Math.PI / 2), put('stool', STOOL.s, STOOL.q, 0.4), put('keg', SEAT.s, SEAT.q, 1.1)]);
     lone('dray', upAt(DRAY.s, DRAY.q).x, upAt(DRAY.s, DRAY.q).y, upAt(DRAY.s, DRAY.q).z, along);
     const lamp = lone('lantern', upAt(LAMP.s, LAMP.q).x, upAt(LAMP.s, LAMP.q).y, upAt(LAMP.s, LAMP.q).z, 1.1);
     this.glow = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 5.2, 1.9) }));
@@ -516,6 +537,7 @@ export class UplandSet {
     for (const s of STANDING) s.size.set(0, 0, 0, 0);
     night.uShore.value = TARN.level + 0.3;
     night.uRed.value = 0;
+    night.uRisen.value = 0.66;
   }
 
   update(world: World, dt: number, eye: THREE.Vector3): Lent | null {

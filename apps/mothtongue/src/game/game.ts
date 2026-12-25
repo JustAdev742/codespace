@@ -37,7 +37,7 @@ import { Album } from './album.ts';
 import { FOV, type Eye } from './camera.ts';
 import { ClayRoom, makeClay } from './clay.ts';
 import { Film } from './film.ts';
-import { makeCast, makeCountry, makeFriend, makeHome, type Country } from './cast.ts';
+import { makeCast, makeCountry, makeFriend, makeHome, makeUphill, type Country } from './cast.ts';
 import { Hearth } from './hearth.ts';
 import { afterwards, hasFire, remember, tonight, unheardOf } from '../sim/nights.ts';
 import { keepLife, readLife, type Kept } from './keep.ts';
@@ -644,6 +644,8 @@ export class Game {
     this.film = film;
     // There isn't room for two people's thumbs on one telephone.
     if (!fingers()) await show.join(await makeFriend(most), town);
+    // And what there is after tomorrow, for whenever it is tomorrow.
+    await show.uphill(await makeUphill(cast, most, town));
   }
 
   /** Somebody who comes in half way through has still got to have been there for the beginning of it. */
@@ -718,7 +720,7 @@ export class Game {
   /** She has got to the gate before anybody has finished what is on the other side of it. */
   private get early(): boolean {
     const w = this.night?.world;
-    return this.stage === 'play' && !!w && ((w.country?.open === true && !this.show?.valley) || (w.first !== null && !this.show?.home) || (this.guest !== null && !this.show?.able));
+    return this.stage === 'play' && !!w && ((w.country?.open === true && !this.show?.valley) || (w.upland !== null && !this.show?.upland) || (w.first !== null && !this.show?.home) || (this.guest !== null && !this.show?.able));
   }
 
   /** The opening picture, with the title hung over it. */

@@ -10,6 +10,7 @@ import { idOf, isStray, SOUL_KEYS, type AnyKey, type Soul } from '../sim/souls.t
 import type { World } from '../sim/types.ts';
 import { lerp, wrap } from '../sim/vec.ts';
 import { since } from './hill.ts';
+import { blankAt } from './upland.ts';
 import type { Body } from './body.ts';
 import { paint } from './paint.ts';
 import { SoulActor } from './souls.ts';
@@ -33,6 +34,8 @@ export class Locals {
   private readonly was = new Map<number, Spot>();
   private readonly layer: number;
   private readonly shade: number;
+  /** Somebody who is there, but can't be seen for what people say about them. */
+  lost: number | null = null;
   /** Told when anybody puts a foot down. */
   onPlant: ((x: number, y: number, z: number, yaw: number, side: number, child: boolean) => void) | null = null;
 
@@ -117,12 +120,12 @@ export class Locals {
     const c = world.country;
     const f = world.first;
     // In a field with a wall round it, there is only ever whoever has come over the wall.
-    const souls = f || c?.open ? Locals.souls(world) : c?.camp ? c.souls.filter((s) => isStray(s.key)) : [];
+    const souls = f || c?.open || world.upland ? Locals.souls(world) : c?.camp ? c.souls.filter((s) => isStray(s.key)) : [];
     for (const [id, a] of this.actors) {
       const s = souls.find((q) => q.id === id);
       const n = this.now.get(id);
       const w = this.was.get(id);
-      if (!s || !n || !w || s.act === 'gone' || eyes.every((eye) => Math.hypot(n.x - eye.x, n.z - eye.z) > (f ? 90 : FAR)) || (f && since(f, n.x, n.z) > 2.3)) {
+      if (!s || !n || !w || id === this.lost || s.act === 'gone' || eyes.every((eye) => Math.hypot(n.x - eye.x, n.z - eye.z) > (f ? 90 : FAR)) || (f && since(f, n.x, n.z) > 2.3) || (world.upland && blankAt(world.upland.hem.edge, n.x, n.z) > 2.6)) {
         a.show(false, 99);
         continue;
       }

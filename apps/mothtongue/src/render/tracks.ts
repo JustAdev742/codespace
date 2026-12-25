@@ -2,6 +2,7 @@
 // put their feet tonight. It is one big picture of the field from straight above, and one long one of the road
 // unrolled, and nothing is ever rubbed out of either of them. There is a third, of a hill, and that is another story.
 
+import { FORD, HEM, TRACK, gap, gapYaw, inGap, uplandY, wetAt } from '../sim/upland.ts';
 import * as THREE from 'three';
 import { FIELD, PLACE, ground } from '../sim/bonfire.ts';
 import { BELL, HOUSES as HOMES, LANE as DOWN, STREAM, STREET, TABLE, hillY } from '../sim/hill.ts';
@@ -126,6 +127,8 @@ const VILLAGE = [STREET, DOWN] as const;
 /** As much of the hill as anybody walks about on, and then the bank they come out on. */
 const ON_THE_HILL = { x0: -64.5, x1: 32, z0: -18.4, z1: 20 } as const;
 const FAR_BANK = { x0: -132, x1: -82, z0: -29.5, z1: 6.5 } as const;
+/** From the ford, over the top, and round as far as where the road goes down off it. */
+const ON_THE_MOOR = { x0: -142, x1: -28, z0: -60, z1: 25.5 } as const;
 const framed = (b: { x0: number; x1: number; z0: number; z1: number }): THREE.Vector4 =>
   new THREE.Vector4(2 / (b.x1 - b.x0), 2 / (b.z1 - b.z0), -(b.x1 + b.x0) / (b.x1 - b.x0), -(b.z1 + b.z0) / (b.z1 - b.z0));
 
@@ -238,7 +241,8 @@ export class Tracks {
   private wipe = true;
   private wait = 0;
   private drop = 0;
-  /** The hill, for as long as there is one. */
+  /** The hill, for as long as there is one; and whether it is the other one. */
+  private moors = false;
   private hill: Sheet | null = null;
   /** Everything that has been trodden into it since it was a cloth, and how far that has got. */
   private readonly hers: Mark[] = [];
@@ -283,7 +287,14 @@ export class Tracks {
     this.field.wet = [];
     this.road.wet = [];
     this.wipe = true;
-    if (world.first) return this.village();
+    if (world.first || world.upland) {
+      if (this.hill && this.moors !== (world.upland !== null)) {
+        this.hill.map.dispose();
+        this.hill = null;
+      }
+      this.moors = world.upland !== null;
+      return this.moors ? this.moor(world) : this.village();
+    }
     this.hill?.map.dispose();
     this.hill = null;
     night.uMarks.value = this.field.map.texture;
@@ -400,6 +411,55 @@ export class Tracks {
     about(10.2, 3.4, 2.4, 40);
   }
 
+  /** The top of the hill: every cart that ever had to stop there, and everybody who has got out to see what the matter was. */
+  private moor(world: World): void {
+    this.hill ??= sheet(3072, 2304, framed(ON_THE_MOOR));
+    this.hill.wet = [];
+    this.hill.frame.copy(framed(ON_THE_MOOR));
+    this.hers.length = 0;
+    this.keeping = false;
+    Object.assign(this.cloth, { r: 0, at: 0 });
+    night.uMarks.value = this.hill.map.texture;
+    night.uFrame.value.copy(this.hill.frame);
+    let n = 0;
+    let gone = 0;
+    for (let i = 0; i < TRACK.length - 1; i++) {
+      const [a, b] = [TRACK[i]!, TRACK[i + 1]!];
+      const long = Math.hypot(b.x - a.x, b.z - a.z);
+      const yaw = Math.atan2(b.x - a.x, b.z - a.z);
+      const r = rightOf(yaw);
+      const lean = Math.sin(gone * 0.27) * 0.1;
+      const on = inGap(a);
+      const wet = Math.abs(on.s - FORD.s) < FORD.half + 1.2;
+      const his = Math.abs(on.s + 1.4) < 4.4;
+      if (!wet && !his) for (const s of [-1, 1]) this.put({ x: (a.x + b.x) / 2 + r.x * (0.66 * s + lean), z: (a.z + b.z) / 2 + r.z * (0.66 * s + lean), yaw, kind: RUT, long: long * 0.62, wide: 0.1, deep: 0.72, seed: 57 + s });
+      if (!wet && !his)
+        for (let u = 0; u < 1; u += 0.42 / long) {
+          n++;
+          const [side, k] = [(hash(n + 8100) - 0.5) * (on.s > -28 && on.s < -8 ? 4.6 : 2.2), u + hash(n + 8200) * 0.1];
+          this.boot(a.x + (b.x - a.x) * k + r.x * side, a.z + (b.z - a.z) * k + r.z * side, yaw + (n % 5 ? 0 : Math.PI) + (hash(n + 8300) - 0.5) * 0.6, n % 2, 0.7 + 0.45 * hash(n + 8400), 0.25 + 0.4 * hash(n + 8500));
+        }
+      gone += long;
+    }
+    const about = (s: number, q: number, wide: number, many: number): void => {
+      const p = gap(s, q);
+      for (let i = 0; i < many; i++) {
+        n++;
+        const [a, d] = [hash(n + 8600) * 6.283, wide * Math.sqrt(hash(n + 8700))];
+        this.boot(p.x + Math.sin(a) * d, p.z + Math.cos(a) * d, hash(n + 8800) * 6.283, n % 2, 0.62 + 0.5 * hash(n + 8900), 0.3 + 0.45 * hash(n + 9000));
+      }
+    };
+    about(-12, 0.3, 1.9, 40);
+    about(HEM.green.s, HEM.green.q + 1.4, 3.6, 90);
+    about(HEM.well.s, HEM.well.q, 1.7, 40);
+    // Where he keeps his feet, and where they have been.
+    for (const [s, q, turn, deep] of [[-4.0, 2.5, 0.2, 1], [-4.0, -1.5, -0.2, 1], [-4.5, 2.1, 0.5, 0.6], [-4.7, -1.0, 0.1, 0.6], [-3.4, 3.0, 0.0, 0.55]] as const) {
+      const p = gap(s, q);
+      this.put({ x: p.x, z: p.z, yaw: gapYaw(Math.PI + turn), kind: BOOT, long: 1.35, wide: (q > 0 ? 1 : -1) * 0.62, deep, seed: 0 });
+    }
+    void world;
+  }
+
   /** Everything nearer to there than that has come up blank, and the only marks on it are the ones she has made since. */
   blank(x: number, z: number, front: number): void {
     this.keeping = true;
@@ -464,8 +524,8 @@ export class Tracks {
   /** Somebody has put a foot down. `side` is 0 for the left. */
   step(x: number, y: number, z: number, yaw: number, side: number, size: number, hard: number): void {
     if (this.hill) {
-      const lies = hillY(x, z);
-      if (lies < STREAM + 0.03) this.plash(x, z);
+      const lies = this.moors ? uplandY(x, z) : hillY(x, z);
+      if (this.moors ? wetAt(x, z) > 0 : lies < STREAM + 0.03) this.plash(x, z);
       else if (Math.abs(y - lies) < 0.16) this.boot(x, z, yaw, side, size, hard);
       return;
     }

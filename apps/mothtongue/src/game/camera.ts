@@ -365,7 +365,8 @@ export class Eye {
       this.look.y += n(4) * 0.3;
     }
     this.focus = Math.hypot(this.pos.x - this.at.x, this.pos.y - this.at.y - 1, this.pos.z - this.at.z);
-    this.deep = 1;
+    // There is somebody at the top of the hill who doesn't care to be out of focus.
+    this.deep = world.upland ? 4.2 : 1;
     this.soft = this.focus * 0.36;
     if (s && this.tale > 0.001) {
       // Over her head and out along the road, with the sky in the top third and her at the bottom of it.

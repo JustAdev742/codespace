@@ -9,17 +9,20 @@
 //   ?at=camp                                    a night with company, from the log; &two for the pair of them, &night=4&practice=5&knows=3&was=king
 //   ?at=men                                     from when the men come over the wall
 //   ?at=fire&cries=wings:7,horns:5              from the fire, with that to tell
+//   ?at=gap&said=bull:3,river                   the next evening, going over the top, with that said about her; &run=insulted,bede&secs=30 for somebody to have been getting on with it
 // Or from somewhere further back:
 //   ?at=home&part=toast&secs=12&home=7          the last evening, in the eighth of the forty villages, that far into it
 //   ?at=dusk                                    on the road that night
 
 import { CLEAR, Game } from '../game/game.ts';
 import { readLife } from '../game/keep.ts';
-import { ahead } from '../player/ahead.ts';
+import { ahead, overTheTop } from '../player/ahead.ts';
+import type { Errand } from '../player/hiker.ts';
 import type { Errands } from '../player/villager.ts';
 import { duskRoad } from '../sim/country.ts';
 import type { Part } from '../sim/first.ts';
-import { openAt } from '../sim/later.ts';
+import { openAt, taleFrom } from '../sim/later.ts';
+import { arrive } from '../sim/tale.ts';
 import type { World } from '../sim/types.ts';
 import { NAMES } from '../sim/words/names.ts';
 import { speed } from '../ui/speed.ts';
@@ -29,6 +32,10 @@ function openIt(q: URLSearchParams): World | null {
   const seed = Number(q.get('seed') ?? 3);
   if (q.get('at') === 'home') return ahead((q.get('part') ?? 'yard') as Part, NAMES[Number(q.get('home') ?? 0)] as string, seed, (q.get('run') ?? 'helpful') as Errands, Number(q.get('secs') ?? 0));
   if (q.get('at') === 'dusk') return duskRoad(seed);
+  if (q.get('at') === 'gap') {
+    const said = arrive(taleFrom(q.get('said') ?? 'fire:2,river'), 'Slubwater');
+    return overTheTop(seed, (q.get('run') ?? '').split(',').filter(Boolean) as Errand[], Number(q.get('secs') ?? 0), said, q.has('two') ? 2 : 1);
+  }
   return openAt(q);
 }
 

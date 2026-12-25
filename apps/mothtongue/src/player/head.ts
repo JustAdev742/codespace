@@ -3,6 +3,7 @@
 import { percept } from '../sim/percept.ts';
 import type { Hero, Intent, World } from '../sim/types.ts';
 import { Camper, type Plans } from './camper.ts';
+import { Hiker, type Errand } from './hiker.ts';
 import { SKILLS, Tester } from './tester.ts';
 import { Villager, type Errands } from './villager.ts';
 import { Wayfarer, type Manner } from './wayfarer.ts';
@@ -15,6 +16,8 @@ export abstract class Head {
   readonly home: Villager;
   /** And what she does if there is company. */
   company: Camper;
+  /** And who goes over the top. */
+  hike = new Hiker(['kinder', 'bede', 'fire']);
 
   constructor(seed: number, skill: keyof typeof SKILLS, view: number, mercy = true, manner: Manner | Errands = 'listen') {
     const errands = manner === 'straight' || manner === 'helpful' || manner === 'slow';
@@ -28,6 +31,11 @@ export abstract class Head {
     this.company = new Camper(1, p, 0, 0);
   }
 
+  /** What to do about whoever is in the way up there. */
+  over(errands: readonly Errand[]): void {
+    this.hike = new Hiker(errands);
+  }
+
   /** Somebody else has turned the picture round. */
   protected shown(yaw: number): void {
     this.mind.shown(yaw);
@@ -37,6 +45,7 @@ export abstract class Head {
   /** What it would like to do about whatever is in front of it. */
   protected think(world: World, dt: number): Intent {
     if (world.first) return this.home.play(world);
+    if (world.upland && !world.country?.camp) return this.hike.play(world, world.heroes[0] as Hero, dt);
     if (world.country?.camp) return this.company.play(world);
     if (world.country?.open) return this.feet.play(world);
     return this.mind.play(percept(world, world.heroes[0] as Hero), dt);
@@ -44,6 +53,6 @@ export abstract class Head {
   /** It is only looking at something, and will thank everybody not to move the camera. */
   protected watching(world: World): boolean {
     if (world.country?.camp) return !world.country.open && this.company.watching;
-    return !world.first && !world.country?.open && this.mind.watching;
+    return !world.first && !world.upland && !world.country?.open && this.mind.watching;
   }
 }

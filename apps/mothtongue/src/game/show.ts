@@ -9,12 +9,14 @@ import { Gold } from '../render/gold.ts';
 import { Hoop } from '../render/hoop.ts';
 import { Loose } from '../render/loose.ts';
 import { CUTS } from '../render/legend.ts';
+import { Colossus } from '../render/colossus.ts';
 import { Locals } from '../render/locals.ts';
 import { hash } from '../render/noise.ts';
 import { Likeness } from '../render/likeness.ts';
 import { Rumour } from '../render/rumour.ts';
 import { Tellers } from '../render/teller.ts';
 import { HillSet, since } from '../render/hill.ts';
+import { UplandSet, blankAt } from '../render/upland.ts';
 import { Label } from '../render/label.ts';
 import { FieldSet, GOLD_LAYER, ONLY, SHADE_LAYER, shadeMat } from '../render/set.ts';
 import { Board } from '../render/draft.ts';
@@ -23,6 +25,8 @@ import { ValleySet, makeBank } from '../render/valley.ts';
 import { Hung } from '../render/fireside.ts';
 import { TallCoat } from '../render/tallcoat.ts';
 import { Word } from '../render/word.ts';
+import { HIM } from '../sim/gap.ts';
+import { GONE } from '../sim/upland.ts';
 import type { Made, Puppet } from '../sculpt/jobs.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
 import { BONE } from '../sculpt/rig.ts';
@@ -124,6 +128,8 @@ const SITTING = 6;
 const MARL = idOf('marl');
 /** Nobody can see what anybody is doing in the field from further down the road than this. */
 const OUT_OF_SIGHT = 47;
+/** Where the portrait of somebody bigger than they are is kept. */
+const BIG = 999;
 /** Until she is this far from the middle of the field, the moon has the whole of the field to do. */
 const FIELDS_EDGE = 13;
 
@@ -162,9 +168,13 @@ export class Show {
   pulled = false;
   /** Where she was before any of it, if anybody has made that. */
   home: HillSet | null = null;
+  /** The top of the hill, once somebody has put it up. */
+  upland: UplandSet | null = null;
   /** Everything past the field gate, once there is anything there. */
   valley: ValleySet | null = null;
   locals: Locals | null = null;
+  /** What they say about one of them. */
+  colossus: Colossus | null = null;
   /** And the story, on its way there without her. */
   rumour: Rumour | null = null;
   /** And everybody who told it, sitting for whoever is going to sew them. */
@@ -490,6 +500,7 @@ export class Show {
     locals.onPlant = (x, y, z, yaw, side, child) => {
       // Cloth remembers one person.
       if (this.first && since(this.first, x, z) > 0) return;
+      if (this.edge < 99 && blankAt(this.edge, x, z) > 0) return;
       tracks.step(x, y, z, yaw, side, child ? 0.68 : 1.04, 0.85);
     };
     if (!this.locals) {
@@ -500,6 +511,8 @@ export class Show {
     return locals;
   }
   private first: World['first'] = null;
+  /** How far it has got, on the top of the hill. */
+  private edge = 99;
   /** Keys, on scraps of cloth, tied to whatever wants one. */
   readonly tags: Label;
   /** On the end of the log where there isn't anybody; and whether anybody would be welcome. */
@@ -530,6 +543,24 @@ export class Show {
     this.scene.add(home.group, goat);
     await this.hand([home.group, locals.group, goat], breath);
     this.home = home;
+  }
+
+  /** Puts up the top of the hill, a piece at a time, while somebody is busy with something else. */
+  async uphill(made: Country): Promise<void> {
+    if (this.upland) return;
+    const breath = this.breather();
+    const up = await UplandSet.raise(made.things, breath);
+    await breath();
+    const locals = await this.people(made, breath);
+    this.scene.add(up.group);
+    const [, real] = made.souls.find(([key]) => key === 'grutch') ?? [];
+    const little = locals.actors.get(HIM);
+    const big = real && little ? await Colossus.make(real, little.body, SHADE_LAYER, breath) : null;
+    if (big) this.scene.add(big.group);
+    await this.hand([up.group, locals.group, ...(big ? [big.group] : [])], breath);
+    big?.begin();
+    this.colossus = big;
+    this.upland = up;
   }
 
   /** Which way the sun is, from anywhere. */
@@ -768,10 +799,15 @@ export class Show {
     this.coat.clear();
     this.home?.again(world);
     this.home?.update(world, 0, this.cam.position);
+    this.edge = 99;
+    night.uRisen.value = 0.16;
+    this.upland?.again(world);
+    this.upland?.update(world, 0, this.cam.position);
     this.over = false;
     this.set.hour(this.day(world));
     this.valley?.again();
     this.locals?.begin();
+    this.colossus?.begin();
     this.rumour?.begin();
     this.hung?.begin();
     this.set.tracks.begin(world);
@@ -796,7 +832,7 @@ export class Show {
       if (t) follow(t, p.pos, p.yaw);
       else this.folkTrack[p.id] = track(p.pos, p.yaw);
     }
-    if (world.first || world.country?.open || world.country?.camp) this.locals?.stepped(world);
+    if (world.first || world.upland || world.country?.open || world.country?.camp) this.locals?.stepped(world);
   }
 
   event(world: World, e: SimEvent): void {
@@ -816,7 +852,9 @@ export class Show {
       if (e.how === 'hero') this.heroes[-1 - e.who]?.face.say(e.text, loud);
       // One line, and as many mouths as want to join in.
       else for (const who of [e.who, ...(e.with ?? [])]) (this.folk[who] ?? this.locals?.actors.get(who))?.face.say(e.text, loud);
-    } else if (e.type === 'pose') {
+      this.colossus?.event(e);
+    } else if (e.type === 'giant') this.colossus?.event(e);
+    else if (e.type === 'pose') {
       const a = this.heroes[e.hero];
       if (a) a.aimFor = e.cry;
     }
@@ -855,6 +893,7 @@ export class Show {
   headOf(who: number): { x: number; y: number; r: number; mouth: { x: number; y: number } | null; far: number; behind: boolean } | null {
     const p = this.spot2;
     let mouth: { x: number; y: number } | null = null;
+    let wide = 0.17;
     if (who === THE_INN) {
       // A whole house has no mouth to speak of. It comes out over the top of the door.
       p.set(SINGING.x, SQUARE + 2.3, SINGING.z);
@@ -872,15 +911,16 @@ export class Show {
       // In profile will do.
       if (front.dot(from) > -0.3) {
         // Where it opens, which is lower down than where it is hung.
-        const m = body.joint(BONE.jaw, new THREE.Vector3()).addScaledVector(front, 0.15).addScaledVector(this.spot4.set(e[4], e[5], e[6]).normalize(), -0.034).project(this.cam);
+        const m = body.joint(BONE.jaw, new THREE.Vector3()).addScaledVector(front, 0.15 * body.size).addScaledVector(this.spot4.set(e[4], e[5], e[6]).normalize(), -0.034 * body.size).project(this.cam);
         if (m.z < 1) mouth = { x: m.x * 0.5 + 0.5, y: 0.5 - m.y * 0.5 };
       }
-      p.y += 0.36;
+      p.y += 0.36 * body.size;
+      wide *= body.size;
     }
     const v = p.applyMatrix4(this.cam.matrixWorldInverse);
     const far = -v.z;
     const side = v.x;
-    const r = 0.17 / (Math.max(0.3, far) * 2 * Math.tan((this.cam.fov * Math.PI) / 360));
+    const r = wide / (Math.max(0.3, far) * 2 * Math.tan((this.cam.fov * Math.PI) / 360));
     if (far < 0.3) return { x: side < 0 ? 0 : 1, y: 0.5, r, mouth: null, far, behind: true };
     p.applyMatrix4(this.cam.projectionMatrix);
     // Half a head in the picture is not somebody anybody could be looking at.
@@ -889,6 +929,7 @@ export class Show {
 
   /** Whoever that is, if they are anywhere they could be seen. */
   private bodyOf(who: number): Body | null {
+    if (who === HIM && this.colossus?.speaks) return this.colossus.body;
     if (who < 0) return this.heroes[-1 - who]?.body ?? null;
     const f = this.folk[who];
     if (f) return f.body.shade.visible ? f.body : null;
@@ -924,11 +965,12 @@ export class Show {
 
   /** What somebody looks like, from close to, on a good day. If they have started talking before anybody had a look at them, they sit for it now. */
   portrait(who: number): HTMLCanvasElement | null {
-    if (!this.portraits[who]) {
+    const id = who === HIM && this.colossus?.speaks ? BIG : who;
+    if (!this.portraits[id]) {
       const body = this.bodyOf(who);
-      if (body && body.joint(BONE.head, this.spot2).lengthSq() > 1e-9) this.sit(who, body);
+      if (body && body.joint(BONE.head, this.spot2).lengthSq() > 1e-9) this.sit(id, body);
     }
-    return this.portraits[who] ?? null;
+    return this.portraits[id] ?? null;
   }
 
   /** There is something between whoever is looking and whoever that is. */
@@ -963,6 +1005,8 @@ export class Show {
   /** Each of them sits for it once, while nobody is watching. */
   private sit(who: number, body: Body): void {
     const { r, set } = this;
+    const big = who === BIG ? this.colossus : null;
+    const less = big?.sits();
     const head = body.boneMatrix(BONE.head);
     const e = head.elements;
     // However their head happens to be tilted, that is the way up it is.
@@ -993,10 +1037,13 @@ export class Show {
     const n = 192;
     const to = new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType });
     const { mesh } = body;
-    const shown = mesh.visible;
-    mesh.visible = true;
-    mesh.layers.enable(SITTING);
-    const done = body.sits();
+    const all = big?.sitters ?? [mesh];
+    const shown = all.map((m) => m.visible);
+    for (const m of all) {
+      m.visible = true;
+      m.layers.enable(SITTING);
+    }
+    const done = less ?? body.sits();
     const auto = r.shadowMap.autoUpdate;
     r.shadowMap.autoUpdate = false;
     const seen = night.uSeen.value.w;
@@ -1018,8 +1065,10 @@ export class Show {
     night.uPeep.value.w = peep;
     worn.value = thin;
     done();
-    mesh.layers.disable(SITTING);
-    mesh.visible = shown;
+    all.forEach((m, i) => {
+      m.layers.disable(SITTING);
+      m.visible = shown[i] as boolean;
+    });
     lamps.forEach((l, i) => {
       const w = was[i] as (typeof was)[number];
       l.position.copy(w.p);
@@ -1206,7 +1255,7 @@ export class Show {
     for (const f of this.folk) {
       const p = world.people.find((q) => q.id === f.id);
       const t = this.folkTrack[f.id];
-      const here = p !== undefined && t !== undefined && p.state !== 'gone' && !(world.country?.open && eyes.every((eye) => Math.hypot(t.x - eye.x, t.z - eye.z) > OUT_OF_SIGHT));
+      const here = p !== undefined && t !== undefined && p.state !== 'gone' && !((world.country?.open || world.upland) && eyes.every((eye) => Math.hypot(t.x - eye.x, t.z - eye.z) > OUT_OF_SIGHT));
       if (!here) {
         f.body.show(false, 0);
         continue;
@@ -1221,8 +1270,10 @@ export class Show {
       f.swapped = sat !== null && sat.who[0] < sat.she[0];
       f.update(world, p, at, t.pyaw + wrap(t.yaw - t.pyaw) * alpha, slow, this.wind);
     }
-    this.friendly = world.first !== null || (world.country?.open ?? false);
+    this.friendly = world.first !== null || world.upland !== null || (world.country?.open ?? false);
+    if (this.locals) this.locals.lost = this.colossus?.here && (world.upland?.grutch.k ?? 0) > 0.42 ? HIM : null;
     this.locals?.update(world, alpha, slow, this.wind, eyes);
+    this.colossus?.update(world, slow, eyes[0] as THREE.Vector3, this.wind);
     this.round(world, dt);
     for (const v of views) {
       if (two) v.lend(this.fading());
@@ -1355,6 +1406,21 @@ export class Show {
           this.over = true;
           set.tracks.across();
         } else if (!this.over && q.front > 0.5 && f.part !== 'lost') set.tracks.blank(q.x, q.z, q.front);
+        return;
+      }
+    }
+    const { upland } = this;
+    if (upland) {
+      const lent = upland.update(world, dt, cam.position);
+      const u = world.upland;
+      if (u && lent) {
+        this.bank.visible = false;
+        if (valley) valley.group.visible = false;
+        set.update(world, dt, cam.position, lent);
+        const h = world.heroes[0];
+        if (h) set.hour(this.day(world), h.pos.x, h.pos.z, 22, h.pos.y);
+        this.edge = u.hem.edge;
+        set.tracks.blank(GONE.x, GONE.z, u.hem.edge + 8.8);
         return;
       }
     }
@@ -1495,6 +1561,7 @@ export class Show {
     // One a frame, before anybody has anything to say.
     const sitter = this.folk.find((f) => f.body.shade.visible && !this.portraits[f.id]);
     if (sitter) this.sit(sitter.id, sitter.body);
+    else if (this.colossus?.speaks && !this.portraits[BIG]) this.sit(BIG, this.colossus.body);
     else if (this.locals)
       for (const [id, a] of this.locals.actors)
         if (a.here && !this.portraits[id]) {

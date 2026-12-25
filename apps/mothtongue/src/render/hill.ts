@@ -381,11 +381,6 @@ export class HillSet {
     };
 
     g.add(...makeHill(), makeRiver({ at: (t) => ({ x: streamAt(lerp(250, -250, t)), z: lerp(250, -250, t) }), half: () => BANKS + 3.3, level: STREAM, town: false, under: 5.4 }));
-    for (const [i, j] of [JETTY, JETTY_WEST].entries()) {
-      STANDING[i + 1]?.at.set(j.x, j.z, Math.cos(j.yaw), Math.sin(j.yaw));
-      STANDING[i + 1]?.size.set(j.hx, j.hz, j.deck, 1.1);
-    }
-
     for (const id of OF) stays(lone(id, HOUSES[id].x, hillY(HOUSES[id].x, HOUSES[id].z), HOUSES[id].z, HOUSES[id].yaw, wall));
 
     // The yard, and what is in the way out of it.
@@ -536,7 +531,12 @@ export class HillSet {
     night.uQuiet.value.set(0, 0, 0, 0);
     night.uRed.value = 0;
     NAME_GONE.value = 0;
-    if (f) this.name(f.home);
+    if (!f) return;
+    this.name(f.home);
+    for (const [i, j] of [JETTY, JETTY_WEST].entries()) {
+      STANDING[i + 1]?.at.set(j.x, j.z, Math.cos(j.yaw), Math.sin(j.yaw));
+      STANDING[i + 1]?.size.set(j.hx, j.hz, j.deck, 1.1);
+    }
   }
 
   update(world: World, dt: number, eye: THREE.Vector3): Lent | null {

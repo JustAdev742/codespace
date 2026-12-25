@@ -240,6 +240,13 @@ function coatsOf(made: Puppet): Coats {
   return { close, near: less(close), far: made.far && less(geometryOf(made.far)), shade: less(crisp), crisp };
 }
 
+/** Which way a hand lies. */
+export interface Palm {
+  d: THREE.Vector3;
+  n: THREE.Vector3;
+  k: number;
+}
+
 export class Body {
   readonly mesh: THREE.SkinnedMesh;
   private readonly coats: Coats;
@@ -305,6 +312,16 @@ export class Body {
   private readonly armN: [THREE.Vector3, THREE.Vector3];
   private readonly elbow = [new V3(), new V3()];
   size = 1;
+  /** Any of them that are bigger than they were made, joint by joint. An arm that is longer reaches further. */
+  swell: Float32Array | null = null;
+  /** Hands that have been told which way to lie: along the fingers, out of the palm, and how much of a say that has. Left, and right. */
+  palms: readonly [Palm, Palm] | null = null;
+  /** How much more up than forward a knee bends: for legs that are stretched out along the ground. */
+  knees = 0;
+  /** How far the soles of its boots are turned in, for whoever is looking at them. */
+  soles = 0;
+  /** Whether what they have on lies along their legs, however long that is. */
+  sprawls = false;
 
   /** `like`: somebody already made from the same clay, so that it needn't be made twice. */
   constructor(made: Puppet, mat: THREE.Material, style: Style, shadeLayer: number, like: Body | null = null) {
@@ -691,6 +708,7 @@ export class Body {
       const lift = g(C.shrug) * 0.05;
       S.add(a1.set(-m * lift * 0.3, lift, 0).applyQuaternion(Q[BONE.chest] as THREE.Quaternion));
       const hold = clamp(g(i === 0 ? C.holdL : C.holdR), 0, 1);
+      const more = this.swell?.[arm] ?? 1;
       const flare = clamp(g(i === 0 ? C.flareL : C.flareR), 0, 1.4);
       const wantFree = a3.set(g(i === 0 ? C.handL : C.handR), g((i === 0 ? C.handL : C.handR) + 1), g((i === 0 ? C.handL : C.handR) + 2)).clone();
       const pole = new V3(m * lerp(0.42, 1.1, flare), lerp(-0.45, 0.12, flare), lerp(-0.85, -0.35, flare)).applyQuaternion(Q[BONE.chest] as THREE.Quaternion);
@@ -715,8 +733,8 @@ export class Body {
           target.lerp(new V3().copy(shaftAt).sub(wrist), hold);
         }
         const to = new V3().subVectors(target, S);
-        const L1 = this.rest.upper;
-        const L2 = this.rest.fore;
+        const L1 = this.rest.upper * more;
+        const L2 = this.rest.fore * more;
         const far = Math.min(to.length(), (L1 + L2) * 0.995);
         const dirT = to.normalize();
         const cos = clamp((L1 * L1 + far * far - L2 * L2) / (2 * L1 * Math.max(0.05, far)), -1, 1);
@@ -735,6 +753,11 @@ export class Body {
       (P[hand] as THREE.Vector3).copy(target);
       hq.copy(Q[fore] as THREE.Quaternion);
       if (hold > 0.001) hq.slerp(gripQ, hold);
+      const lies = this.palms?.[i as 0 | 1];
+      if (lies && lies.k > 0.001) {
+        const back = new V3(-(this.armD[i] as THREE.Vector3).y * m, (this.armD[i] as THREE.Vector3).x * m, 0);
+        hq.slerp(frameTurn(this.armD[i] as THREE.Vector3, back, lies.d, b2.copy(lies.n).negate(), gripQ), lies.k);
+      }
     }
 
     // Legs. Planted feet stay where they are in the world whatever the hips are doing.
@@ -756,7 +779,7 @@ export class Body {
       const L2 = this.rest.shin;
       const far = Math.min(to.length(), (L1 + L2) * 0.998);
       const dirT = to.normalize();
-      const pole = new V3(m * 0.12 + Math.sin(fy * live) * 0.6, 0.05, 1).applyQuaternion(Q[BONE.hips] as THREE.Quaternion);
+      const pole = new V3(m * 0.12 + Math.sin(fy * live) * 0.6, 0.05 + this.knees, 1).applyQuaternion(Q[BONE.hips] as THREE.Quaternion);
       const cos = clamp((L1 * L1 + far * far - L2 * L2) / (2 * L1 * Math.max(0.05, far)), -1, 1);
       const side = pole.addScaledVector(dirT, -pole.dot(dirT)).normalize();
       const knee = new V3().copy(S).addScaledVector(dirT, L1 * cos).addScaledVector(side, L1 * Math.sqrt(Math.max(0, 1 - cos * cos)));
@@ -772,7 +795,7 @@ export class Body {
       (P[foot] as THREE.Vector3).copy(end);
       const fq = Q[foot] as THREE.Quaternion;
       fq.copy(plantQ);
-      if (free > 0.001) fq.slerp(new Q4().copy(Q[shin] as THREE.Quaternion).multiply(turn(0.32, 0, 0)), free);
+      if (free > 0.001) fq.slerp(new Q4().copy(Q[shin] as THREE.Quaternion).multiply(turn(0.32, 0, -m * this.soles)), free);
     });
 
     this.drape(dt, yaw, wind);
@@ -785,7 +808,7 @@ export class Body {
       }
       const coat = i >= BONE.coatFL && i <= BONE.coatBR ? i - BONE.coatFL : -1;
       const [wide, short, thin] = coat < 0 ? [1, 1, 1] : [this.narrow[coat] as number, this.tall[coat] as number, this.thin[coat] as number];
-      b.compose(P[i] as THREE.Vector3, Q[i] as THREE.Quaternion, a1.set(wide, short, thin)).premultiply(this.root);
+      b.compose(P[i] as THREE.Vector3, Q[i] as THREE.Quaternion, a1.set(wide, short, thin).multiplyScalar(this.swell?.[i] ?? 1)).premultiply(this.root);
       if (i === BONE.weapon && this.away && this.away.k > 0) {
         b.decompose(a2, q1, a1);
         b.compose(a2.lerp(this.away.p, this.away.k), q1.slerp(this.away.q, this.away.k), a1.set(1, 1, 1));
@@ -897,7 +920,7 @@ export class Body {
         const [now, then] = [P[shin] as THREE.Vector3, J[shin] as THREE.Vector3];
         this.front ??= fronts(this.made);
         const ends = this.front[i as 0 | 1];
-        if (then.y - ends < KNEE_LENGTH && was.y - ends > 0.72 * (was.y - then.y)) {
+        if (this.sprawls || (then.y - ends < KNEE_LENGTH && was.y - ends > 0.72 * (was.y - then.y))) {
           // One that only comes down to the knee lies along the leg as far as that, and falls away to either side of it.
           const hip = i === 0 ? BONE.thighL : BONE.thighR;
           const along = a2.copy(now).sub(P[hip] as THREE.Vector3).normalize();

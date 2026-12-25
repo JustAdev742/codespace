@@ -1,16 +1,22 @@
 // The top of the hill, with nobody in it, for looking at.
 // ?scene=gap&from=s,q,up&at=s,q,up&day=-1.3&glow=1&edge=27&fov=50, so far on, so far over and so far up; `&world` and those are x, y and z
+// &him=sit|breathe|insult|raise|slap|hurt|told:secs&k=1 puts him in it; &knee=, &gold=, &weep=, &answer=, &rows=, &slap=s,q
 
 import * as THREE from 'three';
-import { night } from '../render/paint.ts';
+import { Colossus } from '../render/colossus.ts';
+import { HELD } from '../sculpt/held.ts';
+import { night, paint } from '../render/paint.ts';
 import { Print } from '../render/post.ts';
-import { FieldSet, GOLD_LAYER } from '../render/set.ts';
+import { FieldSet, GOLD_LAYER, SHADE_LAYER } from '../render/set.ts';
+import { SoulActor } from '../render/souls.ts';
 import { UplandSet } from '../render/upland.ts';
 import type { Made } from '../sculpt/jobs.ts';
 import { THINGS, type ThingName } from '../sculpt/things.ts';
-import { sculptAll } from '../sculpt/workshop.ts';
-import { theGap } from '../sim/gap.ts';
-import { inGap, upAt } from '../sim/upland.ts';
+import type { Puppet } from '../sculpt/jobs.ts';
+import { geometryOf, sculptAll } from '../sculpt/workshop.ts';
+import { SEAT, theGap, type Grutch } from '../sim/gap.ts';
+import type { Answer } from '../sim/talk.ts';
+import { gap, gapYaw, inGap, upAt } from '../sim/upland.ts';
 
 export async function pass(q: URLSearchParams): Promise<void> {
   const r = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
@@ -50,6 +56,47 @@ export async function pass(q: URLSearchParams): Promise<void> {
   Object.assign(world.heroes[0]!.pos, { x: at.x, y: at.y, z: at.z });
   up.again(world);
   for (let i = 0; i < 30; i++) set.update(world, 1 / 60, cam.position, up.update(world, 1 / 60, cam.position));
+  let sewn = 0;
+  if (q.has('him')) {
+    const [puppet] = (await sculptAll([{ kind: 'soul', key: 'grutch' }])) as unknown as [Puppet];
+    const real = new SoulActor(puppet, paint({ key: 'puppet', figure: 0.75 }), paint({ key: 'still', loose: true }), 'grutch', Object.fromEntries(HELD.map((k) => [k, geometryOf(made[k as ThingName].skin)])), SHADE_LAYER);
+    const him = await Colossus.make(puppet, real.body, SHADE_LAYER, async () => undefined);
+    scene.add(him.group, ...real.body.parts);
+    const g = world.upland!.grutch;
+    const [act, secs] = (q.get('him') || 'sit:1').split(':') as [Grutch['act'], string];
+    const num = (name: string, d: number): number => Number(q.get(name) ?? d);
+    Object.assign(g, { act: 'sit', k: num('k', 1), knee: num('knee', 0), lift: num('knee', 0) > 0.5, gold: num('gold', 0), weep: num('weep', 0), said: num('rows', 0) });
+    const [ss = -8, sq = -2] = (q.get('slap') ?? '-8,-2').split(',').map(Number);
+    const look = upAt(...((q.get('look') ?? '-9,0').split(',').map(Number) as [number, number]));
+    g.eyes = { x: look.x, y: look.y + 1.4, z: look.z };
+    world.upland!.answer = (q.get('answer') as Answer | null) ?? null;
+    const soul = world.country!.souls.find((s) => s.key === 'grutch')!;
+    const seat = gap(SEAT.s, SEAT.q);
+    const wind = new THREE.Vector3(1.2, 0, 0.4);
+    const tick = (): void => {
+      world.t += 1 / 60;
+      g.t += 1 / 60;
+      him.update(world, 1 / 60, cam.position, wind);
+      real.update(world, soul, { ...seat, y: soul.pos.y }, gapYaw(Math.PI), 1 / 60, wind);
+    };
+    him.begin();
+    for (let i = 0; i < 90; i++) tick();
+    if (act === 'slap') {
+      Object.assign(g, { act: 'raise', t: 0, slap: { ...gap(ss, sq), r: 2, done: false } });
+      for (let i = 0; i < 60; i++) tick();
+    }
+    if (act === 'insult') {
+      Object.assign(g, { act: 'breathe', t: 0 });
+      for (let i = 0; i < 81; i++) tick();
+      him.face.say('YOU! WITH THE FACE! WHAT DO YOU CALL THAT?', 1);
+    }
+    Object.assign(g, { act, t: 0, slap: act === 'raise' || act === 'slap' ? { ...gap(ss, sq), r: 2, done: false } : null });
+    if (act === 'hurt') him.event({ type: 'giant', act: 'hurt' } as never);
+    for (let i = 0; i < Number(secs ?? 1) * 60; i++) tick();
+    real.show(true, 6);
+    sewn = him.stitches;
+    if (q.has('bare')) (him as unknown as { all: { cloth: THREE.Mesh } }).all.cloth.visible = false;
+  }
   const half = Number(q.get('half') ?? 22);
   set.hour(world.country!.day, at.x, at.z, half, at.y);
   print.uniforms.uFocus.value = Number(q.get('focus') ?? cam.position.distanceTo(at));
@@ -60,5 +107,5 @@ export async function pass(q: URLSearchParams): Promise<void> {
   r.render(scene, cam);
   const { calls, triangles } = r.info.render;
   print.print(cam);
-  document.title = `ready sculpt ${Math.round(t1 - t0)}ms raise ${Math.round(t2 - t1)}ms at ${JSON.stringify(inGap(at))} calls ${calls} tris ${triangles}`;
+  document.title = `ready sculpt ${Math.round(t1 - t0)}ms raise ${Math.round(t2 - t1)}ms at ${JSON.stringify(inGap(at))} calls ${calls} tris ${triangles}${sewn ? ` stitches ${sewn}` : ''}`;
 }

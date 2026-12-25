@@ -26,6 +26,7 @@ precision highp sampler2DArray;
 uniform sampler2DArray uStuff;
 uniform vec3 uMoonDir;
 uniform vec3 uMoonAt;
+uniform float uRisen;
 uniform vec3 uSunAt;
 uniform vec3 uAirDark;
 uniform vec3 uAirMoon;
@@ -128,7 +129,7 @@ void main() {
     face *= 0.66 + 0.5 * press.a + (press.x - 0.5) * 0.8 - (press.y - 0.5) * 0.5;
     face *= 0.62 + 0.5 * smoothstep(0.36, 0.6, maria);
     float in1 = smoothstep(edge * 1.02, edge * 0.985, outBy);
-    c = mix(c, face * 1.45, in1 * (1.0 - cover * 0.35) * (0.16 + 0.84 * still));
+    c = mix(c, face * 1.45, in1 * (1.0 - cover * 0.35) * mix(uRisen, 1.0, still));
   }
   if (uDay > 0.55) {
     // Beaten out of brass, by somebody who only had a hammer.

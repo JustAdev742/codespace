@@ -77,6 +77,8 @@ export const night = {
   uLit: { value: rgb(0.34, 0.36, 0.42) },
   /** Where the sun is, or would be. */
   uSunAt: { value: new THREE.Vector3(0.63, 0.1, 0.77) },
+  /** How much of the moon there is to be seen before it is dark. */
+  uRisen: { value: 0.16 },
   /** The moon in a puddle, or whatever else is up there. */
   uGlint: { value: rgb(1.5, 1.4, 1.15) },
   /** How thick the mist is, and how close to the light it glows: the higher, the closer. */
