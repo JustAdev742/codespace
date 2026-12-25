@@ -136,6 +136,7 @@ export class Campfire {
         ears.there('creak', me, 0.24, { rate: 1.35, wait: 0.75, ...near });
         break;
       case 'give':
+      case 'send':
         ears.there('swing', me, 0.3, { rate: 1.3, ...near });
         ears.there('cloth', me, 0.4, near);
         break;

@@ -1379,7 +1379,7 @@ export class Show {
     const l = this.set.herLight;
     l.position.copy(told.light.pos);
     l.color.copy(told.light.color);
-    l.intensity = told.light.power * (world.country?.open || world.first ? 19 : 13);
+    l.intensity = told.light.power * (world.country?.open || world.first || world.upland ? 19 : 13);
     // Somebody who is on fire doesn't need a lamp held for her. Everybody else is lit by her, and her face by the odd one out.
     const glows = staged !== null && !this.folk[staged.witness] && told.light.power > 0.25;
     this.burning = glows ? told.light.power : 0;

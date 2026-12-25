@@ -2,6 +2,7 @@
 // standing about, and that there is a giant; and it has made up its mind beforehand what to do about him.
 
 import type { Hero, Intent, Knot, World } from '../sim/types.ts';
+import { hearth } from '../sim/fire.ts';
 import { SEAT } from '../sim/gap.ts';
 import { HEM, HUT, LAMP, LEDGES, STOOL, gap, inGap } from '../sim/upland.ts';
 import { flat, forward, rightOf, yawTo } from '../sim/vec.ts';
@@ -91,10 +92,15 @@ export class Hiker {
         break;
       }
       case 'fire':
-        if (up.far >= 1 || world.phase !== 'pass') this.next();
+        if (world.phase !== 'pass') this.next();
         else if (this.past(world, h, out)) {
           const { s, q } = inGap(h.pos);
           const way = [gap(45, -2), gap(54.4, -11), gap(56.4, -22), gap(51.6, -34), gap(43, -45), gap(34, -52.4), gap(26, -56)];
+          // From there you can see it.
+          if (q < -53 && s < 30) {
+            this.straight(h, hearth(world), out, 0.4);
+            break;
+          }
           const i = way.findIndex((p) => inGap(p).q < q - 3);
           this.walk(world, h, s < 40 && q > -8 ? gap(45, -2) : (way[i < 0 ? way.length - 1 : i] as { x: number; z: number }), out, 0.8);
         }

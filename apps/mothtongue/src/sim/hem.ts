@@ -248,7 +248,9 @@ export function stepHem(world: World, dt: number): void {
   const was = hem.lit;
   hem.lit = litBy(share);
   // It takes a while for a place to notice that nobody has mentioned it.
-  hem.glow = approach(hem.glow, clamp((share - 0.7) / 2.6, 0, 1), dt * 0.09);
+  // Nobody has ever caught one going out, except from the bottom of the hill.
+  if (world.phase === 'fire') hem.glow = approach(hem.glow, Math.min(1, (world.upland as Upland).windows / 5.6), dt * 0.55);
+  else hem.glow = approach(hem.glow, clamp((share - 0.7) / 2.6, 0, 1), dt * 0.09);
   // As long as it is evening, it only gets as far as the end of the green.
   hem.edge = approach(hem.edge, lerp(42, 27, clamp((share - 1.2) / 2.3, 0, 1)), dt * 0.8);
   if (hem.lit !== was) emit(world, { type: 'hem', act: hem.lit });

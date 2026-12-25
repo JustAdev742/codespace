@@ -13,9 +13,9 @@ type Draw = (c: CanvasRenderingContext2D, u: number) => void;
 type Which = Choice | 'moth';
 const WAYS: readonly Choice[] = ['laugh', 'wince', 'pour', 'boots'];
 /** Which way each of them is, on a page, where down is more. */
-const AT: Record<Choice, readonly [number, number]> = { laugh: [0, -1], boots: [0, 1], wince: [-1, 0], pour: [1, 0], give: [1.55, -1] };
+const AT: Record<Choice, readonly [number, number]> = { laugh: [0, -1], boots: [0, 1], wince: [-1, 0], pour: [1, 0], give: [1.55, -1], send: [1.55, -1] };
 /** And on a stick, where up is. */
-const PUSH: Record<Choice, readonly [number, number] | null> = { laugh: [0, 1], boots: [0, -1], wince: [-1, 0], pour: [1, 0], give: null };
+const PUSH: Record<Choice, readonly [number, number] | null> = { laugh: [0, 1], boots: [0, -1], wince: [-1, 0], pour: [1, 0], give: null, send: null };
 
 const s = (u: number, p: readonly (readonly [number, number])[]): Pt[] => p.map(([x, y]): Pt => [x * u, y * u]);
 const LIP: Thread = { ...MADDER, color: '#a33226', shine: '#ef8468' };
@@ -74,6 +74,17 @@ const PICTURE: Record<Which, Draw> = {
     for (const y of [0.12, 0.3]) stem(c, s(u, [[-0.16, y], [0.14, y]]), u * 0.045, BOOT, 7 + y);
     stem(c, s(u, [[-0.3, -0.12], [-0.06, 0.0], [0.16, -0.02]]), u * 0.045, BOOT, 9);
   },
+  // Or it was somebody up there, with a light on.
+  send: (c, u) => {
+    satin(c, s(u, [[-1.0, 0.86], [-0.7, 0.62], [-0.1, 0.5], [0.6, 0.6], [1.0, 0.86], [0.5, 0.98], [-0.5, 0.98]]), 0.2, u * 0.055, { ...BOOT, color: '#5d6b43', shine: '#a9b87c' }, 3);
+    satin(c, s(u, [[0.24, -0.86], [0.44, -0.86], [0.44, -0.3], [0.24, -0.3]]), 0, u * 0.05, BOOT, 4);
+    satin(c, s(u, [[-0.58, -0.12], [0.58, -0.12], [0.58, 0.62], [-0.58, 0.62]]), 0, u * 0.052, PALE, 5);
+    satin(c, s(u, [[-0.82, -0.06], [0, -0.8], [0.82, -0.06], [0.62, 0.02], [0, -0.54], [-0.62, 0.02]]), 0.9, u * 0.055, MADDER, 6);
+    satin(c, s(u, [[-0.42, -0.1], [0, -0.5], [0.42, -0.1]]), 1.57, u * 0.05, MADDER, 7);
+    satin(c, s(u, [[-0.4, 0.06], [-0.08, 0.06], [-0.08, 0.36], [-0.4, 0.36]]), 1.57, u * 0.05, GILT, 8);
+    stem(c, s(u, [[-0.24, 0.06], [-0.24, 0.36]]), u * 0.045, NIGHT, 9);
+    satin(c, s(u, [[0.12, 0.1], [0.42, 0.1], [0.42, 0.62], [0.12, 0.62]]), 0, u * 0.05, NIGHT, 10);
+  },
   // Which is all that ever comes of it.
   moth: (c, u) => {
     for (const m of [-1, 1]) {
@@ -92,7 +103,7 @@ const BLUE: Cloth = [[44, 54, 98], '#b7a47a', '#fff0c8'];
 const PLAIN: Cloth = [[196, 180, 142], '#7d2119', '#d4614c'];
 const RED: Cloth = [[118, 34, 26], '#c98a2c', '#ffdf8e'];
 const DARK: Cloth = [[34, 38, 74], '#c98a2c', '#ffdf8e'];
-const CLOTH: Record<Which, Cloth> = { laugh: BLUE, wince: PLAIN, pour: GREEN, boots: PLAIN, give: GREEN, moth: RED };
+const CLOTH: Record<Which, Cloth> = { laugh: BLUE, wince: PLAIN, pour: GREEN, boots: PLAIN, give: GREEN, send: BLUE, moth: RED };
 
 const heart = (x: number, y: number, k: number, drop = 0): (readonly [number, number])[] =>
   Array.from({ length: 22 }, (_, i) => {
@@ -124,6 +135,12 @@ const SIGN: Partial<Record<Which, Draw>> = {
     for (const l of [[[0.12, -0.62], [-0.08, -0.36], [0.14, -0.16], [-0.12, 0.14]]] as const) stem(c, s(u, l), u * 0.13, NIGHT, 6);
     satin(c, s(u, [[-0.42, 0.9], [-0.56, 0.72], [-0.42, 0.46], [-0.28, 0.72]]), 0.3, u * 0.08, { ...SKY, color: '#7b8dc9', shine: '#dfe7ff' }, 7);
   },
+  // It goes up the hill.
+  send: (c, u) => {
+    stem(c, s(u, [[-0.66, 0.6], [-0.26, 0.46], [0.02, 0.08], [0.3, -0.42]]), u * 0.17, GILT, 3);
+    stem(c, s(u, [[0.36, -0.62], [-0.02, -0.4]]), u * 0.17, GILT, 5);
+    stem(c, s(u, [[0.36, -0.62], [0.56, -0.24]]), u * 0.17, GILT, 6);
+  },
   give: (c, u) => {
     stem(c, s(u, arc(-0.3, 0, 0.42, 0, 6.29, 20)), u * 0.2, GILT, 3);
     stem(c, s(u, arc(0.3, 0, 0.42, 0, 6.29, 20)), u * 0.2, MADDER, 4);
@@ -144,8 +161,9 @@ export interface Offered {
   /** The middle of her on the page, and how far out from there they go. Null when nobody is asking her anything. */
   round: { x: number; y: number; out: number; up: number } | null;
   lean: { how: Choice; k: number } | null;
-  /** Whether there is somebody else to say it was. */
+  /** Whether there is somebody else to say it was; or a few lit windows, up behind her. */
   give: boolean;
+  send?: boolean;
   /** Whether she has got it in her to say that that isn't how it went. */
   swear: boolean;
 }
@@ -196,7 +214,7 @@ export class Leans {
     this.r = clamp(h * 0.056, 27, 60);
     this.rounds.clear();
     this.el.replaceChildren();
-    for (const which of [...WAYS, 'give', 'moth'] as const) {
+    for (const which of [...WAYS, 'give', 'send', 'moth'] as const) {
       const r = which === 'moth' ? this.r * 1.12 : this.r;
       const el = document.createElement('div');
       const cloth = roundel(CLOTH[which], which.length * 7 + 3, r, scale, PICTURE[which]);
@@ -214,7 +232,7 @@ export class Leans {
       if (key) {
         const wide = parseFloat(key.style.width);
         // On the side of it that is away from her, or underneath.
-        const [kx, ky] = which === 'laugh' || which === 'give' ? [OUT + r - wide / 2, OUT - r * 0.86] : which === 'wince' ? [OUT - wide * 0.82, OUT + r * 0.62] : which === 'moth' ? [OUT + r - wide / 2, OUT - r * 0.62] : which === 'boots' ? [OUT + r - wide / 2, OUT + r * 1.86] : [OUT + r * 2 - wide * 0.12, OUT + r * 0.3];
+        const [kx, ky] = which === 'laugh' || which === 'give' || which === 'send' ? [OUT + r - wide / 2, OUT - r * 0.86] : which === 'wince' ? [OUT - wide * 0.82, OUT + r * 0.62] : which === 'moth' ? [OUT + r - wide / 2, OUT - r * 0.62] : which === 'boots' ? [OUT + r - wide / 2, OUT + r * 1.86] : [OUT + r * 2 - wide * 0.12, OUT + r * 0.3];
         key.style.transform = `translate(${kx}px, ${ky}px)`;
         el.append(key);
       }
@@ -250,7 +268,7 @@ export class Leans {
       if (b.in < 0.5) continue;
       const place = { x: b.x, y: b.y, r: this.r * 1.1 };
       if (which === 'moth') all.push({ ...place, patch: 'glimpse' });
-      else if (which === 'give') all.push({ ...place, patch: 'ring' });
+      else if (which === 'give' || which === 'send') all.push({ ...place, patch: 'ring' });
       else all.push({ ...place, push: PUSH[which] as readonly [number, number] });
     }
     return all;
@@ -274,7 +292,7 @@ export class Leans {
     const { at } = this;
     [...this.rounds].forEach(([which, b], i) => {
       const moth = which === 'moth';
-      const wanted = moth ? o.swear : o.round !== null && (which !== 'give' || o.give) && this.out > 0.05 + 0.055 * i;
+      const wanted = moth ? o.swear : o.round !== null && (which !== 'give' || o.give) && (which !== 'send' || o.send === true) && this.out > 0.05 + 0.055 * i;
       b.in = clamp(b.in + (wanted ? dt / 0.3 : -dt / (which === this.last && !moth ? 0.4 : 0.14)), 0, 1);
       const [dx, dy] = moth ? [0, 0] : AT[which];
       const mine = !moth && o.lean?.how === which;

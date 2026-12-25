@@ -235,7 +235,8 @@ export class Rumour {
   private seat(c: Land): void {
     if (this.stops === c.stops) return;
     this.stops = c.stops;
-    this.lamps = c.stops.map((s) => this.theirs.get(s.key) as Lamp);
+    // Whoever is asleep round a fire has nothing over their heads.
+    this.lamps = c.stops.flatMap((s) => this.theirs.get(s.key) ?? []);
   }
 
   /** Whoever stands in for her beside her on the road, who has nothing else to do in town. */
@@ -337,8 +338,9 @@ export class Rumour {
     this.eye.copy(cam.position);
     // Nobody else is telling anything, at a fire. But there is one that has only just gone up out of it.
     const round = c?.camp?.part === 'fire' || c?.camp?.part === 'sleep';
-    this.group.visible = c?.open === true && (!this.staged || round);
-    if (!c?.open) {
+    const upHill = world.upland !== null;
+    this.group.visible = c?.open === true && !upHill && (!this.staged || round);
+    if (!c?.open || upHill) {
       night.uMoth.value.w = 0;
       return;
     }

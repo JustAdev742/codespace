@@ -175,7 +175,7 @@ function solidsOfStops(stops: readonly Stop[]): Solid[] {
   const posts = nightPosts(stops);
   const [sheep, put] = [duchessOf(stops), furnitureOf(stops)];
   stops.forEach((s, i) => {
-    const p = posts[s.key] as Post;
+    const p = posts[s.key as SoulKey] as Post;
     const l = lampAt(i, stops);
     const y = treadY(p.x, p.z);
     const round = (id: string, x: number, z: number, r: number, high: number): void => void out.push({ id, x, z, yaw: 0, hx: 0, hz: 0, r, y0: y - 1, y1: y + high, stand: false, blocks: false, breaks: false, low: false });
@@ -206,7 +206,7 @@ export function openCountry(world: World, dusk = false): World {
     open: false,
     stops,
     dusk,
-    lamps: stops.map((s, i) => ({ stop: i, kind: s.lamp, pos: lampAt(i, stops), lit: vigil.includes(s.key), t: 99 })),
+    lamps: stops.map((s, i) => ({ stop: i, kind: s.lamp, pos: lampAt(i, stops), lit: vigil.includes(s.key as SoulKey), t: 99 })),
     souls,
     tale: null,
     tales: [],

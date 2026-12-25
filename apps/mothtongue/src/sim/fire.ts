@@ -12,25 +12,29 @@ import { lampAt, put, soul, soulBy, type Country } from './country.ts';
 import { emit, say, setState } from './harm.ts';
 import { PELL } from './pell.ts';
 import { letFly } from './road.ts';
-import type { SoulKey } from './souls.ts';
-import { STOPS, type Stop } from './souls.ts';
-import { tell, unsay, type Habit, type Loan, type Tale, type Teller } from './tale.ts';
+import { habitOf, storyOf, type HillKey, type SoulKey, type Stop } from './souls.ts';
+import { tell, unsay, type Detail, type Doing, type Loan, type Tale, type Teller } from './tale.ts';
 import type { Hero, Intent, World } from './types.ts';
 import { beside, treadY } from './valley.ts';
 import { yawTo, type Vec3 } from './vec.ts';
-import { HE_IS_ASLEEP, GOODNIGHT, IS_IT, WITH_ME } from './words/camp.ts';
-import { ALL_MOTHS, AND_THE_OTHER, ASKS, GO_ON_THEN, I_WAS_THERE, NOT_HOW, PELL_ASKS, PELL_SAYS, SAW, SETTLED, TAKEN, THEN_HOW, UNSAID, WAS_IT } from './words/fire.ts';
+import { HE_IS_ASLEEP, GOODNIGHT, HOSTS, WITH_ME } from './words/camp.ts';
+import { ALL_MOTHS, AND_THE_OTHER, ASKS, GO_ON_THEN, I_WAS_THERE, NOT_HOW, PELL_ASKS, PELL_SAYS, SAW, SETTLED, TAKEN, THEN_HOW, UNSAID, WAS_IT, sawThere } from './words/fire.ts';
 import { changeLine } from './words/road.ts';
 
 /** What she can do about it. */
 export type Reaction = 'laugh' | 'wince' | 'pour' | 'boots';
-/** And what somebody can do who is telling it for her: all of those, or say that whatever *they* did, it was her. */
-export type Choice = Reaction | 'give';
+/** Whoever sits round a fire. */
+export type Sitter = SoulKey | HillKey;
+/**
+ * And what somebody can do who is telling it for her: all of those, or say that whatever *they* did, it was her. And
+ * where there is a hill to point at, with somebody living on it, she can point at that.
+ */
+export type Choice = Reaction | 'give' | 'send';
 /** What a face and a pair of hands can be doing. */
 export type Mien = Choice | 'swear' | 'moth' | 'sleep' | 'wake';
 
 /** The whole of the rule. It never changes. */
-export const PUSHES: Readonly<Record<Choice, Habit>> = { laugh: 'grow', wince: 'forget', pour: 'sweeten', boots: 'sour', give: 'join' };
+export const PUSHES: Readonly<Record<Choice, Exclude<Doing, 'true' | 'swap'>>> = { laugh: 'grow', wince: 'forget', pour: 'sweeten', boots: 'sour', give: 'join', send: 'gift' };
 /** Away from you, towards you, and to either side. */
 export const CROSS = { up: 'laugh', down: 'boots', left: 'wince', right: 'pour' } as const;
 
@@ -51,14 +55,14 @@ export interface Leaning {
 export const upright = (): Leaning => ({ lean: null, free: false, still: 0 });
 
 /** Which of them she is doing, if it is any of them. */
-function reads(i: Intent, five: boolean): Choice | null {
-  if (five && i.ring) return 'give';
+function reads(i: Intent, five: Choice | null): Choice | null {
+  if (five && i.ring) return five;
   if (Math.max(Math.abs(i.mx), Math.abs(i.my)) < 0.5) return null;
   return Math.abs(i.my) >= Math.abs(i.mx) ? (i.my > 0 ? CROSS.up : CROSS.down) : i.mx < 0 ? CROSS.left : CROSS.right;
 }
 
 /** She begins to laugh, and may think better of it. Returns what it was, once she has really done it. */
-export function leanOn(l: Leaning, h: Hero, i: Intent, dt: number, five = false): Choice | null {
+export function leanOn(l: Leaning, h: Hero, i: Intent, dt: number, five: Choice | null = null): Choice | null {
   const how = reads(i, five);
   if (!l.free) {
     if (!how) l.free = true;
@@ -116,7 +120,7 @@ export function hearthOf(stops: readonly Stop[]): Hearth {
   const i = stops.findIndex((s) => s.lamp === 'fire');
   const l = lampAt(i, stops);
   const s = stops[i] as (typeof stops)[number];
-  const { yaw } = beside(s.at, s.off);
+  const yaw = s.faces ?? beside(s.at, s.off).yaw;
   return { ...l, y: treadY(l.x, l.z), yaw, at: (a, r) => ({ x: l.x + Math.sin(yaw) * a - Math.cos(yaw) * r, z: l.z + Math.cos(yaw) * a + Math.sin(yaw) * r }) };
 }
 export const fireStop = (world: World): number => (world.country as Country).stops.findIndex((s) => s.lamp === 'fire');
@@ -130,12 +134,11 @@ export const ROTA: readonly (readonly [SoulKey, SoulKey])[] = [
   ['comfit', 'mump'],
 ];
 
-/** Everybody to their places. */
-export function gatherRound(world: World, tellers: readonly SoulKey[]): SoulKey[] {
+/** Everybody to their places: whoever is telling it, and then whoever else there is. */
+export function gatherRound(world: World, tellers: readonly Sitter[], others: readonly Sitter[] = ['marrow', 'sculley']): Sitter[] {
   const f = hearth(world);
-  const rest = (['marrow', 'sculley'] as const).filter((k) => !tellers.includes(k));
   const seats = [RING.first, RING.second, ...RING.others];
-  const all: SoulKey[] = [...tellers, ...rest];
+  const all: Sitter[] = [...tellers, ...others.filter((k) => !tellers.includes(k))];
   all.forEach((k, i) => {
     const [a, r] = seats[i] as readonly [number, number];
     const p = f.at(a, r);
@@ -179,6 +182,13 @@ export interface Fireside extends Leaning {
   saw: number;
   night: number;
   pour: number;
+  /** Whose fire it is. */
+  host: Sitter;
+  /** There is somewhere up behind them that could do with a story; and whatever it has been given. */
+  hill: boolean;
+  sent: Detail[];
+  /** Something else has come up, and they are all looking at that. */
+  linger: number;
 }
 
 const LONG: Record<'sit' | 'open' | 'answer' | 'change' | 'rest' | 'swear' | 'settle' | 'off', number> = { sit: 5.6, open: 1.9, answer: 1.75, change: 3.3, rest: 0.6, swear: 7.7, settle: 4.8, off: 3.6 };
@@ -192,13 +202,18 @@ const SEES = { first: 2.7, each: 3.1 } as const;
 const nth = <T>(pool: readonly T[], n: number): T => pool[((n % pool.length) + pool.length) % pool.length] as T;
 const at = (when: number, who: number, text: string | undefined, how: Fireside['lines'][number]['how'] = 'talk'): Fireside['lines'] => (text ? [{ at: when, who, text, how }] : []);
 
-const tellerAt = (key: SoulKey): Teller => ({ id: key, habit: (STOPS.find((s) => s.key === key) as (typeof STOPS)[number]).habit, fire: true });
+const tellerAt = (key: Sitter): Teller => {
+  const story = storyOf(key);
+  return { id: key, habit: habitOf(key), fire: true, ...(story ? { story } : {}) };
+};
 /** Everything true that ever happened to the other one tonight, best first. They would sooner it had been her. */
 const given = (tale: Tale | undefined): Loan[] => (tale?.first ?? []).map((d) => ({ thing: d.thing, size: d.size, truth: d.truth }));
 
 export interface Company {
   night: number;
-  tellers: readonly SoulKey[];
+  host: Sitter;
+  hill: boolean;
+  tellers: readonly Sitter[];
   /** What Pell can't help doing to it: she says it was something better, until she has sat at enough of these. */
   pell: Teller;
   /** Who saw it. */
@@ -206,17 +221,17 @@ export interface Company {
 }
 
 function turnsFor(tales: readonly Tale[], about: number, who: Company): Turn[] {
-  const key = (k: SoulKey): Turn => ({ teller: tellerAt(k), who: 100 });
+  const key = (k: Sitter): Turn => ({ teller: tellerAt(k), who: 100 });
   const pell: Turn = { teller: who.pell, who: PELL };
   const other = tales.find((t) => t.who !== about);
   if (!other) return [...who.tellers.map(key), pell];
-  return [{ teller: { id: other.who === 0 ? 'hood' : 'friend', habit: 'join', fire: true, story: given(other) }, who: -1 - other.who }, key(who.tellers[about % who.tellers.length] as SoulKey), pell];
+  return [{ teller: { id: other.who === 0 ? 'hood' : 'friend', habit: 'join', fire: true, story: given(other) }, who: -1 - other.who }, key(who.tellers[about % who.tellers.length] as Sitter), pell];
 }
 
 /** They have all shuffled up. */
 export function sitDown(world: World, tales: readonly Tale[], who: Company): Fireside {
   const first = tales[0] as Tale;
-  const turns = (about: number): Turn[] => turnsFor(tales, about, who).map((t) => (t.who === 100 ? { ...t, who: soul(world, t.teller.id as SoulKey).id } : t));
+  const turns = (about: number): Turn[] => turnsFor(tales, about, who).map((t) => (t.who === 100 ? { ...t, who: soul(world, t.teller.id as Sitter).id } : t));
   const f: Fireside = {
     ...upright(),
     stage: 'sit',
@@ -236,11 +251,15 @@ export function sitDown(world: World, tales: readonly Tale[], who: Company): Fir
     saw: who.saw,
     night: who.night,
     pour: -1,
+    host: who.host,
+    hill: who.hill,
+    sent: [],
+    linger: 0,
   };
-  const marrow = soul(world, 'marrow').id;
-  f.lines = [...at(0.7, marrow, IS_IT), ...at(3.3, PELL, who.saw === PELL ? HE_IS_ASLEEP : WITH_ME)];
+  const host = soul(world, who.host).id;
+  f.lines = [...at(0.7, host, HOSTS[who.host]?.is), ...at(3.3, PELL, who.saw === PELL ? HE_IS_ASLEEP : WITH_ME)];
   if (who.saw === PELL) f.t = -0.8;
-  emit(world, { type: 'fire', act: 'sit', who: marrow });
+  emit(world, { type: 'fire', act: 'sit', who: host });
   return f;
 }
 
@@ -271,14 +290,14 @@ function enter(world: World, f: Fireside, stage: Stage): void {
   f.lines = [];
   const n = f.night + f.about;
   const turn = f.turns[Math.min(f.round, f.turns.length - 1)] as Turn;
-  const marrow = soul(world, 'marrow').id;
+  const host = soul(world, f.host).id;
   switch (stage) {
     case 'saw': {
       f.shown = 0;
       const mine = f.saw === PELL ? PELL_SAYS : null;
       if (f.done.length > 0) f.lines.push(...at(0.3, f.saw, nth(AND_THE_OTHER, f.night)));
       else if (!mine) f.lines.push(...at(0.3, f.saw, nth(I_WAS_THERE, f.night)));
-      f.tale.first.forEach((d, i) => f.lines.push(...at(SEES.first + i * SEES.each, f.saw, mine ? mine[d.thing] : nth(SAW[d.thing] ?? [], n + i))));
+      f.tale.first.forEach((d, i) => f.lines.push(...at(SEES.first + i * SEES.each, f.saw, mine ? mine[d.thing] : (sawThere(d) ?? nth(SAW[d.thing] ?? [], n + i)))));
       emit(world, { type: 'fire', act: 'saw', who: f.saw });
       break;
     }
@@ -286,7 +305,7 @@ function enter(world: World, f: Fireside, stage: Stage): void {
       f.took = null;
       f.spun = false;
       Object.assign(f, upright());
-      f.lines = turn.who < 0 ? at(0.15, marrow, nth(GO_ON_THEN, f.night + f.done.length)) : at(0.15, turn.who, nth(turn.teller.habit === 'true' ? PELL_ASKS : (ASKS[turn.teller.id] ?? []), f.night));
+      f.lines = turn.who < 0 ? at(0.15, host, nth(GO_ON_THEN, f.night + f.done.length)) : at(0.15, turn.who, nth(turn.teller.habit === 'true' ? PELL_ASKS : (ASKS[turn.teller.id] ?? []), f.night));
       emit(world, { type: 'fire', act: 'open', who: turn.who });
       break;
     case 'wait':
@@ -305,12 +324,12 @@ function enter(world: World, f: Fireside, stage: Stage): void {
     }
     case 'swear': {
       const h = world.heroes[f.about] as Hero;
-      const asks = turn.who >= 0 ? turn.who : marrow;
+      const asks = turn.who >= 0 ? turn.who : host;
       f.lines = [
         ...at(0.15, -1 - f.about, nth(NOT_HOW, f.night), 'hero'),
-        ...at(1.9, marrow === asks ? marrow : asks, nth(THEN_HOW, f.night + f.round)),
+        ...at(1.9, asks, nth(THEN_HOW, f.night + f.round)),
         ...at(4.7, asks, nth(ALL_MOTHS, f.night + f.round), 'mutter'),
-        ...at(6.1, marrow, nth(UNSAID, f.night)),
+        ...at(6.1, host, nth(UNSAID, f.night)),
       ];
       h.mien = { how: 'swear', t: 0, k: 1 };
       emit(world, { type: 'sworn', hero: f.about });
@@ -318,8 +337,8 @@ function enter(world: World, f: Fireside, stage: Stage): void {
     }
     case 'settle': {
       const by = f.turns.filter((t) => t.who >= 0 && t.who !== PELL).at(-1);
-      f.lines = at(0.7, by?.who ?? marrow, nth(SETTLED, n));
-      emit(world, { type: 'fire', act: 'settle', who: by?.who ?? marrow });
+      f.lines = at(0.7, by?.who ?? host, nth(SETTLED, n));
+      emit(world, { type: 'fire', act: 'settle', who: by?.who ?? host });
       break;
     }
     case 'off':
@@ -334,7 +353,7 @@ function enter(world: World, f: Fireside, stage: Stage): void {
 export function gone(world: World, f: Fireside, who: number): void {
   f.queue = f.queue.filter((q) => q !== who);
   f.done = f.done.filter((t) => t.who !== who);
-  f.turns = f.turns.map((t) => (t.who === -1 - who ? { teller: tellerAt('marrow'), who: soul(world, 'marrow').id } : t));
+  f.turns = f.turns.map((t) => (t.who === -1 - who ? { teller: tellerAt(f.host), who: soul(world, f.host).id } : t));
   if (f.about !== who) return;
   // It was all about them, and there is nobody else to do.
   f.about = 0;
@@ -436,7 +455,8 @@ export function stepFire(world: World, f: Fireside, intents: readonly Intent[], 
       const id = whoLeans(f);
       const h = world.heroes[id] as Hero;
       const theirs = turnOf(f).who < 0;
-      const did = leanOn(f, h, intents[id] as Intent, dt, theirs);
+      // A place only wants the one.
+      const did = leanOn(f, h, intents[id] as Intent, dt, theirs ? 'give' : f.hill && f.sent.length === 0 ? 'send' : null);
       if (did) {
         f.took = did;
         emit(world, { type: 'mien', hero: id, how: did });
@@ -457,13 +477,15 @@ export function stepFire(world: World, f: Fireside, intents: readonly Intent[], 
         f.tale = willBe(f);
         f.spun = true;
         const t = f.tale.tellings.at(-1) as Tale['tellings'][number];
+        if (t.did === 'gift') f.sent.push(t.before[t.was] as Detail);
         emit(world, { type: 'spun', hero: f.about, habit: t.habit, did: t.did });
       }
       if (f.t > 1.1) for (const h of world.heroes) h.mien = null;
       if (f.t < LONG.change) return null;
       break;
     case 'rest':
-      if (f.t < LONG.rest) return null;
+      if (f.t < LONG.rest + f.linger) return null;
+      f.linger = 0;
       break;
     case 'swear':
       // She opens her mouth, and it is the same as it always is.
@@ -471,6 +493,8 @@ export function stepFire(world: World, f: Fireside, intents: readonly Intent[], 
       if (before < 3.6 && f.t >= 3.6) emit(world, { type: 'moth', who: -1 - her.id });
       if (before < 5.4 && f.t >= 5.4) her.mien = null;
       if (before < 6.6 && f.t >= 6.6) {
+        // Even that.
+        if (f.tale.tellings.at(-1)?.did === 'gift') f.sent.pop();
         f.tale = unsay(f.tale);
         emit(world, { type: 'unsaid', hero: f.about });
       }
@@ -493,7 +517,7 @@ export function stepFire(world: World, f: Fireside, intents: readonly Intent[], 
   if (f.stage !== 'settle') return f.done;
   // And now the other one.
   const next = tales.find((t) => t.who !== f.about && !f.done.some((d) => d.who === t.who)) as Tale;
-  Object.assign(f, { about: next.who, tale: next, turns: turnsFor(tales, next.who, who).map((t) => (t.who === 100 ? { ...t, who: soul(world, t.teller.id as SoulKey).id } : t)), round: 0 });
+  Object.assign(f, { about: next.who, tale: next, turns: turnsFor(tales, next.who, who).map((t) => (t.who === 100 ? { ...t, who: soul(world, t.teller.id as Sitter).id } : t)), round: 0 });
   enter(world, f, 'saw');
   return null;
 }
@@ -501,9 +525,11 @@ export function stepFire(world: World, f: Fireside, intents: readonly Intent[], 
 /** The last man, with his hands round somebody else's cup. */
 export function sitHim(world: World, id: number): void {
   const p = world.people.find((q) => q.id === id);
-  if (!p) return;
   const f = hearth(world);
   const to = f.at(...RING.him);
+  const s = p ? undefined : soulBy(world, id);
+  if (s) put(s, { ...to, yaw: yawTo(to, f), seat: STUMP });
+  if (!p) return;
   p.pos = { x: to.x, y: treadY(to.x, to.z), z: to.z };
   p.vel = { x: 0, y: 0, z: 0 };
   p.yaw = yawTo(to, f);

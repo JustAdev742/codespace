@@ -8,6 +8,7 @@ import { CORNERED, DEAD, DEAD_TRUTH, DOWN, LAST_WORD, RAISED, WHICH_BIT, account
 import { START } from './bonfire.ts';
 import { carryToFire, stepCamp, stepField } from './camp.ts';
 import { stepFirst } from './first.ts';
+import { overTheHill } from './drove.ts';
 import { stepUpland } from './gap.ts';
 import { handle } from './load.ts';
 import { carry, letFly, stepRoad } from './road.ts';
@@ -391,6 +392,7 @@ export function step(world: World, intents: readonly Intent[]): void {
     seated(() => {
       stepRoad(world, dt);
       stepCamp(world, given, dt);
+      if (world.upland) overTheHill(world, dt);
     });
     return;
   }
@@ -420,8 +422,10 @@ export function step(world: World, intents: readonly Intent[]): void {
     updateBlows(world, dt);
     stepRoad(world, dt);
     if (camp) stepCamp(world, given, dt);
-    stepTown(world, hands, dt);
-    moveSolids(world);
+    if (!world.upland) {
+      stepTown(world, hands, dt);
+      moveSolids(world);
+    }
     return;
   }
   sendSomeone(world, dt);

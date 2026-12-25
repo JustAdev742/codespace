@@ -67,7 +67,7 @@ export function afterwards(world: World, n: Nights, seed: number): Nights {
 /** For anybody who has come up out of the river, and has nothing to show for it: what the road always makes of that. */
 export function sinceTheFerry(): Life {
   const by: readonly SoulKey[] = ['marrow', 'tib', 'comfit'];
-  const tale = STOPS.filter((s) => by.includes(s.key)).reduce((t, s) => tell(t, tellerOf(s)), taleOfTheFerry());
+  const tale = STOPS.filter((s) => by.includes(s.key as SoulKey)).reduce((t, s) => tell(t, tellerOf(s)), taleOfTheFerry());
   const said = strongest(arrive(tale, 'Slubwater'));
   return { hero: 0, tales: [tale], known: [{ town: 'Slubwater', name: nameFor(said), said, gaps: missing(tale) }] };
 }

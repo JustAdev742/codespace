@@ -2,6 +2,7 @@
 // turn it is, what they have all got to look at, and what sort of a face she is pulling.
 
 import { AWAY } from '../sim/bonfire.ts';
+import { LIGHTS_UP, upAt } from '../sim/upland.ts';
 import { LOGS, type Camp } from '../sim/camp.ts';
 import { RACK, RING, hearth, turnOf, type Fireside, type Hearth } from '../sim/fire.ts';
 import { PELL } from '../sim/pell.ts';
@@ -73,8 +74,11 @@ export class Company extends Director {
       case 'answer':
         if (f.pour >= 0) return [`pour ${id}`, () => this.telling(world, k, f.pour, 44), true];
         return [`face ${id}`, () => this.telling(world, k, -1 - f.about, 30), true];
-      case 'change':
       case 'rest':
+        // One of them has looked up.
+        if (f.linger > 0) return [`hill ${id}`, () => HILL(k), true];
+        return [`change ${id}`, () => PICTURE(k), true];
+      case 'change':
         return [`change ${id}`, () => PICTURE(k), true];
       case 'swear':
         // She has one go at it. So has it.
@@ -131,6 +135,11 @@ const COMING = (k: Hearth): Angle => ({ from: at(k, 3.1, -6.7, 1.9), to: at(k, -
 const SAW = (k: Hearth): Angle => ({ from: at(k, -1.72, -2.5, 1.5), to: at(k, -0.42, 2.3, 1.66), fov: 41, by: drift(k, 0.02, 0.06), slow: 9, lamp: 'none', on: at(k, RING.him[0], RING.him[1], 1) });
 /** And nothing else. */
 const PICTURE = (k: Hearth): Angle => ({ from: at(k, 0.3, -1.7, 1.86), to: at(k, 0, RACK[1], HANGS + 0.17), fov: 34, by: drift(k, 0, 0.09, 0.02), slow: 4, lamp: 'none', on: at(k, 0, RACK[1], HANGS) });
+/** Over her head, and a long way behind it. */
+const HILL = (k: Hearth): Angle => {
+  const p = upAt(LIGHTS_UP.s, LIGHTS_UP.q);
+  return { from: at(k, 2.4, -3.4, 3.0), to: v3(p.x, p.y + LIGHTS_UP.up + 0.9, p.z), fov: 12.5, by: drift(k, 0, 0.05), slow: 4, lamp: 'none', on: v3(p.x, p.y + 1, p.z) };
+};
 /** The way it goes. */
 const LEAVING = (k: Hearth): Angle => ({ from: at(k, -4.7, -1.05, 1.95), to: at(k, 6, 1.3, 2.0), fov: 46, by: drift(k, -0.06, 0, 0.05), slow: 9, lamp: 'none', on: at(k, 1, 0.6, 1.2) });
 const ASLEEP = (k: Hearth): Angle => ({ from: at(k, -4.6, -1.3, 2.9), to: at(k, 1.6, 1.15, 1.1), fov: 48, by: drift(k, -0.05, -0.05, 0.09), slow: 9, lamp: 'none', on: at(k, 0, 0.6, 0.8) });

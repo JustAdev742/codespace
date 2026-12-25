@@ -1636,6 +1636,14 @@ export class HeroActor {
         else q.handR(lerp(-0.05, x, k), lerp(0.73, 1.02, k) + low + j, lerp(0.57, z, k), 0.1);
         return [0.6, 0.12 * k, 1];
       }
+      case 'send': {
+        // Over her shoulder, with her thumb. Up there. *Them.*
+        const j = 0.05 * Math.max(0, Math.sin(a * 9)) * k;
+        q.spine(0.02, 0.26 * k, 0.05 * k);
+        q.head(-0.14 * k, 0.72 * k, -0.16 * k);
+        q.handL(lerp(0.08, 0.42, k), lerp(0.75, 1.24, k) + low + j, lerp(0.56, -0.08, k) - j, 0.25);
+        return [0.45, 0.16 * k, 1];
+      }
       case 'swear': {
         // Both hands. As if it were a horse.
         const up = ramp(a, 0, 0.18) * (1 - 0.75 * ramp(a, 1.7, 2.2));

@@ -30,7 +30,7 @@ const BEATS = 12;
 const SEEN: Rgb = tint('goldPale', 1.25);
 /** Threads nobody has fastened off, by where on the edge of the hoop they come from: which is what everybody's fingers are itching for. */
 const LOOSE = [-0.62, -0.12, 0.42] as const;
-const DOINGS: readonly Doing[] = [...HABITS, 'true'];
+const DOINGS: readonly Doing[] = [...HABITS, 'true', 'gift'];
 
 /** Where on her each part of it is: how far over, and how far up, in heroes. */
 const WHERE: Record<PartId, readonly [number, number]> = { head: [0.1, 1.08], hands: [0.3, 0.62], back: [-0.28, 0.75], feet: [0.12, 0.1], shadow: [0.45, 0.7] };

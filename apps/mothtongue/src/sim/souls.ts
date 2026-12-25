@@ -157,7 +157,7 @@ export type LampKind = 'lantern' | 'jars' | 'fire' | 'window';
 
 /** Somewhere with a light, and somebody sitting up by it. */
 export interface Stop {
-  key: SoulKey;
+  key: SoulKey | HillKey;
   /** Whoever they tell it to, if it is a person. */
   to: SoulKey | null;
   habit: Habit;
@@ -168,6 +168,8 @@ export interface Stop {
   /** Where the lamp is from there, along the road and to the river's side; and how high. */
   light: readonly [number, number, number];
   story?: readonly Loan[];
+  /** Which way is along, round a fire that hasn't been laid out by the road. */
+  faces?: number;
 }
 
 export const STOPS: readonly Stop[] = [
@@ -179,6 +181,19 @@ export const STOPS: readonly Stop[] = [
   { key: 'tunnock', to: null, habit: 'join', lamp: 'lantern', at: 56.4, off: 3.1, light: [-0.85, -0.3, 1.15], story: TUNNOCKS },
 ];
 const stopOf = (key: SoulKey): Stop => STOPS.find((s) => s.key === key) as Stop;
+
+/** What anybody up the hill can't help doing to a story. You can see it on them. */
+const UP_THERE_THEY: Partial<Record<AnyKey, Habit>> = { yarrow: 'forget', fell: 'grow', dag: 'sour', mab: 'sweeten', quill: 'join', nettle: 'swap' };
+/** Quill has got four of his own, best first, and he has been trying to get rid of them since the spring. */
+const ballad = (what: string): Truth => ({ deed: 'ballad', prop: what, place: 'Low Carding', ...inTown(3.4, -5), at: 0, witness: 'Quill' });
+const QUILLS: readonly Loan[] = [
+  { thing: 'hooves', size: 2, truth: ballad('a mule, in the third verse') },
+  { thing: 'king', size: 2, truth: ballad('a king, because it rhymed with *thing*') },
+  { thing: 'crows', size: 1, truth: ballad('some crows, to fill a line up') },
+  { thing: 'fire', size: 1, truth: ballad('a fire, for the last verse') },
+];
+export const habitOf = (key: AnyKey): Habit => UP_THERE_THEY[key] ?? STOPS.find((s) => s.key === key)?.habit ?? 'forget';
+export const storyOf = (key: AnyKey): readonly Loan[] | undefined => (key === 'quill' ? QUILLS : STOPS.find((s) => s.key === key)?.story);
 /**
  * The first evening she ever came this way. The boatmen were on the road before her, and sat down at the first
  * place there was to get dry; so everybody else was further along it than they are on other nights.
@@ -230,7 +245,7 @@ const SITS: Record<string, readonly [number, number, number, number]> = {
 export function nightPosts(stops: readonly Stop[]): Partial<Record<SoulKey, Post>> {
   const out: Partial<Record<SoulKey, Post>> = {};
   for (const s of stops)
-    for (const key of [s.key, ...(s.to ? [s.to] : [])]) {
+    for (const key of [s.key as SoulKey, ...(s.to ? [s.to] : [])]) {
       const [along, river, face, seat] = SITS[key] as readonly [number, number, number, number];
       out[key] = onRoad(s.at + along, s.off + river, face, seat);
     }

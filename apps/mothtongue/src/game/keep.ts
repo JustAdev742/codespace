@@ -34,7 +34,7 @@ const all = <T>(v: unknown, is: (x: unknown) => x is T): v is T[] => Array.isArr
 const text = (v: unknown): v is string => typeof v === 'string';
 const some = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const part = (v: unknown): v is (typeof PARTS)[number] => (PARTS as readonly unknown[]).includes(v);
-const doing = (v: unknown): v is Telling['did'] => v === 'true' || (HABITS as readonly unknown[]).includes(v);
+const doing = (v: unknown): v is Telling['did'] => v === 'true' || v === 'gift' || (HABITS as readonly unknown[]).includes(v);
 const truth = (v: unknown): v is Truth =>
   thing<Truth>(v) && [v.deed, v.prop, v.place, v.witness].every(text) && [v.x, v.z, v.at].every(some) && (v.shout === undefined || text(v.shout));
 const detail = (v: unknown): v is Detail =>

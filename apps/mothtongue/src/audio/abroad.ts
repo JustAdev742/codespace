@@ -444,6 +444,13 @@ export class Abroad {
     const sun = smooth((c.day - 0.3) / 0.6);
 
     // The river: on whichever side of her it is, and however far off its edge is.
+    const dawn = out * 0.17 * sun * quiet * (film ? 0 : 1);
+    if (world.upland) {
+      // There isn't one, on that side of the hill.
+      for (const name of ['river', 'frogs'] as const) ears.hold(ears.loop(name, name, 0, 'world'), 0, 0, 1);
+      ears.hold(ears.loop('dawn', 'dawn', 0, 'world'), dawn, 0.25, 1, 0.8);
+      return;
+    }
     const off = offRiver(h.pos.x, h.pos.z);
     const edge = Math.max(0, off - riverHalf(h.pos.x));
     const [gx, gz] = [offRiver(h.pos.x + 1, h.pos.z) - offRiver(h.pos.x - 1, h.pos.z), offRiver(h.pos.x, h.pos.z + 1) - offRiver(h.pos.x, h.pos.z - 1)];
@@ -451,7 +458,7 @@ export class Abroad {
     const water = ears.spot(h.pos.x - (gx / g) * (edge + 2), h.pos.z - (gz / g) * (edge + 2), 11);
     ears.hold(ears.loop('river', 'river', 0, 'world'), out * 0.3 * water.gain * quiet, water.pan * 0.7, 0.6 + 0.4 * pace, 0.4);
     ears.hold(ears.loop('frogs', 'frogs', 0, 'world'), out * 0.14 * water.gain * (1 - sun) * quiet, water.pan, 1, 0.6);
-    ears.hold(ears.loop('dawn', 'dawn', 0, 'world'), out * 0.17 * sun * quiet * (film ? 0 : 1), 0.25, 1, 0.8);
+    ears.hold(ears.loop('dawn', 'dawn', 0, 'world'), dawn, 0.25, 1, 0.8);
 
     if (out && c.moth && c.moth.mode !== 'in' && quiet === 1) {
       this.flutter -= dt * pace;

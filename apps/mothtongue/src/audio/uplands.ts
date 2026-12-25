@@ -93,6 +93,13 @@ export class Uplands {
       } else if (e.act === 'lit' && up.t > 1) {
         ears.there('tink', green, 0.4, { carry: 22, echo: 0.4 });
         ears.there('chuckle', green, 0.3, { carry: 18, wait: 0.5, bus: 'voice' });
+      } else if (e.act === 'fewer') {
+        // It is a long way off. It is only that you can hear more of everything else.
+        ears.start('puff', { gain: 0.16, rate: 0.6, wait: 0.7, pan: -0.25, echo: 0.6 });
+        ears.start('gut', { gain: 0.34, rate: 0.5, wait: 0.85, pan: -0.2, echo: 0.5, bus: 'music' });
+      } else if (e.act === 'more') {
+        ears.start('tink', { gain: 0.2, wait: 0.6, pan: -0.25, echo: 0.6 });
+        ears.start('laughs', { gain: 0.08, wait: 1.1, pan: -0.25, echo: 0.6, bus: 'voice' });
       } else if (e.act === 'out') ears.there('puff', green, 0.5, { carry: 40, rate: 0.6, echo: 0.5 });
       else if (e.act === 'unheard') ears.start('rip', { gain: 0.3, rate: 0.7, bus: 'near', echo: 0.3 });
       return;

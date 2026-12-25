@@ -190,6 +190,8 @@ export const HEM = {
   bench: { s: 38.0, q: 5.7 },
 } as const;
 /** The front of the fold is a wall that somebody can walk along the top of, and somebody does. */
+/** The middle of its windows, for anybody looking up from a long way below. */
+export const LIGHTS_UP = { s: 41.4, q: 7, up: 1.5 };
 export const FOLD = { s0: 33.4, s1: 43.6, q: -6.2, back: -12.4, high: 1.75, thick: 0.42 } as const;
 /** Where it has got to, and how near it can come. */
 export const GONE = { ...gap(86, -20), far: 27, near: 66 } as const;

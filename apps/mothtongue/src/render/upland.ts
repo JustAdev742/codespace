@@ -6,13 +6,16 @@ import * as THREE from 'three';
 import type { Made } from '../sculpt/jobs.ts';
 import type { ThingName } from '../sculpt/things.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
+import { lampAt } from '../sim/country.ts';
+import { DROVERS } from '../sim/drove.ts';
+import { RACK, RING, hearthOf } from '../sim/fire.ts';
 import { SEAT, type Upland } from '../sim/gap.ts';
 import { ROAD } from '../sim/place.ts';
 import type { Solid, World } from '../sim/types.ts';
 import { DRAY, FACE, FOLD, FORD, GONE, HEM, HOLLOW, HUT, LAMP, NORTH, OLD_GATE, STOOL, TRACK, gap, gapYaw, inGap, ridgeAt, solidsOfUpland, upAt, uplandY } from '../sim/upland.ts';
 import { GATE, toTown } from '../sim/valley.ts';
 import { clamp, lerp, offWay, rightOf, smooth } from '../sim/vec.ts';
-import { NOISE } from './fire.ts';
+import { NOISE, pile } from './fire.ts';
 import { countryAt } from './lane.ts';
 import { STANDING, bracken, dry, heather, lawn, leafy, makeRiver, planted, reeds, teasel, type Clump } from './land.ts';
 import { chimneySmoke, type Pot } from './morning.ts';
@@ -332,6 +335,8 @@ export class UplandSet {
   private readonly panes = HEM.houses.map(() => ({ value: new THREE.Vector2(1, 1) }));
   /** Whatever there is a pair of eyes in: how lit they were. */
   private lit = 1;
+  /** And how much there is left of a fire. */
+  private low = 1;
   private readonly lent: Lent = {
     fire: { at: new THREE.Vector3(), color: new THREE.Color('#ff9d58'), power: 0, reach: 10 },
     small: { at: new THREE.Vector3(), color: WINDOW.clone(), power: 0, reach: 11 },
@@ -453,7 +458,9 @@ export class UplandSet {
         // Whether there is anybody behind it.
         tint: /* glsl */ `{
   float left = 1.0 - (vRest.x > 0.0 ? uPanes.y : uPanes.x);
-  totalEmissiveRadiance -= diffuseColor.rgb * vSpot.w * (1.0 - linen) * left;
+  // From the bottom of the hill it is all there is to see.
+  float lamp = 1.0 + 5.0 * smoothstep(24.0, 62.0, distance(cameraPosition, vSpot.xyz));
+  totalEmissiveRadiance += diffuseColor.rgb * vSpot.w * (1.0 - linen) * ((1.0 - left) * lamp - 1.0);
   diffuseColor.rgb *= 1.0 - 0.86 * left * smoothstep(0.02, 0.2, vSpot.w);
 }`,
       });
@@ -471,6 +478,22 @@ export class UplandSet {
     stays(flock([[36.4, -9.6, 0.7], [40.9, -10.8, 2.3], [41.7, -8.5, -1.2], [35.0, -11.2, 4.0]]));
     flock([[27, 14.2, 0.4], [29.6, 16.8, 2.1], [32.6, 15.6, -0.6], [36, 18.4, 1.2], [41.5, 16.2, 3.0]]);
     flock([[-47, -12.6, 0.8], [-44, -15.4, 2.6], [-51.6, -13.2, -0.9], [-40, -17.4, 1.7]]);
+
+    // Where the drovers stop. They have brought some of what they were sitting on last year.
+    const h = hearthOf(DROVERS);
+    const down = (name: ThingName, a: number, r: number, yaw = 0, more: Partial<Put> = {}): Put => {
+      const p = h.at(a, r);
+      return { made: made[name], ...p, y: uplandY(p.x, p.z), yaw: h.yaw + yaw, ...more };
+    };
+    const log = (from: readonly [number, number], to: readonly [number, number]): Put => {
+      const [p, q] = [h.at(...from), h.at(...to)];
+      const mid = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 };
+      return { made: made.log, ...mid, y: uplandY(mid.x, mid.z) - 0.14, yaw: Math.atan2(-(q.z - p.z), q.x - p.x) };
+    };
+    lot([down('hearthring', 0, 0), log(RING.hers, RING.friend), log(RING.second, RING.first), down('keg', 0.66, 1.84, 0.4, { size: 0.86 }), down('rack', RACK[0], RACK[1], Math.PI / 2)]);
+    // To keep the wind off, and to keep the sheep off, and they don't.
+    lot([down('hurdle', -3.9, 2.5, 0.72), down('hurdle', -4.75, 0.75, 1.36), down('hurdle', 3.6, 2.9, -0.5), down('keg', -3.55, 1.5, 1, { size: 0.9 }), down('stone', 2.9, 1.9, 0.4, { size: 0.62 })]);
+    crowd('sheep', [down('sheep', -5.4, 2.6, 0.5, { size: 0.95 }), down('sheep', -6.2, 0.9, 1.9, { size: 1.02 }), down('sheep', 4.9, 3.7, 2.6, { size: 0.93 }), down('sheep', -4.7, 4.1, -0.6, { size: 0.98 })], still);
 
     // Dry stone, up and over, because somebody a long time ago wanted there to be a this side and a that side.
     const run = (points: readonly (readonly [number, number])[]): void => {
@@ -534,6 +557,7 @@ export class UplandSet {
   again(world: World): void {
     if (!world.upland) return;
     this.lit = world.upland.hem.glow;
+    this.low = 1;
     for (const s of STANDING) s.size.set(0, 0, 0, 0);
     night.uShore.value = TARN.level + 0.3;
     night.uRed.value = 0;
@@ -568,7 +592,7 @@ export class UplandSet {
     }
 
     // Five windows. They go out one at a time, the end house first, and come on again the other way about.
-    this.lit += (hem.glow - this.lit) * (1 - Math.exp(-dt * 0.9));
+    this.lit += (hem.glow - this.lit) * (1 - Math.exp(-dt * (world.phase === 'fire' ? 5 : 0.9)));
     const pane = (n: number): number => smooth(this.lit * 5.6 - n) * (0.9 + 0.1 * Math.sin(t * (7 + n)));
     this.panes[0]?.value.set(pane(2), pane(0));
     this.panes[1]?.value.set(pane(1), pane(1));
@@ -578,13 +602,24 @@ export class UplandSet {
     const flick = 1 + 0.05 * Math.sin(t * 13) + 0.04 * Math.sin(t * 21);
     const on = world.props.find((p) => p.id === 'lantern')?.on ?? true;
     this.glow.material.color.setRGB(9, 5.2, 1.9).multiplyScalar(on ? 1 : 0.02);
-    const { fire, small, lamp } = this.lent;
+    const { fire, small, lamp, flames } = this.lent;
     const { s } = inGap(her);
     const green = upAt(HEM.green.s, HEM.green.q + 2);
     small.at.set(green.x, green.y + 2.3, green.z);
     small.power = 5.5 * this.lit * flick * smooth((s - 14) / 8) * (1 - smooth(blankAt(hem.edge, green.x, green.z)));
-    fire.at.set(green.x, green.y + 1.4, green.z);
-    fire.power = 0;
+    // There is only the one fire, and it is at the bottom.
+    const drove = lampAt(0, DROVERS);
+    const off = Math.hypot(drove.x - her.x, drove.z - her.z);
+    const part = world.country?.camp?.part;
+    const low = part === 'up' ? 0.12 : part === 'sleep' ? 0.55 : 1;
+    this.low += (low - this.low) * (1 - Math.exp(-dt * 0.8));
+    flames.length = 0;
+    if (Math.hypot(drove.x - eye.x, drove.z - eye.z) < 90) flames.push(...pile(drove.x, drove.y - 0.27, drove.z, 0.2, 0.86 * this.low, 5, 9));
+    // With people sitting round it, it is what is above it that lights them.
+    fire.at.set(drove.x, drove.y + (part === 'fire' || part === 'sleep' ? 0.95 : 0.3), drove.z);
+    fire.power = 24 * this.low * flick * (1 - smooth((off - 26) / 14));
+    fire.reach = 17;
+    this.lent.tall = [0.9, 1];
     if (s < 12) {
       const at = upAt(LAMP.s, LAMP.q);
       const to = gap(FACE.s, FACE.q);

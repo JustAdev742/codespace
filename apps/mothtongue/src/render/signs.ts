@@ -156,6 +156,12 @@ export function habitMark(habit: Doing): Pattern {
     piece(o, [[-0.36, 0, Z], [-0.12, 0, Z + 0.006], [0.12, 0, Z + 0.006], [0.36, 0, Z]], lid, () => tint('oatPale', 1.5), 0.36, 0.66, { edge: gold, gap: 0.026, len: 0.09, glow: 0.45 });
     round(0, 0, 0.128, Z + 0.02, () => mixTint('indigo', 'indigoPale', 0.45, 1.5), 0.6, 0.84, pale);
     round(0, 0, 0.055, Z + 0.036, () => tint('indigoDeep', 0.8), 0.82, 0.98);
+  } else if (habit === 'gift') {
+    // Three houses would never have gone on it.
+    piece(o, [[0, -0.27, Z], [0, -0.1, Z + 0.004], [0, 0.07, Z]], () => 0.19, () => tint('oatPale', 1.35), 0.36, 0.6, { gap: 0.026, len: 0.1, glow: 0.42 });
+    piece(o, [[0, 0.02, Z + 0.012], [0, 0.16, Z + 0.014], [0, 0.31, Z + 0.012]], (v) => 0.27 * (1 - v) + 0.008, () => tint('madderBright', 1.6), 0.5, 0.78, { edge: pale, gap: 0.026, len: 0.1, glow: 0.44 });
+    piece(o, [[-0.075, -0.13, Z + 0.024], [-0.075, -0.02, Z + 0.024]], () => 0.058, () => tint('gold', 2.1), 0.74, 0.9, { gap: 0.024, len: 0.07, glow: 0.62 });
+    piece(o, [[0.085, -0.265, Z + 0.024], [0.085, -0.02, Z + 0.024]], () => 0.05, () => tint('indigoDeep', 0.8), 0.78, 0.96, { gap: 0.024, len: 0.07 });
   } else {
     // The patch itself, and a moth has been at it.
     const oat = (u: number, v: number): Rgb => tint('oatPale', 1.02 + 0.14 * Math.sin(v * 60) * Math.sign(u || 1));

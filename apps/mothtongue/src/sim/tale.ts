@@ -20,7 +20,8 @@ export type Mood = 'sour' | 'plain' | 'sweet';
 export type Habit = 'grow' | 'swap' | 'join' | 'sour' | 'sweeten' | 'forget';
 export const HABITS: readonly Habit[] = ['grow', 'swap', 'join', 'sour', 'sweeten', 'forget'];
 /** And the one that nobody has who has only heard about it: to say it a bit more like it was. */
-export type Doing = Habit | 'true';
+/** `true` is Pell, once she knows her. `gift` is nobody's habit: it is what happens when she says it was somebody else. */
+export type Doing = Habit | 'true' | 'gift';
 
 /** No story is told more often than this between two towns. */
 export const TELLINGS = 3;
@@ -235,6 +236,19 @@ export function tell(t: Tale, by: Teller): Tale {
         was = smallest(ds);
         const [lost] = ds.splice(was, 1) as [Detail];
         if (!ds.some((d) => d.part === lost.part)) gaps.push(lost.part);
+      }
+      break;
+    }
+    case 'gift': {
+      // The best of it goes to somebody who could do with it. If that was all there was, then somebody was there, and nobody saw who.
+      was = biggest(ds);
+      const d = ds[was] as Detail;
+      if (ds.length < 2) {
+        Object.assign(d, { thing: 'unseen', part: partOf('unseen'), size: 1, mood: 'plain', lent: null, touched: true } satisfies Partial<Detail>);
+        now = was;
+      } else {
+        ds.splice(was, 1);
+        if (!ds.some((e) => e.part === d.part)) gaps.push(d.part);
       }
       break;
     }

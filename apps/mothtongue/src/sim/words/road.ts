@@ -231,6 +231,7 @@ export function changeLine(t: Telling): string {
   const now = t.after[t.now]?.thing;
   // There is only one of them who does it the same wherever he is, because he hasn't noticed where he is.
   if ((t.fire && !(t.teller === 'mump' && t.did === 'forget')) || t.habit === 'true') return fireLine(t);
+  if (t.habit === 'gift') return fireLine(t);
   if (t.did !== t.habit) return ANYWAY[t.habit];
   switch (t.habit) {
     case 'grow':

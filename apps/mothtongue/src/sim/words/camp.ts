@@ -87,11 +87,12 @@ export const WALKING: readonly (readonly string[])[] = [
   ['I know which foot you’ll go off on, now. It’s the *left*.', 'You hum. Did you know you hum?', 'It’s a nice one. It’s a bit *flat*.', 'I shan’t tell anybody that. That’s just *yours*.', '…I’ve got quite a lot of those.'],
 ];
 /** They have just been talking about her. */
-export const SIT_DOWN = 'Sit, if you’re sitting. There’s a man here with a *story*.';
-/** Somebody else has come in and sat down. */
-export const ALL_ELBOWS = 'And *another* one. Shove along, you. You’re all *elbows*.';
 export const THATS_HER = '…That’s *her*. That’s the *coat*.';
-export const IS_IT = 'Is it? Budge up, then. We were just *doing* you.';
+/** Whoever's fire it is: what they shout when they see somebody coming, what they say when it is her, and what they say when there is another one. */
+export const HOSTS: Partial<Record<string, { sit: string; is: string; elbows: string }>> = {
+  marrow: { sit: 'Sit, if you’re sitting. There’s a man here with a *story*.', is: 'Is it? Budge up, then. We were just *doing* you.', elbows: 'And *another* one. Shove along, you. You’re all *elbows*.' },
+  yarrow: { sit: 'You’ll want to *sit*. They shut the gate at dark, and they’ve lost count of the *key*.', is: 'It’s never. He’d only just said what you were *like*. …What was it he said?', elbows: 'There’s *two* of you. …Was there two of you when I *looked?*' },
+};
 export const WITH_ME = 'She’s with *me*.';
 /** If he is still lying in a field with his eyes shut. */
 export const HE_IS_ASLEEP = 'There *was* a man. He’s having a lie-down. I’ll do his bit.';
@@ -105,7 +106,8 @@ export const STOPS_HERE: readonly string[] = ['I’ll stop here. …You’re bet
 export function everyCampLine(): string[] {
   const out: string[] = [];
   for (const pool of [IS_IT_YOU, WHO_I_AM, LET_ME, SOME_MEN, ...AGAIN, TWO_OF_YOU, ON_THE_WALL, OH, THAT_WILL_DO, TOO_LATE, DID_IT, A_CHILD, CAN_I, ARE_YOU_DEAD, ...WALKING, GOODNIGHT, GET_UP, STOPS_HERE]) out.push(...pool);
-  out.push(...Object.values(THIS_MORNING), ...Object.values(COAT), ...Object.values(WRONG).map((w) => w.shout), STAND_THERE, GONE_NOW, SIT_DOWN, ALL_ELBOWS, THATS_HER, IS_IT, WITH_ME, HE_IS_ASLEEP, HAVING_A_SLEEP);
+  for (const h of Object.values(HOSTS)) if (h) out.push(h.sit, h.is, h.elbows);
+  out.push(...Object.values(THIS_MORNING), ...Object.values(COAT), ...Object.values(WRONG).map((w) => w.shout), STAND_THERE, GONE_NOW, THATS_HER, WITH_ME, HE_IS_ASLEEP, HAVING_A_SLEEP);
   return out;
 }
 

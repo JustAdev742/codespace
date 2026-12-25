@@ -10,7 +10,7 @@ import { taleOfTheDark } from './legend.ts';
 import { PELL } from './pell.ts';
 import type { World } from './types.ts';
 import { yawTo } from './vec.ts';
-import { ALL_ELBOWS, TWO_OF_YOU } from './words/camp.ts';
+import { HOSTS, TWO_OF_YOU } from './words/camp.ts';
 
 /** Whether there is a place by a fire, and nobody in it. */
 export function roomForOne(world: World): boolean {
@@ -47,7 +47,7 @@ export function joins(world: World): boolean {
     put(soul(world, 'pell'), { ...at, yaw: yawTo(at, f), seat: 0.4 });
     camp.tales.push(taleOfTheDark(world, 1));
     camp.fire?.queue.push(1);
-    say(world, soul(world, 'marrow').id, ALL_ELBOWS, 'talk');
+    say(world, soul(world, camp.host).id, HOSTS[camp.host]?.elbows as string, 'talk');
   }
   emit(world, { type: 'sit', hero: 1 });
   return true;

@@ -4,6 +4,7 @@
 import { CRIES } from './cries.ts';
 import { burden } from './load.ts';
 import { scaleOf } from './sayings.ts';
+import type { Answer } from './talk.ts';
 import { PARTS, begin, partOf, type Detail, type Saying, type Size, type Tale, type ThingId, type Truth } from './tale.ts';
 import type { CryId, Deed, Hero, PartId, Person, World } from './types.ts';
 
@@ -48,9 +49,11 @@ export const REALLY: Record<string, string> = {
   bonfire: 'a bonfire', brazier: 'a brazier', moon: 'the moon', thorn: 'a thorn tree', lantern: 'a lantern on the ground', scythes: 'a rack of scythes', crows: 'some crows',
   antlers: 'some antlers over a door', oldgate: 'an old gate', mist: 'a bit of mist', ford: 'a puddle', somebody: 'somebody standing behind her',
   goat: 'a goat', river: 'a river', back: 'he was lying on his back', asleep: 'he was asleep at the time', up: 'she got up when they had gone',
+  boot: 'somebody’s left boot', ounce: 'a pie woman, and a pie', lamb: 'a lamb', under: 'she went round by the wall',
   aside: 'somebody was over by the wall, shouting', dark: 'somebody came in out of the dark and sat down',
 };
 export const FIELD_NAME = 'the stubble field';
+export const PASS_NAME = 'Carding Gap';
 
 /** One or two of them is a flicker. Six of them, all shouting it, is as sure as anybody needs to be. */
 const sureness = (believed: number): Size => (believed >= 6 ? 3 : believed >= 3 ? 2 : 1);
@@ -82,6 +85,31 @@ export function taleOfTheField(world: World, who: number, last: Person): Tale {
   else if (found.length === 0) found.push(detail('giant', 2, here('back', last.name)));
   const one = found.filter((d, i) => found.findIndex((e) => e.part === d.part) === i);
   return begin({ id: `${world.seed}:bonfire:${who}`, who, deed: 'bonfire', place: FIELD_NAME, carrier: last.name, details: one });
+}
+
+/** What a man at the back of a queue would say she had done about him: what it was like, how much of it, and what it was. */
+const AT_THE_PASS: Record<Answer, readonly [ThingId, Size, string]> = {
+  fought: ['grip', 3, 'boot'],
+  insulted: ['church', 2, 'ounce'],
+  brother: ['giant', 3, 'lantern'],
+  kinder: ['unseen', 1, 'lamb'],
+  alone: ['unseen', 2, 'under'],
+};
+/** The story that comes down off the hill: what became of him, and whatever else any of them thought she was while she was up there. */
+export function taleOfThePass(world: World, who: number, how: Answer, by: number): Tale {
+  const h = world.heroes[who] as Hero;
+  const found: Detail[] = [];
+  if (who === by) {
+    const [thing, size, prop] = AT_THE_PASS[how];
+    found.push(detail(thing, size, { deed: 'pass', prop, place: PASS_NAME, x: h.pos.x, z: h.pos.z, at: world.t, witness: 'Tup' }));
+  }
+  for (const d of world.record) {
+    const thing = MISTAKEN[d.cry];
+    if (d.hero !== who || found.some((f) => f.part === partOf(thing))) continue;
+    found.push(detail(thing, sureness(d.believed), { ...from(d), deed: 'pass', place: PASS_NAME }));
+  }
+  if (found.length === 0) found.push(detail('unseen', 2, { deed: 'pass', prop: 'aside', place: PASS_NAME, x: h.pos.x, z: h.pos.z, at: world.t, witness: 'Tup' }));
+  return begin({ id: `${world.seed}:pass:${who}`, who, deed: 'pass', place: PASS_NAME, carrier: 'Tup', details: found });
 }
 
 /** Somebody who wasn't there at all. All anybody can say about them is that they have come in and sat down. */

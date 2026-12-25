@@ -5,18 +5,19 @@
 
 import { AWAY, START } from './bonfire.ts';
 import { evening, put, send, soul, stepSoul, type Country } from './country.ts';
-import { fireStop, gatherRound, hearth, leanOn, sitDown, sitHer, sitHim, stepFire, turnOf, upright, LEANS, PUSHES, RACK, RING, type Choice, type Company, type Fireside, type Leaning, ROTA } from './fire.ts';
+import { fireStop, gatherRound, hearth, leanOn, sitDown, sitHer, sitHim, stepFire, turnOf, upright, LEANS, PUSHES, RACK, RING, type Choice, type Company, type Fireside, type Leaning, type Sitter, ROTA } from './fire.ts';
 import { emit, say } from './harm.ts';
 import { taleOfTheField } from './legend.ts';
 import { PLACE } from './place.ts';
 import { PELL, climbUp, makePell, onWall, stepPell } from './pell.ts';
 import { SLEEPS, getsThere } from './road.ts';
-import { faceFrom, makeSoul, milesOf, HOME, type Soul, type SoulKey, type Stop } from './souls.ts';
+import { faceFrom, makeSoul, milesOf, HOME, type Soul, type Stop } from './souls.ts';
 import type { Tale, ThingId } from './tale.ts';
 import type { Hero, Intent, Person, World } from './types.ts';
-import { treadY } from './valley.ts';
+import { LIGHTS_UP, upAt } from './upland.ts';
+import { beside, treadY } from './valley.ts';
 import { clamp, flat, forward, rightOf, yawTo, type Vec3 } from './vec.ts';
-import { AGAIN, ARE_YOU_DEAD, CAN_I, COAT, GET_UP, GONE_NOW, HAVING_A_SLEEP, IS_IT_YOU, LET_ME, SIT_DOWN, SOME_MEN, STOPS_HERE, THATS_HER, THIS_MORNING, TWO_OF_YOU, WALKING, WHO_I_AM } from './words/camp.ts';
+import { AGAIN, ARE_YOU_DEAD, CAN_I, COAT, GET_UP, GONE_NOW, HAVING_A_SLEEP, HOSTS, IS_IT_YOU, LET_ME, SOME_MEN, STOPS_HERE, THATS_HER, THIS_MORNING, TWO_OF_YOU, WALKING, WHO_I_AM } from './words/camp.ts';
 
 /** Everything about her life so far that a night like this wants to know. */
 export interface Before {
@@ -54,9 +55,12 @@ export interface Camp extends Leaning, Before {
   seat: { x: number; z: number };
   /** Everybody who isn't here yet. */
   men: Person[];
-  /** Who is telling it tonight, and everybody who is sitting there. */
-  tellers: readonly SoulKey[];
-  round: SoulKey[];
+  /** Whose fire it is, who is telling it tonight, and everybody who is sitting there. */
+  host: Sitter;
+  tellers: readonly Sitter[];
+  round: Sitter[];
+  /** There are some lit windows up behind them, and not many. */
+  hill: boolean;
   /** Whoever saw it, and has got there. */
   saw: number | null;
   tales: Tale[];
@@ -142,6 +146,8 @@ export function campNight(seed: number, before: Before = FIRST_NIGHT, heroes = 1
     miles: milesOf(c.stops[fire] as Stop),
     seat: hearth(world).at(...RING.him),
     men: world.people,
+    host: 'marrow',
+    hill: false,
     tellers,
     round: gatherRound(world, tellers),
     saw: null,
@@ -290,7 +296,7 @@ export function talesOfTonight(world: World, last: Person): Tale[] {
 const company = (world: World): Company => {
   const c = campOf(world);
   const knows = world.pell?.knows ?? 0;
-  return { night: c.night, tellers: c.tellers, pell: { id: 'pell', habit: knows >= KNOWS_HER ? 'true' : 'swap', fire: true }, saw: c.saw ?? PELL };
+  return { night: c.night, host: c.host, hill: c.hill, tellers: c.tellers, pell: { id: 'pell', habit: knows >= KNOWS_HER ? 'true' : 'swap', fire: true }, saw: c.saw ?? PELL };
 };
 /** After so many fires, she would sooner tell it right. */
 export const KNOWS_HER = 3;
@@ -337,12 +343,12 @@ export function stepCamp(world: World, intents: readonly Intent[], dt: number): 
     for (const k of c.round) soul(world, k).eyes = flat(nearest.pos, fire) < 9 ? nearest.pos : null;
     tagAlong(p, nearest);
     const pool = nth(WALKING, c.night);
-    const marrow = soul(world, 'marrow');
+    const host = soul(world, c.host);
     const d = Math.min(...world.heroes.map((q) => flat(q.pos, fire)));
     if (c.said < pool.length && c.t > 2.2 + c.said * 2.7 && p.hush <= 0.7 && flat(p.pos, nearest.pos) < 7 && d > 11) say(world, PELL, pool[c.said++] as string, 'talk');
     if (d < 11 && once(c, 'sit')) {
       p.hush = 0;
-      say(world, marrow.id, SIT_DOWN, 'shout');
+      say(world, host.id, HOSTS[c.host]?.sit as string, 'shout');
     }
     if (d < 6.5 && c.saw !== null && once(c, 'her')) say(world, c.saw, THATS_HER, 'mutter');
     if (d < 3.3 || country.far > c.miles - 0.6) takeSeats(world);
@@ -374,9 +380,12 @@ export function stepCamp(world: World, intents: readonly Intent[], dt: number): 
     if (world.pell) world.pell.knows++;
     world.phase = 'road';
     world.phaseT = 0;
+    // From wherever the night before began: it is one road from here.
+    country.open = true;
+    const s = country.stops[fireStop(world)] as Stop;
     for (const q of world.heroes) {
       q.mien = { how: 'wake', t: 0, k: 1 };
-      q.view = yawTo(q.pos, { x: q.pos.x + Math.sin(hearth(world).yaw), z: q.pos.z + Math.cos(hearth(world).yaw) });
+      q.view = beside(s.at, s.off).yaw;
     }
     p.act = 'stand';
     p.st = 0;
@@ -407,6 +416,11 @@ export function stepCamp(world: World, intents: readonly Intent[], dt: number): 
 
 /** They all look at whoever has it, and whoever has it looks at her. */
 function listen(world: World, c: Camp, f: Fireside): void {
+  // Somebody has looked up.
+  if (f.stage === 'rest' && f.linger > 0) {
+    for (const k of [...c.round, 'pell' as const]) soul(world, k).eyes = upThere();
+    return;
+  }
   const her = world.heroes[f.about] as Hero;
   const teller = f.stage === 'open' || f.stage === 'wait' || f.stage === 'change' ? (f.turns[Math.min(f.round, f.turns.length - 1)]?.who ?? null) : f.stage === 'saw' ? f.saw : null;
   const has = teller === null ? null : teller < 0 ? world.heroes[-1 - teller]?.pos : (country(world).souls.find((s) => s.id === teller) ?? world.people.find((q) => q.id === teller))?.pos;
@@ -423,6 +437,11 @@ function listen(world: World, c: Camp, f: Fireside): void {
 }
 const country = (world: World): Country => world.country as Country;
 
+/** Three houses, a long way up. */
+const upThere = (): Vec3 => {
+  const p = upAt(LIGHTS_UP.s, LIGHTS_UP.q);
+  return { x: p.x, y: p.y + LIGHTS_UP.up, z: p.z };
+};
 /** What somebody on the end of a log would be looking at: as high up as their eyes are, or as high up as the picture is. */
 export function attention(world: World, h: Hero): Vec3 | null {
   const c = world.country?.camp;
@@ -437,12 +456,13 @@ export function attention(world: World, h: Hero): Vec3 | null {
     const q = who < 0 ? world.heroes[-1 - who] : (country(world).souls.find((s) => s.id === who) ?? world.people.find((s) => s.id === who));
     return q ? { x: q.pos.x, y: q.pos.y + (who === PELL ? 0.86 : 1.12), z: q.pos.z } : null;
   };
+  if (f.stage === 'rest' && f.linger > 0) return upThere();
   if (f.stage === 'rest' || f.stage === 'settle' || (f.stage === 'change' && f.spun) || (f.stage === 'swear' && f.t > 5.2)) {
     const p = hearth(world);
     const q = p.at(...RACK);
     return { x: q.x, y: p.y + 2.3, z: q.z };
   }
-  return f.stage === 'off' ? null : f.stage === 'saw' ? face(f.saw) : f.stage === 'sit' ? face(soul(world, 'marrow').id) : face(turnOf(f).who);
+  return f.stage === 'off' ? null : f.stage === 'saw' ? face(f.saw) : f.stage === 'sit' ? face(soul(world, c.host).id) : face(turnOf(f).who);
 }
 
 /** Off the wall, and over the stubble, to have a look at him. */

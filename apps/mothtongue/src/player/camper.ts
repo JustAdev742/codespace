@@ -14,7 +14,7 @@ import { Wayfarer, type Manner } from './wayfarer.ts';
 
 /** Which way to push it, for each of them. */
 const PUSH: Record<Reaction, readonly [number, number]> = { laugh: [0, 1], boots: [0, -1], wince: [-1, 0], pour: [1, 0] };
-export const pushes = (c: Choice): Partial<Intent> => (c === 'give' ? { ring: true } : { mx: PUSH[c][0], my: PUSH[c][1] });
+export const pushes = (c: Choice): Partial<Intent> => (c === 'give' || c === 'send' ? { ring: true } : { mx: PUSH[c][0], my: PUSH[c][1] });
 export { CROSS };
 
 export interface Plans {

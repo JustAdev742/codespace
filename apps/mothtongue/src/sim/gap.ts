@@ -5,8 +5,9 @@
 // There are five ways it can end. Three of them need other people to say something.
 
 import { bonfire } from './bonfire.ts';
-import { tagAlong } from './camp.ts';
+import { FIRST_NIGHT, tagAlong, type Before } from './camp.ts';
 import { openCountry, send, soul, stepSoul, type Country } from './country.ts';
+import { lightIt, solidsOfDrove, stepDrove, windowsOf } from './drove.ts';
 import { glimpse, PART_HEIGHT } from './glimpse.ts';
 import { emit, knock, outOfIt, say, setState } from './harm.ts';
 import { hurt } from './hero.ts';
@@ -121,6 +122,12 @@ export interface Upland {
   hem: Hem;
   /** Nought at the bottom of the hill, and one at the fire. */
   far: number;
+  /** Whichever of them it was who did it, and everything else the night wants to know about her. */
+  by: number;
+  before: Before;
+  /** What has been shouted up to her from the bottom, and how many windows there were alight up there when anybody last counted. */
+  hailed: string[];
+  windows: number;
 }
 
 const upOf = (world: World): Upland => world.upland as Upland;
@@ -208,12 +215,12 @@ const freshGrutch = (): Grutch => ({
 export const COMES_UP = { s: -54, q: 3.2 } as const;
 
 /** The evening after the last one. `said` is what the last town was calling each of them when they left it. */
-export function theGap(seed: number, heroes = 1, said: readonly (readonly Saying[])[] = []): World {
+export function theGap(seed: number, heroes = 1, said: readonly (readonly Saying[])[] = [], before: Before = FIRST_NIGHT): World {
   const world = openCountry(bonfire(seed, heroes));
   const c = world.country as Country;
   world.ground = uplandY;
   world.place = UPLAND;
-  world.solids = [...solidsOfUpland(), ...HIS.map(nothing)];
+  world.solids = [...solidsOfUpland(), ...HIS.map(nothing), ...solidsOfDrove()];
   world.props = propsOfUpland();
   world.phase = 'pass';
   world.phaseT = 0;
@@ -223,11 +230,11 @@ export function theGap(seed: number, heroes = 1, said: readonly (readonly Saying
     return { ...p, armed: false, pos: { ...at, y: uplandY(at.x, at.z) }, yaw: gapYaw(), settle: 99 };
   });
   c.dusk = false;
-  c.lamps = [];
   c.day = -1.5;
   c.souls = [...UP_HERE.map((k) => makeSoul(k, POSTS[k])), makeSoul('pell', { ...gap(COMES_UP.s - 1.4, COMES_UP.q - 1.2), yaw: gapYaw(), seat: 0 })];
   for (const s of c.souls) s.pos.y = uplandY(s.pos.x, s.pos.z);
   soul(world, 'tup').act = 'gone';
+  lightIt(world, before);
   world.heroes.forEach((h, i) => {
     const at = gap(COMES_UP.s - i * 0.4, COMES_UP.q + i * 1.6);
     h.pos = { ...at, y: uplandY(at.x, at.z) };
@@ -260,6 +267,10 @@ export function theGap(seed: number, heroes = 1, said: readonly (readonly Saying
     talk: ledger(null, fame, 0),
     hem: freshHem(),
     far: 0,
+    by: 0,
+    before,
+    hailed: [],
+    windows: windowsOf(ledger(null, fame, 0).hem),
   };
   fit(world);
   return world;
@@ -411,6 +422,7 @@ function begin(world: World, how: Answer): void {
   const up = upOf(world);
   const g = up.grutch;
   up.answer = how;
+  up.by = world.heroes.reduce((a, b) => (flat(b.pos, G0) < flat(a.pos, G0) ? b : a)).id;
   up.scene = { how, t: 0, said: 0 };
   up.later = [];
   g.act = 'told';
@@ -1146,6 +1158,7 @@ export function stepUpland(world: World, dt: number): void {
   up.far = Math.max(up.far, ...world.heroes.map((q) => progress(q.pos)));
   up.talk = ledger(up.answer, up.fame, up.hem.stories.length);
   stepHem(world, dt);
+  stepDrove(world, dt);
   const c = world.country as Country;
   // It gets late.
   c.day = approach(c.day, lerp(-1.5, -0.62, up.far), dt * (up.far > 0.5 ? 0.012 : 0.007));

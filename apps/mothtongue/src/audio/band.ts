@@ -14,7 +14,7 @@ export type Scene = 'off' | 'title' | 'fight' | 'cry' | 'last' | 'song' | 'road'
 /** What each sort of person has to tell it on. You could know them by it in the dark, and on that road you have to. */
 export const PLAYS: Record<Habit, Lead> = { grow: 'squeeze', swap: 'pipe', join: 'reed', sour: 'scrape', sweeten: 'choir', forget: 'gut' };
 /** And somebody who only ever wants to get it right has a fiddle with three strings on it. */
-const leadOf = (whose: Doing): Lead => (whose === 'true' ? 'fiddle' : PLAYS[whose]);
+const leadOf = (whose: Doing): Lead => (whose === 'true' ? 'fiddle' : whose === 'gift' ? 'choir' : PLAYS[whose]);
 /** How much of the band has turned out, for something that size. */
 const HEFT = [0, 0.62, 0.8, 0.92, 1.05] as const;
 

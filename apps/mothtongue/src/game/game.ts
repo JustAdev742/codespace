@@ -1358,6 +1358,7 @@ export class Game {
       round: at ? { x: at.x * page.w, y: at.y * page.h, out: clamp(at.m * 0.6, 0.155, 0.24) * page.h, up: clamp(at.m * 0.94, 0.17, 0.31) * page.h } : null,
       lean: (asks && (f ?? c)?.lean) || null,
       give: f !== null && who !== f.about,
+      send: f !== null && who === f.about && f.hill && f.sent.length === 0,
       swear: f !== null && maySwear(f, f.about) && f.stage !== 'answer',
     });
     input.glass.badges = input.device === 'touch' ? leans.badges() : [];
@@ -1367,10 +1368,10 @@ export class Game {
   /** What is written on each thing there is to do, if there is anything to write it on. */
   private signs(who = 0): Keys {
     const { input } = this;
-    if (who > 0) return input.other ? { give: input.other.keyFor('ring'), moth: input.other.keyFor('glimpse') } : {};
+    if (who > 0) return input.other ? { give: input.other.keyFor('ring'), send: input.other.keyFor('ring'), moth: input.other.keyFor('glimpse') } : {};
     if (input.device === 'touch') return {};
     const [give, moth] = [input.keyFor('ring') ?? '', input.glimpseKey ?? ''];
-    return input.device === 'keys' ? { laugh: 'W', wince: 'A', pour: 'D', boots: 'S', give, moth } : { give, moth };
+    return input.device === 'keys' ? { laugh: 'W', wince: 'A', pour: 'D', boots: 'S', give, send: give, moth } : { give, send: give, moth };
   }
 
   private readonly way = new THREE.Vector3();

@@ -36,6 +36,11 @@ function openIt(q: URLSearchParams): World | null {
     const said = arrive(taleFrom(q.get('said') ?? 'fire:2,river'), 'Slubwater');
     return overTheTop(seed, (q.get('run') ?? '').split(',').filter(Boolean) as Errand[], Number(q.get('secs') ?? 0), said, q.has('two') ? 2 : 1);
   }
+  // At the bottom of the other side, with a fire lit; whatever became of him up there.
+  if (q.get('at') === 'drove') {
+    const said = arrive(taleFrom(q.get('said') ?? 'fire:2,river'), 'Slubwater');
+    return overTheTop(seed, [(q.get('how') ?? 'fought') as Errand, 'fire'], 200, said, q.has('two') ? 2 : 1);
+  }
   return openAt(q);
 }
 
