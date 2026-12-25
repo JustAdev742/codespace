@@ -544,8 +544,12 @@ class WholeBot(HB.HouseBot):
                                   like=b.near(b.pose(), ("right",)))
                 b.hold_arm("right", q[7:][S.R_ARM], secs=0.27)
                 self.run(0.27)
-        q = b.poser.solve(b.poser.stand, right=np.array([ahead, -right, up]), right_rot=R, offset=HOOK, freeze=OTHERS, **w,
-                           like=b.near(b.stream.now if b.mode == "reach" else b.pose(), ("right",)))
+        now = b.stream.now if b.mode == "reach" else b.pose()
+        to = np.array([ahead, -right, up])
+        q = b.poser.solve(b.poser.stand, right=to, right_rot=R, offset=HOOK, freeze=OTHERS, **w, like=b.near(now, ("right",)))
+        if h.holding is not None and self.firm(h.holding) and h.water.get(h.holding, 0.0) <= 0.03:
+            q = self.easy_arm(q, to, R, w)
+            secs = max(secs, float(np.abs(q[7:][S.R_ARM] - now[7:][S.R_ARM]).max()) / 1.6)
         if b.mode == "reach":                       # stand up with it first
             x, y, yaw = h.robot_pose()
             g = b.poser.standing(x, y, yaw)
@@ -555,6 +559,26 @@ class WholeBot(HB.HouseBot):
             b.go_to_pose(b.poser.solve(g, feet=feet, like=g[7:]), secs, via="blend")
         b.hold_arm("right", q[7:][S.R_ARM])
         self.run(secs)
+
+    def easy_arm(self, q, to, R, w):
+        """The pose q, or the same with the load turned about the vertical to where the arm is not twisted. A mug taken by
+        its handle off the floor leaves the wrist against its stops and the shoulder turned in, and with an arm like that
+        in front of it the G1 walked badly and could not set the mug down."""
+        poser = self.b.poser
+        rest = poser.stand[7:][S.R_ARM]
+
+        def strain(p):
+            return float(np.abs(p[7:][S.R_ARM] - rest).max())
+        best, least = q, strain(q)
+        if least < 1.4:
+            return q
+        for turn in (0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.5, -2.5):
+            Rt = Rz(turn) @ R
+            p = poser.solve(poser.stand, right=to, right_rot=Rt, offset=HOOK, freeze=OTHERS, **w)
+            at, Rp = poser.hand(p, offset=HOOK)
+            if np.linalg.norm(at - to) < 0.02 and (Rp.T @ [0, 0, 1.0]) @ (Rt.T @ [0, 0, 1.0]) > 0.995 and strain(p) + 0.1 * abs(turn) < least:
+                best, least = p, strain(p) + 0.1 * abs(turn)
+        return best
 
     def to_carry(self):
         obj = self.h.holding
@@ -760,7 +784,10 @@ class WholeBot(HB.HouseBot):
         self._attach(obj)
         z0 = d.xpos[b][2]
         p = h.hook_world()
-        self.hand_to(p + [0, 0, 0.14], 1.2, tol=0.04)
+        if self.firm(obj) and d.xmat[b][8] < 0.7:        # lying on its side: up first, and upright once it stands itself (turned
+            self.hand_to(p + [0, 0, 0.14], 1.2, tol=0.04, rot=d.xmat[h.hand].reshape(3, 3).copy(), rot_w=1.0)      # over
+        else:                                           # down there, its whole body went over with the wrist)
+            self.hand_to(p + [0, 0, 0.14], 1.2, tol=0.04)
         if d.xpos[b][2] < z0 + 0.05:
             self.release()
             return False, "it didn't come up with my hand"
