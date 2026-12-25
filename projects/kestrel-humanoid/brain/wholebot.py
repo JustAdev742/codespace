@@ -618,6 +618,8 @@ class WholeBot(HB.HouseBot):
         if p[2] < top and top > h.floor_z(x, y) + 0.5:
             self.hand_to([p[0], p[1], min(top, h.floor_z(x, y) + 1.35)], tol=0.05, settle=0.3)
         if h.holding is None:
+            if top > h.floor_z(x, y) + 0.5 and self.b.mode == "reach":      # the hand stays up until it is away from there: let go as it
+                self.b.hold_arm("right", self.b.stream.now[7:][S.R_ARM])    # set off, it swept a pot off the table
             self.back_off(back)
             self.arms_down()
         else:
