@@ -118,6 +118,15 @@ const FROM_OUTSIDE: Angle = { from: [1.35, -2.05, 1.05], to: [5.15, 0.5, 1.12], 
 const ROUND_THE_BACK: Angle = { from: [2.6, 6.0, 3.4], to: [7.9, 1.7, 0.7], fov: 50 };
 
 const BREAKFAST: Angle = { from: [2.35, 0.55, 1.18], to: [5.62, 1.68, 0.92], fov: 41, by: [0.17, 0.05, -0.02], slow: 7 };
+/** Indoors, on any other morning: from the corner by the fire, with the door open behind the two of them. */
+const AT_THE_TABLE: Angle = { from: [9.38, -0.46, 1.5], to: [7.3, 0.86, 0.98], fov: 43, by: [-0.16, 0.05, -0.03], slow: 14 };
+/** And over the table, for her elbow, which is what it is about. */
+const ELBOW: Angle = { from: [9.3, 1.5, 1.4], to: [7.36, 0.8, 1.02], fov: 37, by: [-0.05, -0.02, -0.01], slow: 14 };
+/** Whether it will do. */
+const THAT_WILL_HOLD: Angle = { from: [9.1, 0.24, 1.36], to: [7.18, 0.86, 1.04], fov: 38, by: [-0.05, 0.02, -0.01], slow: 9 };
+/** The end of it, and what is on either side of the end of it. */
+const SCISSORS: Angle = { from: [9.16, 1.44, 1.34], to: [7.4, 0.76, 1.04], fov: 35, by: [-0.05, -0.02, -0.01], slow: 9 };
+const EAT_UP: Angle = { from: [9.2, 0.42, 1.34], to: [7.4, 0.98, 0.94], fov: 42, by: [-0.1, -0.04, -0.02], slow: 9 };
 
 export class Arrival {
   /** What is being shown, and for how long it has been. */
@@ -208,6 +217,15 @@ export class Arrival {
       return ['child', () => this.child(world, h)];
     }
     if (world.phase !== 'town' && world.phase !== 'over') return null;
+    const v = town.visit;
+    if (v && v.part !== 'waits' && h.id === v.hero) {
+      if (h.st < 0.7 || h.pull) return null;
+      if (v.part === 'offer') return ['scissors', () => SCISSORS];
+      if (v.part === 'eat') return ['eat up', () => EAT_UP];
+      if (v.part === 'thread') return ['and again', () => AT_THE_TABLE];
+      if (v.done !== null && v.t > v.done) return ['that will hold', () => THAT_WILL_HOLD];
+      return v.t < 3.4 ? ['at the table', () => AT_THE_TABLE] : ['elbow', () => ELBOW];
+    }
     if (h.state === 'sit' && h.st > 0.55) return ['porridge', () => BREAKFAST];
     // While there are two of them, the other one has got something else to look at.
     if (world.heroes.length > 1) return null;

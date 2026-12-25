@@ -1,7 +1,7 @@
 // What it is like to have it be true. Everything here is about her own body: how fast it goes, how much
 // room it takes, what it does on wet stone. What it does to a town is in `town.ts`.
 
-import type { Craft } from './firsthand.ts';
+import type { Craft, Snip } from './firsthand.ts';
 import { CRIES } from './cries.ts';
 import { burden } from './load.ts';
 import { scaleOf } from './sayings.ts';
@@ -18,8 +18,10 @@ export interface Life {
   /** Who has met her, and what they showed her how to do. */
   firsthand: number[];
   craft: Craft[];
+  /** What one or other of them has cut off her. Nobody will ever say any of it again. */
+  cut: Snip[];
 }
-export const freshLife = (hero: number): Life => ({ hero, tales: [], known: [], firsthand: [], craft: [] });
+export const freshLife = (hero: number): Life => ({ hero, tales: [], known: [], firsthand: [], craft: [], cut: [] });
 
 /** What she has of this, if she has it, and if it isn't out just now. */
 export const has = (h: Hero, thing: ThingId): Saying | null => {
@@ -106,7 +108,9 @@ export function taleOfThePass(world: World, who: number, how: Answer, by: number
   const found: Detail[] = [];
   if (who === by) {
     const [thing, size, prop] = AT_THE_PASS[how];
-    found.push(detail(thing, size, { deed: 'pass', prop, place: PASS_NAME, x: h.pos.x, z: h.pos.z, at: world.t, witness: 'Tup' }));
+    // Somebody may have screamed it at the time, and then it was them that saw it.
+    const first = world.record.find((d) => d.hero === who && d.prop === prop);
+    found.push(detail(thing, size, first ? { ...from(first), deed: 'pass', place: PASS_NAME } : { deed: 'pass', prop, place: PASS_NAME, x: h.pos.x, z: h.pos.z, at: world.t, witness: 'Tup', shout: '' }));
   }
   for (const d of world.record) {
     const thing = MISTAKEN[d.cry];
@@ -132,7 +136,7 @@ export function taleOfTheFerry(who = 0): Tale {
 
 /** Whatever is wanted, for looking at. */
 export function taleOf(things: readonly { thing: ThingId; size?: Size; mood?: Detail['mood'] }[], who = 0): Tale {
-  return begin({ id: `made:${who}`, who, deed: 'bonfire', place: FIELD_NAME, carrier: 'nobody', details: things.map((t) => ({ ...detail(t.thing, t.size ?? 2, { deed: 'bonfire', prop: 'bonfire', place: FIELD_NAME, x: 0, z: 0, at: 0, witness: 'nobody' }), mood: t.mood ?? 'plain' })) });
+  return begin({ id: `made:${who}`, who, deed: 'bonfire', place: FIELD_NAME, carrier: 'nobody', details: things.map((t, i) => ({ ...detail(t.thing, t.size ?? 2, { deed: 'bonfire', prop: 'bonfire', place: FIELD_NAME, x: 0, z: 0, at: i, witness: 'nobody' }), mood: t.mood ?? 'plain' })) });
 }
 
 export const partsInOrder = PARTS;

@@ -1033,7 +1033,7 @@ export class Game {
     const free = this.input.unheld ? 'Start' : 'Enter';
     this.show?.spare.sew('sit', tape([free], { size: 46, padX: 26, padY: 26, fray: 9, left: 96, mark: (c, h) => c.drawImage(hat(38, 2), 2, h / 2 - 46, 92, 92) }, 2, 8));
     // What to press, and what comes of it. On glass there is a picture on the thing itself, and that is the one to look for.
-    for (const [does, act] of [['lift', 'ring'], ['drop', 'ring'], ['say', 'ring'], ['throw', 'strike'], ['strike', 'strike'], ['jump', 'jump']] as const) {
+    for (const [does, act] of [['lift', 'ring'], ['drop', 'ring'], ['say', 'ring'], ['throw', 'strike'], ['strike', 'strike'], ['jump', 'jump'], ['cut', 'strike']] as const) {
       const k = this.input.keyFor(act);
       this.show?.tags.sew(does, k === null ? patch(act, 40, 2) : tape([k], { size: 46, padX: 26, padY: 26, fray: 9, left: 96, mark: (c, h) => c.drawImage(patch(does, 38, 2), 2, h / 2 - 46, 92, 92) }, 2, 5 + act.length));
     }

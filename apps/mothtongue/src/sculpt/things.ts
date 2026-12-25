@@ -13,7 +13,7 @@ import * as clutter from './clutter.ts';
 import { edge, gable, gableWood } from './ruin.ts';
 import * as heights from './heights.ts';
 import * as market from './market.ts';
-import { cottageRoom } from './indoors.ts';
+import { cottageRoom, laidBowl, laidSpoon } from './indoors.ts';
 import * as bench_ from './bench.ts';
 import * as thrums from './thrums.ts';
 import { YARD_WALL } from '../sim/hill.ts';
@@ -913,6 +913,8 @@ const ALL = {
   cotback: drawn(cottageBack),
   cotroom: drawn(cottageRoom),
   cotdoor: drawn(cottageDoor),
+  laidbowl: drawn(laidBowl),
+  laidspoon: drawn(laidSpoon),
   bench: drawn(bench),
   quay: drawn(quay),
   landing: drawn(landing),
@@ -996,6 +998,8 @@ const ALL = {
   hem1: drawn(heights.hem1),
   hem2: drawn(heights.hem2),
   hurdle: drawn(heights.hurdle),
+  leftboot: { make: heights.leftBoot, cell: 0.017, box: 0.8 },
+  piedish: { make: heights.pieDish, cell: 0.017, box: 0.85 },
   fold: drawn(heights.fold),
   trough: drawn(heights.trough),
   lamb: drawn(lamb),

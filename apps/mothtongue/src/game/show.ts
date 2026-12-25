@@ -1,5 +1,6 @@
 // Everything a world looks like. It reads the simulation and never writes to it.
 
+import { tagOf } from '../sim/firsthand.ts';
 import * as THREE from 'three';
 import { FolkActor, HeroActor } from '../render/act.ts';
 import { night, paint } from '../render/paint.ts';
@@ -263,8 +264,9 @@ export class Show {
   private clad(made: Puppet): HeroActor {
     // Whatever else is forgotten, she isn't. Not by whoever is looking at her.
     const wet = { value: new THREE.Vector2(0, 2) };
+    const darn = { value: 0 };
     const clay = paint({
-      key: 'her', figure: 1, kept: true, uniforms: { uWet: wet }, declareFragment: 'uniform vec2 uWet;',
+      key: 'her', figure: 1, kept: true, uniforms: { uWet: wet, uDarn: darn }, declareFragment: 'uniform vec2 uWet;\nuniform float uDarn;',
       // Wool holds a great deal of river, and goes dark with it.
       tint: `{
   float soaked = uWet.x * (1.0 - smoothstep(uWet.y - 0.1, uWet.y + 0.1, vRest.y + 0.14 * (grain.height - 0.5)));
@@ -274,10 +276,29 @@ export class Show {
   totalEmissiveRadiance *= mix(1.0, 0.4, soaked * cloth);
   float edge = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
   totalEmissiveRadiance += uRim * soaked * (0.16 * pow(edge, 5.0) + 0.05 * smoothstep(0.55, 0.85, grain.height) * edge);
+  // Somebody has been at her left elbow with a yard of grey: over one and under the next, up and down, and then across.
+  if (uDarn > 0.0) {
+    vec3 q = vRest.xyz - vec3(0.349, 1.062, 0.034);
+    float down = dot(q, vec3(0.62, -0.784, 0.04));
+    vec3 off = q - down * vec3(0.62, -0.784, 0.04);
+    float turned = atan(dot(off, vec3(0.784, 0.62, 0.0)), -off.z) - 0.72;
+    vec2 w = vec2(down, length(off) * turned) / 0.0094;
+    w += 0.35 * vec2(sin(w.y * 0.9), sin(w.x * 1.3 + 1.0));
+    float ragged = 5.6 + 0.6 * sin(floor(w.x) * 2.7) + 0.4 * sin(floor(w.y) * 1.9);
+    float here = cloth * step(abs(w.x), 5.6 + 0.5 * sin(floor(w.y) * 2.3)) * step(abs(w.y), ragged) * step(w.x, mix(-6.5, 6.5, uDarn));
+    vec2 f = fract(w) - 0.5;
+    float over = mod(floor(w.x) + floor(w.y), 2.0);
+    float strand = mix(abs(f.x), abs(f.y), over);
+    float lit = 1.0 - smoothstep(0.24, 0.5, strand);
+    vec3 grey = mix(vec3(0.052, 0.064, 0.074), mix(vec3(0.17, 0.2, 0.225), vec3(0.2, 0.215, 0.2), over), lit);
+    diffuseColor.rgb = mix(diffuseColor.rgb, grey, here);
+    totalEmissiveRadiance *= mix(1.0, 0.5 + 0.3 * lit, here);
+  }
 }`,
     });
     const she = new HeroActor(made, clay, SHADE_LAYER);
     she.wet = wet.value;
+    she.darn = darn;
     this.scene.add(...she.body.parts);
     return she;
   }
@@ -632,6 +653,7 @@ export class Show {
     this.scene.add(this.lamb.group, this.away.group);
     this.board.raise(made.things, this.folk.map((f) => [f.id, f.body] as const));
     await this.hand([this.lamb.group, this.away.group], breath);
+    this.tellers?.uphill(made.things);
     this.upland = up;
   }
 
@@ -1343,13 +1365,17 @@ export class Show {
             const mouth = this.heroes[0]?.body.point(BONE.head, 0, 1.49, 0.15, this.spot);
             if (mouth) this.word.update(world, dt, mouth, this.ahead.set(Math.sin(h.yaw), 0, Math.cos(h.yaw)), this.cam);
           }
-          this.tags.update(this.staged || this.turning || this.posing ? null : (world.first?.tag ?? null), dt, this.cam, world.heroes[0]?.pos ?? null);
+          const tag = tagOf(world);
+          this.tags.update((this.staged && !tag) || this.turning || this.posing ? null : (world.first?.tag ?? tag), dt, this.cam, world.heroes[0]?.pos ?? null);
           const free = this.room && world.country?.camp?.part === 'field' && !this.turning && !this.posing;
           this.spare.update(free ? { does: 'sit', x: LOGS.friend.x, y: world.ground(LOGS.friend.x, LOGS.friend.z) + LOG + 0.72, z: LOGS.friend.z } : null, dt, this.cam, h.pos);
         }
         const thread = this.threads[i];
         if (thread) {
           thread.staged = this.staged !== null || this.turning;
+          // Somebody has got the end of it.
+          const o = world.country?.offer;
+          thread.given = o && o.hero === h.id && o.answer !== 'no' && o.t > 0.4 ? (this.locals?.actors.get(o.who)?.body ?? null) : null;
           thread.update(world, h, dt, cam, this.pulled);
         }
         told.update(world, h, slow, dt);

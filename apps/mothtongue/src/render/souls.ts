@@ -355,6 +355,7 @@ export class SoulActor {
   private inHand(s: Soul): Held | null {
     if (this.dry) return this.me.own === 'tankard' ? 'tankard' : 'mug';
     if (s.has) return s.has;
+    if (s.act === 'mend') return 'bodkin';
     if (s.act === 'pause') return this.kind;
     if (s.act === 'toast') return this.key === 'batch' || this.key === 'thole' ? 'tankard' : 'mug';
     if (s.act === 'haul' || s.act === 'swim' || s.act === 'tie' || s.act === 'lost') return null;
@@ -403,6 +404,12 @@ export class SoulActor {
         q.shaft(0.02, 0.84 + low + 0.04 * out, lerp(0.22, 0.44, out), 0, 1, 0, 'none');
         q.handL(0.15, 0.83 + low + 0.04 * out, lerp(0.36, 0.58, out), 0.5);
         q.handR(-0.17, 0.8 + low + 0.04 * out, lerp(0.38, 0.6, out), 0.5);
+        break;
+      case 'scissors':
+        // Open, with the points up, where she can see them; and the end of it in the other hand.
+        q.gripR = 0.0;
+        q.shaft(lerp(-0.2, -0.16, out), lerp(0.74, 0.96, out) + low, lerp(0.32, 0.44, out), 0.24, 0.95, 0.12, 'right');
+        q.handL(lerp(0.2, 0.17, out), lerp(0.74, 0.9, out) + low, lerp(0.34, 0.42, out), 0.5);
         break;
       default:
         // At arm's length, in one hand.
@@ -756,6 +763,35 @@ export class SoulActor {
         wide = 0.35;
         gape = 0.1;
         brow = 0.65;
+        break;
+      }
+      case 'mend': {
+        const up2 = a.loud ? 1 : 0;
+        q.snap = 1.2;
+        q.hips(0, -0.07, 0.02, 0.16);
+        if (s.has) {
+          // It only takes the once. There is nothing to it, for the one with the scissors.
+          const k = ramp(since, 0, 0.34);
+          const shut = hump(since, 0.34, 0.6);
+          q.spine(0.24 + 0.05 * shut);
+          q.shaft(lerp(-0.16, -0.02, k), lerp(0.96, 0.8, k), lerp(0.44, 0.42, k), lerp(0.24, 0.5, k), lerp(0.95, 0.1 - 0.35 * shut, k), lerp(0.12, 0.86, k), 'right');
+          q.handL(0.17, lerp(0.9, 0.86, k) + 0.05 * ramp(since, 0.6, 0.9), 0.44, 0.5);
+          q.head(lerp(0.34, lookPitch, ramp(since, 0.8, 1.3)), lookYaw * 0.8, 0.05);
+          brow = 0.1;
+          wide = 0.05;
+          break;
+        }
+        // In, and through, and up to the end of it, which takes as long as the thread is long. It gets shorter.
+        const u = (since * 0.46) % 1;
+        const long = 1 - 0.45 * Math.min(1, since / 10);
+        const out2 = ramp(u, 0.3, 0.68) * (1 - ramp(u, 0.86, 1)) * long;
+        const dip = hump(u, 0.02, 0.28);
+        q.spine(0.3 - 0.07 * out2, -0.14 * out2);
+        q.shaft(lerp(0.02, -0.4, out2), lerp(0.71 - 0.02 * dip, 1.08, out2), lerp(0.52, 0.36, out2), lerp(0.75, -0.5, ramp(u, 0.24, 0.5) * (1 - ramp(u, 0.86, 1))), lerp(-0.5, 0.85, out2), 0.25, 'right');
+        q.handL(0.17, 0.67, 0.5, 0.6);
+        q.head(lerp(0.46 - 0.16 * out2, 0.22, up2), lerp(-0.1 * out2, lookYaw, up2), 0.07 * n(4, 0.5));
+        wide = 0.08;
+        brow = lerp(-0.12, 0.3, up2);
         break;
       }
       case 'tie': {

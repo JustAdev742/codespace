@@ -8,7 +8,7 @@ import { LEAST, theGap } from './gap.ts';
 import type { Hem } from './hem.ts';
 import { freshLife, taleOfTheFerry, type Life } from './legend.ts';
 import { nameFor, strongest } from './sayings.ts';
-import { HOME, STOPS, tellerOf, type SoulKey } from './souls.ts';
+import { HOME, STOPS, idOf, tellerOf, type SoulKey } from './souls.ts';
 import { arrive, missing, tell, type Tale, type ThingId } from './tale.ts';
 import type { Answer } from './talk.ts';
 import type { World } from './types.ts';
@@ -116,7 +116,8 @@ export function sinceTheFerry(): Life {
   const by: readonly SoulKey[] = ['marrow', 'tib', 'comfit'];
   const tale = STOPS.filter((s) => by.includes(s.key as SoulKey)).reduce((t, s) => tell(t, tellerOf(s)), taleOfTheFerry());
   const said = strongest(arrive(tale, 'Slubwater'));
-  return { ...freshLife(0), tales: [tale], known: [{ town: 'Slubwater', name: nameFor(said), said, gaps: missing(tale) }] };
+  // And whoever it was that gave her some breakfast afterwards.
+  return { ...freshLife(0), firsthand: [idOf('lovage')], tales: [tale], known: [{ town: 'Slubwater', name: nameFor(said), said, gaps: missing(tale) }] };
 }
 
 /** The next morning, and in sight of the gap in the wall, and this is what has got there first. */

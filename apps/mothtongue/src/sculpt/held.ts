@@ -12,7 +12,7 @@ import { sheet } from './house.ts';
 export type Held =
   | 'crook' | 'mothnet' | 'mothjar' | 'mug' | 'oar' | 'horn' | 'tankard' | 'spoon' | 'candle' | 'pin' | 'hammer' | 'scroll' | 'stick'
   | 'loaf' | 'bucket' | 'bowl' | 'letter' | 'carrot' | 'cup' | 'baby' | 'knitting' | 'rope'
-  | 'pie' | 'needle' | 'ledger' | 'ballad' | 'withy';
+  | 'pie' | 'needle' | 'ledger' | 'ballad' | 'withy' | 'bodkin' | 'scissors';
 
 type Thin = (into: Skinned, plain: boolean) => void;
 const TAU = Math.PI * 2;
@@ -256,6 +256,28 @@ const MAKE: Record<Held, Thin> = {
     for (const m of [-1, 1]) pole(into, through([[0, 0.7, 0], [m * 0.026, 0.78, 0], [m * 0.026, 0.92, 0], [0, 0.99, 0]]), () => 0.0105, bone, B, { sides: plain ? 4 : 7, steps: plain ? 3 : 9, plain });
     // Threaded. That is most of the work.
     cord(into, through([[-0.03, 0.62, 0.02], [-0.012, 0.8, 0.022], [0, 0.85, 0], [0.02, 0.8, -0.03], [0.045, 0.5, -0.035], [0.02, 0.2, -0.03], [0.05, -0.05, -0.028]]), plain ? 0.009 : 0.0065, wool('rust', 1.2), B, { turns: plain ? 0 : 12, strands: plain ? 1 : 2, steps: plain ? 7 : 30, sides: 4 });
+  },
+
+  // An ordinary one, for ordinary things, with about a yard of grey in it.
+  bodkin: (into, plain) => {
+    pole(into, through([[0, -0.03, 0], [0.001, 0.03, 0], [0, 0.082, 0]]), (u) => 0.0032 * (1 - 0.82 * u), metal('ironWorn', 1.5), B, { sides: plain ? 4 : 6, steps: plain ? 2 : 5, plain });
+    const wool_ = wool('slate', 1.15);
+    cord(into, through([[0, -0.026, 0], [0.012, -0.06, 0.01], [0.05, -0.15, 0.035], [0.045, -0.25, 0.05], [0.085, -0.31, 0.03]]), plain ? 0.0062 : 0.0046, wool_, B, { turns: plain ? 0 : 14, strands: plain ? 1 : 2, steps: plain ? 5 : 22, sides: 4 });
+  },
+
+  // Open. They were her mother's, and they have only ever been used for the one thing.
+  scissors: (into, plain) => {
+    const steel = { ...metal('stonePale', 1.05), layer: 'brush' as const, scale: 2.4, rough: 0.34 };
+    for (const m of [-1, 1]) {
+      const a = 0.26 * m;
+      // Out from the pin one way, to a point; and back from it the other, to a ring.
+      const p = (d: number, off = 0): P3 => [Math.sin(a) * d + Math.cos(a) * off, 0.1 + Math.cos(a) * d - Math.sin(a) * off, 0.004 * m];
+      pole(into, through([p(-0.012), p(0.05), p(0.118)]), (u) => 0.0108 * (1 - 0.9 * u ** 1.6) + 0.001, steel, B, { sides: plain ? 4 : 6, steps: plain ? 3 : 8, plain });
+      pole(into, through([p(0.01), p(-0.045, 0.004 * m), p(-0.074, 0.01 * m)]), () => 0.0058, steel, B, { sides: plain ? 4 : 6, steps: plain ? 2 : 5, plain });
+      const c = p(-0.1, 0.022 * m);
+      cord(into, loop(c, [0.021, 0, 0], [0, 0.029, 0], 0, 1), plain ? 0.0068 : 0.0056, steel, B, { turns: 0, strands: 1, steps: plain ? 8 : 18, sides: 5 });
+    }
+    if (!plain) coin(into, [0, 0.1, 0.012], [0, 0, 1], 0.0075, steel, B, 9);
   },
 
   // What he owes people, and what he doesn't think he does.

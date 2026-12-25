@@ -1,10 +1,11 @@
 // Which life it is, and how far along it she has got: remembered between one sitting and the next, if the browser is
 // willing. The village is only written down as a number. There is nowhere in here that says what it was called.
 
-import type { Craft } from '../sim/firsthand.ts';
+import type { Craft, Snip } from '../sim/firsthand.ts';
 import type { Part } from '../sim/first.ts';
 import type { Life } from '../sim/legend.ts';
 import { sinceTheFerry, type Nights, type Over } from '../sim/nights.ts';
+import { idOf } from '../sim/souls.ts';
 import type { Answer } from '../sim/talk.ts';
 import { HABITS, PARTS, THINGS, partOf, type Detail, type Saying, type Tale, type Telling, type ThingId, type Truth } from '../sim/tale.ts';
 import { NAMES } from '../sim/words/names.ts';
@@ -50,6 +51,7 @@ const saying = (v: unknown): v is Saying => thing<Saying>(v) && text(v.town) && 
 const known = (v: unknown): v is Life['known'][number] =>
   thing<Life['known'][number]>(v) && text(v.town) && (v.name === null || text(v.name)) && all(v.said, saying) && all(v.gaps, part);
 const craft = (v: unknown): v is Craft => (['darned', 'climbs', 'crook', 'poses'] satisfies Craft[] as readonly unknown[]).includes(v);
+const snip = (v: unknown): v is Snip => thing<Snip>(v) && (THINGS as readonly unknown[]).includes(v.thing) && part(v.part) && truth(v.truth) && text(v.town) && some(v.by);
 const life = (v: unknown): v is Life => thing<Life>(v) && (v.hero === 0 || v.hero === 1) && all(v.tales, tale) && all(v.known, known);
 
 const ANSWERS: readonly Answer[] = ['fought', 'insulted', 'brother', 'kinder', 'alone'];
@@ -67,8 +69,10 @@ export function understood(v: unknown): Kept | null {
   const chapter = v.chapter as Chapter;
   const lives = (all(v.lives, life) && (v.lives[0]?.hero ?? 0) === 0 && v.lives.length < 3 ? v.lives : []).map((l): Life => ({
     ...l,
-    firsthand: all(l.firsthand, some) ? l.firsthand : [],
+    // Nobody has ever got out of that town without sharing a bench with somebody.
+    firsthand: all(l.firsthand, some) ? l.firsthand : l.known.some((k) => k.town === 'Slubwater') ? [idOf('lovage')] : [],
     craft: all(l.craft, craft) ? l.craft : [],
+    cut: all(l.cut, snip) ? l.cut : [],
   }));
   // Nobody gets as far as this without having come out of the river with a goat.
   if (chapter === 'night' && !lives[0]?.known.length) lives.splice(0, lives.length, sinceTheFerry());

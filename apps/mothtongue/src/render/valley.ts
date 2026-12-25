@@ -1,6 +1,7 @@
 // The road and the town, close to. None of it is there until somebody has set out: from the field it is a few
 // roofs and a light or two, and this is what they turn into.
 
+import { PUSHED, TUCKS_IN } from '../sim/visit.ts';
 import * as THREE from 'three';
 import type { Made } from '../sculpt/jobs.ts';
 import { GATE_LAMP, JARS } from '../sculpt/clutter.ts';
@@ -189,6 +190,9 @@ export class ValleySet {
   readonly cotDoor: THREE.Object3D;
   readonly cotBack: THREE.Object3D;
   readonly cotRoom: THREE.Object3D;
+  /** The one bowl that is always out. */
+  private readonly laid: THREE.Object3D;
+  private readonly stood: THREE.Object3D;
   readonly yardDoor: THREE.Object3D;
   readonly landing: THREE.Object3D;
   private readonly washing: THREE.Object3D;
@@ -274,6 +278,8 @@ export class ValleySet {
     this.yardDoor = stand('yarddoor');
     this.cotBack = stand('cotback');
     this.cotRoom = stand('cotroom');
+    this.laid = stand('laidbowl');
+    this.stood = stand('laidspoon');
     this.cotDoor = stand('cotdoor', ROOM.u0 - 0.2, 0, DOOR.v - DOOR.wide / 2, -Math.PI / 2);
     this.port = stand('port', 0, WATER + PORT.stuck - SQUARE, 0);
     this.log = stand('portlog');
@@ -552,6 +558,16 @@ export class ValleySet {
       this.cotDoor.rotation.set(0, lerp(-Math.PI / 2, 0.12, smooth(this.doorTo)) + shake, 0);
     }
     this.landing.visible = w.landing.whole;
+    // There was always going to be somebody.
+    this.laid.visible = w.porridge.mode === 'no';
+    const eats = w.visit?.part === 'eat' ? w.visit.t : -1;
+    // It gets pushed across to her, and then it is her spoon.
+    this.stood.visible = this.laid.visible && eats < TUCKS_IN;
+    const across = -PUSHED * smooth((eats - 0.35) / 0.8);
+    this.laid.position.x = this.stood.position.x = across;
+    const to = inTown(across, 0);
+    const from = inTown(0, 0);
+    (this.smoke.material as THREE.ShaderMaterial).uniforms.uLaid!.value.set(to.x - from.x, 0, to.z - from.z, this.laid.visible ? 1 : 0);
     // The washing comes down all at once, or goes up.
     const l = w.line;
     const la = toTown(LINE.a.x, LINE.a.z);

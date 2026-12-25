@@ -37,6 +37,8 @@ export class Loose {
   asking = false;
   /** A picture has been set up, and nobody wants a label in it. */
   staged = false;
+  /** Whoever has hold of the end of it, if it isn't her. */
+  given: Body | null = null;
 
   /** `layer`: whoever may read the label. */
   constructor(body: Body, yarns: Yarns, seam: readonly P3[], layer: number = GOLD_LAYER) {
@@ -66,7 +68,7 @@ export class Loose {
     this.t += real;
     const { tail } = this.yarns;
     const town = world.country?.town;
-    const named = h.said.length > 0 && (world.phase === 'town' || world.phase === 'over') && (town?.becoming?.named ?? true);
+    const named = (h.said.length > 0 || h.shed !== null) && (world.phase === 'town' || world.phase === 'over') && (town?.becoming?.named ?? true);
     tail.long = named && this.body.mesh.visible ? LONG : 0;
     // Down the lacing, wherever the coat has got to.
     this.seam.forEach((p, i) => {
@@ -81,8 +83,10 @@ export class Loose {
     });
     tail.out.set(-Math.sin(this.body.yaw), 0, -Math.cos(this.body.yaw));
     // Taut, off to the side of the picture, where the end of it is being wound on to something.
-    const k = h.pull ? 1 - Math.exp(-real * 7) : 0;
-    tail.pull = h.pull ? tail.pull + (1 - tail.pull) * k : 0;
+    const held = h.pull !== null || this.given !== null;
+    const k = held ? 1 - Math.exp(-real * 7) : 0;
+    tail.pull = held ? tail.pull + (1 - tail.pull) * k : 0;
+    if (this.given) this.given.joint(BONE.handL, tail.to);
     if (h.pull) tail.to.set(-1.15, -0.28, -1.5).applyMatrix4(cam.matrixWorld);
     this.asking = named && !done && town?.becoming === null && (loose(world, h) || h.pull !== null);
     // A gleam runs down it now and then, until she has.

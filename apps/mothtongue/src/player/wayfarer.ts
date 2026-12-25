@@ -1,6 +1,7 @@
 // The other test player: the one for after the fight. It walks down a road by lamplight, listens or meddles or
 // doesn't bother, goes in at a gate, and tries to get its breakfast. It has a stick, some buttons and a pair of eyes.
 
+import { SITS } from '../sim/visit.ts';
 import { downRoad, lampAt } from '../sim/country.ts';
 import { ROAD } from '../sim/place.ts';
 import { idle } from '../sim/step.ts';
@@ -18,7 +19,8 @@ import { Walker } from './walker.ts';
  * to, one rings at everybody who opens their mouth, and one tries to swat the thing out of the air. Then there are two
  * who listen to it all: one pulls the thread to see how it was done, and one can hear singing, and goes to find out where.
  */
-export type Manner = 'listen' | 'run' | 'douse' | 'ring' | 'swat' | 'pull' | 'song';
+/** The last two have somebody offer to cut something off them. One of them lets her. */
+export type Manner = 'listen' | 'run' | 'douse' | 'ring' | 'swat' | 'pull' | 'song' | 'snip' | 'keep';
 
 const PORT_AT = inTown(PORT.u, (PORT.v0 + PORT.v1) / 2);
 const LANDING = inTown(DOCK.u0 + 2.4, DOCK.v0 + 0.62);
@@ -126,7 +128,7 @@ export class Wayfarer {
     const c = w.country as NonNullable<World['country']>;
     const t = c.town;
     if (t.becoming && t.becoming.done === 0) return null;
-    if (h.said.length === 0) {
+    if (h.said.length === 0 && !t.visit) {
       // Nobody knows her yet. She has a look at the well.
       this.doing = 'being nobody';
       const { there, ...hands } = this.legs.go(w, h, inTown(-0.4, 0.6), 0.5);
@@ -180,8 +182,25 @@ export class Wayfarer {
     return hands;
   }
 
+  /** In at a door that is the right size, and down on a stool. */
+  private elbow(w: World, h: Hero): Partial<Intent> {
+    const c = w.country as NonNullable<World['country']>;
+    const v = c.town.visit;
+    if (h.state !== 'sit') {
+      this.doing = 'going in to sit down';
+      const { there, ...hands } = this.legs.go(w, h, SITS, 0.3);
+      return there ? { view: this.ahead(h, inTown(DOOR.u + 3, DOOR.v)) } : { ...hands, view: this.ahead(h, SITS) };
+    }
+    this.doing = 'having it mended';
+    if (h.pull) return { view: h.view, glimpse: h.pull.t < h.pull.reel.long + 0.3 };
+    if (c.offer?.answer === null && c.offer.t > 2.6) return { view: h.view, strike: this.manner === 'snip' && this.tap(40), dodge: this.manner !== 'snip' && this.tap(40) };
+    const tries = this.manner === 'snip' || this.manner === 'keep' || this.manner === 'pull';
+    return { view: h.view, glimpse: tries && v?.part === 'thread' && v.t > 2 && this.tap(30) };
+  }
+
   private home(w: World, h: Hero): Partial<Intent> {
     const t = (w.country as NonNullable<World['country']>).town;
+    if (t.visit && h.state !== 'wedged') return this.elbow(w, h);
     if (h.state === 'wedged') {
       this.doing = 'heaving';
       return { view: this.ahead(h, inTown(DOOR.u + 1, DOOR.v)), strike: this.tap(44) };

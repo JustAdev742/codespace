@@ -3,6 +3,7 @@
 // belongs to somebody: a line of washing, a water-gate, a door that was the right size yesterday.
 
 import { assemble, downRoad, edge, put, send, sendHome, soul, type Country, type Town } from './country.ts';
+import { knows, meets, stillSaid, whoKnows } from './firsthand.ts';
 import { emit, say, setState } from './harm.ts';
 import { has, much } from './legend.ts';
 import { take } from './lines.ts';
@@ -14,10 +15,12 @@ import { arrive, missing, type Mood, type Saying, type Tale, type ThingId } from
 import type { Hero, Intent, Person, Solid, World } from './types.ts';
 import { ALONG, BENCH, CROWMAN, DOCK, DOOR, GATE, LINE, OUT, PORT, ROOM, SINGING, SQUARE, STRAW_CART, WELL, inDock, inTown, quayAt, toTown, townYaw, treadY, wet } from './valley.ts';
 import { approach, clamp, copy, flat, lerp, smooth, wrap, yawTo } from './vec.ts';
+import { atHome, expected, mornings, stepVisit } from './visit.ts';
 import {
   AT_THE_DOOR, BREAKFAST, BRING_IT_OUT, CHILD, COME_IN, COMING, HUNGRY, INDOORS, KIDS, KNOCKS, LOOSE, MISHAP, NAMED, NOBODY, NOT_LIKE_THAT, OPENED, OWN, QUIET_NOW, SAME_PORRIDGE, SEEN, SONG, SONG_FIRST, SONG_LAST,
   SOURED, SWEETENED, SWUNG, TREAT, WHO_IS_IT, WITNESS,
 } from './words/town.ts';
+import { IN_THERE, ISNT_COMING, WHERES_SHE_GONE } from './words/visit.ts';
 
 /** Nobody's voice: a whole inn's. */
 export const THE_INN = 190;
@@ -55,10 +58,13 @@ const ABROAD = SOUL_KEYS.filter((k) => NIGHT_POST[k]);
 function gather(world: World): void {
   const c = country(world);
   const all = c.town.heard !== null;
-  const come = [...AT_HOME, ...(all ? ABROAD : [])].filter((k) => !c.town.here.includes(k));
+  // One of them doesn't need to. She has seen her.
+  const home = expected(world);
+  const come = [...AT_HOME, ...(all ? ABROAD : [])].filter((k) => !c.town.here.includes(k) && !(k === 'lovage' && home));
   if (come.length === 0) return;
   c.town.here.push(...come);
   assemble(world, CROWD_POST, come);
+  if (home) atHome(world);
   for (const k of come) soul(world, k).eyes = { ...inTown(0, GATE.v), y: SQUARE + 1.4 };
 }
 
@@ -211,14 +217,14 @@ function wait(world: World, h: Hero): void {
 function begin(world: World, h: Hero, gate: boolean): void {
   const c = country(world);
   const tale = c.tales.find((t) => t.who === h.id) ?? (c.tale as Tale);
-  const said = arrive(tale, 'Slubwater');
+  const life = c.life.find((l) => l.hero === h.id);
+  const said = stillSaid(life, arrive(tale, 'Slubwater'));
   // The biggest of them first: that is the one they are all waiting for.
   const order = strongest(said);
   c.town.becoming = { t: 0, hero: h.id, said: order, shade: 0, done: 0, gate, named: false, asked: false, room: 0, wait: c.dusk ? SEWN : 0 };
   h.said = [];
   h.state = 'held';
   h.st = 0;
-  const life = c.life.find((l) => l.hero === h.id);
   life?.known.push({ town: 'Slubwater', name: nameFor(order), said: order, gaps: missing(tale) });
   c.town.turned.push(h.id);
   world.phase = 'gate';
@@ -358,14 +364,17 @@ function attend(world: World, h: Hero): void {
 }
 
 /** To somebody who has no story yet: they talk about the one who is coming. */
+/** Or to somebody who had one until just now, and hasn't any more. They would like to know what she has done with her. */
 function ignore(world: World, h: Hero): void {
   const t = town(world);
   if (world.t < t.next) return;
   const who = country(world).souls.find((q) => t.here.includes(q.key) && q.hush <= 0 && q.act !== 'gone' && flat(q.pos, h.pos) < 3.6 && q.key !== 'lovage');
   if (!who) return;
-  const text = take(world, NOBODY, who.id);
+  const been = t.visit?.once.includes('enters');
+  const text = !t.turned.includes(h.id) ? take(world, NOBODY, who.id) : ((been && t.round % 2 === 0 ? take(world, IN_THERE, who.id) : null) ?? take(world, WHERES_SHE_GONE, who.id));
   if (!text) return;
   t.next = world.t + 3.4;
+  if (been) t.round++;
   who.eyes = h.pos;
   say(world, who.id, text, 'talk');
 }
@@ -786,8 +795,10 @@ function doorway(world: World, intents: readonly Intent[], dt: number): void {
   };
   d.t += dt;
 
+  // She has got this door the right size for some people.
+  const known = knows(world, h, lovage);
   if (d.at === 'open') {
-    if (d.said < 2 && lovage.hush <= 0 && !lovage.to && flat(h.pos, threshold) < 3.6 && u < DOOR.u && !t.becoming) {
+    if (!known && d.said < 2 && lovage.hush <= 0 && !lovage.to && flat(h.pos, threshold) < 3.6 && u < DOOR.u && !t.becoming) {
       d.said++;
       lovage.eyes = h.pos;
       say(world, lovage.id, take(world, COME_IN, 0), 'talk');
@@ -796,7 +807,7 @@ function doorway(world: World, intents: readonly Intent[], dt: number): void {
     const said = strongest(h.said.filter((s) => has(h, s.thing)));
     const top = said[0];
     if (!top) {
-      if (inside(u, v) && t.porridge.mode === 'no') {
+      if (!known && inside(u, v) && t.porridge.mode === 'no') {
         t.porridge = { mode: 'coming', t: 0 };
         say(world, lovage.id, INDOORS[0] as string, 'talk');
       }
@@ -1009,6 +1020,8 @@ function porridge(world: World, dt: number): void {
 }
 
 function finish(world: World): void {
+  // They have had their breakfast on the same bench. That is all it takes.
+  for (const h of world.heroes) meets(world, h, soul(world, 'lovage'), null);
   world.phase = 'over';
   world.phaseT = 0;
   emit(world, { type: 'end', ending: world.ending ?? 'told' });
@@ -1091,7 +1104,8 @@ function caught(world: World, h: Hero): void {
     begin(world, h, true);
     return;
   }
-  if (m?.mode === 'seek' && flat(m.pos, h.pos) < 0.5 && !c.town.becoming && ['move', 'sit', 'air'].includes(h.state)) {
+  // It can't settle on somebody who is with somebody who knows her. It goes round and round.
+  if (m?.mode === 'seek' && flat(m.pos, h.pos) < 0.5 && !c.town.becoming && ['move', 'sit', 'air'].includes(h.state) && !whoKnows(world, h)) {
     c.moth = null;
     begin(world, h, false);
   }
@@ -1121,8 +1135,10 @@ export function stepTown(world: World, intents: readonly Intent[], dt: number): 
       t.next = world.t + 1;
       // One of them has something on the hob.
       const l = soul(world, 'lovage');
-      l.post = { ...DAY_POST.lovage };
-      sendHome(l, 1.4);
+      if (!expected(world)) {
+        l.post = { ...DAY_POST.lovage };
+        sendHome(l, 1.4);
+      }
     }
     return;
   }
@@ -1140,7 +1156,7 @@ export function stepTown(world: World, intents: readonly Intent[], dt: number): 
   // They can only pester one of them at a time.
   const h = world.heroes[world.clock % world.heroes.length] as Hero;
   // Back to whatever they were doing, once they have had a good look.
-  if (world.heroes.some((q) => q.said.length > 0)) {
+  if (world.heroes.some((q) => q.said.length > 0 || q.shed)) {
     const b = t.becoming;
     if (b) {
       b.t += dt;
@@ -1163,9 +1179,16 @@ export function stepTown(world: World, intents: readonly Intent[], dt: number): 
         sendHome(s, 1.4);
       }
     });
+    const isnt = ISNT_COMING[mornings(world, world.heroes[0] as Hero) % ISNT_COMING.length] as string;
+    if (expected(world) && world.phaseT > 2.6 && !t.visit?.once.length && !world.used.has(isnt)) {
+      world.used.add(isnt);
+      say(world, speaker(world, ['bannock', 'clout', 'sallow'], mornings(world, world.heroes[0] as Hero)).id, isnt, 'talk');
+      t.next = Math.max(t.next, world.t + 3.8);
+    }
     if (h.said.length > 0) attend(world, h);
+    else ignore(world, h);
   } else {
-    if (c.moth && (c.moth.mode === 'seek' || (c.moth.mode === 'fly' && c.moth.miles > HOME - 14)) && !world.used.has(COMING[0] as string)) {
+    if (t.heard === null && c.moth && (c.moth.mode === 'seek' || (c.moth.mode === 'fly' && c.moth.miles > HOME - 14)) && !world.used.has(COMING[0] as string)) {
       COMING.forEach((text, n) => {
         world.used.add(text);
         const who = soul(world, (['reeve', 'clout', 'peg', 'sallow'] as const)[n] as SoulKey);
@@ -1184,6 +1207,7 @@ export function stepTown(world: World, intents: readonly Intent[], dt: number): 
   port(world, dt);
   doorway(world, intents, dt);
   porridge(world, dt);
+  if (stepVisit(world, intents, dt)) finish(world);
   singing(world, dt);
   lastIn(world);
   caught(world, world.heroes[0] as Hero);

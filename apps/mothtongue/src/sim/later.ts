@@ -7,11 +7,13 @@ import { CRIES } from './cries.ts';
 import { glimpse } from './glimpse.ts';
 import { rout, standing } from './harm.ts';
 import { eyeOf, spotsFor } from './knots.ts';
-import { taleOf, taleOfTheField, taleOfTheFerry } from './legend.ts';
+import { taleOf, taleOfTheField, taleOfTheFerry, taleOfThePass, type Life } from './legend.ts';
+import { nameFor } from './sayings.ts';
 import { clear } from './solids.ts';
-import { STOPS, tellerOf } from './souls.ts';
+import { STOPS, habitOf, idOf, tellerOf, type AnyKey } from './souls.ts';
 import { idle, step } from './step.ts';
-import { tell, type Mood, type Size, type Tale, type ThingId } from './tale.ts';
+import { arrive, passOn, tell, type Mood, type Size, type Tale, type ThingId } from './tale.ts';
+import type { Answer } from './talk.ts';
 import { arriveWith } from './town.ts';
 import type { CryId, Deed, Hero, Intent, Person, Prop, World } from './types.ts';
 import { treadY, inTown } from './valley.ts';
@@ -77,6 +79,10 @@ export function released(seed: number, cries: readonly (readonly [CryId, number]
   return w;
 }
 
+/** What she did about him on top of the hill, as they had it round the fire on the other side. */
+export const downTheHill = (how: Answer, by: readonly AnyKey[], w = evening(3)): Tale =>
+  passOn(taleOfThePass(w, 0, how, 0), by.map((id) => ({ id, habit: habitOf(id), fire: true })));
+
 /** A night with company, as far as the men. */
 export function menHere(seed: number, before: Before = FIRST_NIGHT, heroes = 1): World {
   const w = campNight(seed, before, heroes);
@@ -110,7 +116,7 @@ export function taleFrom(q: string): Tale {
  * `at=road&cries=fire:7,wings:4`, `at=gate&said=bull:3:sweet,river`, `at=gate&deed=ferry&by=marrow,tib,comfit`,
  * or `at=gate&cries=fire:7,wings:4&by=comfit,tib`. With `at=town` it has all been said, and she is standing in the square.
  * `end=silent` if she never said a word to him; `end=dead` if she was the one who ended up on her back; and `end=plain` if
- * he hadn't fallen for any of it.
+ * he hadn't fallen for any of it. `met=lovage` if she has had her breakfast there before, once or `mornings=2` times.
  */
 export function openAt(q: URLSearchParams): World | null {
   const seed = Number(q.get('seed') ?? 3);
@@ -136,6 +142,15 @@ export function openAt(q: URLSearchParams): World | null {
   for (const key of (q.get('by') ?? '').split(',').filter(Boolean)) {
     const s = STOPS.find((k) => k.key === key);
     if (s) tale = tell(tale, tellerOf(s));
+  }
+  // Somebody else has had more than one breakfast there.
+  if (q.get('met') === 'lovage' && w.country) {
+    const been = taleOfTheFerry();
+    const life = w.country.life[0] as Life;
+    life.tales = [been];
+    life.firsthand = [idOf('lovage')];
+    const said = arrive(been, 'Slubwater');
+    for (let i = Number(q.get('mornings') ?? 1); i > 0; i--) life.known.push({ town: 'Slubwater', name: nameFor(said), said, gaps: [] });
   }
   // They all have to have been somewhere.
   wait(w, 0.1);

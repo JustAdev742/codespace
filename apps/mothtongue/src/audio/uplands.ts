@@ -126,6 +126,11 @@ export class Uplands {
       ears.start(e.on ? 'sew' : 'linen', { gain: 0.42, wait: 0.12, bus: 'near' });
       return;
     }
+    if (e.type === 'cut') {
+      ears.start('snip', { gain: 0.95, wait: 0.34, bus: 'near' });
+      ears.start('flutter', { gain: 0.5, wait: 0.75, bus: 'near', echo: 0.2 });
+      return;
+    }
     if (e.type === 'learns') {
       band.plain(now + 0.5);
       return;

@@ -164,12 +164,16 @@ const SPARE: Partial<Record<ThingId, string>> = {
   fire: 'It wants a fire in the last verse. They *all* do.',
 };
 
-const NOTHING_LEFT: Record<'grow' | 'forget' | 'sweeten' | 'sour', string> = {
-  grow: 'It can’t have been any bigger. So it was something *else*.',
-  forget: 'We can’t leave that out. That’s the whole *story*. Look, she’s gone red. It must have been *huge*.',
-  sweeten: 'She’s good right the way through. There’s only *more* of it.',
-  sour: 'It couldn’t be any worse. It could be *longer*.',
+const NOTHING_LEFT: Record<'grow' | 'forget' | 'sweeten' | 'sour', readonly [string, string, string]> = {
+  grow: ['It can’t have been any bigger. So it was something *else*.', 'That’s as big as they *come*. It’ll have been the other sort.', 'No, that one’s *full*. You’ll have to have a different one.'],
+  forget: ['We can’t leave that out. That’s the whole *story*. Look, she’s gone red. It must have been *huge*.', 'If I forget that, somebody’s come in and sat *down*. No. And it was bigger.', 'There’s only the one thing left to forget, and it was *this* wide.'],
+  sweeten: ['She’s good right the way through. There’s only *more* of it.', 'There’s nothing left on her to be nicer *about*. There was a lot of it, though.', 'Every bit of it’s been meant *well* by now. And it was taller than that.'],
+  sour: ['It couldn’t be any worse. It could be *longer*.', 'That’s all of it gone bad. There was a good deal *more* of it, mind.', 'I’ve nothing worse to say about it. I can say it *louder*.'],
 };
+
+/** Two people who sit down next to each other never say the same thing about it. */
+const FIRST_TO_TELL = new Set(['marrow', 'mump', 'yarrow']);
+const nothingLeft = (habit: keyof typeof NOTHING_LEFT, teller: string): string => NOTHING_LEFT[habit][FIRST_TO_TELL.has(teller) ? 0 : teller === 'pell' || teller === 'friend' || teller === 'hood' ? 2 : 1];
 
 /** Pell. She was there, and it wasn't that, it was better. */
 export const PELL_SAYS: Record<ThingId, string> = {
@@ -254,10 +258,10 @@ export function fireLine(t: Telling): string {
     return PELL_ALL;
   }
   if (t.habit === 'gift') return SENT[(was ?? (t.before[0] as Detail)).thing];
-  if (t.habit === 'join' && t.teller === 'quill' && t.did === 'join' && now) return SPARE[now.thing] ?? NOTHING_LEFT.grow;
-  if (t.habit === 'join') return t.did === 'join' && now ? GIVES_AWAY[now.thing] : NOTHING_LEFT.grow;
-  if (t.habit === 'swap') return now ? PELL_SAYS[now.thing] : NOTHING_LEFT.grow;
-  if (t.did !== t.habit) return NOTHING_LEFT[t.habit];
+  if (t.habit === 'join' && t.teller === 'quill' && t.did === 'join' && now) return SPARE[now.thing] ?? nothingLeft('grow', t.teller);
+  if (t.habit === 'join') return t.did === 'join' && now ? GIVES_AWAY[now.thing] : nothingLeft('grow', t.teller);
+  if (t.habit === 'swap') return now ? PELL_SAYS[now.thing] : nothingLeft('grow', t.teller);
+  if (t.did !== t.habit) return nothingLeft(t.habit, t.teller);
   return TOLD[t.habit][((t.habit === 'forget' ? was : now) ?? was ?? (t.before[0] as Telling['before'][number])).thing];
 }
 /** Whether what they did is one of the four that she can make anybody do. */
@@ -266,7 +270,7 @@ export const pushed = (d: Doing): d is Push => d === 'grow' || d === 'forget' ||
 export function everyFireLine(): string[] {
   const out: string[] = [];
   for (const pool of [I_WAS_THERE, GO_ON_THEN, AND_THE_OTHER, PELL_ASKS, WAS_IT, PELL_SMALLER, NOT_HOW, THEN_HOW, ALL_MOTHS, UNSAID, SETTLED, ...(Object.values(SAW) as (readonly string[])[]), ...Object.values(ASKS), ...Object.values(TAKEN)]) out.push(...pool);
-  for (const t of [SENT, SPARE, FROM_THE_QUEUE, LAUGHED, WINCED, POURED, LOOKED_DOWN, NOTHING_LEFT, PELL_SAYS, PELL_SETS_RIGHT, PELL_PLAIN, GIVES_AWAY] as readonly Partial<Record<string, string>>[]) out.push(...(Object.values(t) as string[]));
-  out.push(PELL_NOT_HERS, PELL_ALL);
+  for (const t of [SENT, SPARE, FROM_THE_QUEUE, LAUGHED, WINCED, POURED, LOOKED_DOWN, PELL_SAYS, PELL_SETS_RIGHT, PELL_PLAIN, GIVES_AWAY] as readonly Partial<Record<string, string>>[]) out.push(...(Object.values(t) as string[]));
+  out.push(PELL_NOT_HERS, PELL_ALL, ...Object.values(NOTHING_LEFT).flat());
   return out;
 }

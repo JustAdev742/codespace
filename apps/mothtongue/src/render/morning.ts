@@ -83,11 +83,13 @@ export function chimneySmoke(from: readonly Pot[] = breakfasts()): THREE.Mesh<TH
       blending: THREE.CustomBlending,
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
-      uniforms: { uMuch: { value: 1 }, ...AIRS, uStuff: night.uStuff, uTime: night.uTime, uWind: night.uWind, uDay: night.uDay, uLow: night.uLow, uMid: night.uMid, uDrain: night.uDrain, uQuiet: night.uQuiet },
+      uniforms: { uMuch: { value: 1 }, uLaid: { value: new THREE.Vector4(0, 0, 0, 1) }, ...AIRS, uStuff: night.uStuff, uTime: night.uTime, uWind: night.uWind, uDay: night.uDay, uLow: night.uLow, uMid: night.uMid, uDrain: night.uDrain, uQuiet: night.uQuiet },
       vertexShader: /* glsl */ `
 attribute vec4 aGo;
 attribute float aBig;
 uniform float uTime;
+// Where the one bowl has been pushed to, and whether it is there at all.
+uniform vec4 uLaid;
 varying float vStill;
 ${QUIET}
 uniform vec3 uWind;
@@ -103,10 +105,11 @@ vec3 way(float t) {
   p.y = up;
   p.x += (sin(up * 1.25 - beat * 0.8 + own) + 0.5 * sin(up * 2.9 - beat * 1.3 + own * 2.0)) * 0.3 * t;
   p.z += (cos(up * 1.05 - beat * 0.7 + own) + 0.5 * cos(up * 2.6 - beat * 1.1 + own)) * 0.3 * t;
-  return position + p * aBig;
+  return position + p * aBig + uLaid.xyz * step(aBig, 0.08);
 }
 void main() {
   vGo = aGo;
+  vGo.w *= mix(1.0, uLaid.w, step(aBig, 0.08));
   // It goes when the fire under it does, from the bottom up.
   vStill = 1.0 - smoothstep(0.35, 0.8, sinceQuiet(position.xz) - aGo.x * 0.55);
   vAt = way(aGo.x);

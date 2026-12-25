@@ -1,10 +1,10 @@
-// Mother Bannock's kitchen, which is the whole of the house: a hearth, a dresser, a table with one place laid,
+// Goody Lovage's kitchen, which is the whole of the house: a hearth, a dresser, a table with one place laid,
 // and a row of pegs that a family used to hang its coats on.
 //
 // Coming in at the door, the fire is to the left, the dresser is to the right, and there is a bowl put out in case.
 
 import { hash } from '../render/noise.ts';
-import { DOOR, ROOM } from '../sim/valley.ts';
+import { DOOR, ROOM, STOOL } from '../sim/valley.ts';
 import { sheet } from './house.ts';
 import { DARK as OUT_DARK, GREY as OUT_GREY, OAK as OUT_OAK, UP, beam, crate, faceOf, lime, panel, quad, span, tinted, type Face } from './mason.ts';
 import type { Skinned } from './mesh.ts';
@@ -244,12 +244,12 @@ export const cottageRoom: Thin = (into, plain) => {
   bunch(into, [7.2, 2.17, v0 + 3.15], 0.36, felted('moss', 0.8), 17, felted('madder', 0.95));
 
   // A table, one stool, and a bowl put out in case.
-  const t: P3 = [8.18, 0.7, 1.2];
+  const t = TABLE;
   for (let i = 0; i < 3; i++) board(into, [t[0] - 0.55, t[1], t[2] - 0.24 + i * 0.24], [t[0] + 0.55, t[1], t[2] - 0.24 + i * 0.24], [0, 0, 1], 0.232, 0.045, tinted(GREY, 1.1), { seed: 60 + i, steps: 4 });
   for (const [x, z] of [[-0.46, -0.26], [0.46, -0.26], [-0.46, 0.26], [0.46, 0.26]] as const) board(into, [t[0] + x, 0, t[2] + z], [t[0] + x * 0.94, 0.68, t[2] + z * 0.94], [1, 0, 0], 0.07, 0.07, GREY, { seed: x + z, steps: 3 });
   for (const z of [-0.27, 0.27]) board(into, [t[0] - 0.46, 0.61, t[2] + z], [t[0] + 0.46, 0.61, t[2] + z], UP, 0.1, 0.03, GREY, { seed: z * 9, steps: 3 });
   laid(into, t);
-  const s: P3 = [7.34, 0.42, 1.36];
+  const s: P3 = [STOOL.u, STOOL.high, STOOL.v];
   thrown(into, [[0, -0.02], [0.15, -0.022], [0.165, 0.004], [0.15, 0.022], [0, 0.016]], tinted(GREY, 1.05), { turn: at(s), sides: 16, fine: 2, wonky: 0.06, seed: 3 });
   for (let i = 0; i < 3; i++) {
     const k = i * (TAU / 3) + 0.4;
@@ -261,6 +261,25 @@ export const cottageRoom: Thin = (into, plain) => {
     const q = 0.055 + i * 0.062;
     cord(into, (u) => [8.42 + Math.cos(u * TAU) * (q + 0.16), 0.045, -0.62 + Math.sin(u * TAU) * q], 0.036, skin, 0, { turns: 10 + i * 7, strands: 3, steps: 26 + i * 11, sides: 5 });
   });
+};
+
+const TABLE: P3 = [8.18, 0.7, 1.2];
+/** The bowl out of the middle of it. It isn't always there: sometimes there is somebody to give it to. */
+export const laidBowl: Thin = (into, plain) => {
+  if (plain) return;
+  const t = TABLE;
+  const top = t[1] + 0.022;
+  const c: P3 = [t[0] - 0.22, top + 0.006, t[2] + 0.02];
+  bowl(into, c, 0.13, pot('indigoPale', 0.72), { ...rock('oatmeal', 1.12), layer: 'clay', scale: 7, rough: 0.55 }, 5);
+};
+
+/** And the spoon in it. */
+export const laidSpoon: Thin = (into, plain) => {
+  if (plain) return;
+  const t = TABLE;
+  const c: P3 = [t[0] - 0.22, t[1] + 0.028, t[2] + 0.02];
+  // Standing up by itself, which is how you can tell it is hers.
+  pole(into, through([[c[0] + 0.02, c[1] + 0.05, c[2] + 0.01], [c[0] + 0.05, c[1] + 0.17, c[2] + 0.03], [c[0] + 0.075, c[1] + 0.27, c[2] + 0.045]]), (u) => 0.0075 + 0.004 * u, timber('timberPale', 0.95), 0, { sides: 7, steps: 6, seed: 2 });
 };
 
 /** Breakfast, for one. It was never for her. */
@@ -275,10 +294,6 @@ function laid(into: Skinned, t: P3): void {
     }),
   );
   sheet(into, rows, cloth, (_p, i, j) => (j === 1 || j === 7 || i === 1 || i === 5 ? 0.62 : 1), () => 0.96);
-  const c: P3 = [t[0] - 0.22, top + 0.006, t[2] + 0.02];
-  bowl(into, c, 0.13, pot('indigoPale', 0.72), { ...rock('oatmeal', 1.12), layer: 'clay', scale: 7, rough: 0.55 }, 5);
-  // Standing up by itself, which is how you can tell it is hers.
-  pole(into, through([[c[0] + 0.02, c[1] + 0.05, c[2] + 0.01], [c[0] + 0.05, c[1] + 0.17, c[2] + 0.03], [c[0] + 0.075, c[1] + 0.27, c[2] + 0.045]]), (u) => 0.0075 + 0.004 * u, timber('timberPale', 0.95), 0, { sides: 7, steps: 6, seed: 2 });
   loaf(into, [t[0] - 0.12, top, t[2] + 0.27], 0.25, 7);
   jug(into, [t[0] - 0.44, top, t[2] + 0.19], 0.22, pot('oatmeal', 0.72), 2.2, 4);
 }

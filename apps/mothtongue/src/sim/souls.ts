@@ -21,7 +21,7 @@ export type AnyKey = SoulKey | HomeKey | StrayKey | HillKey;
 export type SoulAct =
   | 'stand' | 'sit' | 'sleep' | 'walk'
   // at home, of an evening
-  | 'knit' | 'toast' | 'skip' | 'tie' | 'swim' | 'pause'
+  | 'knit' | 'toast' | 'skip' | 'tie' | 'swim' | 'pause' | 'mend'
   // with a story
   | 'tell' | 'listen'
   // about her
@@ -62,7 +62,7 @@ export interface Soul {
   /** Seconds before they will say anything else. */
   hush: number;
   /** What is in their hands, if it isn't what is always in their hands. */
-  has: 'candle' | 'loaf' | 'bucket' | 'bowl' | 'letter' | 'carrot' | 'cup' | 'baby' | null;
+  has: 'candle' | 'loaf' | 'bucket' | 'bowl' | 'letter' | 'carrot' | 'cup' | 'baby' | 'scissors' | null;
   /** Until when they are on some errand to her. */
   busy: number;
   stride: number;

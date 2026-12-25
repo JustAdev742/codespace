@@ -270,6 +270,11 @@ export class Moths {
     this.mesh.add(river(), this.close);
   }
 
+  /** How near anybody can be to one before it has gone. Nearer, indoors. */
+  nearer(a: number, b: number): void {
+    ((this.close.material as THREE.ShaderMaterial).uniforms.uNear as { value: THREE.Vector2 }).value.set(a, b);
+  }
+
   update(dt: number): void {
     this.t += dt;
     const t = this.t;

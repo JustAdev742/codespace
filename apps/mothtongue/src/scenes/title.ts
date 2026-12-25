@@ -11,6 +11,7 @@
 //   ?at=fire&cries=wings:7,horns:5              from the fire, with that to tell
 //   ?at=gap&said=bull:3,river                   the next evening, going over the top, with that said about her; &run=insulted,bede&secs=30 for somebody to have been getting on with it
 //   ?at=fair&said=bull:3,river                  market day, and that is what has got there first; &part=show&secs=4&how=sharp for as far into it as that
+//   ?at=fair&deed=fought&by=yarrow,quill,fell   and that is what those three made of what she did on top of the hill
 // Or from somewhere further back:
 //   ?at=home&part=toast&secs=12&home=7          the last evening, in the eighth of the forty villages, that far into it
 //   ?at=dusk                                    on the road that night
@@ -24,8 +25,10 @@ import type { Errands } from '../player/villager.ts';
 import { duskRoad } from '../sim/country.ts';
 import type { Fair } from '../sim/fair.ts';
 import type { Part } from '../sim/first.ts';
-import { openAt, taleFrom } from '../sim/later.ts';
+import { downTheHill, openAt, taleFrom } from '../sim/later.ts';
+import type { AnyKey } from '../sim/souls.ts';
 import { arrive } from '../sim/tale.ts';
+import type { Answer } from '../sim/talk.ts';
 import type { World } from '../sim/types.ts';
 import { NAMES } from '../sim/words/names.ts';
 import { speed } from '../ui/speed.ts';
@@ -45,7 +48,8 @@ function openIt(q: URLSearchParams): World | null {
     return overTheTop(seed, [(q.get('how') ?? 'fought') as Errand, 'fire'], 200, said, q.has('two') ? 2 : 1);
   }
   if (q.get('at') === 'fair') {
-    const w = marketDay(seed, [taleFrom(q.get('said') ?? 'goat:2,river')], q.has('two') ? 2 : 1, (q.get('hem') ?? 'lit') as 'lit');
+    const tale = q.has('deed') ? downTheHill(q.get('deed') as Answer, (q.get('by') ?? 'yarrow,quill,fell').split(',') as AnyKey[]) : taleFrom(q.get('said') ?? 'goat:2,river');
+    const w = marketDay(seed, [tale], q.has('two') ? 2 : 1, (q.get('hem') ?? 'lit') as 'lit');
     return q.has('part') ? toMarket(w, q.get('part') as Fair['part'], Number(q.get('secs') ?? 0), (q.get('how') ?? 'steady') as keyof typeof GOING) : w;
   }
   return openAt(q);

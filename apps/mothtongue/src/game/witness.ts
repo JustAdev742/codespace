@@ -66,6 +66,8 @@ const BY_MARKET: readonly string[] = ['by dinner time', 'according to Low Cardin
 const WHICH = ['The one in the hood', 'The one in the hat'] as const;
 
 /** She got there before anybody had told them who she was. */
+/** Somebody in that town who knows her has had her scissors out. */
+export const CUSHION = 'Goody Lovage has a new *cushion*. She won’t say what’s in it.';
 export const NOBODY_YET: readonly string[] = ['You got there first. So it was only you, and porridge.', 'Nobody in Slubwater had heard of you. They gave you the small bowl.'];
 
 const nth = <T>(list: readonly T[], n: number): T => list[((n % list.length) + list.length) % list.length] as T;
@@ -96,4 +98,4 @@ export function overTheHill(over: { hem: 'lit' | 'pale' | 'out'; hers: boolean }
   return nth(OVER_THE_HILL[of], Math.floor(night / 2)).replaceAll('%', name ?? 'her');
 }
 
-export const everyCaption = (): string[] => [...Object.values(TRUSTED).flat(), ...Object.values(CLOSING).flat(), ...Object.values(NOTHING_SEEN), ...IN_TOWN, ...BOTH_IN_TOWN, ...Object.values(OVER_THE_HILL).flat(), ...WHICH.flatMap((w) => BY_THEN.map((b) => `${w}, ${b}`)), ...NOBODY_YET];
+export const everyCaption = (): string[] => [CUSHION, ...Object.values(TRUSTED).flat(), ...Object.values(CLOSING).flat(), ...Object.values(NOTHING_SEEN), ...IN_TOWN, ...BOTH_IN_TOWN, ...Object.values(OVER_THE_HILL).flat(), ...WHICH.flatMap((w) => BY_THEN.map((b) => `${w}, ${b}`)), ...NOBODY_YET];

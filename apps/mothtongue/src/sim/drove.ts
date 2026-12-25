@@ -5,8 +5,9 @@
 // put her thumb over her shoulder. It wasn't her. It was them.
 
 import { THATS_HER, HOSTS } from './words/camp.ts';
-import { takeSeats, type Before } from './camp.ts';
+import { takeSeats, type Before, type Camp } from './camp.ts';
 import { lampAt, soul, stepSoul, type Country } from './country.ts';
+import { can, meets } from './firsthand.ts';
 import { RING, gatherRound, hearth, sitHim, upright, type Sitter } from './fire.ts';
 import { emit, say, setState } from './harm.ts';
 import { stepHem } from './hem.ts';
@@ -18,6 +19,7 @@ import type { Solid, World } from './types.ts';
 import { clamp, flat } from './vec.ts';
 import type { Upland } from './gap.ts';
 import { FEWER, MORE, OWNS } from './words/drove.ts';
+import { FROM_THE_HIP } from './words/visit.ts';
 
 /** Where it is: in the one place on that road you could see it from. */
 export const DROVERS: readonly Stop[] = [{ key: 'yarrow', to: null, habit: 'forget', lamp: 'fire', at: 34.8, off: -4.3, light: [0.95, 0.55, 0.35], faces: 1.21 }];
@@ -145,4 +147,36 @@ export function overTheHill(world: World, dt: number): void {
     }
   }
   stepHem(world, dt);
+}
+
+/** First thing in the morning. He has been looking at what she has got on her back, and at how she carries it. */
+export function shepherd(world: World, dt: number): void {
+  const s = upOf(world).swing;
+  const c = (world.country as Country).camp as Camp;
+  if (c.part !== 'up' || (world.fair && world.fair.part !== 'road') || !c.round.includes('yarrow')) return;
+  const y = soul(world, 'yarrow');
+  const h = world.heroes.reduce((a, b) => (flat(b.pos, y.pos) < flat(a.pos, y.pos) ? b : a));
+  if (y.act === 'sleep' && c.t > 1.3) Object.assign(y, { act: 'sit', st: 0 });
+  if (y.act !== 'sleep') y.eyes = flat(h.pos, y.pos) < 10 ? h.pos : null;
+  s.t += dt;
+  const began = h.state === 'strike' && !s.on;
+  s.on = h.state === 'strike';
+  if (s.due !== null) {
+    if (world.t < s.due) return;
+    s.due = null;
+    s.t = 0;
+    y.hush = 0;
+    say(world, y.id, FROM_THE_HIP[s.n - 1] as string, flat(h.pos, y.pos) > 5 ? 'shout' : 'talk');
+    if (s.n === 3) meets(world, h, y, 'crook');
+    return;
+  }
+  if (can(h, 'crook') || s.n > 2) return;
+  if (s.n === 0) {
+    // Before she has got as far as the road.
+    if (c.t > 2.2 && y.hush <= 0 && flat(h.pos, y.pos) < 11) Object.assign(s, { n: 1, due: world.t });
+  } else if (began && flat(h.pos, y.pos) < 15 && s.t > (s.n === 1 ? 0.4 : 2.6)) {
+    // Once, to see what she does; and again, with that in mind.
+    s.n++;
+    s.due = world.t + 0.5;
+  }
 }

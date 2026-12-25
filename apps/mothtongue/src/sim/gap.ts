@@ -4,6 +4,8 @@
 //
 // There are five ways it can end. Three of them need other people to say something.
 
+import { meets } from './firsthand.ts';
+import { LIKE_THE_SHEEP } from './words/visit.ts';
 import { bonfire } from './bonfire.ts';
 import { FIRST_NIGHT, tagAlong, type Before } from './camp.ts';
 import { openCountry, send, soul, stepSoul, type Country } from './country.ts';
@@ -130,6 +132,8 @@ export interface Upland {
   /** What has been shouted up to her from the bottom, and how many windows there were alight up there when anybody last counted. */
   hailed: string[];
   windows: number;
+  /** How far an old man has got with showing her how to swing something, and whether he is about to say something about it. */
+  swing: { n: number; t: number; on: boolean; due: number | null };
 }
 
 const upOf = (world: World): Upland => world.upland as Upland;
@@ -273,6 +277,7 @@ export function theGap(seed: number, heroes = 1, said: readonly (readonly Saying
     by: 0,
     before,
     hailed: [],
+    swing: { n: 0, t: 0, on: false, due: null },
     windows: windowsOf(ledger(null, fame, 0).hem),
   };
   fit(world);
@@ -929,6 +934,7 @@ function stepOunce(world: World, dt: number): void {
   const l = loadOf(world, 'ounce') as Load;
   const h = world.heroes.find((q) => q.arms === 'ounce');
   if (h) {
+    if (!up.hailed.includes('carried')) up.hailed.push('carried');
     if (o.act !== 'ride') {
       o.act = 'ride';
       o.st = 0;
@@ -965,6 +971,28 @@ function stepOunce(world: World, dt: number): void {
   o.eyes = up.scene?.how === 'insulted' || up.answer === 'insulted' ? hisEyes(up.grutch.k) : world.heroes[0]?.pos ?? null;
   stepSoul(world, o, dt);
   Object.assign(l.pos, o.pos);
+  if (up.hailed.includes('carried') && up.settled !== null && !up.hailed.includes('climbs')) {
+    // She has been up and down this for nineteen years, and has just been carried up it by somebody who looks where they are going.
+    const by = world.heroes.reduce((a, b) => (flat(b.pos, o.pos) < flat(a.pos, o.pos) ? b : a));
+    // She is sitting by the side of the only road there is, so nobody gets by without being told.
+    const near_ = flat(by.pos, o.pos) < 7.5;
+    if (near_) o.eyes = by.pos;
+    if (!up.hailed.includes('sheep')) {
+      if (near_ && up.quiet <= 0 && up.scene === null && world.t - up.settled > 1.2) {
+        up.hailed.push('sheep');
+        speak(world, W.PIES, LIKE_THE_SHEEP[0] as string);
+        o.busy = 4.6;
+      }
+    } else {
+      o.busy = Math.max(0, o.busy - dt);
+      if (o.busy === 0) {
+        up.hailed.push('climbs');
+        speak(world, W.PIES, LIKE_THE_SHEEP[1] as string);
+        meets(world, by, o, 'climbs');
+      }
+    }
+    return;
+  }
   if (up.answer !== null || up.quiet > 0 || o.hush > 0) return;
   const near = Math.min(...world.heroes.map((q) => flat(q.pos, o.pos)));
   if (near < 4.4 && o.turns < W.BY_THE_WATER.length && o.busy === 0) speak(world, W.PIES, nth(W.BY_THE_WATER, o.turns++));

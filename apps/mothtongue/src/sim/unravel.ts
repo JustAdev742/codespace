@@ -7,11 +7,11 @@ import { CRIES } from './cries.ts';
 import { emit } from './harm.ts';
 import { MISTAKEN, type Life } from './legend.ts';
 import { strongest } from './sayings.ts';
-import type { SoulKey } from './souls.ts';
+import { idOf, isHill, soulName, type SoulKey } from './souls.ts';
 import type { Detail, Tale, Telling, Truth } from './tale.ts';
 import { DT, type CryId, type Hero, type Intent, type PartId, type World } from './types.ts';
 import { changeLine } from './words/road.ts';
-import { ADDRESS, IT_WAS, PASSING_THROUGH, ROUND_THE_FIRE } from './words/unravel.ts';
+import { ADDRESS, IT_WAS, PASSING_THROUGH, ROUND_THE_FIRE, ROUND_THE_OTHER } from './words/unravel.ts';
 
 /** A set-up, up to three lies, and a punchline: fifteen seconds of it at the very most. */
 export const FILM = {
@@ -64,6 +64,8 @@ export interface Sight {
 
 export interface Reel {
   hero: number;
+  /** It is about something that happened up on the hill, and they were all sitting on the other side of it. */
+  over: boolean;
   town: string;
   name: string | null;
   tale: string;
@@ -79,27 +81,30 @@ export interface Reel {
 
 const CRY_OF: Readonly<Record<string, CryId>> = Object.fromEntries(Object.entries(MISTAKEN).map(([cry, thing]) => [thing, cry as CryId]));
 /** Nobody screamed any of these. He had nothing else to go on, and told it anyway. */
-const NEVER_SHOUTED = new Set(['back', 'asleep', 'up', 'aside']);
+const NEVER_SHOUTED = new Set(['back', 'asleep', 'up', 'aside', 'boot', 'ounce', 'lamb', 'under']);
 
 function sightOf(d: Detail): Sight {
   const { truth } = d;
-  const cry = truth.deed === 'bonfire' && !NEVER_SHOUTED.has(truth.prop) ? CRY_OF[d.thing] : undefined;
+  const cry = (truth.deed === 'bonfire' || truth.deed === 'pass') && !NEVER_SHOUTED.has(truth.prop) ? CRY_OF[d.thing] : undefined;
   // The first of them all: she shouted that before anybody had made it into anything.
   const shout = cry ? (truth.shout ?? CRIES[cry].shout) : truth.deed === 'ferry' && truth.prop === 'goat' ? CRIES.horns.shout : null;
-  return { detail: d, truth, shout, who: truth.witness, place: truth.place, really: IT_WAS[truth.prop] ?? '' };
+  return { detail: d, truth, shout: shout || null, who: truth.witness, place: truth.place, really: IT_WAS[truth.prop] ?? '' };
 }
 
 /** The reel for one story, as one town has it. */
 export function reelFrom(tale: Tale, hero: number, town: string, name: string | null): Reel {
+  const over = tale.deed === 'pass';
   const undoings = [...tale.tellings].reverse().map((telling, i, all): Undoing => {
-    const [name, home] = ADDRESS[telling.teller as SoulKey] ?? [PASSING_THROUGH[telling.teller] ?? telling.teller, ''];
-    const [who, where] = [name, telling.fire ? ROUND_THE_FIRE : home];
+    const from = telling.teller as SoulKey;
+    const [name, home] = ADDRESS[from] ?? [PASSING_THROUGH[from] ?? (isHill(from) ? soulName(idOf(from)) : from), ''];
+    const [who, where] = [name, telling.fire ? (over ? ROUND_THE_OTHER : ROUND_THE_FIRE) : home];
     // Whatever had already been forgotten by the time it got to them.
     const gaps = all[i + 1]?.gaps ?? [];
     return { telling, who, where, line: changeLine(telling), was: { details: telling.after, gaps: telling.gaps }, is: { details: telling.before, gaps } };
   });
   return {
     hero,
+    over,
     town,
     name,
     tale: tale.id,
@@ -150,9 +155,15 @@ const LINGERS = 1.3;
 const STILL_ENOUGH = new Set(['move', 'sit', 'wedged']);
 
 /** There is a thread hanging off her. */
-export const loose = (world: World, h: Hero): boolean => world.phase === 'town' && h.said.length > 0 && !world.heroes.some((q) => q.pull);
+export const loose = (world: World, h: Hero): boolean => world.phase === 'town' && (h.said.length > 0 || h.shed !== null) && !world.heroes.some((q) => q.pull);
 
 function letsGo(world: World, h: Hero): void {
+  const p = h.pull;
+  if (p && world.country) {
+    // All the way to the end of it. Somebody may have something to say about that.
+    const { n, s } = beatAt(p.reel, p.t);
+    if (n > p.reel.undoings.length && s >= FILM.parts) world.country.saw = { hero: h.id, t: world.t };
+  }
   h.pull = null;
   emit(world, { type: 'pull', hero: h.id, on: false });
 }

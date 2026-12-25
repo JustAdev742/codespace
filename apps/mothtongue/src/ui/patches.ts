@@ -177,7 +177,7 @@ const PICTURES: Record<Patch, (c: CanvasRenderingContext2D, u: number) => void> 
 };
 
 /** What there is to do with a pair of arms, and with a mouth. */
-export type Doing = 'lift' | 'drop' | 'throw' | 'say';
+export type Doing = 'lift' | 'drop' | 'throw' | 'say' | 'cut';
 const sack = (c: CanvasRenderingContext2D, u: number, x: number, y: number, k: number): void => {
   const s = (p: Pt[]): Pt[] => p.map(([a, b]): Pt => [(x + a * k) * u, (y + b * k) * u]);
   satin(c, s([[-0.3, 0.32], [-0.38, 0.06], [-0.24, -0.18], [-0.08, -0.25], [0.1, -0.25], [0.27, -0.16], [0.38, 0.08], [0.29, 0.33]]), 0.25, u * 0.052, { ...BOOT, color: '#a9793f', shine: '#ecc78e' }, 3);
@@ -219,6 +219,18 @@ const DOINGS: Record<Doing, (c: CanvasRenderingContext2D, u: number) => void> = 
     sack(c, u, 0, 0, 0.8);
     c.restore();
   },
+  // Open, on either side of it.
+  cut: (c, u) => {
+    const s = (p: Pt[]): Pt[] => p.map(([x, y]): Pt => [x * u, y * u]);
+    const steel = { ...PALE, color: '#c9c6b8', shine: '#fff8e4' };
+    for (const m of [-1, 1]) {
+      const at = (d: number, off = 0): Pt => [m * (0.42 * d + 0.9 * off), 0.16 - 0.9 * d + 0.42 * off];
+      satin(c, s([at(-0.12, -0.05), at(0.3, -0.1), at(0.98, -0.02), at(0.3, 0.08), at(-0.1, 0.07)]), m * 0.5, u * 0.05, steel, 5 + m);
+      stem(c, s(arc(-m * 0.36, 0.62, 0.21, 0, Math.PI * 2, 20)), u * 0.1, MADDER, 8 + m);
+      stem(c, s([at(-0.08), [-m * 0.22, 0.44]]), u * 0.1, MADDER, 12 + m);
+    }
+    stem(c, s([[-0.86, -0.4], [-0.4, -0.5], [0, -0.44], [0.4, -0.38], [0.86, -0.46]]), u * 0.085, GILT, 3, 0.4);
+  },
   // Out with it.
   say: (c, u) => {
     const s = (p: Pt[]): Pt[] => p.map(([x, y]): Pt => [x * u, y * u]);
@@ -234,6 +246,7 @@ const CLOTH: Record<Patch | Doing, readonly [[number, number, number], string, s
   drop: [[62, 72, 52], '#b7a47a', '#fff0c8'],
   throw: [[44, 54, 98], '#b7a47a', '#fff0c8'],
   say: [[196, 180, 142], '#7d2119', '#d4614c'],
+  cut: [[44, 54, 98], '#b7a47a', '#fff0c8'],
   ring: [[118, 34, 26], '#c98a2c', '#ffdf8e'],
   strike: [[44, 54, 98], '#b7a47a', '#fff0c8'],
   jump: [[44, 54, 98], '#b7a47a', '#fff0c8'],

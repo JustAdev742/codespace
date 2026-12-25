@@ -176,7 +176,9 @@ export class Fx {
   /** Where there is somebody asleep, soonest woken first. */
   private readonly windows: readonly THREE.Vector3[];
   /** What he has let out of his mouth, and how far it has got. */
-  private readonly flights: { t: number; take: number; wait: number; size: number; seed: number; legs: THREE.Vector3[] }[] = [];
+  /** How long since something was let go of in a kitchen. */
+  private indoors = 9;
+  private readonly flights: { t: number; take: number; wait: number; size: number; seed: number; legs: THREE.Vector3[]; lift?: number; calm?: number }[] = [];
   private flown = 0;
   private trail = 0;
   /** Somebody else who is her, and hits like it. */
@@ -506,6 +508,54 @@ export class Fx {
       case 'jostle':
         if (person) P.ring(person.pos.x, person.pos.y, person.pos.z, 4, 1.4, 0.09);
         break;
+      case 'cut': {
+        // That is the last of it. It went out at the door, and nobody ran after it.
+        const a = hero && this.heroes[hero.id];
+        if (!hero || !a) break;
+        // From between the two hands of whoever it was.
+        const by = world.country?.souls.find((q) => q.id === e.who);
+        const from = a.body.joint(BONE.chest, new V());
+        if (by) from.lerp(new V(by.pos.x, from.y, by.pos.z), 0.55);
+        this.indoors = 0;
+        const out = world.upland || !world.country?.open ? { x: Math.sin(hero.yaw), z: Math.cos(hero.yaw) } : null;
+        const legs = [from.clone(), from.clone().add(new V(0.05, 0.12, 0.04)), from.clone().setY(hero.pos.y + 1.24)];
+        const go = (x: number, up: number, z: number): void => void legs.push(new V(x, hero.pos.y + up, z));
+        if (out) for (const [d, up] of [[2.4, 2.1], [6, 4.4], [13, 9], [26, 17]] as const) go(hero.pos.x + out.x * d, up, hero.pos.z + out.z * d);
+        else
+          for (const [u, v, up] of [[DOOR.u + 0.6, DOOR.v + 0.05, 1.3], [DOOR.u - 0.8, DOOR.v, 1.42], [DOOR.u - 3.2, DOOR.v - 0.8, 2.5], [-3, -5, 9], [-9, -16, 19]] as const) {
+            const p = inTown(u, v);
+            go(p.x, up, p.z);
+          }
+        this.flights.push({ t: 0, take: 7.2, wait: 0.62, size: 0.12, seed: hash(world.seed + 7), legs, lift: 1.9, calm: 0.16 });
+        // And whatever it was hanging by.
+        for (let i = 0; i < 15; i++) {
+          const w = hash(i + 41) * Math.PI * 2;
+          const gold = i % 3 === 0;
+          let t = -0.42 - 0.5 * hash(i * 3 + 2);
+          const root = from.clone().add(new V((hash(i * 5) - 0.5) * 0.2, 0.1 - 0.4 * hash(i * 7), (hash(i * 9) - 0.5) * 0.2));
+          const v = new V(Math.sin(w) * 0.35, 0.5 + 0.7 * hash(i + 11), Math.cos(w) * 0.35);
+          const long = 0.05 + 0.08 * hash(i + 3);
+          this.floss.add({
+            width: 0.008, color: tint(gold ? 'gold' : i % 2 ? 'madder' : 'oat', 1), glow: gold ? 0.3 : 0.12, loose: 0.5, head: 0,
+            live: (s, dt) => {
+              t += dt;
+              s.head = t > 0 ? 1 : 0;
+              if (t <= 0) return true;
+              v.y -= 1.5 * dt;
+              v.multiplyScalar(Math.exp(-dt * 0.9));
+              root.addScaledVector(v, dt);
+              root.y = Math.max(root.y, hero.pos.y + 0.02);
+              const turn = w + t * 2.6;
+              s.a.set(root.x + Math.sin(turn) * long, root.y + 0.03 * Math.cos(t * 5 + i), root.z + Math.cos(turn) * long);
+              s.b.set(root.x - Math.sin(turn) * long, root.y, root.z - Math.cos(turn) * long);
+              s.c.copy(root).setY(root.y + 0.03);
+              s.tail = smooth(clamp((t - 2.6) / 0.8, 0, 1));
+              return t < 3.4;
+            },
+          });
+        }
+        break;
+      }
       case 'moth': {
         const f = this.folk[e.who];
         const from = f ? f.body.joint(BONE.jaw, new V()) : new V();
@@ -542,6 +592,8 @@ export class Fx {
   update(world: World, dt: number, real: number, cam: THREE.Vector3): void {
     this.puffs.update(dt, cam);
     this.rings.update(real);
+    if (this.indoors < 9 && (this.indoors += real) < 9) this.moths.nearer(0.3, 0.7);
+    else this.moths.nearer(2, 4.6);
     this.moths.update(real);
     const at = new V();
     for (const w of this.waves) {
@@ -613,7 +665,7 @@ export class Fx {
       }
       // Slowly at first, so that everybody sees it.
       const last = f.legs.length - 1;
-      const lift = Math.min(1.15, f.take * 0.3);
+      const lift = f.lift ?? Math.min(1.15, f.take * 0.3);
       const u = t < lift ? (t / lift) * 2 : 2 + ((t - lift) / (f.take - lift)) ** 1.25 * (last - 2);
       const k = Math.min(last - 0.001, u);
       const i = Math.floor(k);
@@ -621,7 +673,7 @@ export class Fx {
       const g = (j: number): THREE.Vector3 => f.legs[Math.max(0, Math.min(last, j))] as THREE.Vector3;
       const c = (x0: number, x1: number, x2: number, x3: number): number => 0.5 * (2 * x1 + (x2 - x0) * q + (2 * x0 - 5 * x1 + 4 * x2 - x3) * q * q + (3 * x1 - x0 - 3 * x2 + x3) * q * q * q);
       const p = new V(c(g(i - 1).x, g(i).x, g(i + 1).x, g(i + 2).x), c(g(i - 1).y, g(i).y, g(i + 1).y, g(i + 2).y), c(g(i - 1).z, g(i).z, g(i + 1).z, g(i + 2).z));
-      const wander = 0.1 + 0.5 * smooth(t / 3) * smooth((f.take - t) / 0.7);
+      const wander = (0.1 + 0.5 * smooth(t / 3) * smooth((f.take - t) / 0.7)) * (f.calm === undefined ? 1 : lerp(f.calm, 1, smooth((t - 4) / 2)));
       p.y += wander * Math.sin(t * 5.3 + f.seed * 20);
       p.x += wander * Math.sin(t * 3.1 + f.seed * 40);
       const m = own[slot] ?? { pos: p.clone(), yaw: 0, size: f.size };

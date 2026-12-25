@@ -13,6 +13,8 @@ interface At {
   x: number;
   y: number;
   z: number;
+  /** For somewhere there isn't room for a big one. */
+  size?: number;
 }
 
 export class Label {
@@ -23,6 +25,7 @@ export class Label {
   private readonly spare = new THREE.Vector3();
   private key = '';
   private out = 0;
+  private big = 1;
   private swing = 0;
   private spin = 0;
   private t = 0;
@@ -65,6 +68,7 @@ export class Label {
       }
       if (!same) this.was.set(at.x, at.y, at.z);
       this.at.set(at.x, at.y, at.z);
+      this.big = at.size ?? 1;
     }
     this.mesh.visible = this.out > 0.02 && this.key !== '';
     if (!this.mesh.visible) return;
@@ -76,7 +80,7 @@ export class Label {
     this.swing = clamp(this.swing + this.spin * Math.min(real, 0.03), -0.9, 0.9);
     // It is as big as it has to be to be read, from however far off anybody has noticed it.
     const far = this.at.distanceTo(cam.position) * Math.tan((cam.fov * Math.PI) / 360);
-    const size = clamp(far * 0.125, HIGH, 1.5) * smooth(this.out) * (1 + 0.12 * (1 - this.out));
+    const size = clamp(far * 0.125, HIGH, 1.5) * this.big * smooth(this.out) * (1 + 0.12 * (1 - this.out));
     this.mesh.quaternion.copy(cam.quaternion);
     this.mesh.rotateZ(this.swing + 0.05 * Math.sin(this.t * 1.9) - 0.05);
     this.mesh.scale.set(size * (this.cloths.get(this.key)?.wide ?? 1), size, 1);

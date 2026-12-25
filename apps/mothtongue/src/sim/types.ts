@@ -498,6 +498,8 @@ export type SimEvent =
   | { type: 'settled'; how: string }
   | { type: 'shed'; hero: number; on: boolean; who: number }
   | { type: 'learns'; hero: number; who: number; craft: Craft }
+  /** Something that will never be said of her again. */
+  | { type: 'cut'; hero: number; who: number; thing: ThingId }
   | { type: 'duel'; act: string; hero?: number; who?: number; x?: number; z?: number; n?: number }
   | { type: 'hem'; act: string; n?: number }
   | { type: 'blow'; blow: number; who: number }

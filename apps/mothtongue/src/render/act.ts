@@ -1,5 +1,6 @@
 // Acting. The simulation says what somebody is doing; this says what it looks like on them.
 
+import { BOWL, TUCKS_IN } from '../sim/visit.ts';
 import * as THREE from 'three';
 import type { Puppet } from '../sculpt/jobs.ts';
 import { BONE } from '../sculpt/rig.ts';
@@ -1040,6 +1041,10 @@ export class HeroActor {
   landed = false;
   /** How wet she is, and how far up. It goes in at once, and comes out by about the time anybody has stopped mentioning it. */
   wet = new THREE.Vector2(0, 2);
+  /** Whether there is somewhere to put a bowl down. */
+  private table = false;
+  /** How much of a darn there is on her left elbow. */
+  darn = { value: 0 };
   /** The Tongue's tip, for the brushstroke it leaves. */
   readonly tip = new THREE.Vector3();
   readonly neck = new THREE.Vector3();
@@ -1928,6 +1933,9 @@ export class HeroActor {
     } else this.wet.x = Math.max(0, this.wet.x - dt / 95);
     if (world.country?.dusk && world.t < 1 && world.phase === 'road') this.wet.set(Math.max(this.wet.x, 0.9), 2);
     if (world.first?.part === 'yard' || world.phase === 'cornered') this.wet.x = 0;
+    // It goes in a row at a time, while she has hold of it.
+    const at_ = world.country?.town.visit;
+    this.darn.value = h.craft.includes('darned') ? 1 : at_?.hero === h.id && at_.part === 'sat' ? clamp((at_.t - 3.2) / 9.5, 0, 0.96) : 0;
     this.idle = speed < 0.3 && h.state === 'move' ? this.idle + dt : 0;
     const phase = b.phase * TURN;
     const run = clamp(speed / RUN, 0, 1);
@@ -1978,8 +1986,8 @@ export class HeroActor {
       want = clamp(Math.atan2(Math.sin(yawTo(at, eyes) - yaw), Math.cos(yawTo(at, eyes) - yaw)), -1.1, 1.1);
       down = clamp(Math.atan2(at.y + 1.5 - eyes.y, Math.max(0.6, Math.hypot(eyes.x - at.x, eyes.z - at.z))), world.upland ? -0.55 : -0.3, 0.55);
     }
-    const log = world.country?.camp && h.state === 'sit' ? attention(world, h) : null;
-    if (world.country?.camp && h.state === 'sit') {
+    const log = world.phase === 'fire' && h.state === 'sit' ? attention(world, h) : null;
+    if (world.phase === 'fire' && h.state === 'sit') {
       eyes = log ?? { x: at.x + Math.sin(yaw) * 4, y: at.y + 0.5, z: at.z + Math.cos(yaw) * 4 };
       want = clamp(Math.atan2(Math.sin(yawTo(at, eyes) - yaw), Math.cos(yawTo(at, eyes) - yaw)), -1.15, 1.15);
       down = clamp(Math.atan2(at.y + 1.12 - eyes.y, Math.max(0.6, Math.hypot(eyes.x - at.x, eyes.z - at.z))), -0.55, 0.5);
@@ -2172,7 +2180,7 @@ export class HeroActor {
       }
 
       case 'sit': {
-        if (world.country?.camp) {
+        if (world.phase === 'fire') {
           [wide, gape, brow] = this.bySomebodysFire(h, t);
           break;
         }
@@ -2190,7 +2198,12 @@ export class HeroActor {
         q.snap = 1.4;
         // Down to the bowl, up again, and a bit of a think in between.
         const u = (t * 0.27) % 1;
-        const has = s > 1.1;
+        // Somebody has hold of her elbow, and there will be nothing to eat until she has finished with it.
+        const visit = world.country?.town.visit;
+        const mending = visit?.hero === h.id && visit.part !== 'waits' && (visit.part !== 'eat' || visit.t < TUCKS_IN) ? visit : null;
+        const has = s > 1.1 && !mending;
+        // There is a table, this time. It stays on that.
+        this.table = visit?.hero === h.id && visit.part === 'eat';
         const up = has ? hump(u, 0.16, 0.52) : 0;
         const dip = has ? hump(u, 0.0, 0.2) : 0;
         q.hips(0, low, -0.02, -0.04);
@@ -2203,6 +2216,11 @@ export class HeroActor {
         q.handR(lerp(-0.12, -0.05, Math.max(dip, up)), lerp(0.8 + low, 1.13 + low, up), lerp(0.36, 0.25, up), 0.4);
         gape = 0.25 * hump(u, 0.28, 0.42) * (has ? 1 : 0) + 0.06 * Math.max(0, Math.sin(t * 9)) * ramp(u, 0.45, 0.5) * (1 - ramp(u, 0.7, 0.8));
         brow = 0.15;
+        if (this.table && has) {
+          q.spine(0.17 + 0.09 * dip - 0.04 * up + 0.02 * Math.sin(t * 0.9), 0.05 * Math.sin(t * 0.5));
+          q.handL(0.17, 0.6, 0.4, 0.7);
+          q.handR(lerp(-0.1, -0.05, up), lerp(0.735, 1.13 + low, up), lerp(0.4, 0.25, up), 0.5);
+        }
         if (much(h, 'hot')) {
           // It was hot enough already. She has it on her knees, and is keeping her hands well out of it.
           const w = 0.03 * Math.sin(t * 1.7);
@@ -2212,7 +2230,24 @@ export class HeroActor {
           q.handR(-0.5, 0.7 + low - w, 0.3, 0.4);
           gape = 0.12 * hump(u, 0.2, 0.5);
         }
-        for (const m of this.meal) m.visible = has;
+        if (mending) {
+          const back = mending.part === 'sat' ? (mending.done === null ? 0 : ramp(mending.t - mending.done, 0.15, 0.7)) : 1;
+          const given = (mending.part === 'sat' ? ramp(mending.t, 1.5, 2.3) : 0) * (1 - back);
+          // It is hers again. She has a look at it.
+          const look = mending.part === 'sat' ? back : 1 - ramp(mending.t, 0.1, 0.7);
+          // She only flinches when she remembers there is a needle in it.
+          const ow = given * hump((t * 0.115) % 1, 0.3, 0.34);
+          q.spine(0.1 + 0.02 * Math.sin(t * 0.9), 0.1 * given, -0.05 * given);
+          q.shrug(0.5 * ow);
+          q.head(lerp(lerp(0.12, 0.2, given), 0.3, look) + 0.02 * Math.sin(t * 0.7), lerp(this.look * 0.85, 0.62, look), 0.08 * given + 0.05 * Math.sin(t * 0.5) - 0.12 * look);
+          q.handL(lerp(lerp(0.16, 0.34, given), 0.02, look), lerp(lerp(0.7, 0.76, given), 1.0, look) + low + 0.03 * ow, lerp(lerp(0.36, 0.3, given), 0.3, look), lerp(lerp(0.6, 1.1, given), 1.5, look));
+          // And feels where it was.
+          q.handR(lerp(-0.14, 0.2, look * ramp(t % 1.6, 0.2, 0.5) * (1 - ramp(t % 1.6, 1.1, 1.4))), lerp(0.67, 0.86, look) + low, lerp(0.36, 0.42, look), 0.5);
+          gape = 0.07 * ow;
+          wide = 0.2 + 0.5 * ow;
+          brow = lerp(0.1, 0.5, ow);
+        }
+        this.meal.forEach((m, i) => (m.visible = has && (i > 0 || !this.table)));
         break;
       }
 
@@ -2691,11 +2726,20 @@ export class HeroActor {
   /** The bowl goes in the hand that isn't doing anything, and the spoon in the one that is. */
   private serve(yaw: number): void {
     const [bowl, spoon] = this.meal;
-    if (!bowl?.visible || !spoon) return;
+    if (!spoon?.visible || !bowl) return;
     const b = this.body;
     const l = b.joint(BONE.handL, new THREE.Vector3());
     const r = b.joint(BONE.handR, new THREE.Vector3());
     const f = forward(yaw);
+    const mouth = b.joint(BONE.jaw, new THREE.Vector3()).add(new THREE.Vector3(f.x * 0.17, 0, f.z * 0.17));
+    if (this.table) {
+      const to = new THREE.Vector3(BOWL.x, b.root.elements[13] as number + BOWL.up + 0.07, BOWL.z);
+      const k = smooth(clamp((r.y - to.y - 0.12) / 0.2, 0, 1));
+      const d = to.lerp(mouth, k).clone().sub(r).normalize();
+      spoon.matrix.compose(to.addScaledVector(d, -0.3 * SPOON), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d), new THREE.Vector3(SPOON, SPOON, SPOON));
+      spoon.matrixWorldNeedsUpdate = true;
+      return;
+    }
     if (l.distanceTo(r) > 0.75) {
       // Nobody is holding it. It is on her knees, with the spoon stood up in it.
       const k = b.joint(BONE.shinL, new THREE.Vector3()).add(b.joint(BONE.shinR, new THREE.Vector3())).multiplyScalar(0.5);
@@ -2707,7 +2751,6 @@ export class HeroActor {
     // Between her two hands, on her knees, whichever of them is there.
     bowl.matrix.makeRotationY(yaw).setPosition(l.x + f.x * 0.09 - f.z * 0.1, l.y + 0.025, l.z + f.z * 0.09 + f.x * 0.1);
     const to = new THREE.Vector3(l.x + f.x * 0.12 - f.z * 0.1, l.y + 0.06, l.z + f.z * 0.12 + f.x * 0.1);
-    const mouth = b.joint(BONE.jaw, new THREE.Vector3()).add(new THREE.Vector3(f.x * 0.17, 0, f.z * 0.17));
     // It points at whichever of the two it is nearer.
     const k = smooth(clamp((r.y - l.y - 0.08) / 0.34, 0, 1));
     const d = to.lerp(mouth, k).clone().sub(r).normalize();

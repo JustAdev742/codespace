@@ -94,6 +94,8 @@ const SIDE = 9.6;
 export const DOOR = { u: 6.1, v: 0.4, wide: 0.84, high: 1.78 } as const;
 /** What there is inside. */
 export const ROOM = { u0: 6.3, u1: 9.9, v0: -1.6, v1: 2.0 } as const;
+/** One stool, at the end of a table that has a place laid at it. */
+export const STOOL = { u: 7.3, v: 1.2, high: 0.42 } as const;
 /** The way into the inn yard, and the yard. */
 export const YARD = { u0: 2.6, u1: 9.2, v0: -14.4, v1: -7.6, door: 4.6, wide: 2.5 } as const;
 

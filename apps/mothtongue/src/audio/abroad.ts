@@ -1,7 +1,7 @@
 // What there is to hear once she is out of the field: a night with a river in it, six people who can't keep
 // anything to themselves, a morning, and a town that is singing about somebody.
 
-import { lampAt, type Country } from '../sim/country.ts';
+import { lampAt, soul, type Country } from '../sim/country.ts';
 import { has } from '../sim/legend.ts';
 import { offRiver, riverHalf } from '../sim/lie.ts';
 import { ROAD } from '../sim/place.ts';
@@ -92,6 +92,7 @@ export class Abroad {
   private flutter = 0;
   private bleat = 5;
   private spoon = 0;
+  private stitch = -1;
   private fed = -99;
   /** Where the song has got to, so that nobody has to start again when somebody comes to listen. */
   private asked = '';
@@ -284,13 +285,27 @@ export class Abroad {
         // Somebody has wedged the inn door open with a loaf.
         this.fed = now;
         break;
+      case 'shed':
+        // Like a coat. There is somebody indoors who isn't having any of it.
+        ears.start('cloth', { gain: 0.6, rate: e.on ? 0.95 : 0.62, bus: 'near' });
+        ears.start(e.on ? 'sew' : 'linen', { gain: 0.42, wait: 0.12, bus: 'near' });
+        break;
+      case 'learns':
+        band.plain(now + 0.5);
+        break;
+      case 'cut':
+        ears.start('snip', { gain: 0.95, wait: 0.34, bus: 'near' });
+        ears.start('linenOut', { gain: 0.2, wait: 0.5, rate: 1.2, bus: 'near' });
+        ears.start('flutter', { gain: 0.5, wait: 0.75, bus: 'near', echo: 0.2 });
+        break;
       case 'knock':
         ears.there('knuckles', SINGING, 0.95, { carry: 10, echo: 0.2 });
         inn.hush(now);
         break;
       case 'sit':
         ears.start('bench', { gain: 0.6 });
-        this.spoon = now + 1.3;
+        // At one place she has breakfast at, there is something to be seen to first.
+        this.spoon = c.town.visit ? Infinity : now + 1.3;
         break;
       case 'pull':
         if (e.on && h.pull) this.pull(h.pull);
@@ -521,6 +536,17 @@ export class Abroad {
       }
     }
 
+    const v = c.town.visit;
+    if (v?.part === 'eat' && v.t > 1.5 && this.spoon === Infinity) {
+      ears.start('crocks', { gain: 0.2, bus: 'near' });
+      this.spoon = now + 0.7;
+    }
+    // In, through, and all the way up. It goes quicker towards the end, because there is less of it.
+    if (v?.part === 'sat' && v.n > 0 && !h.pull) {
+      const u = Math.floor(soul(world, 'lovage').st * 0.46 - 0.3);
+      if (soul(world, 'lovage').act === 'mend' && u !== this.stitch && u >= 0) ears.start('draw', { n: 0, gain: 0.16, rate: 1.5 + 0.05 * (u % 3), bus: 'near' });
+      this.stitch = u;
+    }
     // Nobody hurries porridge.
     if (h.state === 'sit' && now > this.spoon && world.phase === 'town') {
       this.spoon = now + 1.15 + 0.5 * Math.abs(Math.sin(now * 3.1));

@@ -10,7 +10,8 @@ import { endCry } from './belief.ts';
 import { makeHero, makePerson } from './bonfire.ts';
 import { put, send, soul, stepSoul, type Country } from './country.ts';
 import { AFTER, AISLE, MARKS, SEATS, SITS, STAGE, STANDS, STEPS, onStage, postAt, propsOfFair } from './fairground.ts';
-import { meets } from './firsthand.ts';
+import { meets, SLIDES, stillSaid } from './firsthand.ts';
+import { HANGING_OFF, ONLY_JUST_MET } from './words/visit.ts';
 import { emit, outOfIt, say, setState } from './harm.ts';
 import { stepHero } from './hero.ts';
 import { tieKnots } from './knots.ts';
@@ -141,7 +142,7 @@ export function openFair(world: World): Fair {
   r.pos = { ...at, y: world.ground(at.x, at.z) };
   world.rival = r;
   // Whatever anybody says about her head, there is somebody else here with the same said about theirs.
-  const mine = arrive(c.tales[0] ?? taleOfTheFerry(0), TOWN).find((s) => s.part === 'head');
+  const mine = stillSaid(c.life[0], arrive(c.tales[0] ?? taleOfTheFerry(0), TOWN)).find((s) => s.part === 'head');
   const old = arrive(taleOfTheFerry(0), TOWN)[0] as Saying;
   if (up) up.quiet = 0;
   return {
@@ -275,12 +276,15 @@ function begin(world: World): void {
   emit(world, { type: 'gate', known: true });
   for (const h of world.heroes) {
     const tale = c.tales.find((t) => t.who === h.id) ?? c.tales[0] ?? taleOfTheFerry(h.id);
-    const said = strongest(arrive(tale, TOWN)).filter((s) => h.id !== 0 || s.part !== 'head');
+    const life = c.life.find((l) => l.hero === h.id);
+    const said = strongest(stillSaid(life, arrive(tale, TOWN))).filter((s) => h.id !== 0 || s.part !== 'head');
     f.sewing.push(...said.map((s) => ({ hero: h.id, s })));
     h.said = [];
     h.state = 'held';
     h.st = 0;
-    c.life.find((l) => l.hero === h.id)?.known.push({ town: TOWN, name: nameFor(said), said, gaps: missing(tale) });
+    life?.known.push({ town: TOWN, name: nameFor(said), said, gaps: missing(tale) });
+    // It got here in the night. This is as near as anybody can say to when.
+    if (life && !life.tales.some((t) => t.id === tale.id)) life.tales.push(tale);
     c.town.turned.push(h.id);
   }
 }
@@ -762,6 +766,25 @@ function passing(world: World, h: Hero): void {
 }
 type Vecs = { pos: Vec3 };
 
+/** Two people in grey, by a stall. They will say what they can see. It isn't up to them to do anything about it. */
+function inGrey(world: World, h: Hero): void {
+  const f = fairOf(world);
+  const c = country(world);
+  if (c.saw && world.t - c.saw.t > 2.5) c.saw = null;
+  if (h.pull || f.quiet > 0) return;
+  const [flint, hale] = [soul(world, 'flint'), soul(world, 'hale')];
+  const say_ = (s: typeof flint, k: string, text: string): void => {
+    if (f.once.includes(k)) return;
+    f.once.push(k);
+    s.eyes = { x: h.pos.x, y: h.pos.y + 1.2, z: h.pos.z };
+    speak(world, s.id, text, 'talk');
+  };
+  if (c.saw?.hero === h.id && flat(h.pos, hale.pos) < SLIDES + 1) {
+    c.saw = null;
+    say_(hale, 'met', ONLY_JUST_MET);
+  } else if (h.shed && flat(h.pos, flint.pos) < 6.4) say_(flint, 'hanging', HANGING_OFF);
+}
+
 /** Whoever is standing about in the middle of it finds that they have something to look at over there. */
 function leaveThem(world: World, m: { x: number; z: number }): void {
   const apart = 2.9;
@@ -818,6 +841,7 @@ function afterwards(world: World, given: readonly Intent[], dt: number): void {
         l.pos.z += (bale.z - l.pos.z) * k;
         l.vel = { x: 0, y: 0, z: 0 };
       }
+      inGrey(world, h);
       passing(world, h);
       const sat = !l.to && l.act === 'sit' && l.st > 0.8;
       if (sat) l.eyes = flat(h.pos, l.pos) < 12 ? eyes : null;

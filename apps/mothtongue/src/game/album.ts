@@ -17,7 +17,7 @@ import { fingers, page } from '../ui/page.ts';
 import { INK, RED, archway, bare, sprig, tape } from '../ui/sewn.ts';
 import type { Kept } from './film.ts';
 import type { Show } from './show.ts';
-import { byThen, closing, overTheHill, trusted } from './witness.ts';
+import { CUSHION, byThen, closing, overTheHill, trusted } from './witness.ts';
 
 /** More than this and nobody could make any of them out. */
 const MOST = 6;
@@ -144,7 +144,7 @@ export class Album {
       // Nobody ever sewed the river. It was only ever there.
       return { keep: truth.prop === 'goat' ? p.keep : null, paint: p.paint.texture, broad: p.paint.width / p.paint.height };
     }
-    if (truth.deed !== 'bonfire') return null;
+    if (truth.deed !== 'bonfire' && truth.deed !== 'pass') return null;
     // He was asleep at the time.
     if (truth.prop === 'asleep') return { keep: null, paint: null, broad: 1 };
     const o = this.odd.find((q) => q.prop === truth.prop);
@@ -249,7 +249,7 @@ export class Album {
     const known = town?.fed ? name(0) : undefined;
     const { fair, upland } = world;
     this.market = fair !== null;
-    this.words = { night: world.seed, line: fair && upland ? overTheHill({ hem: upland.hem.lit, hers: fair.won !== 1 }, name(0), world.seed) : closing(world.ending ?? 'silent', last, world.seed, this.pages.length, known, town?.fed && world.heroes.length > 1 ? name(1) : null) };
+    this.words = { night: world.seed, line: world.country?.snipped.length ? CUSHION : fair && upland ? overTheHill({ hem: upland.hem.lit, hers: fair.won !== 1 }, name(0), world.seed) : closing(world.ending ?? 'silent', last, world.seed, this.pages.length, known, town?.fed && world.heroes.length > 1 ? name(1) : null) };
     for (const p of [...this.pages, ...this.fame]) this.cloth.on.add(p.keep.mesh);
     this.cloth.group.visible = this.many > 0;
     this.t = 0;

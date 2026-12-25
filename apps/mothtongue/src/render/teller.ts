@@ -8,11 +8,13 @@ import type { ThingName } from '../sculpt/things.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
 import type { Made } from '../sculpt/jobs.ts';
 import { lampAt } from '../sim/country.ts';
+import { DROVERS } from '../sim/drove.ts';
 import { hearthOf, LOG, RING } from '../sim/fire.ts';
 import { SAYINGS } from '../sim/sayings.ts';
-import { NIGHT_POST, STOPS, makeSoul, type Post, type Soul, type SoulKey, type StrayKey } from '../sim/souls.ts';
+import { NIGHT_POST, STOPS, makeSoul, type AnyKey, type Post, type Soul, type SoulKey } from '../sim/souls.ts';
 import { HABITS, type Doing, type Size, type Telling, type ThingId } from '../sim/tale.ts';
 import type { World } from '../sim/types.ts';
+import { uplandY } from '../sim/upland.ts';
 import { ARCH, GATE, OUT, SQUARE, beside, inTown, townYaw, treadY } from '../sim/valley.ts';
 import { HEADS, Press, SILK, blaze, flat, plain, putFace, silk, under, type Sheet } from './draft.ts';
 import { GROUND } from './likeness.ts';
@@ -48,7 +50,7 @@ const FIRE_VIEW: View = { turn: 0.75, tall: 2.6, at: -0.05, mark: 0.46 };
 export type Guest = 'friend' | 'hood';
 /** Whoever that was, and whether they were sitting at a fire. */
 export type Teller = Pick<Telling, 'teller' | 'habit' | 'fire'>;
-type Anybody = SoulKey | StrayKey | Guest;
+type Anybody = AnyKey | Guest;
 /** How far off anybody stands to draw them, and how high up their own eyes are: low, so that whatever stands on the ground stands on a line. */
 const FAR = 12;
 const EYE = 0.42;
@@ -109,19 +111,27 @@ interface Stand {
   flicker: THREE.Object3D[];
   /** The mark, as it lies in the picture, if it isn't always the same one. */
   lies?: THREE.Object3D;
+  /** What they are all standing on. */
+  ground: (x: number, z: number) => number;
 }
 
 /** Whoever happened to be in the square: how far along, how far back, and who. */
-const CROWD: readonly (readonly [SoulKey, number, number])[] = [
+const CROWD: readonly (readonly [AnyKey, number, number])[] = [
   ['bannock', 0.02, 0],
   ['reeve', -0.98, -0.3],
   ['wick', 0.72, 0.3],
+];
+/** And in the other one. */
+const OTHERS: readonly (readonly [AnyKey, number, number])[] = [
+  ['mab', 0.02, 0],
+  ['fell', -1.06, -0.3],
+  ['nettle', 0.74, 0.3],
 ];
 
 export class Tellers {
   readonly views = VIEW;
   readonly cam = new THREE.PerspectiveCamera(20, TELLER_WIDE, 0.4, 260);
-  private readonly made: Record<ThingName, Made>;
+  private made: Record<ThingName, Made>;
   private readonly pieces: ReadonlyMap<ThingName, THREE.BufferGeometry>;
   private readonly locals: Locals;
   private readonly marks: readonly Embroidery[];
@@ -144,6 +154,11 @@ export class Tellers {
     this.marks = marks;
     // As much of a world as anybody needs to tell a story in.
     this.world = { t: 0, ground: treadY, country: { speech: this.speech } } as unknown as World;
+  }
+
+  /** There is another side to the hill. */
+  uphill(made: Record<ThingName, Made>): void {
+    this.made = made;
   }
 
   private set(key: SoulKey): Stand {
@@ -219,18 +234,18 @@ export class Tellers {
     const rig = new Rig([[0, 0, 0]]);
     const mark = new Embroidery(this.marks[stop] as Embroidery, rig.skeleton, GOLD_LAYER, { shadow: false });
     scene.add(silk(mark, 9, this.pixel), under(GROUND));
-    const st: Stand = { view: VIEW[key] as View, scene, people: [this.sitter(scene, key, makeSoul(key, post, 'tell'), 1)], mark, rig, faces, flicker };
+    const st: Stand = { view: VIEW[key] as View, scene, people: [this.sitter(scene, key, makeSoul(key, post, 'tell'), 1)], mark, rig, faces, flicker, ground: treadY };
     this.stands.set(key, st);
     return st;
   }
 
   /** `id` keeps the line round one of them from getting lost in the next. */
-  private sitter(scene: THREE.Scene, key: Anybody, soul: Soul, id: number): Sitter {
+  private sitter(scene: THREE.Scene, key: Anybody, soul: Soul, id: number, ground: Stand['ground'] = treadY): Sitter {
     const actor = this.guests.get(key as Guest) ?? this.locals.double(key as SoulKey);
     const thing = new THREE.Mesh(undefined, flat(id + 1, -1, { color: true }));
     thing.matrixAutoUpdate = false;
     scene.add(plain(actor.body, id), thing);
-    soul.pos.y = treadY(soul.pos.x, soul.pos.z);
+    soul.pos.y = ground(soul.pos.x, soul.pos.z);
     return { actor, soul, thing };
   }
 
@@ -238,27 +253,37 @@ export class Tellers {
   guest(name: Guest, actor: SoulActor): void {
     this.guests.set(name, actor);
     this.stands.delete(`fire/${name}`);
+    this.stands.delete(`drove/${name}`);
   }
 
   /** The same fire, whoever is sitting at it. */
-  private byTheFire(key: Anybody, habit: Doing): Stand | null {
-    const name = `fire/${key}`;
+  private byTheFire(key: Anybody, habit: Doing, over: boolean): Stand | null {
+    const name = `${over ? 'drove' : 'fire'}/${key}`;
     let st = this.stands.get(name);
     if (!st) {
       if (!this.guests.has(key as Guest) && !this.locals.knows(key as SoulKey)) return null;
       const { made } = this;
       const scene = new THREE.Scene();
-      const f = hearthOf(STOPS);
+      const ground = over ? uplandY : treadY;
+      const f = hearthOf(over ? DROVERS : STOPS);
+      f.y = ground(f.x, f.z);
       const faces: THREE.Object3D[] = [];
       const flicker: THREE.Object3D[] = [];
-      const put = (what: ThingName, p: { x: number; z: number }, id: number, yaw = 0): void => {
+      const put = (what: ThingName, p: { x: number; z: number }, id: number, yaw = 0, size = 1): void => {
         const m = new THREE.Mesh(geometryOf(made[what].skin), flat(id, -1, { color: true, stuff: true }));
-        m.position.set(p.x, treadY(p.x, p.z), p.z);
+        m.position.set(p.x, ground(p.x, p.z), p.z);
         m.rotation.y = yaw;
+        m.scale.setScalar(size);
         scene.add(m);
       };
-      const boat = beside(35.7, -5.6);
-      put('keelup', boat, 6, boat.yaw);
+      if (over) {
+        // Something to keep the sheep off, and a sheep.
+        put('hurdle', f.at(-3.1, 1.5), 6, f.yaw + 1.1);
+        put('sheep', f.at(-3.4, 0.1), 8, f.yaw + 0.9, 0.95);
+      } else {
+        const boat = beside(35.7, -5.6);
+        put('keelup', boat, 6, boat.yaw);
+      }
       put('hearthring', f, 4);
       const [a, r] = RING.first;
       const seat = f.at(a, r);
@@ -274,7 +299,7 @@ export class Tellers {
       faces.push(fire);
       scene.add(fire, under(GROUND));
       const soul = makeSoul((this.guests.has(key as Guest) ? 'pell' : key) as SoulKey, { ...seat, yaw, seat: LOG }, 'tell');
-      st = { view: FIRE_VIEW, scene, people: [this.sitter(scene, key, soul, 1)], mark: null, rig: new Rig([[0, 0, 0]]), faces, flicker };
+      st = { view: FIRE_VIEW, scene, people: [this.sitter(scene, key, soul, 1, ground)], mark: null, rig: new Rig([[0, 0, 0]]), faces, flicker, ground };
       this.stands.set(name, st);
     }
     // One of them may do one thing to it on one night, and something else on the next.
@@ -304,17 +329,19 @@ export class Tellers {
   }
 
   /** Nobody is telling it. This is who believes it; and they are doing whatever anybody does who believes that. */
-  crowd(said: readonly { thing: ThingId; size: Size }[]): void {
-    let st = this.stands.get('crowd');
+  crowd(said: readonly { thing: ThingId; size: Size }[], over = false): void {
+    const all = over && this.locals.knows('mab') ? OTHERS : CROWD;
+    const name = all === OTHERS ? 'others' : 'crowd';
+    let st = this.stands.get(name);
     if (!st) {
       const scene = new THREE.Scene();
       scene.add(under(GROUND));
-      const people = CROWD.map(([key, along, back], i) => {
+      const people = all.map(([key, along, back], i) => {
         const p = inTown(along, back);
         return this.sitter(scene, key, makeSoul(key, { x: p.x, z: p.z, yaw: townYaw(0), seat: 0 }), 1 + i * 2);
       });
-      st = { view: CROWD_VIEW, scene, people, mark: null, rig: new Rig([[0, 0, 0]]), faces: [], flicker: [] };
-      this.stands.set('crowd', st);
+      st = { view: CROWD_VIEW, scene, people, mark: null, rig: new Rig([[0, 0, 0]]), faces: [], flicker: [], ground: treadY };
+      this.stands.set(name, st);
     }
     const most = [...said].sort((a, b) => b.size - a.size)[0];
     const rule = most ? SAYINGS[most.thing] : null;
@@ -328,8 +355,8 @@ export class Tellers {
   }
 
   /** Somebody else is going to tell it. */
-  sit(by: Teller): void {
-    const st = by.fire ? this.byTheFire(by.teller as Anybody, by.habit) : this.set(by.teller as SoulKey);
+  sit(by: Teller, over = false): void {
+    const st = by.fire ? this.byTheFire(by.teller as Anybody, by.habit, over) : this.set(by.teller as SoulKey);
     if (st) this.face(st, 1.35);
     else this.crowd([]);
   }
@@ -371,6 +398,7 @@ export class Tellers {
     const n = this.fresh ? 40 : 1;
     const step = this.fresh ? 0.05 : dt;
     if (this.fresh) for (const p of st.people) p.actor.body.reset();
+    (this.world as { ground: Stand['ground'] }).ground = st.ground;
     this.fresh = false;
     for (let i = 0; i < n; i++) {
       this.world.t += step;
@@ -462,6 +490,30 @@ export class Tellers {
       case 'crows':
         put('scarecrow', 1.25, 0, -0.9, -0.3);
         return { it: g, tall: 2.9 };
+      // And up on the hill.
+      case 'boot':
+        put('leftboot', 0.86, 0, 0.2, 1.05);
+        return { it: g, tall: 2.5 };
+      case 'ounce':
+        put('piedish', 0.92, 0, 0.25, 0.3);
+        return { it: g, tall: 2.5 };
+      case 'lamb':
+        put('lamb', 0.86, 0, 0.3, -0.95, 1.12);
+        return { it: g, tall: 2.5 };
+      case 'antlers':
+        put('stagehorns', 0.1, 0, -1.1);
+        return { it: g, tall: 3.6 };
+      case 'oldgate':
+        put('oldgate', 0.1, 0, -1.4);
+        return { it: g, tall: 3.4 };
+      case 'mist':
+      case 'ford':
+        for (const [y, z, silk, high] of prop === 'ford' ? ([[0.09, -0.4, SILK.indigo, 0.1], [0.03, 0.4, SILK.cream, 0.022]] as const) : ([[0.5, -0.5, SILK.cream, 0.05], [0.3, 0.5, SILK.cream, 0.06], [0.1, 0.52, SILK.cream, 0.05]] as const)) {
+          const m = new THREE.Mesh(ripple(prop === 'ford' ? 2.1 : 3, high), flat(6, silk));
+          m.position.set(0, y, z);
+          g.add(m);
+        }
+        return { it: g, tall: 2.5 };
       default:
         return null;
     }
@@ -481,7 +533,7 @@ export class Tellers {
   }
 
   /** The way in at the gate, from outside, with the roofs showing over it. It is drawn once: it isn't going anywhere. */
-  town(r: THREE.WebGLRenderer, press: Press, to: Sheet, wide: number, tall: number): void {
+  town(r: THREE.WebGLRenderer, press: Press, to: Sheet, wide: number, tall: number, over = false): void {
     const scene = new THREE.Scene();
     const o = inTown(0, 0);
     const town = new THREE.Group();
@@ -491,16 +543,24 @@ export class Tellers {
     const add = (name: ThingName, id: number, u = 0, v = 0, yaw = 0): void => {
       const mat = flat(id, -1, { color: true, stuff: true });
       all.push(mat);
-      const m = new THREE.Mesh(this.pieces.get(name), mat);
+      const m = new THREE.Mesh(this.pieces.get(name) ?? geometryOf(this.made[name].skin), mat);
       m.position.set(u, 0, v);
       m.rotation.y = yaw;
       town.add(m);
     };
-    add('townwall', 3);
-    add('inn', 4);
-    add('cottage', 5);
-    add('leafL', 6, -ARCH.half + 0.005, GATE.v - 0.32, 1.3);
-    add('leafR', 6, ARCH.half - 0.005, GATE.v - 0.32, -1.3);
+    if (over) {
+      // A wall you can see over, a gap in it, and the roofs of whoever counts.
+      add('countwall', 3);
+      add('lowhouse', 4, -2.7, 2.6, 0.12);
+      add('lowinn', 5, 3.1, 1.6, -0.1);
+      add('countstool', 6, 1.75, GATE.v + 0.9, 0.4);
+    } else {
+      add('townwall', 3);
+      add('inn', 4);
+      add('cottage', 5);
+      add('leafL', 6, -ARCH.half + 0.005, GATE.v - 0.32, 1.3);
+      add('leafR', 6, ARCH.half - 0.005, GATE.v - 0.32, -1.3);
+    }
     scene.add(town, under(GROUND));
     const cam = new THREE.PerspectiveCamera(20, wide, 1, 260);
     const at = inTown(0, GATE.v);

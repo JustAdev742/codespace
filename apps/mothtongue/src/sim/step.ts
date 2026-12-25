@@ -8,9 +8,9 @@ import { CORNERED, DEAD, DEAD_TRUTH, DOWN, LAST_WORD, RAISED, WHICH_BIT, account
 import { START } from './bonfire.ts';
 import { carryToFire, stepCamp, stepField } from './camp.ts';
 import { stepFirst } from './first.ts';
-import { overTheHill } from './drove.ts';
+import { overTheHill, shepherd } from './drove.ts';
 import { stepFair, stepStage } from './fair.ts';
-import { stepFirsthand } from './firsthand.ts';
+import { answering, stepFirsthand } from './firsthand.ts';
 import { stepUpland } from './gap.ts';
 import { handle } from './load.ts';
 import { carry, letFly, stepRoad } from './road.ts';
@@ -407,7 +407,7 @@ export function step(world: World, intents: readonly Intent[]): void {
     if (world.phase === 'word') theWord(world, h, i, dt);
     else if (world.phase === 'after') turnAway(world, h, i);
     // Whatever puts the thread down does only that.
-    const busy = pulling(world, h, i);
+    const busy = answering(world, h, i) || pulling(world, h, i);
     const now = busy ? idle(i.view) : i;
     stepHero(world, h, now, dt, DT);
     if (!alone) pointFor(world, h, i.glimpse && !abroad, dt);
@@ -425,7 +425,8 @@ export function step(world: World, intents: readonly Intent[]): void {
     updateBlows(world, dt);
     stepRoad(world, dt);
     if (camp) stepCamp(world, given, dt);
-    stepFirsthand(world);
+    if (camp && world.upland) shepherd(world, dt);
+    stepFirsthand(world, dt);
     if (world.upland) stepFair(world, hands, dt);
     else {
       stepTown(world, hands, dt);

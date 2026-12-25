@@ -108,6 +108,8 @@ export class Film {
   private readonly r: THREE.WebGLRenderer;
   private her: Likeness;
   private readonly tellers: Tellers;
+  /** Which of the towns has been drawn. */
+  private over = false;
   /** What each of the six does with their breath. */
   private readonly n = fingers() ? 384 : 512;
   private readonly press = new Press(this.n, TELLER_WIDE);
@@ -303,12 +305,13 @@ export class Film {
     }
     this.stands = (left / (left + right)) * 2 - 1;
     // The town only has to be drawn once.
-    if (!this.town) {
-      this.town = this.plate(1);
+    if (!this.town || this.over !== reel.over) {
+      this.over = reel.over;
+      this.town ??= this.plate(1);
       // The wall goes on; whoever was sewing it didn't.
       this.town.pic.uniforms.uHem!.value = 0.24;
       const p = new Press(this.n, 1);
-      this.tellers.town(this.r, p, this.town.sheet, 1, 8.6);
+      this.tellers.town(this.r, p, this.town.sheet, 1, 8.6, reel.over);
       p.dispose();
     }
 
@@ -437,8 +440,8 @@ export class Film {
     const u = reel.undoings[n - 1];
     const i = this.on[0] <= this.on[1] ? 0 : 1;
     this.on[i] = n;
-    if (u) this.tellers.sit(u.telling);
-    else this.tellers.crowd(reel.believed.details);
+    if (u) this.tellers.sit(u.telling, reel.over);
+    else this.tellers.crowd(reel.believed.details, reel.over);
     this.middles[i] = this.tellers.middle;
     this.tellers.update(0.05, false);
     this.drawThem(i, true);

@@ -5,11 +5,11 @@
 
 import { noise3 } from '../render/noise.ts';
 import { DRAY, FACE, FOLD, HEM, HUT, LEDGES, NORTH, OLD_GATE, gap, ridgeAt, uplandY } from '../sim/upland.ts';
-import { egg, lump, rough, slab, smax, type Field, type Lump, type P3, type Rgb, type Skin } from './kit.ts';
+import { blend, drum, egg, limb, lump, ring, rough, slab, smax, without, type Field, type Lump, type P3, type Rgb, type Skin } from './kit.ts';
 import { DARK, GREY, OAK, UP, beam, casement, coping, crate, faceOf, lime, masonry, planks, quad, span, tinted } from './mason.ts';
 import { fieldOf, type Skinned } from './mesh.ts';
 import { letters } from './sign.ts';
-import { felted, leather, metal, rock, straws, timber, wool } from './skins.ts';
+import { felted, glass, leather, metal, rock, straws, timber, wool } from './skins.ts';
 import { straw } from './straw.ts';
 import { board, cobble, coin, cord, pole, through, thrown } from './sweep.ts';
 import { cot, wheel } from './thrums.ts';
@@ -522,4 +522,30 @@ export const trough: Thin = (into, plain) => {
     board(into, [-hx, high - 0.02, m * (hz - 0.05)], [hx, high - 0.01, m * (hz - 0.05)], [0, 0, 1], 0.11, 0.08, tinted(s, 1.1), { steps: 6, seed: m });
     board(into, [m * (hx - 0.05), high - 0.02, -hz], [m * (hx - 0.05), high - 0.02, hz], [1, 0, 0], 0.11, 0.08, tinted(s, 1.08), { steps: 3, seed: m + 4 });
   }
+};
+
+/** What it was. It wants mending. */
+export const leftBoot = (): Lump[] => {
+  const up = limb([0, 0.3, -0.14], [0.01, 0.62, -0.19], 0.15, 0.17);
+  const foot = blend([egg([0.01, 0.15, 0.17], [0.16, 0.14, 0.21]), egg([0, 0.2, -0.1], [0.14, 0.17, 0.17]), up], 0.1);
+  const worn = rough(foot, (x, y, z) => 0.012 * noise3(x * 9, y * 13, z * 9));
+  const open = without(worn, limb([0.01, 0.52, -0.19], [0.02, 0.9, -0.2], 0.115, 0.14), 0.02);
+  const cuff = ring([0.012, 0.66, -0.19], 0.165, 0.175, 0.026, [0.1, 0, 0.05]);
+  return [
+    lump(open, 0, leather('timber', 0.95), 0.012),
+    lump(slab([0.01, 0.028, 0.06], [0.155, 0.03, 0.29], 0.03), 0, leather('timber', 0.45), 0.01),
+    lump(slab([0, 0.05, -0.17], [0.13, 0.055, 0.09], 0.02), 0, leather('timber', 0.42), 0.01),
+    lump(cuff, 0, leather('timber', 0.7), 0.012),
+    lump(ring([0.005, 0.33, -0.1], 0.165, 0.18, 0.017, [-0.35, 0, 0]), 0, leather('gold', 0.8), 0.006),
+  ];
+};
+/** And she had only wanted sixpence for it. */
+export const pieDish = (): Lump[] => {
+  const top = rough(egg([0, 0.6, 0], [0.235, 0.085, 0.235]), (x, y, z) => 0.008 * noise3(x * 14, y * 9, z * 14));
+  return [
+    lump(drum([0, 0.25, 0], 0.24, 0.24, 0.25, 0.04), 0, timber('bark', 1.2), 0.02),
+    lump(drum([0, 0.555, 0], 0.225, 0.225, 0.055, 0.02), 0, glass('slate', 1.2), 0.01),
+    lump(top, 0, straws('hay', 0.9), 0.012),
+    lump(limb([0, 0.68, 0], [0.02, 0.76, 0.01], 0.032, 0.022), 0, straws('hay', 0.8), 0.02),
+  ];
 };

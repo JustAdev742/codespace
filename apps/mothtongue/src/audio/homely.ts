@@ -92,6 +92,19 @@ const tink: Make = (r) => {
   return finish(x, 0.5, 0.05);
 };
 
+/** Two edges going past each other, and a thread that was in between. */
+const snip: Make = (r) => {
+  const x = silence(0.34);
+  const k = between(r, 0.94, 1.08);
+  // Open; and then shut, which is the shorter of the two.
+  breath(x, r, { at: 0, long: 0.09, gain: 0.16, freq: (t) => (3100 + 1500 * t) * k, q: 3.2, shape: hump });
+  breath(x, r, { at: 0.12, long: 0.075, gain: 0.5, freq: (t) => (3600 + 3000 * t) * k, q: 2.6, shape: (t) => t ** 1.6 });
+  grains(x, r, { from: 0.125, to: 0.195, n: 16, gain: 0.2, low: 2600, high: 6400, t60: 0.004 });
+  ring(x, 0.196, [[1720 * k, 0.5, 0.018], [2890 * k, 0.45, 0.014], [4630 * k, 0.3, 0.01]], 0.8, r);
+  thud(x, 0.198, 420, 240, 0.024, 0.28, 0.01);
+  return finish(x, 0.6, 0.03);
+};
+
 /** A block of pear wood, on a peg, against another one. */
 const tock: Make = (r) => {
   const x = silence(0.2);
@@ -218,6 +231,7 @@ export const homely = {
   suck: one(suck, 2),
   pour: one(pour),
   tink: one(tink, 5),
+  snip: one(snip, 2),
   iron: one(iron, 3),
   skip: one(skip, 3),
   cluck: one((_r, n) => cluck(n), 6),

@@ -1,6 +1,8 @@
 // Everything past the field gate: the night road with six lamps on it, and the town it goes to. This is
 // what there is and who is in it. What happens on the road is in `road.ts`, and in the town, in `town.ts`.
 
+import type { Offer } from './firsthand.ts';
+import type { Visit } from './visit.ts';
 import { bonfire } from './bonfire.ts';
 import type { Camp } from './camp.ts';
 import { freshLife, type Life } from './legend.ts';
@@ -83,6 +85,8 @@ export interface Town {
   /** When anybody may next come up to her, and whose turn it is. */
   next: number;
   round: number;
+  /** Somebody has gone in and sat down, at a table where she is known. */
+  visit: Visit | null;
   /** Everybody has got something to eat. */
   fed: number | null;
   slip: number;
@@ -124,6 +128,12 @@ export interface Country {
   absent: Life | null;
   /** The night, if it is one with a fire in it, and company. */
   camp: Camp | null;
+  /** Somebody who has met her has got the end of one of them in one hand, and is waiting to be told. */
+  offer: Offer | null;
+  /** Whoever has just been right to the end of one, and hasn't said anything yet. */
+  saw: { hero: number; t: number } | null;
+  /** Which of the people who have scissors have used them today. */
+  snipped: number[];
 }
 
 const freshTown = (): Town => ({
@@ -141,6 +151,7 @@ const freshTown = (): Town => ({
   song: { t: 0, verse: 0, hush: 0, knocks: 0 },
   next: 0,
   round: 0,
+  visit: null,
   fed: null,
   slip: 0,
   taken: 0,
@@ -223,6 +234,9 @@ export function openCountry(world: World, dusk = false): World {
     life: world.heroes.map((h) => freshLife(h.id)),
     absent: null,
     camp: null,
+    offer: null,
+    saw: null,
+    snipped: [],
   };
   return world;
 }
