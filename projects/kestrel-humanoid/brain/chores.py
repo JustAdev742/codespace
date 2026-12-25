@@ -186,8 +186,6 @@ class Chores:
         return bool(ok and there and closest[0] >= 1.2), f"Sam in the {h.room_of(*h.person_xy('sam'))}, closest {closest[0]:.2f} m"
 
     # ------------------------------------------------------------------------------------------ Uno
-    TRAY_RIGHT = 0.2
-
     def tray_up(self, chair):
         """You pull the card tray up to where the robot sits (its hands out of the way first) and sit down opposite.
         Returns where the deck and the pile are."""
@@ -201,13 +199,11 @@ class Chores:
             f = c["face"]
         fx, fy = math.cos(f), math.sin(f)
         rx, ry = math.sin(f), -math.cos(f)                    # the robot's right
-        tx = x + b.TRAY_FWD * fx + self.TRAY_RIGHT * rx
-        ty = y + b.TRAY_FWD * fy + self.TRAY_RIGHT * ry
-        h.place_tray(tx, ty, f)
+        ahead, right, turned = b.tray_spot(x, y, f)
+        tx, ty = x + ahead * fx + right * rx, y + ahead * fy + right * ry
+        h.place_tray(tx, ty, f + turned)
         h.set_mocap("you", c["xy"][0] + 2.2 * fx, c["xy"][1] + 2.2 * fy)
-        top = h.floor_z(tx, ty) + 0.72
-        return (np.array([tx - 0.07 * fx, ty - 0.07 * fy, top + 0.04]),
-                np.array([tx + 0.07 * fx, ty + 0.07 * fy, top + 0.01]))
+        return h.tray_marks(tx, ty, f + turned)
 
     def tray_away(self):
         self.h.place_tray(20.0, 21.0)

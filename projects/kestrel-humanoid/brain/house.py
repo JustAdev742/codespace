@@ -1368,6 +1368,11 @@ class House(SK.World):
                     break
         return out
 
+    def tray_marks(self, x, y, yaw):
+        """Where the hand goes on a card tray standing there: (the deck, the pile)."""
+        top, c, s = self.floor_z(x, y) + 0.72, 0.07 * math.cos(yaw), 0.07 * math.sin(yaw)
+        return np.array([x - c, y - s, top + 0.04]), np.array([x + c, y + s, top + 0.01])
+
     def place_tray(self, x, y, yaw=0.0):
         d = self.e.d[0]
         d.mocap_pos[self.mocap["card_tray"]] = (x, y, self.floor_z(x, y))

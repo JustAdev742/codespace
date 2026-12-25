@@ -446,6 +446,9 @@ class WholeBot(HB.HouseBot):
     def sit(self, chair=None):
         return super().sit(chair) and (self.seat_off() < 0.08 or self.sit_better())
 
+    def tray_spot(self, x, y, f):
+        return self.TRAY_FWD, 0.2, 0.0                      # (its hand gets anywhere on it)
+
     def seat_off(self):
         """How far it sits from the middle of its chair (m); reaching out, it creeps about a centimetre a time."""
         c = self.h.b.chairs[self.seat_chair]

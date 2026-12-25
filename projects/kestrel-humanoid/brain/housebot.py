@@ -2811,6 +2811,20 @@ class HouseBot:
         self.h.seat_yaw = self.h.robot_pose()[2]            # it stays as it is; whoever helps puts the table straight
         return True
 
+    def tray_spot(self, x, y, f):
+        """Where whoever plays cards with it pulls up the tray: (ahead, to the right, turned), so that its hand gets to
+        both the deck and the pile. (The H2-X's arm swings in a slanted plane: straight in front, the pile was 8 cm off.)"""
+        h, best = self.h, None
+        for turned in (0.0, 0.2, -0.2, 0.4, -0.4):
+            for ahead in (self.TRAY_FWD, self.TRAY_FWD - 0.04, self.TRAY_FWD + 0.04):
+                for right in np.arange(0.06, 0.27, 0.02):
+                    marks = h.tray_marks(x + ahead * math.cos(f) + right * math.sin(f), y + ahead * math.sin(f) - right * math.cos(f),
+                                         f + turned)
+                    miss = max(max(0.01, h.ik_right(p)[2]) for p in marks) + 0.02 * abs(turned) + 0.6 * abs(ahead - self.TRAY_FWD)
+                    if best is None or miss < best[0]:
+                        best = (miss, ahead, float(right), turned)
+        return best[1:]
+
     def hand_up(self, up):
         """Seated: the hand off the lap, so that a table can come in over it."""
         h = self.h
