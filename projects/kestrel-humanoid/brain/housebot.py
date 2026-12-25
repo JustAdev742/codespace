@@ -1879,9 +1879,7 @@ class HouseBot:
         fx = (hx - x) * math.cos(yaw) + (hy - y) * math.sin(yaw)
         fy = -(hx - x) * math.sin(yaw) + (hy - y) * math.cos(yaw)
         dyaw = wrap(hyaw - yaw)
-        return self.step((max(-0.2, min(0.2, 1.5 * fx)) if abs(fx) > 0.02 else 0.0,
-                          max(-0.15, min(0.15, 1.5 * fy)) if abs(fy) > 0.02 else 0.0,
-                          max(-0.3, min(0.3, 1.5 * dyaw)) if abs(dyaw) > 0.03 else 0.0))
+        return self.step((max(-0.25, min(0.25, 4 * fx)), max(-0.2, min(0.2, 4 * fy)), max(-0.4, min(0.4, 4 * dyaw))))
 
     def square_up(self, xy, tol=0.015):
         """The arm swings in a plane 0.2 m right of the body's centre: it cannot reach sideways. Turn on the spot so
@@ -1997,6 +1995,10 @@ class HouseBot:
             self.log(f"  (hold: hook at {np.round(h.hook_world(), 2)}, load at {np.round(h.obj_pos(obj), 2)})")
         off = self.load_offset()
         sh2, el2, err = h.ik_right(np.array([xy[0] + off[0], xy[1] + off[1], hook_z]))
+        if err > 0.04:                                    # off to one side: turn that last bit, holding it high
+            self.square_up(xy)
+            anchor = h.robot_pose()
+            sh2, el2, err = h.ik_right(np.array([xy[0] + off[0], xy[1] + off[1], hook_z]))
         if err > 0.08:
             x, y, yaw = h.robot_pose()
             dx, dy = xy[0] - x, xy[1] - y
@@ -2086,7 +2088,8 @@ class HouseBot:
             aim_z = z_top
         real = os.environ.get("KESTREL_POUR", "real") != "rule" and getattr(h, "liquid", None) is not None and h.liquid.ok
         # real pouring steers its own stream into the opening, so being held a little off-centre is fine
-        ok = self.hold_over(xy, z_top, secs=1.5 if real else 2.0, clear=0.03 if real else 0.05, near_ok=0.14 if real else 0.10,
+        # (over a mug or pot well clear of it: lowered to 3 cm the arm sagged, and the kettle stood on the mug)
+        ok = self.hold_over(xy, z_top, secs=1.5 if real else 2.0, clear=(0.03 if isinstance(dst, int) else 0.09) if real else 0.05, near_ok=0.14 if real else 0.10,
                             need=0.5 if real else 0.75)
         if not real:
             res = ok and h.pour(src, dst)
@@ -2144,9 +2147,12 @@ class HouseBot:
             m.eq_data[eq, 6:10] = out
 
         def arm_to(g):
-            sh, el, err = h.ik_right(g)
-            if err < 0.06:
-                self.arms = [0.0, sh, -0.2, el]
+            yw = h.robot_pose()[2]                            # (the arm swings in a plane: what is off to its side is
+            side = np.array([-math.sin(yw), math.cos(yw), 0.0])        # for the body's turning to put right)
+            g = g + ((h.hook_world() - g) @ side) * side
+            sh, el, err = h.ik_right(g, near=0.35)
+            now = np.array(self.arms, float)
+            self.arms = list(now + np.clip(np.array([0.0, sh, -0.2, el]) - now, -2.5 * E.DT, 2.5 * E.DT))
 
         q_s, had = 0.0, h.water.get(dst, 0.0)
         opening = not isinstance(dst, int) and has_water      # a mug or pot standing there, which it must not touch
@@ -2237,15 +2243,35 @@ class HouseBot:
                              f"lands {np.round(land, 3)} for a target at {np.round(xy, 3)})")
                 self.hold_step((ax, ay, ayaw))
                 t += E.DT
-            back_z = z_top + 0.06 + 2 * box[-1] + HS.OBJECTS[src][4] - box[-1] if opening else goal[2]
-            for k in range(int(1.4 / E.DT)):                  # tip it back, and let the last drops land. Up and towards
-                u = min(1.0, (k + 1) * E.DT / 0.8)            # the body as it turns: upright its bottom hangs lower, and
-                set_tilt(phi * (1.0 - u))                     # it swung into the mug and knocked it over
-                arm_to(goal + sag + u * (np.array([0.0, 0.0, max(0.08, back_z - goal[2])]) - 0.05 * fwd))
+            # Tip it back, and let the last drops land. Over a mug: first just far enough to stop the stream, then up,
+            # and upright only once its bottom will clear the rim (upright it hangs lower and further over: turning
+            # back while still low it knocked the mug over).
+            stood, up, phi0, clear_t = 0.0, goal.copy(), phi, None
+            if opening:
+                hang = float(np.linalg.norm(d.xpos[b] - h.hook_world()))
+                stood = -(hang + box[-1])                         # its bottom below the hook, hanging upright
+            for k in range(int(4.0 / E.DT)):
+                hook = h.hook_world()
+                clear = not opening or hook[2] + stood > z_top + 0.03 or k * E.DT > 2.2
+                if clear and clear_t is None and (not opening or phi <= phi0 - math.radians(12)):
+                    clear_t = k
+                if clear_t is None:
+                    phi = max(phi0 - math.radians(14), phi - math.radians(60) * E.DT)
+                else:
+                    phi = max(0.0, phi - math.radians(90) * E.DT)
+                if opening:
+                    up[2] = min(z_top + 0.06 - stood, up[2] + 0.25 * E.DT)
+                    if clear_t is not None:
+                        up[:2] -= 0.05 * E.DT * fwd[:2]
+                set_tilt(phi)
+                sag = np.clip(sag + 0.8 * E.DT * (up - hook), -0.06, 0.06)
+                arm_to(up + sag)
                 self.hold_step((ax, ay, ayaw))
                 into, sp = liq.take()
                 got += into.get(dst, 0.0)
                 miss += sum(sp.values()) + sum(v for k_, v in into.items() if k_ != dst)
+                if clear_t is not None and phi <= 0.0 and (k - clear_t) * E.DT > 1.2:
+                    break
         finally:
             m.eq_data[eq, 6:10] = rq0
             m.eq_data[eq, 10] = ts0

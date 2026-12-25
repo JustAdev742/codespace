@@ -702,21 +702,26 @@ class World(A.Arena):
                 R = R @ T
         return P + R @ np.array(HOOK)
 
-    def ik_right(self, target):
-        """Right shoulder and elbow angles that bring the hook nearest a world point (grid search, then refine)."""
+    def ik_right(self, target, near=None):
+        """Right shoulder and elbow angles that bring the hook nearest a world point (grid search, then refine).
+        near: only poses within this many radians of the arm's pose now (an arm at work must not flip to another way
+        of reaching the same place)."""
         target = np.asarray(target, float)
         _, sh, _, el = self.arms_now()
         gs, ge = np.meshgrid(np.r_[np.linspace(-2.6, 0.4, 31)], np.linspace(-2.1, 0.0, 22), indexing="ij")
         gs, ge = np.r_[sh, gs.ravel()], np.r_[el, ge.ravel()]
+        if near is not None:
+            ok = (np.abs(gs - sh) <= near) & (np.abs(ge - el) <= near)
+            gs, ge = gs[ok], ge[ok]
         err = np.linalg.norm(self._hook_at(gs, ge) - target, axis=1)
         k = int(err.argmin())
-        sh, el, best = float(gs[k]), float(ge[k]), float(err[k])
+        sh0, el0, sh, el, best = sh, el, float(gs[k]), float(ge[k]), float(err[k])
         ds, de = (a.ravel() for a in np.meshgrid([-1, 0, 1], [-1, 0, 1], indexing="ij"))
         for step in (0.04, 0.01, 0.0025):
             for _ in range(30):
                 err = np.linalg.norm(self._hook_at(sh + step * ds, el + step * de) - target, axis=1)
                 k = int(err.argmin())
-                if err[k] >= best - 1e-5:
+                if err[k] >= best - 1e-5 or (near is not None and max(abs(sh + step * ds[k] - sh0), abs(el + step * de[k] - el0)) > near):
                     break
                 sh, el, best = sh + step * float(ds[k]), el + step * float(de[k]), float(err[k])
         return sh, el, best
