@@ -24,7 +24,6 @@ What changes from Unitree's file, and why:
 from __future__ import annotations
 
 import math
-import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -218,8 +217,11 @@ def full_xml(visual, seat_collision, leg_joints, arm_joints):
   </sensor>
 </mujoco>"""
 TRIM = (-0.02, -0.07, -0.01)        # told to stand still, its walking policy slides sideways: this command really holds it
-BENDS = [(0.75, (0.86, 0.70), 0.53), (0.55, (0.76, 0.95), 0.52)]   # a dining table, a coffee table (see model.py)
+# a dining table, a coffee table, a small thing set down on a coffee table (see model.py): squatting for the last one, its
+# shins met the table's edge and it went over
+BENDS = [(0.75, (0.86, 0.70), 0.53), (0.55, (0.76, 0.95), 0.52), (0.42, (0.76, 0.95), 0.50)]
 FRONT_ROOM = 0.27   # standing at furniture: its toes and thighs reach further forward than KESTREL's
+GAP = 0.26          # half the narrowest passage it takes (52 cm): between an armchair and a coffee table 45 cm apart it fell
 # Steps and stairs have a walk of their own (train/runs/h2x_steps: h2x4 trained on, on steps, told 0.3 to 1.0 m/s, feet
 # lifted 13 cm). The everyday walk steps down only from 0.7 m/s and climbed the house's stairs only when told 1.4.
 STEP_POLICY = "h2x_steps"

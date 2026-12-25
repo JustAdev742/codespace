@@ -355,10 +355,25 @@ class HouseBot:
         hold[3] = h.t
 
     # ================================================================== navigation
+    GAP = getattr(KM, "GAP", 0.20)       # m: half the narrowest passage this body walks through
+
     def plan(self, goal, allow_goal_blocked=True, people_hard=True, keep=None):
-        """The cheapest way to a floor point: [(x, y), ...] or None. keep: the way it is on already, which another has to
-        beat by a quarter (with two about as good it went to and fro between them)."""
+        """The cheapest way to a floor point: [(x, y), ...] or None (what it costs, in metres of open floor: plan_cost).
+        keep: the way it is on already, which another has to beat by a quarter (with two about as good it went to and fro
+        between them). A wide body squeezes through a narrow gap only where there is no other way."""
+        path = self._plan(goal, allow_goal_blocked, people_hard, keep, self.GAP)
+        if path is None and self.GAP > 0.20:
+            path = self._plan(goal, allow_goal_blocked, people_hard, keep, 0.20)
+            self.plan_cost += 5.0
+        return path
+
+    def way_cost(self, goal):
+        """What walking there costs, in metres of open floor (infinite: no way there)."""
+        return self.plan_cost if self.plan(goal) is not None else math.inf
+
+    def _plan(self, goal, allow_goal_blocked, people_hard, keep, gap):
         h = self.h
+        self.plan_cost = math.inf
         self.blocked = [b for b in getattr(self, "blocked", []) if h.t - b[3] < 40.0]
         occ = h.occ_now(extra=[b[:3] for b in self.blocked])
         from scipy.ndimage import distance_transform_edt
@@ -402,7 +417,7 @@ class HouseBot:
             cost[on] *= least
         jj, ii = np.ogrid[:ny, :nx]
         near_ends = ((jj - g[0]) ** 2 + (ii - g[1]) ** 2 <= 16) | ((jj - s[0]) ** 2 + (ii - s[1]) ** 2 <= 16)
-        hard |= (clr < 0.20) & ~near_ends
+        hard |= (clr < gap) & ~near_ends
         hard[s] = False
         if allow_goal_blocked:
             hard[g] = False
@@ -432,6 +447,7 @@ class HouseBot:
                     heapq.heappush(pq, (ng + hy(n), n))
         if g not in came and g != s:
             return None
+        self.plan_cost = gs[g] * HS.GRID
         path = [g]
         while path[-1] != s:
             path.append(came[path[-1]])
@@ -1783,7 +1799,9 @@ class HouseBot:
             x0, y0, _ = h.robot_pose()
             small = max(fsx, fsy) <= 0.7                 # a small spot (sink, hob, trivet): its middle, nothing else
             spot = (fx, fy)
-            for inset in ((0.0,) if small else (0.18, 0.12)):   # points well inside the top, all round it: the nearest reachable
+            knees = low and getattr(KM, "FRONT_ROOM", 0.0) > 0         # crouching, its knees come forward: near the edge, then,
+            for inset in ((0.0,) if small else (0.12,) if knees else (0.18, 0.12)):     # else points well inside the top,
+                #                                                all round it: the nearest reachable
                 if small:                                # set back from the worktop edge: reach a little further
                     for extra in (0.0, 0.06, 0.12):
                         st = self.stand_point((fx, fy), fwd + extra, right, low=low)
@@ -1806,8 +1824,12 @@ class HouseBot:
                     st = self.stand_point(c, fwd, right, low=low)
                     if st is not None:
                         scored.append((math.dist(st[0], (x0, y0)), st, c))
-                if scored:
-                    _, best, spot = min(scored, key=lambda q: q[0])
+                if scored:                                # the shortest walk of the nearest few: the closest corner of a table
+                    near = {}                             # may be behind an armchair
+                    for dist, st, c in sorted(scored, key=lambda q: q[0]):
+                        if len(near) < 6:
+                            near.setdefault((round(st[0][0], 1), round(st[0][1], 1)), (st, c))
+                    best, spot = min(near.values(), key=lambda q: self.way_cost(q[0][0]))
                     break
             if best is None:
                 self.say("cant", why=f"there's no room to reach the {where}")
@@ -1839,7 +1861,10 @@ class HouseBot:
             for _ in range(2):                             # out of reach from here: shuffle to where it is in reach
                 off = self.load_offset()
                 if low and self.bends(top + half_h + hz - h.floor_z(*f["xy"])):
-                    if math.dist(reach_point(fwd, right), aim) < 0.07:      # (bent over it, it will be)
+                    x, y, yw = h.robot_pose()
+                    near = (aim[0] - x) * math.cos(yw) + (aim[1] - y) * math.sin(yw) < fwd - 0.03         # (too near: its shins
+                    if math.dist(reach_point(fwd, right), aim) < 0.07 and not (knees and near):     # met the table's edge as it
+                        #                                          bent, and pushed it over backwards)      (bent, it will reach)
                         target = aim
                         break
                     self.align((sx, sy), yaw, tol=0.03)
