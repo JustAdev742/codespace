@@ -207,7 +207,7 @@ interface Tube {
   /** How far round a stitch leans as it runs along. */
   spiral?: number;
   color: (a: number, v: number) => Rgb;
-  glow?: number;
+  glow?: number | ((a: number, v: number) => number);
   cloth: Rgb;
   ord: (v: number) => number;
   hold: (v: number) => Hold;
@@ -225,6 +225,7 @@ interface Tube {
 
 export function tube(o: Pattern, t: Tube): void {
   const up = t.up ?? [0, 0, 1];
+  const lit = (a: number, v: number): number => (typeof t.glow === 'function' ? t.glow(a, v) : (t.glow ?? 0.12));
   const at = (a: number, v: number, off = 0): { p: P3; n: P3; t: P3; r: number } => {
     const e = 0.02;
     const dir = norm(sub(t.path(Math.min(1, v + e)), t.path(Math.max(0, v - e))));
@@ -250,7 +251,7 @@ export function tube(o: Pattern, t: Tube): void {
         const c = t.color(a, v);
         // It climbs as it goes, or it would only ever go round.
         const lean = add(cross(q.n, q.t), q.t, t.gap / Math.max(0.01, Math.PI * 2 * q.r));
-        o.stitch(q.p, mul(norm(lean), Math.min(t.len, q.r * 2.1 + 0.004) * j2), q.n, t.gap * (t.thick ?? 1.5), [c[0] * j2, c[1] * j2, c[2] * j2], t.glow ?? 0.12, t.ord(v), t.hold(v), 0, q.r);
+        o.stitch(q.p, mul(norm(lean), Math.min(t.len, q.r * 2.1 + 0.004) * j2), q.n, t.gap * (t.thick ?? 1.5), [c[0] * j2, c[1] * j2, c[2] * j2], lit(a, v), t.ord(v), t.hold(v), 0, q.r);
       }
     }
   }
@@ -268,7 +269,7 @@ export function tube(o: Pattern, t: Tube): void {
       const lean = add(q.t, cross(q.n, q.t), (t.spiral ?? 0) * t.radius(v) * -1);
       const j = 0.9 + 0.22 * hash(o.count * 3 + 2);
       const c = t.color(a, v);
-      o.stitch(q.p, mul(norm(lean), t.len * j), q.n, t.gap * (t.thick ?? 1.5), [c[0] * j, c[1] * j, c[2] * j], t.glow ?? 0.12, t.ord(v), t.hold(v), 0, q.r);
+      o.stitch(q.p, mul(norm(lean), t.len * j), q.n, t.gap * (t.thick ?? 1.5), [c[0] * j, c[1] * j, c[2] * j], lit(a, v), t.ord(v), t.hold(v), 0, q.r);
     }
   }
   if (o.fray > 0 && t.guides !== false) {

@@ -1086,6 +1086,22 @@ export class HeroActor {
       roll += 0.13;
       wide(0.46, 0.76, -0.14, 0.5);
     }
+    if (on('dead')) {
+      // The way they left her.
+      lean -= 0.04;
+      nod += 0.15;
+      L = [0.055, 0.96 + breathe, 0.25, 0.25];
+      R = [-0.055, 0.93 + breathe, 0.265, 0.25];
+    }
+    if (on('night')) {
+      // It gets to her as well.
+      const yawn = this.idle > 1.2 ? hump((t * 0.16) % 1, 0.55, 0.95) : 0;
+      nod += 0.07 + 0.05 * Math.sin(t * 0.9) - 0.2 * yawn;
+      wide(0.38, 0.64, 0.02, 0.4);
+      if (yawn > 0) R = [lerp(-0.38, -0.05, yawn), lerp(0.64, 1.14, yawn), lerp(0.02, 0.25, yawn), 0.4];
+    }
+    // Stay. Stay there. Good.
+    if (on('wolf')) R = [-0.44, 0.66 + 0.03 * Math.sin(t * 2.1), -0.08 - 0.08 * c * run, 1.1];
     // Hello? Over here.
     if (on('unseen') && this.idle > 2.4 && (this.idle * 0.21) % 1 < 0.4) R = [-0.34 - 0.09 * Math.sin(t * 9), 1.32, 0.16, 0.8];
 
@@ -1106,6 +1122,46 @@ export class HeroActor {
       if (paw > 0) q.feet(0.09, 0, 0.02, -0.1, 0.15 * paw, 0.05 + 0.24 * paw * Math.cos(this.idle * 11));
     }
 
+    if (on('ghost')) {
+      // Along, and not so much up and down.
+      sink += 0.03 + 0.018 * Math.sin(t * 1.7);
+      lean += 0.05 * k;
+      wide(0.3, 0.86 + 0.03 * Math.sin(t * 1.3), 0.3, 0.9, 0.03);
+    }
+    if (on('frost')) {
+      // As if it might not be there the next time she puts a foot down.
+      lean -= 0.05;
+      roll += 0.07 * Math.sin(t * 2.3) * (0.4 + run);
+      wide(0.54, 0.86 + 0.05 * Math.sin(t * 2.3), 0.04, 0.8, 0.06);
+      R[1] -= 0.1 * Math.sin(t * 2.3);
+    }
+    if (on('dance')) {
+      // Nobody has told the top half.
+      const beat = Math.sin(t * 6.2);
+      sink += 0.03 * Math.abs(beat);
+      roll += 0.09 * beat;
+      twist += 0.16 * beat * (1 - 0.6 * k);
+      wide(0.46, 0.8 + 0.05 * beat, 0.06, 0.8, 0.1);
+      if (Math.sin(t * 1.55) > 0) L = [0.34, 1.32 + 0.05 * beat, 0.06, 0.8];
+      else R = [-0.34, 1.32 - 0.05 * beat, 0.06, 0.8];
+    }
+
+    if (on('rain')) {
+      // Collar up, for what good it does.
+      lean += 0.1;
+      nod += 0.13;
+      L = [0.115, 0.985 + 0.02 * c * run, 0.2, 0.04];
+      R = [-0.125, 0.965 - 0.02 * c * run, 0.2, 0.04];
+    }
+    if (on('tail')) {
+      lean += 0.05;
+      twist += 0.13 * s * run + 0.05 * Math.sin(t * 2.4) * (1 - k);
+    }
+    if (on('iron')) {
+      // It all goes round together or not at all.
+      sink -= 0.02;
+      wide(0.42, 0.64, 0.06, 0.35, 0.04);
+    }
     const church = on('church');
     if (church) {
       // One good hand on each rope, and a look up now and then to see whether it is still there.
@@ -1145,6 +1201,33 @@ export class HeroActor {
       if (run > 0.25) R = [-0.17, 1.42, 0.06, 0.9];
     }
 
+    if (on('turnip')) {
+      // It is a good fit, but it is only resting there.
+      nod -= 0.03;
+      roll += 0.08 * Math.sin(t * 1.1) + 0.05 * s * run;
+      if (run > 0.25 || h.giddy > 0) R = [-0.3, 1.4, 0.05, 0.9];
+      if (h.giddy > 0) L = [0.3, 1.4, 0.05, 0.9];
+    }
+    if (on('honest')) {
+      lean -= 0.07;
+      nod -= 0.09;
+      if (run < 0.2) R = [-0.1, 0.885 + breathe, 0.235, 0.08];
+    }
+    if (on('twin')) {
+      // They don't agree about much.
+      roll -= 0.1 + 0.05 * n(3, 0.5);
+      if (this.idle > 1.5 && (this.idle * 0.17) % 1 < 0.45) R = [-0.36, 1.02 + 0.05 * Math.sin(t * 5), 0.24, 0.9];
+    }
+
+    if (on('green')) wide(0.45, 0.82 + 0.02 * Math.sin(t * 1.6), 0.2, 0.9, 0.08);
+    // Off everything.
+    if (on('gold')) wide(0.45, 0.98, 0.24, 0.6, 0.04);
+    if (on('pinch')) {
+      // They like to keep moving.
+      wide(0.2 + 0.03 * Math.sin(t * 5.3), 0.9, 0.27, 0.6, 0.08);
+      R[1] += 0.05 * Math.sin(t * 4.1);
+      L[1] += 0.05 * Math.sin(t * 3.3 + 1);
+    }
     if (on('arms')) wide(0.4, 0.86, 0.26, 0.6, 0.1);
     const grip = on('grip');
     if (grip) {
@@ -1335,7 +1418,10 @@ export class HeroActor {
       // Somewhere for that one to sit.
       q.handL(0.54, 1.06 + breath, 0.2, 0.9);
       q.handR(-0.33, 0.72, 0.03, 1.4);
-    } else if (on('hot') || on('grip') || on('arms')) {
+    } else if (on('dead')) {
+      q.handL(0.055, 0.98 + breath, 0.25, 0.25);
+      q.handR(-0.055, 0.95 + breath, 0.265, 0.25);
+    } else if (on('hot') || on('grip') || on('arms') || on('green') || on('gold') || on('pinch')) {
       q.handL(0.46, 0.92 + breath, 0.26, 0.6);
       q.handR(-0.46, 0.92 - breath, 0.26, 0.6);
     } else if (on('fire')) {
@@ -1381,7 +1467,7 @@ export class HeroActor {
         q.handR(lerp(-0.4, -0.56, on), lerp(0.72, 0.94, on), 0.24, 0.9);
         return;
       }
-      const [wide, high] = thing === 'bull' ? [0.36 + out * 1.6, 1.4] : thing === 'king' ? [0.2, 1.33 + out * 0.6] : [0.15 + out * 0.4, 1.38 + out * 1.5];
+      const [wide, high] = thing === 'bull' ? [0.36 + out * 1.6, 1.4] : thing === 'king' ? [0.2, 1.33 + out * 0.6] : thing === 'turnip' ? [0.31, 1.36 + out] : thing === 'honest' ? [0.4, 1.42 + out * 0.6] : [0.15 + out * 0.4, 1.38 + out * 1.5];
       q.spine(-0.06 * on);
       q.head(-0.16 * on, 0.16 * Math.sin(v * 5) * on, 0.1 * on);
       q.handL(lerp(0.31, wide, on), lerp(0.61, high, on), 0.06, 0.8);
@@ -2115,7 +2201,24 @@ export class HeroActor {
           q.head(0.06 + 0.2 * ramp(s, 1.8, 2.1), 0, 0.12 * k);
           q.handR(lerp(-0.31, -0.3 - 0.08 * Math.sin(s * 14), k), lerp(0.61, 1.26, k), 0.24 * k, 0.8);
           brow = 0.6;
-        } else if (c?.door.how === 'river' || c?.door.how === 'hooves') {
+        } else if (c?.door.how === 'dance') {
+          // Round, and round, and somebody's kitchen, and round.
+          q.snap = 1.8;
+          q.hips(0, 0.05 * Math.abs(Math.sin(t * 9)), 0, -0.04);
+          q.spine(-0.06, 0, 0.1 * Math.sin(t * 9));
+          q.handL(0.62, 1.2, 0.04, 0.8);
+          q.handR(-0.3, 1.38, 0.05, 0.8);
+          q.feet(0.1, 0.12 * Math.max(0, Math.sin(t * 9)), 0.1, -0.1, 0.12 * Math.max(0, -Math.sin(t * 9)), 0.1);
+          wide = 1;
+          gape = 0.2;
+          brow = 0.9;
+        } else if (c?.door.how === 'ghost') {
+          q.hips(0, 0.05 + 0.02 * Math.sin(t * 2), 0, 0.08);
+          q.handL(0.24, 0.98, 0.42, 0.9);
+          q.handR(-0.24, 0.94, 0.42, 0.9);
+          wide = 0.8;
+          brow = 0.6;
+        } else if (c?.door.at === 'done') {
           // In she goes, and it doesn't seem to be up to her.
           q.snap = 2;
           q.hips(0, -0.08, -0.06, -0.18);

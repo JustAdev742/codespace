@@ -24,6 +24,21 @@ export const THIS_MORNING: Record<ThingId, string> = {
   giant: 'You’d a shadow like a *house*, this morning. Where’s it gone?',
   crows: 'You were *birds*, this morning. Where’ve they gone?',
   unseen: 'I couldn’t *see* you, this morning. I can see you now.',
+  twin: 'You’d two *heads*, this morning. Did you have a row?',
+  turnip: 'You’d a *turnip* on, this morning. Did somebody eat it?',
+  honest: 'You’d never told a *lie*, this morning. What’ve you been doing?',
+  green: 'You’d *leaves* on, this morning. Is it autumn?',
+  gold: 'You’d gold *hands*, this morning. Did you spend them?',
+  pinch: 'You’d everybody’s *spoons*, this morning. Did you give them back?',
+  iron: 'You were *iron*, this morning. You’ve gone soft.',
+  tail: 'You’d a *tail*, this morning. Where does it go?',
+  rain: 'You’d your own *rain*, this morning. Have you used it up?',
+  ghost: 'You’d no *feet*, this morning. I can hear you now.',
+  frost: 'It was all *white*, this morning, where you’d been. Do it again.',
+  dance: 'You couldn’t stand *still*, this morning. You’re doing it now.',
+  dead: 'You were *dead*, this morning. I’m glad you’re not.',
+  night: 'It got *dark*, this morning. And it was morning.',
+  wolf: 'You’d a *wolf*, this morning. Did you leave him with somebody?',
 };
 export const WHO_I_AM: readonly string[] = ['I’m Pell. I was the back half of a horse. I was *good*. You couldn’t tell.', 'I’ve run away. This is me, doing it.'];
 /** She has a go. */

@@ -45,12 +45,15 @@ export function gait(h: Hero): { run: number; go: number; stop: number } {
   const heavy = h.cry?.id === 'giant' ? 0.86 : much(h, 'church') > 0 ? 0.9 : 1;
   // A field to a step is a fine thing until what you want is to be stood in front of a door.
   const b = burden(h);
-  return { run: (1 + 0.62 * seven) * heavy * b.run, go: (seven > 0 ? 0.42 : 1) * b.go, stop: seven > 0 ? 0.2 : 1 };
+  // Iron takes some starting. On ice there isn't any stopping. And nobody runs at a funeral, least of all in front.
+  const [iron, ice] = [much(h, 'iron') > 0, h.grounded && much(h, 'frost') > 0];
+  const pace = (much(h, 'dead') > 0 ? 0.74 : 1) * (much(h, 'pinch') > 0 ? 0.92 : 1);
+  return { run: (1 + 0.62 * seven) * heavy * (iron ? 0.88 : 1) * pace * b.run, go: (seven > 0 ? 0.42 : 1) * (iron ? 0.4 : 1) * (ice ? 0.22 : 1) * b.go, stop: (seven > 0 ? 0.2 : 1) * (ice ? 0.09 : 1) };
 }
 
 // ---------------------------------------------------------------- what they saw in the field
 
-export const MISTAKEN: Record<CryId, ThingId> = { fire: 'fire', wings: 'wings', horns: 'bull', giant: 'giant', arms: 'arms', crows: 'crows', iron: 'grip', ghost: 'unseen', water: 'river', twin: 'giant' };
+export const MISTAKEN: Record<CryId, ThingId> = { fire: 'fire', wings: 'wings', horns: 'bull', giant: 'giant', arms: 'arms', crows: 'crows', iron: 'iron', ghost: 'ghost', water: 'river', twin: 'twin' };
 /** What every one of them really was. */
 export const REALLY: Record<string, string> = {
   bonfire: 'a bonfire', brazier: 'a brazier', moon: 'the moon', thorn: 'a thorn tree', lantern: 'a lantern on the ground', scythes: 'a rack of scythes', crows: 'some crows',
@@ -58,6 +61,7 @@ export const REALLY: Record<string, string> = {
   goat: 'a goat', river: 'a river', back: 'he was lying on his back', asleep: 'he was asleep at the time', up: 'she got up when they had gone',
   boot: 'somebody’s left boot', ounce: 'a pie woman, and a pie', lamb: 'a lamb', under: 'she went round by the wall',
   aside: 'somebody was over by the wall, shouting', dark: 'somebody came in out of the dark and sat down',
+  stood: 'she stood there and nobody could think of anything', scroll: 'she knocked it out of his hand', rolled: 'she was getting out of the way',
 };
 export const FIELD_NAME = 'the stubble field';
 export const PASS_NAME = 'Carding Gap';
@@ -85,12 +89,21 @@ export function taleOfTheField(world: World, who: number, last: Person): Tale {
   const h = world.heroes[who] as Hero;
   const here = (prop: string, witness: string): Truth => ({ deed: 'bonfire', prop, place: FIELD_NAME, x: h.pos.x, z: h.pos.z, at: world.t, witness });
   // Nobody comes back from a field at night and says that nothing happened.
-  if (world.ending === 'dead') found.unshift(detail('unseen', 3, here('up', last.name)));
+  if (world.ending === 'dead') found.unshift(detail('dead', 3, here('up', last.name)));
   else if (world.ending === 'silent') found.unshift(detail('unseen', 2, here('asleep', last.name)));
   // There were two of them, and he only had eyes for one.
   else if (found.length === 0 && world.heroes.length > 1) found.push(detail('unseen', 2, here('aside', last.name)));
   else if (found.length === 0) found.push(detail('giant', 2, here('back', last.name)));
   const one = found.filter((d, i) => found.findIndex((e) => e.part === d.part) === i);
+  // And one more thing, if there was one, and there is room for it. She did this one herself, and nobody was mistaken about it. They will be.
+  const herald = world.people.find((p) => p.kind === 'herald' && p.knocks > 0);
+  const did: readonly (Detail | null)[] = [
+    herald ? detail('pinch', 1, here('scroll', herald.name)) : null,
+    h.did.stood >= 2 ? detail('honest', 1, here('stood', last.name)) : null,
+    h.did.rolled >= 8 ? detail('dance', 1, here('rolled', last.name)) : null,
+  ];
+  const more = one.length < 3 ? did.find((d) => d && !one.some((e) => e.part === d.part)) : null;
+  if (more) one.push(more);
   return begin({ id: `${world.seed}:bonfire:${who}`, who, deed: 'bonfire', place: FIELD_NAME, carrier: last.name, details: one });
 }
 
@@ -99,7 +112,7 @@ const AT_THE_PASS: Record<Answer, readonly [ThingId, Size, string]> = {
   fought: ['grip', 3, 'boot'],
   insulted: ['church', 2, 'ounce'],
   brother: ['giant', 3, 'lantern'],
-  kinder: ['unseen', 1, 'lamb'],
+  kinder: ['gold', 2, 'lamb'],
   alone: ['unseen', 2, 'under'],
 };
 /** The story that comes down off the hill: what became of him, and whatever else any of them thought she was while she was up there. */

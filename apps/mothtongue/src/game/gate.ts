@@ -49,7 +49,7 @@ const behind = (s: Saying, n: number): Angle => {
 };
 
 /** What she can have on that nobody could see past from down there. */
-const BULKY: ReadonlySet<ThingId> = new Set<ThingId>(['fire', 'wings', 'church', 'arms', 'crows']);
+const BULKY: ReadonlySet<ThingId> = new Set<ThingId>(['fire', 'wings', 'church', 'arms', 'crows', 'turnip', 'honest', 'rain', 'dead', 'wolf']);
 
 /** The second time everybody knows where to look. Close behind the other side of her hood, then, if there is still any way to see past it; and if not, only the wall. */
 const wall = (s: Saying, n: number, had: readonly Detail[]): Angle => {
@@ -97,10 +97,16 @@ export const before = (s: Saying, n: number, on: readonly Detail[]): Angle => {
     case 'hands':
       return { ...framed([0.75 * side, -0.55, 1.2], MARK, 0.3, on, 42), by: [-0.05 * side, 0.12, 0] };
     case 'back':
+      // There is only the one side of that worth seeing.
+      if (s.thing === 'tail') return { ...framed([-2.3, 2.5, 1.35], { u: 0, v: 3.6 }, 0, on, 46), by: [0.08, -0.12, 0] };
       return { ...framed([-1.35, -0.6, 1.2], MARK, 0.2, on, 42), by: [0.1, 0.05, 0.02] };
     case 'feet':
       return { ...framed([-1.1, -0.9, 0.42], MARK, -0.12, on, 42), by: [0.05, 0.08, 0.02] };
     default:
+      // Those that have come in behind her want looking at from round the side, with some ground in it.
+      if (s.thing === 'wolf') return { ...framed([2.5, 0.2, 0.95], { u: 0.4, v: 3.6 }, -0.1, on, 44), by: [-0.12, 0.05, 0.02] };
+      if (s.thing === 'dead') return { ...framed([-2.35, 0.75, 1.4], { u: 0, v: 3.6 }, -0.1, on, 44), by: [0.12, 0, 0.02] };
+      if (s.thing === 'night') return { ...framed([-2.7, 1.3, 2.5], { u: 0, v: 4.0 }, -0.15, on, 48), by: [0.1, -0.05, 0.03] };
       return s.thing === 'giant' ? { ...behind(s, n), by: [0, 0.2, 0.06] } : { from: [0.5, -1.1, 1.3], to: [0, 3.2, 1.5], fov: 38, by: [-0.03, 0.14, 0] };
   }
 };
@@ -235,7 +241,7 @@ export class Arrival {
     // All of it from where the porridge is, until she comes out.
     if (d.at === 'jammed') return ['stuck', () => (d.out ? FROM_OUTSIDE : FROM_INSIDE)];
     if (d.at === 'done' && WEDGE.has(d.how as ThingId) && d.t < 2.5 && flat(h.pos, world3([5.4, 0.4, 0])) < 2.6) return ['out', () => FROM_OUTSIDE];
-    if (d.at === 'done' && h.state === 'held') return d.how === 'strides' ? ['round', () => ROUND_THE_BACK] : ['slide', () => FROM_INSIDE];
+    if (d.at === 'done' && h.state === 'held') return d.how === 'strides' || d.how === 'dance' || d.how === 'ghost' ? ['round', () => ROUND_THE_BACK] : ['slide', () => FROM_INSIDE];
     return null;
   }
 

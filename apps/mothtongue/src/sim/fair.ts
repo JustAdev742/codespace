@@ -146,7 +146,7 @@ export function openFair(world: World): Fair {
   const old = arrive(taleOfTheFerry(0), TOWN)[0] as Saying;
   if (up) up.quiet = 0;
   return {
-    part: 'road', t: 0, n: 0, sewing: [], shade: 0, done: 0, head: mine ?? old, crossed: false, looked: {},
+    part: 'road', t: 0, n: 0, sewing: [], shade: 0, done: 0, head: mine && mine.thing !== 'twin' ? mine : old, crossed: false, looked: {},
     side: Object.fromEntries(world.people.map((p) => [p.id, HERS_FIRST.includes(p.id) ? 1 : DONT_KNOW.includes(p.id) ? 0 : -1])),
     held: { who: null, t: 0 }, won: null, last: 1, lark: freshLark(), plays: 0, nextPlay: 0, quiet: 0, later: [], once: [], heard: {}, came: { since: -1, n: 0 }, seen: {}, rude: 0, bored: 0, off: [0, 0], moved: 0, from: null, trail: [],
   };
@@ -187,6 +187,7 @@ function chatter(world: World, dt: number): void {
 const AS: Record<ThingId, CryId> = {
   goat: 'horns', bull: 'horns', king: 'horns', arms: 'arms', grip: 'iron', hot: 'fire', fire: 'fire', wings: 'wings', church: 'giant',
   river: 'water', strides: 'wings', hooves: 'horns', giant: 'giant', crows: 'crows', unseen: 'ghost',
+  twin: 'twin', turnip: 'fire', honest: 'iron', green: 'arms', gold: 'fire', pinch: 'arms', iron: 'iron', tail: 'horns', rain: 'water', ghost: 'ghost', frost: 'water', dance: 'wings', dead: 'ghost', night: 'crows', wolf: 'horns',
 };
 const POSES = 2.7;
 /** Saying it, in front of everybody, every night but Sunday. It has never once worked. */

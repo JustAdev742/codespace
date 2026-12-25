@@ -175,7 +175,7 @@ export class Wayfarer {
       }
       const view = this.ahead(h, over || top === 'river' ? inTown(-12.6, 0.4) : PORT_AT);
       if (over || top === 'river') return { ...this.toward(h, inTown(-12.6, 0.4), view), jump: over && u < -7.4 };
-      return { ...this.toward(h, PORT_AT, view, 0.2), strike: this.tap(60), dodge: top === 'crows' && this.tap(90), ring: top === 'king' && this.n % 120 > 60 };
+      return { ...this.toward(h, PORT_AT, view, 0.2), strike: this.tap(60), dodge: top === 'crows' && this.tap(90), ring: (top === 'king' || top === 'honest' || top === 'dance') && this.n % 120 > 60 };
     }
     const { there, ...hands } = this.legs.go(w, h, LANDING, 0.4);
     if (there) this.done.add('landing');

@@ -1112,6 +1112,9 @@ export class Show {
     return blocked(world.solids, eye.x, eye.y, eye.z, p.x, p.y + 0.16, p.z, null);
   }
 
+  /** Whose feet are the talk of the town. */
+  private shod = -1;
+
   /** Where everybody's face is in the picture: its middle, its bottom, and how wide it is, and nobody further off than would matter. */
   faces(): { x: number; y: number; r: number }[] {
     const out: { x: number; y: number; r: number }[] = [];
@@ -1129,6 +1132,14 @@ export class Show {
     for (const a of this.locals?.actors.values() ?? []) if (a.here) add(a.body);
     // While she has her back to everybody there is nothing of hers to be in front of.
     if (this.staged) for (const a of this.heroes) if (a.body.shade.visible) add(a.body);
+    // Everybody is looking at her feet, and so nobody is to put anything in front of those.
+    const shod = this.staged && this.shod >= 0 ? this.heroes[this.shod] : undefined;
+    if (shod) {
+      const p = shod.body.joint(BONE.footL, this.spot2).lerp(shod.body.joint(BONE.footR, new THREE.Vector3()), 0.5).applyMatrix4(this.cam.matrixWorldInverse);
+      const r = 0.3 / (-p.z * 2 * Math.tan((this.cam.fov * Math.PI) / 360));
+      p.applyMatrix4(this.cam.projectionMatrix);
+      out.push({ x: p.x * 0.5 + 0.5, y: 0.5 - p.y * 0.5, r });
+    }
     if (this.rival?.at) add(this.rival.a.body);
     return out;
   }
@@ -1312,6 +1323,8 @@ export class Show {
 
   /** Poses everybody. `dt` is real time; the world's own pace is applied where it belongs. */
   animate(world: World, dt: number, alpha: number): void {
+    const b = world.country?.town.becoming ?? null;
+    this.shod = b && b.said.some((d, i) => d.part === 'feet' && i <= b.done) ? b.hero : -1;
     night.uTime.value += dt;
     night.uBoil.value = Math.floor(night.uTime.value * 8);
     this.print.uniforms.uTime.value = night.uTime.value;

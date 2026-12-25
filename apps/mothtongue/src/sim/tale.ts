@@ -12,7 +12,13 @@ export type ThingId =
   | 'arms' | 'grip' | 'hot'
   | 'fire' | 'wings' | 'church'
   | 'river' | 'strides' | 'hooves'
-  | 'giant' | 'crows' | 'unseen';
+  | 'giant' | 'crows' | 'unseen'
+  // And the other family for each part of her.
+  | 'twin' | 'turnip' | 'honest'
+  | 'green' | 'gold' | 'pinch'
+  | 'iron' | 'tail' | 'rain'
+  | 'ghost' | 'frost' | 'dance'
+  | 'dead' | 'night' | 'wolf';
 
 /** One is a flicker of a thing. Four is as big as anybody can say it. */
 export type Size = 1 | 2 | 3 | 4;
@@ -35,8 +41,13 @@ const RINGS: readonly (readonly [PartId, readonly ThingId[]])[] = [
   ['back', ['fire', 'wings', 'church']],
   ['feet', ['river', 'strides', 'hooves']],
   ['shadow', ['giant', 'crows', 'unseen']],
+  ['head', ['twin', 'turnip', 'honest']],
+  ['hands', ['green', 'gold', 'pinch']],
+  ['back', ['iron', 'tail', 'rain']],
+  ['feet', ['ghost', 'frost', 'dance']],
+  ['shadow', ['dead', 'night', 'wolf']],
 ];
-export const PARTS: readonly PartId[] = RINGS.map(([p]) => p);
+export const PARTS: readonly PartId[] = [...new Set(RINGS.map(([p]) => p))];
 export const THINGS: readonly ThingId[] = RINGS.flatMap(([, r]) => r);
 export const partOf = (thing: ThingId): PartId => (RINGS.find(([, r]) => r.includes(thing)) as (typeof RINGS)[number])[0];
 const familyOf = (thing: ThingId): readonly ThingId[] => (RINGS.find(([, r]) => r.includes(thing)) as (typeof RINGS)[number])[1];

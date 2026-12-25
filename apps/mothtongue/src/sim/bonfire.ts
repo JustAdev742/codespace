@@ -163,6 +163,8 @@ export function makeHero(id: number, x: number, z: number, yaw: number): Hero {
     frames: [],
     hoarse: 0,
     calls: 0,
+    did: { stood: 0, rolled: 0 },
+    giddy: 0,
     mien: null,
     shy: 0,
     said: [],

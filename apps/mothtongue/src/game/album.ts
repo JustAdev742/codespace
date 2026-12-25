@@ -146,7 +146,7 @@ export class Album {
     }
     if (truth.deed !== 'bonfire' && truth.deed !== 'pass') return null;
     // He was asleep at the time.
-    if (truth.prop === 'asleep') return { keep: null, paint: null, broad: 1 };
+    if (truth.prop === 'asleep' || truth.prop === 'scroll' || truth.prop === 'stood' || truth.prop === 'rolled') return { keep: null, paint: null, broad: 1 };
     const o = this.odd.find((q) => q.prop === truth.prop);
     if (o) return { keep: o.keep, paint: o.paint.texture, broad: 1 };
     const p = this.pages.find((q) => q.deed !== undefined && q.deed.at === truth.at && q.deed.prop === truth.prop);

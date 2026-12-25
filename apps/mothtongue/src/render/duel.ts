@@ -19,6 +19,8 @@ const THREADS: Partial<Record<Own, readonly Rgb[]>> = {
   goat: [tint('gold', 1.2), tint('goldDeep', 1.3), tint('madderBright', 0.9)],
   bull: [tint('oatPale', 1.1), tint('madderBright', 0.95), tint('indigo', 1.4)],
   king: [tint('gold', 1.35), tint('goldPale', 1.1), mixTint('madder', 'madderBright', 0.6, 1.05)],
+  turnip: [tint('oatPale', 1.1), mixTint('madderBright', 'indigo', 0.5, 1.3), tint('goldPale', 1.4)],
+  honest: [tint('gold', 1.35), tint('goldPale', 1.3), tint('indigo', 1.4)],
 };
 /** Which side of it goes over to her. The other one keeps the side nobody can see her take. */
 const GIVEN = 'right';

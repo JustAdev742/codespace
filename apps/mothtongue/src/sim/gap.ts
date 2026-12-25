@@ -311,7 +311,7 @@ const minding = (world: World): Person[] => inFile(world).filter((p) => p.belief
 // ---------------------------------------------------------------- hitting him
 
 /** Whether what they say about her in the last town is enough, on its own. */
-const strong = (h: Hero): boolean => (['bull', 'king', 'grip', 'church'] as const).some((t) => (has(h, t)?.size ?? 0) >= 3) || (has(h, 'giant')?.size ?? 0) >= 2;
+const strong = (h: Hero): boolean => (['bull', 'king', 'grip', 'church', 'iron', 'twin'] as const).some((t) => (has(h, t)?.size ?? 0) >= 3) || (has(h, 'giant')?.size ?? 0) >= 2;
 
 function knockHim(world: World, h: Hero): void {
   const up = upOf(world);

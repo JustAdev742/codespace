@@ -48,6 +48,21 @@ const COMES: Record<ThingId, readonly Bit[]> = {
   giant: [['boom', 0.95, 0.75]],
   crows: [['birds', 0.8, 1], ['caw', 0.55, 1, 0.3]],
   unseen: [['puff', 0.7, 0.9]],
+  twin: [['cloth', 0.7, 0.9], ['thock', 0.5, 1.25, 0.15]],
+  turnip: [['squash', 0.8, 0.8], ['fwoomp', 0.35, 1.5, 0.25]],
+  honest: [['puff', 0.5, 1.4], ['tink', 0.5, 0.8, 0.1]],
+  green: [['straws', 0.7, 1.1], ['creak', 0.4, 1.4, 0.15]],
+  gold: [['chain', 0.5, 1.5], ['tink', 0.6, 1.2, 0.1]],
+  pinch: [['spoons', 0.9, 1], ['tink', 0.6, 1.1, 0.2]],
+  iron: [['iron', 0.9, 0.8], ['slam', 0.6, 0.7, 0.05]],
+  tail: [['sheet', 0.8, 1.15], ['swing', 0.5, 0.9, 0.1]],
+  rain: [['boom', 0.5, 1.3], ['splash', 0.45, 1.35, 0.3]],
+  ghost: [['puff', 0.8, 0.7], ['lift', 0.4, 0.6, 0.1]],
+  frost: [['splinter', 0.35, 1.7], ['tink', 0.5, 1.5, 0.1]],
+  dance: [['clop', 0.6, 1.4], ['clop', 0.6, 1.5, 0.14], ['clop', 0.7, 1.3, 0.42]],
+  dead: [['boom', 0.75, 0.6], ['dum', 0.7, 0.7, 0.4]],
+  night: [['lift', 0.6, 0.5], ['owl', 0.45, 1, 0.5]],
+  wolf: [['snort', 0.9, 0.55], ['snap', 0.6, 0.8, 0.35]],
 };
 /** What a water-gate says to each of them. */
 const OPENS: Partial<Record<ThingId, readonly Bit[]>> = {
@@ -66,6 +81,21 @@ const OPENS: Partial<Record<ThingId, readonly Bit[]>> = {
   strides: [['swing', 0.8, 0.5], ['bench', 0.8, 0.8, 0.5]],
   river: [['gurgle', 0.8, 1], ['aground', 0.6, 1.15, 0.6]],
   crows: [['birds', 0.8, 1], ['peck', 0.7, 1, 0.6]],
+  twin: [['heave', 0.6, 0.9], ['heave', 0.6, 1.1, 0.3], ['chain', 0.95, 1, 0.4]],
+  turnip: [['squash', 0.9, 0.7], ['chain', 0.95, 1, 0.3]],
+  honest: [['iron', 0.7, 1.1], ['chain', 0.9, 1.05, 0.5]],
+  green: [['creak', 0.8, 1.1], ['straws', 0.9, 0.9, 0.2], ['chain', 0.9, 0.95, 0.5]],
+  gold: [['strain', 0.9, 0.9], ['chain', 0.95, 1.1, 0.4]],
+  pinch: [['spoons', 0.7, 1.1], ['iron', 0.7, 1.2, 0.3], ['chain', 0.9, 1.05, 0.6]],
+  iron: [['slam', 1, 0.7], ['iron', 0.9, 0.7, 0.05], ['chain', 1, 0.95, 0.3]],
+  tail: [['heavy', 1.1, 1], ['sheet', 0.8, 1, 0.1], ['chain', 0.95, 1, 0.3]],
+  rain: [['gurgle', 1, 0.9], ['splash', 0.8, 0.9, 0.3], ['chain', 0.9, 0.95, 0.5]],
+  ghost: [['puff', 0.8, 0.7], ['bench', 0.6, 0.9, 0.7]],
+  frost: [['splinter', 0.9, 1.4], ['crash', 0.5, 1.3, 0.1], ['chain', 0.9, 1.1, 0.3]],
+  dance: [['claps', 0.7, 1], ['clop', 0.8, 1, 0.2], ['chain', 0.95, 1, 0.5]],
+  dead: [['dum', 0.8, 0.7], ['chain', 0.8, 0.85, 0.5]],
+  night: [['owl', 0.5, 1], ['chain', 0.7, 0.85, 0.6]],
+  wolf: [['snort', 1, 0.55], ['splinter', 0.9, 0.9, 0.2], ['chain', 1, 1, 0.4]],
 };
 const MISHAPS: Record<string, readonly Bit[]> = {
   line: [['snap', 0.9, 0.6], ['sheet', 0.95, 1, 0.08]],
@@ -140,6 +170,10 @@ export class Abroad {
     else ears.start(on.name, { gain: on.gain, rate });
     // Wherever she goes, it is just behind.
     if (has(h, 'river')) ears.start('plash', { gain: 0.2, rate: 1.15 });
+    if (has(h, 'dance')) ears.start('clop', { gain: 0.34, rate: rate * 1.42 });
+    if (has(h, 'iron')) ears.start('iron', { gain: 0.28, rate: 0.72 });
+    if (has(h, 'pinch')) ears.start('spoons', { gain: 0.16, rate: 1.25 });
+    if (has(h, 'frost')) ears.start('splinter', { gain: 0.09, rate: 2.1 });
     if (has(h, 'strides')) ears.start('swing', { n: 2, gain: 0.24, rate: 0.55 });
     if (has(h, 'giant')) ears.start('boom', { gain: 0.13, rate: 0.7 });
     if (has(h, 'church')) ears.start('creak', { gain: 0.13, rate: 0.7 });
@@ -341,6 +375,12 @@ export class Abroad {
         break;
       case 'weld':
         this.bits([['hiss', 1, 1], ['hiss', 0.6, 0.8, 0.2], ['ugh', 0.6, 1, 0.05]], null);
+        break;
+      case 'leaf':
+        this.bits([['creak', 0.8, 1.2], ['straws', 0.8, 1.1, 0.15], ['ugh', 0.5, 1.1, 0.3]], null);
+        break;
+      case 'gilt':
+        this.bits([['chain', 0.6, 1.5], ['iron', 0.7, 1.3, 0.1], ['ugh', 0.5, 1.1, 0.3]], null);
         break;
       case 'shut':
         this.bits([['slam', 0.95, 1]], h.pos);

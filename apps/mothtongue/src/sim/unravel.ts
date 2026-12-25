@@ -81,7 +81,7 @@ export interface Reel {
 
 const CRY_OF: Readonly<Record<string, CryId>> = Object.fromEntries(Object.entries(MISTAKEN).map(([cry, thing]) => [thing, cry as CryId]));
 /** Nobody screamed any of these. He had nothing else to go on, and told it anyway. */
-const NEVER_SHOUTED = new Set(['back', 'asleep', 'up', 'aside', 'boot', 'ounce', 'lamb', 'under']);
+const NEVER_SHOUTED = new Set(['back', 'asleep', 'up', 'aside', 'boot', 'ounce', 'lamb', 'under', 'scroll', 'stood', 'rolled']);
 
 function sightOf(d: Detail): Sight {
   const { truth } = d;

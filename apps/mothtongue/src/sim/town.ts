@@ -145,6 +145,21 @@ const STARTLED: Record<ThingId, { by: number; acts: readonly SoulAct[]; high?: n
   giant: { by: 0.5, acts: ['crane', 'shield', 'crane'], high: 3.6 },
   crows: { by: 0.7, acts: ['shield', 'crane', 'shield'], high: 1.8 },
   unseen: { by: 0, acts: ['seek', 'seek', 'gape'] },
+  twin: { by: 0, acts: ['count', 'gape', 'peer'] },
+  turnip: { by: -0.25, acts: ['peer', 'point', 'offer'] },
+  honest: { by: 0.15, acts: ['shy', 'stow', 'aside'] },
+  green: { by: -0.3, acts: ['peer', 'offer', 'point'] },
+  gold: { by: -0.35, acts: ['offer', 'gape', 'offer'] },
+  pinch: { by: 0.55, acts: ['stow', 'count', 'stow'] },
+  iron: { by: 0.2, acts: ['peer', 'mind', 'gape'] },
+  tail: { by: -0.2, acts: ['point', 'peer', 'shy'] },
+  rain: { by: 0.9, acts: ['shield', 'shield', 'crane'], high: 2.6 },
+  ghost: { by: 0.4, acts: ['gape', 'peer', 'shield'] },
+  frost: { by: 0.35, acts: ['mind', 'mind', 'shy'] },
+  dance: { by: 0.15, acts: ['mind', 'cheer', 'cheer'] },
+  dead: { by: 0.35, acts: ['aside', 'gape', 'aside'] },
+  night: { by: 0, acts: ['sleep', 'peer', 'sleep'] },
+  wolf: { by: 1.05, acts: ['shield', 'stow', 'shield'] },
 };
 
 /** Here it is, then. */
@@ -498,7 +513,7 @@ function mischief(world: World, h: Hero, dt: number): void {
   t.well.dry = approach(t.well.dry, near ? 1 : t.well.dry > 0 ? 0.001 : 0, dt * 0.9);
 
   // The landing. It was all right for people.
-  if (t.landing.whole && has(h, 'church') && inDock(u, v) && v < DOCK.v0 + DOCK.landing && u < -6.6 && h.grounded) {
+  if (t.landing.whole && (has(h, 'church') || has(h, 'iron')) && inDock(u, v) && v < DOCK.v0 + DOCK.landing && u < -6.6 && h.grounded) {
     t.landing = { whole: false, t: 0 };
     spill(world, h, 'landing', h.pos);
     h.state = 'stagger';
@@ -510,7 +525,7 @@ function mischief(world: World, h: Hero, dt: number): void {
 
   // Four iron feet, on stone, by the water.
   t.slip = Math.max(0, t.slip - dt);
-  if (has(h, 'hooves') && t.slip === 0 && h.state === 'move' && h.grounded && speed > 4.6 && u < quayAt(v) + 3.4 && v < 6 && v > -7) {
+  if ((has(h, 'hooves') || has(h, 'frost')) && t.slip === 0 && h.state === 'move' && h.grounded && speed > 4.6 && u < quayAt(v) + 3.4 && v < 6 && v > -7) {
     t.slip = 7;
     h.state = 'dodge';
     h.st = 0.12;
@@ -531,7 +546,7 @@ function mischief(world: World, h: Hero, dt: number): void {
   }
 
   // Anything anybody was holding.
-  if (has(h, 'arms') && world.t > t.taken) {
+  if ((has(h, 'arms') || has(h, 'pinch') || has(h, 'wolf')) && world.t > t.taken) {
     const s = c.souls.find((q) => q.has && q.has !== 'bucket' && flat(q.pos, h.pos) < 1.35);
     if (s) {
       s.has = null;
@@ -567,7 +582,18 @@ function opens(h: Hero, by: 'strike' | 'ring' | 'dodge' | 'there'): ThingId | nu
     if (!has(h, s.thing)) continue;
     switch (s.thing) {
       case 'king':
-        if (by === 'ring' && flat(h.pos, portAt) < 17) return 'king';
+      case 'honest':
+      case 'dance':
+        // They only have to be told.
+        if (by === 'ring' && flat(h.pos, portAt) < 17) return s.thing;
+        break;
+      case 'dead':
+      case 'night':
+      case 'rain':
+      case 'pinch':
+      case 'ghost':
+        // She has only to turn up.
+        if (by === 'there' && d < 1.9) return s.thing;
         break;
       case 'crows':
         if ((by === 'dodge' || by === 'strike') && d < 6) return 'crows';
@@ -594,7 +620,7 @@ function opens(h: Hero, by: 'strike' | 'ring' | 'dodge' | 'there'): ThingId | nu
 }
 
 /** What it goes up on her shoulders for, if she is down there; and how long she has hold of it. */
-const LIFTS = new Set<ThingId>(['goat', 'bull', 'arms', 'grip', 'hot', 'fire', 'church', 'hooves', 'giant', 'unseen']);
+const LIFTS = new Set<ThingId>(['goat', 'bull', 'arms', 'grip', 'hot', 'fire', 'church', 'hooves', 'giant', 'unseen', 'twin', 'turnip', 'iron', 'tail']);
 export const LIFTING = 2.35;
 /** Between two of the bars. She gets in under it as it comes up, until it is standing on her; and then out from under it again. */
 const under = (p: { up: number; t: number }): { x: number; z: number } => inTown(PORT.u + lerp(0.46, 0.06, smooth(p.up) * (1 - smooth((p.t - LIFTING + 0.42) / 0.38))), DOCK.v0 + 0.945);
@@ -606,16 +632,16 @@ function openPort(world: World, h: Hero, how: ThingId): void {
   t.port = { up: 0, how, t: 0, by: h.id, lift: LIFTS.has(how) && flat(h.pos, UNDER_IT) < 3 && Math.abs(h.pos.y - DOCK.floor) < 0.5 };
   emit(world, { type: 'port', how });
   // Somebody has to pull. It was never going to be the king.
-  if (how === 'king' || how === 'grip')
+  if (how === 'king' || how === 'grip' || how === 'dance')
     for (const s of country(world).souls.filter((q) => flat(q.pos, portAt) < 12 && !CHILDREN.has(q.key)).slice(0, 5)) {
-      s.act = 'haul';
+      s.act = how === 'dance' ? 'cheer' : 'haul';
       s.st = 0;
       s.busy = 3.4;
       s.eyes = { ...portAt, y: SQUARE };
     }
 }
 
-const RISES: Partial<Record<ThingId, number>> = { wings: 0, strides: 0, crows: 0, river: 0 };
+const RISES: Partial<Record<ThingId, number>> = { wings: 0, strides: 0, crows: 0, river: 0, ghost: 0 };
 
 function port(world: World, dt: number): void {
   const c = country(world);
@@ -694,6 +720,8 @@ function port(world: World, dt: number): void {
 export function struckInTown(world: World, h: Hero, reach: number, arc: number, hit: string[]): boolean {
   const c = world.country;
   if (!c || world.upland || (world.phase !== 'town' && world.phase !== 'gate')) return false;
+  // It goes through all of it. It always has.
+  if (has(h, 'ghost')) return false;
   const facing = (p: { x: number; z: number }, more = 0): boolean => flat(p, h.pos) < 0.7 || (flat(p, h.pos) < reach + more && Math.abs(wrap(yawTo(h.pos, p) - h.aim)) < arc);
   let any = false;
   const once = (id: string, act: () => void): void => {
@@ -768,10 +796,16 @@ export function burstInTown(world: World, h: Hero): void {
 // ---------------------------------------------------------------- a door that was the right size yesterday
 
 /** Those who are simply too much for it. */
-export const WEDGE: ReadonlySet<ThingId> = new Set<ThingId>(['goat', 'bull', 'king', 'arms', 'wings', 'giant', 'church']);
+export const WEDGE: ReadonlySet<ThingId> = new Set<ThingId>(['goat', 'bull', 'king', 'arms', 'wings', 'giant', 'church', 'twin', 'honest', 'tail']);
+/** Those who aren't to be let in at all: by people who can't see them, or who wish they couldn't, or who have gone to bed. */
+const SHUTS: ReadonlySet<ThingId> = new Set<ThingId>(['unseen', 'rain', 'dead', 'night', 'wolf']);
+/** In at the front and out at the back, and how long it takes them. */
+const ROUND: Partial<Record<ThingId, number>> = { strides: 0.85, dance: 2.9, ghost: 2.6 };
+/** In as far as the middle of the kitchen; and what goes over when they get there. */
+const OVER: Partial<Record<ThingId, readonly [Hero['state'], string]>> = { river: ['move', 'kettle'], hooves: ['stagger', 'plates'], turnip: ['stagger', 'plates'], frost: ['stagger', 'kettle'], pinch: ['move', 'plates'], iron: ['stagger', 'floor'] };
 const threshold = inTown(DOOR.u - 0.12, DOOR.v);
 /** How far short of it each of them stops her. */
-const STICKS: Partial<Record<ThingId, number>> = { goat: 0.72, bull: 0.38, king: 0.66, arms: 0.45, wings: 0.42, church: 0.32, giant: 0.5 };
+const STICKS: Partial<Record<ThingId, number>> = { goat: 0.72, bull: 0.38, king: 0.66, arms: 0.45, wings: 0.42, church: 0.32, giant: 0.5, twin: 0.42, honest: 0.66, tail: -0.34 };
 /** How many good heaves it takes to get out of a doorway, and how long before the doorway gives up by itself. */
 const HEAVES = 4;
 const GIVES = 4.6;
@@ -814,7 +848,7 @@ function doorway(world: World, intents: readonly Intent[], dt: number): void {
       return;
     }
     const out = u > DOOR.u + 0.1;
-    const nearly = Math.abs(v - DOOR.v) < 0.62 && (out ? u < DOOR.u + 0.55 && u > DOOR.u : u > DOOR.u - (top.thing === 'unseen' ? 1.3 : 0.62) && u < DOOR.u + 0.2);
+    const nearly = Math.abs(v - DOOR.v) < 0.62 && (out ? u < DOOR.u + 0.55 && u > DOOR.u : u > DOOR.u - (SHUTS.has(top.thing) ? 1.3 : 0.62) && u < DOOR.u + 0.2);
     const going = (h.vel.x * ALONG.x + h.vel.z * ALONG.z) * (out ? -1 : 1);
     if (!nearly || (going < 0.6 && h.state !== 'charge')) return;
     d.how = top.thing;
@@ -843,12 +877,12 @@ function doorway(world: World, intents: readonly Intent[], dt: number): void {
       d.at = 'off';
       still('held');
       emit(world, { type: 'door', act: 'off' });
-    } else if (top.thing === 'hot') {
+    } else if (top.thing === 'hot' || top.thing === 'green' || top.thing === 'gold') {
       d.at = 'stuck';
       still('stagger');
       push(h, 3.4);
-      emit(world, { type: 'door', act: 'weld' });
-    } else if (top.thing === 'unseen') {
+      emit(world, { type: 'door', act: top.thing === 'hot' ? 'weld' : top.thing === 'green' ? 'leaf' : 'gilt' });
+    } else if (SHUTS.has(top.thing)) {
       d.at = 'shut';
       still('held');
       emit(world, { type: 'door', act: 'shut' });
@@ -864,10 +898,10 @@ function doorway(world: World, intents: readonly Intent[], dt: number): void {
       still('pinned');
       emit(world, { type: 'snag', hero: h.id, how: 'crows' });
     } else {
-      // The river, seven-league legs, and hooves on a wet floor: they all get in. It is only then that it goes wrong.
+      // The river, seven-league legs, hooves on a wet floor, and the rest: they all get in. It is only then that it goes wrong.
       d.at = 'done';
       still('held');
-      if (top.thing === 'strides') emit(world, { type: 'door', act: 'through' });
+      if (ROUND[top.thing]) emit(world, { type: 'door', act: 'through' });
     }
     return;
   }
@@ -916,15 +950,17 @@ function doorway(world: World, intents: readonly Intent[], dt: number): void {
       push(h, 2.6);
     }
     if (at(1.7)) line(1);
-  } else if (d.how === 'strides' && d.at === 'done') {
+  } else if (ROUND[d.how as ThingId] && d.at === 'done') {
+    const long = ROUND[d.how as ThingId] as number;
     // In at the front, out at the back, round the house, and into the beans.
-    const way = [[DOOR.u, DOOR.v], [ROOM.u1 + 0.7, DOOR.v + 0.2], [ROOM.u1 + 0.9, 3.5], [8.7, 3.55]] as const;
-    const k = clamp(d.t / 0.85, 0, 1) * (way.length - 1);
-    if (d.t < 0.86) {
+    const way: readonly (readonly [number, number])[] = [[DOOR.u, DOOR.v], [ROOM.u1 + 0.7, DOOR.v + 0.2], [ROOM.u1 + 0.9, 3.5], [8.7, 3.55], ...(d.how === 'dance' ? ([[5.1, 3.4], [4.7, 1.7]] as const) : [])];
+    const k = clamp(d.t / long, 0, 1) * (way.length - 1);
+    if (d.t < long + 0.01) {
       const n = Math.min(way.length - 2, Math.floor(k));
       const [a, b] = [way[n] as readonly [number, number], way[n + 1] as readonly [number, number]];
       const p = inTown(lerp(a[0], b[0], k - n), lerp(a[1], b[1], k - n));
-      h.yaw = yawTo(h.pos, p);
+      // She goes round and round as she goes round, if it's that.
+      h.yaw = d.how === 'dance' ? wrap(d.t * 7.5) : yawTo(h.pos, p);
       h.pos.x = p.x;
       h.pos.z = p.z;
       h.state = 'held';
@@ -932,8 +968,9 @@ function doorway(world: World, intents: readonly Intent[], dt: number): void {
       h.state = 'move';
       h.st = 0;
     }
-    if (at(1.8)) line(1);
-  } else if ((d.how === 'river' || d.how === 'hooves') && d.at === 'done') {
+    if (at(long + 0.95)) line(1);
+  } else if (OVER[d.how as ThingId] && d.at === 'done') {
+    const [after, what] = OVER[d.how as ThingId] as readonly [Hero['state'], string];
     if (d.t < 0.75) {
       const p = inTown(lerp(DOOR.u, 7.7, smooth(d.t / 0.7)), DOOR.v);
       h.pos.x = p.x;
@@ -941,9 +978,9 @@ function doorway(world: World, intents: readonly Intent[], dt: number): void {
       h.yaw = INSIDE;
       h.state = 'held';
     } else if (h.state === 'held') {
-      h.state = d.how === 'hooves' ? 'stagger' : 'move';
-      h.st = d.how === 'hooves' ? -0.7 : 0;
-      spill(world, h, d.how === 'hooves' ? 'plates' : 'kettle', h.pos);
+      h.state = after;
+      h.st = after === 'stagger' ? -0.7 : 0;
+      spill(world, h, what, h.pos);
     }
     if (at(1.9)) line(1);
   } else if (at(d.at === 'shut' ? 2.2 : 1.8)) {

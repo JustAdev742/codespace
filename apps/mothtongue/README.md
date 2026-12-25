@@ -82,9 +82,18 @@ npm run typecheck
 
 ## Any scene by address
 
-Add these to the address of the dev server. The things she can be are `goat`, `bull`, `king`, `arms`, `grip`,
-`hot`, `fire`, `wings`, `church`, `river`, `strides`, `hooves`, `giant`, `crows` and `unseen`; the people on the
-road are `mump`, `comfit`, `tib`, `marrow`, `crake` and `tunnock`.
+Add these to the address of the dev server. There are thirty things she can be, six to a part of her:
+
+| | |
+| --- | --- |
+| Head | `goat`, `bull`, `king`, `twin`, `turnip`, `honest` |
+| Hands | `arms`, `grip`, `hot`, `green`, `gold`, `pinch` |
+| Back | `fire`, `wings`, `church`, `iron`, `tail`, `rain` |
+| Feet | `river`, `strides`, `hooves`, `ghost`, `frost`, `dance` |
+| Shadow | `giant`, `crows`, `unseen`, `dead`, `night`, `wolf` |
+
+The people on the road are `mump`, `comfit`, `tib`, `marrow`, `crake` and `tunnock`; over the hill they are
+`yarrow`, `quill`, `fell`, `dag` and `mab`.
 
 | Address | What it shows |
 | --- | --- |
@@ -103,6 +112,10 @@ road are `mump`, `comfit`, `tib`, `marrow`, `crake` and `tunnock`.
 | `?at=gate&said=bull:3:sweet,river` | Outside the town, with that already waiting for her inside it. A thing, how big it is from 1 to 4, and `sweet` or `sour` if it is. |
 | `?at=town&cries=fire:7&by=marrow,tib,comfit&seed=3` | In the square afterwards, having been told by those three on the way. |
 | `?at=gate&deed=ferry&by=marrow,tib,comfit` | The worked example out of the brief: a ferry, a goat, and three people who weren't there. |
+| `?at=gate&said=fire:3,grip:2&met=lovage` | The same, for somebody who has already had her breakfast there once. |
+| `?at=gap&said=bull:3,river&seed=3` | The pass, and who is sitting in it. `&run=insulted,bede&secs=30` has a test player walk the first part of it: `fought`, `insulted`, `brother`, `kinder` or `alone`. |
+| `?at=drove&how=kinder&said=bull:3` | The fire on the other side, after any of those five. `&two` for two players. |
+| `?at=fair&said=bull:3,river&seed=3` | Low Carding on market day. `&hem=out` or `lit`, `&part=show` to begin on the stage, `&how=sharp`, `steady`, `clumsy` or `shy` for who gets her that far, `&two` for two players. |
 | `?scene=wear&said=goat:1;goat:2;goat:3;goat:4` | One thing after another, worn. |
 | `?scene=tale&said=wings:1;wings:3:sour` | The same things as they are drawn on the road and in the film. |
 | `?scene=bonfire&seed=3&bot=steady&t=30` | A still: half a minute into a night played by a test player (`sharp`, `steady` or `clumsy`). |
@@ -111,6 +124,7 @@ road are `mump`, `comfit`, `tib`, `marrow`, `crake` and `tunnock`.
 | `?scene=field&open=1&day=1&town=0.6,5.2,1.7&look=2.4,-6,1.6&souls=day` | The town in the morning. |
 | `?scene=clay&until=press:2` | Two hands and wet clay. Also `work`, `ask`, `choose`, `fetch` and `done`, and how many seconds into it. |
 | `?scene=hill&souls&until=lost:24&from=6,1.8,1.5&at=-6,1,-5` | The village on the hill, at any moment of that evening, from anywhere. |
+| `?scene=gap&from=-14,2,1.7&at=0,0,2&day=-1.3` | The pass, with nobody in it, from anywhere. `&town` is the market square. |
 | `?scene=puppets` | Everybody, standing still to be looked at. `&who=marl` is one of them. |
 | `?scene=titleart` | The title, as embroidery. |
 | `?scene=samples` | The alphabet, sewn, and what people's words look like on cloth. |

@@ -108,9 +108,9 @@ describe('what a town believes', () => {
     }
   });
 
-  it('has fifteen things in it, three to a part, and they go round', () => {
-    expect(THINGS.length).toBe(15);
-    for (const p of PARTS) expect(THINGS.filter((t) => partOf(t) === p).length).toBe(3);
+  it('has thirty things in it, six to a part, and they go round in threes', () => {
+    expect(THINGS.length).toBe(30);
+    for (const p of PARTS) expect(THINGS.filter((t) => partOf(t) === p).length).toBe(6);
     for (const t of THINGS) expect(next(next(next(t) as ThingId) as ThingId)).toBe(t);
     expect([next('goat'), next('bull')]).toEqual(['bull', 'king']);
   });

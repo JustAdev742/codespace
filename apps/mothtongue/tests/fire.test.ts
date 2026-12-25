@@ -134,7 +134,8 @@ describe('alone', () => {
       const w = atTheFire(4, end === 'told' ? [] : CRIES, FIRST_NIGHT, 1, end);
       const all = sit(w, [new Camper(1, { does: [] })]);
       const t = country(w).tales[0] as Tale;
-      expect(t.first.map((d) => d.thing)).toContain(end === 'told' ? 'giant' : 'unseen');
+      // Nobody saw her; or everybody saw her go down; or there is only what was behind her.
+      expect(t.first.map((d) => d.thing)).toContain({ told: 'giant', silent: 'unseen', dead: 'dead' }[end]);
       expect(t.tellings).toHaveLength(3);
       expect(all.filter((e) => e.type === 'say').length).toBeGreaterThan(10);
     }

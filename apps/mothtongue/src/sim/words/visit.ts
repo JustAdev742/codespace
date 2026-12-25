@@ -82,6 +82,21 @@ export const SHALL_I: Record<ThingId, string> = {
   giant: 'You’re not big. You’re in a big *coat*. Shall I?',
   crows: 'You don’t even *like* birds. Shall I?',
   unseen: 'I can see you *perfectly* well. Shall I?',
+  twin: 'I’ve seen to one hood, and there was one *head* in it. Shall I?',
+  turnip: 'I know a turnip. I’ve *peeled* enough. Shall I?',
+  honest: 'You told me you *liked* the porridge. Shall I?',
+  green: 'You sat by my geranium and it *died*. Shall I?',
+  gold: 'I’ve held that hand. It’s a *cold* hand, that’s all. Shall I?',
+  pinch: 'You brought me *back* a spoon I’d not missed. Shall I?',
+  iron: 'Iron doesn’t get *gooseflesh*. Shall I?',
+  tail: 'I’ve walked *behind* you. There’s no tail. Shall I?',
+  rain: 'My washing’s *dry*. You’ve been stood by it ten minutes. Shall I?',
+  ghost: 'Ghosts don’t have *seconds*. Shall I?',
+  frost: 'There’s nothing wrong with those feet but the *boots*. Shall I?',
+  dance: 'You sat still for me a whole *hour*. Shall I?',
+  dead: 'You’re *warm*. You’re warm and you’ve had two bowls. Shall I?',
+  night: 'I’ve been up since five, and it’s been *light* since six. Shall I?',
+  wolf: 'He’d have had my *bacon*. Shall I?',
 };
 /** Once, the first time. */
 export const WONT_GO_BACK = 'It won’t go back *on*, mind.';

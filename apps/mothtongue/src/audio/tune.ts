@@ -73,6 +73,36 @@ export const PHRASES: Record<ThingId, Phrase> = {
   unseen: { lead: 'pipe', octave: 1, ground: [1, 1, 7, 1], dum: [0.3, 0, 0, 0, 0, 0], tek: [0, 0, 0, 0, 0.2, 0], notes: [[0, 3], [5, 1], [0, 2], [0, 3], [4, 1], [0, 1], [3, 1], [0, 3], [2, 1], [0, 2], [0, 3], [1, 1], [0, 2]] },
   // He's all CROWS. Caw, caw.
   crows: { lead: 'scrape', octave: 0, ground: [1, 7, 7, 1], ...JIG, notes: [[8, 1], [0, 1], [7, 1], [8, 1], [0, 1], [7, 1], [5, 1], [7, 1], [5, 1], [4, 3], [8, 1], [0, 1], [7, 1], [5, 1], [0, 1], [4, 1], [3, 1], [2, 1], [1, 1], [1, 2], [0, 1]] },
+  // Yes. No. Yes. No. Oh, all right.
+  twin: { lead: 'reed', octave: 0, ground: [1, 5, 1, 5], ...JIG, notes: [[8, 1], [5, 1], [0, 1], [5, 1], [8, 1], [0, 1], [9, 1], [6, 1], [0, 1], [6, 1], [9, 1], [0, 1], [8, 1], [5, 1], [8, 1], [5, 1], [8, 1], [5, 1], [7, 2], [5, 1], [1, 3]] },
+  // Very pleased with itself, for a turnip.
+  turnip: { lead: 'pipe', octave: 0, ground: [1, 4, 1, 5], ...MARCH, notes: [[1, 2], [3, 1], [5, 2], [3, 1], [6, 3], [5, 3], [4, 1], [5, 1], [6, 1], [5, 1], [4, 1], [3, 1], [2, 1], [2, 1], [0, 1], [1, 3]] },
+  // It only has the one thing to say.
+  honest: { lead: 'choir', octave: 0, ground: [1, 1, 4, 1], dum: [0.5, 0, 0, 0, 0, 0], tek: [0, 0, 0, 0, 0, 0], notes: [[5, 6], [5, 3], [4, 3], [3, 6], [1, 6]] },
+  // Up, and round, and up.
+  green: { lead: 'pipe', octave: 0, ground: [1, 4, 5, 1], ...JIG, notes: [[1, 1], [2, 1], [3, 1], [2, 1], [3, 1], [4, 1], [3, 1], [4, 1], [5, 1], [4, 1], [5, 1], [6, 1], [5, 1], [6, 1], [7, 1], [6, 1], [7, 1], [8, 1], [10, 3], [8, 3]] },
+  // A penny, going down the stairs.
+  gold: { lead: 'fiddle', octave: 0, ground: [1, 6, 4, 5], ...MARCH, notes: [[8, 2], [8, 1], [7, 2], [7, 1], [6, 3], [5, 3], [6, 2], [6, 1], [5, 2], [5, 1], [4, 1], [3, 1], [2, 1], [1, 3]] },
+  // On its toes.
+  pinch: { lead: 'fiddle', octave: 0, ground: [1, 1, 5, 1], dum: [0.4, 0, 0, 0, 0, 0], tek: [0, 0, 0.4, 0, 0, 0.4], notes: [[0, 1], [5, 1], [0, 1], [6, 1], [0, 1], [5, 1], [0, 1], [4, 1], [0, 1], [3, 1], [0, 2], [1, 1], [2, 1], [3, 1], [5, 2], [0, 1], [8, 1], [8, 1], [0, 1], [1, 1], [0, 2]] },
+  // It isn't going round. You are.
+  iron: { lead: 'reed', octave: -1, ground: [1, 1, 5, 1], dum: [1, 0, 0, 1, 0, 0], tek: [0, 0, 0, 0, 0, 0], notes: [[1, 3], [4, 3], [1, 3], [5, 3], [6, 3], [5, 3], [4, 1], [2, 1], [1, 4]] },
+  // It goes one way, and then it goes the other, and she isn't doing it.
+  tail: { lead: 'fiddle', octave: 0, ground: [1, 4, 1, 5], ...JIG, notes: [[5, 1], [6, 1], [8, 1], [9, 1], [8, 1], [6, 1], [5, 2], [3, 1], [5, 3], [5, 1], [6, 1], [8, 1], [9, 1], [10, 1], [9, 1], [8, 2], [6, 1], [8, 2], [0, 1]] },
+  // Drip.
+  rain: { lead: 'pipe', octave: 1, ground: [1, 6, 4, 5], dum: [0.4, 0, 0, 0.2, 0, 0], tek: [0, 0.2, 0, 0, 0, 0.3], notes: [[8, 1], [0, 1], [5, 1], [0, 2], [3, 1], [6, 1], [0, 1], [6, 1], [3, 1], [0, 2], [8, 1], [0, 2], [7, 1], [0, 2], [5, 1], [4, 1], [3, 1], [2, 1], [1, 2]] },
+  // It is in the next room, and there isn't a next room.
+  ghost: { lead: 'choir', octave: 0, ground: [6, 4, 7, 6], dum: [0.2, 0, 0, 0, 0, 0], tek: [0, 0, 0, 0, 0, 0], notes: [[6, 5], [5, 1], [6, 3], [8, 3], [7, 5], [6, 1], [5, 6]] },
+  // Mind.
+  frost: { lead: 'pipe', octave: 0, ground: [1, 5, 1, 5], dum: [0.3, 0, 0, 0, 0, 0], tek: [0.4, 0.2, 0, 0.4, 0.2, 0], notes: [[12, 1], [10, 1], [0, 1], [12, 1], [10, 1], [0, 1], [9, 3], [8, 3], [12, 1], [10, 1], [0, 1], [8, 1], [6, 1], [0, 1], [5, 5], [0, 1]] },
+  // And again. And again. And again.
+  dance: { lead: 'fiddle', octave: 0, ground: [1, 2, 3, 5], ...JIG, notes: [[1, 1], [3, 1], [5, 1], [8, 1], [5, 1], [3, 1], [2, 1], [4, 1], [6, 1], [9, 1], [6, 1], [4, 1], [3, 1], [5, 1], [8, 1], [10, 1], [8, 1], [5, 1], [9, 1], [7, 1], [5, 1], [8, 1], [8, 1], [8, 1]] },
+  // Slow, and all together, and mind the step.
+  dead: { lead: 'reed', octave: -1, ground: [6, 6, 3, 6], dum: [1, 0, 0, 0, 0, 0.4], tek: [0, 0, 0, 0, 0, 0], notes: [[1, 3], [1, 2], [1, 1], [1, 3], [3, 2], [2, 1], [2, 2], [1, 1], [1, 2], [2, 1], [1, 6]] },
+  // Shh.
+  night: { lead: 'pipe', octave: 0, ground: [1, 1, 4, 1], dum: [0.25, 0, 0, 0, 0, 0], tek: [0, 0, 0, 0, 0, 0], notes: [[5, 2], [3, 1], [5, 3], [5, 2], [3, 1], [4, 3], [6, 1], [5, 1], [4, 1], [3, 1], [2, 1], [3, 1], [1, 5], [0, 1]] },
+  // Whatever it is, it has stopped when she has stopped.
+  wolf: { lead: 'reed', octave: -1, ground: [6, 6, 4, 5], dum: [0.6, 0, 0.3, 0.6, 0, 0.3], tek: [0, 0, 0, 0, 0, 0], notes: [[1, 1], [0, 1], [3, 1], [1, 1], [0, 1], [3, 1], [4, 1], [3, 1], [1, 1], [0, 3], [1, 1], [0, 1], [3, 1], [1, 1], [0, 1], [5, 1], [8, 4], [7, 1], [5, 1]] },
 };
 /** What was shouted, for whoever hadn't had time to decide which sort of horns. */
 export const phraseOf = (it: CryId | ThingId): Phrase => PHRASES[it as ThingId] ?? (it === 'horns' ? PHRASES.goat : PHRASES.fire);

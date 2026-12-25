@@ -25,7 +25,7 @@ const lines = (heard: SimEvent[]): string[] => heard.flatMap((e) => (e.type === 
 
 describe('the fire at the bottom of the hill', () => {
   it('is what she did up there, as a drover would have it, and then what they all made of that', () => {
-    for (const [errand, thing, size] of [['fought', 'grip', 3], ['insulted', 'church', 2], ['kinder', 'unseen', 1], ['alone', 'unseen', 2]] as const) {
+    for (const [errand, thing, size] of [['fought', 'grip', 3], ['insulted', 'church', 2], ['kinder', 'gold', 2], ['alone', 'unseen', 2]] as const) {
       const { w, tale } = night(errand, []);
       expect(w.country!.camp!.part).toBe('up');
       expect(tale.first[0]).toMatchObject({ thing, size });

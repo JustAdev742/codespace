@@ -223,6 +223,7 @@ export function breatheOut(world: World, nothing: boolean, h: Hero): void {
     if (nothing) p.nerve = Math.min(p.bold, p.nerve + 0.03);
   }
   if (!nothing) return;
+  h.did.stood++;
   world.dull = 3.5;
   const near = standing(world)
     .filter((p) => p.hush <= 0 && flat(p.pos, h.pos) < TONGUE_CARRIES)

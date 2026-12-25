@@ -419,6 +419,10 @@ export interface Hero {
   second: number | null;
   /** What she would be wearing, if she weren't standing next to somebody who has met her. */
   shed: Saying[] | null;
+  /** How often she has stood there with her arm up and nobody could think of anything; and how often she has got out of the way. */
+  did: { stood: number; rolled: number };
+  /** For how much longer what she has instead of a head is on back to front. */
+  giddy: number;
   /** What she has been shown how to do. */
   craft: Craft[];
 }
@@ -566,7 +570,7 @@ export type SimEvent =
   | { type: 'named'; hero: number; name: string }
   | { type: 'mishap'; what: string; hero: number; x: number; z: number }
   | { type: 'heave'; hero: number; n: number }
-  | { type: 'door'; act: 'jam' | 'free' | 'off' | 'weld' | 'shut' | 'through' }
+  | { type: 'door'; act: 'jam' | 'free' | 'off' | 'weld' | 'leaf' | 'gilt' | 'shut' | 'through' }
   | { type: 'port'; how: ThingId }
   | { type: 'breakfast' }
   | { type: 'knock' }

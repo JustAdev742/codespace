@@ -332,3 +332,38 @@ One line each, newest last. Later plot is left out on purpose.
 - The closing cloth ends with a gate, and past it whatever the town has decided you are. Your own story stops being yours half way along.
 - Everybody has teeth, and they only show when the mouth is open. It is the difference between a laugh and a yawn.
 - Somebody with wings is a goose. It isn't a goose. Nobody in Slubwater is going to be told that.
+- The third night is always the hill, and it only comes once in a life.
+- The toll-keeper is small. When the whole queue is looking at him he is a giant, and when they look away he is still half of one. Four good knocks take off the rest, or one good reason.
+- His head is the last of him to unpick. He goes on being rude until it does.
+- A giant's shadow makes her his brother, even in the middle of a fight. He has always wanted one.
+- Golden-handed is what they say of somebody who gave him something kinder to be.
+- Any picture up on the pass can be walked out of. The ones at the fair can't, because there is a crowd watching.
+- Talk carries fifteen metres, and a shout thirty-four. He carries everywhere.
+- At a fire with a hill behind it there is a fifth thing she can do: point at the hill, once. The best of the story goes there instead of to her.
+- Talk is shared out while it is being talked. The windows go out when the old man looks up, and not when the sum changes.
+- What she did about the giant is the story they tell at the drovers' fire, whoever is left out of it.
+- The market is a place that forgets, so a trick works there twice if you leave it a while between.
+- A shout moves three people one step, and nobody comes over all at once. First they aren't sure.
+- Lark plays by the same rules, from the same knots, and nobody is playing Lark.
+- Nobody can take in a second trick straight after the first. Whoever gets up and does theirs too soon does it to people who are still looking at the last one.
+- Whoever is knocked over in the middle of a pose loses somebody. Nobody loses any stitches on a stage.
+- Whatever is said about her head is cut down the middle and worn by both of them, and the half that is believed is the bigger half.
+- The sun keeps the show's hours.
+- Low Carding's band is one man with a pipe and a drum, and he has forgotten two bars in every eight.
+- Nobody at the fair says the same thing twice in a day. When they have run out they say nothing.
+- Goody Lovage is the first who knows her, because of the porridge. The stool and the bowl had been put out in case for three milestones before anybody sat on it.
+- Near anybody who knows her it all comes off at eight metres and goes on again at nine and a half, so that it doesn't dither.
+- A town, once it has all come off, asks her where she has gone.
+- One lie can be cut off for good in a day. It goes from everywhere it had got to, and what is left over goes into a cushion.
+- The Plain count as having met everybody. They won't cut anything off anybody. They only say what they see.
+- What a friend teaches you, you keep: one more stitch when you are darned, a higher ledge, a longer last swing, a shorter pose.
+- The darn is grey wool, it goes in a row at a time, it stays on her left elbow, and it is painted. It is the only thing anybody has sewn on her that is true.
+- Each part of the body has two families of three, so that a story that began before there were thirty Sayings still ends where it used to.
+- What she did herself, with nobody mistaken about it, can be one more small thing in the story if there is room: she knocked a man's scroll out of his hand, she stood there with her arm up and nobody saw anything, or they kept missing.
+- Somebody everybody saw go down is the late lamented. It used to make her nobody at all, and that is a different joke.
+- A cloud and a lot of footprints are hers as much as a pair of horns is. They go about after her at their own speed.
+- A wolf is waist-high, and sits down when she stops. It never bites anybody. It looks at them.
+- The turnip comes round back to front if she rolls, and so does the stick, until it has gone round again.
+- A halo or a pair of dancing shoes makes a pose take a third as long again. One of them slips and the others won't stand still.
+- The shoes, the ghost and the boots go through the same house by the same way, at three speeds.
+- No Saying shows a second one of her.

@@ -11,9 +11,10 @@ import type { Saying, Size, ThingId } from '../sim/tale.ts';
 import { TURNING } from '../sim/town.ts';
 import type { Hero, PartId, World } from '../sim/types.ts';
 import { OUT } from '../sim/valley.ts';
-import { clamp, lerp, smooth } from '../sim/vec.ts';
+import { clamp, lerp, smooth, wrap } from '../sim/vec.ts';
 import type { Body } from './body.ts';
 import { hash, noise3 } from './noise.ts';
+import { CLOUD, CLOUD_X, CLOUD_Z, DROPS, FOLD, FOLDS, HALO, PRINTS, SLIPPED, STONE, TURNIP, WOLF, dance, dead, frost, gold, green, honest, nightfall, pinch, rain, tail, turnip, wolf } from './more.ts';
 import { night } from './paint.ts';
 import { tint } from './palette.ts';
 import { CLIMBS, FISH, RINGS, SEAM, SEAMS, WAVES, bull, church, climb, ends, goat, grip, halfOf, hooves, hot, king, river, seam, strides, unseen, type Piece } from './pieces.ts';
@@ -26,10 +27,15 @@ const V = THREE.Vector3;
 const M = THREE.Matrix4;
 const Q = THREE.Quaternion;
 const UP = new V(0, 1, 0);
+const ACROSS = new V(1, 0, 0);
+const NOWHERE: P3 = [0, 0, 0];
 
 /** Those that only a town can put on her. */
-export type Own = Exclude<ThingId, 'fire' | 'wings' | 'arms' | 'giant' | 'crows'>;
-export const OWN: readonly Own[] = ['goat', 'bull', 'king', 'grip', 'hot', 'church', 'river', 'strides', 'hooves', 'unseen'];
+export type Own = Exclude<ThingId, 'fire' | 'wings' | 'arms' | 'giant' | 'crows' | 'iron' | 'ghost' | 'twin'>;
+export const OWN: readonly Own[] = [
+  'goat', 'bull', 'king', 'grip', 'hot', 'church', 'river', 'strides', 'hooves', 'unseen',
+  'turnip', 'honest', 'green', 'gold', 'pinch', 'tail', 'rain', 'frost', 'dance', 'dead', 'night', 'wolf',
+];
 /** Everything that has to be sewn for her: those, the road behind the boots, the way it all gets on to her, and what is left when somebody forgets. */
 export type Cut = Own | 'seam' | 'climb' | `no ${PartId}` | `${Own} ${Side}`;
 export type Side = 'left' | 'right';
@@ -93,7 +99,11 @@ export function dye(e: Embroidery, s: Saying | null): void {
   else e.lent.value.w = 0;
 }
 
-const FITTED: ReadonlySet<string> = new Set(['climb', 'hot', 'unseen']);
+const FITTED: ReadonlySet<string> = new Set(['climb', 'hot', 'unseen', 'green', 'gold']);
+/** Those that nobody can see on a wall: they are lying down, or there is nothing to them. */
+const FLAT: ReadonlySet<string> = new Set(['unseen', 'river', 'seam', 'climb', 'frost', 'night']);
+/** How long the ground remembers. */
+const THAWS = 6.5;
 
 export class Legend {
   readonly group = new THREE.Group();
@@ -123,6 +133,18 @@ export class Legend {
 
   /** Something behind her would like it known that it is there. */
   private swish = 0;
+  /** How far round it has gone; and how far down over her eyes. */
+  private spun = 0;
+  private slip = 0;
+  /** Where it has got to, for whatever comes along after her and has its own ideas about how fast. */
+  private readonly over = new V();
+  private heading = 0;
+  private vane = 0;
+  private hop = 0;
+  private readonly folds = Array.from({ length: FOLDS }, () => new V());
+  private readonly prints = Array.from({ length: PRINTS }, () => ({ at: new V(), yaw: 0, t: 99 }));
+  private print = 0;
+  private readonly beast = { at: new V(), yaw: 0, speed: 0, stride: 0, still: 0, sat: 0 };
   private readonly shadow: Shadow;
   /** Whoever these were sewn for in the first place, if it wasn't her. */
   private readonly like: Legend | null;
@@ -158,14 +180,22 @@ export class Legend {
       strides: () => strides(rest),
       hooves: () => hooves(rest),
       unseen: () => unseen(her.shade, rest),
+      turnip, honest, tail, rain, dead, wolf,
+      night: nightfall,
+      green: () => green(her.skin, rest),
+      gold: () => gold(her.skin, rest),
+      pinch: () => pinch(rest),
+      frost: () => frost(rest),
+      dance: () => dance(rest),
     };
     const side = sideOf(what);
     const p =
       lent?.piece ??
       (side ? halfOf(cut[what.split(' ')[0] as Own](), side === 'left' ? 1 : -1) : what in cut ? cut[what as Own | 'seam' | 'climb']() : ends(what.slice(3) as PartId, rest));
     const rig = new Rig(p.joints);
-    const e = new Embroidery(lent?.e ?? p.pattern, rig.skeleton, this.layer, { again: this.other, shadow: what !== 'unseen' && what !== 'river' && what !== 'seam' && what !== 'climb', loose: isOwn(what as ThingId) ? 14 : 0, shade: this.shadow });
+    const e = new Embroidery(lent?.e ?? p.pattern, rig.skeleton, this.layer, { again: this.other, shadow: !FLAT.has(what), loose: isOwn(what as ThingId) ? 14 : 0, shade: this.shadow });
     if (what === 'hot') e.sheen.value = 0.3;
+    if (what === 'gold') e.sheen.value = 1.15;
     this.yarns.watch(e, 1);
     this.group.add(e.group);
     const m: Made = { e, rig, piece: p, at: p.tip.map((t) => (t ? new V() : null)), v: p.tip.map(() => new V()), big: 1, fresh: true };
@@ -192,6 +222,13 @@ export class Legend {
 
   /** She has put a foot down. If they are those boots, that is the end of one stitch and the beginning of another. */
   plant(x: number, y: number, z: number): void {
+    const cold = this.made.get('frost');
+    if (cold && cold.e.cover > 0.35) {
+      const p = this.prints[this.print] as (typeof this.prints)[number];
+      this.print = (this.print + 1) % PRINTS;
+      p.at.set(x, y, z);
+      [p.yaw, p.t] = [this.body.yaw, 0];
+    }
     const boots = this.made.get('strides');
     const far = Math.hypot(this.trod.x - x, this.trod.z - z);
     if (boots && boots.e.cover > 0.4 && far > 0.45 && far < 8 && Math.abs(y - this.trod.y) < 0.8) {
@@ -221,8 +258,9 @@ export class Legend {
       m.e.clear();
       m.fresh = true;
     }
-    this.thin = this.heat = 0;
+    this.thin = this.heat = this.spun = this.slip = 0;
     for (const s of this.road) s.t = 99;
+    for (const p of this.prints) p.t = 99;
   }
 
   /** What is said of her here, and whether it is out just now. `only`: the one thing her shadow is to be about, if there is one. */
@@ -288,8 +326,15 @@ export class Legend {
       }
       const big = s && id !== 'hot' ? scaleOf(s.size) : m.fresh ? 1 : m.big;
       m.big = m.fresh ? big : m.big + (big - m.big) * (1 - Math.exp(-dt * 5));
+      this.spun += ((h.giddy > 0.3 ? Math.PI : 0) - this.spun) * (id === 'turnip' ? 1 - Math.exp(-dt * 13) : 0);
+      this.slip += ((h.state === 'ring' || h.state === 'stagger' ? 1 : 0) - this.slip) * (id === 'honest' ? 1 - Math.exp(-dt * 11) : 0);
       if (id === 'river') this.wade(world, h, m, dt);
+      else if (id === 'rain') this.pour(world, m, dt);
+      else if (id === 'dead') this.bury(world, h, m, dt);
+      else if (id === 'night') this.drag(world, m);
+      else if (id === 'wolf') this.heel(world, h, m, dt);
       else this.hang(m, dt, s?.mood === 'sour' ? 1 : 0, id === 'hot' ? (s ? 0.62 + 0.26 * s.size : 1) : 1);
+      if (id === 'frost') this.chill(world, h, m, dt);
       if (id === 'hot') this.heat = m.e.cover * (0.86 + 0.14 * Math.sin(this.clock * 13) * Math.sin(this.clock * 7.1));
       if (id === 'unseen' && s) thin = m.e.cover * (THIN[s.size] as number);
       m.fresh = false;
@@ -303,7 +348,7 @@ export class Legend {
     else (night.uParted.value[h.id % 2] as THREE.Vector4).w = 0;
     this.thin += (thin - this.thin) * (1 - Math.exp(-dt * 6));
     // Nobody can get two pairs of feet into one pair of boots.
-    const shod = Math.max(this.made.get('strides')?.e.cover ?? 0, this.made.get('hooves')?.e.cover ?? 0);
+    const shod = Math.max(this.made.get('strides')?.e.cover ?? 0, this.made.get('hooves')?.e.cover ?? 0, this.made.get('dance')?.e.cover ?? 0);
     if (shod > 0) {
       const s = 1 - 0.62 * smooth(clamp(shod * 1.6, 0, 1));
       for (const b of [BONE.footL, BONE.footR]) this.body.boneMatrix(b).scale(new V(s, s, s));
@@ -416,10 +461,20 @@ export class Legend {
         const from = piece.joints[q] as P3;
         to.copy(rig.at(q)).multiply(base.makeTranslation(j[0] - from[0], j[1] - from[1], j[2] - from[2]));
       }
+      if (i === 0 && (j === HALO ? this.slip > 0.002 : piece.pattern === this.made.get('turnip')?.piece.pattern && this.spun > 0.002)) {
+        // Round the other way; or down off the back of her head and over her eyes.
+        const [c, k] = j === HALO ? [HALO, this.slip] : [TURNIP, 0];
+        const to2 = j === HALO ? SLIPPED : TURNIP;
+        turn.setFromAxisAngle(j === HALO ? ACROSS : UP, j === HALO ? k * 1.86 : this.spun);
+        to.multiply(base.makeTranslation(-j[0], -j[1], -j[2]))
+          .multiply(base.makeRotationFromQuaternion(turn).setPosition(lerp(c[0], to2[0], k), lerp(c[1], to2[1], k), lerp(c[2], to2[2], k)))
+          .multiply(base.makeTranslation(j[0] - c[0], j[1] - c[1], j[2] - c[2]));
+      }
       const end = piece.tip[i];
       const x = m.at[i];
       if (!end || !x) return;
-      const give = piece.give[i] as number;
+      const give = Math.abs(piece.give[i] as number);
+      const plumb = (piece.give[i] as number) < 0;
       p0.setFromMatrixPosition(to);
       tip.set(end[0] - j[0], end[1] - j[1], end[2] - j[2]).applyMatrix4(to);
       d0.subVectors(tip, p0);
@@ -443,6 +498,8 @@ export class Legend {
         tip.z -= OUT.x * s;
         tip.y += 0.4 * Math.abs(s);
       }
+      // Some things only know the one direction.
+      if (plumb) tip.set(p0.x, p0.y - l, p0.z);
       // Said badly it hangs its head.
       tip.y -= l * sour * (0.62 + 0.5 * give);
       tip.addScaledVector(night.uWind.value, 0.035 * give * l * (1 + 0.7 * noise3(this.clock * 0.9, i * 2.3, 5)));
@@ -464,7 +521,7 @@ export class Legend {
       d0.normalize();
       d1.subVectors(x, p0).normalize();
       const a = Math.acos(clamp(d0.dot(d1), -1, 1));
-      const most = 0.5 + 0.8 * give + 0.7 * sour;
+      const most = plumb ? 3 : 0.5 + 0.8 * give + 0.7 * sour;
       turn.setFromUnitVectors(d0, d1);
       if (a > most) turn.slerp(new Q(), 1 - most / a);
       // Round the place where it starts, wherever that is.
@@ -473,10 +530,8 @@ export class Legend {
     });
   }
 
-  /** The river, wherever she happens to be standing in it. */
-  private wade(world: World, h: Hero, m: Made, dt: number): void {
-    const { rig } = m;
-    const t = this.clock;
+  /** The bit of ground round her that it has got to lie on: where it is, a little after her, and which way it slopes, and how much of it there is. */
+  private lie(world: World, h: Hero, m: Made, dt: number, far = 1.05): { x: number; y: number; z: number; s: number; lie: THREE.Quaternion; floor: (x: number, z: number) => number } {
     const at = this.body.pos;
     if (m.fresh || Math.hypot(this.wet.x - at.x, this.wet.z - at.z) > 1.6) this.wet.copy(at);
     // It comes after her a bit late, like a skirt.
@@ -496,15 +551,22 @@ export class Legend {
     let room = 1;
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
-      for (let r = 0.3; r < 1.05 * m.big; r += 0.15) {
+      for (let r = 0.3; r < far * m.big; r += 0.15) {
         const [dx, dz] = [Math.sin(a) * r, Math.cos(a) * r];
         if (Math.abs(world.ground(x + dx, z + dz) - (y - (n.x * dx + n.z * dz) / n.y)) < 0.2) continue;
-        room = Math.min(room, Math.max(0.4, r / (1.05 * m.big)));
+        room = Math.min(room, Math.max(0.4, r / (far * m.big)));
         break;
       }
     }
     this.roomy += (room - this.roomy) * (m.fresh ? 1 : 1 - Math.exp(-dt * 6));
-    const s = m.big * this.roomy;
+    return { x, y, z, s: m.big * this.roomy, lie, floor };
+  }
+
+  /** The river, wherever she happens to be standing in it. */
+  private wade(world: World, h: Hero, m: Made, dt: number): void {
+    const { rig } = m;
+    const t = this.clock;
+    const { x, y, z, s, lie, floor } = this.lie(world, h, m, dt);
     const flat = new Q();
     const p = new V();
     const scale = new V();
@@ -539,6 +601,178 @@ export class Legend {
       const size = s * 1.15 * smooth(clamp(up * 5, 0, 1));
       rig.at(RINGS + WAVES + i).compose(p.set(px, floor(px, pz) + 0.02 + 0.4 * s * up, pz), flat, scale.set(size, size, size));
     }
+  }
+
+  /** White, wherever she is; and everywhere she has been, for a bit. */
+  private chill(world: World, h: Hero, m: Made, dt: number): void {
+    const { rig } = m;
+    const { x, y, z, s, lie } = this.lie(world, h, m, dt);
+    // It has to begin again wherever she goes, so there is less of it when she is going somewhere.
+    const speed = Math.hypot(h.vel.x, h.vel.z);
+    const k = s * (1 - 0.34 * clamp(speed / 5, 0, 1));
+    rig.at(0).compose(new V(x, y + 0.004, z), lie, new V(k, s, k));
+    this.prints.forEach((p, i) => {
+      p.t += dt;
+      const on = smooth(clamp(p.t / 0.28, 0, 1)) * smooth(clamp((THAWS - p.t) / 1.6, 0, 1)) * lerp(0.8, 1.15, clamp(m.big - 0.7, 0, 1));
+      if (on <= 0.002) rig.at(1 + i).makeScale(0, 0, 0).setPosition(0, -50, 0);
+      else rig.at(1 + i).compose(new V(p.at.x, p.at.y + 0.004, p.at.z), new Q().setFromAxisAngle(UP, p.yaw), new V(on, on, on));
+    });
+  }
+
+  /** Her own weather. It isn't always looking where she is going. */
+  private pour(world: World, m: Made, dt: number): void {
+    const { rig } = m;
+    const t = this.clock;
+    const at = this.body.pos;
+    const s = m.big;
+    const high = at.y + CLOUD[1] - 0.36 + 0.36 * s;
+    const to = new V(at.x - Math.sin(this.body.yaw) * 0.06, high, at.z - Math.cos(this.body.yaw) * 0.06);
+    if (m.fresh || this.over.distanceToSquared(to) > 9) this.over.copy(to);
+    const was = this.over.clone();
+    this.over.lerp(to, 1 - Math.exp(-dt * 4.6));
+    const [vx, vz] = dt > 0 ? [(this.over.x - was.x) / dt, (this.over.z - was.z) / dt] : [0, 0];
+    const [cx, cy, cz] = [this.over.x, this.over.y + 0.035 * Math.sin(t * 1.3), this.over.z];
+    this.vane += wrap(this.body.yaw - this.vane) * (m.fresh ? 1 : 1 - Math.exp(-dt * 2.2));
+    const lean = new Q().setFromEuler(new THREE.Euler(clamp(vz * 0.05, -0.3, 0.3), 0, clamp(-vx * 0.05, -0.3, 0.3)));
+    const breathe = 1 + 0.025 * Math.sin(t * 2.1);
+    rig.at(0).compose(new V(cx, cy, cz), lean.multiply(new Q().setFromAxisAngle(UP, this.vane)), new V(s * breathe, s / breathe, s * breathe));
+    const [c, n] = [Math.cos(this.vane), Math.sin(this.vane)];
+    const base = cy - 0.1 * s;
+    for (let k = 0; k < DROPS; k++) {
+      const a = k * 2.39996;
+      const r = Math.sqrt((k + 0.5) / DROPS);
+      const [dx, dz] = [Math.sin(a) * r * CLOUD_X * s, Math.cos(a) * r * CLOUD_Z * s];
+      const [x, z] = [cx + dx * c + dz * n, cz - dx * n + dz * c];
+      const u = (t * 1.35 + hash(k * 7 + 1)) % 1;
+      const ground = world.ground(x, z);
+      const floor = Math.abs(ground - at.y) < 1.2 ? ground : at.y;
+      // Down as far as there is, and nothing hangs about on the way in or out.
+      const y = lerp(base, floor + 0.32, u);
+      const on = smooth(clamp(u * 7, 0, 1)) * smooth(clamp((1 - u) * 9, 0, 1)) * Math.sqrt(s);
+      rig.at(1 + k).compose(new V(x - vx * 0.09 * u, y, z - vz * 0.09 * u), new Q(), new V(on, on, on));
+    }
+    const cross = (t * 0.21 + 0.4) % 1;
+    const lit = cross < 0.022 || (cross > 0.034 && cross < 0.05) ? s : 0;
+    if (lit) rig.at(1 + DROPS).compose(new V(cx + 0.1 * s, base, cz), new Q().setFromAxisAngle(UP, this.vane), new V(lit, lit, lit));
+    else rig.at(1 + DROPS).makeScale(0, 0, 0).setPosition(0, -50, 0);
+  }
+
+  /** She takes it with her: the plot, and what is standing at the end of it, which has to hop. */
+  private bury(world: World, h: Hero, m: Made, dt: number): void {
+    const { rig } = m;
+    const { x, y, z, s, lie, floor } = this.lie(world, h, m, dt, 0.95);
+    const off = wrap(this.body.yaw - this.heading);
+    this.heading += off * (m.fresh ? 1 : 1 - Math.exp(-dt * 3.4));
+    const speed = Math.hypot(h.vel.x, h.vel.z);
+    this.hop += dt * (3 + speed * 2.6) * Math.min(1, speed + Math.abs(off) * 2);
+    const going = clamp(speed / 2.4 + Math.abs(off) * 1.4, 0, 1);
+    const turn = new Q().setFromAxisAngle(UP, this.heading);
+    rig.at(0).compose(new V(x, y + 0.004, z), lie.clone().multiply(turn), new V(s, s, s));
+    const [px, pz] = [x - Math.sin(this.heading) * STONE * s, z - Math.cos(this.heading) * STONE * s];
+    const up = Math.abs(Math.sin(this.hop)) * 0.075 * going * s;
+    const tip = new Q().setFromEuler(new THREE.Euler(-0.07 - 0.05 * going, 0, 0.035 + 0.1 * Math.sin(this.hop) * going, 'YXZ'));
+    rig.at(1).compose(new V(px, floor(px, pz) + up, pz), turn.multiply(tip), new V(s, s, s));
+  }
+
+  /** Every fold of it goes where the one in front of it went. */
+  private drag(world: World, m: Made): void {
+    const { rig } = m;
+    const at = this.body.pos;
+    const s = m.big;
+    const far = FOLD * s;
+    const { folds } = this;
+    const back = new V(-Math.sin(this.body.yaw), 0, -Math.cos(this.body.yaw));
+    const first = folds[0] as THREE.Vector3;
+    const lost = m.fresh || first.distanceToSquared(at) > 16;
+    first.copy(at).addScaledVector(back, -0.05);
+    const d = new V();
+    for (let i = 1; i < FOLDS; i++) {
+      const [p, q] = [folds[i] as THREE.Vector3, folds[i - 1] as THREE.Vector3];
+      if (lost) p.copy(q).addScaledVector(back, far);
+      d.subVectors(p, q).setY(0);
+      let l = d.length();
+      if (l < 0.001) d.copy(back), (l = 1);
+      // No further than it stretches; and it won't be trodden on.
+      p.copy(q).addScaledVector(d, clamp(l, far * 0.86, far) / l);
+    }
+    const floor = (x: number, z: number): number => {
+      const g = world.ground(x, z);
+      return Math.abs(g - at.y) < 0.9 ? g : at.y;
+    };
+    const [x, y, z] = [new V(), new V(), new V()];
+    folds.forEach((p, i) => {
+      z.subVectors(folds[Math.max(0, i - 1)] as THREE.Vector3, folds[Math.min(FOLDS - 1, i + 1)] as THREE.Vector3).setY(0).normalize();
+      x.set(z.z, 0, -z.x);
+      const w = 0.42 * s;
+      const e = 0.2 * s;
+      const [l, r] = [floor(p.x - x.x * w, p.z - x.z * w), floor(p.x + x.x * w, p.z + x.z * w)];
+      const [f, b] = [floor(p.x + z.x * e, p.z + z.z * e), floor(p.x - z.x * e, p.z - z.z * e)];
+      p.y = Math.max((l + r) / 2, floor(p.x, p.z));
+      z.y = (f - b) / (2 * e);
+      z.normalize();
+      x.y = (r - l) / (2 * w);
+      x.addScaledVector(z, -x.dot(z)).normalize();
+      y.crossVectors(z, x);
+      rig.at(i).makeBasis(x, y, z).scale(new V(s, s, s)).setPosition(p.x, p.y + 0.004, p.z);
+    });
+  }
+
+  /** At her heel, whatever she thinks about it. It trots when she runs, and when she stops it sits down and looks at people. */
+  private heel(world: World, h: Hero, m: Made, dt: number): void {
+    const { rig } = m;
+    const { beast: b, clock: t } = this;
+    const at = this.body.pos;
+    const s = m.big;
+    const yaw = this.body.yaw;
+    const [side, back] = [-0.5 - 0.3 * s, -0.55 - 0.42 * s];
+    const to = new V(at.x + Math.cos(yaw) * side + Math.sin(yaw) * back, at.y, at.z - Math.sin(yaw) * side + Math.cos(yaw) * back);
+    if (m.fresh || b.at.distanceToSquared(to) > 36) {
+      b.at.copy(to);
+      [b.yaw, b.speed, b.sat, b.still] = [yaw, 0, 0, 0];
+    }
+    const d = to.sub(b.at).setY(0);
+    const off = d.length();
+    // Not for the sake of a step.
+    const near = b.speed > 0.15 ? 0.1 : 0.42;
+    const want = off < near ? 0 : clamp(off * 3.4, 0, 9.5);
+    b.speed += (want - b.speed) * (1 - Math.exp(-dt * 9));
+    if (off > 1e-4) b.at.addScaledVector(d, Math.min(1, (b.speed * dt) / off));
+    const face = b.speed > 0.4 && off > 0.12 ? Math.atan2(d.x, d.z) : yaw;
+    b.yaw += wrap(face - b.yaw) * (1 - Math.exp(-dt * (b.speed > 0.4 ? 8 : 3)));
+    b.still = b.speed < 0.2 && Math.hypot(h.vel.x, h.vel.z) < 0.3 ? b.still + dt : 0;
+    b.sat += ((b.still > 1.1 ? 1 : 0) - b.sat) * (1 - Math.exp(-dt * 5));
+    b.stride += (b.speed * dt) / (0.46 * s);
+    const run = clamp(b.speed / 2.6, 0, 1);
+    const k = smooth(clamp(b.sat, 0, 1));
+    const [fx, fz] = [Math.sin(b.yaw), Math.cos(b.yaw)];
+    const floor = (u: number): number => {
+      const g = world.ground(b.at.x + fx * u, b.at.z + fz * u);
+      return Math.abs(g - at.y) < 1.1 ? g : at.y;
+    };
+    const [front, hind] = [floor(0.3 * s), floor(-0.4 * s)];
+    b.at.y += ((front + hind) / 2 - b.at.y) * (m.fresh ? 1 : 1 - Math.exp(-dt * 14));
+    const root = new M().compose(b.at, new Q().setFromEuler(new THREE.Euler(-Math.atan2(front - hind, 0.7 * s) * 0.8, b.yaw, 0, 'YXZ')), new V(s, s, s));
+    const c = (p: number): number => Math.cos(b.stride + p);
+    const n = (p: number): number => Math.sin(b.stride + p);
+    const breath = Math.sin(t * 5.2) * 0.5 + 0.5;
+    const bob = 0.022 * Math.abs(c(0)) * run;
+    // Each bone's own turn: about x, and about y. The first is where the whole of it is.
+    const look = 0.42 * noise3(t * 0.33, 4, 1) * (0.4 + 0.6 * k);
+    const leg = (p: number, far: number): [number, number] => [-far * n(p) * run, -(0.2 + 0.72 * Math.max(0, c(p))) * run];
+    const [fl, fr, hl, hr] = [leg(0, 0.5), leg(Math.PI, 0.5), leg(Math.PI, 0.46), leg(0, 0.46)];
+    const turns: readonly (readonly [number, number])[] = [
+      [-0.66 * k, 0.04 * n(0) * run], [0.03 * run, -0.05 * n(0) * run], [0.1 * run + 0.18 * k + 0.02 * breath, look * 0.5], [0.24 * k - 0.05 * run + 0.05 * noise3(t * 0.5, 9, 2), look], [0.1 + 0.13 * breath * (0.4 + 0.6 * run + 0.3 * k), 0],
+      [fl[0] + 0.62 * k, 0], [fl[1], 0], [fr[0] + 0.62 * k, 0], [fr[1], 0],
+      [lerp(hl[0], -0.72, k), 0.12 * k], [lerp(-hl[1] * 0.9, 1.72, k), 0], [lerp(hr[0], -0.72, k), -0.12 * k], [lerp(-hr[1] * 0.9, 1.72, k), 0],
+      [0.34 * run + 0.5 * k, 0.3 * Math.sin(t * (k > 0.5 ? 3 : 6)) * (0.3 + 0.7 * k)], [0.2 * run - 0.75 * k, 0.24 * Math.sin(t * (k > 0.5 ? 3 : 6) - 0.8)],
+    ];
+    const step = new M();
+    WOLF.forEach(([p, on], i) => {
+      const [x, y] = turns[i] as readonly [number, number];
+      const from = on < 0 ? NOWHERE : (WOLF[on] as (typeof WOLF)[number])[0];
+      step.makeRotationFromEuler(new THREE.Euler(x, y, 0, 'YXZ')).setPosition(p[0] - from[0], p[1] - from[1] - (on < 0 ? 0.285 * k - bob : 0), p[2] - from[2] + (on < 0 ? 0.02 * k : 0));
+      rig.at(i).multiplyMatrices(on < 0 ? root : rig.at(on), step);
+    });
   }
 
   /** Where her hands are, both of them, for a light. */

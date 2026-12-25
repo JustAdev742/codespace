@@ -29,9 +29,9 @@ export interface Piece {
 /** One side of it. There is only the one pair, and there are two people. */
 export const halfOf = (p: Piece, m: 1 | -1): Piece => ({ ...p, pattern: p.pattern.half(m) });
 
-type Joint = readonly [at: P3, on: number, tip?: P3 | null, give?: number, root?: P3, fits?: boolean];
+export type Joint = readonly [at: P3, on: number, tip?: P3 | null, give?: number, root?: P3, fits?: boolean];
 
-const piece = (pattern: Pattern, joints: readonly Joint[]): Piece => ({
+export const piece = (pattern: Pattern, joints: readonly Joint[]): Piece => ({
   pattern,
   joints: joints.map((j) => j[0]),
   on: joints.map((j) => j[1]),
@@ -40,15 +40,15 @@ const piece = (pattern: Pattern, joints: readonly Joint[]): Piece => ({
   root: joints.map((j) => j[4] ?? j[0]),
   fits: joints.map((j) => j[5] ?? false),
 });
-const mine = (i: number): number => -1 - i;
-const both = [1, -1] as const;
-const fresh = (): Pattern => {
+export const mine = (i: number): number => -1 - i;
+export const both = [1, -1] as const;
+export const fresh = (): Pattern => {
   const o = new Pattern();
   o.fray = FRAY;
   return o;
 };
 /** Shared between one bone and the next, over a stretch of it. */
-const between = (v: number, a: number, b: number, from: number, to: number): Hold => (v <= from ? { a } : v >= to ? { a: b } : { a, b, w: (v - from) / (to - from) });
+export const between = (v: number, a: number, b: number, from: number, to: number): Hold => (v <= from ? { a } : v >= to ? { a: b } : { a, b, w: (v - from) / (to - from) });
 
 /** Stitch after stitch along a line, lying on whatever faces `n`. */
 export function line(o: Pattern, pts: readonly P3[], w: number, c: Rgb, glow: number, ord: number, hold: Hold, n: P3, len = 0.045): void {
@@ -84,7 +84,7 @@ interface Panel {
 }
 
 /** Something flat: a wall, or a side of a roof. Laid like bricks, over dark cloth, facing u × v. */
-function panel(o: Pattern, p: Panel): void {
+export function panel(o: Pattern, p: Panel): void {
   const n = norm(cross(p.u, p.v));
   const [lu, lv] = [Math.hypot(...p.u), Math.hypot(...p.v)];
   const along = p.run !== 'v';
@@ -136,7 +136,7 @@ export function curl(o: Pattern, p: P3, n: P3, r: number, c: Rgb, ord: number, h
 }
 
 /** Little crosses of gold along a line, that only go on with a good word. */
-function gild(o: Pattern, pts: readonly P3[], n: P3, size: number, ord: number, hold: Hold): void {
+export function gild(o: Pattern, pts: readonly P3[], n: P3, size: number, ord: number, hold: Hold): void {
   const f = through(pts);
   const k = Math.max(2, Math.round(lengthOf(f) / (size * 0.95)));
   o.gilt = true;
@@ -418,7 +418,7 @@ export function king(): Piece {
 // ------------------------------------------------------------------ on her hands
 
 /** A hand's own directions: along the fingers, towards the thumb, and out of the palm. */
-function handOf(joints: readonly P3[], m: 1 | -1): { at: P3; d: P3; f: P3; q: P3; elbow: P3 } {
+export function handOf(joints: readonly P3[], m: 1 | -1): { at: P3; d: P3; f: P3; q: P3; elbow: P3 } {
   const at = joints[m > 0 ? BONE.handL : BONE.handR] as P3;
   const elbow = joints[m > 0 ? BONE.foreL : BONE.foreR] as P3;
   const d = norm(sub(at, elbow));
@@ -646,14 +646,20 @@ export function holdsOf(b: Baked): Hold[] {
 }
 export const corner = (a: Float32Array, i: number): P3 => [a[i * 3] as number, a[i * 3 + 1] as number, a[i * 3 + 2] as number];
 
-/**
- * Hands that have been in the fire so long they have stopped noticing: the same colours a poker goes, from
- * the fingertips back. Sewn over her own hands, so that they do whatever hers do. Her bones, and then a bone for each flame.
- */
-export function hot(like: Baked, joints: readonly P3[]): Piece {
-  const o = fresh();
-  // White, straw, orange, cherry, and then the black it was before.
-  const heat: readonly Rgb[] = [tint('goldPale', 1.7), tint('gold', 1.5), mixTint('gold', 'madderBright', 0.5, 1.45), tint('madderBright', 1.15), tint('madderDeep', 1.0), tint('madderDeep', 0.5)];
+/** What somebody's hands are said to be made of, from the fingertips back. */
+interface Glove {
+  /** How far up it goes, in metres; and how long and how far apart the stitches are. */
+  top: number;
+  row?: number;
+  gap?: number;
+  /** `at` is how far round. */
+  color: (up: number, at: number, p: P3, h: number) => Rgb | null;
+  glow: (up: number, at: number, p: P3) => number;
+  under: (up: number) => Rgb;
+}
+
+/** Sewn over her own hands, so that they do whatever hers do. The bones are her own. */
+export function gloves(o: Pattern, like: Baked, joints: readonly P3[], g: Glove): void {
   const holds = holdsOf(like);
   const ARM = new Set<number>([BONE.armL, BONE.foreL, BONE.handL, BONE.armR, BONE.foreR, BONE.handR]);
   const frames = [handOf(joints, 1), handOf(joints, -1)] as const;
@@ -663,13 +669,13 @@ export function hot(like: Baked, joints: readonly P3[]): Piece {
     const hand = -(sub(p, h.at)[0] * h.d[0] + sub(p, h.at)[1] * h.d[1] + sub(p, h.at)[2] * h.d[2]);
     return hand + 0.19;
   };
-  const gap = 0.0074;
-  const row = 0.03;
+  const gap = g.gap ?? 0.0074;
+  const row = g.row ?? 0.03;
   const I = like.index;
   const lanes = new Map<number, { ord: number; sew: () => void }[]>();
   let debt = 0;
   const ids2 = new Map<number, number>();
-  const TOP = 0.62;
+  const TOP = g.top;
   const ordOf = (u: number): number => 0.03 + 0.93 * sat(u / TOP);
   const cloth = (i: number): number => {
     const had = ids2.get(i);
@@ -677,8 +683,7 @@ export function hot(like: Baked, joints: readonly P3[]): Piece {
     const p = corner(like.position, i);
     const n = corner(like.normal, i);
     const u = up(p);
-    const c = heat[Math.min(5, Math.max(0, Math.floor(u / 0.11)))] as Rgb;
-    const id = o.cloth(add(p, n, 0.0035), n, mul(c, 0.42) as Rgb, ordOf(u), holds[i] as Hold);
+    const id = o.cloth(add(p, n, 0.0035), n, g.under(u), ordOf(u), holds[i] as Hold);
     ids2.set(i, id);
     return id;
   };
@@ -706,11 +711,10 @@ export function hot(like: Baked, joints: readonly P3[]): Piece {
         const down = norm(sub(h.d, mul(nn, h.d[0] * nn[0] + h.d[1] * nn[1] + h.d[2] * nn[2])));
         const p = add(add(e0, sub(e1, e0), hash(o.count + lanes.size * 7 + t)), down, row * (0.5 * (hash(t + k) - 0.5)));
         const u = up(p);
-        // Each colour runs up into the next in tongues.
         const at = Math.atan2(sub(p, h.at)[0] * h.q[0] + sub(p, h.at)[1] * h.q[1] + sub(p, h.at)[2] * h.q[2], sub(p, h.at)[2]);
-        const lick = u - 0.05 * (0.5 + 0.5 * Math.sin(at * 3 + u * 9)) - 0.03 * noise3(p[0] * 20, p[1] * 20, p[2] * 20);
-        const c0 = heat[Math.min(5, Math.max(0, Math.floor(lick / 0.1)))] as Rgb;
-        const glow = Math.max(0.1, 1.05 - lick * 1.9);
+        const c0 = g.color(u, at, p, hash(t + k * 5));
+        if (!c0) continue;
+        const glow = g.glow(u, at, p);
         const hold = holds[ids[k % 3] as number] as Hold;
         const key = (a[0] > 0 ? 100 : 0) + Math.floor((at / (Math.PI * 2) + 0.5) * 26);
         const list = lanes.get(key) ?? [];
@@ -725,6 +729,27 @@ export function hot(like: Baked, joints: readonly P3[]): Piece {
     for (const q of l.sort((x, y) => x.ord - y.ord)) q.sew();
   }
   o.thread = -1;
+}
+
+/**
+ * Hands that have been in the fire so long they have stopped noticing: the same colours a poker goes, from
+ * the fingertips back. Sewn over her own hands, so that they do whatever hers do. Her bones, and then a bone for each flame.
+ */
+export function hot(like: Baked, joints: readonly P3[]): Piece {
+  const o = fresh();
+  // White, straw, orange, cherry, and then the black it was before.
+  const heat: readonly Rgb[] = [tint('goldPale', 1.7), tint('gold', 1.5), mixTint('gold', 'madderBright', 0.5, 1.45), tint('madderBright', 1.15), tint('madderDeep', 1.0), tint('madderDeep', 0.5)];
+  // Each colour runs up into the next in tongues.
+  const lick = (u: number, at: number, p: P3): number => u - 0.05 * (0.5 + 0.5 * Math.sin(at * 3 + u * 9)) - 0.03 * noise3(p[0] * 20, p[1] * 20, p[2] * 20);
+  const TOP = 0.62;
+  const ordOf = (u: number): number => 0.03 + 0.93 * sat(u / TOP);
+  const frames = [handOf(joints, 1), handOf(joints, -1)] as const;
+  gloves(o, like, joints, {
+    top: TOP,
+    color: (u, at, p) => heat[Math.min(5, Math.max(0, Math.floor(lick(u, at, p) / 0.1)))] as Rgb,
+    glow: (u, at, p) => Math.max(0.1, 1.05 - lick(u, at, p) * 1.9),
+    under: (u) => mul(heat[Math.min(5, Math.max(0, Math.floor(u / 0.11)))] as Rgb, 0.42) as Rgb,
+  });
   // Little flames along the top of them, all of which burn upwards whatever her hands are doing.
   const bones = joints.length;
   const list: Joint[] = joints.map((j, i): Joint => [j, i, null, 0, j]);

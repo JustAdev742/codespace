@@ -69,19 +69,31 @@ const setHero = (h: Hero, s: HeroState): void => {
   h.st = 0;
 };
 
-function wish(h: Hero, i: Intent): { x: number; z: number; m: number } {
+function wish(h: Hero, i: Intent, t: number): { x: number; z: number; m: number } {
   const f = forward(i.view);
   const r = rightOf(i.view);
   let x = r.x * i.mx + f.x * i.my;
   let z = r.z * i.mx + f.z * i.my;
   const m = Math.hypot(x, z);
-  if (m < 0.12) return { x: 0, z: 0, m: 0 };
+  if (m < 0.12) {
+    // She has stopped. Her feet haven't.
+    if (has(h, 'dance') && h.state === 'move' && h.grounded) return { x: Math.sin(t * 2.5), z: Math.cos(t * 2.5), m: 0.24 };
+    return { x: 0, z: 0, m: 0 };
+  }
   x /= m;
   z /= m;
   h.view = i.view;
   if (h.curse?.id === 'feet') {
     const [c, s] = [Math.cos(VEERS), Math.sin(VEERS)];
     [x, z] = [x * c + z * s, z * c - x * s];
+  }
+  // It is on back to front, and so is everything else.
+  if (h.giddy > 0) [x, z] = [-x, -z];
+  if (has(h, 'twin')) {
+    // The other one has seen something.
+    const u = (t * 0.19 + h.id * 0.4) % 2;
+    const a = u % 1 > 0.8 ? (u > 1 ? 0.62 : -0.62) * Math.sin(((u % 1) - 0.8) * 5 * Math.PI) : 0;
+    [x, z] = [x * Math.cos(a) + z * Math.sin(a), z * Math.cos(a) - x * Math.sin(a)];
   }
   return { x, z, m: Math.min(1, m) };
 }
@@ -164,6 +176,8 @@ function startDodge(world: World, h: Hero, w: { x: number; z: number; m: number 
   }
   if (w.m > 0) h.yaw = h.aim;
   setHero(h, 'dodge');
+  h.did.rolled++;
+  if (has(h, 'turnip')) h.giddy = 1.7;
   emit(world, { type: 'dodge', hero: h.id });
 }
 
@@ -194,7 +208,7 @@ function startJump(world: World, h: Hero, w: { x: number; z: number; m: number }
     emit(world, { type: 'power', hero: h.id, cry: 'wings', act: 'leap' });
   } else {
     // Four good feet go up better than two.
-    h.vel.y = JUMP * (1 + 0.16 * much(h, 'hooves')) * legsOf(h).up * (0.4 + 0.6 * h.size);
+    h.vel.y = JUMP * (1 + 0.16 * much(h, 'hooves') + 0.18 * much(h, 'tail')) * (has(h, 'iron') ? 0.7 : 1) * legsOf(h).up * (0.4 + 0.6 * h.size);
   }
   if (w.m > 0) {
     const speed = Math.max(Math.hypot(h.vel.x, h.vel.z), RUN * 0.9 * w.m);
@@ -261,7 +275,7 @@ function stepRing(world: World, h: Hero, w: { m: number }, real: number): void {
   // Hold still. A thumb still coming off the stick is forgiven; walking out of the pose is not.
   r.drift = w.m > 0.3 ? r.drift + real : Math.max(0, r.drift - real);
   const broke = r.drift > 0.2;
-  if (r.t < (h.craft.includes('poses') ? QUICKER : HOLD) && !broke) return;
+  if (r.t < (h.craft.includes('poses') ? QUICKER : HOLD) * (has(h, 'honest') || has(h, 'dance') ? 1.35 : 1) && !broke) return;
   const seen = broke || !r.to ? null : preview(world, h);
   h.ring = null;
   h.ringWait = 0.35;
@@ -485,7 +499,7 @@ function antlersCaught(world: World, h: Hero): boolean {
 
 export function stepHero(world: World, h: Hero, i: Intent, dt: number, real: number): void {
   remember(h, i, real);
-  const w = wish(h, i);
+  const w = wish(h, i, world.t);
   if (h.freeze > 0) {
     h.freeze -= real;
     return;
@@ -494,6 +508,7 @@ export function stepHero(world: World, h: Hero, i: Intent, dt: number, real: num
   h.safe = Math.max(0, h.safe - dt);
   h.ringWait = Math.max(0, h.ringWait - dt);
   h.dodgeWait = Math.max(0, h.dodgeWait - dt);
+  h.giddy = Math.max(0, h.giddy - dt);
   h.coyote = Math.max(0, h.coyote - dt);
 
   const winged = isWinged(h);
@@ -552,7 +567,7 @@ export function stepHero(world: World, h: Hero, i: Intent, dt: number, real: num
         h.yaw = turn(h.yaw, Math.atan2(w.x, w.z), 9 * dt);
       }
       const cut = h.vel.y > 0 && !h.held.jump && !winged ? 1.9 : 1;
-      h.vel.y -= (h.vel.y > 0 ? RISE : winged ? 13 : FALL) * cut * dt;
+      h.vel.y -= (h.vel.y > 0 ? RISE : winged ? 13 : FALL) * cut * (has(h, 'ghost') ? 0.5 : 1) * dt;
       if (gliding) h.vel.y = Math.max(h.vel.y, -(3.4 - 2.2 * k));
       if (h.want.ring > 0 && !h.tongue) {
         // Asked for it in mid-air: come down on the knot, and ring as she lands.

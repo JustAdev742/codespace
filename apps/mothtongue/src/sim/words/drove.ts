@@ -24,6 +24,7 @@ export const MORE: readonly string[] = [
 export const OWNS: Record<ThingId, HillKey> = {
   goat: 'colley', bull: 'colley', king: 'colley', arms: 'rushen', grip: 'rushen', hot: 'rushen', fire: 'colley', wings: 'bede', church: 'colley', river: 'rushen',
   strides: 'bede', hooves: 'rushen', giant: 'nettle', crows: 'nettle', unseen: 'bede',
+  twin: 'bede', turnip: 'colley', honest: 'rushen', green: 'rushen', gold: 'colley', pinch: 'colley', iron: 'bede', tail: 'bede', rain: 'rushen', ghost: 'rushen', frost: 'colley', dance: 'bede', dead: 'bede', night: 'rushen', wolf: 'colley',
 };
 
 export const everyDroveLine = (): string[] => [...FEWER, ...MORE].filter(Boolean);

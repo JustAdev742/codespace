@@ -28,7 +28,9 @@ vec3 act(vec3 p) {
 `;
 
 /** How far up each of them puts it, for a moment. */
-const STILTS: Partial<Record<ThingId, number>> = { strides: 1.55, hooves: 0.62 };
+const STILTS: Partial<Record<ThingId, number>> = { strides: 1.55, hooves: 0.62, dance: 0.36, honest: 0.3 };
+/** And some of them it only shakes at. */
+const SHAKES: ReadonlySet<ThingId | null> = new Set(['river', 'ghost', 'dead', 'night', 'rain', 'frost']);
 
 export class Shadow {
   /** Where its feet are, how far up it has got, how much it wavers, and how much of it has gone. */
@@ -83,14 +85,15 @@ export class Shadow {
     const feet = at.y;
     const has = (x: ThingId): boolean => h.said.some((s) => s.thing === x);
     // Up with a bounce, and down again once she has the real ones.
-    const to = this.what && this.t < 2.1 ? (STILTS[this.what] ?? 0) : 0;
+    const hops = this.what === 'dance' ? 0.5 + 0.5 * Math.sin(this.t * 13) : 1;
+    const to = this.what && this.t < 2.1 ? (STILTS[this.what] ?? 0) * hops : 0;
     const o = to > this.up ? 13 : 8.5;
     const f = 1 + 2 * dt * 0.42 * o;
     const det = 1 / (f + dt * dt * o * o);
     const was = this.up;
     this.up = (f * was + dt * this.v + dt * dt * o * o * to) * det;
     this.v = (this.v + dt * o * o * (to - was)) * det;
-    const wet = this.what === 'river' && this.t < 2.4 ? 1 : has('river') ? 0.32 : 0;
+    const wet = SHAKES.has(this.what) && this.t < 2.4 ? 1 : has('river') || has('ghost') ? 0.32 : 0;
     this.wave += (wet - this.wave) * (1 - Math.exp(-dt * 6));
     // Gone is gone; but it can't keep away if there is something new to try on.
     const none = only && only !== 'unseen' ? false : (this.what === 'unseen' && this.t < 3) || has('unseen');

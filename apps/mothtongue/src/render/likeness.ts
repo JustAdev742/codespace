@@ -226,6 +226,7 @@ export const GROUND = 0.1;
 /** How high up each of them really goes when she is walking about in it, which somebody has been round with a stick and measured: so much, and so much more for its size. */
 const TOP: Partial<Record<ThingId, readonly [number, number]>> = {
   goat: [1.68, 0.6], bull: [1.7, 0.5], king: [1.7, 0.5], arms: [1.36, 1.4], fire: [1.4, 1.62], wings: [1.3, 2.25], church: [1.15, 2.04], giant: [0.05, 3.96], crows: [4.9, 0],
+  turnip: [1.62, 0.62], honest: [1.62, 0.5], twin: [1.78, 0.1], rain: [2.0, 0.66], tail: [1.5, 0.35], wolf: [0.6, 1.2],
 };
 
 /** How high a picture has to be to have all of her in, if there is no end to how wide it is. */

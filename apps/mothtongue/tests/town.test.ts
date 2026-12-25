@@ -42,7 +42,7 @@ function getTheBread(w: World, thing: ThingId): SimEvent[] {
     const out = { view: yawTo(h.pos, inTown(-12.6, 0.4)), my: 1 };
     if (over) return { ...out, jump: toTown(h.pos.x, h.pos.z).u < -7.4 };
     if (thing === 'river') return out;
-    return { view: yawTo(h.pos, GATE), strike: n % 60 < 3, dodge: thing === 'crows' && n % 90 < 3, ring: thing === 'king' && n % 120 > 60 };
+    return { view: yawTo(h.pos, GATE), strike: n % 60 < 3, dodge: thing === 'crows' && n % 90 < 3, ring: ['king', 'honest', 'dance'].includes(thing) && n % 120 > 60 };
   };
   events.push(...play(w, 9, (h) => (t.port.how ? null : hands(h))));
   events.push(...play(w, 9, () => (t.fed === null ? {} : null)));
@@ -94,8 +94,10 @@ test('the ferry, the goat, the children and the pedlar, exactly as written', () 
 const TROUBLE: Record<ThingId, string> = {
   goat: 'jam', bull: 'jam', king: 'jam', arms: 'jam', wings: 'jam', church: 'jam', giant: 'jam',
   grip: 'off', hot: 'weld', unseen: 'shut', strides: 'through', fire: 'douse', river: 'kettle', hooves: 'plates', crows: 'crows',
+  twin: 'jam', honest: 'jam', tail: 'jam', green: 'leaf', gold: 'gilt', turnip: 'plates', pinch: 'plates', iron: 'floor', frost: 'kettle',
+  ghost: 'through', dance: 'through', rain: 'shut', dead: 'shut', night: 'shut', wolf: 'shut',
 };
-describe('fifteen Sayings, each with something it can do for a town and something it does to a doorway', () => {
+describe('thirty Sayings, each with something it can do for a town and something it does to a doorway', () => {
   for (const thing of Object.keys(TROUBLE) as ThingId[])
     test(thing, () => {
       const w = arriveWith(evening(1000 + thing.length), taleOf([{ thing }]));

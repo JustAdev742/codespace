@@ -418,6 +418,16 @@ export class Fx {
       case 'heave':
       case 'door': {
         // A house gives a little before she does.
+        // What was a good plain door has got out into leaf; or has gone up in value.
+        if (e.type === 'door' && (e.act === 'leaf' || e.act === 'gilt')) {
+          for (let i = 0; i < 22; i++) {
+            const k = i * 5 + world.t * 11;
+            const p = inTown(DOOR.u - 0.16, DOOR.v + (hash(k) - 0.5) * 0.9);
+            const w = inTown(DOOR.u - 0.16, DOOR.v);
+            P.tuft(p.x, SQUARE + 0.4 + 1.4 * hash(k + 1), p.z, { v: [(p.x - w.x) * 1.6 - 0.5 * hash(k + 2), 0.5 + 0.9 * hash(k + 3), (p.z - w.z) * 1.6 - 0.4 * hash(k + 4)], size: 0.04 + 0.05 * hash(k + 5), life: 1.1, color: e.act === 'gilt' ? (i % 3 ? 'gold' : 'goldPale') : i % 4 ? 'moss' : 'sage', lighter: e.act === 'gilt' ? 1.3 : 1.2, fall: 3.2 });
+          }
+          break;
+        }
         if (e.type === 'door' && e.act !== 'jam' && e.act !== 'free') break;
         const many = e.type === 'heave' ? 10 : e.act === 'free' ? 26 : 15;
         for (let i = 0; i < many; i++) {
