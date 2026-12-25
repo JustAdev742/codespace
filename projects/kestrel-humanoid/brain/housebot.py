@@ -758,6 +758,7 @@ class HouseBot:
                 continue
             score = math.hypot(sx - x, sy - y) - 2.0 * min(clr[j, i], 0.5)
             score += 2.0 * max(0.0, min(1.0, (0.45 - h.read(h.edge_dist, sx, sy)) / 0.25))     # not with its back to a step
+            score += 20.0 * max(0.0, getattr(KM, "FRONT_ROOM", 0.0) - clr[j, i])   # toes and thighs clear of the furniture
             if cost is not None:
                 score += cost(yaw)
             if prefer_yaw is not None:
@@ -1048,15 +1049,22 @@ class HouseBot:
         return np.array([x + fwd * math.cos(yaw) + right * math.sin(yaw), y + fwd * math.sin(yaw) - right * math.cos(yaw),
                          self.h.floor_under(x, y) + z])
 
-    def crouch_to(self, handle_rel):
+    def crouch_to(self, handle_rel, aim=None):
         """Balanced crouch deep enough for a handle this high above the floor (lowest reach 0.34 m: the ankles and hips
-        are at their limits). The legs stay stiff and balanced afterwards, for the reach."""
+        are at their limits). The legs stay stiff and balanced afterwards, for the reach. aim: the hips turn over the
+        feet (up to 17 degrees) so that this point (x, y) ends up in front of the hook."""
         w = self.h
         z, tp = next((pose for lim, pose in self.CROUCH if handle_rel >= lim), self.CROUCH[-1][1])
         yaw = w.robot_pose()[2]                            # (planting the feet turns the body a little: face this again)
         if not w.settle():
             return False
         self._bent = None
+        if aim is not None:
+            x, y, _ = w.robot_pose()
+            dx, dy = aim[0] - x, aim[1] - y
+            rho, side = math.hypot(dx, dy), self.reach_offset(handle_rel, True)[1]
+            if rho > side + 0.1:
+                yaw += max(-0.3, min(0.3, wrap(math.atan2(dy, dx) + math.asin(side / rho) - yaw)))
         bend = self.bends(handle_rel)
         if bend:                                           # over a table: the hand (and its load) out over it first, then
             z, tp = bend[1]                                # down as the body bends
@@ -1128,9 +1136,9 @@ class HouseBot:
             def stand_for(pt, prefer=None):
                 """Where to stand for a handle at pt: the usual reach, or (high up, the back of a worktop) further."""
                 st_ = self.stand_point(pt[:2], fwd0, right, low=low, prefer_yaw=prefer)
-                if st_ is None and not low and rel > 0.95:
+                if st_ is None and rel > 0.95 - 0.2 * (low and self.bends(rel) is not None):
                     for extra in (0.06, 0.12):
-                        st_ = self.stand_point(pt[:2], fwd0 + extra, right, prefer_yaw=prefer)
+                        st_ = self.stand_point(pt[:2], fwd0 + extra, right, low=low, prefer_yaw=prefer)
                         if st_ is not None:
                             return st_, fwd0 + extra
                 return st_, fwd0
@@ -1210,7 +1218,7 @@ class HouseBot:
         # how far above the handle the hook stops (it catches within 7 cm): a low side handle (a mug on the coffee
         # table) sits lower than a handle on top would, and the deeper crouch for it tipped the robot over
         above = 0.045 if (low and obj in O3.FIRM) else 0.02
-        if low and not self.crouch_to(rel + above - 0.02):
+        if low and not self.crouch_to(rel + above - 0.02, aim=hd[:2]):
             h.stiff(False)
             return False, "lost balance crouching"
         hd = h.handle_of(obj)
@@ -1219,9 +1227,13 @@ class HouseBot:
         sh1, el1, e1 = h.ik_right(hd + [0, 0, above])           # just above the bar: pushing into it pressed the object
         #                                                       into the surface under it, and the simulation blew up
         if e1 > 0.06:
+            x, y, yaw = h.robot_pose()
+            dx, dy = hd[0] - x, hd[1] - y
+            at = (f"{dx * math.cos(yaw) + dy * math.sin(yaw):.2f} m ahead, {dx * math.sin(yaw) - dy * math.cos(yaw):.2f} m "
+                  f"right, {rel:.2f} m up")
             if low:
                 self.rise()
-            return False, f"the handle is out of reach ({e1:.2f} m off)"
+            return False, f"the handle is out of reach ({e1:.2f} m off: {at}{', bent down' if low else ''})"
         plan = [(0.0, cur), (1.4, [0.0, sh0, -0.2, el0]), (2.3, [0.0, sh1, -0.2, el1])]
         if low:
             if not self.crouched_arms(plan, 2.5):
@@ -1749,7 +1761,7 @@ class HouseBot:
         hook_z = top + half_h + hz + 0.005               # lowered until it just rests on the top
         if low:
             hook_z = max(hook_z, floor_here + KM.LOW_REACH)   # the lowest the hook reaches crouched: a short drop if lower
-            if not self.crouch_to(hook_z - floor_here):
+            if not self.crouch_to(hook_z - floor_here, aim=aim if self.bends(hook_z - floor_here) else None):
                 h.stiff(False)
                 return False
             off = self.load_offset()
@@ -1988,7 +2000,7 @@ class HouseBot:
         self.align((sx, sy), yaw, tol=0.035)
         self.square_up(p[:2], **(dict(right=right) if low else dict(z=p[2])))
         stood = h.robot_pose()
-        if low and not self.crouch_to(rel):
+        if low and not self.crouch_to(rel, aim=p[:2]):
             h.stiff(False)
             return False
         above, touch = p + [0, 0, 0.08], p + [0, 0, -0.004]
@@ -2182,10 +2194,11 @@ class HouseBot:
         c = h.b.containers[cname]
         x0, x1, y0, y1 = c["box"]
         name = HS.OBJECTS[obj][5][0]
-        # dropped from at least 0.95 m up: a low-held load (clothes taken by the fabric) leaves the arm too short a
-        # reach to find anywhere to stand round a bin in a corner
+        # dropped from high enough for this arm to reach well ahead (0.95 m on KESTREL): held low, a load (clothes taken
+        # by the fabric) leaves too short a reach to find anywhere to stand round a bin in a corner
+        up = next((float(u) for u in np.arange(0.95, 1.31, 0.05) if self.reach_ahead(u) >= 0.46), 1.0)
         half_h, hz = HS.OBJECTS[obj][1][-1], float(self.load_offset()[2])
-        clear = max(0.12, h.floor_z((x0 + x1) / 2, (y0 + y1) / 2) + 0.95 - (c["rim"] + half_h + hz))
+        clear = max(0.12, h.floor_z((x0 + x1) / 2, (y0 + y1) / 2) + up - (c["rim"] + half_h + hz))
         spots = self.emptiest(cname, float(max(HS.OBJECTS[obj][1][:2])))
         hook_z = c["rim"] + clear + half_h + hz
         xy = next((p for p in spots if self.spot_over(p, hook_z) is not None), spots[0])

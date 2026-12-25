@@ -625,11 +625,10 @@ class World(A.Arena):
         d, m = self.e.d[0], self.e.m
         lf, rf = m.body("l_foot").id, m.body("r_foot").id
         max_s = getattr(KM, "CALM_S", 3.0) if max_s is None else max_s     # the H2-X sways longer after walking
-        c0 = self.com_ahead()
         for _ in range(int(max_s / E.DT)):
             side, vside = self.com_side()
-            c = self.com_ahead()
-            ahead, c0 = c + 0.2 * (c - c0) / E.DT, c              # where the weight will be in a moment
+            yaw = self.robot_pose()[2]                            # where the weight will be in a moment
+            ahead = self.com_ahead() + 0.25 * (d.qvel[0] * math.cos(yaw) + d.qvel[1] * math.sin(yaw))
             down = [d.xpos[f][2] - self.floor_under(d.xpos[f][0], d.xpos[f][1]) < 0.082 for f in (lf, rf)]
             if all(down) and abs(side) < 0.02 and abs(vside) < 0.08 and ahead > -0.02 + self.sole_shift():
                 return True
