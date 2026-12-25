@@ -132,7 +132,8 @@ class WholeBot(HB.HouseBot):
             off = max(abs(side) - 0.05, 0.0) / 0.15 + max(abs(e) - 0.2, 0.0) / 0.4
             go = min(v, 0.4) if along > -0.25 else 0.4 * max(0.0, 1.0 - off) if along > -0.6 else 0.4 * max(0.3, 1.0 - off)
             if -0.45 < along < 0.05 and abs(side) > wide / 2 - 0.24:
-                go = -0.2                               # a shoulder would meet the frame: back, and over to the middle first
+                # a shoulder would meet the frame: over to the middle first, and back if there is room behind (a bed was not
+                go = -0.2 if h.read(h.static_dist, x - 0.15 * c, y - 0.15 * s) > 0.32 else 0.0      # looked for: it fell on it)
             across = max(-0.2, min(0.2, -1.5 * side))
             return (go * math.cos(e) + across * math.sin(e), -go * math.sin(e) + across * math.cos(e),
                     max(-0.7, min(0.7, 1.5 * self.one_way(e))))
@@ -1070,26 +1071,32 @@ class WholeBot(HB.HouseBot):
             grip = (h.handle_of(dst) - h.obj_pos(dst))[:2]
             return beside + max(0.0, float(grip @ [math.sin(yaw), -math.cos(yaw)]) + 0.03 - r_dst)
 
-        def bottom(yaw):
-            """How low the container can hang beside the opening when facing this way: over whatever stands there."""
-            b = side(yaw)
-            c, z = (xy[0] + b * math.sin(yaw), xy[1] - b * math.cos(yaw)), flat
+        def under(yaw):
+            """The top of whatever is beside the opening when facing this way (its handle too), or the surface there."""
+            b, top = side(yaw), base
+            c = xy[0] + b * math.sin(yaw), xy[1] - b * math.cos(yaw)
             for n in HS.OBJECTS:
-                q = h.obj_pos(n)
-                if n not in (src, dst) and abs(q[2] - base) < 0.4 and math.dist(q[:2], c) < o[1][0] + max(HS.OBJECTS[n][1][:2]) + 0.03:
-                    z = max(z, min(z_top + lip_up, q[2] + HS.OBJECTS[n][1][-1] + 0.02))
-            return z
+                q, grip = h.obj_pos(n), h.handle_of(n)
+                r = o[1][0] + max(HS.OBJECTS[n][1][:2]) + 0.03
+                if n not in (src, dst) and abs(q[2] - base) < 0.4 and min(math.dist(q[:2], c), math.dist(grip[:2], c)) < r:
+                    top = max(top, q[2] + HS.OBJECTS[n][1][-1], grip[2] + 0.015)
+            return top
+
+        def bottom(yaw):
+            """How low the container can hang there."""
+            top = under(yaw)
+            return flat if top <= base else max(flat, min(z_top + lip_up, top + 0.02))
         res = False
         for _ in range(3):
             slips = self.b.slips
             ok = self.hold_over(xy, z_top, secs=0.6, near_ok=0.12, need=0.5, beside=side, bottom=bottom,
                                 cost=lambda yaw: 15.0 * (bottom(yaw) - flat) + 10.0 * (side(yaw) - beside))
             reach = side(h.robot_pose()[2]) - o[1][0] - 0.02        # how far the mug (or its handle) sticks out on that side
-            to = xy
+            to, floor = xy, max(base, under(h.robot_pose()[2]))      # (tipped over a plate standing there, it caught on it)
             if isinstance(dst, int):                            # on the near half of the earth
                 yaw, r_dst, reach = h.robot_pose()[2], 0.0, 0.0
                 to = (xy[0] + 0.05 * math.sin(yaw), xy[1] - 0.05 * math.cos(yaw))
-            res = self.tip(src, dst, to, z_top, litres, r_dst=r_dst, lip_up=lip_up, base=base, reach=reach) if ok else False
+            res = self.tip(src, dst, to, z_top, litres, r_dst=r_dst, lip_up=lip_up, base=floor, reach=reach) if ok else False
             self.retract()
             if res or self.b.slips == slips or h.water.get(src, 1.0) < 0.05:
                 break
