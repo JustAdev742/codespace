@@ -525,6 +525,7 @@ class HouseBot:
             near = [h.floor_z(x + k * math.cos(yaw), y + k * math.sin(yaw)) for k in (-0.4, -0.2, 0.0, self.LOOK / 2, self.LOOK)]
             uneven = max(near) - min(near) > self.EDGE
             if uneven:
+                h.steps_until = h.t + 1.0
                 vmax = self.STEP_SPEED if self.STEP_SPEED > 0.4 and abs(b) < 0.4 else min(vmax, 0.4, self.STEP_SPEED)
             v = vmax * max(0.0, math.cos(b)) ** 2 * min(1.0, dgoal / 0.8 + 0.25)
             v = max(v, 0.18 * max(0.0, math.cos(b)) ** 4)
@@ -706,6 +707,7 @@ class HouseBot:
                 break
             side = -(x - start[0]) * uy + (y - start[1]) * ux          # left of the centre line: positive
             e = wrap(heading - yaw)
+            h.steps_until = h.t + 1.0
             if self.step((v, max(-0.2, min(0.2, -1.0 * side)), max(-0.6, min(0.6, 2.0 * e)))):
                 return False
         self.stand_still(0.4)
@@ -2109,17 +2111,22 @@ class HouseBot:
         near = off < max(0.02, off.min() + 0.01)
         return float(np.median(r[ok][near]))
 
-    def spot_over(self, xy, hook_z):
-        """Where to stand to hold something over xy with the hook at a height: as far back as the arm allows, less a
-        little for its sag and the body's sway; closer if there is no room there."""
-        far = min(0.58, self.reach_ahead(hook_z - self.h.floor_z(*xy)) - 0.03)
+    def spot_over(self, xy, hook_z, lower=0.0):
+        """Where to stand to hold something over xy with the hook at a height (and up to `lower` m below it, where an arm
+        from a high shoulder reaches less far): as far back as the arm allows, less a little for its sag and the body's
+        sway; closer if there is no room there."""
+        off = self.load_offset()                        # the hook is there from the middle of what it holds: a mug held by
+        _, _, yaw = self.h.robot_pose()                 # its side handle came down 7 cm short of the sink
+        ahead, aside = off[0] * math.cos(yaw) + off[1] * math.sin(yaw), off[0] * math.sin(yaw) - off[1] * math.cos(yaw)
+        up = hook_z - self.h.floor_z(*xy)
+        far = min(0.58, self.reach_ahead(up) - 0.03, self.reach_ahead(up - lower) - 0.03 if lower else 9.0)
         for fwd in np.arange(far, min(0.29, far - 0.01), -0.04):
-            st = self.stand_point(xy, float(fwd), self.side_reach(hook_z - self.h.floor_z(*xy), ahead=float(fwd)))
+            st = self.stand_point(xy, float(fwd - ahead), float(self.side_reach(hook_z - self.h.floor_z(*xy), ahead=float(fwd)) - aside))
             if st is not None:
                 return st
         return None
 
-    def hold_over(self, xy, z_top, secs=2.0, clear=0.06, near_ok=0.10, need=0.75):
+    def hold_over(self, xy, z_top, secs=2.0, clear=0.06, near_ok=0.10, need=0.75, lower=0.0):
         """Hold what it carries over a point, its bottom just above z_top (to pour into, water, or drop into
         something). True if it was held there, steady, for most of secs."""
         h = self.h
@@ -2128,7 +2135,7 @@ class HouseBot:
             return False
         half_h, hz = HS.OBJECTS[obj][1][-1], float(self.load_offset()[2])
         hook_z = z_top + clear + half_h + hz
-        st = self.find_spot(lambda: self.spot_over(xy, hook_z), xy)
+        st = self.find_spot(lambda: self.spot_over(xy, hook_z, lower) or self.spot_over(xy, hook_z), xy)
         if st is None:
             self.say("cant", why=self.why_no_spot(xy))
             return False
@@ -2150,7 +2157,7 @@ class HouseBot:
         if getattr(self, "debug", False):
             x_, y_, _ = h.robot_pose()
             self.log(f"  (hold: aligned {math.dist((x_, y_), (sx, sy)):.2f} m from the plan)")
-        self.square_up(xy, z=hook_z)
+        self.square_up(np.add(xy, self.load_offset()[:2]), z=hook_z)
         off = self.load_offset()                         # the hook goes where the handle is with the load over the target
         sh1, el1, e1 = h.ik_right(np.array([xy[0] + off[0], xy[1] + off[1], max(hook_z + 0.2, h.floor_z(x, y) + 1.1)]))
         if getattr(self, "debug", False):
@@ -2167,7 +2174,7 @@ class HouseBot:
         off = self.load_offset()
         sh2, el2, err = h.ik_right(np.array([xy[0] + off[0], xy[1] + off[1], hook_z]))
         if err > 0.04:                                    # off to one side: turn that last bit, holding it high
-            self.square_up(xy, z=hook_z)
+            self.square_up(np.add(xy, off[:2]), z=hook_z)
             anchor = h.robot_pose()
             sh2, el2, err = h.ik_right(np.array([xy[0] + off[0], xy[1] + off[1], hook_z]))
         if err > 0.08:
@@ -2291,7 +2298,7 @@ class HouseBot:
         # real pouring steers its own stream into the opening, so being held a little off-centre is fine
         # (over a mug or pot well clear of it: lowered to 3 cm the arm sagged, and the kettle stood on the mug)
         ok = self.hold_over(xy, z_top, secs=1.5 if real else 2.0, clear=(0.03 if isinstance(dst, int) else 0.09) if real else 0.05, near_ok=0.14 if real else 0.10,
-                            need=0.5 if real else 0.75)
+                            need=0.5 if real else 0.75, lower=0.15 if real and not isinstance(dst, int) else 0.0)
         if not real:
             res = ok and h.pour(src, dst)
         elif not ok:
@@ -2303,7 +2310,7 @@ class HouseBot:
             self.say("cant", why=f"I couldn't pour into the {label}")
         return res
 
-    def tip(self, src, dst, xy, z_top, litres=None, max_s=14.0):
+    def tip(self, src, dst, xy, z_top, litres=None, max_s=24.0):
         """Tip the held container over (xy, z_top) until `litres` have landed in dst (default: a mug's worth, what
         dst still has room for, or all of it), steering the stream with the arm; food in it slides out once it is
         tipped well over. Then tip it back. True if the water (or food) went in."""
@@ -2363,6 +2370,9 @@ class HouseBot:
         sag = np.zeros(3)                                     # how far the loaded arm hangs from where it was sent
         tilt0 = float(liq.geometry(src, toward=down)[2])
         aim_from, aim_to, aim_k = None, None, 0
+        beside = np.array([0.1, 0.0])                         # how far beside the opening the stream would come down, smoothed
+        ups = np.arange(0.8, 1.5, 0.02)
+        far = np.array([self.reach_ahead(u) for u in ups])    # how far ahead the hook gets at each height
         liq.aim_z, liq.cross = z_top, []
         self.tipping = True
         try:
@@ -2385,12 +2395,16 @@ class HouseBot:
                     if food is not None and t > 1.0:
                         break
                     phi = min(phi_max, phi + math.radians(30) * E.DT)
+                elif opening and q_s >= 0.02 and np.hypot(*beside) > 0.05 and t < max_s - 6.0:       # beside it: stop, aim again
+                    phi = max(0.0, min(phi, tilt - tilt0 + math.radians(8)) - math.radians(40) * E.DT)
                 elif max(q, q_s) > 0.15:                      # too much: back, the faster the more it gushes
                     phi = max(0.0, min(phi, tilt - tilt0 + math.radians(8)) - math.radians(6 if q < 0.3 else 40) * E.DT)
                 elif q_s < 0.02:                              # not running yet: quickly to just short of the lip,
                     gap = spill - tilt                        # then slowly over it. Never far ahead of the container:
                     lead = phi - (tilt - tilt0)               # it lags, then went over all at once
                     rate = 40 if gap > math.radians(10) else 4
+                    if opening and gap < math.radians(7) and np.hypot(*beside) > 0.028 and t < max_s - 6.0:
+                        rate = 0                              # about to run, and not over the opening yet: aim first
                     phi = min(phi_max, phi + math.radians(rate if lead < math.radians(12) else min(rate, 6)) * E.DT)
                 elif q_s < 0.06:
                     phi = min(phi_max, phi + math.radians(2.5) * E.DT)
@@ -2403,12 +2417,17 @@ class HouseBot:
                             phi = min(phi, math.radians(12))
                     else:
                         z = z_top + max(0.08 - float(g_lip[2] - hook[2]), -0.05 - low)
+                    ahead = float((hook[:2] - anchor[:2] + beside) @ fwd[:2]) + 0.02       # where the hook has to get to:
+                    high = ups[far >= ahead]                  # no lower than it reaches that far (better a longer fall
+                    if len(high):                             # than a stream that comes down short)
+                        z = max(z, h.floor_z(*anchor[:2]) + float(high[0]))
                     goal[2] += float(np.clip(z - goal[2], -0.05 * E.DT, 0.10 * E.DT))
                 set_tilt(phi)
                 # watch the stream (where it crosses the rim's height; before it runs, where it will): steer it over the
                 # opening - forward and back with the arm, sideways by turning the body a little (the arm can't reach
                 # sideways)
                 land = liq.landing(g_lip, g_out, max(q, 0.15), z_top)
+                beside += (np.asarray(xy[:2]) - land[:2] - beside) * min(1.0, E.DT / 0.35)
                 k_ = int(round(t / E.DT))
                 if k_ % LOOK_EVERY == 0:                          # a look: where is the stream going?
                     seen = None
@@ -2433,11 +2452,15 @@ class HouseBot:
                 if aim_from is not None and aim_k < LOOK_EVERY:   # the correction, spread over until the next look
                     aim_k += 1
                     goal[:2] = (aim_from + (aim_to - aim_from) * (aim_k / LOOK_EVERY))[:2]
-                sag = np.clip(sag + 0.8 * E.DT * (goal - hook), -0.06, 0.06)
+                goal[:2] = hook[:2] + np.clip(goal[:2] - hook[:2], -0.10, 0.10)       # (never further ahead of a hand that
+                sag = np.clip(sag + 0.8 * E.DT * (goal - hook), -0.06, 0.06)            # can't follow)
                 arm_to(goal + sag)
                 if getattr(self, "debug", False) and int(t / E.DT) % 10 == 0:
                     self.log(f"  (pour t={t:.1f}: q {q:.2f} l/s, wrist {math.degrees(phi):.0f}, tilt {math.degrees(tilt):.0f}, lands {np.round(land, 3)}, "
-                             f"in {got:.3f}, missed {miss:.3f}, lip {np.round(g_lip, 3)}, drops {liq.flying()})")
+                             f"in {got:.3f}, missed {miss:.3f}, lip {np.round(g_lip, 3)}, drops {liq.flying()}; off "
+                             f"{(np.asarray(xy[:2]) - land[:2]) @ fwd[:2] * 100:.0f} cm ahead {(np.asarray(xy[:2]) - land[:2]) @ [fwd[1], -fwd[0]] * 100:.0f} right, "
+                             f"hook {np.round((goal + sag - hook) * 100)} from its goal, turned {math.degrees(ayaw - anchor[2]):.0f} asked, "
+                             f"{math.degrees(wrap(h.robot_pose()[2] - anchor[2])):.0f} done, stands {np.round((np.array(h.robot_pose()[:2]) - anchor[:2]) * 100)})")
                 if lip is not None and not logged and getattr(self, "debug", False):
                     logged = True
                     self.log(f"  (pour: flowing at {math.degrees(tilt):.0f} deg (spill at {math.degrees(spill):.0f}), "

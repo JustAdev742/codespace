@@ -129,6 +129,8 @@ class World(A.Arena):
         else:
             import play as PL
             self.policy = PL.load_policy(policy)
+            self.step_policy = PL.load_policy(KM.STEP_POLICY) if KM.STEP_POLICY else None
+        self.steps_until = -1.0                 # it walks with the one for steps until then
         e.arm_external = True
         e.min_height = 0.25
         e.ep_len = 10 ** 9
@@ -204,7 +206,8 @@ class World(A.Arena):
         if self.body is not None:
             act = np.zeros((1, len(e.default)))
         else:
-            act = self.policy(self.obs) if legs is None else ((np.asarray(legs) - e.default) / E.ACTION_SCALE)[None]
+            walk = self.step_policy if self.t < self.steps_until and self.step_policy is not None else self.policy
+            act = walk(self.obs) if legs is None else ((np.asarray(legs) - e.default) / E.ACTION_SCALE)[None]
         self.obs, _, _, done, trunc = e.step(act.astype(np.float32))
         self.t += E.DT
         if self.frames is not None and round(self.t / E.DT) % self.frame_every == 0:
