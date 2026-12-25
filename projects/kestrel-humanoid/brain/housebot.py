@@ -1170,6 +1170,26 @@ class HouseBot:
         return np.array([x + fwd * math.cos(yaw) + right * math.sin(yaw), y + fwd * math.sin(yaw) - right * math.cos(yaw),
                          self.h.floor_under(x, y) + z])
 
+    def load_room(self, pose, obj):
+        """How far what hangs from the hook is from the furniture, with the robot standing there (m)."""
+        x, y, yaw = pose
+        size = HS.OBJECTS[obj][1]
+        at = x + 0.40 * math.cos(yaw) + REACH_RIGHT * math.sin(yaw), y + 0.40 * math.sin(yaw) - REACH_RIGHT * math.cos(yaw)
+        return float(self.h.read(self.h.static_dist, *at)) - max(size[:2] if len(size) > 2 else size[:1])
+
+    def short_of(self, xy, yaw, obj):
+        """Where to stop before stepping up to xy, for raising the load: with room round it (raised right up against a
+        counter, a watering can caught under the edge of the worktop)."""
+        best = None
+        for back in (0.4, 0.5, 0.6, 0.7):
+            p = (xy[0] - back * math.cos(yaw), xy[1] - back * math.sin(yaw))
+            if best is not None and (self.h.occupied(*p, 0.28) or abs(self.h.floor_z(*p) - self.h.floor_z(*xy)) > 0.03):
+                break
+            room = min(self.load_room((*p, yaw), obj), 0.08)
+            if best is None or room > best[0] + 0.005:
+                best = (room, p)
+        return best[1]
+
     def crouch_to(self, handle_rel, aim=None):
         """Balanced crouch deep enough for a handle this high above the floor (lowest reach 0.34 m: the ankles and hips
         are at their limits). The legs stay stiff and balanced afterwards, for the reach. aim: the hips turn over the
@@ -1866,9 +1886,11 @@ class HouseBot:
                 if not self.goto((sx, sy), face=yaw, stop=0.15, speed=0.6):
                     return False
             else:
-                pre = (sx - 0.4 * math.cos(yaw), sy - 0.4 * math.sin(yaw))   # stop short, raise the load, step in
+                pre = self.short_of((sx, sy), yaw, obj)          # stop short, raise the load, step in
                 if not self.goto(pre, face=yaw, stop=0.15, speed=0.6):
                     return False
+                if self.load_room(h.robot_pose(), obj) < 0.02:   # still up against it
+                    self.align(pre, yaw, tol=0.06)
                 x, y, yaw = h.robot_pose()
                 over = np.array([x + 0.32 * math.cos(yaw) + REACH_RIGHT * math.sin(yaw),
                                  y + 0.32 * math.sin(yaw) - REACH_RIGHT * math.cos(yaw), top + 2 * half_h + hz + 0.08])
