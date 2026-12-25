@@ -4,7 +4,8 @@
 import type { Craft } from '../sim/firsthand.ts';
 import type { Part } from '../sim/first.ts';
 import type { Life } from '../sim/legend.ts';
-import { sinceTheFerry, type Nights } from '../sim/nights.ts';
+import { sinceTheFerry, type Nights, type Over } from '../sim/nights.ts';
+import type { Answer } from '../sim/talk.ts';
 import { HABITS, PARTS, THINGS, partOf, type Detail, type Saying, type Tale, type Telling, type ThingId, type Truth } from '../sim/tale.ts';
 import { NAMES } from '../sim/words/names.ts';
 
@@ -51,6 +52,12 @@ const known = (v: unknown): v is Life['known'][number] =>
 const craft = (v: unknown): v is Craft => (['darned', 'climbs', 'crook', 'poses'] satisfies Craft[] as readonly unknown[]).includes(v);
 const life = (v: unknown): v is Life => thing<Life>(v) && (v.hero === 0 || v.hero === 1) && all(v.tales, tale) && all(v.known, known);
 
+const ANSWERS: readonly Answer[] = ['fought', 'insulted', 'brother', 'kinder', 'alone'];
+const story = (v: unknown): v is Over['stories'][number] => thing<Over['stories'][number]>(v) && (THINGS as readonly unknown[]).includes(v.what) && text(v.who) && (v.how === 'seen' || v.how === 'given');
+const over = (v: unknown): v is Over =>
+  thing<Over>(v) && (ANSWERS as readonly unknown[]).includes(v.giant) && ['lit', 'pale', 'out'].includes(v.hem as string) && all(v.stories, story) && all(v.tales, tale) && v.tales.length > 0 &&
+  (v.hers === null || typeof v.hers === 'boolean');
+
 /** What was written down, if it makes any sense. */
 export function understood(v: unknown): Kept | null {
   if (!thing<Kept>(v) || !CHAPTERS.includes(v.chapter as Chapter)) return null;
@@ -76,6 +83,7 @@ export function understood(v: unknown): Kept | null {
     knows: whole(v.knows, 1e6) ?? 0,
     two: v.two === true,
     lives,
+    over: over(v.over) ? v.over : null,
   };
 }
 

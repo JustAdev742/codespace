@@ -53,8 +53,16 @@ export const BOTH_IN_TOWN: readonly string[] = [
   'You each say the other one started it. In Slubwater they’ve written that down.',
   'They kept a table for % and &. It wasn’t big enough for either.',
 ];
+/** The other side of the hill. What there is to say about it depends on who they thought she was, and on whether anybody has left a light on. */
+export const OVER_THE_HILL = {
+  won: ['Ten of them swore to it. In Low Carding that goes on the gatepost.', 'In Low Carding they call you %. There is somebody who does you at weddings.'],
+  lost: ['Ask for % in Low Carding. Somebody will come out and bow.', 'In Low Carding they have one already. They’re very pleased with it.'],
+  lit: ['At Hem they’ll tell anybody who stops. There is nearly always a light.', 'There is a hill with some windows on it. Somebody is telling it wrong up there now.'],
+  out: ['Nobody in Low Carding has ever heard of Hem. You could ask them.', 'Five windows, it was. You’d have to have gone past.'],
+} as const;
 /** What goes under what they have made of somebody. */
 export const BY_THEN: readonly string[] = ['by breakfast', 'according to Slubwater', 'by the time it was light', 'as far as the bridge'];
+const BY_MARKET: readonly string[] = ['by dinner time', 'according to Low Carding', 'twice daily', 'as far as the wool stall'];
 const WHICH = ['The one in the hood', 'The one in the hat'] as const;
 
 /** She got there before anybody had told them who she was. */
@@ -68,7 +76,10 @@ export function trusted(who: number, night: number, before: number): string {
 }
 
 /** Who that is under the last of the pictures, if there is any doubt about it. */
-export const byThen = (hero: number, of: number, night: number): string => (of > 1 ? `${WHICH[hero] ?? 'Somebody'}, ${nth(BY_THEN, night + hero)}` : `You, ${nth(BY_THEN, night)}`);
+export function byThen(hero: number, of: number, night: number, market = false): string {
+  const by = market ? BY_MARKET : BY_THEN;
+  return of > 1 ? `${WHICH[hero] ?? 'Somebody'}, ${nth(by, night + hero)}` : `You, ${nth(by, night)}`;
+}
 
 /** `known` is what the town made of her: a name, or null if nobody had said anything yet, or nothing at all if she never got there. `and` is whoever came with her. */
 export function closing(ending: Ending, last: number | null, night: number, pictures: number, known?: string | null, and?: string | null): string {
@@ -79,4 +90,10 @@ export function closing(ending: Ending, last: number | null, night: number, pict
   return line.replaceAll('*', last === null ? 'Somebody' : (RECRUITS[last]?.name ?? 'Somebody'));
 }
 
-export const everyCaption = (): string[] => [...Object.values(TRUSTED).flat(), ...Object.values(CLOSING).flat(), ...Object.values(NOTHING_SEEN), ...IN_TOWN, ...BOTH_IN_TOWN, ...WHICH.flatMap((w) => BY_THEN.map((b) => `${w}, ${b}`)), ...NOBODY_YET];
+/** And if she went over the top. A place with nothing left in it to say gets a word in before anybody. */
+export function overTheHill(over: { hem: 'lit' | 'pale' | 'out'; hers: boolean }, name: string | null, night: number): string {
+  const of = over.hem === 'out' ? 'out' : night % 2 === 0 ? 'lit' : over.hers ? 'won' : 'lost';
+  return nth(OVER_THE_HILL[of], Math.floor(night / 2)).replaceAll('%', name ?? 'her');
+}
+
+export const everyCaption = (): string[] => [...Object.values(TRUSTED).flat(), ...Object.values(CLOSING).flat(), ...Object.values(NOTHING_SEEN), ...IN_TOWN, ...BOTH_IN_TOWN, ...Object.values(OVER_THE_HILL).flat(), ...WHICH.flatMap((w) => BY_THEN.map((b) => `${w}, ${b}`)), ...NOBODY_YET];

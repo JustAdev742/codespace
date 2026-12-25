@@ -8,7 +8,9 @@ import { duskRoad } from '../src/sim/country.ts';
 import { joins, leaves } from '../src/sim/join.ts';
 import type { Life } from '../src/sim/legend.ts';
 import { arriveWith } from '../src/sim/town.ts';
-import { afterwards, hasFire, mostly, remember, sinceTheFerry, tonight, unheardOf } from '../src/sim/nights.ts';
+import { Hiker } from '../src/player/hiker.ts';
+import { Fairgoer, GOING } from '../src/player/fairgoer.ts';
+import { afterwards, byMorning, mostly, remember, sinceTheFerry, tonight, unheardOf, whereNext, type Over } from '../src/sim/nights.ts';
 import { step } from '../src/sim/step.ts';
 import type { Hero, World } from '../src/sim/types.ts';
 import { reelOf } from '../src/sim/unravel.ts';
@@ -40,8 +42,11 @@ const shut = (k: Kept): Kept => {
   return readLife() as Kept;
 };
 
+/** Somebody who has been up there and come down the other side. */
+const OVER: Over = { giant: 'alone', hem: 'lit', stories: [], tales: [sinceTheFerry().tales[0]!], hers: true };
+
 test('four nights, with the page shut in between, and everything anybody said is still there, with whoever saw it', () => {
-  let k: Kept = { ...unheardOf(3), chapter: 'dusk', part: 'away', home: 7, lives: [] };
+  let k: Kept = { ...unheardOf(3), chapter: 'dusk', part: 'away', home: 7, lives: [], over: OVER };
   const dusk = duskRoad(k.seed);
   remember(dusk, k);
   // What the road always makes of it.
@@ -52,7 +57,7 @@ test('four nights, with the page shut in between, and everything anybody said is
     k = shut({ ...k, ...afterwards(w, k, seed), chapter: 'night' });
   };
   next(dusk, 5);
-  expect([k.nights, k.fires, hasFire(k)]).toEqual([0, 0, true]);
+  expect([k.nights, k.fires, whereNext(k)]).toEqual([0, 0, 'fire']);
   expect(mostly(k.lives[0])).toBe('bull');
 
   // By a fire; and then with some men, and one who runs; and then a friend turns up, so there is a fire; and then they don't.
@@ -117,4 +122,43 @@ test('whatever is in the drawer, there is either a life in it or there isn’t',
   bad.lives[0]!.tales[0]!.first[0]!.thing = 'sausage';
   expect(understood(bad)?.lives).toEqual([sinceTheFerry()]);
   expect(understood({ ...good, nights: -2, practice: 1e99, knows: NaN })).toMatchObject({ nights: 0, practice: 0, knows: 0 });
+});
+
+test('the third night is the hill, in whatever she left the valley wearing; and it is one long day on the other side of it, wherever the page was shut', () => {
+  let k: Kept = { ...unheardOf(3), chapter: 'night', part: 'yard', home: 7, lives: [sinceTheFerry()], nights: 2, fires: 1, practice: 2, knows: 1 };
+  expect(whereNext({ ...k, nights: 1 })).toBe('road');
+  expect(whereNext(k)).toBe('hills');
+  const w = tonight(k);
+  expect(w.phase).toBe('pass');
+  expect(w.heroes[0]!.said).toEqual(k.lives[0]!.known.at(-1)!.said);
+
+  // Over it, by way of sitting down to talk to somebody.
+  const hiker = new Hiker(['insulted', 'fire']);
+  const camper = new Camper(4, { does: ['laugh', 'send', 'laugh'], hurry: true }, 0, w.heroes[0]!.view);
+  let shutAt: Kept | null = null;
+  for (let i = 0; i < 400 * 60 && !shutAt; i++) {
+    step(w, [w.phase === 'pass' ? hiker.play(w, w.heroes[0]!, 1 / 60) : camper.play(w)]);
+    if (w.events.some((e) => e.type === 'fire' && e.act === 'morning')) shutAt = shut({ ...k, ...byMorning(w, k) });
+    w.events.length = 0;
+  }
+  expect(shutAt?.over).toMatchObject({ giant: 'insulted', hem: 'lit', hers: null });
+  expect(shutAt?.over?.stories.length).toBeGreaterThan(0);
+  expect([shutAt?.nights, shutAt?.fires, whereNext(shutAt!)]).toEqual([2, 2, 'market']);
+
+  // The next time anybody looks it is the same morning, and the same story has got there.
+  k = shutAt as Kept;
+  const m = tonight(k);
+  expect(country(m).tales).toEqual(k.over!.tales);
+  expect(country(m).day).toBeLessThan(0.75);
+  const going = new Fairgoer(GOING.shy);
+  for (let i = 0; i < 330 * 60 && m.phase !== 'over'; i++) {
+    step(m, [going.play(m, m.heroes[0]!, 1 / 60)]);
+    m.events.length = 0;
+  }
+  expect(m.phase).toBe('over');
+  k = shut({ ...k, ...afterwards(m, k, 11) });
+  expect(k.over).toMatchObject({ giant: 'insulted', hem: 'lit', hers: false });
+  expect([k.nights, k.fires, whereNext(k)]).toEqual([3, 2, 'road']);
+  expect(k.lives[0]!.known.map((q) => q.town)).toEqual(['Slubwater', 'Low Carding']);
+  expect(k.lives[0]!.craft).toContain('poses');
 });

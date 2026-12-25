@@ -39,7 +39,7 @@ import { ClayRoom, makeClay } from './clay.ts';
 import { Film } from './film.ts';
 import { makeCast, makeCountry, makeFriend, makeHome, makePlayer, makeUphill, type Country } from './cast.ts';
 import { Hearth } from './hearth.ts';
-import { afterwards, hasFire, remember, tonight, unheardOf } from '../sim/nights.ts';
+import { afterwards, byMorning, remember, tonight, unheardOf, whereNext } from '../sim/nights.ts';
 import { keepLife, readLife, type Kept } from './keep.ts';
 import { nameOf } from './names.ts';
 import { Night } from './night.ts';
@@ -649,9 +649,11 @@ export class Game {
     this.raising = (async (): Promise<void> => {
       await show.uphill(await makeUphill(cast, most, town));
       await show.understudy(await makePlayer(most));
+      this.raised = true;
     })();
   }
   private raising: Promise<void> = Promise.resolve();
+  private raised = false;
   private async hills(): Promise<void> {
     await this.abroad;
     await this.raising;
@@ -789,7 +791,7 @@ export class Game {
   private resume(life: Kept): void {
     this.life = life;
     // The field that was behind the title all along is as good as any other, if that is all there is to tonight.
-    if (life.chapter === 'night' && this.stage === 'title' && !hasFire(life)) {
+    if (life.chapter === 'night' && this.stage === 'title' && whereNext(life) === 'road') {
       if (this.night) remember(this.night.world, life);
       return this.begin();
     }
@@ -851,7 +853,7 @@ export class Game {
   /** For anybody who would like another go at it. */
   private back(): Page['items'] {
     const life = this.life;
-    if (!life || life.chapter === 'night') return [{ kind: 'go', label: 'Start the night again', act: () => this.turn(() => this.anew()) }];
+    if (!life || life.chapter === 'night') return [{ kind: 'go', label: life && whereNext(life) === 'market' ? 'Start the morning again' : 'Start the night again', act: () => this.turn(() => this.anew()) }];
     return [{ kind: 'go', label: life.chapter === 'dusk' ? 'Start the road again' : 'Go back a little', act: () => this.resume(life) }];
   }
 
@@ -965,7 +967,21 @@ export class Game {
     this.keep({ ...this.so, chapter: 'night' });
     this.album.clear();
     this.words.clear();
-    night.enter(tonight(this.so, night.friend ? 2 : 1));
+    const next = tonight(this.so, night.friend ? 2 : 1);
+    if (next.upland && !this.raised) {
+      // It is a big hill. It might not have been finished yet.
+      this.asleep = true;
+      void this.hills().then(() => {
+        this.asleep = false;
+        this.into(next);
+      });
+    } else this.into(next);
+  }
+
+  private into(next: World): void {
+    const { night } = this;
+    if (!night) return;
+    night.enter(next);
     this.sound.again();
     this.hold();
     this.linen = this.dim = 0;
@@ -1058,6 +1074,10 @@ export class Game {
         if (world.country?.dusk) this.crown = 0;
         // That is who she is now. Anybody who gets up and goes home before breakfast has still been called it.
         if (!this.loose) keepLife(this.by(world));
+        break;
+      case 'fire':
+        // It is a long way up there and down again. Nobody should have to do it twice.
+        if (e.act === 'morning' && world.upland && !this.loose) this.keep({ ...this.so, ...byMorning(world, this.so) });
         break;
       case 'hush':
         // The tune goes on until there is nobody humming it. Then it is where it is.
@@ -1262,13 +1282,13 @@ export class Game {
     this.dark = this.waited && this.shut >= 1 ? this.dark + dt : 0;
     if (this.dark > 1.1) this.hearth.light(1.4);
     else if (this.dark === 0) this.hearth.out(0.5);
-    if (stage === 'album' && album.finished && !this.menu.isOpen && !this.turning)
+    if (stage === 'album' && album.finished && !this.menu.isOpen && !this.turning && !this.asleep)
       this.menu.open({
         name: 'What they said',
         at: 'low',
         across: true,
         items: [
-          { kind: 'go', label: 'Another night', act: () => this.turn(() => this.anew()) },
+          { kind: 'go', label: whereNext(this.so) === 'hills' ? 'Over the hill' : 'Another night', act: () => this.turn(() => this.anew()) },
           { kind: 'go', label: 'Quit', act: () => this.turn(() => this.toTitleAgain()) },
         ],
       });

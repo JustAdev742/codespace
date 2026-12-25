@@ -94,6 +94,9 @@ const BEFORE: Partial<Record<ThingId, string>> = {
 const AFTER: Partial<Record<ThingId, string>> = { river: 'of the Ford', giant: 'of the Long Shadow', crows: 'of the Crows' };
 const BY_MOOD: Record<Mood, string> = { plain: '', sour: 'Bad', sweet: 'Good' };
 
+/** Some of these are people already, and nobody puts a “the” on a person. */
+const SOMEBODY = /^the (\S+) (Goat-Horn|Ten-Hands|Clatter|Mother Crow|Seven-Field Sal|Long Nell|Nobody)$/;
+
 /**
  * What a town makes of her. The strongest of it is what she is and the next is what kind; and if there is
  * only the one thing, what they think of it goes in front. The same Sayings always make the same name.
@@ -105,7 +108,7 @@ export function nameFor(said: readonly Saying[]): string | null {
     const after = AFTER[b.thing];
     if (after && a.thing !== 'river') return `the ${NOUN[a.thing]} ${after}`.replace(/^the (Goat-Horn|Ten-Hands|Clatter|Mother Crow|Seven-Field Sal|Long Nell|Nobody)/, '$1');
     const before = BEFORE[b.thing];
-    if (before) return `the ${before} ${NOUN[a.thing]}`;
+    if (before) return `the ${before} ${NOUN[a.thing]}`.replace(SOMEBODY, '$1 $2');
   }
   const mood = BY_MOOD[a.mood];
   if (!mood) return ALONE[a.thing];

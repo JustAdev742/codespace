@@ -17,7 +17,7 @@ import { fingers, page } from '../ui/page.ts';
 import { INK, RED, archway, bare, sprig, tape } from '../ui/sewn.ts';
 import type { Kept } from './film.ts';
 import type { Show } from './show.ts';
-import { byThen, closing, trusted } from './witness.ts';
+import { byThen, closing, overTheHill, trusted } from './witness.ts';
 
 /** More than this and nobody could make any of them out. */
 const MOST = 6;
@@ -161,7 +161,7 @@ export class Album {
   /** Everybody, as they were called over breakfast, from in front, with all of it on. */
   private became(show: Show, world: World): void {
     const { country } = world;
-    if (!country?.town.fed) return;
+    if (!country || (!country.town.fed && !world.fair)) return;
     world.heroes.forEach((h, i) => {
       const it = country.life[i]?.known.at(-1);
       const her = show.likenessOf(i);
@@ -211,6 +211,9 @@ export class Album {
     this.t = -1;
   }
 
+  /** It was the other side of the hill. */
+  private market = false;
+
   get running(): boolean {
     return this.t >= 0 && !this.finished;
   }
@@ -244,7 +247,9 @@ export class Album {
     const town = world.country?.town;
     const name = (i: number): string | null => world.country?.life[i]?.known.at(-1)?.name ?? null;
     const known = town?.fed ? name(0) : undefined;
-    this.words = { night: world.seed, line: closing(world.ending ?? 'silent', last, world.seed, this.pages.length, known, town?.fed && world.heroes.length > 1 ? name(1) : null) };
+    const { fair, upland } = world;
+    this.market = fair !== null;
+    this.words = { night: world.seed, line: fair && upland ? overTheHill({ hem: upland.hem.lit, hers: fair.won !== 1 }, name(0), world.seed) : closing(world.ending ?? 'silent', last, world.seed, this.pages.length, known, town?.fed && world.heroes.length > 1 ? name(1) : null) };
     for (const p of [...this.pages, ...this.fame]) this.cloth.on.add(p.keep.mesh);
     this.cloth.group.visible = this.many > 0;
     this.t = 0;
@@ -269,7 +274,7 @@ export class Album {
     const fit = (text: string, s: number): string[] => wrapLines(text, (slot * 0.86 * 14) / s);
     // The words first, because the cloth has to be big enough for them.
     const said = (p: Page | Fame): [string, string] => {
-      if ('name' in p) return [(p.name[0] ?? '').toUpperCase() + p.name.slice(1), byThen(p.hero, this.fame.length, this.words?.night ?? 0)];
+      if ('name' in p) return [(p.name[0] ?? '').toUpperCase() + p.name.slice(1), byThen(p.hero, this.fame.length, this.words?.night ?? 0, this.market)];
       const before = seen.get(p.who) ?? 0;
       seen.set(p.who, before + 1);
       return [CRIES[p.cry].shout, trusted(p.who, this.words?.night ?? 0, before)];
