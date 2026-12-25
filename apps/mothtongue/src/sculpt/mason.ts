@@ -164,27 +164,33 @@ export interface Masonry {
   wash?: (s: number, y: number) => number;
   /** Nothing sticks out past either end of it, because round the corner there is another one. */
   trim?: boolean;
+  /** How much bigger each of them is than the place there is for it: there is no mortar in some walls, and nobody has left any gaps. */
+  tight?: number;
+  /** Right up to the top, and a little over. */
+  full?: boolean;
 }
 
 /** Stones out of the river, one at a time, with the dark behind them. */
 export function masonry(into: Skinned, f: Face, o: Masonry): void {
-  const { s0, s1, y0, y1, top, size = 1, seed = 1, skin = RIVER, skip, crown = false, ends = [], deep = 0.15, fine = false, green = 0.2, tide = -99, wash, trim = false } = o;
+  const { s0, s1, y0, y1, top, size = 1, seed = 1, skin = RIVER, skip, crown = false, ends = [], deep = 0.15, fine = false, green = 0.2, tide = -99, wash, trim = false, tight = 1, full = false } = o;
   const high = (s: number): number => (top ? top(s) : y1);
   const moss = (p: P3, n: P3): number => green + 1.5 * noise3(p[0] * 1.9 + seed * 5, p[1] * 2.4, p[2] * 1.9 + seed) + 0.5 * n[1] - 0.42 + (p[1] < tide + 0.5 ? 0.6 : 0);
   // What it is all bedded in: river sand, and not as much lime as the bill said.
   const back: Panel = { s0, s1, y0, y1, skin: rock('stoneDark', 0.92), seed, bulge: 0.02, step: 0.7, damp: 0, dark: () => 0.62 };
-  const inset: Face = { ...f, at: (s, y, d = 0) => f.at(s, y, d - 0.035) };
+  const inset: Face = { ...f, at: (s, y, d = 0) => f.at(s, y, d - (full ? 0.13 : 0.035)) };
   // Right into the corner, where there is one, so that no daylight comes through it.
   const into2 = trim ? { ...back, s0: s0 - 0.05, s1: s1 + 0.05 } : back;
   if (!skip) panel(into, inset, top ? { ...into2, top: (s) => high(s) - 0.04 } : into2);
   let n = seed * 977 + 13;
   let y = y0;
   while (y < y1 + 0.5) {
-    const h = span(n++, 0.2, 0.31) * size;
+    const tall = span(n++, 0.2, 0.31) * size;
     let s = s0 - span(n++, 0, 0.2) * size;
     while (s < s1) {
       let w = span(n++, 0.27, 0.64) * size;
       let cs = s + w / 2;
+      // Whatever there is room for, up at the top.
+      const h = full ? Math.min(tall, high(cs) + 0.05 * size - y) : tall;
       const cy = y + h / 2 + span(n++, -0.025, 0.025) * size;
       s += w;
       n += 7;
@@ -193,14 +199,15 @@ export function masonry(into: Skinned, f: Face, o: Masonry): void {
         [cs, w] = [(a + b) / 2, b - a];
         if (w < 0.1 * size) continue;
       }
-      if (cy + h * 0.25 > high(cs) || cs > s1 + 0.12 * size || skip?.(cs, cy, w / 2)) continue;
+      if (full ? h < 0.07 * size : cy + h * 0.25 > high(cs)) continue;
+      if (cs > s1 + 0.12 * size || skip?.(cs, cy, w / 2)) continue;
       const sides: Side[] = ['front', ...ends];
       if (crown && cy + h * 1.35 > high(cs)) sides.push('top');
       const wet = cy < tide ? 0.55 : 1;
       const own = tinted(skin, span(n + 3, 0.62, 1.2) * wet, span(n + 4, -0.07, 0.1));
       const white = wash ? clamp1(wash(cs, cy)) : 0;
       if (white > 0) own.color = own.color.map((c, i) => mix(c, (WASH.color[i] as number) * span(n + 3, 0.86, 1.08), white)) as unknown as Rgb;
-      cobble(into, f.at(cs, cy, -deep + span(n + 1, 0, 0.045) * size), [(w / 2) * 1.24, (h / 2) * span(n + 2, 1.24, 1.42), deep], own, {
+      cobble(into, f.at(cs, cy, -deep + span(n + 1, 0, 0.045) * size), [(w / 2) * 1.24 * tight, (h / 2) * span(n + 2, 1.24, 1.42) * tight, deep], own, {
         turn: [span(n + 5, -0.06, 0.06), f.yaw + span(n + 6, -0.05, 0.05), span(n + 7, -0.09, 0.09)],
         seed: n,
         sides,
@@ -208,7 +215,7 @@ export function masonry(into: Skinned, f: Face, o: Masonry): void {
         moss,
       });
     }
-    y += h;
+    y += tall;
   }
 }
 

@@ -12,6 +12,7 @@ import { HELD, held, type Held } from './held.ts';
 import * as clutter from './clutter.ts';
 import { edge, gable, gableWood } from './ruin.ts';
 import * as heights from './heights.ts';
+import * as market from './market.ts';
 import { cottageRoom } from './indoors.ts';
 import * as bench_ from './bench.ts';
 import * as thrums from './thrums.ts';
@@ -999,6 +1000,22 @@ const ALL = {
   trough: drawn(heights.trough),
   lamb: drawn(lamb),
   lambheld: drawn(lambHeld),
+  // Low Carding, on a market day.
+  countwall: drawn(market.countingWall),
+  countstool: drawn(market.countingStool),
+  stage: drawn(market.stage),
+  backcloth: drawn(market.backcloth),
+  canvasmoon: drawn(market.canvasMoon),
+  shears: drawn(market.shearRack),
+  stagehorns: drawn(market.stageHorns),
+  stall: drawn(market.woolStall),
+  woolbale: { make: market.woolBale, cell: 0.026, box: 0.8 },
+  woolhouse: drawn(market.woolHouse),
+  lowhouse: drawn(market.lowHouse),
+  lowinn: drawn(market.lowInn),
+  fairflags: drawn(market.fairFlags),
+  fairlitter: drawn(market.fairLitter),
+  maypost: drawn(market.mayPost),
   // Marl's bench.
   clayroom: drawn(bench_.clayroom),
   claywheel: { make: bench_.slop, thin: bench_.claywheel, cell: 0.0072, room: { min: [-0.46, 0.44, -0.46], max: [0.46, 0.5, 0.46] } },

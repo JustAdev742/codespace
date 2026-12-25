@@ -2,6 +2,8 @@
 // things out, and for whoever stopped half way and wants to go on. Nothing in it is anything that couldn't have
 // happened by itself: it is played, from the beginning, by the same test player as always.
 
+import type { Fair } from '../sim/fair.ts';
+import { Fairgoer, GOING } from './fairgoer.ts';
 import { bonfire } from '../sim/bonfire.ts';
 import { beginAtHome, type First, type Part } from '../sim/first.ts';
 import { step } from '../sim/step.ts';
@@ -39,6 +41,19 @@ export function overTheTop(seed: number, errands: readonly Errand[], secs = 0, s
   return w;
 }
 
+/** The same morning, a while into it: up to some part of it, and so many seconds after that. */
+export function toMarket(w: World, part: Fair['part'], secs = 0, how: keyof typeof GOING = 'steady'): World {
+  const minds = w.heroes.map(() => new Fairgoer(GOING[how]));
+  let left = -1;
+  for (let i = 0; i < 420 * 60 && left !== 0 && w.phase !== 'over'; i++) {
+    step(w, w.heroes.map((h, k) => (minds[k] as Fairgoer).play(w, h, 1 / 60)));
+    w.events.length = 0;
+    if (left > 0) left--;
+    else if (left < 0 && w.fair?.part === part) left = Math.round(secs * 60);
+  }
+  return w;
+}
+
 /** The next morning, and in sight of the gap in the wall, and this is what has got there first. */
 export function marketDay(seed = 3, tales: readonly Tale[] = [taleOfTheFerry(0)], heroes = 1, hem: 'lit' | 'pale' | 'out' = 'lit'): World {
   const w = theGap(seed, heroes);
@@ -57,7 +72,7 @@ export function marketDay(seed = 3, tales: readonly Tale[] = [taleOfTheFerry(0)]
   w.phaseT = 9;
   c.open = true;
   c.far = HOME - 18;
-  c.day = 0.34;
+  c.day = 0.68;
   for (const k of camp.round) soul(w, k).act = 'gone';
   w.heroes.forEach((h, n) => {
     const at = beside(51, -0.5 + n * 1.3);

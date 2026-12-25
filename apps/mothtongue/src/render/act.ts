@@ -4,13 +4,16 @@ import * as THREE from 'three';
 import type { Puppet } from '../sculpt/jobs.ts';
 import { BONE } from '../sculpt/rig.ts';
 import { eyesBy } from '../sim/eyes.ts';
+import { soulBy } from '../sim/country.ts';
+import { RIVAL, WHEN, hours } from '../sim/fair.ts';
 import { HEARTBEAT } from '../sim/first.ts';
 import { hisEyes } from '../sim/gap.ts';
 import { RUN } from '../sim/hero.ts';
 import { GATE, TOP } from '../sim/hill.ts';
 import { much } from '../sim/legend.ts';
 import { JUMP, sinceBelief } from '../sim/people.ts';
-import { CHILDREN } from '../sim/souls.ts';
+import { bodyBy } from '../sim/powers.ts';
+import { CHILDREN, idOf } from '../sim/souls.ts';
 import { WAKE } from '../sim/step.ts';
 import type { ThingId } from '../sim/tale.ts';
 import { TURNING } from '../sim/town.ts';
@@ -18,7 +21,7 @@ import type { CryId, Hero, PartId, Person, World } from '../sim/types.ts';
 import { attention } from '../sim/camp.ts';
 import { LOG, STUMP } from '../sim/fire.ts';
 import { BENCH } from '../sim/valley.ts';
-import { clamp, forward, lerp, rightOf, smooth, yawTo } from '../sim/vec.ts';
+import { clamp, forward, lerp, rightOf, smooth, yawTo, type Vec3 } from '../sim/vec.ts';
 import { Body, CHANNEL, type Pose, type Style } from './body.ts';
 import { hash, noise3 } from './noise.ts';
 
@@ -291,7 +294,7 @@ export class FolkActor {
     const me = this.me;
     const t = world.t;
     const s = p.st;
-    const h = world.heroes[p.target] ?? (world.heroes[0] as Hero);
+    const h = bodyBy(world, p.target) ?? (world.heroes[0] as Hero);
     if (p.state !== this.last) {
       this.before = this.last;
       this.last = p.state;
@@ -366,6 +369,33 @@ export class FolkActor {
       if (me.hold === 'lean') q.handL(0.29, 0.62, 0.05 - pump * 3);
     };
 
+    /** They have all been right the whole time. */
+    const hurrah = (): void => {
+      const f = world.fair as NonNullable<World['fair']>;
+      const late = (this.id * 0.37) % 0.6;
+      const go = ramp(f.t, WHEN.sewn + 0.2 + late, WHEN.sewn + 0.55 + late) * (1 - ramp(f.t, WHEN.bows - 0.7 + late, WHEN.bows + late * 0.5));
+      const clap = ramp(f.t, WHEN.bows + 0.7 + late, WHEN.bows + 1.1 + late) * (1 - ramp(f.t, WHEN.second - 0.5 + late, WHEN.second + late));
+      const beat = Math.sin(t * (6.4 + (this.id % 3) * 0.7) + this.seed);
+      const hop = this.id % 3 === 1 ? Math.abs(beat) * go : 0;
+      const c = 0.055 * Math.abs(Math.sin(t * 9 + this.seed));
+      q.snap = 1.6;
+      q.hips(sway, -0.02 + 0.05 * hop, 0, 0.02 - 0.07 * go);
+      q.spine(-0.12 * go, 0.12 * Math.sin(t * 2.1 + this.seed) * go, 0.05 * beat * go);
+      q.head(lookPitch - 0.08 * go, lookYaw, 0.07 * beat * go);
+      const rest = [0.27, 0.66, 0.05] as const;
+      // Both of them up; or one, with a fist on it; or as much noise as two hands will make over a hat.
+      const up = this.id % 3 === 0 ? [0.3 + 0.05 * beat, 1.4, 0.06] as const : this.id % 3 === 1 ? [0.2, 1.36 + 0.05 * beat, 0.14] as const : [0.05 + c, 1.34, 0.2] as const;
+      const other = this.id % 3 === 1 ? [0.29, 0.72, 0.02] as const : up;
+      const put = (a: readonly [number, number, number], m: 1 | -1): [number, number, number] => [
+        m * lerp(lerp(rest[0], a[0], go), 0.05 + c, clap), lerp(lerp(rest[1], a[1], go), 0.96, clap), lerp(lerp(rest[2], a[2], go), 0.3, clap),
+      ];
+      q.handR(...put(up, -1), 0.6);
+      q.handL(...put(other, 1), 0.6);
+      gape = Math.max(gape, 0.26 * go * (0.6 + 0.4 * beat));
+      wide = 0.35 + 0.3 * go;
+      brow = 0.55;
+    };
+
     /** Three days behind the same coat. Each of them has found somewhere to put their hands. */
     const inLine = (): void => {
       const { grutch: g } = world.upland as NonNullable<World['upland']>;
@@ -426,7 +456,8 @@ export class FolkActor {
       case 'file':
         stand();
         if (world.upland) {
-          inLine();
+          if (world.fair?.part === 'won' && world.phase === 'stage') hurrah();
+          else inLine();
           break;
         }
         carryWeapon();
@@ -872,6 +903,15 @@ const ONE = new THREE.Vector3(1, 1, 1);
 /** Which of them she needs both hands for. In the others she never lets go of it. */
 const OPEN: ReadonlySet<CryId | null> = new Set<CryId | null>(['wings', 'giant', null]);
 
+/** Somewhere to be at each of so many times, and a smooth way of getting from one to the next. */
+function keyed(t: number, keys: readonly (readonly [t: number, x: number, y: number, z: number])[]): [number, number, number] {
+  let i = 0;
+  while (i < keys.length - 2 && t > (keys[i + 1] as (typeof keys)[number])[0]) i++;
+  const [a, b] = [keys[i], keys[i + 1]] as [(typeof keys)[number], (typeof keys)[number]];
+  const k = ramp(t, a[0], b[0]);
+  return [lerp(a[1], b[1], k), lerp(a[2], b[2], k), lerp(a[3], b[3], k)];
+}
+
 function strikeAttitude(q: Pose, cry: CryId | null, t: number, st: number): void {
   const k = ramp(st, 0, 0.13);
   const quiver = Math.sin(t * 40) * 0.006;
@@ -1122,6 +1162,158 @@ export class HeroActor {
   }
 
   /** Chin up, and whatever she has on held level, so that they can all have a good look at it. */
+  /** There are two of her, and everybody is looking from one to the other. This is what there is to do about that with your hands. */
+  private market(h: Hero, world: World, at: Vec3, yaw: number, t: number): { wide: number; gape: number; brow: number } | null {
+    const f = world.fair;
+    if (!f) return null;
+    const { body: b } = this;
+    const q = b.pose;
+    const F = forward(yaw);
+    const out = { wide: 0.45, gape: 0, brow: 0.4 };
+    const see = (d: number, up: number): void => void b.gaze.set(at.x + F.x * d, at.y + up, at.z + F.z * d);
+    const them = h.id === RIVAL;
+    const you = them ? world.heroes[0] : world.rival;
+    const H = hours(f);
+    const pat = (u: number): number => 0.045 * Math.abs(Math.sin(u * 8));
+    if (f.part === 'in' && them) {
+      const u = f.t - H.two;
+      const v = f.t - H.horn;
+      if (you) b.gaze.set(you.pos.x, you.pos.y + 1.45, you.pos.z);
+      if (v < 0) {
+        // Both arms still out, and nobody under them.
+        const k = 1 - ramp(u, 0.5, 2.6);
+        const lean = ramp(u, 1.2, 2.2);
+        q.snap = 1.2;
+        q.hips(0, -0.02, 0.05 * lean, 0.06 * lean);
+        q.spine(-0.1 * k + 0.12 * lean, 0, 0);
+        q.head(-0.1 * k + 0.05 * lean, 0.16 * Math.sin(u * 1.3) * lean, 0.1 * lean);
+        q.handL(lerp(0.33, 0.62, k), lerp(0.64, 1.2, k), lerp(0.08, 0.16, k), 0.7);
+        q.handR(lerp(-0.33, -0.62, k), lerp(0.64, 1.2, k), lerp(0.08, 0.16, k), 0.7);
+        return { wide: 0.3 + 0.5 * lean, gape: 0, brow: 0.7 * lean };
+      }
+      const tug = hump(v, 0, 0.6);
+      const mine = ramp(v, 0.35, 0.66) * (1 - ramp(v, 6.0, 6.4));
+      const other = ramp(v, 2.7, 3.0) * (1 - ramp(v, 6.0, 6.4));
+      const oh = ramp(v, 6.2, 6.6) * (1 - ramp(v, 8.5, 8.8));
+      const up = ramp(v, 8.7, 8.95);
+      const come = ramp(v, 10.9, 11.2);
+      q.snap = 1.9;
+      q.hips(0, -0.03 * oh, 0.04 * oh, 0.05 * oh - 0.05 * up);
+      q.spine(-0.05 * tug + 0.16 * oh - 0.14 * up, -0.2 * up * (1 - come), 0.1 * tug);
+      q.head(-0.12 * tug - 0.04 * mine + 0.08 * oh - 0.06 * up, 0, 0.34 * tug - 0.1 * mine + 0.12 * other);
+      // It was here a minute ago. And that one is still there. And, oh.
+      q.handR(lerp(lerp(lerp(-0.31, -0.29, mine), -0.205, oh), -0.27, up), lerp(lerp(lerp(0.61, 1.43 + pat(v), mine), 1.15, oh), 1.04 + 0.1 * come * Math.sin(v * 7), up), lerp(lerp(lerp(0.05, 0.03, mine), 0.1, oh), lerp(0.58, 0.4, come), up), 0.6);
+      q.handL(lerp(lerp(lerp(0.31, 0.31, other), 0.205, oh), 0.33, up), lerp(lerp(lerp(0.61, 1.42, other), 1.16, oh), 0.72, up), lerp(lerp(lerp(0.05, 0.03, other), 0.1, oh), 0.0, up), lerp(0.6, 1.4, up));
+      return { wide: lerp(1, 0.45, up), gape: 0.2 * (tug + mine * (1 - other)), brow: lerp(0.9, -0.7, up) };
+    }
+    if (f.part === 'in') {
+      let n = -1;
+      const now = f.sewing.find((s, i) => {
+        const v = f.t - H.first - i * H.each - 1;
+        if (s.hero === h.id && v >= -1 && v < 2) n = i;
+        return n >= 0;
+      });
+      if (now) {
+        const v = f.t - H.first - n * H.each - 1;
+        const { part, thing } = now.s;
+        this.hot = h.said.some((s) => s !== now.s && (s.thing === 'hot' || s.thing === 'fire'));
+        this.find(part, thing, v, t);
+        if (v >= 0 && v < 1.7) see(part === 'feet' ? 0.6 : part === 'hands' ? 0.5 : 8, part === 'feet' ? 0 : part === 'hands' ? 1.25 : 1.45);
+        else see(9, 1.6);
+        return { wide: 0.9, gape: 0.16, brow: 0.7 };
+      }
+      const u = f.t - H.two;
+      if (u < -0.4 || h.id !== 0) return out;
+      const v = f.t - H.horn;
+      // Ten people have turned round. And then something comes over the top of them.
+      const k = ramp(u, -0.3, 0.15) * (1 - ramp(v, 2.2, 3.2));
+      const come = hump(v, 0.1, 1.9);
+      const got = ramp(v, 1.45, 1.66);
+      const feel = ramp(v, 1.9, 2.2) * (1 - ramp(v, 3.7, 4.1));
+      q.snap = 1.7;
+      q.hips(0, -0.02 * k, -0.05 * k, -0.07 * k);
+      q.spine(-0.1 * k, 0.05 * Math.sin(u * 0.9) * k, 0.09 * got * (1 - ramp(v, 2.6, 3.6)));
+      q.head(-0.03 * k - 0.32 * come, 0.24 * Math.sin(u * 1.15) * k * (1 - got), 0.3 * got * (1 - 0.62 * ramp(v, 2.4, 3.4)));
+      q.handL(0.36, 0.68, 0.12, 0.5);
+      q.handR(lerp(-0.36, -0.4, feel), lerp(0.68, 1.42 + pat(v) * 0.5, feel), lerp(0.12, 0.05, feel), 0.6);
+      if (v > 0.1 && v < 1.6) see(lerp(9, 0.7, ramp(v, 0.1, 1.45)), 2.7);
+      else see(9, 1.5);
+      return { wide: 0.8 + 0.4 * come, gape: 0.12 * come + 0.1 * feel, brow: 0.8 };
+    }
+    if (f.part === 'won') {
+      const won = (f.won === 1) === them;
+      const v = f.t - WHEN.crosses;
+      if (you) b.gaze.set(you.pos.x, you.pos.y + 1.7, you.pos.z);
+      if (!won) {
+        const tug = hump(v, 0, 0.6);
+        const both = ramp(v, 0.3, 0.6) * (1 - ramp(v, 2.6, 3.2));
+        // Whoever it is, they know what a good one looks like.
+        const clap = them ? ramp(v, 3.7, 4.1) * (1 - ramp(v, 6.9, 7.2)) : 0;
+        const c = 0.07 * Math.abs(Math.sin(v * 7.5));
+        q.snap = 1.9;
+        q.spine(0.06 * (1 - both) - 0.05 * tug, 0, 0.12 * tug);
+        q.head(-0.12 * tug + 0.06 * (1 - both), 0, 0.3 * tug);
+        q.handL(lerp(lerp(0.31, 0.2, both), 0.06 + c, clap), lerp(lerp(0.61, 1.42 + pat(v), both), 1.0, clap), lerp(lerp(0.05, 0.02, both), 0.34, clap), 0.5);
+        q.handR(lerp(lerp(-0.31, -0.2, both), -0.06 - c, clap), lerp(lerp(0.61, 1.42 + pat(v + 0.2), both), 1.0, clap), lerp(lerp(0.05, 0.02, both), 0.34, clap), 0.5);
+        return { wide: 0.5 + 0.5 * both, gape: 0.2 * both, brow: lerp(0.5, 0.9, both) };
+      }
+      if (v < 1.5) {
+        q.head(-0.3 * hump(v, 0.1, 2.2), 0, 0);
+        return { wide: 1, gape: 0.1, brow: 0.8 };
+      }
+      if (them) {
+        // All those Tuesdays.
+        const k = ramp(v, 1.6, 2.2);
+        const oh = ramp(f.t, WHEN.bows - 0.2, WHEN.bows + 0.2) * (1 - ramp(f.t, WHEN.second - 0.2, WHEN.second + 0.2));
+        q.snap = 1.5;
+        q.hips(0, 0.03 * oh * Math.abs(Math.sin(v * 9)), 0, -0.05 * k);
+        q.spine(-0.16 * k * (1 - oh), 0.22 * Math.sin(v * 0.8) * (1 - oh), 0);
+        q.head(-0.2 * k * (1 - oh), 0, 0);
+        q.handL(lerp(lerp(0.31, 0.66, k), 0.205, oh), lerp(lerp(0.61, 1.26, k), 1.15, oh), lerp(0.12, 0.1, oh), 0.7);
+        q.handR(lerp(lerp(-0.31, -0.66, k), -0.205, oh), lerp(lerp(0.61, 1.26, k), 1.15, oh), lerp(0.12, 0.1, oh), 0.7);
+        see(9, 1.5);
+        return { wide: 0.7 + 0.4 * oh, gape: 0.16 * oh, brow: 0.7 };
+      }
+      if (f.t < WHEN.named) {
+        this.find('head', f.head.thing, v - 1.5, t);
+        if (v < 3.4) see(0.8, 3);
+        else see(8, 1.4);
+        return { wide: 0.9, gape: 0.14, brow: 0.7 };
+      }
+      if (f.t < WHEN.bows) {
+        this.proud(h, ramp(f.t, WHEN.named, WHEN.named + 0.3), t);
+        see(8, 1.5);
+        return { wide: 0.5, gape: 0, brow: 0.25 };
+      }
+      return out;
+    }
+    if (f.part === 'talk' || f.part === 'end') {
+      const l = soulBy(world, idOf('lark'));
+      if (!l) return out;
+      b.gaze.set(l.pos.x, l.pos.y + (l.act === 'stand' ? 1.45 : 1.1), l.pos.z);
+      if (f.part === 'talk') return out;
+      // Where are you from?
+      const ask = ramp(f.t, 14.9, 15.7) * (1 - ramp(f.t, 19.4, 20.2));
+      const take = ramp(f.t, 26.6, 27.1) * (1 - ramp(f.t, 30.4, 31.2));
+      q.head(0.02 + 0.3 * ask + 0.24 * take, 0.42 * ask, 0.05 * ask);
+      q.spine(0.05 + 0.06 * ask, 0.08 * ask, 0);
+      q.handR(lerp(-0.31, -0.14, take), lerp(0.61, 0.86, take), lerp(0.05, 0.4, take), 0.3);
+      if (ask > 0.3) see(1.2, 0.2);
+      return { wide: 0.45 - 0.35 * ask, gape: 0, brow: 0.4 + 0.5 * ask };
+    }
+    if (f.part === 'aisle' && them) {
+      // Come on, then. It is all very well-meant.
+      const k = 0.5 + 0.5 * Math.sin(t * 1.4);
+      if (you) b.gaze.set(you.pos.x, you.pos.y + 1.45, you.pos.z);
+      q.snap = 1.3;
+      q.spine(-0.08, -0.12, 0);
+      q.handR(-0.24, 1.02 + 0.09 * k, lerp(0.54, 0.4, k), 0.7);
+      q.handL(0.33, 0.72, 0.0, 1.4);
+      return { wide: 0.5, gape: 0, brow: -0.4 };
+    }
+    return null;
+  }
+
   private proud(h: Hero, k: number, t: number): void {
     const q = this.body.pose;
     const on = (x: ThingId): number => much(h, x);
@@ -1840,7 +2032,9 @@ export class HeroActor {
         const c = world.country?.town;
         const being = c?.becoming;
         stand();
-        if (c?.port.lift && c.port.by === h.id) {
+        const fair = this.market(h, world, at, yaw, t);
+        if (fair) ({ wide, gape, brow } = fair);
+        else if (c?.port.lift && c.port.by === h.id) {
           // It has been down since Tuesday. Somebody only had to get under it.
           const { up, t: pt } = c.port;
           const on = ramp(pt, 0.04, 0.3);
@@ -1928,6 +2122,23 @@ export class HeroActor {
         break;
       }
 
+      case 'bow': {
+        // One foot back, one hand where there would be a hat, and all the way down. Eleven years, and nobody has ever seen it.
+        const up = ramp(s, 0.05, 0.4);
+        const down = ramp(s, 0.55, 1.15) * (1 - ramp(s, 2.3, 3.1));
+        const done = ramp(s, 2.5, 3.2);
+        q.snap = 1.6;
+        q.hips(0, -0.1 * down, -0.14 * down, 0.46 * down - 0.05 * up * (1 - down));
+        q.spine(0.72 * down - 0.13 * up * (1 - down) * (1 - done), 0, 0);
+        q.head(0.3 * down - 0.12 * up * (1 - down) * (1 - done), 0, 0);
+        q.handR(...keyed(s, [[0, -0.31, 0.61, 0.05], [0.36, -0.13, 1.3, 0.2], [0.8, -0.68, 1.04, 0.22], [1.2, -0.62, 0.86, -0.34], [2.3, -0.6, 0.86, -0.3], [3.1, -0.31, 0.61, 0.05]]), 0.6);
+        q.handL(...keyed(s, [[0, 0.31, 0.61, 0.05], [0.5, 0.05, 0.82, 0.24], [1.2, 0.06, 0.6, 0.36], [2.3, 0.06, 0.6, 0.36], [3.1, 0.31, 0.61, 0.05]]), 0.3);
+        q.feet(0.1, 0, 0.12 * up, -0.15, 0.02 * down, -0.36 * down);
+        wide = 0.35;
+        brow = 0.2;
+        break;
+      }
+
       case 'wedged': {
         // A hand on each side of the frame, both feet dug in, and none of it any use at all.
         const go = ramp(s, 0, 0.09) * (1 - ramp(s, 0.16, 0.5));
@@ -2007,6 +2218,10 @@ export class HeroActor {
 
       case 'move':
         stand();
+        if (h.id === RIVAL && world.fair?.part === 'aisle' && run < 0.2) {
+          const fair = this.market(h, world, at, yaw, t);
+          if (fair) ({ wide, gape, brow } = fair);
+        }
         // It is over, and there is only one of him. Somebody lets go of what has been holding her up.
         this.spent += ((world.phase === 'word' && run < 0.08 && !cry && !h.tongue && h.said.length === 0 && world.phaseT > 0.2 ? 1 : 0) - this.spent) * (1 - Math.exp(-dt * 8));
         if (this.spent > 0.02) {

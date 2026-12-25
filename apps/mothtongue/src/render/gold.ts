@@ -4,6 +4,8 @@
 
 import * as THREE from 'three';
 import { ROAD } from '../sim/bonfire.ts';
+import { RIVAL, swornTo } from '../sim/fair.ts';
+import { bodies, bodyBy } from '../sim/powers.ts';
 import { TURNING } from '../sim/town.ts';
 import type { PartId, Person, SimEvent, World } from '../sim/types.ts';
 import type { P3 } from '../sculpt/shape.ts';
@@ -35,6 +37,13 @@ export class Gold implements Holds {
   readonly ties: Ties[] = [];
   private readonly folk: FolkActor[];
   private readonly heroes: HeroActor[];
+  /** Somebody else who is her. */
+  rival: HeroActor | null = null;
+  private whose(hero: number): HeroActor | undefined {
+    return hero === RIVAL ? (this.rival ?? undefined) : this.heroes[hero];
+  }
+  /** Whom each of a crowd that has been asked to choose has chosen. */
+  private readonly sworn = new Map<number, { to: number; s: Strand }>();
   /** Threads from believers, by person. */
   private readonly from = new Map<number, Strand>();
   /** From the lamp to whoever is standing in front of it. */
@@ -106,7 +115,7 @@ export class Gold implements Holds {
 
   /** Over her heart, which is where all of it is sewn on. */
   heart(hero: number, out: THREE.Vector3): THREE.Vector3 {
-    const a = this.heroes[hero];
+    const a = this.whose(hero);
     return a ? a.body.point(BONE.chest, HEART[0], HEART[1], HEART[2], out) : out;
   }
 
@@ -116,9 +125,10 @@ export class Gold implements Holds {
 
   /** A rose, with a petal in it for everybody who believes her. */
   private rose(world: World): void {
-    for (const h of world.heroes) {
+    for (const h of bodies(world)) {
       let n = this.bond ? 5 : 0;
-      for (const p of world.people) if (p.belief?.hero === h.id) n++;
+      if (world.rival) for (const { to } of this.sworn.values()) n += to === h.id ? 1 : 0;
+      else for (const p of world.people) if (p.belief?.hero === h.id) n++;
       this.sure.set(h.id, n);
       for (let k = this.sewn.get(h.id) ?? 0; k < n; k++) {
         this.petal(h.id, k);
@@ -137,7 +147,7 @@ export class Gold implements Holds {
       loose: 0,
       live: (q, dt) => {
         const n = this.sure.get(hero) ?? 0;
-        const a = this.heroes[hero];
+        const a = this.whose(hero);
         const on = k < n;
         u += ((on ? 1 : 0) - u) * (1 - Math.exp(-dt * (on ? 13 : 5)));
         turn += wrap((k / Math.max(1, n)) * Math.PI * 2 - turn) * (1 - Math.exp(-dt * 9));
@@ -159,9 +169,11 @@ export class Gold implements Holds {
   event(world: World, e: SimEvent): void {
     if (e.type === 'believe') {
       const p = world.people.find((q) => q.id === e.who);
-      const h = p?.belief ? world.heroes.find((q) => q.id === p.belief?.hero) : null;
+      const h = p?.belief ? bodyBy(world, p.belief.hero) : null;
       if (!p || !h) return;
       if (e.from !== null) this.leap(e.from, e.who);
+      // Where there are two of her, they are all holding on to one or the other already.
+      if (world.rival) return;
       this.believe(p, h.id, e.from !== null ? 0.2 : 0);
     } else if (e.type === 'doubt') {
       const s = this.from.get(e.who);
@@ -216,6 +228,52 @@ export class Gold implements Holds {
         s.width = 0.022 * (1 - s.tail * 0.6);
         if (this.staged) s.head = 0;
         return t < 0.82;
+      },
+    });
+  }
+
+  /** Ten people, and two of her. */
+  private swear(world: World): void {
+    if (!world.rival && this.sworn.size === 0) return;
+    for (const p of world.people) {
+      const want = swornTo(world, p);
+      const had = this.sworn.get(p.id);
+      if (had ? had.to === want : want === null) continue;
+      if (had) reel(had.s, p.id, false, this);
+      if (want === null) this.sworn.delete(p.id);
+      else this.sworn.set(p.id, { to: want, s: this.holdOn(p, want, had ? 0.2 : 0.04 * (p.id % 5)) });
+    }
+  }
+
+  /** And they go on holding it, whether anybody is shouting or not. */
+  private holdOn(p: Person, hero: number, wait: number): Strand {
+    let t = -wait;
+    let sure = 0.5;
+    const seed = hash(p.id * 3 + 1);
+    return this.floss.add({
+      width: 0.0135,
+      color: GOLD,
+      glow: 0.5,
+      loose: 0.05,
+      head: 0,
+      needle: true,
+      live: (q, dt) => {
+        t += dt;
+        this.eyes(p.id, q.a);
+        this.heart(hero, q.b);
+        q.b.y += (seed - 0.5) * 0.06;
+        // Tight while somebody is being magnificent. The rest of the time they have hold of it, that's all.
+        sure += ((p.belief ? 1 : 0.55) - sure) * (1 - Math.exp(-dt * 4));
+        const d = q.a.distanceTo(q.b);
+        q.c.lerpVectors(q.a, q.b, 0.5);
+        q.c.y -= 0.05 * d + (1 - sure) * 0.6 * Math.min(1, d / 4);
+        q.loose = 0.04 + (1 - sure) * 0.2;
+        q.head = this.staged && d < 1.2 ? 0 : smooth(clamp(t / 0.3, 0, 1));
+        const news = Math.exp(-Math.max(0, t - 0.3) * 1.7);
+        q.pulse = t < 0.9 ? t / 0.55 : -9;
+        q.glow = 0.08 + 0.6 * news + 0.1 * sure;
+        q.width = 0.0085 + 0.005 * news + 0.002 * sure;
+        return true;
       },
     });
   }
@@ -276,7 +334,7 @@ export class Gold implements Holds {
       head: 0,
       live: (q, dt) => {
         t += dt;
-        const h = world.heroes[hero];
+        const h = bodyBy(world, hero);
         if (!h) return false;
         const d = Math.hypot(h.pos.x - p.x, h.pos.z - p.z) || 1;
         const [x, z] = [(h.pos.x - p.x) / d, (h.pos.z - p.z) / d];
@@ -486,6 +544,7 @@ export class Gold implements Holds {
       t.update(world, dt, real, cams[i] ?? (cams[0] as THREE.Vector3));
     });
     this.watched(world);
+    this.swear(world);
     this.rose(world);
     this.floss.eye.copy(cams[0] as THREE.Vector3);
     this.floss.near.value.set(this.staged ? 0.5 : 1.7, this.staged ? 1.3 : 4.4);
@@ -497,6 +556,7 @@ export class Gold implements Holds {
     this.from.clear();
     this.tie.clear();
     this.watching.clear();
+    this.sworn.clear();
     this.sewn.clear();
     this.bond = this.seen = null;
     for (const t of this.ties) t.clear();

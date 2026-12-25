@@ -352,10 +352,12 @@ export function drawn(prop: string): Pattern {
   } else if (prop === 'brazier') {
     run(o, hoopOf(0.62, 0.05), 18, 0.04, UP, 0, 0.6);
     run(o, hoopOf(0.47, 0.98), 15, 0.04, (u) => [Math.sin(u * 6.283), 0.2, Math.cos(u * 6.283)], 0.3, 0.95);
-  } else if (prop === 'antlers') {
+  } else if (prop === 'antlers' || prop === 'stagehorns') {
     // Along the front of the roof, and out to every point of them. This one faces along z, and nought is the ground under them.
+    // The ones on a pole are somebody's uncle's, and not so big.
+    const [w, h, y0] = prop === 'antlers' ? [1, 1, 2.08] : [0.86, 0.88, 1.94];
     for (const m of [-1, 1]) {
-      const beam = through([[m * 0.07, 2.08, 0.05], [m * 0.39, 2.23, 0.2], [m * 0.69, 2.54, 0.2], [m * 0.7, 2.98, 0.06]]);
+      const beam = through(([[0.07, 0, 0.05], [0.39, 0.15, 0.2], [0.69, 0.46, 0.2], [0.7, 0.9, 0.06]] as const).map(([x, y, z]): P3 => [m * x * w, y0 + y * h, z]));
       for (const side of [-1, 1]) run(o, beside(beam, (u) => side * (0.12 - 0.05 * u)), 13, 0.046, [0, 0.2, 1], 0, 0.7);
       for (const [u, x, y] of [[0.12, 0.05, 0.32], [0.34, 0.02, 0.36], [0.56, -0.05, 0.34], [0.74, -0.06, 0.26]] as const) {
         const a = beam(u);
@@ -377,6 +379,18 @@ export function drawn(prop: string): Pattern {
     run(o, hoopOf(0.46, 0.05), 15, 0.04, UP, 0, 0.6);
     for (const [y, r, n] of [[0.72, 0.33, 10], [1.24, 0.36, 11]] as const) run(o, hoopOf(r, y), n, 0.036, (u) => [Math.sin(u * 6.283), 0.1, Math.cos(u * 6.283)], 0.3, 0.8);
     run(o, hoopOf(0.23, 1.86), 9, 0.036, UP, 0.6, 0.96);
+  } else if (prop === 'canvasmoon') {
+    // It is only a yard across, and it is on a stick.
+    const ring = (r: number) => (u: number): P3 => [Math.sin(u * 6.283) * r, 1.46 + Math.cos(u * 6.283) * r, 0.04];
+    run(o, ring(0.83), 24, 0.06, FACE, 0, 0.75);
+    run(o, ring(0.96), 34, 0.034, FACE, 0.25, 0.95, 0.4);
+  } else if (prop === 'shears') {
+    for (let i = 0; i < 7; i++) {
+      const k = i / 6 - 0.5;
+      const [c, l] = [Math.cos(k * 1.15), Math.sin(k * 1.15)];
+      const to = (side: number, up: number): P3 => [k * 1.34 + side * c + up * l, 0.62 + up * c - side * l, 0.09];
+      for (const m of [-1, 1]) run(o, (u) => to(m * (0.115 - 0.075 * u), 0.2 + 0.86 * u), 9, 0.034, FACE, 0.04 * i, 0.55 + 0.05 * i);
+    }
   } else if (prop === 'moon') {
     // Round the moon, as wide as the sky is far: one unit is the middle of it to its edge, and it faces +z. No rays, or it is the sun.
     const face: P3 = [0, 0, 1];

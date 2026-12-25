@@ -459,8 +459,12 @@ export function stepRoad(world: World, dt: number): void {
   // On the one evening that starts in daylight, that goes first.
   const light = c.dusk && c.far < DUSK ? (c.far - 3) / (DUSK - 3) - 1 : Math.max(0, (Math.min(c.far, HOME) - DAWN) / (HOME - DAWN));
   if (c.dusk && c.told.length === 0 && !c.speech && !c.moth) theyWereThere(world);
-  if (c.camp && world.phase !== 'town' && world.phase !== 'gate') c.day = c.camp.part === 'sleep' ? skyOf(world) : approach(c.day, skyOf(world), dt / (world.upland ? 17 : 5));
-  else c.day = world.phase === 'town' || world.phase === 'gate' ? c.day + dt / (world.upland ? 380 : 110) : approach(c.day, light, dt / 7);
+  const inside = world.phase === 'town' || world.phase === 'gate';
+  // At a fair it keeps its own hours.
+  if (!world.fair) {
+    if (c.camp && !inside) c.day = c.camp.part === 'sleep' ? skyOf(world) : approach(c.day, skyOf(world), dt / (world.upland ? 17 : 5));
+    else c.day = inside ? c.day + dt / 110 : approach(c.day, light, dt / 7);
+  }
   stepRunner(world, dt);
   stepSpeech(world, dt);
   stepMoth(world, dt);

@@ -5,6 +5,7 @@
 // go by how many. It is the same Cry as it ever was, with the same marks to stand on: only this time somebody else has
 // learned where they are.
 
+import { take } from './lines.ts';
 import { endCry } from './belief.ts';
 import { makeHero, makePerson } from './bonfire.ts';
 import { put, send, soul, stepSoul, type Country } from './country.ts';
@@ -73,8 +74,16 @@ export interface Fair {
 }
 
 const BAR = 1.5;
-/** It is a long morning. */
-export const SLOWLY = 380;
+/** The sun was up before anybody. It comes through the gap in the wall as she goes up the middle; and over the top of it, on somebody, when it is all settled. */
+const SUN: Record<Fair['part'], number> = { road: 0.74, in: 0.82, aisle: 0.88, show: 0.94, won: 1, after: 2.7, talk: 2.9, walk: 3, end: 3.1 };
+const RISES: Partial<Record<Fair['part'], number>> = { road: 0.018, in: 0.008, aisle: 0.03, show: 0.003, won: 0.016, after: 0.13, talk: 0.03 };
+function sunrise(world: World, dt: number): void {
+  const c = country(world);
+  const f = fairOf(world);
+  // While somebody is bowing, nobody is watching the sun.
+  const bows = f.part === 'won' && f.t > WHEN.bows;
+  c.day += clamp((bows ? 1.7 : SUN[f.part]) - c.day, 0, (bows ? 0.14 : (RISES[f.part] ?? 0.008)) * dt);
+}
 const country = (world: World): Country => world.country as Country;
 const fairOf = (world: World): Fair => world.fair as Fair;
 const nth = <T>(pool: readonly T[], n: number): T => pool[((n % pool.length) + pool.length) % pool.length] as T;
@@ -97,6 +106,18 @@ export const hers = (f: Fair): number => Object.values(f.side).filter((s) => s =
 export const lead = (f: Fair): number => Object.values(f.side).reduce((a: number, s) => a + s, 0);
 /** And as a share of a pair of horns. */
 export const shareOf = (f: Fair): number => (lead(f) + 10) / 20;
+
+/** Whom one of the ten is looking at as if there were nobody else like her: a hero's number, or nobody. */
+export function swornTo(world: World, p: Person): number | null {
+  const f = world.fair;
+  if (!f || !world.rival || p.state === 'gone') return null;
+  if (p.belief) return p.belief.hero;
+  // Until they have looked round, there is only the one.
+  if (f.part === 'road' || (f.part === 'in' && f.t < (f.looked[p.id] ?? Infinity))) return RIVAL;
+  const s = f.side[p.id] ?? 0;
+  if (f.part === 'in' && !f.crossed) return s < 0 ? RIVAL : null;
+  return s > 0 ? 0 : s < 0 ? RIVAL : null;
+}
 
 // ---------------------------------------------------------------- before she gets there
 
@@ -142,11 +163,12 @@ function stand(world: World, k: HillKey): void {
   s.busy = 0;
 }
 
-const speak = (world: World, id: number, text: string, how: 'shout' | 'talk' | 'mutter' = 'talk'): void => {
+const speak = (world: World, id: number, text: string | null, how: 'shout' | 'talk' | 'mutter' = 'talk'): void => {
+  if (text === null) return;
   say(world, id, text, how);
   fairOf(world).quiet = 1.1 + text.length * 0.04;
 };
-const soon = (world: World, wait: number, who: number, text: string, how: 'shout' | 'talk' | 'mutter' = 'talk'): void => void fairOf(world).later.push({ at: world.t + wait, who, text, how });
+const soon = (world: World, wait: number, who: number, text: string | null, how: 'shout' | 'talk' | 'mutter' = 'talk'): void => void (text !== null && fairOf(world).later.push({ at: world.t + wait, who, text, how }));
 const ONES: Record<string, number> = { maud: 0, perkin: 1, dunstan: 2, tobit: 3, ansel: 4, nan: 5, hob: 6, nob: 7, bram: 8, jessop: 9, nettle: idOf('nettle'), lark: LARK, flint: idOf('flint'), hale: idOf('hale') };
 const one = (key: string): number => ONES[key] as number;
 
@@ -176,7 +198,7 @@ function perform(world: World, dt: number, on: boolean): void {
     // One of hers, and then something to be going on with.
     const k = f.plays++;
     const thing = about[(k >> 1) % about.length] as ThingId;
-    const text = k % 2 === 0 ? W.PLAYING[thing] : nth(W.PLAYED, k >> 1);
+    const text = k % 2 === 0 ? take(world, [W.PLAYING[thing]], LARK) : take(world, W.PLAYED, LARK);
     speak(world, LARK, text, 'shout');
     r.state = 'ring';
     r.st = 0;
@@ -304,9 +326,15 @@ function comesIn(world: World, given: readonly Intent[], dt: number): void {
     }
     if (at(t + 1.45)) say(world, nth([1, 5, 3, 4, 9, 6], n), W.SPOTTED[s.thing], 'talk');
   });
-  if (at(at_.two - 0.5)) for (const p of world.people) look(p.id);
+  if (at(at_.two - 0.5)) {
+    for (const p of world.people) look(p.id);
+    // There is somebody else up there who has just noticed nobody is looking at them.
+    const r = world.rival as Hero;
+    Object.assign(r, { state: 'held', st: 0, ring: null });
+    r.vel.x = r.vel.z = 0;
+  }
   W.TWO.forEach(([who, text], i) => {
-    if (at(at_.two + ([0, 2.1, 5.2, 6.8, 8.7][i] as number))) speak(world, one(who), text, i === 0 ? 'shout' : 'talk');
+    if (at(at_.two + ([0, 2.1, 5.2, 6.8, 8.7][i] as number))) speak(world, one(who), f.head.thing === 'king' && i === 2 ? W.HALF_A_CROWN : text, i === 0 ? 'shout' : 'talk');
   });
   if (at(at_.horn - 1)) emit(world, { type: 'shade', hero: 0, part: 'head', thing: f.head.thing });
   if (at(at_.horn)) {
@@ -325,7 +353,7 @@ function comesIn(world: World, given: readonly Intent[], dt: number): void {
   country(world).open = false;
   world.props = propsOfFair();
   world.nextKnots = 0;
-  for (const h of world.heroes) {
+  for (const h of [...world.heroes, world.rival as Hero]) {
     h.state = 'move';
     h.st = 0;
   }
@@ -369,7 +397,12 @@ function lookingAt(world: World, p: Person): Vec3 | { x: number; z: number } {
 }
 
 function crowd(world: World, dt: number): void {
-  for (const p of world.people) if (p.state !== 'gone' && p.state !== 'lent') standAbout(world, p, seatOf(world, p), lookingAt(world, p), dt);
+  for (const p of world.people) {
+    if (p.state === 'gone' || p.state === 'lent') continue;
+    const at = lookingAt(world, p);
+    p.target = world.rival && at === world.rival.pos ? RIVAL : 0;
+    standAbout(world, p, seatOf(world, p), at, dt);
+  }
 }
 
 /** One of them thinks again. */
@@ -416,17 +449,17 @@ function knocked(world: World, who: Hero, by: Hero, hard: boolean): void {
   who.freeze = by.freeze = 0.08;
   const them = who.id === RIVAL;
   emit(world, { type: 'duel', act: 'knock', hero: who.id, x: who.pos.x, z: who.pos.z, n: hard ? 1 : 0 });
-  if (them && f.quiet < 0.6 && !hard) speak(world, LARK, nth(W.STRUCK, f.lark.turns + Math.floor(world.t / 7)), 'talk');
+  if (them && f.quiet < 0.6 && !hard) speak(world, LARK, take(world, W.STRUCK, LARK), 'talk');
   if (posing) {
     // In the middle of being magnificent, too.
     const p = lose(world, them ? 1 : 0, who.pos);
     emit(world, { type: 'duel', act: 'laugh', hero: who.id });
-    if (p) soon(world, 0.7, p.id, nth(W.FELL_OVER, p.id + f.n++), 'talk');
+    if (p) soon(world, 0.7, p.id, take(world, W.FELL_OVER, p.id), 'talk');
     f.rude = 0;
   } else if (by.id !== RIVAL && !by.cry && ++f.rude >= 3) {
     f.rude = 0;
     const p = lose(world, 0, by.pos);
-    if (p) soon(world, 0.5, p.id, nth(W.NOT_LIKE_HER, f.n++), 'shout');
+    if (p) soon(world, 0.5, p.id, take(world, W.NOT_LIKE_HER, p.id), 'shout');
   }
 }
 
@@ -462,7 +495,7 @@ export function stepStage(world: World, dt: number): void {
   const c = country(world);
   const r = world.rival as Hero;
   f.t += dt;
-  c.day += dt / SLOWLY;
+  sunrise(world, dt);
   chatter(world, dt);
   for (const s of c.souls) if (s.act !== 'gone') stepSoul(world, s, dt);
   if (f.part === 'aisle') aisle(world, dt);
@@ -511,7 +544,7 @@ function show(world: World, r: Hero, dt: number): void {
   const was = r.state;
   if (world.clock % 10 === 0) tieKnots(world, r, 10 * DT);
   stepHero(world, r, thinks(world, f.lark, r, 1 - shareOf(f), dt), dt, dt);
-  if (r.state === 'ring' && was !== 'ring' && f.lark.as) speak(world, LARK, nth(W.DOES[f.lark.as], f.lark.turns >> 1), 'shout');
+  if (r.state === 'ring' && was !== 'ring' && f.lark.as) speak(world, LARK, take(world, W.DOES[f.lark.as], LARK), 'shout');
 
   // What they make of it.
   let n = 0;
@@ -527,7 +560,7 @@ function show(world: World, r: Hero, dt: number): void {
     sway(world, p, to);
     f.last = to;
     f.rude = 0;
-    if (n++ === 0 && f.quiet < 1) soon(world, 1.1 + (p.id % 3) * 0.3, p.id, nth(W.SWAYED, f.plays++), 'talk');
+    if (n++ === 0 && f.quiet < 1) soon(world, 1.1 + (p.id % 3) * 0.3, p.id, take(world, W.SWAYED, p.id), 'talk');
   }
   for (const h of [...world.heroes, r])
     if (h.cry) {
@@ -542,10 +575,10 @@ function show(world: World, r: Hero, dt: number): void {
   const mine = lead(f);
   if (n > 0 && f.quiet < 2.2) {
     const [lost, up] = [f.last === 0, mine >= 2];
-    if (lost && (up || f.lark.turns % 2 === 0)) soon(world, 3, LARK, nth(W.LOSING, f.lark.turns + mine + 10), 'talk');
-    else if (!lost && mine <= -4) soon(world, 3, LARK, nth(W.WINNING, f.lark.turns), 'talk');
+    if (lost && (up || f.lark.turns % 2 === 0)) soon(world, 3, LARK, take(world, W.LOSING, LARK), 'talk');
+    else if (!lost && mine <= -4) soon(world, 3, LARK, take(world, W.WINNING, LARK), 'talk');
   }
-  if (f.lark.mode === 'spoil' && f.lark.t < dt * 1.5 && f.quiet < 1) speak(world, LARK, nth(W.MY_SPOT, f.lark.turns), 'talk');
+  if (f.lark.mode === 'spoil' && f.lark.t < dt * 1.5 && f.quiet < 1) speak(world, LARK, take(world, W.MY_SPOT, LARK), 'talk');
 
   // Somebody always comes off it.
   [world.heroes[0] as Hero, r].forEach((h, i) => {
@@ -553,8 +586,8 @@ function show(world: World, r: Hero, dt: number): void {
     const t = f.off[i as 0 | 1];
     f.off[i as 0 | 1] = off ? t + dt : 0;
     if (off && t < 0.5 && t + dt >= 0.5 && f.quiet < 1) {
-      if (i === 1) speak(world, LARK, W.TUMBLED, 'talk');
-      else speak(world, one('maud'), nth(W.MIND_THE_EDGE, f.once.filter((o) => o === 'off').length), 'talk');
+      if (i === 1) speak(world, LARK, take(world, W.TUMBLED, LARK), 'talk');
+      else speak(world, one('maud'), take(world, W.MIND_THE_EDGE, one('maud')), 'talk');
       f.once.push('off');
     }
   });
@@ -562,7 +595,8 @@ function show(world: World, r: Hero, dt: number): void {
   f.bored = busy ? 0 : f.bored + dt;
   if (f.bored > 9 && f.quiet <= 0) {
     f.bored = 0;
-    speak(world, one(nth(['tobit', 'jessop', 'nan'], f.n)), nth(W.DO_SOMETHING, f.n++), 'talk');
+    const who = one(nth(['tobit', 'jessop', 'nan'], f.n++));
+    speak(world, who, take(world, W.DO_SOMETHING, who), 'talk');
   }
 
   const who = mine >= MOST ? 0 : mine <= -MOST ? 1 : null;
@@ -638,6 +672,13 @@ function won(world: World, dt: number): void {
   if (at(WHEN.sewn) && f.won === 0) {
     h.said.push(f.head);
     emit(world, { type: 'become', hero: 0, part: 'head', thing: f.head.thing, n: 0, of: 1 });
+  }
+  // Everybody who wasn't asked, as well.
+  for (const s of country(world).souls) {
+    if (s.key === 'lark' || s.key === 'flint' || s.key === 'hale' || s.act === 'gone') continue;
+    const late = (s.id * 0.31) % 0.7;
+    if (at(WHEN.sewn + 0.3 + late)) [s.act, s.st] = ['cheer', 0];
+    if (at(WHEN.bows - 0.5 + late)) [s.act, s.st] = ['listen', 0];
   }
   const lines = f.won === 0 ? W.WON : W.LOST;
   lines.forEach(([who, text], i) => {
@@ -721,6 +762,29 @@ function passing(world: World, h: Hero): void {
 }
 type Vecs = { pos: Vec3 };
 
+/** Whoever is standing about in the middle of it finds that they have something to look at over there. */
+function leaveThem(world: World, m: { x: number; z: number }): void {
+  const apart = 2.9;
+  const taken = (x: number, z: number): boolean => {
+    const { u, v } = toTown(x, z);
+    return Math.abs(u) > 8 || v > GATE.v - 1 || v < STAGE.v0 + 1.2 || world.solids.some((o) => o.blocks && Math.hypot(o.x - x, o.z - z) < Math.max(o.hx, o.hz, o.r) + 0.4);
+  };
+  const all = [...country(world).souls.filter((s) => s.key !== 'lark' && s.act !== 'gone'), ...world.people.filter((p) => p.state !== 'gone')];
+  for (const s of all) {
+    const d = Math.hypot(s.pos.x - m.x, s.pos.z - m.z);
+    if (d >= apart) continue;
+    const from = Math.atan2(s.pos.x - m.x, s.pos.z - m.z);
+    for (let k = 0; k < 12; k++) {
+      const a = from + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.5;
+      const [x, z] = [m.x + Math.sin(a) * (apart + 0.15 * (k % 3)), m.z + Math.cos(a) * (apart + 0.15 * (k % 3))];
+      if (taken(x, z) && k < 11) continue;
+      [s.pos.x, s.pos.z] = [x, z];
+      s.pos.y = world.ground(x, z);
+      break;
+    }
+  }
+}
+
 /** A bale, some wool, two people in grey, and somebody with their hood down. */
 function afterwards(world: World, given: readonly Intent[], dt: number): void {
   const f = fairOf(world);
@@ -766,6 +830,8 @@ function afterwards(world: World, given: readonly Intent[], dt: number): void {
         q.state = 'held';
         q.st = 0;
       });
+      // Two of them have a long way to go, and it was only going to be the one day.
+      for (const key of ['rushen', 'colley'] as const) [soul(world, key).act, soul(world, key).to] = ['gone', null];
       emit(world, { type: 'duel', act: 'talk' });
       break;
     }
@@ -782,8 +848,13 @@ function afterwards(world: World, given: readonly Intent[], dt: number): void {
           s.act = f.part === 'talk' ? 'sit' : 'tell';
           s.st = 0;
         }
-        if (/It’s got my name on it/.test(text)) emit(world, { type: 'duel', act: 'letter' });
+        if (/It’s got my name on it/.test(text)) {
+          s.has = 'letter';
+          emit(world, { type: 'duel', act: 'letter' });
+        }
       }
+      // From the one hand into the other.
+      if (f.part === 'end' && at(27.1)) soul(world, 'lark').has = null;
       const over = (lines.at(-1) as (typeof lines)[number])[0] + 2.2;
       if (f.t < over) break;
       if (f.part === 'end') {
@@ -803,6 +874,7 @@ function afterwards(world: World, given: readonly Intent[], dt: number): void {
         q.st = 0;
       }
       speak(world, LARK, W.WALKS.go, 'talk');
+      l.post = { ...l.post, seat: 0 };
       l.act = 'stand';
       l.st = 0;
       emit(world, { type: 'duel', act: 'walk' });
@@ -851,6 +923,7 @@ function afterwards(world: World, given: readonly Intent[], dt: number): void {
           }
           l.act = 'stand';
           l.st = 0;
+          leaveThem(world, { x: (h.pos.x + l.pos.x) / 2, z: (h.pos.z + l.pos.z) / 2 });
           emit(world, { type: 'duel', act: 'end' });
         }
         break;
@@ -877,6 +950,7 @@ export function stepFair(world: World, given: readonly Intent[], dt: number): vo
   }
   const f = world.fair;
   f.t += dt;
+  sunrise(world, dt);
   chatter(world, dt);
   if (f.part === 'road') {
     perform(world, dt, true);

@@ -448,6 +448,28 @@ export class Pattern {
   tri(a: number, b: number, c: number): void {
     this.ci.push(a, b, c);
   }
+
+  /** As much of it as is on one side of her: 1 for her left. It has been cut, and it looks it. */
+  half(m: 1 | -1): Pattern {
+    const o = new Pattern();
+    o.fray = this.fray;
+    o.threads = this.threads;
+    const four = [['pos', this.pos, o.pos], ['dir', this.dir, o.dir], ['nor', this.nor, o.nor], ['col', this.col, o.col], ['bone', this.bone, o.bone]] as const;
+    for (let i = 0; i < this.count; i++) {
+      if ((this.pos[i * 4] as number) * m < 0) continue;
+      for (const [, from, to] of four) for (let k = 0; k < 4; k++) to.push(from[i * 4 + k] as number);
+      o.on.push(this.on[i] as number);
+      o.lane.push(this.lane[i] as number);
+      o.tacked.push(this.tacked[i] as boolean);
+      o.count++;
+    }
+    for (const [from, to] of [[this.cp, o.cp], [this.cn, o.cn], [this.cc, o.cc], [this.cs, o.cs], [this.cw, o.cw], [this.co, o.co]] as const) for (const v of from) to.push(v);
+    for (let i = 0; i < this.ci.length; i += 3) {
+      const t = [this.ci[i], this.ci[i + 1], this.ci[i + 2]] as [number, number, number];
+      if (t.reduce((s, q) => s + (this.cp[q * 3] as number), 0) * m > 0) o.ci.push(...t);
+    }
+    return o;
+  }
 }
 
 const HIDE = /* glsl */ `
@@ -750,6 +772,16 @@ transformed = act(transformed + flutter(position, aSew.y));`,
     (this.thread.material.uniforms.uBones as THREE.IUniform).value = skeleton.boneTexture;
     this.cloth.bind(skeleton, new THREE.Matrix4());
     this.shade.bind(skeleton, new THREE.Matrix4());
+  }
+
+  /** It has been there all along. */
+  stand(k = 1): void {
+    this.cover = this.to = this.now.value = this.dusk.value = k;
+    this.ahead = this.aside = 0;
+    this.past.fill(k);
+    this.on.value = 0;
+    this.whole = WHOLE;
+    this.thread.visible = this.cloth.visible = this.group.visible = k > 0;
   }
 
   clear(): void {

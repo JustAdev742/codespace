@@ -6,6 +6,7 @@ import { BONE } from '../sculpt/rig.ts';
 import type { P3 } from '../sculpt/shape.ts';
 import { PLACE, ground as field } from '../sim/bonfire.ts';
 import type { Blow, Hero, SimEvent, World } from '../sim/types.ts';
+import { bodyBy } from '../sim/powers.ts';
 import { HEARD, WAKE } from '../sim/step.ts';
 import { clamp, lerp, offWay, smooth } from '../sim/vec.ts';
 import type { FolkActor, HeroActor } from './act.ts';
@@ -178,6 +179,8 @@ export class Fx {
   private readonly flights: { t: number; take: number; wait: number; size: number; seed: number; legs: THREE.Vector3[] }[] = [];
   private flown = 0;
   private trail = 0;
+  /** Somebody else who is her, and hits like it. */
+  rival: { a: HeroActor; stroke: Stroke } | null = null;
   /** 0 to 1: how near each of them is to coming apart. For the edges of the picture. */
   readonly linen = [0, 0];
   private readonly flinch = [0, 0];
@@ -228,6 +231,13 @@ export class Fx {
     s.free.value = 1;
     this.seams.push(s);
     this.group.add(s.group, stroke.mesh);
+  }
+
+  /** And somebody who can be hit all day, and comes to no harm by it. */
+  other(a: HeroActor): void {
+    const stroke = new Stroke();
+    this.rival = { a, stroke };
+    this.group.add(stroke.mesh);
   }
 
   /** The same instant, for somebody who is standing somewhere else. `thin`: how much of each of them there isn't, from there. */
@@ -356,12 +366,12 @@ export class Fx {
   event(world: World, e: SimEvent): void {
     this.lie = world.ground;
     const P = this.puffs;
-    const hero = 'hero' in e && typeof e.hero === 'number' ? world.heroes[e.hero] : undefined;
+    const hero = 'hero' in e && typeof e.hero === 'number' ? bodyBy(world, e.hero) : undefined;
     const person = 'who' in e && typeof e.who === 'number' ? world.people.find((p) => p.id === e.who) : undefined;
     switch (e.type) {
       case 'clank':
         if (hero) {
-          const a = this.heroes[hero.id];
+          const a = hero.id === world.rival?.id ? this.rival?.a : this.heroes[hero.id];
           const at = a ? a.tip : hero.pos;
           this.rings.start(hero.pos.x, hero.pos.y, hero.pos.z, 11, 0.75);
           P.ring(at.x, hero.pos.y, at.z, 9, 3.4, 0.11, { life: 0.5 });
@@ -385,10 +395,21 @@ export class Fx {
         break;
       case 'hurt':
         if (hero) {
-          this.flinch[hero.id] = 1;
+          if (hero.id < 2) this.flinch[hero.id] = 1;
           for (let i = 0; i < 9; i++) {
             const a = hash(i + hero.pos.x) * 6.28;
             P.tuft(hero.pos.x, hero.pos.y + 0.9 + 0.4 * hash(i + 3), hero.pos.z, { v: [Math.sin(a) * 2.4, 1 + hash(i) * 1.4, Math.cos(a) * 2.4], size: 0.08 + 0.06 * hash(i + 1), life: 0.6, color: i % 3 ? 'oat' : 'linen', lighter: 1.2, fall: 2.6, drag: 2 });
+          }
+        }
+        break;
+      case 'duel':
+        // Nobody bleeds. A certain amount of oatmeal comes off.
+        if (e.act === 'knock' && hero) {
+          const hard = (e.n ?? 0) > 0;
+          P.ring(hero.pos.x, hero.pos.y, hero.pos.z, hard ? 11 : 6, hard ? 3 : 1.9, hard ? 0.13 : 0.09);
+          for (let i = 0; i < (hard ? 13 : 8); i++) {
+            const a = hash(i + hero.pos.x) * 6.28;
+            P.tuft(hero.pos.x, hero.pos.y + 0.9 + 0.4 * hash(i + 3), hero.pos.z, { v: [Math.sin(a) * 2.2, 0.9 + hash(i) * 1.5, Math.cos(a) * 2.2], size: 0.05 + 0.05 * hash(i + 7), life: 0.8, color: i % 3 ? 'oatPale' : 'oatDark' });
           }
         }
         break;
@@ -567,6 +588,11 @@ export class Fx {
           }
       }
     });
+    if (this.rival) {
+      const { a, stroke } = this.rival;
+      if (world.rival) stroke.update(Math.max(dt, real * 0.5), a.swinging > 0 && world.rival.freeze <= 0, a.neck, a.tip);
+      else stroke.clear();
+    }
     this.linen.forEach((was, i) => {
       const h = world.heroes[i];
       const flinch = (this.flinch[i] = Math.max(0, (this.flinch[i] as number) - real * 2.2));

@@ -15,6 +15,7 @@ import type { Solid, World } from '../sim/types.ts';
 import { DRAY, FACE, FOLD, FORD, GONE, HEM, HOLLOW, HUT, LAMP, NORTH, OLD_GATE, STOOL, TRACK, gap, gapYaw, inGap, ridgeAt, solidsOfUpland, upAt, uplandY } from '../sim/upland.ts';
 import { GATE, toTown } from '../sim/valley.ts';
 import { clamp, lerp, offWay, rightOf, smooth } from '../sim/vec.ts';
+import { FairSet } from './fairset.ts';
 import { NOISE, pile } from './fire.ts';
 import { countryAt } from './lane.ts';
 import { STANDING, bracken, dry, heather, lawn, leafy, makeRiver, planted, reeds, teasel, type Clump } from './land.ts';
@@ -104,7 +105,16 @@ function coat(x: number, z: number, y: number, ways: number): Coat {
   const foot = footOf(x, z);
   const rock = ridgeAt(s) > 0.02 && (q < NORTH + 1.4 || q > 6.2) ? smooth((1.5 - foot) / 1.5 + rough * 0.6) : 0;
   bare = Math.max(bare, rock * 0.8);
-  const soil = mixTint('earth', 'stone', 0.42 + 0.3 * rock, 0.95);
+  let soil = mixTint('earth', 'stone', 0.42 + 0.3 * rock, 0.95);
+  const inside = smooth(0.5 - fairground(x, z) * 0.5);
+  if (inside > 0) {
+    // Dry where they stand about, and wet where the sheep do.
+    const { u, v } = toTown(x, z);
+    const [pale, dark] = [mixTint('stubble', 'stone', 0.42, 1.06), mixTint('earth', 'stubbleDark', 0.3, 0.98)];
+    const wet = clamp(smooth((u - 6.6) / 2.4) * 0.9 + smooth(0.5 - (Math.abs(u) - 0.8 + rough * 1.1)) * smooth((v + 9) / 3) * 0.55 + 0.45 * fbm3(x * 0.33 + 4, 5, z * 0.33, 3) * 1.6 + 0.12, 0, 1);
+    const worn = [0, 1, 2].map((k) => lerp(pale[k] as number, dark[k] as number, wet)) as [number, number, number];
+    soil = [0, 1, 2].map((k) => lerp(soil[k] as number, worn[k] as number, inside)) as [number, number, number];
+  }
   const color = [0, 1, 2].map((k) => lerp(lerp(near[k] as number, far[k] as number, farms), soil[k] as number, bare * 0.85)) as [number, number, number];
   return { color, bare, rough: lerp(0.95, 0.88, bare), fuzz: lerp(0.9, 0.12, bare), shade: lerp(0.42, 1, smooth(foot / 1.1)) };
 }
@@ -330,6 +340,7 @@ export class UplandSet {
   private readonly grass: THREE.InstancedMesh[];
   private readonly smoke: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly mist: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private readonly fair: FairSet;
   private readonly glow: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
   /** Which windows there is somebody behind: two for each house, left and right of its door. */
   private readonly panes = HEM.houses.map(() => ({ value: new THREE.Vector2(1, 1) }));
@@ -547,6 +558,8 @@ export class UplandSet {
       return { x: p.x + x * Math.cos(yaw) - 0.05 * Math.sin(yaw), y: p.y + 4.5, z: p.z - x * Math.sin(yaw) - 0.05 * Math.cos(yaw), much: 0.85 - 0.2 * i };
     });
     this.smoke = chimneySmoke(pots);
+    this.fair = new FairSet(made);
+    g.add(this.fair.group);
     this.mist = haze();
     this.grass = plant();
     g.add(this.smoke, this.mist, ...this.grass);
@@ -636,6 +649,8 @@ export class UplandSet {
       lamp.power = 11 * flick * pane(1) * smooth((s - 14) / 7);
       lamp.reach = 13;
     }
+    // By the time that anybody can see the one, nobody can see the other.
+    this.fair.update(world, dt, eye, this.lent);
     return this.lent;
   }
 }

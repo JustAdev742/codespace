@@ -9,7 +9,9 @@ import type { ThingName } from '../sculpt/things.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
 import { MOON, PLACE, ground, solidsOfField } from '../sim/bonfire.ts';
 import type { CryId, World } from '../sim/types.ts';
+import { RIG, STAGE } from '../sim/fairground.ts';
 import { DRAY, FORD, HOLLOW, HUT, LAMP, OLD_GATE, gap, gapYaw, upAt } from '../sim/upland.ts';
+import { SQUARE, inTown, townYaw } from '../sim/valley.ts';
 import { yawTo } from '../sim/vec.ts';
 import type { Body } from './body.ts';
 import { flesh } from '../sculpt/skins.ts';
@@ -548,6 +550,8 @@ export class Press {
 type Real = 'bonfire' | 'brazier' | 'moon' | 'thorn' | 'lantern' | 'scythes' | 'scarecrow';
 /** And what there is at the top of the hill. */
 type Uphill = 'lantern' | 'antlers' | 'oldgate' | 'mist' | 'ford' | 'moon';
+/** And what the Drawlatch Company has instead. */
+type Rigged = 'moon' | 'brazier' | 'scythes' | 'antlers' | 'lantern';
 
 /** Somebody to be drawn, and everything they could be taken for. */
 interface Sitter {
@@ -567,6 +571,8 @@ export class Board {
   private readonly wain: THREE.Object3D;
   /** The same again, for the top of the hill. */
   private uphill: Record<Uphill, THREE.Object3D> | null = null;
+  /** And for a stage: the same names, and they are all somebody else's. */
+  private rigged: Record<Rigged, THREE.Object3D> | null = null;
   private readonly rock: THREE.Object3D[] = [];
   private readonly file = new Map<number, THREE.SkinnedMesh>();
   private readonly faces: THREE.Object3D[] = [];
@@ -594,6 +600,20 @@ export class Board {
     this.sitters.push({ she, who, told });
   }
 
+  /** Two of the same fire, to be shown by turns, so that it can't be said to be still. */
+  private blazing(wide: number, high: number, lift: number): THREE.Group {
+    const g = new THREE.Group();
+    const two = [1, 2].map((s) => {
+      const m = new THREE.Mesh(blaze(wide, high, s), flat(3, -1, { color: true }));
+      m.position.y = lift;
+      return m;
+    });
+    this.flicker.push(two);
+    this.faces.push(g);
+    g.add(...two);
+    return g;
+  }
+
   constructor(made: Record<ThingName, Made>, n = 512) {
     const { scene } = this;
     scene.matrixWorldAutoUpdate = true;
@@ -606,24 +626,12 @@ export class Board {
     };
     const skin = (name: ThingName, id: number): THREE.Mesh => new THREE.Mesh(geometryOf(made[name].skin), flat(id, -1, { color: true, stuff: true }));
     const dark = (name: ThingName, id: number, silk: number): THREE.Mesh => new THREE.Mesh(geometryOf(made[name].shade), flat(id, silk));
-    const fire = (wide: number, high: number, lift: number): THREE.Group => {
-      const g = new THREE.Group();
-      const two = [1, 2].map((s) => {
-        const m = new THREE.Mesh(blaze(wide, high, s), flat(3, -1, { color: true }));
-        m.position.y = lift;
-        return m;
-      });
-      this.flicker.push(two);
-      this.faces.push(g);
-      g.add(...two);
-      return g;
-    };
     const { fire: f, brazier: b, thorn: t, lantern: l, scarecrow: s } = PLACE;
     const bon = new THREE.Group();
-    bon.add(dark('logs', 4, SILK.brown), fire(1.25, 3.5, 0.12));
+    bon.add(dark('logs', 4, SILK.brown), this.blazing(1.25, 3.5, 0.12));
     this.real.bonfire = at(bon, f.x, f.z);
     const br = new THREE.Group();
-    br.add(dark('brazier', 4, SILK.ink), fire(0.42, 1.5, 0.72));
+    br.add(dark('brazier', 4, SILK.ink), this.blazing(0.42, 1.5, 0.72));
     this.real.brazier = at(br, b.x, b.z);
     this.real.thorn = at(skin('thorn', 3), t.x, t.z, 0.4);
     const lamp = new THREE.Group();
@@ -657,10 +665,14 @@ export class Board {
       scene.add(o);
       return o;
     };
-    const lamp = new THREE.Group();
-    const light = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 10), flat(5, SILK.cream));
-    light.position.y = 0.24;
-    lamp.add(skin('lantern', 3), light);
+    const lit = (): THREE.Group => {
+      const g = new THREE.Group();
+      const light = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 10), flat(5, SILK.cream));
+      light.position.y = 0.24;
+      g.add(skin('lantern', 3), light);
+      return g;
+    };
+    const lamp = lit();
     const wet = new THREE.Mesh(new THREE.PlaneGeometry(FORD.wide * 2, FORD.half * 2.4), flat(7, SILK.indigo));
     wet.rotation.set(-Math.PI / 2, 0, 0);
     const ford = new THREE.Group();
@@ -682,6 +694,21 @@ export class Board {
       mist: at(fog, upAt(HOLLOW.s, HOLLOW.q)),
       ford: at(ford, { ...gap(FORD.s, 0), y: FORD.level + 0.02 }, gapYaw()),
       moon,
+    };
+    // On boards, with a sky of its own that is only a sheet, and isn't drawn.
+    const boards = ([u, v]: readonly [number, number]): { x: number; y: number; z: number } => ({ ...inTown(u, v), y: SQUARE + STAGE.high });
+    const basket = new THREE.Group();
+    basket.add(new THREE.Mesh(geometryOf(made.brazier.shade), flat(4, SILK.ink)), this.blazing(0.42, 1.5, 0.72));
+    const face = new THREE.Group();
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.74, 40), flat(8, SILK.cream));
+    disc.position.set(0, 1.46, 0.04);
+    face.add(disc, skin('canvasmoon', 6));
+    this.rigged = {
+      moon: at(face, boards(RIG.moon), townYaw(0)),
+      brazier: at(basket, boards(RIG.fire)),
+      scythes: at(skin('shears', 4), boards(RIG.shears), townYaw(0)),
+      antlers: at(skin('stagehorns', 6), boards(RIG.antlers), townYaw(0)),
+      lantern: at(lit(), boards(RIG.footlight)),
     };
     this.rock.push(at(skin('dray', 6), upAt(DRAY.s, DRAY.q), gapYaw(Math.PI / 2)));
     for (const [id, body] of file) {
@@ -715,8 +742,10 @@ export class Board {
     });
     const on = (id: string): boolean => world.props.find((p) => p.id === id)?.on ?? true;
     const up = world.upland !== null;
-    for (const [id, o] of Object.entries(this.uphill ?? {})) o.visible = up && (cry === null || id === prop) && on(id);
-    for (const o of this.rock) o.visible = up && (cry === 'wings' || cry === null);
+    const stage = up && world.phase === 'stage';
+    for (const [id, o] of Object.entries(this.uphill ?? {})) o.visible = up && !stage && (cry === null || id === prop) && on(id);
+    for (const [id, o] of Object.entries(this.rigged ?? {})) o.visible = stage && (cry === null || id === prop) && on(id);
+    for (const o of this.rock) o.visible = up && !stage && (cry === 'wings' || cry === null);
     const who = up && prop === 'somebody' ? world.props.find((p) => p.id === 'somebody') : undefined;
     const them = who && 'x' in who ? [...world.people].filter((p) => p.state !== 'gone').sort((a, b) => Math.hypot(a.pos.x - who.x, a.pos.z - who.z) - Math.hypot(b.pos.x - who.x, b.pos.z - who.z))[0] : undefined;
     for (const [id, m] of this.file) {
@@ -731,7 +760,7 @@ export class Board {
     for (const s of this.sitters) (s.she.material as THREE.ShaderMaterial).uniforms.uDyed!.value = dyeOf(s.who, line !== null);
     this.wain.visible = !up && (cry === 'wings' || cry === null);
     // Where everybody stands on one line, a lamp that was nearer than she was stands on it too.
-    const lamp = (up && this.uphill ? this.uphill : this.real).lantern.position;
+    const lamp = (stage && this.rigged ? this.rigged : up && this.uphill ? this.uphill : this.real).lantern.position;
     lamp.y = world.ground(lamp.x, lamp.z);
     if (line) {
       const [near, far] = [lamp, line].map((p) => Math.hypot(p.x - cam.position.x, p.z - cam.position.z)) as [number, number];

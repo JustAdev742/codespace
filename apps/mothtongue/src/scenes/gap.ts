@@ -17,6 +17,7 @@ import { geometryOf, sculptAll } from '../sculpt/workshop.ts';
 import { SEAT, theGap, type Grutch } from '../sim/gap.ts';
 import type { Answer } from '../sim/talk.ts';
 import { gap, gapYaw, inGap, upAt } from '../sim/upland.ts';
+import { SQUARE, inTown } from '../sim/valley.ts';
 
 export async function pass(q: URLSearchParams): Promise<void> {
   const r = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
@@ -37,6 +38,11 @@ export async function pass(q: URLSearchParams): Promise<void> {
   const place = (name: string, d: string): THREE.Vector3 => {
     const [a = 0, b = 0, c = 0] = (q.get(name) ?? d).split(',').map(Number);
     if (q.has('world')) return new THREE.Vector3(a, b, c);
+    // Or in the square's own: across it, towards the gap, and up.
+    if (q.has('town')) {
+      const p = inTown(a, b);
+      return new THREE.Vector3(p.x, SQUARE + c, p.z);
+    }
     const p = upAt(a, b);
     return new THREE.Vector3(p.x, p.y + c, p.z);
   };

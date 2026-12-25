@@ -11,6 +11,7 @@ import { Loose } from '../render/loose.ts';
 import { CUTS } from '../render/legend.ts';
 import { Away, Lamb, Rudeness, nurse } from '../render/carried.ts';
 import { Colossus } from '../render/colossus.ts';
+import { Duel } from '../render/duel.ts';
 import { Locals } from '../render/locals.ts';
 import { hash } from '../render/noise.ts';
 import { Likeness } from '../render/likeness.ts';
@@ -27,6 +28,8 @@ import { Hung } from '../render/fireside.ts';
 import { TallCoat } from '../render/tallcoat.ts';
 import { Word } from '../render/word.ts';
 import { HIM } from '../sim/gap.ts';
+import { LARK } from '../sim/fair.ts';
+import { bodyBy } from '../sim/powers.ts';
 import { GONE } from '../sim/upland.ts';
 import type { Made, Puppet } from '../sculpt/jobs.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
@@ -39,7 +42,7 @@ import { extent, girth } from '../sim/sayings.ts';
 import { blocked } from '../sim/glimpse.ts';
 import { idOf } from '../sim/souls.ts';
 import { THE_INN } from '../sim/town.ts';
-import type { CryId, SimEvent, World } from '../sim/types.ts';
+import type { CryId, Hero, SimEvent, World } from '../sim/types.ts';
 import { ROOM as INDOORS, SINGING, SQUARE, toTown } from '../sim/valley.ts';
 import { clamp, forward, lerp, smooth, wrap, yawTo, type Vec3 } from '../sim/vec.ts';
 import { Body } from '../render/body.ts';
@@ -176,6 +179,9 @@ export class Show {
   locals: Locals | null = null;
   /** What they say about one of them. */
   colossus: Colossus | null = null;
+  /** Somebody else who does her: as large as life, and with everything said about them that is said about her. */
+  rival: { a: HeroActor; told: Told; at: Track | null } | null = null;
+  readonly duel: Duel;
   /** And the story, on its way there without her. */
   rumour: Rumour | null = null;
   /** And everybody who told it, sitting for whoever is going to sew them. */
@@ -221,6 +227,7 @@ export class Show {
     this.fx = new Fx(this.gold.floss, this.heroes, this.folk, cast.hero.seam ?? [], this.set.windows.asleep);
     this.threads.push(new Loose(she.body, (this.told[0] as Told).yarns, cast.hero.seam ?? [], ONLY[0]));
     this.gold.other = (id) => (id < 0 ? this.heroes[-1 - id] : this.locals?.actors.get(id))?.body ?? null;
+    this.duel = new Duel(this.gold.floss);
     this.tags = new Label(this.gold.floss);
     this.spare = new Label(this.gold.floss);
     this.scene.add(this.gold.group, this.hoop.group, this.fx.group, this.thread.tag, this.tags.mesh, this.spare.mesh, this.word.group, this.coat.group);
@@ -241,6 +248,19 @@ export class Show {
 
   /** Stands somebody up who can be forgotten by anybody except whoever is playing them. */
   private dress(made: Puppet): HeroActor {
+    const n = this.heroes.length;
+    const she = this.clad(made);
+    this.heroes.push(she);
+    // Everybody leaves tracks. Hers are smaller than most, and nobody's are the size of Bram's.
+    const { tracks } = this.set;
+    she.body.onPlant = (x, y, z, yaw, side) => {
+      tracks.step(x, y, z, yaw, side, 0.94, 1);
+      this.told[n]?.legend.plant(x, y, z);
+    };
+    return she;
+  }
+
+  private clad(made: Puppet): HeroActor {
     // Whatever else is forgotten, she isn't. Not by whoever is looking at her.
     const wet = { value: new THREE.Vector2(0, 2) };
     const clay = paint({
@@ -256,18 +276,61 @@ export class Show {
   totalEmissiveRadiance += uRim * soaked * (0.16 * pow(edge, 5.0) + 0.05 * smoothstep(0.55, 0.85, grain.height) * edge);
 }`,
     });
-    const n = this.heroes.length;
     const she = new HeroActor(made, clay, SHADE_LAYER);
     she.wet = wet.value;
-    this.heroes.push(she);
     this.scene.add(...she.body.parts);
-    // Everybody leaves tracks. Hers are smaller than most, and nobody's are the size of Bram's.
-    const { tracks } = this.set;
-    she.body.onPlant = (x, y, z, yaw, side) => {
-      tracks.step(x, y, z, yaw, side, 0.94, 1);
-      this.told[n]?.legend.plant(x, y, z);
-    };
     return she;
+  }
+
+  /** Somebody who has been living as her since Tuesday, a piece at a time. They are the same shape. That is the whole trouble. */
+  async understudy(made: Puppet): Promise<void> {
+    if (this.rival) return;
+    const breath = this.breather();
+    const a = this.clad(made);
+    const { tracks } = this.set;
+    a.body.onPlant = (x, y, z, yaw, side) => tracks.step(x, y, z, yaw, side, 0.94, 1);
+    a.body.show(false, 0);
+    await breath();
+    const told = new Told(made, a.body, SHADE_LAYER, this.told[0] as Told, true, true);
+    told.group.visible = false;
+    this.scene.add(told.group);
+    await breath();
+    this.fx.other(a);
+    this.gold.rival = a;
+    await this.hand([told.group, ...a.body.parts], breath);
+    this.rival = { a, told, at: null };
+  }
+
+  /** Both of them, for as long as there are two. */
+  private pretend(world: World, dt: number, slow: number, alpha: number): void {
+    const { rival } = this;
+    if (!rival) return;
+    const { a, told } = rival;
+    const [one, she] = [this.told[0], this.heroes[0]];
+    const r = world.rival;
+    if (one && she) this.duel.update(world, slow, { legend: one.legend, body: she.body }, { legend: told.legend, body: a.body });
+    if (!r) {
+      if (a.body.shade.visible || told.group.visible) {
+        a.body.show(false, 0);
+        told.group.visible = false;
+      }
+      rival.at = null;
+      return;
+    }
+    const t = (rival.at ??= track(r.pos, r.yaw));
+    const at = { x: lerp(t.px, t.x, alpha), y: lerp(t.py, t.y, alpha), z: lerp(t.pz, t.z, alpha) };
+    a.update(world, r, at, t.pyaw + wrap(t.yaw - t.pyaw) * alpha, dt, this.wind, null);
+    const { cam } = this;
+    a.thin = this.staged ? 0 : 0.9 * smooth(clamp((1.35 - cam.position.distanceTo(this.spot.set(at.x, at.y + 1.2, at.z))) / 0.6, 0, 1));
+    told.view = this.staged?.yaw ?? r.view;
+    told.from = yawTo(cam.position, at);
+    told.staged = this.staged !== null;
+    told.back = Math.hypot(cam.position.x - at.x, cam.position.z - at.z);
+    told.lens = cam.position;
+    told.group.visible = true;
+    told.update(world, r, slow, dt);
+    a.body.mesh.visible = a.body.shade.visible = told.hidden < 0.5;
+    wornOf(a.body).value = Math.max(a.thin, told.legend.thin);
   }
 
   /** The shape of the whole picture, however much of it anybody has got. */
@@ -730,6 +793,7 @@ export class Show {
       back.push(() => (o.visible = was));
     };
     for (const t of this.told) hide(t.group);
+    if (this.rival) hide(this.rival.told.group);
     for (const g of [this.gold.group, ...this.hoops.map((o) => o.group), this.fx.group]) hide(g);
     // Nobody can see themselves: not from up on a wall, nor from inside a hat.
     const own = who < 0 ? null : this.locals?.actors.get(who);
@@ -818,6 +882,12 @@ export class Show {
     this.gold.clear();
     this.fx.clear();
     for (const t of this.told) t.begin();
+    if (this.rival) {
+      this.rival.at = null;
+      this.rival.a.body.reset();
+      this.rival.told.begin();
+    }
+    this.duel.begin();
     this.set.again();
     this.first = world.first;
     this.word.begin();
@@ -854,6 +924,7 @@ export class Show {
       if (t) follow(t, h.pos, h.yaw);
       else this.heroTrack[i] = track(h.pos, h.yaw);
     });
+    if (world.rival && this.rival?.at) follow(this.rival.at, world.rival.pos, world.rival.yaw);
     for (const p of world.people) {
       const t = this.folkTrack[p.id];
       if (t) follow(t, p.pos, p.yaw);
@@ -866,6 +937,12 @@ export class Show {
     this.set.on(e);
     this.set.tracks.event(world, e);
     world.heroes.forEach((h, i) => this.told[i]?.event(world, h, e));
+    const { rival } = this;
+    if (world.rival && rival) {
+      rival.told.event(world, world.rival, e);
+      const [one, she] = [this.told[0], this.heroes[0]];
+      if (one && she) this.duel.event(e, { legend: one.legend, body: she.body }, { legend: rival.told.legend, body: rival.a.body });
+    }
     this.gold.event(world, e);
     this.fx.event(world, e);
     this.rumour?.event(world, e);
@@ -878,14 +955,14 @@ export class Show {
       const loud = e.how === 'shout' ? 1 : e.how === 'mutter' ? 0.25 : 0.55;
       if (e.how === 'hero') this.heroes[-1 - e.who]?.face.say(e.text, loud);
       // One line, and as many mouths as want to join in.
-      else for (const who of [e.who, ...(e.with ?? [])]) (this.folk[who] ?? this.locals?.actors.get(who))?.face.say(e.text, loud);
+      else for (const who of [e.who, ...(e.with ?? [])]) (who === LARK && world.rival ? rival?.a : (this.folk[who] ?? this.locals?.actors.get(who)))?.face.say(e.text, loud);
       this.colossus?.event(e);
     } else if (e.type === 'giant') {
       this.colossus?.event(e);
       this.lamb?.event(e);
     }
     else if (e.type === 'pose') {
-      const a = this.heroes[e.hero];
+      const a = bodyBy(world, e.hero) === world.rival ? rival?.a : this.heroes[e.hero];
       if (a) a.aimFor = e.cry;
     }
   }
@@ -961,6 +1038,7 @@ export class Show {
   private bodyOf(who: number): Body | null {
     if (who === HIM && this.colossus?.speaks) return this.colossus.body;
     if (who < 0) return this.heroes[-1 - who]?.body ?? null;
+    if (who === LARK && this.rival?.at) return this.rival.a.body;
     const f = this.folk[who];
     if (f) return f.body.shade.visible ? f.body : null;
     const a = this.locals?.actors.get(who);
@@ -1029,6 +1107,7 @@ export class Show {
     for (const a of this.locals?.actors.values() ?? []) if (a.here) add(a.body);
     // While she has her back to everybody there is nothing of hers to be in front of.
     if (this.staged) for (const a of this.heroes) if (a.body.shade.visible) add(a.body);
+    if (this.rival?.at) add(this.rival.a.body);
     return out;
   }
 
@@ -1163,6 +1242,7 @@ export class Show {
       const blow = t?.landing;
       if (blow) box(blow, 3.4, 0, 1.5);
     });
+    if (this.rival?.at) box(this.rival.a.body.pos, 1.6, 0.55, 2.4);
     if (this.rumour) for (const { at, r } of this.rumour.boxes()) box({ x: at.x, y: at.y, z: at.z }, r * 2, -r, r);
     return out;
   }
@@ -1281,6 +1361,7 @@ export class Show {
       }
     });
     for (let i = world.heroes.length; i < this.heroes.length; i++) this.absent(i);
+    this.pretend(world, dt, slow, alpha);
     this.kindle(world, dt);
     for (const f of this.folk) {
       const p = world.people.find((q) => q.id === f.id);
@@ -1366,6 +1447,7 @@ export class Show {
     const lens = Math.tan((p.cam.fov * Math.PI) / 360) / Math.tan((50 * Math.PI) / 360);
     const small = this.small * (this.views.length > 1 ? HALVED : 1);
     this.told.forEach((t, i) => t.group.visible && t.seen(p.cam.position.distanceTo((this.heroes[i] as HeroActor).body.pos) * lens * small));
+    if (this.rival?.at) this.rival.told.seen(p.cam.position.distanceTo(this.rival.a.body.pos) * lens * small);
   }
 
   /** The light there is from her, or the lamp that somebody is holding up for her; and there is only one of it, so if there are two of them the brighter has it. */
@@ -1373,9 +1455,11 @@ export class Show {
     const { staged } = this;
     const [one, other] = this.told;
     const i = staged ? (staged.hero ?? 0) : world.heroes.length > 1 && one && other && other.light.power > one.light.power ? 1 : 0;
-    const [h, told] = [world.heroes[i], this.told[i]];
+    let [h, told]: [Hero | undefined, Told | undefined] = [world.heroes[i], this.told[i]];
+    // And it is not as if Lark is on fire often.
+    if (world.rival && this.rival && told && !staged && this.rival.told.light.power > told.light.power + 0.05) [h, told] = [world.rival, this.rival.told];
     if (!h || !told) return;
-    if (world.heroes.length > 1) told.shine();
+    if (world.heroes.length > 1 || world.rival) told.shine();
     const l = this.set.herLight;
     l.position.copy(told.light.pos);
     l.color.copy(told.light.color);
@@ -1644,6 +1728,7 @@ export class Show {
       a.body.show(here, i === v.who ? Math.min(7, off) : off);
       if (told.shadow.gone) a.body.shade.visible = false;
     });
+    if (this.rival?.at) this.rival.a.body.show(this.rival.told.hidden < 0.5, v.cam.position.distanceTo(this.rival.a.body.pos) * this.small * HALVED);
     this.fx.face(v.cam.position, v.thin);
     this.unpick(v);
   }
@@ -1669,6 +1754,7 @@ export class Show {
     // Whatever has been set up is looked at for longer than anything that is going by.
     thinner.look(c.position, small * (this.staged ? 0.8 : 1), v.who);
     for (const a of this.heroes) a.body.fine(a.body.pos.distanceTo(c.position));
+    if (this.rival?.at) this.rival.a.body.fine(this.rival.a.body.pos.distanceTo(c.position));
     this.gold.ties[v.who]?.aim(c);
     for (const f of this.folk) if (f.body.shade.visible) f.body.show(true, f.body.pos.distanceTo(c.position) * small, wornOf(f.body).value > 0.98);
     // In a picture that has been arranged, whoever isn't near it isn't in focus either.

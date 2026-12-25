@@ -26,6 +26,9 @@ export interface Piece {
   fits: readonly boolean[];
 }
 
+/** One side of it. There is only the one pair, and there are two people. */
+export const halfOf = (p: Piece, m: 1 | -1): Piece => ({ ...p, pattern: p.pattern.half(m) });
+
 type Joint = readonly [at: P3, on: number, tip?: P3 | null, give?: number, root?: P3, fits?: boolean];
 
 const piece = (pattern: Pattern, joints: readonly Joint[]): Piece => ({

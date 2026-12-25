@@ -32,7 +32,7 @@ export function heroFigure(as: Wearing = 'her'): Figure & { seam: P3[] } {
   const [low, back] = down ? [hy - 0.18, 0.075] : [hy, 0];
   r.joint[BONE.tail] = [0.006, low + 0.05, -0.18 - back];
   r.joint[BONE.tail2] = [0.02, low + 0.02, -0.32 - back];
-  const oat = play ? { ...felted('oatPale', 0.8), fuzz: 0.7 } : wool('oatmeal', 0.98);
+  const oat = play ? { ...felted('oat', 1.18), fuzz: 0.7 } : wool('oatmeal', 0.98);
   const brown = play ? felted('moorit', 1.62) : wool('moorit', 1.18);
   const madder = play ? { ...wool('madder', 1.5), rough: 0.44, fuzz: 0.1 } : knitted('madder', 0.95);
   const share = coatBones(F, 0.5);
@@ -181,7 +181,7 @@ export function heroFigure(as: Wearing = 'her'): Figure & { seam: P3[] } {
   const face = play
     ? head(r, F, {
         skin: 'skin', light: down ? 1.02 : 1.12, width: 0.93, jaw: 0.9, chin: 1.16, cheeks: 1.1, nose: 1.24, noseWide: 0.86, noseDrop: 0.3, brow: 0.72, browColor: down ? 'ginger' : 'black', browTilt: 0.42,
-        lips: down ? 1 : 1.25, mouthWide: 1.24, blush: down ? 0.75 : 1.3, ears: down ? 1.12 : 0, age: 0.55, chinLight: 1.1,
+        lips: down ? 1 : 1.25, mouthWide: 1.06, blush: down ? 0.75 : 1.3, ears: down ? 1.12 : 0, chinLight: 1.1,
       })
     : head(r, F, { skin: 'skinTan', width: 0.95, jaw: 0.96, chin: 1, cheeks: 0.98, nose: 1.05, noseWide: 0.92, brow: 1, browColor: 'bark', browTilt: -0.15, blush: 0.9, ears: 0, chinLight: 1.22 });
   // Hair that has given up on the hood.

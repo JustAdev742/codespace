@@ -5,7 +5,7 @@ import { HIM, PASS, SEAT, hisEyes, palmAt, type Upland } from '../sim/gap.ts';
 import { eyesBy } from '../sim/eyes.ts';
 import type { Hero, World } from '../sim/types.ts';
 import { gap, gapYaw, uplandY } from '../sim/upland.ts';
-import { flat, forward, lerp, v3, type Vec3 } from '../sim/vec.ts';
+import { flat, lerp, v3, type Vec3 } from '../sim/vec.ts';
 import { soulBy } from '../sim/country.ts';
 import { idOf } from '../sim/souls.ts';
 import { Director, type Angle, type Next } from './director.ts';
@@ -167,27 +167,6 @@ export class Pass extends Director {
   }
   private hers(world: World, fov: number): Angle {
     return this.of(world, idOf('ounce'), 3.1, fov, 1.42);
-  }
-  /** Whoever it is, from whichever side of them there is nobody else on. */
-  private of(world: World, id: number, far: number, fov: number, up = 1.46): Angle {
-    const who = (): Vec3 => (soulBy(world, id) ?? world.people.find((p) => p.id === id) ?? (world.heroes[0] as Hero)).pos;
-    const p = { ...who() };
-    const others = [...world.heroes, ...world.people.filter((q) => q.id !== id && q.state !== 'gone'), ...(world.country?.souls ?? []).filter((s) => s.id !== id && s.act !== 'gone')];
-    let best = -1;
-    const facing = (soulBy(world, id) ?? world.people.find((p) => p.id === id))?.yaw ?? 0;
-    let f = forward(facing);
-    for (const off of [0.36, -0.36, 0.66, -0.66, 0.96, -0.96]) {
-      const d = forward(facing + off);
-      // Whoever is nearest to getting their elbow in the picture.
-      const clear = Math.min(1.1, ...others.map((o) => {
-        const [x, z] = [o.pos.x - p.x, o.pos.z - p.z];
-        const along = x * d.x + z * d.z;
-        return along < -0.3 || along > far + 0.6 ? 9 : Math.abs(x * d.z - z * d.x);
-      }));
-      const score = clear + 0.12 * Math.cos(off);
-      if (score > best) [best, f] = [score, d];
-    }
-    return { from: v3(p.x + f.x * far, p.y + up + 0.02, p.z + f.z * far), to: () => { const n = who(); return v3(n.x, n.y + up - 0.04, n.z); }, fov, by: v3(-f.x * 0.05, 0, -f.z * 0.05), slow: 5, on: v3(p.x, p.y + up, p.z), witness: id };
   }
 }
 

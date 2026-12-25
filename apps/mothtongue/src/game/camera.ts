@@ -1,5 +1,6 @@
 // The camera: five metres back, never through a wall, and always interested in who is looking at her.
 
+import { onStage } from '../sim/fairground.ts';
 import { noise3 } from '../render/noise.ts';
 import { outOfIt } from '../sim/harm.ts';
 import { over } from '../sim/solids.ts';
@@ -9,12 +10,16 @@ import { blocked } from '../sim/glimpse.ts';
 import { STREAM, hillY } from '../sim/hill.ts';
 import { WATER } from '../sim/lie.ts';
 import { PLACE } from '../sim/place.ts';
-import { ARCH, DOCK, GATE, ROOM, SQUARE, STEPS, quayAt, toTown } from '../sim/valley.ts';
+import { ARCH, DOCK, GATE, ROOM, SQUARE, STEPS, quayAt, toTown, townYaw } from '../sim/valley.ts';
 import { clamp, flat, forward, lerp, rightOf, smooth, wrap, yawTo, type Vec3 } from '../sim/vec.ts';
 import { about } from './floor.ts';
 import { looms, sideOf } from './loom.ts';
 
 const BACK = 5;
+/** Nobody has built any of this to last. */
+/** Which way that is, from out here. */
+const FRONT = townYaw(Math.PI);
+const SCENERY: ReadonlySet<string> = new Set(['stagemoon', 'stagefire', 'stageshears', 'stagehorns', 'footlight', 'stall']);
 const NOTHING = 0;
 const WAGON = 1;
 const WALL = 2;
@@ -232,7 +237,11 @@ export class Eye {
     }
 
     const pace = Math.hypot(h.vel.x, h.vel.z);
-    if (this.helps && !this.hint && this.idle > 0.9 && pace > 2 && h.state !== 'dodge') {
+    if (world.phase === 'stage' && onStage(h.pos)) {
+      // There is a front to it, and that is where everybody has paid to be.
+      if (!this.hint && this.idle > 0.7) this.yaw = wrap(this.yaw + clamp(wrap(FRONT - this.yaw) * 1.5, -1.3, 1.3) * dt * Math.min(1, this.idle - 0.7));
+      this.pitch += (0.025 - this.pitch) * (1 - Math.exp(-dt * 0.9 * clamp(this.idle - 0.4, 0, 1)));
+    } else if (this.helps && !this.hint && this.idle > 0.9 && pace > 2 && h.state !== 'dodge') {
       const d = wrap(Math.atan2(h.vel.x, h.vel.z) - this.yaw);
       this.yaw = wrap(this.yaw + Math.sin(d) * 1.05 * this.helps * dt * Math.min(1, this.idle - 0.9) * (Math.abs(d) > 2.5 ? 0 : 1));
       this.pitch += (LEVEL - this.pitch) * (1 - Math.exp(-dt * 0.7));
@@ -242,8 +251,10 @@ export class Eye {
     let want = BACK;
     let fov = FOV;
     let side = 0.34;
-    if (h.ring?.phase === 'hold') want = 6;
-    if (h.cry) {
+    // On a stage, from over the backs of whoever it is all for.
+    if (world.phase === 'stage' && onStage(h.pos)) [want, fov] = [9.4, 41];
+    if (h.ring?.phase === 'hold') want = Math.max(want, 6);
+    if (h.cry && world.phase !== 'stage') {
       const since = world.t - h.cry.since;
       const wide = WIDE[h.cry.id];
       // Then in again, once everybody has it who is going to, to be near her when it starts to go.
@@ -591,7 +602,8 @@ export class Eye {
     for (const s of world.solids) {
       // Posts, sheaves and scarecrows are too slight to stop a camera, and the moths see to them.
       // The brazier isn't: nobody wants to look out of the middle of a fire.
-      const slight = s.id !== 'brazier' && (s.r > 0 ? s.r < 0.6 : !s.blocks && !s.stand);
+      // It can go round behind the scenes, and see through them.
+      const slight = SCENERY.has(s.id) || s.id !== 'brazier' && (s.r > 0 ? s.r < 0.6 : !s.blocks && !s.stand);
       if (slight || s.low || y > s.y1 + 0.2 || y < s.y0 - 0.2) continue;
       const through = s.stand || HOUSE.has(s.id);
       if (!over(s, x, z, through || s.r > 0 ? 0.24 : room)) continue;

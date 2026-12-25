@@ -27,22 +27,26 @@ function day(how: keyof typeof GOING, seed = 3, until: (w: World) => boolean = (
   return { w, saw };
 }
 /** One whole one of each sort. Whoever wants to know anything about them can look at the same ones. */
-const whole = new Map<string, ReturnType<typeof day> & { least: number; off: number | null }>();
-function wholeDay(how: keyof typeof GOING, seed: number): ReturnType<typeof day> & { least: number; off: number | null } {
+const whole = new Map<string, ReturnType<typeof wholeDay>>();
+function wholeDay(how: keyof typeof GOING, seed: number): ReturnType<typeof day> & { least: number; off: number | null; light: [string, number][]; late: number } {
   const key = `${how}${seed}`;
   const old = whole.get(key);
   if (old) return old;
   let least = 9;
   let off: number | null = null;
+  const light: [string, number][] = [];
+  let late = 0;
   const got = day(how, seed, undefined, undefined, (q) => {
     const h = q.heroes[0]!;
+    if (q.fair && light.at(-1)?.[0] !== q.fair.part) light.push([q.fair.part, q.country!.day]);
+    if (q.fair && q.fair.part !== 'show') late = Math.max(late, h.knots.length);
     if (q.phase === 'stage') least = Math.min(least, h.stitches, q.rival?.stitches ?? 9);
     if (h.shed && off === null) {
       const f = q.country!.souls.find((s) => s.key === 'flint')!;
       off = Math.hypot(f.pos.x - h.pos.x, f.pos.z - h.pos.z);
     }
   });
-  const all = { ...got, least, off };
+  const all = { ...got, least, off, light, late };
   whole.set(key, all);
   return all;
 }
@@ -173,6 +177,27 @@ describe('afterwards, with nobody looking', () => {
     expect(saw.some((e) => e.type === 'become' && e.part === 'head')).toBe(false);
     expect(saw.some((e) => e.type === 'duel' && e.act === 'letter')).toBe(true);
     expect(toTown(w.heroes[0]!.pos.x, w.heroes[0]!.pos.z).v).toBeLessThan(6);
+  });
+
+  it('has the sun come up on it: grey at the gate, over the wall when somebody wins, and well up by the time it is only two people', () => {
+    const { light, late } = wholeDay('steady', 3);
+    const at = Object.fromEntries(light) as Record<string, number>;
+    expect(at.road).toBeLessThan(0.7);
+    expect(at.show).toBeLessThan(0.95);
+    expect(at.won).toBeGreaterThan(0.8);
+    expect(at.talk).toBeGreaterThan(2);
+    expect(light.every(([, d], i) => i === 0 || d >= (light[i - 1] as [string, number])[1])).toBe(true);
+    // And there is nowhere to stand once it is over. It has been settled.
+    expect(late).toBe(0);
+  });
+
+  it('has nobody say anything twice', () => {
+    for (const [how, seed] of [['steady', 3], ['clumsy', 1]] as const) {
+      // What they shout is another matter. That is the same ten things, and always will be.
+      const lines = wholeDay(how, seed).saw.flatMap((e, i, all) => (e.type === 'say' && !(all[i - 1]?.type === 'cry' || all[i + 1]?.type === 'cry') && e.how !== 'sing' ? [e.text] : []));
+      const twice = lines.filter((l, i) => lines.indexOf(l) !== i);
+      expect(twice).toEqual([]);
+    }
   });
 
   it('is the same every time', () => {

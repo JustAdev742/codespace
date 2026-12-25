@@ -13,7 +13,7 @@ import type { Hero, World } from '../sim/types.ts';
 import { GATE, SQUARE, inTown, toTown } from '../sim/valley.ts';
 import { clamp, flat, lerp, smooth, yawTo, type Vec3 } from '../sim/vec.ts';
 
-type P = readonly [u: number, v: number, up: number];
+export type P = readonly [u: number, v: number, up: number];
 
 /** Somewhere to stand in the square, something to look at, and which way to drift while looking. */
 interface Angle {
@@ -71,8 +71,9 @@ const reach = (said: readonly Detail[]): [wide: number, top: number] =>
   );
 
 /** Everything from `low` to the top of whatever she has on, from there, or from as much further back along the same line as it takes. */
-const framed = (from: P, at: { u: number; v: number }, low: number, said: readonly Detail[], most: number, over = 0.14, least = 27): Pick<Angle, 'from' | 'to' | 'fov'> => {
-  const [wide, top] = reach(said);
+export const framed = (from: P, at: { u: number; v: number }, low: number, said: readonly Detail[], most: number, over = 0.14, least = 27, floor = 0): Pick<Angle, 'from' | 'to' | 'fov'> => {
+  const [wide, high] = reach(said);
+  const top = high + floor;
   const [, , up] = from;
   let [u, v] = from;
   for (let i = 0; ; i++) {
@@ -85,10 +86,10 @@ const framed = (from: P, at: { u: number; v: number }, low: number, said: readon
     v += ((v - at.v) / d) * 0.3;
   }
 };
-const MARK = { u: 0, v: 3.2 };
+export const MARK = { u: 0, v: 3.2 };
 
 /** From in front, near enough to see what she thinks of it, and far enough off for all of it to be in. */
-const before = (s: Saying, n: number, on: readonly Detail[]): Angle => {
+export const before = (s: Saying, n: number, on: readonly Detail[]): Angle => {
   const side = n % 2 ? 1 : -1;
   switch (s.part) {
     case 'head':
@@ -173,7 +174,8 @@ export class Arrival {
 
   private choose(world: World, h: Hero): readonly [string, () => Angle] | null {
     const town = world.country?.town;
-    if (!town) return null;
+    // Up there they have somebody else to look at.
+    if (!town || world.upland) return null;
     const b = town.becoming;
     if (world.phase === 'road') {
       // They are having a think about it. She can wait, or she can walk about.

@@ -40,9 +40,9 @@ const quietly = (): void => undefined;
 /** Everything on the other side of the field gate, and everybody down the road, by fewer hands, while somebody is busy in the field. */
 export const makeCountry = (cast: Cast, most = 6, have: Country | null = null): Promise<Country> => make(cast, FAR, [...SOUL_KEYS, ...STRAY_KEYS], most, quietly, have);
 
-/** Somebody else who can't say it for themselves, for whenever there are two of you. */
 /** Somebody else being her. */
 export const makePlayer = async (most = 6): Promise<Cast['hero']> => (await sculptAll([{ kind: 'player' }], undefined, most))[0] as Cast['hero'];
+/** Somebody else who can't say it for themselves, for whenever there are two of you. */
 export const makeFriend = async (most = 6): Promise<Cast['hero']> => (await sculptAll([{ kind: 'friend' }], undefined, most))[0] as Cast['hero'];
 
 /** What there is up the drove road, and who is on it. */

@@ -179,7 +179,8 @@ export class Told {
   private readonly paper: boolean;
 
   /** `like`: whoever is really wearing all this, if this is only somebody to draw it from; or, if they are `real`, whoever it was sewn for first. */
-  constructor(made: Puppet, body: Body, layer: number, like: Told | null = null, real = false) {
+  /** `like`: whoever it has all been sewn for already. `same`: and they are the same shape, too. */
+  constructor(made: Puppet, body: Body, layer: number, like: Told | null = null, real = false, same = false) {
     this.paper = like !== null && !real;
     this.body = body;
     this.shadow.wear(body.shade);
@@ -201,7 +202,7 @@ export class Told {
     this.pal = new Rig([NAPE]);
     this.pair = new Rig([made.rest.joint[BONE.hips] as P3, made.rest.joint[BONE.chest] as P3]);
     const make = (id: CryId, i: number, p: () => Pattern, s: THREE.Skeleton, loose: number, shadow = true, vast = false): Embroidery => {
-      const e = new Embroidery((real && vast ? null : like?.forms[id][i]) ?? p(), s, layer, { shadow, vast, loose, again: real, shade: vast ? undefined : this.shadow });
+      const e = new Embroidery((real && vast && !same ? null : like?.forms[id][i]) ?? p(), s, layer, { shadow, vast, loose, again: real, shade: vast ? undefined : this.shadow });
       this.yarns.watch(e, vast ? 2.6 : 1);
       this.group.add(e.group);
       return e;

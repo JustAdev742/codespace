@@ -67,6 +67,8 @@ export const TWO: readonly (readonly [who: 'perkin' | 'dunstan' | 'ansel' | 'mau
   ['maud', 'So’s *that* one.'],
   ['nettle', 'Which of them’s *her?*'],
 ];
+/** If it is that sort of thing that she has on her head. There was only ever the one of it. */
+export const HALF_A_CROWN: Line = 'That one’s got half a *crown*.';
 export const OH_HEAVENS: Line = '…Oh, *heavens*. It’s *her*.';
 export const COME_UP: Line = 'An *impostor!* Let her come *up!* Let her come up here, and be *me!*';
 /** If she takes her time about it. */
@@ -92,7 +94,7 @@ export const LOSING: readonly Line[] = [
 ];
 export const WINNING: readonly Line[] = ['*Thank* you. Thank you. You’re too… no, *don’t* stop.', 'You see? It’s in the *arms*.', 'She’ll be very good. When she’s *older*.'];
 export const STRUCK: readonly Line[] = ['Mind my *profile!*', 'That’s not *in* it! That’s not in the *play!*', 'I’ve a *wedding* on Saturday!', 'Careful! This is *hired!*'];
-export const TUMBLED: Line = 'I *meant* that.';
+export const TUMBLED: Line[] = ['I *meant* that.', 'That’s in the *play*, that is.', 'The *floor!* The one thing she never *fought!*', 'I’m seeing it from *your* side.'];
 export const MY_SPOT: readonly Line[] = ['That’s *my* moon.', 'I stand *there*. I’ve a *mark*. Look, it’s *chalked*.', 'After *me*, I think.'];
 
 /** The ten of them, changing their minds. */
@@ -221,8 +223,8 @@ export const WHICH: Record<ThingId, Line> = {
 };
 
 export const everyFairLine = (): string[] => [
-  ...COUNTING, ...IN_ALREADY, ...Object.values(PLAYING), ...PLAYED, ...ANOTHER, ...Object.values(SPOTTED), ...TWO.map((l) => l[1]), OH_HEAVENS, COME_UP, ...DAWDLING, ...MAKE_WAY,
-  ...Object.values(DOES).flat(), ...LOSING, ...WINNING, ...STRUCK, TUMBLED, ...MY_SPOT, ...SWAYED, ...FELL_OVER, ...NOT_LIKE_HER, ...MIND_THE_EDGE, ...DO_SOMETHING,
+  ...COUNTING, ...IN_ALREADY, ...Object.values(PLAYING), ...PLAYED, ...ANOTHER, ...Object.values(SPOTTED), ...TWO.map((l) => l[1]), HALF_A_CROWN, OH_HEAVENS, COME_UP, ...DAWDLING, ...MAKE_WAY,
+  ...Object.values(DOES).flat(), ...LOSING, ...WINNING, ...STRUCK, ...TUMBLED, ...MY_SPOT, ...SWAYED, ...FELL_OVER, ...NOT_LIKE_HER, ...MIND_THE_EDGE, ...DO_SOMETHING,
   ...WON.map((l) => l[1]), ...LOST.map((l) => l[1]), NAMED_HERE, SPARE, ...BOWS, ...PICKED, ...PSST, ...TALK.map((l) => l[2]), WALKS.go, ...WALKS.on, WALKS.plain, WALKS.still, WALKS.got,
   ...AFTER_ALL.map((l) => l[2]), ...GRUDGES, ...BALLADS, ...FROM_HEM, ...FROM_NOWHERE, ...Object.values(WANTED).flat(), ...ASHAMED, ...PROUD, ...new Set(Object.values(WHICH)),
 ];

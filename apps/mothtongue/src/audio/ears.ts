@@ -1,6 +1,7 @@
 // Where everything that happens is turned into something heard, from where she is standing.
 // It only ever makes promises about a moment on a clock, so the same thing can play a night or write one to a file.
 
+import { LARK } from '../sim/fair.ts';
 import { preview } from '../sim/belief.ts';
 import { CRIES } from '../sim/cries.ts';
 import { PYM } from '../sim/folk.ts';
@@ -375,7 +376,7 @@ export class Ears {
     const hero = world.heroes['hero' in e && typeof e.hero === 'number' ? e.hero : 0] ?? world.heroes[0];
     if (!hero) return;
     const me = hero.pos;
-    const them = (id: number): { x: number; z: number } => world.people.find((p) => p.id === id)?.pos ?? world.country?.souls.find((s) => s.id === id)?.pos ?? world.first?.souls.find((s) => s.id === id)?.pos ?? (id === THE_INN ? SINGING : me);
+    const them = (id: number): { x: number; z: number } => (id === LARK && world.rival ? world.rival.pos : null) ?? world.people.find((p) => p.id === id)?.pos ?? world.country?.souls.find((s) => s.id === id)?.pos ?? world.first?.souls.find((s) => s.id === id)?.pos ?? (id === THE_INN ? SINGING : me);
     this.abroad.event(world, e);
     this.hillside.event(world, e);
     this.campfire.event(world, e);
@@ -445,7 +446,7 @@ export class Ears {
         break;
       case 'cryEnd':
         this.start('rip', { gain: 0.45, bus: 'near', echo: 0.12 });
-        band.unravel(t, world.phase === 'fight');
+        band.unravel(t, world.phase === 'fight' ? 'fight' : world.phase === 'stage' ? 'fair' : 'last');
         break;
       case 'swing':
         this.start('swing', { n: Math.min(2, e.combo), gain: 0.42 });
@@ -789,7 +790,7 @@ export class Ears {
     const pace = world && !shut ? world.pace : 1;
 
     if (world) {
-      const hero = world.heroes.find((h) => h.cry) ?? world.heroes[0];
+      const hero = world.heroes.find((h) => h.cry) ?? (world.rival?.cry ? world.rival : world.heroes[0]);
       const c = hero?.cry ?? null;
       band.many = c ? world.people.filter((p) => p.belief?.cry === c.id && p.state !== 'gone').length : 0;
       let close = 0;

@@ -37,7 +37,7 @@ import { Album } from './album.ts';
 import { FOV, type Eye } from './camera.ts';
 import { ClayRoom, makeClay } from './clay.ts';
 import { Film } from './film.ts';
-import { makeCast, makeCountry, makeFriend, makeHome, makeUphill, type Country } from './cast.ts';
+import { makeCast, makeCountry, makeFriend, makeHome, makePlayer, makeUphill, type Country } from './cast.ts';
 import { Hearth } from './hearth.ts';
 import { afterwards, hasFire, remember, tonight, unheardOf } from '../sim/nights.ts';
 import { keepLife, readLife, type Kept } from './keep.ts';
@@ -646,7 +646,10 @@ export class Game {
     // There isn't room for two people's thumbs on one telephone.
     if (!fingers()) await show.join(await makeFriend(most), town);
     // And what there is after tomorrow, for whenever it is tomorrow. Nobody has to wait for it to have tonight.
-    this.raising = (async (): Promise<void> => show.uphill(await makeUphill(cast, most, town)))();
+    this.raising = (async (): Promise<void> => {
+      await show.uphill(await makeUphill(cast, most, town));
+      await show.understudy(await makePlayer(most));
+    })();
   }
   private raising: Promise<void> = Promise.resolve();
   private async hills(): Promise<void> {
@@ -1120,7 +1123,7 @@ export class Game {
     const n = show.views.length;
     this.keepsake(dt);
     words.only(cut?.on ? cut.take.witness : null);
-    const seen = night.last.take ?? night.arrival.key ?? night.evening.key ?? night.company.key ?? null;
+    const seen = night.last.take ?? night.arrival.key ?? night.evening.key ?? night.market.key ?? night.company.key ?? null;
     if (seen !== this.scene || words.split !== n > 1) words.cut();
     this.scene = seen;
     words.calm = seen !== null;

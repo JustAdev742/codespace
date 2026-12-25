@@ -656,7 +656,7 @@ export const homeGate: Thin = (into, plain) => {
 export const NAME_BOARD = { y0: 2.28, y1: 2.74 } as const;
 
 /** Little flags, on a string, from here to there. Everything in the rag bag is in it. */
-const bunting = (into: Skinned, a: P3, b: P3, sag: number, seed: number): void => {
+export const bunting = (into: Skinned, a: P3, b: P3, sag: number, seed: number): void => {
   const long = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
   const at = (u: number): P3 => [mix(a[0], b[0], u), mix(a[1], b[1], u) - sag * 4 * u * (1 - u), mix(a[2], b[2], u)];
   pole(into, at, () => 0.0085, ROPE, 0, { sides: 4, steps: Math.ceil(long * 1.6) });

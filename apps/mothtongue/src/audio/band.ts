@@ -9,7 +9,7 @@ import { BAR, EIGHTH, REFRAIN, REFRAIN_GROUND, lay, lengthOf, midi, phraseOf, se
 export type Play = (name: Name, n: number, o: { at: number; gain: number; rate?: number; pan?: number; long?: number; back?: number }) => (() => void) | null;
 
 /** What the band thinks is going on. */
-export type Scene = 'off' | 'title' | 'fight' | 'cry' | 'last' | 'song' | 'road' | 'gate' | 'become' | 'inn';
+export type Scene = 'off' | 'title' | 'fight' | 'cry' | 'last' | 'song' | 'road' | 'gate' | 'become' | 'inn' | 'fair';
 
 /** What each sort of person has to tell it on. You could know them by it in the dark, and on that road you have to. */
 export const PLAYS: Record<Habit, Lead> = { grow: 'squeeze', swap: 'pipe', join: 'reed', sour: 'scrape', sweeten: 'choir', forget: 'gut' };
@@ -40,6 +40,8 @@ export class Band {
   heat = 0;
   /** How many people believe it. */
   many = 0;
+  /** How near she is to whoever has been paid to play, from 0 to 1. */
+  near = 0;
   private readonly play: Play;
   private t0 = 0;
   private k = 0;
@@ -58,6 +60,8 @@ export class Band {
   private more = false;
   /** Extra beats somebody running away has earned. */
   private kicks = 0;
+  /** Which bars of it he has never been sure of. */
+  private lost: ReadonlySet<number> = new Set();
 
   constructor(play: Play) {
     this.play = play;
@@ -120,13 +124,14 @@ export class Band {
   }
 
   /** It isn't true any more, and it doesn't finish the line. */
-  unravel(t: number, back: boolean): void {
+  unravel(t: number, back: 'fight' | 'last' | 'fair'): void {
     if (this.scene !== 'cry') return;
     this.cut(t);
     this.pluck(midi(7, this.mood, -1), t, 0.5, 0);
     this.pluck(midi(4, this.mood, 0), t + 0.09, 0.3, 0);
     this.phrase = null;
-    this.from(t + 0.75, back ? 'fight' : 'last');
+    if (back === 'fair') this.from(t + 0.75, 'fair', 0.225);
+    else this.from(t + 0.75, back);
   }
 
   last(t: number): void {
@@ -295,6 +300,20 @@ export class Band {
 
   /** They have got hold of it, in the inn. `bar` is how far through they are. */
   inn(t: number, verses: readonly Verse[], bar = 0): void {
+    this.write(verses);
+    this.from(t, 'inn');
+    this.k = bar * BAR;
+    this.t0 = t - this.k * this.e;
+  }
+
+  /** One man, on a barrel, with a pipe in one hand and a drum in the other. It is a place that forgets things: he has most of it. */
+  fair(t: number, verses: readonly Verse[]): void {
+    this.write(verses);
+    this.lost = new Set(this.roots.flatMap((_, i) => (i % 8 === 6 || i % 8 === 3 ? [i] : [])));
+    this.from(t, 'fair', 0.225);
+  }
+
+  private write(verses: readonly Verse[]): void {
     this.song = [];
     this.roots = [];
     this.moods = [];
@@ -316,9 +335,6 @@ export class Band {
     add(REFRAIN_NOTES, REFRAIN_GROUND, 0, all, null, 4);
     this.songLong = at + DRINK * BAR;
     this.mood = all;
-    this.from(t, 'inn');
-    this.k = bar * BAR;
-    this.t0 = t - this.k * this.e;
   }
 
   /** Which bar of it they will be at by then. */
@@ -531,6 +547,26 @@ export class Band {
             this.hold('squeeze', midi(n.step, this.mood, 0), t, n.long * this.e, 0.12, -0.2);
           }
         if (at >= 2 * BAR) this.scene = 'off';
+        return;
+      }
+      case 'fair': {
+        const g = this.near;
+        if (g < 0.03 || this.songLong === 0) return;
+        const r = k % this.songLong;
+        const at = Math.floor(r / BAR);
+        const mood = this.moods[at] ?? this.mood;
+        this.beat('tub', k, t, ([0.62, 0, 0, 0.36, 0, 0.2][b] as number) * g, -0.08);
+        this.beat('tek', k, t, ([0.2, 0, 0.32, 0.2, 0, 0.4][b] as number) * g, 0.12);
+        // Whoever is winning, there is somebody who thinks it is them.
+        if (this.heat > 0.45 && (b === 0 || b === 3)) this.beat('claps', k, t + 0.006, 0.34 * g * this.heat, 0.25);
+        if (b === 0) this.hold('reed', midi(1, mood, -2), t, BAR * this.e * 0.98, 0.1 * g, -0.2);
+        if (this.roots[at] === undefined) return;
+        if (this.lost.has(at)) {
+          // He knows how long it is. He stamps it.
+          if (b === 0 || b === 3) this.beat('stamp', k, t, 0.42 * g);
+          return;
+        }
+        for (const s of this.song) if (s.note.at === r) this.hold('pipe', midi(s.note.step, mood, Math.min(0, s.octave) + 1), t, s.note.long * this.e * 0.9, 0.3 * g, 0.05);
         return;
       }
       case 'inn': {

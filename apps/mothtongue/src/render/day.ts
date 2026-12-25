@@ -328,8 +328,9 @@ export function daybreak(day: number): Daylight {
   const sun = Math.abs(d) > DARK;
   const az = d < 0 ? SET_AZ : SUN_AZ;
   // It is drawn where it can be seen over the hill, and shines from lower down, so that everybody has a shadow worth having.
-  let seen = lerp(5.4, 10.6, smooth((day - 0.8) / 0.55)) * DEG;
-  let shines = lerp(4.3, 11, clamp((day - 1) / 1.1, 0, 1)) * DEG;
+  const later = smooth((day - 1.9) / 1.2);
+  let seen = (lerp(5.4, 10.6, smooth((day - 0.8) / 0.55)) + 7 * later) * DEG;
+  let shines = (lerp(4.3, 11, clamp((day - 1) / 1.1, 0, 1)) + 7 * later) * DEG;
   if (d < 0) {
     let i = 1;
     while (i < DOWN.length - 1 && (DOWN[i] as (typeof DOWN)[number])[0] < d) i++;

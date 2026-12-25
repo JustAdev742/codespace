@@ -10,16 +10,19 @@
 //   ?at=men                                     from when the men come over the wall
 //   ?at=fire&cries=wings:7,horns:5              from the fire, with that to tell
 //   ?at=gap&said=bull:3,river                   the next evening, going over the top, with that said about her; &run=insulted,bede&secs=30 for somebody to have been getting on with it
+//   ?at=fair&said=bull:3,river                  market day, and that is what has got there first; &part=show&secs=4&how=sharp for as far into it as that
 // Or from somewhere further back:
 //   ?at=home&part=toast&secs=12&home=7          the last evening, in the eighth of the forty villages, that far into it
 //   ?at=dusk                                    on the road that night
 
 import { CLEAR, Game } from '../game/game.ts';
 import { readLife } from '../game/keep.ts';
-import { ahead, overTheTop } from '../player/ahead.ts';
+import { ahead, marketDay, overTheTop, toMarket } from '../player/ahead.ts';
+import type { GOING } from '../player/fairgoer.ts';
 import type { Errand } from '../player/hiker.ts';
 import type { Errands } from '../player/villager.ts';
 import { duskRoad } from '../sim/country.ts';
+import type { Fair } from '../sim/fair.ts';
 import type { Part } from '../sim/first.ts';
 import { openAt, taleFrom } from '../sim/later.ts';
 import { arrive } from '../sim/tale.ts';
@@ -40,6 +43,10 @@ function openIt(q: URLSearchParams): World | null {
   if (q.get('at') === 'drove') {
     const said = arrive(taleFrom(q.get('said') ?? 'fire:2,river'), 'Slubwater');
     return overTheTop(seed, [(q.get('how') ?? 'fought') as Errand, 'fire'], 200, said, q.has('two') ? 2 : 1);
+  }
+  if (q.get('at') === 'fair') {
+    const w = marketDay(seed, [taleFrom(q.get('said') ?? 'goat:2,river')], q.has('two') ? 2 : 1, (q.get('hem') ?? 'lit') as 'lit');
+    return q.has('part') ? toMarket(w, q.get('part') as Fair['part'], Number(q.get('secs') ?? 0), (q.get('how') ?? 'steady') as keyof typeof GOING) : w;
   }
   return openAt(q);
 }

@@ -12,6 +12,7 @@ import { shadowOnWall } from '../sim/glimpse.ts';
 import { KNOT_R, knotFor } from '../sim/knots.ts';
 import type { CryId, Hero, Knot, World } from '../sim/types.ts';
 import { gapYaw } from '../sim/upland.ts';
+import { townYaw } from '../sim/valley.ts';
 import { clamp, flat, forward, smooth, yawTo } from '../sim/vec.ts';
 import { Floss, type Strand } from './floss.ts';
 import { tint } from './palette.ts';
@@ -55,7 +56,10 @@ interface Sign {
 
 const MOST = 5;
 const LIES: readonly CryId[] = ['fire', 'wings', 'horns', 'giant', 'arms', 'crows', 'iron', 'ghost', 'water', 'twin'];
-const THINGS = ['bonfire', 'moon', 'thorn', 'lantern', 'scythes', 'crows', 'brazier', 'antlers', 'oldgate', 'mist', 'ford', 'somebody'] as const;
+const THINGS = ['bonfire', 'moon', 'thorn', 'lantern', 'scythes', 'crows', 'brazier', 'antlers', 'oldgate', 'mist', 'ford', 'somebody', 'canvasmoon', 'shears', 'stagehorns'] as const;
+/** On a stage it is somebody else's idea of all of them. */
+const RIGGED: Record<string, string> = { moon: 'canvasmoon', scythes: 'shears', antlers: 'stagehorns' };
+const REAL: Record<string, string> = Object.fromEntries(Object.entries(RIGGED).map(([a, b]) => [b, a]));
 /** How far off the ground the bow is: over the stubble, and just about over people's heads by the top of the picture. */
 const HUNG = 1.22;
 /** How close to the middle of each thing the stitching that leads to it goes. */
@@ -212,7 +216,7 @@ export class Ties {
       m.e.update(dt, on ? 1 : 0, 2.1, 6.5);
       if (this.staged) m.e.group.visible = false;
     }
-    const wanted = new Set(knots.map((k) => k.prop));
+    const wanted = new Set(knots.map((k) => (world.phase === 'stage' && RIGGED[k.prop]) || k.prop));
     for (const [id, s] of this.signs) {
       this.place(world, id, cam, s.rig.at(0));
       s.e.glow.value = 1 + 0.25 * Math.sin(this.t * 2.3 + s.e.count);
@@ -242,7 +246,7 @@ export class Ties {
 
   /** Where one of the things in the field is, and which way round it stands. */
   private place(world: World, id: string, cam: THREE.Vector3, out: THREE.Matrix4): void {
-    const p = world.props.find((q) => q.id === id);
+    const p = world.props.find((q) => q.id === (REAL[id] ?? id));
     if (!p) return;
     if (p.shape === 'sky') {
       const f = forward(p.az);
@@ -252,7 +256,7 @@ export class Ties {
       out.setPosition(cam.x + f.x * c * SKY, cam.y + u * SKY, cam.z + f.z * c * SKY);
       return;
     }
-    const yaw = id === 'thorn' ? THORN_YAW : id === 'scythes' ? yawTo(PLACE.scythes, PLACE.fire) : id === 'crows' ? yawTo(PLACE.scarecrow, PLACE.fire) : id === 'antlers' || id === 'oldgate' ? gapYaw(-Math.PI / 2) : id === 'ford' ? gapYaw() : 0;
+    const yaw = id in REAL ? townYaw(0) : id === 'thorn' ? THORN_YAW : id === 'scythes' ? yawTo(PLACE.scythes, PLACE.fire) : id === 'crows' ? yawTo(PLACE.scarecrow, PLACE.fire) : id === 'antlers' || id === 'oldgate' ? gapYaw(-Math.PI / 2) : id === 'ford' ? gapYaw() : 0;
     out.makeRotationY(yaw).setPosition(p.x, p.y, p.z);
   }
 

@@ -11,6 +11,7 @@ import { flat, lerp, smooth, type Vec3 } from '../sim/vec.ts';
 import { Eye } from './camera.ts';
 import { Ear } from './ear.ts';
 import { Evening } from './evening.ts';
+import { FairShow } from './fairshow.ts';
 import { Company } from './company.ts';
 import { Pass } from './pass.ts';
 import { Arrival } from './gate.ts';
@@ -65,6 +66,8 @@ export class Night {
   readonly company = new Company();
   /** The top of the hill, when there is something going on there that isn't her. */
   readonly pass = new Pass();
+  /** And the ones there are of market day. */
+  readonly market = new FairShow();
   /** And one for when she stops to listen. */
   readonly ear = new Ear();
   /** While this is true nobody's hands are on her. */
@@ -115,6 +118,8 @@ export class Night {
     if (heroes.length < 2) return hero;
     const looking = heroes.find((h) => h.pull);
     if (looking) return looking;
+    // It is the first of them who has been seen before.
+    if (world.fair && world.phase !== 'town') return hero;
     const fire = country?.camp?.part === 'fire' ? country.camp.fire : null;
     if (fire) return heroes[fire.about] ?? hero;
     const b = country?.town.becoming;
@@ -142,6 +147,7 @@ export class Night {
     this.evening.again();
     this.company.again();
     this.pass.again();
+    this.market.again();
     this.ear.again();
     this.paused = false;
     this.hands = true;
@@ -309,7 +315,7 @@ export class Night {
 
   /** Whichever of those there is. */
   get staged(): Take | null {
-    return this.cut?.on ? this.cut.take : (this.last.take ?? this.arrival.take ?? this.evening.take ?? this.pass.take ?? this.company.take);
+    return this.cut?.on ? this.cut.take : (this.last.take ?? this.arrival.take ?? this.evening.take ?? this.pass.take ?? this.market.take ?? this.company.take);
   }
 
   /** What to look at: whatever somebody has arranged, and otherwise what the player is looking at. She walks out of a picture on the road; she doesn't blink out of it. */
@@ -372,9 +378,10 @@ export class Night {
       this.evening.update(world, h, dt, about, aspect);
       this.company.update(world, h, dt, false, aspect);
       this.pass.update(world, h, dt, about, aspect);
-      if (this.pass.then !== null) eye.face(this.pass.then);
+      this.market.update(world, h, dt, about, aspect);
+      for (const d of [this.pass, this.market]) if (d.then !== null) eye.face(d.then);
       if (this.evening.then !== null) eye.face(this.evening.then);
-      if (this.evening.cuts || this.pass.cuts) this.given = null;
+      if (this.evening.cuts || this.pass.cuts || this.market.cuts) this.given = null;
       const { staged } = this;
       if (staged) staged.hero = h.id;
       this.eyes.forEach((e, n) => {
@@ -416,7 +423,7 @@ export class Night {
       if (two) {
         this.given = null;
         for (const k of this.eyes.keys()) show.look(this.halfOf(k), k);
-      } else show.look(this.view((this.cut?.on ? this.cut.shot() : null) ?? this.last.shot() ?? this.arrival.shot() ?? this.evening.take ?? this.pass.take ?? this.company.take ?? shot ?? null, dt, eye));
+      } else show.look(this.view((this.cut?.on ? this.cut.shot() : null) ?? this.last.shot() ?? this.arrival.shot() ?? this.evening.take ?? this.pass.take ?? this.market.take ?? this.company.take ?? shot ?? null, dt, eye));
       show.animate(world, dt, a);
       for (const f of this.after) f(dt);
     }

@@ -16,7 +16,7 @@ import type { Body } from './body.ts';
 import { hash, noise3 } from './noise.ts';
 import { night } from './paint.ts';
 import { tint } from './palette.ts';
-import { CLIMBS, FISH, RINGS, SEAM, SEAMS, WAVES, bull, church, climb, ends, goat, grip, hooves, hot, king, river, seam, strides, unseen, type Piece } from './pieces.ts';
+import { CLIMBS, FISH, RINGS, SEAM, SEAMS, WAVES, bull, church, climb, ends, goat, grip, halfOf, hooves, hot, king, river, seam, strides, unseen, type Piece } from './pieces.ts';
 import { Rig } from './rig.ts';
 import type { Shadow } from './shadow.ts';
 import { Embroidery } from './stitch.ts';
@@ -31,9 +31,12 @@ const UP = new V(0, 1, 0);
 export type Own = Exclude<ThingId, 'fire' | 'wings' | 'arms' | 'giant' | 'crows'>;
 export const OWN: readonly Own[] = ['goat', 'bull', 'king', 'grip', 'hot', 'church', 'river', 'strides', 'hooves', 'unseen'];
 /** Everything that has to be sewn for her: those, the road behind the boots, the way it all gets on to her, and what is left when somebody forgets. */
-export type Cut = Own | 'seam' | 'climb' | `no ${PartId}`;
+export type Cut = Own | 'seam' | 'climb' | `no ${PartId}` | `${Own} ${Side}`;
+export type Side = 'left' | 'right';
+const SIDES: readonly Side[] = ['left', 'right'];
+const sideOf = (c: Cut): Side | null => (c.endsWith(' left') ? 'left' : c.endsWith(' right') ? 'right' : null);
 export const CUTS: readonly Cut[] = [...OWN, 'seam', 'climb', 'no head', 'no hands', 'no back', 'no feet', 'no shadow'];
-const isOwn = (t: ThingId): t is Own => (OWN as readonly ThingId[]).includes(t);
+export const isOwn = (t: ThingId): t is Own => (OWN as readonly ThingId[]).includes(t);
 
 /** The other storyteller's thread. Nobody in this valley dyes green but the inn. */
 export const BORROWED = tint('moss', 2.4);
@@ -72,6 +75,15 @@ interface Made {
   v: THREE.Vector3[];
   big: number;
   fresh: boolean;
+}
+
+/** Something there is only a pair of, when there are two people it might belong to: how big each side of it is on this one of them. */
+export interface Halves {
+  s: Saying;
+  left: number;
+  right: number;
+  /** The one that is to come, for its shadow to come first. */
+  next: Side;
 }
 
 /** Puts on it whatever they think of it, and whoever's it was. */
@@ -116,6 +128,9 @@ export class Legend {
   private readonly like: Legend | null;
   /** Whether this is somebody else altogether, and not only another of the same. */
   private readonly other: boolean;
+  /** Not all of it is hers. */
+  halves: Halves | null = null;
+  private halved: Own | null = null;
 
   constructor(made: Puppet, body: Body, layer: number, yarns: Yarns, shadow: Shadow, like: Legend | null = null, other = false) {
     this.her = made;
@@ -144,7 +159,10 @@ export class Legend {
       hooves: () => hooves(rest),
       unseen: () => unseen(her.shade, rest),
     };
-    const p = lent?.piece ?? (what in cut ? cut[what as Own | 'seam' | 'climb']() : ends(what.slice(3) as PartId, rest));
+    const side = sideOf(what);
+    const p =
+      lent?.piece ??
+      (side ? halfOf(cut[what.split(' ')[0] as Own](), side === 'left' ? 1 : -1) : what in cut ? cut[what as Own | 'seam' | 'climb']() : ends(what.slice(3) as PartId, rest));
     const rig = new Rig(p.joints);
     const e = new Embroidery(lent?.e ?? p.pattern, rig.skeleton, this.layer, { again: this.other, shadow: what !== 'unseen' && what !== 'river' && what !== 'seam' && what !== 'climb', loose: isOwn(what as ThingId) ? 14 : 0, shade: this.shadow });
     if (what === 'hot') e.sheen.value = 0.3;
@@ -216,6 +234,15 @@ export class Legend {
     if (glimpsed) this.ready('goat');
     if (h.said.some((s) => s.thing === 'strides')) this.ready('seam');
     for (const p of gaps) this.ready(`no ${p}`);
+    const { halves } = this;
+    const of = halves && isOwn(halves.s.thing) ? halves.s.thing : null;
+    if (halves && of) for (const d of SIDES) if (halves[d] > 0 || (halves.next === d && this.dark.has(of))) this.ready(`${of} ${d}`);
+    // It is all hers now, and there is nothing to be seen where it was joined.
+    if (this.halved && !of && h.said.some((s) => s.thing === this.halved)) {
+      this.ready(this.halved).e.stand();
+      for (const d of SIDES) this.made.get(`${this.halved} ${d}`)?.e.clear();
+    }
+    this.halved = of;
     // Up her arms first, in front of everybody, from the moment her shadow has something to say.
     const b = world.phase === 'gate' ? (world.country?.town.becoming ?? null) : null;
     const start = b ? (b.gate ? TURNING.first : TURNING.sudden) : 0;
@@ -226,6 +253,16 @@ export class Legend {
     let thin = 0;
     this.heat = 0;
     for (const [id, m] of this.made) {
+      const side = sideOf(id);
+      if (side) {
+        this.half(m, of !== null && id.startsWith(of) ? halves : null, side, dt, lash);
+        continue;
+      }
+      if (id === of) {
+        if (m.e.cover > 0) m.e.clear();
+        m.fresh = true;
+        continue;
+      }
       const once = id === 'goat' && !h.said.some((d) => d.thing === id) && (glimpsed || (world.first !== null && m.e.cover > 0));
       const s = h.said.find((d) => d.thing === id) ?? (once && glimpsed ? ONCE : null);
       if (id === 'climb') {
@@ -260,7 +297,9 @@ export class Legend {
     // And the real one. It would like it known that it has always had a great deal of time for her.
     const river = this.made.get('river');
     this.apart += ((river?.e.group.visible ? clamp(river.e.cover / 0.7, 0, 1) : 0) - this.apart) * (1 - Math.exp(-dt * 3));
-    if (this.apart > 0.004) (night.uParted.value[h.id % 2] as THREE.Vector4).set(this.wet.x, this.wet.z, 1.85 + 0.45 * (river?.big ?? 1), this.apart);
+    // The river has only ever had the two of them to get out of the way of.
+    if (h.id > 1) this.apart = 0;
+    else if (this.apart > 0.004) (night.uParted.value[h.id % 2] as THREE.Vector4).set(this.wet.x, this.wet.z, 1.85 + 0.45 * (river?.big ?? 1), this.apart);
     else (night.uParted.value[h.id % 2] as THREE.Vector4).w = 0;
     this.thin += (thin - this.thin) * (1 - Math.exp(-dt * 6));
     // Nobody can get two pairs of feet into one pair of boots.
@@ -269,6 +308,24 @@ export class Legend {
       const s = 1 - 0.62 * smooth(clamp(shod * 1.6, 0, 1));
       for (const b of [BONE.footL, BONE.footR]) this.body.boneMatrix(b).scale(new V(s, s, s));
     }
+  }
+
+  /** Whichever half of it she has, and however much of that anybody believes. */
+  private half(m: Made, w: Halves | null, side: Side, dt: number, lash: number): void {
+    const k = w ? w[side] : 0;
+    if (w) dye(m.e, w.s);
+    m.e.aside = 0;
+    m.e.ahead = w && k <= 0 && w.next === side ? this.dusk(w.s.thing) : 0;
+    m.e.update(dt, k > 0 ? 1 : 0, 1 / SEWS, 0.85, lash);
+    if (w && k > 0 && m.e.cover >= 1) this.dark.delete(w.s.thing);
+    if (!m.e.group.visible) {
+      m.fresh = true;
+      return;
+    }
+    const big = w && k > 0 ? scaleOf(w.s.size) * k : m.fresh ? 1 : m.big;
+    m.big = m.fresh ? big : m.big + (big - m.big) * (1 - Math.exp(-dt * 11));
+    this.hang(m, dt, w?.s.mood === 'sour' ? 1 : 0, 1);
+    m.fresh = false;
   }
 
   /** Pulled tight behind her heel, and picked out again from the far end a little after. */

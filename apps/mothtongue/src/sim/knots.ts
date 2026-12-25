@@ -328,7 +328,8 @@ export function tieKnots(world: World, hero: Hero, dt: number): void {
   // One person on their own has nobody to shout it to. That fight is only a fight. And a crowd that
   // has just been made to look silly takes a moment to be ready to do it again.
   const foolish = (!hero.cry || world.phase === 'stage') && world.t < hero.shy;
-  if (!crowded(world)) {
+  // Nor once they have made up their minds.
+  if (!crowded(world) || (world.fair && world.fair.part !== 'show')) {
     hero.knots = [];
     hero.frames = [];
     return;

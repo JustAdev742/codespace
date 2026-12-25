@@ -3,6 +3,7 @@
 import { percept } from '../sim/percept.ts';
 import type { Hero, Intent, World } from '../sim/types.ts';
 import { Camper, type Plans } from './camper.ts';
+import { Fairgoer, type Going } from './fairgoer.ts';
 import { Hiker, type Errand } from './hiker.ts';
 import { SKILLS, Tester } from './tester.ts';
 import { Villager, type Errands } from './villager.ts';
@@ -18,6 +19,9 @@ export abstract class Head {
   company: Camper;
   /** And who goes over the top. */
   hike = new Hiker(['kinder', 'bede', 'fire']);
+
+  /** And who goes to market in the morning. */
+  fair = new Fairgoer();
 
   constructor(seed: number, skill: keyof typeof SKILLS, view: number, mercy = true, manner: Manner | Errands = 'listen') {
     const errands = manner === 'straight' || manner === 'helpful' || manner === 'slow';
@@ -36,6 +40,11 @@ export abstract class Head {
     this.hike = new Hiker(errands);
   }
 
+  /** And how much it minds being beaten at being itself. */
+  out(how: Going): void {
+    this.fair = new Fairgoer(how);
+  }
+
   /** Somebody else has turned the picture round. */
   protected shown(yaw: number): void {
     this.mind.shown(yaw);
@@ -45,6 +54,7 @@ export abstract class Head {
   /** What it would like to do about whatever is in front of it. */
   protected think(world: World, dt: number): Intent {
     if (world.first) return this.home.play(world);
+    if (world.fair || (world.upland && world.phase === 'road')) return this.fair.play(world, world.heroes[0] as Hero, dt);
     if (world.upland && !world.country?.camp) return this.hike.play(world, world.heroes[0] as Hero, dt);
     if (world.country?.camp) return this.company.play(world);
     if (world.country?.open) return this.feet.play(world);

@@ -1,8 +1,9 @@
 // Pictures that somebody has arranged, one after another. Whoever it is says which of them it is time for; this keeps
 // hold of the one there is, lets it drift, and gives the camera back when it has finished with it.
 
+import { soulBy } from '../sim/country.ts';
 import type { Hero, World } from '../sim/types.ts';
-import { clamp, v3, yawTo, type Vec3 } from '../sim/vec.ts';
+import { clamp, forward, v3, yawTo, type Vec3 } from '../sim/vec.ts';
 import type { Take } from './take.ts';
 
 export interface Angle {
@@ -110,6 +111,28 @@ export abstract class Director {
   protected abstract on(world: World): boolean;
   /** Which of them it is time for. */
   protected abstract choose(world: World, h: Hero): Next;
+
+  /** Whoever it is, from whichever side of them there is nobody else on. */
+  protected of(world: World, id: number, far: number, fov: number, up = 1.46): Angle {
+    const who = (): Vec3 => (soulBy(world, id) ?? world.people.find((p) => p.id === id) ?? (world.heroes[0] as Hero)).pos;
+    const p = { ...who() };
+    const others = [...world.heroes, ...world.people.filter((q) => q.id !== id && q.state !== 'gone'), ...(world.country?.souls ?? []).filter((s) => s.id !== id && s.act !== 'gone')];
+    let best = -1;
+    const facing = (soulBy(world, id) ?? world.people.find((p) => p.id === id))?.yaw ?? 0;
+    let f = forward(facing);
+    for (const off of [0.36, -0.36, 0.66, -0.66, 0.96, -0.96]) {
+      const d = forward(facing + off);
+      // Whoever is nearest to getting their elbow in the picture.
+      const clear = Math.min(1.1, ...others.map((o) => {
+        const [x, z] = [o.pos.x - p.x, o.pos.z - p.z];
+        const along = x * d.x + z * d.z;
+        return along < -0.3 || along > far + 0.6 ? 9 : Math.abs(x * d.z - z * d.x);
+      }));
+      const score = clear + 0.12 * Math.cos(off);
+      if (score > best) [best, f] = [score, d];
+    }
+    return { from: v3(p.x + f.x * far, p.y + up + 0.02, p.z + f.z * far), to: () => { const n = who(); return v3(n.x, n.y + up - 0.04, n.z); }, fov, by: v3(-f.x * 0.05, 0, -f.z * 0.05), slow: 5, on: v3(p.x, p.y + up, p.z), witness: id };
+  }
 
   /** Whether that one has been up yet. */
   had(key: string): boolean {
