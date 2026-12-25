@@ -227,6 +227,9 @@ class HouseBot:
                 q = self.memory[n]["xyz"]           # looking right at where it was, and it is not there: forget it
                 if np.linalg.norm(p - q) > 0.3 and self.visible(q)[0]:
                     del self.memory[n]
+        for r, pts in (self.unseen or {}).items():          # searching: the places it has looked at now
+            if pts and (r == self.h.room_of(*self.h.robot_pose()[:2]) or not getattr(self.h, "dark", False)):
+                pts[:] = [q for q in pts if not self.visible(q)[0]]
 
     def seen_now(self):
         out = []
@@ -952,10 +955,69 @@ class HouseBot:
             things = seen + people
             self.say("look", seen=", ".join(things)) if things else self.say("see_none")
 
+    unseen = None                               # while searching: {room: places not looked at yet}
+
+    def places(self):
+        """What there is to look at in every room: the tops of its furniture and its floor, a point every half metre or
+        so, a little above."""
+        h, out = self.h, {}
+        for f in h.b.furniture.values():
+            (cx, cy), (sx, sy), top = f["xy"], f["size"], f["top"]
+            if top > h.floor_z(cx, cy) + 1.35 and top > h.floor_z(cx, cy - sy) + 1.35:
+                continue                                    # the fridge's top: nobody looks there
+            nx, ny = max(1, round(sx / 0.6)), max(1, round(sy / 0.6))
+            for i in range(nx):
+                for j in range(ny):
+                    x, y = cx + sx * ((i + 0.5) / nx - 0.5), cy + sy * ((j + 0.5) / ny - 0.5)
+                    out.setdefault(h.room_of(x, y), []).append(np.array([x, y, top + 0.08]))
+        for r, room in h.b.rooms.items():
+            if r in ("garden", "stairs"):
+                continue
+            x0, x1, y0, y1 = room["box"]
+            for x in np.arange(x0 + 0.5, x1 - 0.3, 1.0):
+                for y in np.arange(y0 + 0.5, y1 - 0.3, 1.0):
+                    if not h.occupied(x, y, 0.0):
+                        out.setdefault(r, []).append(np.array([x, y, h.floor_z(x, y) + 0.12]))
+        return out
+
+    def look_closer(self, obj, room, most=6):
+        """Go and look at what could not be seen of a room from its middle: behind the island, along the worktop, in the
+        dark all but the nearest things. Nearest first, until everything there has been looked at or obj is found."""
+        h = self.h
+        for _ in range(most):
+            left = self.unseen.get(room, [])
+            if obj in self.memory or not left:
+                return
+            x, y, _ = h.robot_pose()
+            best = None
+            for q in left:
+                for r in (0.9, 1.3, 1.7):
+                    for a in np.arange(16) * math.pi / 8:
+                        sx, sy = q[0] + r * math.cos(a), q[1] + r * math.sin(a)
+                        d = math.dist((x, y), (sx, sy)) + 0.5 * abs(r - 1.3)
+                        if (best is None or d < best[0]) and h.room_of(sx, sy) == room and not h.occupied(sx, sy, 0.38) \
+                                and not any(math.dist((sx, sy), h.person_xy(n)) < 1.4 for n in h.b.people) \
+                                and not self.wall_between((sx, sy), q[:2], h.floor_z(sx, sy)):
+                            best = (d, (sx, sy), q)
+            if best is None:
+                return
+            _, spot, q = best
+            if self.goto(spot, face=math.atan2(q[1] - spot[1], q[0] - spot[0]), speed=0.7):
+                self.rest(0.3)
+            left[:] = [p for p in left if np.linalg.norm(p - q) > 0.3]       # looked, or can't be got to
+
     def find(self, obj):
-        """Make sure obj is in memory: if not, search the likely rooms (where it belongs first)."""
+        """Make sure obj is in memory: if not, search the likely rooms (where it belongs first), each from its middle and
+        then round what could not be seen from there."""
         if obj in self.memory:
             return True
+        self.unseen = self.places()
+        try:
+            return self._find(obj)
+        finally:
+            self.unseen = None
+
+    def _find(self, obj):
         home = HS.OBJECTS[obj][6]
         home_room = None
         b = self.h.b
@@ -982,6 +1044,9 @@ class HouseBot:
             if obj in self.memory:
                 break
             self.look_around(report=False)
+            if obj in self.memory:
+                break
+            self.look_closer(obj, r)
             if obj in self.memory:
                 break
         if obj in self.memory:
