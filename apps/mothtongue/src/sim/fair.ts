@@ -144,6 +144,8 @@ export function openFair(world: World): Fair {
   // Whatever anybody says about her head, there is somebody else here with the same said about theirs.
   const mine = stillSaid(c.life[0], arrive(c.tales[0] ?? taleOfTheFerry(0), TOWN)).find((s) => s.part === 'head');
   const old = arrive(taleOfTheFerry(0), TOWN)[0] as Saying;
+  // They overslept, the two of them. It is light enough to see where the ground is.
+  c.day = Math.max(c.day, 0.66);
   if (up) up.quiet = 0;
   return {
     part: 'road', t: 0, n: 0, sewing: [], shade: 0, done: 0, head: mine && mine.thing !== 'twin' ? mine : old, crossed: false, looked: {},

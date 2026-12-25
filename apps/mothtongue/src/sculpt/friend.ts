@@ -133,7 +133,7 @@ export function friendFigure(): Figure & { seam: P3[] } {
     extra: (out, far) => {
       eyes(out, r, F, { size: 1.02, pupil: 1.08, iris: 'timber', lid: [0.2, 0.085, 0.045] });
       const worn: Field = fieldOf([...over, ...right]);
-      baldric(out, worn, [-0.2, 1.392, -0.012], [0.215, 1.0, 0.0], 0.026, { ...leather('black', 2.4), rough: 0.62 }, metal('ironWorn', 0.85), far);
+      baldric(out, worn, [-0.2, 1.392, -0.012], [0.207, 0.956, 0.0], 0.026, { ...leather('black', 2.4), rough: 0.62 }, metal('ironWorn', 0.85), far);
       const dressed = wornBy(body);
       belt(F.hip + 0.115, leather('bark', 1.05), { wide: 0.058, thick: 0.014, slope: 0.01, buckle: metal('ironWorn', 1.05), at: 0.045 }).on(out, dressed, far);
       // Two rows of horn, and whatever could be found when the horn ran out.

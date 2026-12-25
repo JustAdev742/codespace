@@ -112,7 +112,7 @@ export function coat(x: number, z: number, y: number, off: number): { color: [nu
   const wild = smooth((o - 3.2 - slow * 1.6) / 4.2);
   const c: [number, number, number] = [0, 0, 0];
   for (let k = 0; k < 3; k++) {
-    const road = lerp(mud[k] as number, dry[k] as number, clamp(0.68 + slow * 1.2 - rut * 0.95, 0, 1)) * (1.12 - rut * 0.4);
+    const road = lerp(mud[k] as number, dry[k] as number, clamp(0.68 + slow * 1.2 - rut * 0.95, 0, 1)) * (1.4 - rut * 0.5);
     const green = lerp((verge[k] as number) * 0.98, far[k] as number, wild);
     c[k] = lerp(road, green, g);
   }

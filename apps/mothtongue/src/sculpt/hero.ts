@@ -216,7 +216,8 @@ export function heroFigure(as: Wearing = 'her'): Figure & { seam: P3[] } {
       // What the Tongue hangs on: over one shoulder, under the other arm, and round behind, where it is tied to it twice.
       const leather_ = { ...leather('bark', 0.92), rough: 0.62 };
       const worn: Field = fieldOf([...over, ...right]);
-      const [top, foot]: [P3, P3] = [[-0.2, 1.392, -0.012], [0.215, 1.0, 0.0]];
+      // And under the sash, or it stops at the edge of a fold and is fast to nothing.
+      const [top, foot]: [P3, P3] = [[-0.2, 1.392, -0.012], [0.207, 0.956, 0.0]];
       if (!down) baldric(out, worn, top, foot, 0.026, leather_, metal(play ? 'gold' : 'ironWorn', 0.85), far);
       // The sash: twice round, in four thicknesses, and pulled tight enough that it doesn't follow every fold.
       const waist = fieldOf([over[0]]);

@@ -3,6 +3,9 @@
 
 import * as THREE from 'three';
 import { landY, riverAt } from '../sim/lie.ts';
+import { TRACK, uplandY } from '../sim/upland.ts';
+import { beside } from '../sim/valley.ts';
+import { lerp } from '../sim/vec.ts';
 import { hash } from './noise.ts';
 import { AIR, AIRS, night } from './paint.ts';
 import { tint } from './palette.ts';
@@ -65,12 +68,22 @@ export function mothGeometry(): THREE.BufferGeometry {
 /** Where the river of them goes: down out of the hills, over the water, and in at the lit windows. */
 const COURSE = 24;
 /** Everybody's stories, from here: too many to be moths, and only a light moving down the valley. */
-function river(): THREE.Group {
-  const way = Array.from({ length: COURSE + 1 }, (_, i) => {
-    const u = i / COURSE;
-    const r = riverAt(0.04 + u * 0.42);
-    return new THREE.Vector4(r.x, landY(r.x, r.z + 6) + 5.6 + 5.5 * Math.sin(u * 3.1), r.z + 6, 6 + 9 * (1 - u));
-  });
+const downTheValley = (): THREE.Vector4[] => Array.from({ length: COURSE + 1 }, (_, i) => {
+  const u = i / COURSE;
+  const r = riverAt(0.04 + u * 0.42);
+  return new THREE.Vector4(r.x, landY(r.x, r.z + 6) + 5.6 + 5.5 * Math.sin(u * 3.1), r.z + 6, 6 + 9 * (1 - u));
+});
+/** Or down off the top, past the drovers and on to the market, which is where most of it is wanted. */
+const offTheHill = (): THREE.Vector4[] => Array.from({ length: COURSE + 1 }, (_, i) => {
+  const u = i / COURSE;
+  const j = lerp(38, 85, Math.min(1, u / 0.6));
+  const k = Math.min(TRACK.length - 2, Math.floor(j));
+  const [a, b] = [TRACK[k], TRACK[k + 1]] as [{ x: number; z: number }, { x: number; z: number }];
+  const p = u <= 0.6 ? { x: lerp(a.x, b.x, j - k), z: lerp(a.z, b.z, j - k) } : beside(lerp(34, 63, (u - 0.6) / 0.4));
+  return new THREE.Vector4(p.x, uplandY(p.x, p.z) + 4.4 + 2.4 * Math.sin(u * 3.1) + 1.2 * u, p.z, 5.2 - 2.4 * u);
+});
+
+function river(way: THREE.Vector4[]): THREE.Group {
   const shared = { uTime: night.uTime, uPixel: night.uPixel, uDay: night.uDay, ...AIRS, uWay: { value: way } };
   const WAY = /* glsl */ `
 uniform float uTime;
@@ -146,6 +159,7 @@ void main() {
       vertexShader: /* glsl */ `
 varying vec3 vAt;
 varying vec3 vHere;
+varying float vAlong;
 ${WAY}
 void main() {
   float u = position.x;
@@ -153,6 +167,8 @@ void main() {
   vec3 p = w.xyz + vec3(0.0, 0.5 * sin(u * 21.0 - uTime * 0.13), 0.0);
   vec3 tan = normalize(wayAt(min(1.0, u + 0.02)).xyz - wayAt(max(0.0, u - 0.02)).xyz);
   vec3 v = normalize(cameraPosition - p);
+  // Looked at from the end of it there is no scarf, only however many moths.
+  vAlong = smoothstep(0.3, 0.75, length(cross(tan, v)));
   vec3 across = normalize(cross(tan, v) + vec3(0.0, 0.02, 0.0));
   if (across.y < 0.0) across = -across;
   p += across * position.y * (3.0 + 1.1 * sin(u * 13.0 + 1.0));
@@ -165,6 +181,7 @@ precision highp sampler2DArray;
 uniform sampler2DArray uStuff;
 varying vec3 vAt;
 varying vec3 vHere;
+varying float vAlong;
 ${WAY}
 void main() {
   // Drawn out along the way they are going, like wool off a comb.
@@ -172,7 +189,7 @@ void main() {
   float b = texture(uStuff, vec3(vAt.x * 6.1 - uTime * 0.017, vAt.y * 0.5 + 0.7, 7.0)).z;
   float mid = pow(max(0.0, 1.0 - vAt.y * vAt.y), 1.6);
   float much = mid * smoothstep(0.3, 0.85, a * 0.6 + b * 0.55) * smoothstep(0.0, 0.16, vAt.x) * smoothstep(1.0, 0.86, vAt.x);
-  much *= smoothstep(14.0, 40.0, vAt.z) * (1.0 - smoothstep(0.35, 0.8, uDay)) * 0.34;
+  much *= vAlong * smoothstep(14.0, 40.0, vAt.z) * (1.0 - smoothstep(0.35, 0.8, uDay)) * 0.34;
   vec3 c = throughAir(vec3(0.68, 0.58, 0.46), vHere, cameraPosition);
   gl_FragColor = vec4(c * much * 0.6, much * 0.25);
 }`,
@@ -202,6 +219,7 @@ export function flock(g: THREE.BufferGeometry, from: number, n: number, near: re
         uNear: { value: new THREE.Vector2(...near) },
         uTime: night.uTime,
         uPixel: night.uPixel,
+        uDay: night.uDay,
         ...AIRS,
         uPale: { value: new THREE.Vector3(...tint('oatPale', 1.05)) },
       },
@@ -212,30 +230,44 @@ uniform float uFrom;
 uniform vec2 uNear;
 uniform float uTime;
 uniform float uPixel;
+uniform float uDay;
 uniform vec3 uPale;
 varying vec3 vCol;
 ${AIR}
 void main() {
   vec4 home = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
   float seed = fract(home.x * 0.0 + float(gl_InstanceID) * 0.6180339);
-  float a = sin(uTime * (21.0 + 9.0 * seed) + seed * 40.0) * 0.95 + 0.25;
+  // Open for most of it, and shut for as long as it takes. That is how anybody can tell what it is.
+  float beat = uTime * (17.0 + 7.0 * seed) + seed * 40.0;
+  float up = 0.5 + 0.5 * sin(beat);
+  float a = 0.08 + 1.1 * up * up * up;
   vec3 q = position;
   float x = abs(q.x);
   float w = abs(aWing);
   // The wing bends as it goes down: the tip is always a little behind the rest.
-  float bent = a - 0.5 * x * cos(uTime * (21.0 + 9.0 * seed) + seed * 40.0);
+  float bent = a - 0.34 * x * cos(beat);
   q = mix(q, vec3(sign(q.x) * x * cos(bent), q.y + x * sin(bent), q.z), step(0.03, w));
   float dist = length(cameraPosition - home.xyz);
   float size = length(instanceMatrix[0].xyz);
   // The ones with something to tell are paler, and bigger specks.
   float news = step(uFrom - 0.5, float(gl_InstanceID));
   // However far off, big enough to be a speck; and never flat against the lens.
-  float speck = max(uPixel * 2.6, news * 5.2 / (360.0 * projectionMatrix[1][1]));
+  float speck = max(uPixel * 2.6, news * 8.5 / (360.0 * projectionMatrix[1][1]));
   float k = max(1.0, dist * speck / max(size, 1e-4)) * smoothstep(uNear.x, uNear.y, dist);
-  vec4 p = instanceMatrix * vec4(q * k, 1.0);
+  // Turned a little to whoever is looking, as far as it can be without going sideways: edge on, it is only a crumb.
+  vec3 fwd = instanceMatrix[2].xyz / max(size, 1e-5);
+  vec3 top = instanceMatrix[1].xyz / max(size, 1e-5);
+  vec3 look = (cameraPosition - home.xyz) / max(dist, 1e-3);
+  top = normalize(mix(top, look, 0.62));
+  fwd = normalize(fwd - top * dot(fwd, top) + vec3(0.0, 0.18, 0.0));
+  vec3 across = normalize(cross(top, fwd));
+  top = cross(fwd, across);
+  vec4 p = vec4(home.xyz + (across * q.x + top * q.y + fwd * q.z) * size * k, 1.0);
   vec3 f = uFire.xyz - p.xyz;
   vec3 warm = vec3(1.0, 0.5, 0.2) * uFire.w * 7.0 / (1.0 + dot(f, f) * 0.35);
-  vCol = uPale * (mix(vec3(0.42, 0.46, 0.6), vec3(1.15, 1.1, 1.0), news) + warm) * (0.75 + 0.35 * sin(a)) * mix(aTone, 0.9, smoothstep(9.0, 26.0, dist));
+  // By day it is nothing like as pale as it was, against everything else.
+  float day = smoothstep(0.35, 1.0, uDay);
+  vCol = uPale * (mix(vec3(0.42, 0.46, 0.6), mix(vec3(1.15, 1.1, 1.0), vec3(0.74, 0.7, 0.62), day), news) + warm) * (0.75 + 0.35 * sin(a)) * mix(mix(aTone, aTone * aTone, day), 0.9, smoothstep(12.0, 34.0, dist));
   // Close to, you can see what is on its wings.
   vCol *= mix(0.56, 1.0, smoothstep(1.0, 3.4, dist)) * mix(1.0, 0.5 + 0.55 * aTone, 1.0 - smoothstep(1.4, 3.4, dist));
   vCol = mix(throughAir(vCol, p.xyz, cameraPosition), vCol, 0.6 * news);
@@ -262,12 +294,22 @@ export class Moths {
   /** Moths with somewhere to be. The caller flies them. */
   readonly own: (Moth | null)[] = Array.from({ length: OWN }, () => null);
   private readonly lamps: { x: number; y: number; z: number; r: number }[];
+  /** Which way all the rest of them are going. */
+  private readonly way = downTheValley();
+  private uphill = false;
   private t = 0;
 
   constructor(lamps: { x: number; y: number; z: number; r: number }[]) {
     this.lamps = lamps;
     this.close = flock(mothGeometry(), LAMPS, LAMPS + OWN);
-    this.mesh.add(river(), this.close);
+    this.mesh.add(river(this.way), this.close);
+  }
+
+  /** They go where there are people to hear it. */
+  follow(uphill: boolean): void {
+    if (uphill === this.uphill) return;
+    this.uphill = uphill;
+    (uphill ? offTheHill() : downTheValley()).forEach((v, i) => this.way[i]?.copy(v));
   }
 
   /** How near anybody can be to one before it has gone. Nearer, indoors. */

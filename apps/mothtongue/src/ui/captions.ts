@@ -521,7 +521,7 @@ export class Captions {
     const way = Math.abs(turned) > s.r * 0.3 ? Math.sign(turned) : Math.sign(c.x - m.x) || 1;
     const beside = m.y < r.b && m.y > r.t - s.r;
     // It stops just short of them.
-    const end = s.mouth ? { x: m.x + (beside ? Math.sign(c.x - m.x) : way) * (3 + s.r * 0.22), y: m.y } : { x: m.x + within(c.x - m.x, -s.r * 0.5, s.r * 0.5), y: m.y - 2 };
+    const end = s.mouth ? { x: m.x + (beside ? Math.sign(c.x - m.x) : way) * (3 + s.r * 0.13), y: m.y } : { x: m.x + within(c.x - m.x, -s.r * 0.5, s.r * 0.5), y: m.y - 2 };
     const from = beside ? { x: c.x < m.x ? r.r + 8 : r.l - 8, y: within(m.y, r.t + 6, r.b - 4) } : { x: within(s.mouth ? m.x + way * (s.r * 1.15 + 5) : end.x, r.l, r.r), y: m.y > r.b ? r.b : r.t };
     if (Math.hypot(end.x - from.x, end.y - from.y) < 9) return '';
     const bend = beside || !s.mouth ? { x: (from.x + end.x) / 2, y: (from.y + end.y) / 2 + Math.min(14, Math.abs(end.x - from.x) * 0.16) } : { x: end.x + way * s.r * 0.95, y: end.y + s.r * 0.12 };

@@ -95,6 +95,7 @@ ${QUIET}
 uniform vec3 uWind;
 varying vec4 vGo;
 varying vec3 vAt;
+varying float vBowl;
 // Straight up for as long as it is warm. After that it goes wherever everything else is going.
 vec3 way(float t) {
   float beat = floor(uTime * 12.0) / 12.0;
@@ -109,7 +110,8 @@ vec3 way(float t) {
 }
 void main() {
   vGo = aGo;
-  vGo.w *= mix(1.0, uLaid.w, step(aBig, 0.08));
+  vBowl = step(aBig, 0.08);
+  vGo.w *= mix(1.0, uLaid.w, vBowl);
   // It goes when the fire under it does, from the bottom up.
   vStill = 1.0 - smoothstep(0.35, 0.8, sinceQuiet(position.xz) - aGo.x * 0.55);
   vAt = way(aGo.x);
@@ -132,6 +134,7 @@ uniform float uMuch;
 varying vec4 vGo;
 varying vec3 vAt;
 varying float vStill;
+varying float vBowl;
 void main() {
   if (vStill < 0.01) discard;
   float beat = floor(uTime * 12.0) / 12.0;
@@ -142,6 +145,8 @@ void main() {
   float lock = lick(vec2(vGo.y * wide * 0.16 + own, t * 0.52 - beat * 0.03));
   float hair = brush(vec2(vGo.y * wide * 0.55 + own, t * 0.5 - beat * 0.03));
   float a = smoothstep(1.0, 0.1, abs(vGo.y) + (0.5 - lock) * 1.1 + (0.5 - hair) * 0.5);
+  // Off a bowl there is only as much as you would blow away.
+  if (vBowl > 0.5) a = smoothstep(1.0, 0.0, abs(vGo.y)) * smoothstep(0.3, 0.75, lock * 0.6 + hair * 0.5) * 0.42;
   a *= smoothstep(0.0, 0.05, t) * pow(1.0 - t, 1.25) * (0.35 + 0.3 * hair) * vGo.w * vStill;
   vec3 dir = normalize(vAt - cameraPosition);
   float toward = pow(clamp(dot(dir, uMoonDir) * 0.5 + 0.5, 0.0, 1.0), 3.0);

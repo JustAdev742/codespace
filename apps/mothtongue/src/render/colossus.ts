@@ -87,6 +87,10 @@ function longer(made: Puppet): Puppet {
       skinIndex.set([side[2], 0, 0, 0], i * 4);
       skinWeight.set([1, 0, 0, 0], i * 4);
     }
+    if (top === BONE.brow) {
+      skinIndex.set([p[0] > 0 ? BONE.tail : BONE.weapon, 0, 0, 0], i * 4);
+      skinWeight.set([1, 0, 0, 0], i * 4);
+    }
     if (leg > 0) {
       const n = norm([(normal[i * 3] as number) / lerp(1, THICK, leg), (normal[i * 3 + 1] as number) / lerp(1, LEG, leg), (normal[i * 3 + 2] as number) / lerp(1, THICK, leg)]);
       normal.set(n, i * 3);
@@ -95,6 +99,9 @@ function longer(made: Puppet): Puppet {
   const { rest } = made;
   return { ...made, skin: { ...from, position, normal, skinIndex, skinWeight }, far: null, rest: { ...rest, joint, thigh: rest.thigh * LEG, shin: rest.shin * LEG, ankle: rest.ankle * BOOT } };
 }
+
+/** He has no use for either of these, and two eyebrows that would each like a hinge of their own. */
+const BROWS: Record<number, 1 | -1> = { [BONE.tail]: 1, [BONE.weapon]: -1 };
 
 type Stuff = 'coat' | 'shirt' | 'hide' | 'scarf' | 'skin' | 'metal' | 'straw' | 'patch' | 'moss' | 'black';
 
@@ -140,7 +147,7 @@ function dyed(b: Baked, holds: readonly Hold[]): { color: Rgb[]; stuff: Stuff[] 
     if (best.stuff === 'scarf' && y > 1.09 && y < 1.33 && (bone === BONE.head || bone === BONE.jaw || bone === BONE.neck)) best = SKIN;
     if (bone === BONE.lidL || bone === BONE.lidR) best = SKIN;
     const feet = bone === BONE.footL || bone === BONE.footR;
-    const to = best.stuff !== 'hide' ? best.dye : bone === BONE.brow ? brows : bone === BONE.head ? hat : feet ? boots : best.dye;
+    const to = best.stuff !== 'hide' ? best.dye : bone in BROWS ? brows : bone === BONE.head ? hat : feet ? boots : best.dye;
     const lit = clamp(lum(c) / lum(best.was), 0.3, 1.5) ** 0.75 * lerp(0.42, 1, b.bake[i * 2] as number);
     let [r, g, u] = to;
     if (best === SKIN && (bone === BONE.head || bone === BONE.jaw)) {
@@ -256,7 +263,7 @@ function* sew(his: Puppet): Generator<void, Sewn> {
 
   // Dark cloth, all over: every corner of it where anybody will look twice, and well down out of the way of the thread where they won't.
   const LEGS = new Set<number>([BONE.thighL, BONE.shinL, BONE.thighR, BONE.shinR]);
-  const FINE = new Set<number>([BONE.jaw, BONE.handL, BONE.handR, BONE.footL, BONE.footR, BONE.lidL, BONE.lidR, BONE.brow]);
+  const FINE = new Set<number>([BONE.jaw, BONE.handL, BONE.handR, BONE.footL, BONE.footR, BONE.lidL, BONE.lidR, BONE.tail, BONE.weapon]);
   const bone = (i: number): number => (holds[i] as Hold).a;
   const leggy = (i: number): boolean => LEGS.has(bone(i));
   // Whoever made the real ones had them close enough together to share a stitch.
@@ -338,7 +345,7 @@ function* sew(his: Puppet): Generator<void, Sewn> {
     const at0 = bone(i);
     if (at0 === BONE.eyeL || at0 === BONE.eyeR || s === 'metal') continue;
     if (at0 === BONE.lidL || at0 === BONE.lidR) id = 'lid';
-    else if (at0 === BONE.brow) id = 'brow';
+    else if (at0 in BROWS) id = 'brow';
     else if (at0 === BONE.head || at0 === BONE.jaw || at0 === BONE.neck) {
       if (s === 'scarf' && p[1] < 1.2) id = 'scarf';
       else if (s === 'straw') id = 'hair';
@@ -608,7 +615,7 @@ function* sew(his: Puppet): Generator<void, Sewn> {
     else if (at0 === BONE.foreL && arms[0].far(p) > 0.5 && stuff[i] === 'coat') id = 'cuffL';
     else if (at0 === BONE.foreR && arms[1].far(p) > 0.5 && stuff[i] === 'coat') id = 'cuffR';
     else if (at0 === BONE.head && p[1] > 1.33 && stuff[i] !== 'skin' && stuff[i] !== 'straw' && Math.hypot(p[0] - hx, p[2] - hz) > 0.212 && n1 > -0.5) id = 'brim';
-    else if (at0 === BONE.brow) id = 'brow';
+    else if (at0 in BROWS) id = 'brow';
     if (!id) continue;
     const list = bands.get(id);
     if (list) list.push(t);
@@ -676,12 +683,15 @@ export class Colossus {
   private readonly palms: [Palm, Palm] = [{ d: new V3(0, 0, 1), n: new V3(0, 1, 0), k: 0 }, { d: new V3(0, 0, 1), n: new V3(0, -1, 0), k: 0 }];
   private readonly his: Puppet;
   private readonly inverse = new THREE.Matrix4();
+  private readonly m = new THREE.Matrix4();
   private readonly at = { x: 0, y: 0, z: 0 };
   private was = 1;
   private strain = 0;
   private reach = 1;
   private gives = 1;
   private fresh = true;
+  /** Down in the middle, and furious; or up in the middle, and not. */
+  private scowl = 0;
   private readonly a = new V3();
   private readonly b = new V3();
   private readonly c = new V3();
@@ -779,6 +789,17 @@ export class Colossus {
     const bag = this.his.rest.joint[BONE.tail2] as P3;
     (b.bones[BONE.tail2] as THREE.Bone).matrixWorld.copy(b.root).multiply(new THREE.Matrix4().makeTranslation(bag[0], bag[1], bag[2]));
 
+    const J = this.his.rest.joint as readonly P3[];
+    const [skull, eaves] = [J[BONE.head] as P3, J[BONE.brow] as P3];
+    for (const [id, m] of [[BONE.tail, 1], [BONE.weapon, -1]] as const) {
+      const own = J[id] as P3;
+      const hinge: P3 = [0.03 * m, eaves[1], eaves[2]];
+      (b.bones[id] as THREE.Bone).matrixWorld.copy(b.boneMatrix(BONE.head))
+        .multiply(this.m.makeTranslation(hinge[0] - skull[0], hinge[1] - skull[1] + 0.017 * this.scowl, hinge[2] - skull[2] + 0.006))
+        .multiply(this.m.makeRotationZ(-0.44 * m * this.scowl))
+        .multiply(this.m.makeTranslation(own[0] - hinge[0], own[1] - hinge[1], own[2] - hinge[2]));
+    }
+
     // It takes a good many people to keep all this together.
     const going = dt > 0 ? clamp(((this.was - g.k) / dt) * 3.2, 0, 1) : 0;
     this.was = g.k;
@@ -838,7 +859,7 @@ export class Colossus {
     let nod = lookPitch;
     let wide = 0.35;
     let gape = 0.03;
-    let brow = -0.85;
+    let brow = -0.3 + 0.12 * n(11, 0.25);
     let chest = 1 + 0.012 * air;
     let shrug = 0;
 
@@ -878,7 +899,7 @@ export class Colossus {
       shrug = 1.4 * k;
       wide = 0.9 * k;
       gape = 0.2 * Math.sin(Math.PI * clamp(g.t / BREATH, 0, 1));
-      brow = lerp(-0.85, -1.25, k);
+      brow = lerp(-0.3, 0.7, k);
     } else if (g.act === 'insult') {
       const k = ramp(g.t, 0, 0.13) * (1 - ramp(g.t, 1.35, 1.95));
       q.snap *= g.t < 0.25 ? 2.6 : 1;
@@ -887,7 +908,7 @@ export class Colossus {
       chest += 0.22 * (1 - ramp(g.t, 0, 0.5));
       wide = 1.3 * k;
       gape = 0.5 * k;
-      brow = -1.25;
+      brow = -1.45;
       tip += 0.02 * Math.sin(t * 38) * k * (g.t < 1.1 ? 1 : 0);
     } else if ((g.act === 'raise' || g.act === 'slap') && g.slap) {
       // Up past his hat, and then down on wherever she was.
@@ -906,8 +927,8 @@ export class Colossus {
       turn += clamp(s.x * 0.7, -0.5, 0.5) * fall + 0.22 * lift * (1 - fall);
       flare = 0.8;
       q.snap *= g.act === 'raise' && g.t > LIFTS - 0.22 ? 5 : g.act === 'slap' && g.t < 0.3 ? 4 : 1.5;
-      wide = 0.9;
-      brow = -1.2;
+      wide = 1.1;
+      brow = -1.5;
       gape = 0.12 + 0.3 * fall;
       if (g.act === 'slap') tip += 0.05 * Math.exp(-g.t * 5) * Math.sin(g.t * 34);
     } else if (g.act === 'hurt') {
@@ -920,13 +941,13 @@ export class Colossus {
       tip += 0.16 * j;
       wide = 1.7;
       gape = 0.55 * k;
-      brow = lerp(-0.85, 1.1, k);
+      brow = lerp(-0.3, 1.5, k);
       right.lerp(new V3(-0.3, 0.92, 0.42), k);
       R.n.lerp(new V3(0, 0, 1), k).normalize();
       R.d.lerp(UP, k).normalize();
     } else if (g.act === 'told') {
       const soft = ramp(g.t, 0, 1.6);
-      brow = lerp(-0.85, 0.75, soft);
+      brow = lerp(-0.3, 0.85, soft);
       wide = lerp(0.35, 0.8, soft);
       if (answer === 'insulted' || answer === 'fought') {
         // Both of them in his lap, where he can see them.
@@ -954,7 +975,7 @@ export class Colossus {
       const sob = Math.max(0, Math.sin(t * 5.3)) ** 2 * (0.6 + 0.4 * Math.sin(t * 0.9));
       shrug = Math.max(shrug, 1.1 * sob * g.weep);
       lean += 0.05 * sob * g.weep;
-      brow = lerp(brow, 1.2, g.weep);
+      brow = lerp(brow, 1.35, g.weep);
       const wipe = smooth((Math.sin(t * 0.8) - 0.35) / 0.4) * g.weep * (g.knee > 0.6 ? 0 : 1);
       right.lerp(new V3(-0.09, 0.82, 0.38), wipe);
       R.d.lerp(new V3(0.6, 0.8, 0.1), wipe).normalize();
@@ -988,6 +1009,7 @@ export class Colossus {
     b.lap = 1;
     b.seat = 0.02;
     b.bench = true;
-    this.face.apply(q, dt * 0.75, wide, gape, brow);
+    this.scowl += (brow + (this.face.talking ? 0.16 * Math.sin(t * 7.3) : 0) - this.scowl) * (1 - Math.exp(-dt * 7));
+    this.face.apply(q, dt * 0.75, wide, gape, 0);
   }
 }

@@ -487,6 +487,15 @@ export class Fx {
         this.ripple('giant', e.x, e.z, e.r * 1.25);
         this.rings.start(e.x, this.lie(e.x, e.z), e.z, e.r * 2.2, 0.55);
         break;
+      case 'giant':
+        if (e.act === 'slap' && e.x !== undefined && e.z !== undefined) {
+          const [y, r] = [this.lie(e.x, e.z), e.n ?? 2];
+          P.ring(e.x, y, e.z, 30, 3.6 + 1.7 * r, 0.2 + 0.09 * r, { r: 0.55 * r, life: 1.05 });
+          P.ring(e.x, y, e.z, 14, 1.6 + r, 0.3 + 0.1 * r, { r: 0.8 * r, life: 1.5, color: 'earth' });
+          this.ripple('giant', e.x, e.z, r * 1.7);
+          this.rings.start(e.x, y, e.z, r * 3, 0.6);
+        }
+        break;
       case 'power': {
         const b = hero ? world.blows.findLast((q) => q.hero === hero.id) : undefined;
         if (e.act === 'wave' && b) this.wave(b);
@@ -604,6 +613,7 @@ export class Fx {
     this.rings.update(real);
     if (this.indoors < 9 && (this.indoors += real) < 9) this.moths.nearer(0.3, 0.7);
     else this.moths.nearer(2, 4.6);
+    this.moths.follow(world.upland !== null);
     this.moths.update(real);
     const at = new V();
     for (const w of this.waves) {

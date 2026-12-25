@@ -25,6 +25,8 @@ interface Angle {
   lamp?: P;
   /** How long it takes to stop drifting. */
   slow?: number;
+  /** How much of the usual light there is. */
+  light?: number;
 }
 
 const NOBODY: ReadonlySet<number> = new Set<number>();
@@ -116,6 +118,11 @@ const NAMING_BOTH: Angle = { from: [-1.02, 5.05, 0.42], to: [0.15, -2, 3.35], fo
 /** From out on the river, over everybody's breakfast: the gate, whoever has got under it, and the whole quay leaning on the rail to see. */
 const UP_IT_GOES: Angle = { from: [-13.7, -1.0, -1.75], to: [-8.9, -1.02, -1.08], fov: 41, by: [0.16, 0.0, 0.03] };
 
+/** Anybody else's way of doing it: from out on the water, through the bars, until there aren't any. */
+const IT_OPENS: Angle = { from: [-13.1, -0.25, -1.4], to: [-8.0, -0.98, -0.92], fov: 42, by: [0.2, -0.01, 0.02], slow: 4, lamp: [-8.6, 0.4, 0.2], light: 1.12 };
+/** These she isn't there for. She has gone to fetch it. */
+const GONE_FOR_IT: ReadonlySet<string> = new Set(['wings', 'strides', 'river', 'crows']);
+
 /** From across the porridge. */
 const FROM_INSIDE: Angle = { from: [8.98, 1.36, 1.17], to: [6.2, 0.6, 0.8], fov: 45, by: [-0.06, 0, 0] };
 /** And from out in the square, for the cork coming out of the bottle. */
@@ -184,7 +191,7 @@ export class Arrival {
     const focus = Math.hypot(h.pos.x - pos.x, h.pos.y + 1.1 - pos.y, h.pos.z - pos.z);
     // Everything that was in it stays in it, on a screen that isn't as wide.
     const fov = this.aspect < WIDE ? (360 / Math.PI) * Math.atan(Math.tan((angle.fov * Math.PI) / 360) * Math.min(1.9, WIDE / this.aspect)) : angle.fov;
-    return { witness: -1, out: NOBODY, gone: [], yaw: yawTo(pos, look), pos, look, fov, focus, soft: focus * 0.32, score: 0, tall: 0.5, lamp: angle.lamp && world3(angle.lamp), who: [0, 0], she: [0, 0], why: [0, 0] };
+    return { witness: -1, out: NOBODY, gone: [], yaw: yawTo(pos, look), pos, look, fov, focus, soft: focus * 0.32, score: 0, tall: 0.5, lamp: angle.lamp && world3(angle.lamp), light: angle.light, who: [0, 0], she: [0, 0], why: [0, 0] };
   }
 
   private choose(world: World, h: Hero): readonly [string, () => Angle] | null {
@@ -236,6 +243,8 @@ export class Arrival {
     // While there are two of them, the other one has got something else to look at.
     if (world.heroes.length > 1) return null;
     if (town.port.lift && town.port.by === h.id) return ['lift', () => UP_IT_GOES];
+    const p = town.port;
+    if (p.how && !p.lift && !GONE_FOR_IT.has(p.how) && p.t > 0.12 && p.t < 3.4 && (this.now?.key === 'opens' || p.t < 0.5)) return ['opens', () => IT_OPENS];
     const d = town.door;
     if (d.hero !== h.id || d.how === null) return null;
     // All of it from where the porridge is, until she comes out.

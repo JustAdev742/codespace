@@ -106,9 +106,10 @@ export const HILL_MANNER: Record<HillKey, Manner> = {
     rest: ({ q, low, t, loud }) => {
       const turn_ = loud ? 0 : wave(t, 1.7) * now(t, 8, 0.7);
       const y = 0.82 + low;
-      q.shaft(0, y, 0.36, 1, 0.16 * turn_, 0.1 * turn_, 'none');
-      q.handL(0.2, y + 0.03 * turn_, 0.38, 0.6);
-      q.handR(-0.2, y - 0.03 * turn_, 0.38, 0.6);
+      q.shaft(0, y, 0.4, 1, 0.16 * turn_, 0.1 * turn_, 'none');
+      // From underneath, with his elbows in, or it goes up his sleeves.
+      q.handL(0.17, y - 0.05 + 0.03 * turn_, 0.33, 0.05);
+      q.handR(-0.17, y - 0.05 - 0.03 * turn_, 0.33, 0.05);
     },
   },
   bede: {

@@ -139,6 +139,8 @@ export class Legend {
   /** Where it has got to, for whatever comes along after her and has its own ideas about how fast. */
   private readonly over = new V();
   private heading = 0;
+  /** Which way the water is not going. */
+  private bound: number | null = null;
   private vane = 0;
   private hop = 0;
   private readonly folds = Array.from({ length: FOLDS }, () => new V());
@@ -259,6 +261,7 @@ export class Legend {
       m.fresh = true;
     }
     this.thin = this.heat = this.spun = this.slip = 0;
+    this.bound = null;
     for (const s of this.road) s.t = 99;
     for (const p of this.prints) p.t = 99;
   }
@@ -570,10 +573,14 @@ export class Legend {
     const flat = new Q();
     const p = new V();
     const scale = new V();
+    // It is always coming the other way, whichever way that is.
+    const bound = Math.hypot(h.vel.x, h.vel.z) > 0.5 ? Math.atan2(h.vel.x, h.vel.z) : h.yaw;
+    if (this.bound === null) this.bound = bound;
+    this.bound = wrap(this.bound + wrap(bound - this.bound) * (1 - Math.exp(-dt * 2.8)));
     for (let i = 0; i < RINGS; i++) {
       // Each is on its way out, and never gets there.
-      const beat = 1 + 0.045 * Math.sin(t * 2.6 - i * 1.7);
-      flat.setFromAxisAngle(UP, t * (i & 1 ? -0.16 : 0.12) + i);
+      const beat = 1 + 0.022 * Math.sin(t * 2.6 - i * 0.9);
+      flat.setFromAxisAngle(UP, this.bound);
       rig.at(i).compose(p.set(x, y + 0.012 + 0.006 * i, z), lie.clone().multiply(flat), scale.set(s * beat, s, s * beat));
     }
     const speed = Math.hypot(h.vel.x, h.vel.z);

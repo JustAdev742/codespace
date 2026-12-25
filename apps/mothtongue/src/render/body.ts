@@ -679,7 +679,7 @@ export class Body {
       // From the side there would be nothing but white. A puppet's eyes are always turned a little towards whoever is watching.
       const from = b1.copy(Body.lens).applyMatrix4(inv).sub(P[e] as THREE.Vector3).applyQuaternion(q2);
       const side = Math.atan2(from.x, from.z);
-      if (Math.abs(side) < 2.2) ey += Math.sign(side - ey) * clamp(Math.abs(side - ey) - 0.65, 0, 0.36);
+      if (Math.abs(side) < 2.2) ey += Math.sign(side - ey) * clamp(Math.abs(side - ey) - 0.5, 0, 0.55);
       (Q[e] as THREE.Quaternion).multiply(turn(ep, ey, 0));
       // Wherever it is looking, half of what it is looking with can be seen. Except to blink.
       const lid = g(C.lid) + ep * 0.45;

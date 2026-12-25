@@ -252,7 +252,8 @@ export function stepHem(world: World, dt: number): void {
   if (world.phase === 'fire') hem.glow = approach(hem.glow, Math.min(1, (world.upland as Upland).windows / 5.6), dt * 0.55);
   else hem.glow = approach(hem.glow, clamp((share - 0.7) / 2.6, 0, 1), dt * 0.09);
   // As long as it is evening, it only gets as far as the end of the green.
-  hem.edge = approach(hem.edge, lerp(42, 27, clamp((share - 1.2) / 2.3, 0, 1)), dt * 0.8);
+  // Said round a fire, it is all much quicker.
+  hem.edge = approach(hem.edge, lerp(42, 27, clamp((share - 1.2) / 2.3, 0, 1)), dt * (world.phase === 'fire' ? 3.4 : 0.8));
   if (hem.lit !== was) emit(world, { type: 'hem', act: hem.lit });
   hem.quiet = Math.max(0, hem.quiet - dt);
   for (const l of [...hem.later]) {

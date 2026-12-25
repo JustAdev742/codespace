@@ -395,7 +395,7 @@ function flameOn(o: Pattern): (t: Tongue) => void {
   const orange = mixTint('gold', 'madderBright', 0.66, 1.3);
   const red = tint('madderBright', 1.05);
   const deep = tint('madderBright', 0.62);
-  const cord = tint('goldPale', 1.05);
+  const cord = mixTint('goldPale', 'gold', 0.55, 1.05);
   const bands: readonly (readonly [Rgb, Rgb, Rgb, number])[] = [
     [orange, red, deep, 0.62],
     [amber, orange, red, 0.9],
@@ -425,7 +425,7 @@ function flameOn(o: Pattern): (t: Tongue) => void {
       ord: (v) => t.start + (0.985 - t.start) * (0.06 + 0.94 * v),
       hold: () => t.hold,
       flutter: (v) => 0.085 * v ** 1.6 * Math.min(1.5, t.l),
-      ...(t.depth === 0 ? { edge: cord, edgeWidth: 0.021 * k } : {}),
+      ...(t.depth === 0 ? { edge: cord, edgeWidth: 0.0145 * k } : {}),
     });
   };
 }

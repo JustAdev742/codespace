@@ -11,11 +11,14 @@ export interface Thread {
   hotShine: string;
   /** How thick, for a capital 14 high. */
   weight: number;
+  /** And whether whatever is leant on is any thicker than that. */
+  fat?: boolean;
 }
 
 export const INK: Thread = { color: '#1c2442', hot: '#8c2119', shine: '#56679f', hotShine: '#d4614c', weight: 2.05 };
 export const PALE: Thread = { color: '#d9c99f', hot: '#e8b54a', shine: '#fff3cf', hotShine: '#ffe39a', weight: 2.05 };
-export const RED: Thread = { color: '#8c2119', hot: '#1c2442', shine: '#d4614c', hotShine: '#56679f', weight: 2.5 };
+/** What is leant on in a line that is all red already is only sewn thicker. */
+export const RED: Thread = { color: '#8c2119', hot: '#7a130d', shine: '#d4614c', hotShine: '#e0745a', weight: 2.5, fat: true };
 
 export const seeded = (n: number): number => {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -51,7 +54,7 @@ export function sew(c: CanvasRenderingContext2D, text: string, x: number, y: num
         const l = Math.hypot(bx - ax, by - ay);
         if (l < 1e-6) continue;
         let d = left;
-        for (; d <= l; d += gap) threads.push({ x: ax + ((bx - ax) * d) / l, y: ay + ((by - ay) * d) / l, hot: g.hot, wide: g.fat ? 1.42 : 1, tone: seeded(seed + i * 5 + j * 3 + threads.length * 1.7) });
+        for (; d <= l; d += gap) threads.push({ x: ax + ((bx - ax) * d) / l, y: ay + ((by - ay) * d) / l, hot: g.hot, wide: g.fat || (g.hot && t.fat) ? 1.42 : 1, tone: seeded(seed + i * 5 + j * 3 + threads.length * 1.7) });
         left = d - l;
       }
     });

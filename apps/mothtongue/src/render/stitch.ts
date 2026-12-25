@@ -270,14 +270,15 @@ void main() {
     drift.y += 0.95 * fly * exp(-fly * 1.8) + 0.12 * fly - 0.5 * fly * fly + uRise * fly * (0.7 + 0.8 * rand(seed + 3.0));
     // Loose thread is longer than it looked, and never straight.
     float curl = min(1.0, g * 3.0);
-    vec3 wave = side * sin(t * 6.5 + uTime * 7.0 + a) + n * cos(t * 5.0 + uTime * 6.0 + a * 1.7);
+    // There are only three lengths to each, so it can't turn twice in one: that is wire.
+    vec3 wave = side * sin(t * 2.6 + uTime * 5.0 + a) + n * cos(t * 2.2 + uTime * 4.3 + a * 1.7);
     p += n * arch * high * (1.0 - curl);
     p += n * free * 0.09 * uFly + drift * (0.75 + 0.5 * t) * mix(1.0, uFly, 0.6) + dir * (t - 0.5) * curl * (0.16 + 0.14 * rand(seed + 2.0)) * uFly;
     p += wave * curl * (0.03 + 0.055 * t) * uFly;
-    tan = normalize(mix(tan, dir + wave * 0.6, curl));
+    tan = normalize(mix(tan, dir + side * cos(t * 2.6 + uTime * 5.0 + a) * 0.5 - n * sin(t * 2.2 + uTime * 4.3 + a * 1.7) * 0.5, curl));
     side = normalize(cross(normalize(cameraPosition - p), tan));
     n = normalize(cross(tan, side));
-    w *= mix(1.0, 0.62, curl) * smoothstep(${(LIFE - 0.05).toFixed(2)}, ${(LIFE - 0.55).toFixed(2)}, g * (1.0 + 0.5 * uRise));
+    w *= mix(1.0, 0.5, curl) * smoothstep(${(LIFE - 0.05).toFixed(2)}, ${(LIFE - 0.55).toFixed(2)}, g * (1.0 + 0.5 * uRise));
   }
   float taper = 0.62 + 0.38 * smoothstep(0.0, 0.3, min(t, 1.0 - t));
   p += side * s * w * 0.5 * taper + n * (1.0 - abs(s)) * w * 0.42 * taper;

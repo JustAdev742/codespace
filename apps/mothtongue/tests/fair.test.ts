@@ -10,7 +10,7 @@ import { tellerOf, STOPS } from '../src/sim/souls.ts';
 import { tell, type Tale } from '../src/sim/tale.ts';
 import { idle, step } from '../src/sim/step.ts';
 import type { CryId, SimEvent, World } from '../src/sim/types.ts';
-import { toTown } from '../src/sim/valley.ts';
+import { inTown, toTown } from '../src/sim/valley.ts';
 
 type Seen = SimEvent & { at: number };
 /** The whole of a market day, from the last bend in the road, by somebody with a stick. */
@@ -177,6 +177,26 @@ describe('afterwards, with nobody looking', () => {
     expect(saw.some((e) => e.type === 'become' && e.part === 'head')).toBe(false);
     expect(saw.some((e) => e.type === 'duel' && e.act === 'letter')).toBe(true);
     expect(toTown(w.heroes[0]!.pos.x, w.heroes[0]!.pos.z).v).toBeLessThan(6);
+  });
+
+  it('has not got a river in it, however like the other town it is', () => {
+    const { w } = day('sharp', 3, (q) => q.fair?.part === 'after');
+    const h = w.heroes[0]!;
+    h.said = [];
+    // Where the boats come in, in Slubwater. Here it is where they keep the wool.
+    for (const [u, v] of [[-6.9, 0.8], [-5.2, -1.2], [-9.2, 1.6]] as const) {
+      const p = inTown(u, v);
+      Object.assign(h.pos, { x: p.x, y: w.ground(p.x, p.z), z: p.z });
+      h.state = 'move';
+      const seen: string[] = [];
+      for (let i = 0; i < 90; i++) {
+        step(w, [idle(h.view)]);
+        seen.push(h.state, ...w.events.map((e) => e.type));
+        w.events.length = 0;
+      }
+      expect(seen).not.toContain('climb');
+      expect(seen).not.toContain('mishap');
+    }
   });
 
   it('has the sun come up on it: grey at the gate, over the wall when somebody wins, and well up by the time it is only two people', () => {

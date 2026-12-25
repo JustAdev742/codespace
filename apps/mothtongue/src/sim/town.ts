@@ -1250,10 +1250,13 @@ export function stepTown(world: World, intents: readonly Intent[], dt: number): 
   caught(world, world.heroes[0] as Hero);
 }
 
+/** Whether there is a river there. Other towns are the same shape and haven't got one. */
+export const inRiver = (world: World, x: number, z: number): boolean => world.upland === null && world.first === null && wet(x, z);
+
 /** How she is getting on with being in the river. Nobody can swim in this valley; the boatmen are proud of it. */
 export function wetFeet(world: World, h: Hero, dry: { x: number; y: number; z: number } | null): void {
   if (!world.country?.open || !h.grounded || has(h, 'river') || h.state === 'climb') return;
-  if (!wet(h.pos.x, h.pos.z) || !dry) return;
+  if (!inRiver(world, h.pos.x, h.pos.z) || !dry) return;
   spill(world, h, 'splash', h.pos);
   h.climb = { from: copy(h.pos), to: copy(dry) };
   h.state = 'climb';

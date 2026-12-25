@@ -989,42 +989,61 @@ export function river(): Piece {
   const gold = tint('gold', 1.35);
   const red = tint('madderBright', 1.15);
   const cloth = tint('indigoDeep', 0.42);
-  // The water lies round her in rings, each with its own wobble.
-  const edges = [0.2, 0.56, 0.84, 1.1];
-  const wob = (r: number, a: number): number => r * (1 + 0.045 * Math.sin(a * 7 + r * 13) + 0.025 * Math.sin(a * 11 - r * 7));
-  for (let k = 0; k < RINGS; k++) {
-    const [r0, r1] = [edges[k] as number, edges[k + 1] as number];
-    const rows = Math.round((r1 - r0) / 0.021);
-    for (let j = 0; j < rows; j++) {
-      const s = (j + 0.5) / rows;
-      const r = mix(r0, r1, s);
-      const n = Math.round((r * Math.PI * 2) / 0.088);
+  // It comes at her, and thinks better of it, and goes by on both sides. Every row is the way some of it went.
+  const POST = 0.235;
+  const ring = (r: number): number => (r < 0.56 ? 0 : r < 0.86 ? 1 : 2);
+  const across = (way: number, z: number): number => {
+    let x = Math.max(way, POST * 0.6);
+    for (let i = 0; i < 7; i++) x = Math.max(way, way + (POST * POST * x) / Math.max(0.03, x * x + z * z));
+    return x;
+  };
+  const ahead = (way: number): number => 0.98 * Math.sqrt(Math.max(0, 1 - (way / 0.94) ** 2));
+  const behind = (way: number): number => 1.62 * Math.sqrt(Math.max(0, 1 - (way / 0.94) ** 2)) ** 0.8;
+  const lift = (x: number, z: number): number => 0.02 + 0.02 * (0.5 + 0.5 * Math.sin(Math.hypot(x, z * 0.8) * 17));
+  const out = (x: number, z: number): number => 0.04 + 0.86 * Math.min(1, Math.hypot(x, z * (z < 0 ? 0.68 : 1)) / 1.12);
+  const ROWS = 41;
+  for (const m of both)
+    for (let j = 0; j < ROWS; j++) {
+      const way = 0.012 + j * 0.0215;
+      // No two of them get as far as each other.
+      const [front, back] = [ahead(way) * (0.84 + 0.2 * hash(j * 7 + (m > 0 ? 3 : 5))), behind(way) * (0.7 + 0.36 * hash(j * 11 + (m > 0 ? 1 : 9)))];
+      const n = Math.max(2, Math.round((front + back) / 0.084));
       o.thread = o.fresh();
       for (let i = 0; i < n; i++) {
-        const a = ((i + (j & 1) * 0.5) / n) * Math.PI * 2;
-        const [p, q] = [wob(r, a), wob(r, a + 0.02)];
-        const at: P3 = [Math.sin(a) * p, 0.022 + 0.02 * Math.sin(s * Math.PI), Math.cos(a) * p];
-        const d = norm([Math.sin(a + 0.02) * q - at[0], 0, Math.cos(a + 0.02) * q - at[2]]);
-        // Light on it, in broken lines.
-        const lit = noise3(a * 3.4, r * 9, k) > 0.24;
-        const c = s > 0.88 ? foam : s > 0.76 ? pale : lit && j % 3 === 1 ? pale : j % 4 === 0 ? dark : blue;
+        const z = mix(front, -back, (i + (j & 1) * 0.5) / n);
+        const [x0, x1] = [across(way, z + 0.03), across(way, z - 0.03)];
+        const x = (x0 + x1) / 2;
+        const r = Math.hypot(x, z);
+        const d = norm([m * (x1 - x0), lift(x1, z - 0.03) - lift(x0, z + 0.03), -0.06]);
+        // White where it has been made to go round, and light on the rest of it in broken lines.
+        const lit = noise3(z * 2.6, way * 13, m * 3);
+        const c = r < POST + 0.075 && z > -0.12 ? foam : lit > 0.3 && j % 3 !== 0 ? pale : lit < -0.34 ? dark : j % 4 === 0 ? dark : blue;
         const v = 0.86 + 0.28 * hash(o.count);
-        o.stitch(at, mul(d, 0.098), [0, 1, 0], 0.031, [c[0] * v, c[1] * v, c[2] * v], s > 0.88 ? 0.4 : 0.16, 0.04 + 0.22 * k + 0.2 * s, { a: k });
+        o.stitch([m * x, lift(x, z), z], mul(d, 0.098), [0, 1, 0], 0.032, [c[0] * v, c[1] * v, c[2] * v], c === foam ? 0.4 : 0.17, out(x, z), { a: ring(r) });
       }
     }
-    o.thread = -1;
-    const SIDES = 36;
-    const ids = [0, 0.5, 1].map((s) => Array.from({ length: SIDES }, (_, i) => {
-      const a = (i / SIDES) * Math.PI * 2;
-      const r = wob(mix(r0, r1, s), a);
-      return o.cloth([Math.sin(a) * r, 0.014 + 0.018 * Math.sin(s * Math.PI), Math.cos(a) * r], [0, 1, 0], cloth, 0.04 + 0.22 * k + 0.2 * s, { a: k });
-    }));
-    for (let j = 0; j < 2; j++)
-      for (let i = 0; i < SIDES; i++) {
-        const [a, b] = [(ids[j] as number[])[i] as number, (ids[j] as number[])[(i + 1) % SIDES] as number];
-        const [c, d] = [(ids[j + 1] as number[])[i] as number, (ids[j + 1] as number[])[(i + 1) % SIDES] as number];
-        o.tri(a, c, d);
-        o.tri(a, d, b);
+  o.thread = -1;
+  const [WIDE, LONG] = [11, 18];
+  for (const m of both) {
+    const ids = Array.from({ length: WIDE + 1 }, (_, j) => {
+      const way = 0.004 + (0.85 * j) / WIDE;
+      return Array.from({ length: LONG + 1 }, (_, i) => {
+        const z = mix(ahead(way) * 0.86, -behind(way) * 0.74, i / LONG);
+        const x = across(way, z);
+        return o.cloth([m * x, lift(x, z) - 0.009, z], [0, 1, 0], cloth, out(x, z), { a: ring(Math.hypot(x, z)) });
+      });
+    });
+    for (let j = 0; j < WIDE; j++)
+      for (let i = 0; i < LONG; i++) {
+        const [a, b] = [(ids[j] as number[])[i] as number, (ids[j] as number[])[i + 1] as number];
+        const [c, d] = [(ids[j + 1] as number[])[i] as number, (ids[j + 1] as number[])[i + 1] as number];
+        if (m > 0) {
+          o.tri(a, c, d);
+          o.tri(a, d, b);
+        } else {
+          o.tri(a, d, c);
+          o.tri(a, b, d);
+        }
       }
   }
   // Waves, standing up and curling over, the way they are in church windows.

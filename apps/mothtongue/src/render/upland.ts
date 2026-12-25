@@ -332,6 +332,15 @@ const TUFTS = /* glsl */ `
   // Nothing up here is as red as all that.
   float l = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(l) * vec3(0.98, 1.02, 0.78), k * (0.42 - 0.3 * smoothstep(0.5, 0.7, lock)));
+  // Where the water comes down across the track the ground is darker for a hand's breadth, and there is a line that can't keep still.
+  vec2 beck = vSpot.xz - vec2(${gap(FORD.s, 0).x.toFixed(3)}, ${gap(FORD.s, 0).z.toFixed(3)});
+  float over = vSpot.y + vSpot.w - ${FORD.level.toFixed(3)};
+  float there = smoothstep(16.0, 13.0, length(beck));
+  float damp = there * smoothstep(0.2, 0.02, over);
+  diffuseColor.rgb *= 1.0 - 0.55 * damp;
+  roughnessFactor = mix(roughnessFactor, 0.34, damp);
+  float lap = over + 0.012 * sin(uTime * 1.7 + (beck.x + beck.y) * 3.1) + 0.009 * sin(uTime * 2.9 - (beck.x - beck.y) * 7.3);
+  totalEmissiveRadiance += there * ((uMid + uLow) * 0.2 + 0.02) * smoothstep(0.03, 0.0, abs(lap - 0.022)) * smoothstep(22.0, 9.0, off);
 }`;
 
 export class UplandSet {
@@ -633,6 +642,14 @@ export class UplandSet {
     fire.power = 24 * this.low * flick * (1 - smooth((off - 26) / 14));
     fire.reach = 17;
     this.lent.tall = [0.9, 1];
+    // Everybody at the fire is thinking of somewhere else; and with every window lit there is light enough there to see who is laughing.
+    if (part === 'fire' && up.windows >= 4 && Math.hypot(eye.x - green.x, eye.z - green.z) < 14) {
+      const by = upAt(39.6, 1.0);
+      fire.at.set(by.x, by.y + 2.7, by.z);
+      fire.power = 25 * smooth(this.lit * 1.3) * flick;
+      fire.reach = 19;
+      small.power *= 1.8;
+    }
     if (s < 12) {
       const at = upAt(LAMP.s, LAMP.q);
       const to = gap(FACE.s, FACE.q);

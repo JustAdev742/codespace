@@ -236,7 +236,8 @@ export class Gold implements Holds {
   private swear(world: World): void {
     if (!world.rival && this.sworn.size === 0) return;
     for (const p of world.people) {
-      const want = swornTo(world, p);
+      // From outside the wall there is nothing to see but wall.
+      const want = world.fair?.part === 'road' ? null : swornTo(world, p);
       const had = this.sworn.get(p.id);
       if (had ? had.to === want : want === null) continue;
       if (had) reel(had.s, p.id, false, this);

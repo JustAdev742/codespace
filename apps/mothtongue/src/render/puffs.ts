@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { hash } from './noise.ts';
-import { AIR, AIRS } from './paint.ts';
+import { AIR, AIRS, night } from './paint.ts';
 import { mixTint, tint, type Tint } from './palette.ts';
 import { GOLD_LAYER } from './set.ts';
 
@@ -11,6 +11,7 @@ const MOTES = 110;
 
 // What both of them are lit by.
 const LIT = /* glsl */ `
+uniform float uDay;
 vec3 litBy(vec3 tint, vec3 n, vec3 at) {
   vec3 f = uFire.xyz - at;
   float d2 = dot(f, f);
@@ -18,7 +19,9 @@ vec3 litBy(vec3 tint, vec3 n, vec3 at) {
   vec3 v = normalize(at - cameraPosition);
   // Lit from the side it is on, and right through when the fire is behind it.
   float lit = 0.32 + 0.68 * max(0.0, dot(n, l)) + 1.3 * pow(max(0.0, dot(v, l)), 5.0);
-  return tint * (vec3(0.05, 0.065, 0.12) + vec3(0.09, 0.11, 0.17) * max(0.0, dot(n, uMoonDir)) + vec3(1.0, 0.44, 0.15) * uFire.w * lit * 5.2 / (1.5 + d2 * 0.17));
+  float day = smoothstep(0.3, 1.0, uDay);
+  // Out of doors by day there is light on both sides of it.
+  return tint * (mix(vec3(0.05, 0.065, 0.12), vec3(0.3, 0.31, 0.36), day) + mix(vec3(0.09, 0.11, 0.17), vec3(0.78, 0.62, 0.44), day) * max(0.0, dot(n, uMoonDir)) + vec3(1.0, 0.44, 0.15) * uFire.w * lit * 5.2 / (1.5 + d2 * 0.17));
 }`;
 
 interface Puff {
@@ -138,7 +141,7 @@ class Dust {
       new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
-        uniforms: { ...AIRS },
+        uniforms: { uDay: night.uDay, ...AIRS },
         vertexShader: /* glsl */ `
 attribute vec4 aOwn;
 varying vec2 vAt;
@@ -277,7 +280,7 @@ class Wool {
         // It is thick enough in the middle to be in focus, or out of it, like anything else.
         transparent: true,
         depthWrite: true,
-        uniforms: { uHairs: { value: teased() }, ...AIRS },
+        uniforms: { uHairs: { value: teased() }, uDay: night.uDay, ...AIRS },
         vertexShader: /* glsl */ `
 attribute vec4 aOwn;
 varying vec2 vAt;

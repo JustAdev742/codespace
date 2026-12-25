@@ -373,7 +373,7 @@ const LOOKS: Record<SoulKey | StrayKey, Look> = {
 
   // Goody Lovage: one room, one pot, one door.
   lovage: {
-    frame: F(0.69, 1.115, 1.16, 1.42, 0.166, { hipWide: 0.092, arm: 0.5, stoop: 0.04 }),
+    frame: F(0.69, 1.115, 1.16, 1.42, 0.166, { hipWide: 0.092, arm: 0.5, stoop: 0.04, out: 0.98 }),
     skin: 'skin',
     face: { skin: 'skin', light: 1.1, width: 1.08, cheeks: 1.3, jaw: 1.02, chin: 0.95, nose: 0.75, noseWide: 1.2, noseDrop: -0.2, ears: 0, brow: 0.8, browColor: 'stonePale', browTilt: -0.6, blush: 1.4, age: 0.8, mouthWide: 1.1 },
     eyes: { size: 0.98, pupil: 1.08, iris: 'bark' },
@@ -383,7 +383,7 @@ const LOOKS: Record<SoulKey | StrayKey, Look> = {
         body: [
           ...legs(r, { cloth: wool('oat', 0.7), boot: leather('timber', 0.75), boots: 1.0, thick: 0.95, high: 0.12 }),
           gown,
-          ...sleeves(r, wool('oatPale', 0.78), { top: 0.088, elbow: 0.08, cuff: 0.078, short: 0.34, fold: 0.018 }, wool('oatPale', 0.7)),
+          ...sleeves(r, wool('oatPale', 0.78), { top: 0.084, elbow: 0.074, cuff: 0.07, short: 0.34, fold: 0.014 }, wool('oatPale', 0.7)),
           ...bare(r, 'skin', 1.06, 0.92),
           apron(gown, f, wool('oatPale', 0.86), { to: 0.2, wide: 0.21 }),
           overlay(gown, 0.026, within((_x, y) => f.hip + 0.1 - y, (_x, y) => y - f.shoulder + 0.1, (_x, _y, z) => 0.05 - z, (x) => Math.abs(x) - 0.12), wool('oatPale', 0.86), f, 0.4),

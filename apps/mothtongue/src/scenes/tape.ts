@@ -3,18 +3,18 @@
 import { RATE } from '../audio/dsp.ts';
 import { Ears, type View } from '../audio/ears.ts';
 import { Kit } from '../audio/kit.ts';
-import { ahead } from '../player/ahead.ts';
+import { openIt } from '../player/ahead.ts';
 import { Camper, type Plans } from '../player/camper.ts';
+import { GOING } from '../player/fairgoer.ts';
+import type { Errand } from '../player/hiker.ts';
+import { Rover } from '../player/rover.ts';
 import { SKILLS, Tester } from '../player/tester.ts';
 import { Villager, type Errands } from '../player/villager.ts';
 import { Wayfarer, type Manner } from '../player/wayfarer.ts';
 import { percept } from '../sim/percept.ts';
 import { bonfire } from '../sim/bonfire.ts';
-import type { Part } from '../sim/first.ts';
-import { openAt } from '../sim/later.ts';
 import { step } from '../sim/step.ts';
 import { DT, type SimEvent, type World } from '../sim/types.ts';
-import { NAMES } from '../sim/words/names.ts';
 
 export interface Tape {
   left: Float32Array;
@@ -37,8 +37,11 @@ export async function road(o: { at: string; manner?: Manner; plans?: Plans; soun
   const q = new URLSearchParams(o.at);
   const run = (q.get('run') ?? 'helpful') as Errands;
   const home = q.get('at') === 'home';
-  const world = home ? ahead((q.get('part') ?? 'yard') as Part, NAMES[Number(q.get('home') ?? 0)] as string, 3, run, Number(q.get('secs') ?? 0)) : (openAt(q) ?? bonfire(3));
-  const bot = home ? new Villager(run) : o.plans ? new Camper(3, o.plans, 0, world.heroes[0]?.view) : new Wayfarer(o.manner ?? 'listen');
+  const world = openIt(q) ?? bonfire(3);
+  // Over the hill, and at the market, they want to know who they are.
+  const h = world.heroes[0]!;
+  const far = world.upland ? new Rover(3, (q.get('go') ?? 'fought').split(',') as Errand[], o.plans ?? { does: [] }, 0, GOING.sharp) : null;
+  const bot = far ? { play: (w: World) => far.play(w, h, DT) } : home ? new Villager(run) : o.plans ? new Camper(3, o.plans, 0, world.heroes[0]?.view) : new Wayfarer(o.manner ?? 'listen');
   const log: Tape['log'] = [];
   const most = o.most ?? 90;
   const ctx = new OfflineAudioContext(2, Math.ceil((most + 1) * RATE), RATE);

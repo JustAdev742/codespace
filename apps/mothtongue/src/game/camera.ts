@@ -10,8 +10,10 @@ import { blocked } from '../sim/glimpse.ts';
 import { STREAM, hillY } from '../sim/hill.ts';
 import { WATER } from '../sim/lie.ts';
 import { PLACE } from '../sim/place.ts';
-import { ARCH, DOCK, GATE, ROOM, SQUARE, STEPS, quayAt, toTown, townYaw } from '../sim/valley.ts';
+import { ARCH, DOCK, GATE, PORT, ROOM, SQUARE, STEPS, quayAt, toTown, townYaw } from '../sim/valley.ts';
 import { clamp, flat, forward, lerp, rightOf, smooth, wrap, yawTo, type Vec3 } from '../sim/vec.ts';
+import { SEAT } from '../sim/gap.ts';
+import { gap } from '../sim/upland.ts';
 import { about } from './floor.ts';
 import { looms, sideOf } from './loom.ts';
 
@@ -65,6 +67,8 @@ export class Eye {
   private trauma = 0;
   private t = 0;
   private side = 0.34;
+  /** Which side of somebody enormous she was last on. */
+  private past: 1 | -1 = 1;
   /** Looks up a little when there is something enormous to look at. */
   private tip = 0;
   /** Raised to see over something. */
@@ -280,6 +284,23 @@ export class Eye {
       this.gone = this.over = 0;
       this.round = null;
     }
+    // He is the whole of the way ahead: they are neither of them to stand in front of the other.
+    const him = world.upland;
+    if (him && !s && h.cry?.id !== 'giant' && world.phase === 'pass' && him.grutch.k > 0.4) {
+      const at = gap(SEAT.s, SEAT.q);
+      const off = wrap(yawTo(this.at, at) - this.yaw);
+      const far = flat(this.at, at);
+      if (Math.abs(off) > 0.12) this.past = off > 0 ? -1 : 1;
+      const much = 1.9 * smooth((1.2 - Math.abs(off)) / 0.5) * smooth((22 - far) / 7) * smooth((far - 2.2) / 2);
+      const r = rightOf(this.yaw);
+      for (const k of [1, 0.5]) {
+        const m = this.past * much * k;
+        if (this.solid(world, this.at.x + r.x * m, this.at.y + HIGH, this.at.z + r.z * m, 0.4) !== NOTHING) continue;
+        if (Math.abs(m) > 0.34) side = m;
+        break;
+      }
+      want = Math.max(want, lerp(want, 6.2, smooth((20 - far) / 8)));
+    }
     if (h.state === 'down' && !s) want = 5.8;
     // Down where she is, if there is any less of her than there was.
     this.little += (h.size - this.little) * k(5);
@@ -290,7 +311,7 @@ export class Eye {
 
     this.hot = clamp(Math.hypot(this.at.x, this.at.z) - 0.9, 1.25, 1.9);
     const { u, v } = toTown(this.at.x, this.at.z);
-    this.indoors = u > ROOM.u0 && u < ROOM.u1 && v > ROOM.v0 && v < ROOM.v1;
+    this.indoors = !world.upland && u > ROOM.u0 && u < ROOM.u1 && v > ROOM.v0 && v < ROOM.v1;
     // With a wall or a fire at its back it steps to whichever side has room, rather than be squeezed.
     this.aside = s ? 0 : this.sidestep(world, h);
     // Leaning on the corner of something it stays there, however fast it is being turned into it.
@@ -587,13 +608,23 @@ export class Eye {
     const abroad = world.country?.open === true;
     const ground = abroad ? about(world.ground, x, z) : world.ground(x, z);
     if (y < ground + 0.28) return WALL;
-    if (abroad && (y < WATER + 0.3 || this.under(x, y, z) || this.pier(x, y, z))) return WALL;
+    if (abroad && y < WATER + 0.3) return WALL;
+    // Other towns stand on the same square, and haven't got the same things on it.
+    if (abroad && !world.upland && (this.under(x, y, z) || this.pier(x, y, z) || this.barred(x, y, z))) return WALL;
     // Round the outside runs a wall, and the fire is nowhere to put a camera.
     const d = Math.hypot(x, z);
     // Once the fighting is over it can go by a hand's breadth above.
     if (d > world.radius - 0.1 && d < world.radius + 1.6 && y < ground + (this.round === null ? 1.75 : 1.5) && !(abroad && Math.hypot(x - PLACE.gate.x, z - PLACE.gate.z) < 1.7)) return WALL;
     if (d < this.hot && y < 3.6) return WALL;
     return this.among(world, x, y, z, room);
+  }
+
+  /** On the other side of the water-gate from her, all there is to be seen of anybody is iron. */
+  private barred(x: number, y: number, z: number): boolean {
+    const { u, v } = toTown(x, z);
+    if (y > SQUARE + 1.3 || v < DOCK.v0 - 0.3 || v > DOCK.v1 + 0.3 || Math.abs(u - PORT.u) > 6) return false;
+    const line = PORT.u + 0.35;
+    return u < line !== toTown(this.hub.x, this.hub.z).u < line;
   }
 
   /** And whatever has been put there. */

@@ -12,10 +12,10 @@ import { cast, mightOf, scorch, shatter, throwBlow } from './powers.ts';
 import { THERE } from './there.ts';
 import { rungOnRoad, struckOnRoad } from './road.ts';
 import { clear, floorAt, keepIn, ledge, over, pushOut } from './solids.ts';
-import { burstInTown, elbow, rungInTown, struckInTown, wetFeet } from './town.ts';
+import { burstInTown, elbow, inRiver, rungInTown, struckInTown, wetFeet } from './town.ts';
 import type { CryId, Hero, HeroState, Intent, Person, World } from './types.ts';
 import { surfaceAt } from './upland.ts';
-import { ALONG, OUT, wet } from './valley.ts';
+import { ALONG, OUT } from './valley.ts';
 import { DEG, approach, clamp, copy, flat, forward, lerp, rightOf, smooth, turn, wrap, yawTo, type Vec3 } from './vec.ts';
 
 export const RUN = 5.5;
@@ -396,7 +396,7 @@ function mindTheBank(world: World, h: Hero, from: { x: number; z: number }): voi
     const to = { x: from.x + (h.vel.x / speed) * 1.05, y: 0, z: from.z + (h.vel.z / speed) * 1.05 };
     to.y = world.ground(to.x, to.z);
     const rise = to.y - h.pos.y;
-    if (rise > 0.55 && rise < SCRAMBLE && !wet(to.x, to.z) && !pushOut(world, { ...to }, RADIUS)) {
+    if (rise > 0.55 && rise < SCRAMBLE && !inRiver(world, to.x, to.z) && !pushOut(world, { ...to }, RADIUS)) {
       h.pos.x = from.x;
       h.pos.z = from.z;
       h.climb = { from: copy(h.pos), to };
@@ -479,7 +479,7 @@ function settle(world: World, h: Hero, dt: number): void {
     }
   }
   if (abroad(world)) {
-    if (h.grounded && !wet(h.pos.x, h.pos.z)) h.dry = copy(h.pos);
+    if (h.grounded && !inRiver(world, h.pos.x, h.pos.z)) h.dry = copy(h.pos);
     wetFeet(world, h, h.dry);
   }
   if (h.state === 'charge' && wall) {

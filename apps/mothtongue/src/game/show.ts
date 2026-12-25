@@ -2,7 +2,7 @@
 
 import { tagOf } from '../sim/firsthand.ts';
 import * as THREE from 'three';
-import { FolkActor, HeroActor } from '../render/act.ts';
+import { Face, FolkActor, HeroActor } from '../render/act.ts';
 import { night, paint } from '../render/paint.ts';
 import { Print } from '../render/post.ts';
 import { Fx } from '../render/fx.ts';
@@ -48,6 +48,7 @@ import { ROOM as INDOORS, SINGING, SQUARE, toTown } from '../sim/valley.ts';
 import { clamp, forward, lerp, smooth, wrap, yawTo, type Vec3 } from '../sim/vec.ts';
 import { Body } from '../render/body.ts';
 import { thinner } from '../render/coarse.ts';
+import { Underfoot } from '../render/underfoot.ts';
 import type { Country } from './cast.ts';
 import { AWAY_FOR, Pane, type Worn } from './pane.ts';
 import type { Take } from './take.ts';
@@ -161,6 +162,7 @@ export class Show {
   /** A stitched picture each. */
   readonly hoops: Hoop[] = [];
   readonly fx: Fx;
+  private readonly underfoot = new Underfoot();
   /** What is hanging off the back of each of them. */
   readonly threads: Loose[] = [];
   /** How far everything has closed in from the edges because the whole of it has been stopped, and how much there is left to see it on. */
@@ -231,7 +233,7 @@ export class Show {
     this.duel = new Duel(this.gold.floss);
     this.tags = new Label(this.gold.floss);
     this.spare = new Label(this.gold.floss);
-    this.scene.add(this.gold.group, this.hoop.group, this.fx.group, this.thread.tag, this.tags.mesh, this.spare.mesh, this.word.group, this.coat.group);
+    this.scene.add(this.underfoot.mesh, this.gold.group, this.hoop.group, this.fx.group, this.thread.tag, this.tags.mesh, this.spare.mesh, this.word.group, this.coat.group);
     // Whoever mixed the paint has mixed it by now.
     this.print.uniforms.uStuff.value = night.uStuff.value;
   }
@@ -1031,19 +1033,21 @@ export class Show {
       if (!body) return null;
       body.joint(BONE.head, p);
       if (p.lengthSq() < 1e-9) return null;
+      // They were in the way of the picture, and have been asked to step out of it.
+      if (who >= 0 && this.staged && wornOf(body).value > 0.6) return { x: 0, y: 0.5, r: 1, mouth: null, far: 1, behind: true };
       // There is a wall between somebody who is indoors and anybody who isn't, and she is in the only door.
       const eye = this.cam.position;
-      if (who >= 0 && indoors(eye.x, eye.z) !== indoors(p.x, p.z)) return { x: p.x < eye.x ? 0 : 1, y: 0.5, r: 1, mouth: null, far: 1, behind: true };
+      if (who >= 0 && this.cottage && indoors(eye.x, eye.z) !== indoors(p.x, p.z)) return { x: p.x < eye.x ? 0 : 1, y: 0.5, r: 1, mouth: null, far: 1, behind: true };
       const e = body.boneMatrix(BONE.head).elements;
       const front = this.spot3.set(e[8], e[9], e[10]).normalize();
       const from = this.spot.subVectors(this.cam.position, p).normalize();
       // In profile will do.
       if (front.dot(from) > -0.3) {
         // Where it opens, which is lower down than where it is hung.
-        const m = body.joint(BONE.jaw, new THREE.Vector3()).addScaledVector(front, 0.15 * body.size).addScaledVector(this.spot4.set(e[4], e[5], e[6]).normalize(), -0.034 * body.size).project(this.cam);
+        const m = body.joint(BONE.jaw, new THREE.Vector3()).addScaledVector(front, 0.13 * body.size).addScaledVector(this.spot4.set(e[4], e[5], e[6]).normalize(), -0.034 * body.size).project(this.cam);
         if (m.z < 1) mouth = { x: m.x * 0.5 + 0.5, y: 0.5 - m.y * 0.5 };
       }
-      p.y += 0.36 * body.size;
+      p.y += (who === HIM && this.colossus?.speaks ? 0.5 : 0.36) * body.size;
       wide *= body.size;
     }
     const v = p.applyMatrix4(this.cam.matrixWorldInverse);
@@ -1109,7 +1113,25 @@ export class Show {
     if (!body) return false;
     const p = body.joint(BONE.head, this.spot2);
     const eye = this.cam.position;
-    return blocked(world.solids, eye.x, eye.y, eye.z, p.x, p.y + 0.16, p.z, null);
+    if (blocked(world.solids, eye.x, eye.y, eye.z, p.x, p.y + 0.16, p.z, null)) return true;
+    // Or behind somebody, who would get the credit for it.
+    const [dx, dy, dz] = [p.x - eye.x, p.y + 0.1 - eye.y, p.z - eye.z];
+    const far = Math.hypot(dx, dz);
+    const inFront = (b: Body): boolean => {
+      if (b === body) return false;
+      const t = ((b.pos.x - eye.x) * dx + (b.pos.z - eye.z) * dz) / (far * far);
+      if (t < 0.04 || t * far > far - 0.4 * b.size) return false;
+      const y = eye.y + dy * t;
+      const top = b.joint(BONE.head, this.spot3);
+      // There is more of anybody below the neck.
+      const wide = y > top.y - 0.06 * b.size ? 0.17 : 0.3;
+      return Math.hypot(eye.x + dx * t - lerp(b.pos.x, top.x, 0.7), eye.z + dz * t - lerp(b.pos.z, top.z, 0.7)) < wide * b.size && y > b.pos.y && y < top.y + 0.26 * b.size;
+    };
+    if (this.colossus?.speaks && inFront(this.colossus.body)) return true;
+    if (this.heroes.some((a) => a.body.shade.visible && a.thin < 0.5 && inFront(a.body))) return true;
+    if (this.folk.some((f) => f.body.shade.visible && inFront(f.body))) return true;
+    for (const a of this.locals?.actors.values() ?? []) if (a.here && a.body.shade.visible && inFront(a.body)) return true;
+    return false;
   }
 
   /** Whose feet are the talk of the town. */
@@ -1118,13 +1140,13 @@ export class Show {
   /** Where everybody's face is in the picture: its middle, its bottom, and how wide it is, and nobody further off than would matter. */
   faces(): { x: number; y: number; r: number }[] {
     const out: { x: number; y: number; r: number }[] = [];
-    const add = (body: Body): void => {
+    const add = (body: Body, big = 1): void => {
       const p = body.joint(BONE.head, this.spot2);
       if (p.lengthSq() < 1e-9) return;
       const v = p.applyMatrix4(this.cam.matrixWorldInverse);
       const far = -v.z;
-      if (far < 0.6 || far > 15) return;
-      const r = 0.17 / (far * 2 * Math.tan((this.cam.fov * Math.PI) / 360));
+      if (far < 0.6 || far > 15 * big) return;
+      const r = (0.17 * big) / (far * 2 * Math.tan((this.cam.fov * Math.PI) / 360));
       v.applyMatrix4(this.cam.projectionMatrix);
       if (Math.abs(v.x) < 1 && Math.abs(v.y) < 1) out.push({ x: v.x * 0.5 + 0.5, y: 0.5 - v.y * 0.5, r });
     };
@@ -1141,6 +1163,8 @@ export class Show {
       out.push({ x: p.x * 0.5 + 0.5, y: 0.5 - p.y * 0.5, r });
     }
     if (this.rival?.at) add(this.rival.a.body);
+    // There is a good deal of his, and all of it is worth seeing.
+    if (this.colossus?.speaks) add(this.colossus.body, 1.25 * this.colossus.body.size);
     return out;
   }
 
@@ -1336,6 +1360,7 @@ export class Show {
     this.now = views[0] as Pane;
     this.wind.copy(night.uWind.value);
     Body.lens.copy(this.cam.position);
+    Face.posing = this.staged !== null;
     world.heroes.forEach((h, i) => {
       const a = this.heroes[i];
       const t = this.heroTrack[i];
@@ -1421,11 +1446,13 @@ export class Show {
       f.update(world, p, at, t.pyaw + wrap(t.yaw - t.pyaw) * alpha, slow, this.wind);
     }
     this.friendly = world.first !== null || world.upland !== null || (world.country?.open ?? false);
+    this.cottage = world.upland === null && world.first === null;
     if (this.locals) this.locals.lost = this.colossus?.here && (world.upland?.grutch.k ?? 0) > 0.42 ? HIM : null;
     this.locals?.update(world, alpha, slow, this.wind, eyes);
     this.colossus?.update(world, slow, eyes[0] as THREE.Vector3, this.wind);
     this.uphillThings(world, slow);
     this.round(world, dt);
+    this.stood(world);
     for (const v of views) {
       if (two) v.lend(this.fading());
       for (const f of this.folk) if (f.body.shade.visible) this.wear(v, f.body, f.id, dt);
@@ -1478,6 +1505,21 @@ export class Show {
     this.fx.update(world, slow, dt, this.cam.position);
     if (!two) this.unpick(this.now);
     this.gold.update(world, slow, dt, eyes);
+  }
+
+  /** Everybody who is standing on something is standing on something. */
+  private stood(world: World): void {
+    const u = this.underfoot;
+    const ground = (x: number, z: number): number => world.ground(x, z);
+    u.begin();
+    world.heroes.forEach((h, i) => {
+      const a = this.heroes[i];
+      if (a?.body.shade.visible) u.under(a.body, ground, h.grounded ? h.pos.y : ground(h.pos.x, h.pos.z), 1 - a.thin);
+    });
+    if (this.rival?.at && world.rival && this.rival.a.body.mesh.visible) u.under(this.rival.a.body, ground, world.rival.grounded ? world.rival.pos.y : ground(world.rival.pos.x, world.rival.pos.z));
+    for (const f of this.folk) if (f.body.shade.visible) u.under(f.body, ground, this.folkTrack[f.id]?.y ?? f.body.pos.y);
+    for (const a of this.locals?.actors.values() ?? []) if (a.here && a.body.shade.visible) u.under(a.body, ground, a.body.pos.y);
+    u.end();
   }
 
   /** So much thread, and no more, on everybody; and most of it on whoever is nearest. */
@@ -1573,6 +1615,8 @@ export class Show {
         set.update(world, dt, cam.position, lent);
         const h = world.heroes[0];
         if (h) set.hour(this.day(world), h.pos.x, h.pos.z, 22, h.pos.y);
+        // There is more sky than anything else up there, and it all gets in between the rocks.
+        set.sky.intensity *= 1 + 0.7 * smooth((-this.day(world) - 0.3) / 0.6);
         this.edge = u.hem.edge;
         set.tracks.blank(GONE.x, GONE.z, u.hem.edge + 8.8);
         return;
@@ -1670,6 +1714,8 @@ export class Show {
 
   /** Out of the field, and among people who only want to talk. */
   private friendly = false;
+  /** Whether this is the town with Goody Lovage's kitchen in it. */
+  private cottage = false;
   private staged: Take | null = null;
   private lamp = 0;
   /** How much of that lamp she is getting. */

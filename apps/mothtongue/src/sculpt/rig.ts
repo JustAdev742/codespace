@@ -36,6 +36,8 @@ export interface Frame {
   arm: number;
   /** How far forward the head is carried. */
   stoop: number;
+  /** How far out they hold their arms, if they have to. It is that or have their sleeves grow into their skirts. */
+  out?: number;
 }
 
 /** How big an eye is, for how high the face is. */
@@ -49,7 +51,8 @@ export function restOf(f: Frame): Rest {
   };
   const upper = f.arm * 0.52;
   const fore = f.arm * 0.48;
-  const dir: P3 = [Math.sin(ARM_OUT), -Math.cos(ARM_OUT), 0.04];
+  const out = f.out ?? ARM_OUT;
+  const dir: P3 = [Math.sin(out), -Math.cos(out), 0.04];
   const ankle = 0.085;
   const knee = ankle + (f.hip - ankle) * 0.49;
   const s = f.stoop;

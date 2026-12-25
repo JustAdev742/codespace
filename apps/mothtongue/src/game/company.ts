@@ -8,7 +8,8 @@ import { RACK, RING, hearth, turnOf, type Fireside, type Hearth } from '../sim/f
 import { PELL } from '../sim/pell.ts';
 import { soulBy } from '../sim/country.ts';
 import type { Hero, World } from '../sim/types.ts';
-import { forward, rightOf, v3, type Vec3 } from '../sim/vec.ts';
+import { GATE, SQUARE, inTown } from '../sim/valley.ts';
+import { forward, rightOf, v3, yawTo, type Vec3 } from '../sim/vec.ts';
 import { Director, plus, type Angle, type Next } from './director.ts';
 
 /** How high up the middle of what they are looking at hangs. */
@@ -20,11 +21,18 @@ const SMALL = 0.82;
 export class Company extends Director {
   protected on(world: World): boolean {
     const part = world.country?.camp?.part;
-    return part === 'field' || part === 'fire' || part === 'sleep';
+    return part === 'field' || part === 'fire' || part === 'sleep' || this.wakes(world);
+  }
+
+  /** Somewhere she has never been, first thing in the morning. */
+  private wakes(world: World): boolean {
+    const c = world.country?.camp;
+    return c?.part === 'up' && c.hill === true && c.t < 4.4 && world.country?.open === true;
   }
 
   protected choose(world: World, h: Hero): Next {
     const c = world.country?.camp as Camp;
+    if (c.part === 'up') return ['wakes', () => WAKES(hearth(world), h), false];
     if (c.part === 'field') return this.field(world, c, h);
     const k = hearth(world);
     if (c.part === 'sleep') return ['sleep', () => ASLEEP(k), true];
@@ -76,7 +84,7 @@ export class Company extends Director {
         return [`face ${id}`, () => this.telling(world, k, -1 - f.about, 30), true];
       case 'rest':
         // One of them has looked up.
-        if (f.linger > 0) return [`hill ${id}`, () => HILL(k), true];
+        if (f.linger > 0) return (world.upland?.windows ?? 0) >= 4 ? [`home ${id}`, () => HOMELY(), true] : [`hill ${id}`, () => HILL(k), true];
         return [`change ${id}`, () => PICTURE(k), true];
       case 'change':
         return [`change ${id}`, () => PICTURE(k), true];
@@ -138,7 +146,21 @@ const PICTURE = (k: Hearth): Angle => ({ from: at(k, 0.3, -1.7, 1.86), to: at(k,
 /** Over her head, and a long way behind it. */
 const HILL = (k: Hearth): Angle => {
   const p = upAt(LIGHTS_UP.s, LIGHTS_UP.q);
-  return { from: at(k, 2.4, -3.4, 3.0), to: v3(p.x, p.y + LIGHTS_UP.up + 0.9, p.z), fov: 12.5, by: drift(k, 0, 0.05), slow: 4, lamp: 'none', on: v3(p.x, p.y + 1, p.z) };
+  return { from: at(k, 2.4, -3.4, 3.0), to: v3(p.x, p.y + LIGHTS_UP.up + 0.9, p.z), fov: 12.5, by: drift(k, 0, 0.05), slow: 4, lamp: 'none', on: v3(p.x, p.y + 1, p.z), light: 1.45 };
+};
+/** What there is to get up for: over her shoulder, and what is left of the fire, and all of the way to it. */
+const WAKES = (k: Hearth, h: Hero): Angle => {
+  const gate = inTown(GATE.u, GATE.v);
+  const [f, r] = [forward(yawTo(h.pos, gate)), rightOf(yawTo(h.pos, gate))];
+  return { from: plus(h.pos, f, -4.7, r, 1.95, 1.8), to: v3(gate.x + r.x * 2.2, SQUARE + 1.7, gate.z + r.z * 2.2), fov: 41, by: v3(f.x * 0.07, 0.03, f.z * 0.07), slow: 6, lamp: 'none', on: v3((h.pos.x + gate.x) / 2, k.y + 1, (h.pos.z + gate.z) / 2), light: 1.3, haze: 0.7, then: yawTo(h.pos, gate) };
+};
+/** Nobody at the fire can see this. It is what they are all thinking of. */
+const HOMELY = (): Angle => {
+  const up = (s: number, q: number, h: number): Vec3 => {
+    const p = upAt(s, q);
+    return v3(p.x, p.y + h, p.z);
+  };
+  return { from: up(36.9, -2.4, 1.75), to: up(43.4, 5.6, 1.55), fov: 47, by: v3(0.12, 0.02, 0.06), slow: 5, lamp: 'none', on: up(41, 4, 1), light: 1.5 };
 };
 /** The way it goes. */
 const LEAVING = (k: Hearth): Angle => ({ from: at(k, -4.7, -1.05, 1.95), to: at(k, 6, 1.3, 2.0), fov: 46, by: drift(k, -0.06, 0, 0.05), slow: 9, lamp: 'none', on: at(k, 1, 0.6, 1.2) });

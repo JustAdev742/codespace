@@ -55,6 +55,8 @@ const SPOON = 0.72;
 const lidFor = (wide: number): number => lerp(0.1, -0.4, Math.min(wide, 1.7));
 
 export class Face {
+  /** Somebody has gone to the trouble of arranging everybody, and would like their eyes open. */
+  static posing = false;
   private blink: number;
   private shut = 0;
   private talk = 0;
@@ -94,7 +96,7 @@ export class Face {
 
   /** `wide` 0 relaxed, 1 open, 2 as wide as they go; `gape` is how far the jaw hangs when nobody is speaking. */
   apply(p: Pose, dt: number, wide: number, gape: number, brow: number): void {
-    this.blink -= dt * Math.max(0.12, 1 - wide * 0.75);
+    this.blink -= dt * Math.max(0.12, 1 - wide * 0.75) * (Face.posing ? 0.4 : 1);
     if (this.blink <= 0) {
       this.shut = 0.11;
       this.blink = 1.6 + hash(this.seed + Math.floor(performanceBeat)) * 3.6;

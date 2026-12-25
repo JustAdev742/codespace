@@ -10,7 +10,13 @@ import { step } from '../sim/step.ts';
 import type { World } from '../sim/types.ts';
 import { theGap } from '../sim/gap.ts';
 import { idle } from '../sim/step.ts';
-import type { Saying } from '../sim/tale.ts';
+import { duskRoad } from '../sim/country.ts';
+import { downTheHill, openAt, taleFrom } from '../sim/later.ts';
+import { marketDay } from '../sim/nights.ts';
+import type { AnyKey } from '../sim/souls.ts';
+import { arrive, type Saying } from '../sim/tale.ts';
+import type { Answer } from '../sim/talk.ts';
+import { NAMES } from '../sim/words/names.ts';
 import { Hiker, type Errand } from './hiker.ts';
 import { Villager, type Errands } from './villager.ts';
 
@@ -36,7 +42,7 @@ export function overTheTop(seed: number, errands: readonly Errand[], secs = 0, s
   return w;
 }
 
-export { marketDay } from '../sim/nights.ts';
+export { marketDay };
 
 /** The same morning, a while into it: up to some part of it, and so many seconds after that. */
 export function toMarket(w: World, part: Fair['part'], secs = 0, how: keyof typeof GOING = 'steady'): World {
@@ -49,4 +55,26 @@ export function toMarket(w: World, part: Fair['part'], secs = 0, how: keyof type
     else if (left < 0 && w.fair?.part === part) left = Math.round(secs * 60);
   }
   return w;
+}
+
+/** Anywhere there is, by its address. */
+export function openIt(q: URLSearchParams): World | null {
+  const seed = Number(q.get('seed') ?? 3);
+  if (q.get('at') === 'home') return ahead((q.get('part') ?? 'yard') as Part, NAMES[Number(q.get('home') ?? 0)] as string, seed, (q.get('run') ?? 'helpful') as Errands, Number(q.get('secs') ?? 0));
+  if (q.get('at') === 'dusk') return duskRoad(seed);
+  if (q.get('at') === 'gap') {
+    const said = arrive(taleFrom(q.get('said') ?? 'fire:2,river'), 'Slubwater');
+    return overTheTop(seed, (q.get('run') ?? '').split(',').filter(Boolean) as Errand[], Number(q.get('secs') ?? 0), said, q.has('two') ? 2 : 1);
+  }
+  // At the bottom of the other side, with a fire lit; whatever became of him up there.
+  if (q.get('at') === 'drove') {
+    const said = arrive(taleFrom(q.get('said') ?? 'fire:2,river'), 'Slubwater');
+    return overTheTop(seed, [(q.get('how') ?? 'fought') as Errand, 'fire'], 200, said, q.has('two') ? 2 : 1);
+  }
+  if (q.get('at') === 'fair') {
+    const tale = q.has('deed') ? downTheHill(q.get('deed') as Answer, (q.get('by') ?? 'yarrow,quill,fell').split(',') as AnyKey[]) : taleFrom(q.get('said') ?? 'goat:2,river');
+    const w = marketDay(seed, [tale], q.has('two') ? 2 : 1, (q.get('hem') ?? 'lit') as 'lit');
+    return q.has('part') ? toMarket(w, q.get('part') as Fair['part'], Number(q.get('secs') ?? 0), (q.get('how') ?? 'steady') as keyof typeof GOING) : w;
+  }
+  return openAt(q);
 }

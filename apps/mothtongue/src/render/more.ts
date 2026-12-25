@@ -530,7 +530,23 @@ export function rain(): Piece {
     for (let i = 0; i < 4; i++) {
       const p: P3 = [0.07 * (hash(k * 5 + i) - 0.5), -0.2 * i, 0.07 * (hash(k * 3 + i) - 0.5)];
       const l = 0.042 + 0.016 * hash(k + i * 3);
-      for (const e of [-1, 0, 1]) for (const n of [[0, 0, 1], [0, 0, -1], [1, 0, 0]] as P3[]) o.stitch(add(p, [0, l * 0.8 * e, 0]), [0, l, 0], n, e === 0 ? 0.0135 : e > 0 ? 0.0075 : 0.0115, i & 1 ? pale : tint('indigoPale', 1.6), 0.5, 0.62 + 0.3 * hash(k + i), { a: 1 + k });
+      // Something in the middle of it, or it is only a loop.
+      const c = i & 1 ? pale : tint('indigoPale', 1.6);
+      const ord = 0.62 + 0.3 * hash(k + i);
+      const [foot, tip] = [-1, 1].map((e) => o.cloth(add(p, [0, e * l * (e > 0 ? 1.5 : 0.62), 0]), [0, e, 0], mul(c, 0.7) as Rgb, ord, { a: 1 + k })) as [number, number];
+      const belly = [0, 1, 2, 3].map((q) => {
+        const n: P3 = [Math.sin(q * 1.5708), 0, Math.cos(q * 1.5708)];
+        return o.cloth(add(p, [n[0] * 0.0105, -l * 0.16, n[2] * 0.0105]), n, mul(c, 0.8) as Rgb, ord, { a: 1 + k });
+      });
+      for (let q = 0; q < 4; q++) {
+        const [a, b] = [belly[q], belly[(q + 1) % 4]] as [number, number];
+        o.tri(a, b, tip);
+        o.tri(b, a, foot);
+      }
+      for (let q = 0; q < 4; q++) {
+        const n: P3 = [Math.sin(q * 1.5708), 0, Math.cos(q * 1.5708)];
+        o.stitch(add(p, [n[0] * 0.006, l * 0.36, n[2] * 0.006]), [-n[0] * 0.009, l * 1.9, -n[2] * 0.009], n, 0.0092, c, 0.5, ord, { a: 1 + k });
+      }
     }
   // It has only ever hit a hen.
   const bolt: P3[] = [[0.02, 0, 0], [-0.075, -0.16, 0], [0.03, -0.17, 0], [-0.06, -0.36, 0]];

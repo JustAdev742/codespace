@@ -115,7 +115,8 @@ export function uplandY(x: number, z: number): number {
   const off = Math.min(w.d, offWay(ROAD, x, z).d);
   y += fbm3(x * 0.085 + 2, 5, z * 0.085, 3) * 0.75 * smooth((off - 2.6) / 7);
   // Every stream there is up here comes down across the track, just there.
-  const wet = Math.abs(s - FORD.s) - FORD.half;
+  const bank = s > FORD.s ? 2.1 : 0;
+  const wet = Math.abs(s - FORD.s) - FORD.half + 0.5 * Math.sin(q * 0.83 + bank) + 0.26 * Math.sin(q * 2.2 + bank * 2) + 0.1 * Math.sin(q * 5.3);
   if (Math.abs(q) < FORD.wide + 6) y = Math.min(y, lerp(FORD.level - 0.3, Math.max(y, FORD.level - 0.3), Math.max(smooth((wet + 0.5) / 1.6), smooth((Math.abs(q) - FORD.wide) / 5))));
   // Other people's hills. There are none in the west, or it would be dark by now.
   const out = Math.hypot(s - 8, q + 24);

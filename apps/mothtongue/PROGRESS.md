@@ -174,7 +174,40 @@ What is worse than I would want, or not known:
 
 ## 5. The country
 
-- [ ] Not started
+- [x] All five answers to the giant, from start to finish. `tests/gap.test.ts` plays each of them with a test player on the ordinary controls; each has been photographed; and each goes on to the fire on the other side and becomes the story that is told there.
+- [x] A hamlet can be saved and lost through talk alone. `tests/gap.test.ts`, `tests/drove.test.ts`: nobody goes near it. At the fire, let them talk about her and its windows go out; point at the hill, once, and they come on again. Seen both ways in the browser.
+- [x] The four other Cries, which makes ten: iron, ghost, water and two heads. `tests/cry.test.ts`; all ten photographed, shouted and coming undone.
+- [x] Fifteen more Sayings, which makes thirty, six to a part. `tests/town.test.ts` plays a whole morning for every one of the thirty: it is sewn on in front of everybody, opens the water-gate in its own way, has its own trouble at the cottage door, and still gets its breakfast, and no line is said twice. Each of the new ones has been photographed all round, at the gate, under the water-gate, at the door and sitting down.
+- [x] Low Carding. A market square, a stage, and somebody else being her on it. `tests/fair.test.ts`: the same rules for both of them, ten people to win over, and either of them can. Quick and steady test players win four mornings in four; clumsy and shy ones lose four in four.
+- [x] People who have met her. `tests/firsthand.test.ts`: at eight metres it all comes off, they teach her something she keeps, and one lie a day can be cut off for good, everywhere it had got to.
+- [x] The Menders and the Plain. In the hamlet and at the market. The names the Menders say over are none of the forty, and `tests/words.test.ts` sees to it.
+- [x] One night goes on from another: two nights in the valley, then the hill, once, then the market, and the page can be shut at the drovers' fire. `tests/nights.test.ts`; played by real keys from the bare page with a life kept in the browser, three nights running, with no complaints.
+- [x] Weighed. The pass: 85 to 221 draw calls and at most 1.41 million triangles. The drovers' fire: at most 186 and 1.39 million. The market: at most 196 and 1.21 million. Two players at the market: at most 177 and 1.20 million.
+- [x] Fresh eyes on the screenshots, two weakest screens redone. A reviewer who had seen only the pictures and the vision listed 30 faults, worst first, and couldn't say what was happening in 19 of 32 pictures. The two weakest were the water-gate going up and the first thing anybody sees in the morning.
+  - [x] The water-gate could have been anything going wrong anywhere. It is seen from the river now, through its own bars, with her standing on the landing and the town looking down to see who did that.
+  - [x] Waking up was a black rectangle. It is a town wall under a grey sky with the moths going in over it, and the people from last night still sitting there.
+  - [x] Every light on in the hamlet, and nobody pleased. They come out and cheer, and it is the warmest picture in the game.
+  - [x] Nobody had a shadow under their feet, so everybody floated. There is one under each boot, and one under anybody who is sitting down.
+  - [x] Eyes were white and looked at nothing. They are darker, the pupils are bigger, and they find the camera if it is anywhere near where they were looking.
+  - [x] The giant's blow had no weight and his face never moved. Dust, rings, and eyebrows.
+  - [x] She stood in front of him, in the one place nobody could see either of them. The camera steps round to the side.
+  - [x] Between the rocks it was too dark to tell rock from cushions.
+  - [x] Goody Lovage's arms came away at the elbow, and the steam off the porridge had edges.
+  - [x] The river she has been given looked like a bath mat. It runs round her legs and off behind her.
+  - [x] The ford had been cut out with a pair of compasses. It has a bank, and a line where it laps, and it stands up at the edge where it has been asked to stop.
+  - [x] Words with a tail that went to the wrong person, or to nobody. If whoever it is can't be seen, their picture is on the end of it.
+  - [x] Smaller things: moths that look like moths by day, a river of them over the hill, no gold threads through walls, a road you can see, straps that end under the sash, rain in drops, and red words that stay red.
+
+What is worse than I would want, or not known:
+
+- Nobody has played it. I would most like to know whether anybody finds out for themselves that there are five ways past him, or whether everybody hits him.
+- Nobody has heard any of it. Every new sound has been measured by itself, and a minute of the hill and of the market all together: the market is as loud as the first town, and the hill is a good deal quieter, which may be right for a hill and may be too quiet for the pie.
+- Whether the market is fair I can only tell you by numbers: a quick player always wins it and a clumsy one never does, and that is a bigger gap than I would like.
+- A name is made out of three things at most, so somebody with five Sayings is called after some of them and not the others.
+- From behind, at a run, with four things sewn on her, she is a lot to look at. The camera can only do so much about it.
+- On the drawings on the Long Cloth, two people standing close together run into one another.
+- The drovers' fire with two players, and on a phone, has been tested but not looked at.
+- You go over the hill once. After the market it is ordinary nights again, for now.
 
 ## 6. The cost
 

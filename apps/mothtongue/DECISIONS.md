@@ -367,3 +367,18 @@ One line each, newest last. Later plot is left out on purpose.
 - A halo or a pair of dancing shoes makes a pose take a third as long again. One of them slips and the others won't stand still.
 - The shoes, the ghost and the boots go through the same house by the same way, at three speeds.
 - No Saying shows a second one of her.
+- Everybody has a small soft shadow under each boot, whatever the light is doing. It isn't true, and it is the only way anybody stands on anything.
+- People look at the camera a little if it is near where they were looking anyway. Actors do.
+- Nobody blinks much in a staged picture.
+- The giant's eyebrows are on hinges. It is all the acting he does.
+- The camera stands to one side of him when he is taller than she is, except when she has a giant's shadow of her own.
+- There is more light in the sky between the rocks than there ought to be.
+- The water-gate opens towards you. You are in the river.
+- You wake up behind yourself, looking at the town you are going to.
+- When a hamlet comes back on, the people in it come out. It is the only place in the game where anybody cheers and she hasn't done anything they can see.
+- The linen goes back a good deal faster than it came.
+- If you can't see who said it, it goes at the edge with their picture on the end.
+- A red word stays red, whatever happens to the rest of the sentence.
+- Moths have a body by day. At night they are lights, and there is a road of them over the hill to the next town.
+- A river somebody has given her runs round her and off behind, the way she is going.
+- The market gate is grey and the sun comes up when somebody wins, so waking up can't be any lighter than it is.

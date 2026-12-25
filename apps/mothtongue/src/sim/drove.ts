@@ -144,6 +144,12 @@ export function overTheHill(world: World, dt: number): void {
       f.lines.push({ at: f.t + 0.35, who: idOf(c?.host ?? 'yarrow'), text: text as string, how: 'talk' });
       emit(world, { type: 'hem', act: n < up.windows ? 'fewer' : 'more', n });
       up.windows = n;
+      // They have all come out to see what everybody else has come out for.
+      if (n >= 4)
+        for (const [k, act] of [['rushen', 'tell'], ['nettle', 'cheer'], ['colley', 'cheer'], ['bede', 'tell']] as const) {
+          const s = soul(world, k);
+          if (s && s.act !== 'gone') s.act = act;
+        }
     }
   }
   stepHem(world, dt);

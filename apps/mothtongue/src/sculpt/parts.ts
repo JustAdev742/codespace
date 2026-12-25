@@ -277,8 +277,11 @@ export function eyes(out: Skinned, r: Rest, f: Frame, o: { size?: number; pupil?
   teeth(out, f);
   const h = f.crown - f.chin;
   const rad = EYE * h * (o.size ?? 1);
-  const pupil = 0.44 * (o.pupil ?? 1);
-  const white = tint('bone', 1.05);
+  // As big as anybody can have them without looking surprised: from across a square there is nothing else to an eye.
+  const pupil = 0.56 * (o.pupil ?? 1);
+  // Not as white as all that, or by firelight there would be a lamp in there.
+  const white = tint('bone', 0.6);
+  const glint = tint('bone', 1.05);
   const iris = tint(o.iris ?? 'bark', 0.9);
   const black = tint('black', 0.35);
   for (const side of ['L', 'R'] as const) {
@@ -329,7 +332,7 @@ export function eyes(out: Skinned, r: Rest, f: Frame, o: { size?: number; pupil?
       const v: P3 = [Math.sin(ax) * Math.cos(ay), Math.sin(ay), Math.cos(ax) * Math.cos(ay)];
       out.position.push(cx + v[0] * rad * 1.012, cy + v[1] * rad * 1.012, cz + v[2] * rad * 1.012);
       out.normal.push(...v);
-      out.color.push(...white);
+      out.color.push(...glint);
       out.surf.push(LAYER.brush, 0.6, 0.2, 0);
       out.bake.push(1, 0.3);
       out.skinIndex.push(BONE[`eye${side}`], 0, 0, 0);

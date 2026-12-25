@@ -412,7 +412,13 @@ void main() {
 #ifdef HOLE
   vec2 down = vFall.xy;
 #else
-  if (partedAt(vP.xz) > 0.0) discard;
+  float lip = -9.0;
+  for (int i = 0; i < 2; i++) {
+    if (uParted[i].w < 0.01) continue;
+    vec2 d = vP.xz - uParted[i].xy;
+    lip = max(lip, 1.0 - length(d) / brimOf(uParted[i], atan(d.y, d.x)));
+  }
+  if (lip > 0.0) discard;
   vec2 down = vec2(0.0);
 #endif
   vec3 v = normalize(vP - cameraPosition);
@@ -461,6 +467,10 @@ void main() {
     sky = mix(sky, stood.rgb * (0.5 + 0.7 * uDay), stood.a);
 #endif
     vec3 wet = mix(deep, sky, glance);
+#if !defined(TOWN) && !defined(HOLE)
+    // It stands up a little where it has been asked to stop.
+    wet = mix(wet, (uMid + uLow) * 0.42 + 0.05, 0.8 * smoothstep(-0.06, -0.01, lip + 0.02 * sin(uTime * 2.3 + (vP.x + vP.z) * 4.0) + 0.05 * (b - 0.5)));
+#endif
 #ifdef TOWN
     // Where it laps there is a dark line, and a light one that can't keep still.
     float near = lapping(here);

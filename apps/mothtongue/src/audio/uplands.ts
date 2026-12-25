@@ -8,7 +8,7 @@ import { strongest } from '../sim/sayings.ts';
 import { SQUARE, inTown } from '../sim/valley.ts';
 import type { SimEvent, World } from '../sim/types.ts';
 import { FOLD, FORD, GONE, HEM, gap, inGap, uplandY, wetAt } from '../sim/upland.ts';
-import { clamp, flat, smooth } from '../sim/vec.ts';
+import { clamp, flat, lerp, smooth } from '../sim/vec.ts';
 import type { Ears } from './ears.ts';
 
 type At = { x: number; z: number };
@@ -43,8 +43,10 @@ export class Uplands {
   /** How big his voice is, and how far down. */
   voice(world: World, who: number): { rate: number; gain: number; carry: number } {
     const g = world.upland?.grutch;
-    if (!g || who !== HIM) return { rate: 1, gain: 1, carry: 0 };
-    return { rate: 1.12 - 0.42 * smooth(g.k), gain: 0.95 + 0.75 * g.k, carry: 26 * g.k };
+    // When it has all stopped to hear what two people are going to say to each other, they can be heard.
+    const near = world.upland?.scene && world.phase === 'pass' ? 1.5 : 1;
+    if (!g || who !== HIM) return { rate: 1, gain: near, carry: near > 1 ? 4 : 0 };
+    return { rate: 1.12 - 0.42 * smooth(g.k), gain: (0.95 + 0.75 * g.k) * lerp(near, 1, g.k), carry: Math.max(26 * g.k, near > 1 ? 4 : 0) };
   }
 
   /** Whether she has anything to play to herself as she goes. */
