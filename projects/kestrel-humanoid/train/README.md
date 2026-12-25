@@ -362,6 +362,11 @@ The shipped one did 107 of 108 crossings without a fall. The house switches to i
 uneven (`STEP_POLICY`, `STEP_SPEED` 0.5 m/s and `STAIR_SPEED` 0.7 m/s in `model_h2x.py`), and back to the everyday walk
 a second after.
 
+**The same recipe did not work for the KESTREL S1.** 75 minutes of it gave a walk that got up the staircase 0 times in
+20 (10 cm risers) and once in 40 (12 cm), mostly stuck at the first risers, while the S1's everyday walk told 0.85 m/s
+gets up the 12 cm stairs 27 times in 30. So the S1 has no step walk: it takes stairs on `s1fast`, at the speeds in
+`STAIR_SPEED` (`model.py`), and the failed run is not kept here.
+
 ```bash
 python train.py --name steps1 --variant h2x --init h2x4 --terrain climb --forward 0.3,1.0 --lift 1.6 --workers 3 --hours 2
 python train.py --name steps2 --variant h2x --init steps1 --terrain climb --forward 0.25,0.9 --lift 1.6 --progress 1.0 --stand-frac 0.05 --workers 3 --hours 0.75
