@@ -121,6 +121,8 @@ class HouseBot:
         self.sup = Supervisor(Limits(top_speed=top_speed, fence=(HS.MAP_X[0] + 0.6, HS.MAP_X[1] - 0.6,
                                                                  HS.MAP_Y[0] + 0.6, HS.MAP_Y[1] - 0.6)))
         self.memory = {}             # object -> dict(xyz, t, room)
+        # the walking command that really keeps the body still: hold_step learns it, from here
+        self.trim = np.array(getattr(KM, "TRIM", (0.0, 0.0, 0.0)), float)
         self.arms = list(REST_ARMS)
         self.seated = False
         self.tipping = False                # pouring: the fingers hold the handle tight
@@ -345,16 +347,8 @@ class HouseBot:
         hold = getattr(self, "_hold", None)
         if hold is None or abs(h.t - hold[3]) > 1e-6:          # something else moved it since: hold here
             hold = self._hold = [*h.robot_pose(), h.t]
-        hx, hy, hyaw, _ = hold
         for _ in range(int(secs / E.DT)):
-            x, y, yaw = h.robot_pose()
-            fx = (hx - x) * math.cos(yaw) + (hy - y) * math.sin(yaw)
-            fy = -(hx - x) * math.sin(yaw) + (hy - y) * math.cos(yaw)
-            dyaw = math.atan2(math.sin(hyaw - yaw), math.cos(hyaw - yaw))
-            cmd = (max(-0.2, min(0.2, 1.2 * fx)) if abs(fx) > 0.03 else 0.0,
-                   max(-0.15, min(0.15, 1.2 * fy)) if abs(fy) > 0.03 else 0.0,
-                   max(-0.3, min(0.3, 1.5 * dyaw)) if abs(dyaw) > 0.05 else 0.0)
-            self.step(cmd)
+            self.hold_step(hold[:3])
         hold[3] = h.t
 
     # ================================================================== navigation
@@ -708,20 +702,24 @@ class HouseBot:
     def align(self, xy, face, tol=0.04, max_s=12.0):
         """Shuffle onto a mark (forward/back, sideways, turning at small commands)."""
         h = self.h
-        t0 = h.t
-        while h.t - t0 < max_s:
+        t0 = on = h.t
+        while h.t - t0 < max_s and h.t - on < 0.3:             # on the mark, and staying there
             x, y, yaw = h.robot_pose()
             dx, dy = xy[0] - x, xy[1] - y
             ex = dx * math.cos(yaw) + dy * math.sin(yaw)
             ey = -dx * math.sin(yaw) + dy * math.cos(yaw)
             eh = wrap(face - yaw)
-            if abs(ex) < tol and abs(ey) < tol and abs(eh) < 0.06:
-                break
+            if not (abs(ex) < tol and abs(ey) < tol and abs(eh) < 0.06):
+                on = h.t
+            if math.hypot(ex, ey) < 0.10 and abs(eh) < 0.2:
+                self.hold_step((*xy, face))
+                continue
 
             def mag(v, lo, hi):
                 return 0.0 if abs(v) < tol * 0.6 else math.copysign(min(hi, max(lo, abs(v))), v)
-            self.step((mag(1.2 * ex, 0.15, 0.3), mag(1.2 * ey, 0.15, 0.25),
+            self.step((mag(1.2 * ex, 0.15, 0.3) + self.trim[0], mag(1.2 * ey, 0.15, 0.25) + self.trim[1],
                        0.0 if abs(eh) < 0.04 else math.copysign(min(0.4, max(0.22, abs(1.5 * eh))), eh)))
+        self._hold = [*xy, face, h.t]                          # and that is where it stands
         self.stand_still(0.8)
         x, y, _ = h.robot_pose()
         return math.dist((x, y), xy) < 2.5 * tol
@@ -754,6 +752,10 @@ class HouseBot:
                 continue                                  # do not reach across a step for something on the floor
             if any(math.dist((sx, sy), h.person_xy(n)) < 1.4 for n in h.b.people):
                 continue                                  # never work right next to someone
+            if any(h.in_box((sx, sy), f["box"]) for f in h.b.flights):
+                continue                                  # nor standing on the stairs
+            if self.wall_between((sx, sy), target_xy, fz):
+                continue
             score = math.hypot(sx - x, sy - y) - 2.0 * min(clr[j, i], 0.5)
             score += 2.0 * max(0.0, min(1.0, (0.45 - h.read(h.edge_dist, sx, sy)) / 0.25))     # not with its back to a step
             if cost is not None:
@@ -768,6 +770,30 @@ class HouseBot:
             if best is None or score < best[0]:
                 best = (score, (sx, sy), yaw)
         return None if best is None else (best[1], best[2])
+
+    def wall_between(self, a, b, floor):
+        """Is there a wall between two points at working height (0.6-1.5 m over the floor)? Then no arm gets there."""
+        import mujoco
+        m = self.h.e.m
+        if getattr(self, "_walls", None) is None:
+            self._walls = []
+            for g in range(m.ngeom):
+                if m.geom(g).name.startswith("wall_") and int(m.geom_type[g]) == int(mujoco.mjtGeom.mjGEOM_BOX):
+                    c, R, s = self.h.e.d[0].geom_xpos[g], self.h.e.d[0].geom_xmat[g].reshape(3, 3), m.geom_size[g]
+                    e = np.abs(R) @ s
+                    self._walls.append((*(c - e), *(c + e)))
+            self._walls = np.array(self._walls).reshape(-1, 6)
+        w = self._walls
+        w = w[(w[:, 2] < floor + 1.5) & (w[:, 5] > floor + 0.6)]
+        t0, t1 = np.zeros(len(w)), np.ones(len(w))
+        for k in (0, 1):
+            d = b[k] - a[k]
+            if abs(d) < 1e-9:
+                t1[(a[k] < w[:, k]) | (a[k] > w[:, k + 3])] = -1.0
+                continue
+            u, v = (w[:, k] - a[k]) / d, (w[:, k + 3] - a[k]) / d
+            t0, t1 = np.maximum(t0, np.minimum(u, v)), np.minimum(t1, np.maximum(u, v))
+        return bool((t0 < t1).any())
 
     def find_spot(self, search, xy):
         """search() -> a place to stand, or None. If only a person is in the way, ask, wait a little and look again."""
@@ -946,8 +972,9 @@ class HouseBot:
         KESTREL's arm swings in a plane 20 cm right of its centre, so fixed numbers do. The H2-X's shoulder pitch axis is
         tilted, so its hook moves sideways as the arm reaches (about -9 to +19 cm): sweep its arm in the pose it will be
         in (standing, or the crouch for this height) and stand where the hook reaches that height well inside its range."""
-        if low and self.bends(handle_rel):
-            return KM.BEND[2], REACH_RIGHT
+        bend = self.bends(handle_rel) if low else None
+        if bend and not getattr(KM, "REACH_SOLVE", False):
+            return bend[2], REACH_RIGHT
         if not getattr(KM, "REACH_SOLVE", False):
             return (KM.CROUCH_FWD if low else REACH_FWD), REACH_RIGHT
         key = (round(handle_rel, 2), bool(low))
@@ -957,7 +984,7 @@ class HouseBot:
         import mujoco
         w = self.h
         m = w.e.m
-        z, tp = next(pose for lim, pose in self.CROUCH if handle_rel >= lim) if low else (KM.STAND_HIP - 0.03, 0.0)
+        z, tp = bend[1] if bend else next(pose for lim, pose in self.CROUCH if handle_rel >= lim) if low else (KM.STAND_HIP - 0.03, 0.0)
         legs = w.leg_pose(w.solve_pose(z, tp, 0.03)[0])
         stand = w.leg_pose(w.solve_pose(KM.STAND_HIP - 0.03, 0.0, 0.04)[0])
         dd = mujoco.MjData(m)
@@ -988,7 +1015,7 @@ class HouseBot:
         if not len(sel):                                   # out of this pose's range: the old numbers, and the IK will say
             out = (KM.CROUCH_FWD if low else REACH_FWD), REACH_RIGHT
         else:
-            fwd = max(0.15, min(sel[:, 0].max() - 0.07, 0.55))   # well inside the range, but clear of the furniture
+            fwd = max(0.15, min(sel[:, 0].max() - 0.07, bend[2] if bend else 0.55))   # well inside the range, but clear of the furniture
             best = sel[np.abs(sel[:, 0] - fwd).argmin()]
             out = (float(best[0]), float(best[1]))
         cache[key] = out
@@ -996,8 +1023,9 @@ class HouseBot:
 
     @staticmethod
     def bends(handle_rel):
-        """Is a handle this high reached by bending over at the hips (a low table) rather than squatting?"""
-        return KM.BEND is not None and handle_rel >= KM.BEND[0]
+        """How a handle this high is reached by bending over at the hips (a table) rather than squatting: (from what
+        height, (hip height, pitch), how far ahead the hook works), or None."""
+        return next((b for b in KM.BENDS if handle_rel >= b[0]), None)
 
     def arm_through(self, points):
         """Arm targets for a whole-body motion: the hook goes smoothly through [(time, world point), ...] while the body
@@ -1028,13 +1056,15 @@ class HouseBot:
         if not w.settle():
             return False
         self._bent = None
-        if self.bends(handle_rel):                         # over a low table: the hand (and its load) out over it first,
-            z, tp = KM.BEND[1]                             # then down as the body bends
+        bend = self.bends(handle_rel)
+        if bend:                                           # over a table: the hand (and its load) out over it first, then
+            z, tp = bend[1]                                # down as the body bends
+            fwd, right = self.reach_offset(handle_rel, True)
             base = w.robot_pose()
             legs = [(0.0, w.legs_now())] + w._pose_path([(1.6, KM.STAND_HIP - 0.04, 0.30, 0.035), (4.0, z, tp, 0.03)])
             self._crouch_pose, self._bent = legs[-1][1], base
-            arms = self.arm_through([(1.6, self.ahead(0.40, max(0.80, handle_rel + 0.30), base=base)),
-                                     (4.0, self.ahead(KM.BEND[2] - 0.03, handle_rel + 0.14, base=base))])
+            arms = self.arm_through([(1.6, self.ahead(0.40, max(0.80, handle_rel + 0.30), right, base=base)),
+                                     (4.0, self.ahead(fwd - 0.03, handle_rel + 0.14, right, base=base))])
             return w._run_balanced(legs + [(4.4, legs[-1][1])], arms, 4.4, max_s=14.0, release_stiff=False,
                                    **self.GATE)
         # slowly, weight kept a little forward: a fast crouch pushes the feet backwards, and on tiles they slide
@@ -1150,6 +1180,26 @@ class HouseBot:
         self.say("pick_fail", obj=name, why=why)
         return False
 
+    def steer_hook(self, target, stood, secs=1.5, tol=0.02):
+        """Bring the hook onto a point it is nearly at, watching both: the arm makes up what it hangs low and what the
+        body has swayed, and the body turns a little for what is off to the side (the arm swings in a plane)."""
+        h = self.h
+        ax, ay, ayaw = stood
+        sag, t0 = np.zeros(3), h.t
+        while h.t - t0 < secs:
+            yaw = h.robot_pose()[2]
+            e = target() - h.hook_world()
+            if np.linalg.norm(e) < tol:
+                return True
+            left = np.array([-math.sin(yaw), math.cos(yaw), 0.0])
+            ayaw += float(np.clip(1.5 * (e @ left) / 0.45, -0.25, 0.25)) * E.DT
+            sag = np.clip(sag + 1.5 * E.DT * (e - (e @ left) * left), -0.06, 0.06)
+            sh, el, _ = h.ik_right(target() - (e @ left) * left + sag, near=0.4)
+            now = np.array(self.arms, float)
+            self.arms = list(now + np.clip(np.array([now[0], sh, now[2], el]) - now, -1.5 * E.DT, 1.5 * E.DT))
+            self.hold_step((ax, ay, ayaw))
+        return False
+
     def _hook(self, obj):
         h = self.h
         hd = h.handle_of(obj)
@@ -1179,15 +1229,17 @@ class HouseBot:
             # standing: lift the hook close to the body first, then out over the handle, then down onto it. Swung
             # straight there, the arm's arc passed just above the worktop and hit the side of whatever stood on it
             # (a kettle at the back of the drip tray was wedged against the counter, and the simulation blew up)
-            above = [cur[0], sh0, cur[2], el0]
+            up_by, above = above, [cur[0], sh0, cur[2], el0]
             path = self.arm_path(above, target=obj, target_xy=hd[:2])
             if path is None:                               # boxed in: the old straight swing
                 path = [(0.0, cur), (1.4, above)]
             tt = path[-1][0]
             plan = path + [(tt + 0.8, [cur[0], sh1, cur[2], el1])]
-            for k in range(int((tt + 1.1) / E.DT)):
+            stood = h.robot_pose()
+            for k in range(int((tt + 0.8) / E.DT)):
                 self.arms = list(SK.keyframes(plan, k * E.DT))
-                self.step()
+                self.hold_step(stood)
+            self.steer_hook(lambda: h.handle_of(obj) + np.array([0.0, 0.0, up_by]), stood)
         gap = float(np.linalg.norm(h.hook_world() - h.handle_of(obj)))
         if gap > 0.07:
             if low:
@@ -1247,7 +1299,7 @@ class HouseBot:
         dd = mujoco.MjData(m)
         dd.qpos[:] = d.qpos
         qs, qe = h.arm_qadr[1], h.arm_qadr[3]
-        b_fore, b_wrist, b_hand = m.body("r_forearm").id, m.body("r_wrist").id, m.body("r_hand").id
+        b_fore, b_wrist, b_hand = m.jnt_bodyid[m.joint(KM.ARM_JOINTS[3]).id], m.body_parentid[h.hand], h.hand   # any body's
         skip = set(h.robot_bodies)
         drop = 0.0
         if h.holding is not None:
@@ -1876,15 +1928,20 @@ class HouseBot:
         h = self.h
         hx, hy, hyaw = anchor
         x, y, yaw = h.robot_pose()
-        fx = (hx - x) * math.cos(yaw) + (hy - y) * math.sin(yaw)
-        fy = -(hx - x) * math.sin(yaw) + (hy - y) * math.cos(yaw)
-        dyaw = wrap(hyaw - yaw)
-        return self.step((max(-0.25, min(0.25, 4 * fx)), max(-0.2, min(0.2, 4 * fy)), max(-0.4, min(0.4, 4 * dyaw))))
+        e = np.array([(hx - x) * math.cos(yaw) + (hy - y) * math.sin(yaw), -(hx - x) * math.sin(yaw) + (hy - y) * math.cos(yaw),
+                      wrap(hyaw - yaw)])
+        # what the policy needs to be told to really stand still, learned as it goes (told nothing, the H2-X slides
+        # sideways 0.4 m in 10 s)
+        if np.abs(e[:2]).max() < 0.08 and abs(e[2]) < 0.1:
+            self.trim = np.clip(self.trim + 1.0 * e * E.DT, -0.15, 0.15)
+        v = np.clip(4.0 * e, (-0.25, -0.2, -0.4), (0.25, 0.2, 0.4)) + self.trim
+        return self.step((float(v[0]), float(v[1]), float(v[2])))
 
     def square_up(self, xy, tol=0.015):
         """The arm swings in a plane 0.2 m right of the body's centre: it cannot reach sideways. Turn on the spot so
         that plane passes through xy. Turning in place also shifts the body a little, so measure again and repeat."""
         h = self.h
+        ax, ay, _ = h.robot_pose()                 # the spot it turns on: the walking policies wander off it
         for _ in range(4):
             x, y, yaw = h.robot_pose()
             dx, dy = xy[0] - x, xy[1] - y
@@ -1895,13 +1952,13 @@ class HouseBot:
                 self.log(f"  (square up: target {f:.2f} ahead, {-left:.2f} right)")
             if rho < REACH_RIGHT + 0.05 or abs(-left - REACH_RIGHT) < tol:
                 return
-            goal = wrap(yaw + math.atan2(left, f) + math.asin(REACH_RIGHT / rho))
-            t0 = h.t
-            while h.t - t0 < 5.0:                  # firm small turns: the walking policy ignores tiny turn commands
-                e = wrap(goal - h.robot_pose()[2])
-                if abs(e) < 0.015:
-                    break
-                self.step((0.0, 0.0, math.copysign(min(0.5, max(0.25, 1.5 * abs(e))), e)))
+            dx, dy = xy[0] - ax, xy[1] - ay
+            goal = wrap(math.atan2(dy, dx) + math.asin(min(1.0, REACH_RIGHT / max(math.hypot(dx, dy), REACH_RIGHT))))
+            t0 = settled = h.t
+            while h.t - t0 < 5.0 and h.t - settled < 0.3:           # on the heading, and staying there
+                if abs(wrap(goal - h.robot_pose()[2])) > 0.02:
+                    settled = h.t
+                self.hold_step((ax, ay, goal))
             self.stand_still(0.5)
 
     def press(self, name):
@@ -1944,6 +2001,29 @@ class HouseBot:
             self.say("cant", why=f"I missed the {c['words'][0]}")
         return pressed
 
+    def reach_ahead(self, up):
+        """How far ahead of the body's centre the right hook reaches at a height over the floor, standing (m)."""
+        if getattr(self, "_reach", None) is None:
+            h = self.h
+            self.stand_still(0.4)
+            sh, el = (a.ravel() for a in np.meshgrid(np.linspace(-2.6, 0.4, 121), np.linspace(-2.1, 0.0, 85), indexing="ij"))
+            x, y, yaw = h.robot_pose()
+            p = h._hook_at(sh, el)
+            self._reach = ((p[:, 0] - x) * math.cos(yaw) + (p[:, 1] - y) * math.sin(yaw), p[:, 2] - h.floor_under(x, y))
+        f, z = self._reach
+        near = np.abs(z - up) < 0.02
+        return float(f[near].max()) if near.any() else 0.0
+
+    def spot_over(self, xy, hook_z):
+        """Where to stand to hold something over xy with the hook at a height: as far back as the arm allows, less a
+        little for its sag and the body's sway; closer if there is no room there."""
+        far = min(0.58, self.reach_ahead(hook_z - self.h.floor_z(*xy)) - 0.03)
+        for fwd in np.arange(far, min(0.29, far - 0.01), -0.04):
+            st = self.stand_point(xy, float(fwd), REACH_RIGHT)
+            if st is not None:
+                return st
+        return None
+
     def hold_over(self, xy, z_top, secs=2.0, clear=0.06, near_ok=0.10, need=0.75):
         """Hold what it carries over a point, its bottom just above z_top (to pour into, water, or drop into
         something). True if it was held there, steady, for most of secs."""
@@ -1953,11 +2033,7 @@ class HouseBot:
             return False
         half_h, hz = HS.OBJECTS[obj][1][-1], float(self.load_offset()[2])
         hook_z = z_top + clear + half_h + hz
-        # how far ahead the hook reaches at this height (measured: 0.36 m at 0.8 m up ... 0.6 m from 1.1 m up)
-        rel = hook_z - h.floor_z(*xy)
-        max_fwd = float(np.interp(rel, [0.8, 0.84, 0.9, 1.0, 1.1], [0.32, 0.38, 0.45, 0.53, 0.58]))
-        reach = sorted({min(0.42, max_fwd), max_fwd, max(0.3, max_fwd - 0.08)}, reverse=True)
-        st = self.find_spot(lambda: next(filter(None, (self.stand_point(xy, fwd, REACH_RIGHT) for fwd in reach)), None), xy)
+        st = self.find_spot(lambda: self.spot_over(xy, hook_z), xy)
         if st is None:
             self.say("cant", why=self.why_no_spot(xy))
             return False
@@ -2036,22 +2112,47 @@ class HouseBot:
                      f"bottom {p[2] - half_h - z_top:+.2f} m above it; IK error {err:.2f})")
         return held >= need * secs
 
+    def emptiest(self, cname, rad):
+        """The places in a container to put something of this radius, most room first: its middle, unless things are
+        heaped up there and lie clearly lower to one side (looking down into it)."""
+        import mujoco
+        h = self.h
+        c = h.b.containers[cname]
+        x0, x1, y0, y1 = c["box"]
+        mid = ((x0 + x1) / 2, (y0 + y1) / 2)
+        gid, spots = np.zeros(1, np.int32), []
+        room = [max(0.0, (b - a) / 2 - rad - 0.05) for a, b in ((x0, x1), (y0, y1))]
+        for kx in (0, -1, 1):
+            for ky in (0, -1, 1):
+                x, y = mid[0] + kx * room[0], mid[1] + ky * room[1]
+                heap = c["bottom"]
+                for a in range(9):                             # the middle of the footprint and eight points round it
+                    r = 0.0 if a == 8 else 0.8 * rad
+                    p = np.array([x + r * math.cos(a * math.pi / 4), y + r * math.sin(a * math.pi / 4), c["rim"] + 0.25])
+                    dist = mujoco.mj_ray(h.e.m, h.e.d[0], p, np.array([0.0, 0.0, -1.0]), None, 1, -1, gid)
+                    if dist >= 0:
+                        heap = max(heap, p[2] - dist)
+                spots.append((round(heap + 0.25 * math.dist((x, y), mid), 4), (x, y)))
+        return [xy for _, xy in sorted(spots)]
+
     def drop_into(self, cname):
         """Hold what it carries over a bin, box or hamper and let go."""
         h = self.h
         obj = h.holding
         c = h.b.containers[cname]
         x0, x1, y0, y1 = c["box"]
-        xy = ((x0 + x1) / 2, (y0 + y1) / 2)
         name = HS.OBJECTS[obj][5][0]
-        # the load hangs where the hook caught its handle bar (up to a few cm off its centre): what matters is that it
-        # lands inside, so the tolerance is the opening less the object's size
-        rad = HS.OBJECTS[obj][1][0]
-        near = max(0.08, min(x1 - x0, y1 - y0) / 2 - 0.6 * rad)
         # dropped from at least 0.95 m up: a low-held load (clothes taken by the fabric) leaves the arm too short a
         # reach to find anywhere to stand round a bin in a corner
         half_h, hz = HS.OBJECTS[obj][1][-1], float(self.load_offset()[2])
-        clear = max(0.12, h.floor_z(*xy) + 0.95 - (c["rim"] + half_h + hz))
+        clear = max(0.12, h.floor_z((x0 + x1) / 2, (y0 + y1) / 2) + 0.95 - (c["rim"] + half_h + hz))
+        spots = self.emptiest(cname, float(max(HS.OBJECTS[obj][1][:2])))
+        hook_z = c["rim"] + clear + half_h + hz
+        xy = next((p for p in spots if self.spot_over(p, hook_z) is not None), spots[0])
+        # the load hangs where the hook caught its handle bar (up to a few cm off its centre): what matters is that it
+        # lands inside, so the tolerance is the opening less the object's size
+        rad = HS.OBJECTS[obj][1][0]
+        near = max(0.08, min(xy[0] - x0, x1 - xy[0], xy[1] - y0, y1 - xy[1]) - 0.6 * rad)
         ok = self.hold_over(xy, c["rim"], secs=1.0, clear=clear, near_ok=near)
         if not ok and h.holding is not None:
             self.retract()
@@ -2060,7 +2161,11 @@ class HouseBot:
             self.say("cant", why=f"I couldn't get the {name} over the {c['words'][0]}")
             if h.holding is not None:
                 self.release()                          # let it go here rather than wander about holding it
+                self.stand_still(1.2)
                 self.retract()
+            if h.in_container(obj, cname):              # it went in all the same
+                self.say(f"The {name} is in the {c['words'][0]} after all.")
+                return True
             return False
         self.release()
         self.stand_still(1.2)

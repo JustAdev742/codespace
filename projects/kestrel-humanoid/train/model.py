@@ -47,7 +47,7 @@ STAND_HIP, REACH_FWD, CROUCH_FWD, LOW_HANDLE, LOW_REACH = 0.81, 0.42, 0.31, 0.78
 CROUCH = [(0.52, (0.56, 0.4)), (0.45, (0.52, 0.5)), (0.0, (0.48, 0.6))]
 # low tables: bent over at the hips with the shins nearly upright, clear of the table's edge (a squat pushed the knees
 # into it): from this handle height, (z_hip, torso pitch), the hook this far ahead. Bodies without it squat
-BEND = (0.42, (0.72, 0.95), 0.46)
+BENDS = [(0.42, (0.72, 0.95), 0.46)]
 SIT_Z = 0.47                      # hip height above the ankle seated on the 46 cm chair (the sit and stand-up plans)
 STIFF_ANKLE = 1.0                 # extra ankle stiffness for planned whole-body motions (brain/skills.py World.stiff)
 WALK_POLICY, BODY_NAME = "s1fast", "KESTREL S1"     # the house's walking policy (train/runs/<name>) and the body's name
@@ -55,7 +55,7 @@ WALK_SMOOTH = 0.0                 # the low-pass on joint targets the walking po
 WHOLE, EXTRA_JOINTS = False, []   # the G1 with all 29 joints under MotionBricks and SONIC (model_g1.py)
 UNITREE = {"h2x": "model_h2x", "g1": "model_g1"}   # bodies built on Unitree's official models
 if _V in UNITREE:                    # Unitree H2-X (on the H2 model): model_h2x.py; Unitree G1: model_g1.py
-    BEND = None
+    BENDS = []
     import importlib
     H2X = importlib.import_module(UNITREE[_V])
     DEFAULT, KP, KD = dict(H2X.DEFAULT), dict(H2X.KP), dict(H2X.KD)
@@ -64,7 +64,7 @@ if _V in UNITREE:                    # Unitree H2-X (on the H2 model): model_h2x
     STAND_HIP, REACH_FWD, CROUCH_FWD, LOW_HANDLE, CROUCH = H2X.STAND_HIP, H2X.REACH_FWD, H2X.CROUCH_FWD, H2X.LOW_HANDLE, H2X.CROUCH
     LOW_REACH, SIT_Z, STIFF_ANKLE, RISE, SIT = H2X.LOW_REACH, H2X.SIT_Z, H2X.STIFF_ANKLE, H2X.RISE, H2X.SIT
     REACH_SOLVE, ARM_GRAVITY_COMP, CALM_S = H2X.REACH_SOLVE, H2X.ARM_GRAVITY_COMP, H2X.CALM_S
-    WALK_POLICY, BODY_NAME = H2X.WALK_POLICY, H2X.BODY_NAME
+    WALK_POLICY, BODY_NAME, TRIM, BENDS = H2X.WALK_POLICY, H2X.BODY_NAME, H2X.TRIM, getattr(H2X, "BENDS", [])
     WALK_SMOOTH = getattr(H2X, "WALK_SMOOTH", 0.0)
     WHOLE = getattr(H2X, "WHOLE", False)
     EXTRA_JOINTS = H2X.extra_joints() if WHOLE else []

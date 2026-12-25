@@ -279,24 +279,33 @@ def new_suite(suite, k, h, bot, rng, stats):
         ok = ok and h.room_of(x, y) == b
         return ok, f"{a} -> {b}" + (f" carrying the {carry}" if carry else "") + f" ({HS.RISER * 100:.0f} cm stairs)"
     if suite == "tidy":
+        # (placing the robot puts the whole house back as it was: so first the robot, then the mess)
+        h.place_robot(*h.b.rooms["landing"]["centre"], rng.uniform(-m_.pi, m_.pi))
         spots = []
-        for o in HS.TOYS + HS.CLOTHES:                    # a different mess every trial
-            for _ in range(200):
+        for o in HS.TOYS:                                 # a different mess every trial
+            for _ in range(500):
                 x0, x1, y0, y1 = h.b.rooms["kids room"]["box"]
                 p = (rng.uniform(x0 + 0.5, x1 - 0.5), rng.uniform(y0 + 0.5, y1 - 0.5))
                 if not h.occupied(*p, 0.35, static=True) and all(m_.dist(p, q) > 0.6 for q in spots):
                     spots.append(p)
                     h.set_obj(o, p[0], p[1], h.floor_z(*p), rng.uniform(-m_.pi, m_.pi))
                     break
-        h.place_robot(*h.b.rooms["landing"]["centre"], m_.pi)
+        places = [tuple(h.obj_pos(o)) for o in HS.CLOTHES]   # the clothes in another order on the drawers
+        rng.shuffle(places)
+        for o, (x, y, z) in zip(HS.CLOTHES, places):
+            h.set_obj(o, x + rng.uniform(-0.03, 0.03), y, z - HS.OBJECTS[o][1][-1])
         return c.tidy_room()
     if suite == "washup":                                 # mugs left about the house first
-        for mug, (x, y, top) in zip(HS.MUGS, [(6.6, 2.2, HS.Z0 + 0.75), (11.2, 2.6, 0.434), (10.6, 9.3, HS.Z0 + 0.75),
-                                               (3.2, 2.6, HS.Z0 + 0.92)]):
-            h.set_obj(mug, x, y, top)
+        x, y = random_spot(h, rng)
+        h.place_robot(x, y, rng.uniform(-m_.pi, m_.pi))
+        for mug, (x, y, top, dx) in zip(HS.MUGS, [(6.9, 2.2, HS.Z0 + 0.75, 0.5), (11.4, 2.6, 0.434, 0.3),
+                                                   (10.6, 9.3, HS.Z0 + 0.75, 0.1), (3.2, 2.6, HS.Z0 + 0.92, 0.2)]):
+            h.set_obj(mug, x + rng.uniform(-dx, dx), y + rng.uniform(-0.03, 0.03), top, rng.uniform(-m_.pi, m_.pi))
         return c.wash_up()
     if suite == "vacuum":
         room = ["dining room", "living room", "kids room", "bedroom", "study"][k % 5]
+        x, y = random_spot(h, rng)
+        h.place_robot(x, y, rng.uniform(-m_.pi, m_.pi))
         return c.vacuum(room, seed=k)
     if suite in CHORES:
         x, y = random_spot(h, rng)                       # start somewhere different each trial (same floor as you)
@@ -313,8 +322,8 @@ def new_suite(suite, k, h, bot, rng, stats):
         ok = all(bot.go(r) for r in goals)
         return ok, "errands with the dog about: " + " -> ".join(goals)
     if suite == "spill":
-        h.put_spill(2.6, 1.6)                              # in front of the cooker, where the robot walks
         h.place_robot(7.5, 3.6, m_.pi)
+        h.put_spill(2.6, 1.6)                              # in front of the cooker, where the robot walks
         near = [9.9]
         step0 = h.step
 
@@ -358,9 +367,9 @@ def new_suite(suite, k, h, bot, rng, stats):
         return bot.fetch(obj, to=dest), f"lights off: find the {obj}, take it to the {dest}"
     if suite == "clutter":
         toy = HS.TOYS[k % len(HS.TOYS)]
-        i = 3 + k % 5
-        h.set_obj(toy, -HS.TREAD * (i - 0.5), 5.9 + rng.uniform(-0.25, 0.25), HS.Z0 + HS.RISER * i)
+        i = 1 + k % 5                                      # on the lowest it can be cleared from the floor; higher up not
         h.place_robot(*h.b.rooms["hall"]["centre"], m_.pi)
+        h.set_obj(toy, -HS.TREAD * (i - 0.5), 5.9 + rng.uniform(-0.25, 0.25), HS.Z0 + HS.RISER * i)
         ok = bot.go("kids room")
         on_stairs = h.in_box(h.obj_pos(toy), h.b.flights[0]["box"])
         return (ok and not on_stairs) or (not ok and not bot.sup.latched), (
