@@ -1,6 +1,7 @@
 // What it is like to have it be true. Everything here is about her own body: how fast it goes, how much
 // room it takes, what it does on wet stone. What it does to a town is in `town.ts`.
 
+import type { Craft } from './firsthand.ts';
 import { CRIES } from './cries.ts';
 import { burden } from './load.ts';
 import { scaleOf } from './sayings.ts';
@@ -14,7 +15,11 @@ export interface Life {
   tales: Tale[];
   /** Who she is in each place: the Sayings she has there, and what they call her. */
   known: { town: string; name: string | null; said: Saying[]; gaps: Tale['gaps'] }[];
+  /** Who has met her, and what they showed her how to do. */
+  firsthand: number[];
+  craft: Craft[];
 }
+export const freshLife = (hero: number): Life => ({ hero, tales: [], known: [], firsthand: [], craft: [] });
 
 /** What she has of this, if she has it, and if it isn't out just now. */
 export const has = (h: Hero, thing: ThingId): Saying | null => {

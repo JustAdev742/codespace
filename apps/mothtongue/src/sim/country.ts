@@ -3,7 +3,7 @@
 
 import { bonfire } from './bonfire.ts';
 import type { Camp } from './camp.ts';
-import type { Life } from './legend.ts';
+import { freshLife, type Life } from './legend.ts';
 import { floorAt, pushOut } from './solids.ts';
 import { CROWD_POST, DAY_POST, DUSK_STOPS, DUSK_VIGIL, SOUL_KEYS, STOPS, VIGILS, duchessOf, furnitureOf, isHill, isStray, makeSoul, nightPosts, type AnyKey, type HillKey, type LampKind, type Post, type Soul, type SoulAct, type SoulKey, type Stop, type StrayKey } from './souls.ts';
 import { taleOfTheFerry } from './legend.ts';
@@ -220,7 +220,7 @@ export function openCountry(world: World, dusk = false): World {
     far: 0,
     day: 0,
     town: freshTown(),
-    life: world.heroes.map((h) => ({ hero: h.id, tales: [], known: [] })),
+    life: world.heroes.map((h) => freshLife(h.id)),
     absent: null,
     camp: null,
   };

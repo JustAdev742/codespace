@@ -13,6 +13,8 @@ import { clamp, flat, forward, rightOf, wrap, type Vec3 } from './vec.ts';
 
 export const KNOT_R = 1.2;
 export const KNOT_APART = 5;
+/** On a stage there isn't the room. */
+const apart = (world: World): number => (world.phase === 'stage' ? 1.7 : KNOT_APART);
 /** Once a hero is this close, a knot stays where it is. */
 export const KNOT_HOLDS = 2;
 export const KNOTS_SHOWN = 4;
@@ -247,7 +249,7 @@ function herOffer(world: World, hero: Hero, taken: readonly Knot[]): Offer | nul
     if (!prop.on) continue;
     for (const pos of spotsFor(world, eye, prop)) {
       if (!clear(world, pos.x, pos.z, pos.y, 0.42)) continue;
-      if (taken.some((k) => flat(k.pos, pos) < KNOT_APART)) continue;
+      if (taken.some((k) => flat(k.pos, pos) < apart(world))) continue;
       const sight = herSights(world, up, hero, pos).find((s) => s.prop === prop.id);
       if (!sight) continue;
       const away = flat(hero.pos, pos);
@@ -306,7 +308,7 @@ export function tieUnderfoot(world: World, hero: Hero): void {
   if (!hero.grounded || hero.knots.some((k) => k.pinned)) return;
   const seen = whoWouldShout(world, hero);
   if (!seen) return;
-  hero.knots = hero.knots.filter((k) => k.prop !== seen.sight.prop && flat(k.pos, hero.pos) >= KNOT_APART).slice(0, KNOTS_SHOWN - 1);
+  hero.knots = hero.knots.filter((k) => k.prop !== seen.sight.prop && flat(k.pos, hero.pos) >= apart(world)).slice(0, KNOTS_SHOWN - 1);
   hero.knots.push({
     id: ++world.ids,
     prop: seen.sight.prop,
@@ -325,13 +327,13 @@ export function tieUnderfoot(world: World, hero: Hero): void {
 export function tieKnots(world: World, hero: Hero, dt: number): void {
   // One person on their own has nobody to shout it to. That fight is only a fight. And a crowd that
   // has just been made to look silly takes a moment to be ready to do it again.
-  const foolish = !hero.cry && world.t < hero.shy;
+  const foolish = (!hero.cry || world.phase === 'stage') && world.t < hero.shy;
   if (!crowded(world)) {
     hero.knots = [];
     hero.frames = [];
     return;
   }
-  if (world.heroes.length > 1) {
+  if (world.heroes.length > 1 && hero !== world.rival) {
     // Nobody can see their own, when there is somebody else to see it for them.
     hero.knots = [];
     tieFrames(world, hero, dt);
@@ -372,14 +374,14 @@ export function tieKnots(world: World, hero: Hero, dt: number): void {
 
   const next: Knot[] = kept.filter((k) => k.pinned);
   if (foolish) {
-    // One she has already reached is still a promise.
-    hero.knots = next;
+    // One she has already reached is still a promise. On a stage they are still clapping the last one.
+    hero.knots = world.phase === 'stage' && hero.cry ? [] : next;
     return;
   }
   // One of them is always for whoever is on the wall. She would be very disappointed otherwise.
   const hers = kept.find((k) => k.witness === PELL);
   const wants = hers ? null : herOffer(world, hero, next);
-  if (hers && !next.includes(hers) && next.every((k) => flat(k.pos, hers.pos) >= KNOT_APART)) next.push(hers);
+  if (hers && !next.includes(hers) && next.every((k) => flat(k.pos, hers.pos) >= apart(world))) next.push(hers);
   for (const o of [...(wants ? [wants] : []), ...offers(world, hero)]) {
     if (next.length >= KNOTS_SHOWN) break;
     const by = o.witness === PELL;
@@ -387,7 +389,7 @@ export function tieKnots(world: World, hero: Hero, dt: number): void {
     const old = kept.find((k) => k.prop === o.prop.id && (k.witness === PELL) === by);
     // A knot that still works is left where it is. People have already started running for it.
     const pos = old ? old.pos : o.pos;
-    if (next.some((k) => flat(k.pos, pos) < KNOT_APART)) continue;
+    if (next.some((k) => flat(k.pos, pos) < apart(world))) continue;
     if (old) {
       old.score = o.score;
       next.push(old);

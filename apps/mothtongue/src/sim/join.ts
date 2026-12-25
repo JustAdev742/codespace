@@ -6,7 +6,7 @@ import { LOGS, beatsOf } from './camp.ts';
 import { soul, put, type Country } from './country.ts';
 import { RING, hearth, gone, sitHer } from './fire.ts';
 import { emit, say } from './harm.ts';
-import { taleOfTheDark } from './legend.ts';
+import { taleOfTheDark, freshLife } from './legend.ts';
 import { PELL } from './pell.ts';
 import type { World } from './types.ts';
 import { yawTo } from './vec.ts';
@@ -27,7 +27,7 @@ export function joins(world: World): boolean {
   const h = makeHero(1, LOGS.friend.x, LOGS.friend.z, LOGS.yaw);
   world.heroes.push(h);
   world.heroes.forEach((q) => (q.knots = []));
-  c.life.push(c.absent ?? { hero: 1, tales: [], known: [] });
+  c.life.push(c.absent ?? freshLife(1));
   c.absent = null;
   if (camp.part === 'field') {
     h.pos.y = world.ground(h.pos.x, h.pos.z);

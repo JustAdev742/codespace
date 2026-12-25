@@ -187,6 +187,8 @@ export function makeHero(id: number, x: number, z: number, yaw: number): Hero {
     size: 1,
     curse: null,
     second: null,
+    shed: null,
+    craft: [],
   };
 }
 
@@ -306,6 +308,7 @@ export function bonfire(seed: number, heroes = 1): World {
     first: null,
     pell: null,
     upland: null,
+    fair: null,
     place: null,
     rival: null,
     used: new Set(),

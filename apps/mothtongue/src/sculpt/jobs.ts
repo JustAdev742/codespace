@@ -68,12 +68,13 @@ const with_ = (b: Baked, steps: readonly number[]): Baked => ({ ...b, less: less
 
 const puppet = (f: Figure & { seam?: P3[] }, far: boolean): Puppet => ({ skin: with_(pack(skinOf(f)), NEARBY), far: far ? with_(pack(skinOf(f, true)), ACROSS) : null, shade: with_(pack(shadeOf(f)), DARK), frame: f.frame, rest: f.rest, seam: f.seam ?? [] });
 
-export type Job = { kind: 'hero' } | { kind: 'friend' } | { kind: 'folk'; id: number } | { kind: 'soul'; key: AnyKey } | { kind: 'thing'; name: ThingName } | { kind: 'hands' } | { kind: 'paint'; layer: number };
+export type Job = { kind: 'hero' } | { kind: 'friend' } | { kind: 'player' } | { kind: 'folk'; id: number } | { kind: 'soul'; key: AnyKey } | { kind: 'thing'; name: ThingName } | { kind: 'hands' } | { kind: 'paint'; layer: number };
 
 export function run(job: Job): Made | Puppet | Paint {
   if (job.kind === 'paint') return { paint: layerOf(job.layer) };
   if (job.kind === 'hero') return puppet(heroFigure(), true);
   if (job.kind === 'friend') return puppet(friendFigure(), true);
+  if (job.kind === 'player') return puppet(heroFigure('player'), true);
   if (job.kind === 'folk') return puppet(folkFigure(job.id), true);
   if (job.kind === 'soul') return puppet(isHill(job.key) ? hillFigure(job.key) : isHome(job.key) ? homeFigure(job.key) : soulFigure(job.key), true);
   if (job.kind === 'hands' || (BENCH as readonly ThingName[]).includes(job.name)) {

@@ -1,3 +1,5 @@
+import type { Fair } from './fair.ts';
+import type { Craft } from './firsthand.ts';
 import type { Country } from './country.ts';
 import type { Mien } from './fire.ts';
 import type { First, Part } from './first.ts';
@@ -290,6 +292,7 @@ export type HeroState =
   | 'speak'
   // in front of everybody
   | 'held'
+  | 'bow'
   | 'wedged'
   | 'sit'
   // with something in her arms, or having something done to her
@@ -414,6 +417,10 @@ export interface Hero {
   curse: { id: Rude; until: number } | null;
   /** Whoever is being the other half of her. */
   second: number | null;
+  /** What she would be wearing, if she weren't standing next to somebody who has met her. */
+  shed: Saying[] | null;
+  /** What she has been shown how to do. */
+  craft: Craft[];
 }
 
 /** Three things that he says to people. */
@@ -489,6 +496,9 @@ export type SimEvent =
   /** Him, and what he has just done. */
   | { type: 'giant'; act: string; x?: number; z?: number; n?: number }
   | { type: 'settled'; how: string }
+  | { type: 'shed'; hero: number; on: boolean; who: number }
+  | { type: 'learns'; hero: number; who: number; craft: Craft }
+  | { type: 'duel'; act: string; hero?: number; who?: number; x?: number; z?: number; n?: number }
   | { type: 'hem'; act: string; n?: number }
   | { type: 'blow'; blow: number; who: number }
   | { type: 'slam'; hero: number; x: number; z: number; r: number }
@@ -635,6 +645,8 @@ export interface World {
   pell: Pell | null;
   /** The pass, and him in it, and three houses. Null, and she isn't there. */
   upland: Upland | null;
+  /** Low Carding, on a market day, and somebody else being her in the middle of it. */
+  fair: Fair | null;
   /** How far anybody can go, where it isn't a field or a road or a hill with a village on it. */
   place: Place | null;
   /** Somebody else being her. Nobody is playing them. */

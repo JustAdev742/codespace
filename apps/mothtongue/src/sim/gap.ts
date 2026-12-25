@@ -8,6 +8,8 @@ import { bonfire } from './bonfire.ts';
 import { FIRST_NIGHT, tagAlong, type Before } from './camp.ts';
 import { openCountry, send, soul, stepSoul, type Country } from './country.ts';
 import { lightIt, solidsOfDrove, stepDrove, windowsOf } from './drove.ts';
+import { struckOnStage, surely, swungOnStage } from './fair.ts';
+import { boards, solidsOfFair } from './fairground.ts';
 import { glimpse, PART_HEIGHT } from './glimpse.ts';
 import { emit, knock, outOfIt, say, setState } from './harm.ts';
 import { hurt } from './hero.ts';
@@ -218,9 +220,10 @@ export const COMES_UP = { s: -54, q: 3.2 } as const;
 export function theGap(seed: number, heroes = 1, said: readonly (readonly Saying[])[] = [], before: Before = FIRST_NIGHT): World {
   const world = openCountry(bonfire(seed, heroes));
   const c = world.country as Country;
-  world.ground = uplandY;
+  // And whatever somebody has built on it.
+  world.ground = (x, z) => Math.max(uplandY(x, z), boards(x, z));
   world.place = UPLAND;
-  world.solids = [...solidsOfUpland(), ...HIS.map(nothing), ...solidsOfDrove()];
+  world.solids = [...solidsOfUpland(), ...HIS.map(nothing), ...solidsOfDrove(), ...solidsOfFair()];
   world.props = propsOfUpland();
   world.phase = 'pass';
   world.phaseT = 0;
@@ -1096,10 +1099,11 @@ function loseIt(world: World): void {
     }
 }
 
-THERE.rung = rungInUpland;
-THERE.struck = struckInUpland;
-THERE.swung = swingAtHim;
-THERE.held = holdUp;
+THERE.rung = (world, h) => (world.fair ? undefined : rungInUpland(world, h));
+THERE.struck = (world, h, reach, arc, touched) => (world.fair ? struckOnStage : struckInUpland)(world, h, reach, arc, touched);
+THERE.swung = (world, h, b, front) => (world.fair ? swungOnStage : swingAtHim)(world, h, b, front);
+THERE.held = (world, h) => (world.fair ? undefined : holdUp(world, h));
+THERE.sure = surely;
 
 /** How far on she has got: past him, past Hem, and down to the fire. */
 export function progress(p: { x: number; z: number }): number {

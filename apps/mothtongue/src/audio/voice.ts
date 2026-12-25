@@ -98,6 +98,7 @@ const HILLFOLK: readonly Voice[] = [
   /* Tethera */ v(160, 0.98, 0.36, 0.1, 0, 0.2, 1.0, 0.8),
   /* Flint */ v(176, 1.03, 0.06, 0.1, 0, 0.05, 0.94, 0.45),
   /* Hale */ v(108, 0.95, 0.08, 0.1, 0, 0.05, 0.92, 0.45),
+  /* Jessamy Lark, who has been told they have a lovely speaking voice */ v(186, 1.04, 0.04, 0.12, 0.22, 0.14, 0.94, 1.95),
 ];
 const FIRST_HILL = 140;
 /** Whoever has come to keep her company. */

@@ -12,16 +12,24 @@ export interface Room {
 
 /** The nearest bit of a way, and how far off it is. */
 export function onWay(way: readonly P[], x: number, z: number): { d: number; x: number; z: number } {
-  let best = { d: Infinity, x, z };
+  let least = Infinity;
+  let [bx, bz] = [x, z];
   for (let k = 0; k < way.length - 1; k++) {
-    const [a, b] = [way[k] as P, way[k + 1] as P];
-    const [lx, lz] = [b.x - a.x, b.z - a.z];
+    const a = way[k] as P;
+    const b = way[k + 1] as P;
+    const lx = b.x - a.x;
+    const lz = b.z - a.z;
     const t = clamp(((x - a.x) * lx + (z - a.z) * lz) / (lx * lx + lz * lz || 1), 0, 1);
-    const [px, pz] = [a.x + lx * t, a.z + lz * t];
-    const d = Math.hypot(x - px, z - pz);
-    if (d < best.d) best = { d, x: px, z: pz };
+    const px = a.x + lx * t;
+    const pz = a.z + lz * t;
+    const d = (x - px) * (x - px) + (z - pz) * (z - pz);
+    if (d < least) {
+      least = d;
+      bx = px;
+      bz = pz;
+    }
   }
-  return best;
+  return { d: Math.sqrt(least), x: bx, z: bz };
 }
 
 export interface Place {
@@ -56,6 +64,8 @@ export function placeOf(list: readonly Room[]): Place {
         const o = onWay(r.way, pos.x, pos.z);
         if (r.r - o.d <= most) continue;
         most = r.r - o.d;
+        // Room enough here is room enough.
+        if (most >= radius) return false;
         to = { ...o, r: r.r };
       }
       if (most >= radius || to.d < 1e-6) return false;

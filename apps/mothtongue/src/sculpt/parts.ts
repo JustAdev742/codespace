@@ -404,11 +404,12 @@ export function weapon(kind: 'club' | 'horn', seed = 0): Lump[] {
 }
 
 /** The iron Tongue: the clapper of a big bell. Gripped at zero by its loop, ball end up. */
-export function tongue(): Lump[] {
+/** Or one that is made of wood, and has been painted by somebody who had it described to them. */
+export function tongue(prop = false): Lump[] {
   // Black where it was cast, brown where the rain has been at it, and grey where it has been hitting things.
-  const iron: Skin = { ...metal('iron', 0.9), rough: 0.6, scale: 1.7 };
-  const worn: Skin = { ...metal('iron', 2.1), rough: 0.46, scale: 1.7 };
-  const grip = leather('bark', 0.8);
+  const iron: Skin = prop ? { ...timber('timberPale', 0.95), scale: 3.2 } : { ...metal('iron', 0.9), rough: 0.6, scale: 1.7 };
+  const worn: Skin = prop ? { ...leather('slate', 1.7), rough: 0.5, scale: 1.4 } : { ...metal('iron', 2.1), rough: 0.46, scale: 1.7 };
+  const grip = leather(prop ? 'madder' : 'bark', prop ? 1.3 : 0.8);
   const pit = (f: Field, k = 1): Field => rough(f, (x, y, z) => (noise3(x * 26, y * 22, z * 26) * 0.0045 + noise3(x * 70, y * 70, z * 70) * 0.0018 + 0.004 * noise3(x * 9 + 3, y * 9, z * 9)) * k);
   return [
     lump(pit(ring([0, -0.1, 0], 0.052, 0.074, 0.019, [0, 0, 1.57])), W, worn, 0.014),
@@ -420,6 +421,8 @@ export function tongue(): Lump[] {
     lump(pit(egg([0, 0.82, 0], [0.146, 0.152, 0.146]), 0.8), W, worn, 0.04),
     lump(pit(limb([0, 0.92, 0], [0, 1.055, 0], 0.058, 0.038)), W, iron, 0.034),
     // The crack.
-    lump(slab([0.128, 0.84, 0.035], [0.055, 0.14, 0.005], 0.002, [0.2, 0.3, 0.1]), W, iron, 0.004, { cut: true }),
+    prop
+      ? lump(slab([0.118, 0.84, 0.035], [0.06, 0.13, 0.009], 0.002, [0.2, 0.3, 0.1]), W, leather('black', 1), 0, { dab: true })
+      : lump(slab([0.128, 0.84, 0.035], [0.055, 0.14, 0.005], 0.002, [0.2, 0.3, 0.1]), W, iron, 0.004, { cut: true }),
   ];
 }

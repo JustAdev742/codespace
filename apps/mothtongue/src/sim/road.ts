@@ -460,7 +460,7 @@ export function stepRoad(world: World, dt: number): void {
   const light = c.dusk && c.far < DUSK ? (c.far - 3) / (DUSK - 3) - 1 : Math.max(0, (Math.min(c.far, HOME) - DAWN) / (HOME - DAWN));
   if (c.dusk && c.told.length === 0 && !c.speech && !c.moth) theyWereThere(world);
   if (c.camp && world.phase !== 'town' && world.phase !== 'gate') c.day = c.camp.part === 'sleep' ? skyOf(world) : approach(c.day, skyOf(world), dt / (world.upland ? 17 : 5));
-  else c.day = world.phase === 'town' || world.phase === 'gate' ? c.day + dt / 110 : approach(c.day, light, dt / 7);
+  else c.day = world.phase === 'town' || world.phase === 'gate' ? c.day + dt / (world.upland ? 380 : 110) : approach(c.day, light, dt / 7);
   stepRunner(world, dt);
   stepSpeech(world, dt);
   stepMoth(world, dt);

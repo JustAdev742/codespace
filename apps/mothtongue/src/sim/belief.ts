@@ -10,6 +10,7 @@ import { ASTONISHED, CATCH, DOUBT, FIZZLE, take } from './lines.ts';
 import { eyeOf, knotFor, whoWouldShout, type Onlooker } from './knots.ts';
 import { bodies } from './powers.ts';
 import { joinOn, letGoOf } from './second.ts';
+import { THERE } from './there.ts';
 import type { Hero, Person, World } from './types.ts';
 import { flat, yawTo } from './vec.ts';
 
@@ -89,7 +90,7 @@ export function startCry(world: World, h: Hero, seen: Onlooker, how: Aloud | nul
     routed: 0,
   });
   // Nobody describes a legend with a torn coat.
-  h.stitches = Math.min(5, h.stitches + 2);
+  h.stitches = Math.min(5, h.stitches + (h.craft.includes('darned') ? 3 : 2));
   emit(world, { type: 'cry', hero: h.id, cry: sight.cry, shouter: who.id, prop: sight.prop });
   if (!man) {
     // It isn't somebody who has to be made to believe it. It only has to be heard.
@@ -148,9 +149,11 @@ function spread(world: World, h: Hero): Person | null {
   let best: { from: number; to: Person; d: number } | null = null;
   for (const to of world.people) {
     if (to.kind !== 'recruit' || to.belief?.cry === c.id || to.spent.includes(c.id) || !CAN_HEAR.has(to.state)) continue;
+    const more = THERE.sure(world, h, to);
+    if (more === null) continue;
     for (const from of telling) {
       const d = flat(from.pos, to.pos);
-      if (d <= from.reach && (!best || d < best.d)) best = { from: from.id, to, d };
+      if (d <= from.reach && (!best || d + more < best.d)) best = { from: from.id, to, d: d + more };
     }
   }
   if (best) convert(world, h, best.to, best.from);

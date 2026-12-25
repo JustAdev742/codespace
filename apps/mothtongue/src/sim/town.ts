@@ -684,7 +684,7 @@ function port(world: World, dt: number): void {
 /** Whatever is in the way of the iron. Returns whether anything was. */
 export function struckInTown(world: World, h: Hero, reach: number, arc: number, hit: string[]): boolean {
   const c = world.country;
-  if (!c || (world.phase !== 'town' && world.phase !== 'gate')) return false;
+  if (!c || world.upland || (world.phase !== 'town' && world.phase !== 'gate')) return false;
   const facing = (p: { x: number; z: number }, more = 0): boolean => flat(p, h.pos) < 0.7 || (flat(p, h.pos) < reach + more && Math.abs(wrap(yawTo(h.pos, p) - h.aim)) < arc);
   let any = false;
   const once = (id: string, act: () => void): void => {
@@ -737,7 +737,7 @@ function knock(world: World): void {
 
 export function rungInTown(world: World, h: Hero): void {
   const c = country(world);
-  if (world.phase !== 'town') return;
+  if (world.phase !== 'town' || world.upland) return;
   if (!c.town.port.how) {
     const how = opens(h, 'ring');
     if (how) openPort(world, h, how);
@@ -751,7 +751,7 @@ export function rungInTown(world: World, h: Hero): void {
       }
 }
 export function burstInTown(world: World, h: Hero): void {
-  if (world.phase !== 'town' || town(world).port.how) return;
+  if (world.phase !== 'town' || world.upland || town(world).port.how) return;
   const how = opens(h, 'dodge');
   if (how) openPort(world, h, how);
 }

@@ -6,9 +6,14 @@ import { bonfire } from '../sim/bonfire.ts';
 import { beginAtHome, type First, type Part } from '../sim/first.ts';
 import { step } from '../sim/step.ts';
 import type { World } from '../sim/types.ts';
-import { theGap } from '../sim/gap.ts';
+import { soul } from '../sim/country.ts';
+import { sitsDown } from '../sim/drove.ts';
+import { LEAST, theGap } from '../sim/gap.ts';
+import { taleOfTheFerry } from '../sim/legend.ts';
+import { HOME } from '../sim/souls.ts';
+import { beside } from '../sim/valley.ts';
 import { idle } from '../sim/step.ts';
-import type { Saying } from '../sim/tale.ts';
+import type { Saying, Tale } from '../sim/tale.ts';
 import { Hiker, type Errand } from './hiker.ts';
 import { Villager, type Errands } from './villager.ts';
 
@@ -31,5 +36,38 @@ export function overTheTop(seed: number, errands: readonly Errand[], secs = 0, s
     step(w, w.heroes.map((h, k) => (k === 0 ? mind.play(w, h, 1 / 60) : idle(h.view))));
     w.events.length = 0;
   }
+  return w;
+}
+
+/** The next morning, and in sight of the gap in the wall, and this is what has got there first. */
+export function marketDay(seed = 3, tales: readonly Tale[] = [taleOfTheFerry(0)], heroes = 1, hem: 'lit' | 'pale' | 'out' = 'lit'): World {
+  const w = theGap(seed, heroes);
+  const c = w.country as NonNullable<World['country']>;
+  const up = w.upland as NonNullable<World['upland']>;
+  Object.assign(up, { answer: 'kinder', settled: 1, lamb: 'home', far: 1 });
+  Object.assign(up.grutch, { k: LEAST, act: 'sit' });
+  up.hem.lit = hem;
+  sitsDown(w);
+  const camp = c.camp as NonNullable<typeof c.camp>;
+  Object.assign(camp, { part: 'up', t: 6, slept: true });
+  camp.once.push('up');
+  c.tales = w.heroes.map((h, i) => ({ ...((tales[i] ?? tales[0]) as Tale), who: h.id }));
+  c.tale = c.tales[0] as Tale;
+  w.phase = 'road';
+  w.phaseT = 9;
+  c.open = true;
+  c.far = HOME - 18;
+  c.day = 0.34;
+  for (const k of camp.round) soul(w, k).act = 'gone';
+  w.heroes.forEach((h, n) => {
+    const at = beside(51, -0.5 + n * 1.3);
+    Object.assign(h, { state: 'move', st: 0, mien: null, yaw: at.yaw, view: at.yaw, said: [] });
+    h.pos = { x: at.x, y: w.ground(at.x, at.z), z: at.z };
+    h.dry = { ...h.pos };
+  });
+  const p = soul(w, 'pell');
+  const at = beside(50, 1.1);
+  Object.assign(p, { act: 'stand', eyes: null });
+  p.pos = { x: at.x, y: w.ground(at.x, at.z), z: at.z };
   return w;
 }

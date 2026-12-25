@@ -1,7 +1,7 @@
 // What a blow, a ring, or something held up comes to, in a place that has got somebody very large in it. The
 // hero doesn't have to know what hill she is on; whoever lives there says what happens.
 
-import type { Blow, Hero, World } from './types.ts';
+import type { Blow, Hero, Person, World } from './types.ts';
 
 export interface There {
   /** She has rung it. */
@@ -12,5 +12,7 @@ export interface There {
   swung(world: World, h: Hero, b: Blow, front: number): void;
   /** She has got something small over her head. */
   held(world: World, h: Hero): void;
+  /** Whether this one is going to believe it just because somebody else does: how many metres further off they might as well be, or never. */
+  sure(world: World, h: Hero, p: Person): number | null;
 }
-export const THERE: There = { rung: () => undefined, struck: () => false, swung: () => undefined, held: () => undefined };
+export const THERE: There = { rung: () => undefined, struck: () => false, swung: () => undefined, held: () => undefined, sure: () => 0 };

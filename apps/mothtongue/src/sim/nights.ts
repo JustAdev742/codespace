@@ -3,7 +3,7 @@
 
 import { campNight } from './camp.ts';
 import { evening, type Country } from './country.ts';
-import { taleOfTheFerry, type Life } from './legend.ts';
+import { freshLife, taleOfTheFerry, type Life } from './legend.ts';
 import { nameFor, strongest } from './sayings.ts';
 import { STOPS, tellerOf, type SoulKey } from './souls.ts';
 import { arrive, missing, tell, type ThingId } from './tale.ts';
@@ -39,8 +39,9 @@ export function remember(world: World, n: Nights): void {
   if (!c) return;
   const lives = structuredClone(n.lives);
   const of = (id: number): Life | null => lives.find((l) => l.hero === id) ?? null;
-  c.life = world.heroes.map((h) => of(h.id) ?? { hero: h.id, tales: [], known: [] });
+  c.life = world.heroes.map((h) => of(h.id) ?? freshLife(h.id));
   c.absent = world.heroes.length < 2 ? of(1) : null;
+  for (const h of world.heroes) h.craft = [...(c.life.find((l) => l.hero === h.id)?.craft ?? [])];
 }
 
 export function tonight(n: Nights, heroes = 1): World {
@@ -69,5 +70,5 @@ export function sinceTheFerry(): Life {
   const by: readonly SoulKey[] = ['marrow', 'tib', 'comfit'];
   const tale = STOPS.filter((s) => by.includes(s.key as SoulKey)).reduce((t, s) => tell(t, tellerOf(s)), taleOfTheFerry());
   const said = strongest(arrive(tale, 'Slubwater'));
-  return { hero: 0, tales: [tale], known: [{ town: 'Slubwater', name: nameFor(said), said, gaps: missing(tale) }] };
+  return { ...freshLife(0), tales: [tale], known: [{ town: 'Slubwater', name: nameFor(said), said, gaps: missing(tale) }] };
 }

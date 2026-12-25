@@ -9,7 +9,7 @@ import { cord, pole, through } from './sweep.ts';
 import { baldric } from './trim.ts';
 import { ball, blend, egg, eyes, filled, hand, head, legs, limb, lump, neck, ring, rough, shapeHang as hang, sleeve, tongue, without, type Field, type Hang, type Lump, type P3 } from './kit.ts';
 import { smooth } from '../sim/vec.ts';
-import { felted, knitted, leather, metal, straws, timber, wool } from './skins.ts';
+import { felted, flesh, knitted, leather, metal, straws, timber, wool } from './skins.ts';
 
 /** The build of anybody who can't say it for themselves. Whatever is sewn on to one of them has to fit the other. */
 export const HERO: Frame = { hip: 0.84, shoulder: 1.33, chin: 1.395, crown: 1.675, wide: 0.17, hipWide: 0.09, arm: 0.56, stoop: 0.045 };
@@ -19,15 +19,22 @@ const F = HERO;
 /** Where the five stitches that hold her coat together are sewn, in rest pose. */
 export const SEAM = [0.9, 0.79, 0.68, 0.57, 0.46];
 
-export function heroFigure(): Figure & { seam: P3[] } {
+/** Her; or somebody who has been her every night but Sunday; or the same person afterwards, with the hood down. */
+export type Wearing = 'her' | 'player' | 'after';
+
+export function heroFigure(as: Wearing = 'her'): Figure & { seam: P3[] } {
+  // The costume is a great improvement. It is clean, it matches, and you can see the face.
+  const play = as !== 'her';
+  const down = as === 'after';
   const r = restOf(F);
   const hy = F.chin + 0.5 * (F.crown - F.chin);
   // The long end of the hood is made sticking straight out, so that it never touches the coat, and hung by its joints.
-  r.joint[BONE.tail] = [0.006, hy + 0.05, -0.18];
-  r.joint[BONE.tail2] = [0.02, hy + 0.02, -0.32];
-  const oat = wool('oatmeal', 0.98);
-  const brown = wool('moorit', 1.18);
-  const madder = knitted('madder', 0.95);
+  const [low, back] = down ? [hy - 0.18, 0.075] : [hy, 0];
+  r.joint[BONE.tail] = [0.006, low + 0.05, -0.18 - back];
+  r.joint[BONE.tail2] = [0.02, low + 0.02, -0.32 - back];
+  const oat = play ? { ...felted('oatPale', 0.8), fuzz: 0.7 } : wool('oatmeal', 0.98);
+  const brown = play ? felted('moorit', 1.62) : wool('moorit', 1.18);
+  const madder = play ? { ...wool('madder', 1.5), rough: 0.44, fuzz: 0.1 } : knitted('madder', 0.95);
   const share = coatBones(F, 0.5);
 
   // The coat hangs longer on one side, blouses over the sash, and swings wide at the back.
@@ -45,7 +52,7 @@ export function heroFigure(): Figure & { seam: P3[] } {
     folds: [0.005, 0.074],
     count: 7,
     seed: 2.4,
-    hem: (a) => 0.372 + 0.05 * Math.sin(a + 0.6) + 0.016 * Math.sin(a * 5 + 1) + (Math.cos(a) < 0 ? -0.06 * Math.cos(a) * Math.cos(a) : 0.03 * Math.cos(a)),
+    hem: (a) => (play ? 0.364 + 0.008 * Math.sin(a * 3) - 0.03 * Math.max(0, -Math.cos(a)) : 0.372 + 0.05 * Math.sin(a + 0.6) + 0.016 * Math.sin(a * 5 + 1) + (Math.cos(a) < 0 ? -0.06 * Math.cos(a) * Math.cos(a) : 0.03 * Math.cos(a))),
     hollow: 0.6,
     thick: 0.021,
   };
@@ -86,19 +93,21 @@ export function heroFigure(): Figure & { seam: P3[] } {
     },
   );
   // The opening slopes: far out over the brow, back to the throat. From the side there is still a nose and a chin.
-  const lip: P3 = [0, hy - 0.012, F.stoop + 0.084];
-  const slope = 0.52;
+  // Nobody has ever paid to look at a hood.
+  const lip: P3 = [0, hy - 0.012, F.stoop + (play ? 0.012 : 0.084)];
+  const slope = play ? 0.44 : 0.52;
   const open: Field = (_x, y, z) => Math.max(-((z - lip[2]) * Math.cos(slope) - (y - lip[1]) * Math.sin(slope)) + 0.004, y - hy - 0.085);
   const hood = without(without(outside, inside, 0.024), open, 0.02);
   const wrinkle = (f: Field): Field => rough(f, (x, y, z) => -0.007 * Math.abs(Math.sin(y * 34 + noise3(x * 9, y * 9, z * 9) * 2.4)) + 0.003);
   // Not much of a tail: it is only where the wool ran out, and somebody put a knot in it.
-  const tip1 = wrinkle(limb([0.006, hy + 0.05, -0.15], [0.02, hy + 0.02, -0.31], 0.096, 0.053));
-  const tip2 = wrinkle(limb([0.02, hy + 0.02, -0.31], [0.034, hy - 0.008, -0.43], 0.053, 0.031));
-  const tip3 = blend([ball([0.036, hy - 0.012, -0.452], 0.037), limb([0.037, hy - 0.016, -0.47], [0.046, hy - 0.04, -0.555], 0.023, 0.017)], 0.012);
+  const shift = (f: Field): Field => (down ? (x, y, z) => f(x, y + hy - low, z + back) : f);
+  const tip1 = shift(wrinkle(limb([0.006, hy + 0.05, -0.15], [0.02, hy + 0.02, -0.31], 0.096, 0.053)));
+  const tip2 = shift(wrinkle(limb([0.02, hy + 0.02, -0.31], [0.034, hy - 0.008, -0.43], 0.053, 0.031)));
+  const tip3 = shift(blend([ball([0.036, hy - 0.012, -0.452], 0.037), limb([0.037, hy - 0.016, -0.47], [0.046, hy - 0.04, -0.555], 0.023, 0.017)], 0.012));
   const droop = (_x: number, _y: number, z: number, give: (b: number, w: number) => void): void => {
-    const a = smooth((-0.15 - z) / 0.13);
-    const b = smooth((-0.26 - z) / 0.14);
-    give(BONE.head, 1 - a);
+    const a = smooth((-0.15 - back - z) / 0.13);
+    const b = smooth((-0.26 - back - z) / 0.14);
+    give(down ? BONE.chest : BONE.head, 1 - a);
     give(BONE.tail, a * (1 - b));
     give(BONE.tail2, b);
   };
@@ -125,11 +134,20 @@ export function heroFigure(): Figure & { seam: P3[] } {
     give(x > 0 ? BONE.armL : BONE.armR, out * 0.62);
   };
 
+  // Lying in a heap behind the neck, with the lining showing.
+  const heap = rough(
+    without(
+      blend([ring([0, 1.392, 0.004], 0.128, 0.122, 0.044, [0.34, 0, 0]), egg([0, 1.352, -0.165], [0.158, 0.105, 0.115], [-0.35, 0, 0])], 0.07),
+      egg([0, 1.436, -0.16], [0.112, 0.088, 0.082], [-0.35, 0, 0]),
+      0.03,
+    ),
+    (x, y, z) => 0.009 * Math.abs(Math.sin(Math.atan2(x, z) * 7 + noise3(x * 8, y * 8, z * 8) * 2)) - 0.003,
+  );
   // What the strap and the string have to go over.
   const over = [
     lump(coat, BONE.hips, oat, 0.02, { bones: share, whole: filled(CLOTH, noise3) }),
     lump(cape, BONE.chest, brown, 0.014, { bones: capeBones, whole: filled(CAPE, noise3) }),
-    lump(hood, BONE.head, brown, 0.05, { whole: without(without(outside, egg([0, hy - 0.012, F.stoop + 0.17], [0.08, 0.115, 0.1]), 0.02), open, 0.02) }),
+    down ? lump(heap, BONE.chest, brown, 0.03) : lump(hood, BONE.head, brown, 0.05, { whole: without(without(outside, egg([0, hy - 0.012, F.stoop + 0.17], [0.08, 0.115, 0.1]), 0.02), open, 0.02) }),
   ] as const;
   const right = sleeve(r, 'R', oat, { top: 0.104, elbow: 0.088, cuff: 0.079, short: 0.95, fold: 0.015, band: 0.034 }, brown);
 
@@ -148,16 +166,34 @@ export function heroFigure(): Figure & { seam: P3[] } {
     lump(tip2, BONE.tail2, brown, 0.04, { bones: droop }),
     lump(tip3, BONE.tail2, wool('moorit', 0.85), 0.016, { bones: droop }),
     // The lining, seen only by those she looks at.
-    lump((x, y, z) => inside(x, y, z) - 0.007, BONE.head, felted('madderDeep', 0.5), 0, { dab: true }),
-    // The rim, turned over.
-    lump(ring(lip, 0.108, 0.158, 0.021, [Math.PI / 2 + slope, 0, 0]), BONE.head, wool('moorit', 1.35), 0.02),
-    neck(F, felted('madderDeep')),
+    ...(down
+      ? [lump(egg([0, 1.436, -0.16], [0.12, 0.096, 0.09], [-0.35, 0, 0]), BONE.chest, felted('madder', 0.8), 0, { dab: true }), neck(F, flesh('skin', 1.04), 0.94)]
+      : [
+          lump((x: number, y: number, z: number) => inside(x, y, z) - 0.007, BONE.head, felted('madderDeep', play ? 1.1 : 0.5), 0, { dab: true }),
+          // The rim, turned over.
+          lump(ring(lip, play ? 0.122 : 0.108, play ? 0.166 : 0.158, 0.021, [Math.PI / 2 + slope, 0, 0]), BONE.head, play ? felted('moorit', 1.9) : wool('moorit', 1.35), 0.02),
+          neck(F, play ? flesh('skin', 1.04) : felted('madderDeep'), play ? 0.94 : undefined),
+        ]),
+    // Braid, round the bottom, so that they can see where it stops from the back row.
+    ...(play ? [lump((x: number, y: number, z: number) => Math.max(coat(x, y, z) - 0.007, Math.abs(y - 0.41 + 0.03 * Math.max(0, -z / Math.max(Math.hypot(x, z), 0.01))) - 0.015), BONE.hips, { ...wool('gold', 0.62), rough: 0.5 }, 0.004, { bones: share })] : []),
   ];
 
-  const face = head(r, F, { skin: 'skinTan', width: 0.95, jaw: 0.96, chin: 1, cheeks: 0.98, nose: 1.05, noseWide: 0.92, brow: 1, browColor: 'bark', browTilt: -0.15, blush: 0.9, ears: 0, chinLight: 1.22 });
+  const face = play
+    ? head(r, F, {
+        skin: 'skin', light: down ? 1.02 : 1.12, width: 0.93, jaw: 0.9, chin: 1.16, cheeks: 1.1, nose: 1.24, noseWide: 0.86, noseDrop: 0.3, brow: 0.72, browColor: down ? 'ginger' : 'black', browTilt: 0.42,
+        lips: down ? 1 : 1.25, mouthWide: 1.24, blush: down ? 0.75 : 1.3, ears: down ? 1.12 : 0, age: 0.55, chinLight: 1.1,
+      })
+    : head(r, F, { skin: 'skinTan', width: 0.95, jaw: 0.96, chin: 1, cheeks: 0.98, nose: 1.05, noseWide: 0.92, brow: 1, browColor: 'bark', browTilt: -0.15, blush: 0.9, ears: 0, chinLight: 1.22 });
   // Hair that has given up on the hood.
-  const hair = straws('bark', 0.75);
-  face.push(
+  const hair = straws(play ? 'ginger' : 'bark', play ? 0.72 : 0.75);
+  if (down)
+    // What there is of it has been under a hood since Tuesday.
+    face.push(
+      lump(rough(without(blend([egg([0, hy + 0.04, F.stoop - 0.02], [0.112, 0.116, 0.124]), egg([0, hy - 0.05, F.stoop - 0.05], [0.104, 0.09, 0.09])], 0.05), egg([0, hy + 0.012, F.stoop + 0.13], [0.092, 0.122, 0.092]), 0.02), (x, y, z) => -0.006 * Math.abs(Math.sin(Math.atan2(x, z) * 13 + noise3(x * 12, y * 9, z * 12) * 3))), BONE.head, hair, 0.01),
+      lump(limb([-0.012, 1.672, 0.1], [0.036, 1.7, 0.066], 0.017, 0.006), BONE.head, hair, 0.012),
+      lump(limb([0.02, 1.666, 0.104], [-0.022, 1.694, 0.082], 0.015, 0.006), BONE.head, hair, 0.012),
+    );
+  else face.push(
     lump(limb([-0.05, 1.655, 0.125], [0.042, 1.6, 0.156], 0.02, 0.011), BONE.head, hair, 0.012),
     lump(limb([-0.062, 1.645, 0.12], [-0.078, 1.545, 0.128], 0.02, 0.009), BONE.head, hair, 0.012),
     lump(limb([0.05, 1.65, 0.12], [0.083, 1.56, 0.118], 0.019, 0.009), BONE.head, hair, 0.012),
@@ -172,16 +208,16 @@ export function heroFigure(): Figure & { seam: P3[] } {
     rest: r,
     body,
     face,
-    hands: [...hand(r, 'L', leather('oatDark', 0.75), 1.12), ...hand(r, 'R', leather('oatDark', 0.75), 1.12)],
-    weapon: tongue(),
+    hands: (['L', 'R'] as const).flatMap((s) => hand(r, s, down ? flesh('skin', 1.0) : leather('oatDark', play ? 1.5 : 0.75), down ? 1 : 1.12)),
+    weapon: down ? [] : tongue(play),
     seam,
     extra: (out, far) => {
-      eyes(out, r, F, { size: 1.02, pupil: 1.12, iris: 'moss', lid: [0.3, 0.13, 0.075] });
+      eyes(out, r, F, play ? { size: 1.08, pupil: 1.05, iris: 'indigo', lid: down ? [0.42, 0.21, 0.14] : [0.13, 0.15, 0.27] } : { size: 1.02, pupil: 1.12, iris: 'moss', lid: [0.3, 0.13, 0.075] });
       // What the Tongue hangs on: over one shoulder, under the other arm, and round behind, where it is tied to it twice.
       const leather_ = { ...leather('bark', 0.92), rough: 0.62 };
       const worn: Field = fieldOf([...over, ...right]);
       const [top, foot]: [P3, P3] = [[-0.2, 1.392, -0.012], [0.215, 1.0, 0.0]];
-      baldric(out, worn, top, foot, 0.026, leather_, metal('ironWorn', 0.85), far);
+      if (!down) baldric(out, worn, top, foot, 0.026, leather_, metal(play ? 'gold' : 'ironWorn', 0.85), far);
       // The sash: twice round, in four thicknesses, and pulled tight enough that it doesn't follow every fold.
       const waist = fieldOf([over[0]]);
       const N = 40;
@@ -219,12 +255,12 @@ export function heroFigure(): Figure & { seam: P3[] } {
     tone: (p, n, c) => {
       // Mud up the hem, soot on the shoulders, and worn thin at the elbows.
       const mud = Math.max(0, Math.min(1, (0.56 - p[1] + noise3(p[0] * 7, p[1] * 3, p[2] * 7) * 0.2) / 0.4));
-      const y = mud ** 0.8 * 0.86;
+      const y = play ? 0 : mud ** 0.8 * 0.86;
       c[0] += (0.072 - c[0]) * y;
       c[1] += (0.05 - c[1]) * y;
       c[2] += (0.034 - c[2]) * y;
       // Wool dyed in more than one pot.
-      const pot = 1 + n[1] * 0.06 + noise3(p[0] * 3.1, p[1] * 2.3 + 4, p[2] * 3.1) * 0.2;
+      const pot = 1 + n[1] * 0.06 + noise3(p[0] * 3.1, p[1] * 2.3 + 4, p[2] * 3.1) * (play ? 0.09 : 0.2);
       const warm = noise3(p[0] * 2.2 + 7, p[1] * 1.9, p[2] * 2.2) * 0.07;
       c[0] *= pot * (1 + warm);
       c[1] *= pot;

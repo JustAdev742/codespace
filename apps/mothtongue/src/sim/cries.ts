@@ -32,6 +32,8 @@ export const EARSHOT = 9.5;
 export const TONGUE_CARRIES = 30;
 /** Hold still for this long after the clank. */
 export const HOLD = 0.6;
+/** And how long, once somebody who has done it for a living has shown her how. */
+export const QUICKER = 0.42;
 export const SWING = 0.16;
 /** After a legend has worn off, everybody feels foolish for a moment, and no knots tie themselves. */
 export const SHY = 3.4;

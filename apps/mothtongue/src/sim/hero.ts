@@ -1,7 +1,7 @@
 // The hero's own body. Under the legend: strong legs, good timing and a heavy piece of iron.
 
 import { breatheOut, clank, preview, startCry } from './belief.ts';
-import { HOLD, SWING } from './cries.ts';
+import { HOLD, QUICKER, SWING } from './cries.ts';
 import { SHOUTS, shoutAbout } from './friend.ts';
 import { emit, knock, outOfIt, say, scare, setState, standing, strike } from './harm.ts';
 import { KNOT_HOLDS, knotFor } from './knots.ts';
@@ -261,7 +261,7 @@ function stepRing(world: World, h: Hero, w: { m: number }, real: number): void {
   // Hold still. A thumb still coming off the stick is forgiven; walking out of the pose is not.
   r.drift = w.m > 0.3 ? r.drift + real : Math.max(0, r.drift - real);
   const broke = r.drift > 0.2;
-  if (r.t < HOLD && !broke) return;
+  if (r.t < (h.craft.includes('poses') ? QUICKER : HOLD) && !broke) return;
   const seen = broke || !r.to ? null : preview(world, h);
   h.ring = null;
   h.ringWait = 0.35;
@@ -526,7 +526,7 @@ export function stepHero(world: World, h: Hero, i: Intent, dt: number, real: num
       else if (h.want.dodge > 0 && h.dodgeWait <= 0) startDodge(world, h, w);
       else if (h.want.strike > 0 && !busyWithWord) startStrike(world, h, w);
       else if (h.want.jump > 0 && (h.grounded || h.coyote > 0)) {
-        const up = w.m > 0 && !winged ? ledge(world, h.pos, Math.atan2(w.x, w.z), 0.75, 1.15 * h.size) : null;
+        const up = w.m > 0 && !winged ? ledge(world, h.pos, Math.atan2(w.x, w.z), 0.75, (h.craft.includes('climbs') ? 1.6 : 1.15) * h.size) : null;
         if (up) {
           h.want.jump = 0;
           h.climb = { from: copy(h.pos), to: up };
@@ -655,7 +655,7 @@ export function stepHero(world: World, h: Hero, i: Intent, dt: number, real: num
         for (const p of world.people) {
           if (h.struck.includes(p.id) || p.state === 'gone' || p.state === 'flee' || p.state === 'tossed') continue;
           const d = flat(p.pos, h.pos);
-          if (d > s.reach || Math.abs(p.pos.y - h.pos.y) > 1.4) continue;
+          if (d > s.reach + (s.heavy && h.craft.includes('crook') ? 0.6 : 0) || Math.abs(p.pos.y - h.pos.y) > 1.4) continue;
           if (d > 0.6 && Math.abs(wrap(yawTo(h.pos, p.pos) - h.aim)) > s.arc) continue;
           h.struck.push(p.id);
           strike(world, h, p, s.heavy);

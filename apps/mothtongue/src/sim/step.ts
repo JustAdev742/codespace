@@ -9,6 +9,8 @@ import { START } from './bonfire.ts';
 import { carryToFire, stepCamp, stepField } from './camp.ts';
 import { stepFirst } from './first.ts';
 import { overTheHill } from './drove.ts';
+import { stepFair, stepStage } from './fair.ts';
+import { stepFirsthand } from './firsthand.ts';
 import { stepUpland } from './gap.ts';
 import { handle } from './load.ts';
 import { carry, letFly, stepRoad } from './road.ts';
@@ -373,7 +375,8 @@ export function step(world: World, intents: readonly Intent[]): void {
       Object.assign(h.held, { jump: raw.jump, dodge: raw.dodge, strike: raw.strike, ring: raw.ring, glimpse: raw.glimpse });
       if (!alone) pointFor(world, h, raw.glimpse, dt);
     });
-    stepUpland(world, dt);
+    if (world.phase === 'stage') stepStage(world, dt);
+    else stepUpland(world, dt);
     elbowRoom(world);
     updateBlows(world, dt);
     updateBelief(world);
@@ -413,7 +416,7 @@ export function step(world: World, intents: readonly Intent[]): void {
   });
   if (abroad) {
     world.phaseT += dt;
-    for (const p of world.people) {
+    if (!world.fair) for (const p of world.people) {
       // He is still going home, whether or not there is anybody left in the field to see him do it.
       if (p.kind === 'herald' && p.state !== 'gone' && p.freeze <= 0) stepHerald(world, p, dt);
       stepPerson(world, p, dt);
@@ -422,7 +425,9 @@ export function step(world: World, intents: readonly Intent[]): void {
     updateBlows(world, dt);
     stepRoad(world, dt);
     if (camp) stepCamp(world, given, dt);
-    if (!world.upland) {
+    stepFirsthand(world);
+    if (world.upland) stepFair(world, hands, dt);
+    else {
       stepTown(world, hands, dt);
       moveSolids(world);
     }

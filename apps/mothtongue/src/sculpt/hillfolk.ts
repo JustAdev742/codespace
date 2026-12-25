@@ -6,6 +6,7 @@ import { hash, noise3 } from '../render/noise.ts';
 import type { HillKey } from '../sim/souls.ts';
 import type { Figure } from './figure.ts';
 import { F, figureOf, hair, locks, on, overlay, pit, span, torso, type Look } from './folk.ts';
+import { heroFigure } from './hero.ts';
 import { ball, blend, both, drum, egg, legs, limb, lump, mix, neck, ring, rough, within, without, type Lump, type P3, type Skin } from './kit.ts';
 import { BONE, type Frame } from './rig.ts';
 import { felted, flesh, knitted, leather, metal, rock, straws, timber, wool } from './skins.ts';
@@ -73,7 +74,7 @@ const darned = (coat: Lump, f: Frame, seed: number): Lump[] => {
   return Array.from({ length: 11 }, (_, i) => patch(coat, f, -2.6 + i * 0.52 + 0.3 * span(seed + i, -1, 1), f.shoulder - 0.16 - (f.shoulder - 0.36) * hash(seed + i * 3 + 7) * 0.92, 0.055 + 0.04 * hash(seed + i * 5), 0.05 + 0.055 * hash(seed + i * 7), bits[(i * 3 + Math.floor(seed)) % bits.length] as Skin, 0.006 + 0.002 * (i % 3)));
 };
 
-export const HILL_LOOKS: Record<HillKey, Look> = {
+export const HILL_LOOKS: Record<Exclude<HillKey, 'lark'>, Look> = {
   // Ounce, who sells pies to whoever is waiting, and has been told what is wrong with them.
   ounce: {
     frame: F(0.72, 1.17, 1.212, 1.488, 0.19, { hipWide: 0.1, arm: 0.53, stoop: 0.05 }),
@@ -734,5 +735,6 @@ export const HILL_LOOKS: Record<HillKey, Look> = {
 };
 
 export function hillFigure(key: HillKey): Figure {
+  if (key === 'lark') return heroFigure('after');
   return { ...figureOf(HILL_LOOKS[key], 90 + Object.keys(HILL_LOOKS).indexOf(key)), keen: 0.84 };
 }
