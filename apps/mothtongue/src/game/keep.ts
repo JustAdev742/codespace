@@ -112,6 +112,28 @@ export function understood(v: unknown): Kept | null {
   };
 }
 
+const NEXT = 'mothtongue-next';
+/** Whoever is about to be somebody, while there is nobody here to be told. It is only for as long as it takes to turn round. */
+export function leaveWord(past: readonly Past[], loose: boolean): boolean {
+  try {
+    sessionStorage.setItem(NEXT, JSON.stringify({ past, loose }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+/** And whether anybody was. It is only ever said once. */
+export function wordLeft(): { past: readonly Past[]; loose: boolean } | null {
+  try {
+    const v: unknown = JSON.parse(sessionStorage.getItem(NEXT) ?? 'null');
+    sessionStorage.removeItem(NEXT);
+    if (typeof v !== 'object' || v === null || !('past' in v) || !all(v.past, past)) return null;
+    return { past: v.past, loose: 'loose' in v && v.loose === true };
+  } catch {
+    return null;
+  }
+}
+
 export function readLife(): Kept | null {
   try {
     return understood(JSON.parse(localStorage.getItem(NAME) ?? 'null'));

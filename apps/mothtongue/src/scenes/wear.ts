@@ -6,6 +6,7 @@
 //   at=.9  up=.3  fov=30   the camera: what height it looks at, how much higher it stands   cover=.4  how much is sewn
 //   cries=iron;twin    shouted, and not told                 with=1       somebody to be the other head
 //   hour=1             0 is the middle of the night        crowd=1      with everybody looking on
+//   as=1               whoever came after her
 
 import * as THREE from 'three';
 import { makeCast, makeCountry } from '../game/cast.ts';
@@ -39,7 +40,7 @@ export async function wear(q: URLSearchParams): Promise<void> {
   page.style.cssText = 'width:100vw;height:100vh;display:block';
   document.body.append(page);
   const c = page.getContext('2d') as CanvasRenderingContext2D;
-  const cast = await makeCast();
+  const cast = await makeCast(undefined, undefined, q.get('as') === '1' ? 1 : 0);
   const show = new Show(r, cast, w, h);
   const world = arriveWith(evening(num('seed', 3)), taleFrom('goat'));
   const country = world.country!;

@@ -9,6 +9,7 @@ if (scene === 'gap') void import('./scenes/gap.ts').then((m) => m.pass(q));
 if (scene === 'clay') void import('./scenes/clay.ts').then((m) => m.clayScene(q));
 if (scene === 'bonfire') void import('./scenes/bonfire.ts').then((m) => m.bonfireScene(q));
 if (scene === 'wear') void import('./scenes/wear.ts').then((m) => m.wear(q));
+if (scene === 'stone') void import('./scenes/stone.ts').then((m) => m.stone(q));
 if (scene === 'tale') void import('./scenes/tale.ts').then((m) => m.tale(q));
 if (scene === 'night') void import('./scenes/night.ts').then((m) => m.nightScene(q));
 if (scene === 'samples') void import('./scenes/samples.ts').then((m) => m.samples());

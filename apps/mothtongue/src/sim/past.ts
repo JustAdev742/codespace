@@ -52,7 +52,7 @@ export const finished = (n: Pick<Nights, 'cost'> | null | undefined): boolean =>
 /** The next one comes after all of these, the last of them last. */
 export const pastsOf = (n: Nights): readonly Past[] => n.past ?? [];
 /** Which of the two of them is next to be somebody. */
-export const wears = (past: readonly Past[]): 0 | 1 => (past.length % 2 ? 1 : 0);
+export const wears = (past: readonly Past[]): 0 | 1 => (past.at(-1)?.as === 0 ? 1 : 0);
 
 export function pastOf(n: Nights): Past {
   const c = n.cost as Cost;

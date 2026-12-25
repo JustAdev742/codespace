@@ -12,7 +12,8 @@ import { stepSoul } from './country.ts';
 import { beginAtHome, type First } from './first.ts';
 import { emit, say } from './harm.ts';
 import type { Hem } from './hem.ts';
-import { BELL, GATE, HOUSES, LANE, boxed, hillY, keepOnHill, round, solidsOfHill, type HouseId } from './hill.ts';
+import { BELL, GATE, HOUSES, LANE, boxed, hillY, keepOnHill, round, solidsOfHill, stood, type HouseId } from './hill.ts';
+import { before, statureOf } from './past.ts';
 import type { Life } from './legend.ts';
 import { chatter, costOf, first, freshReckoning, holdHer, letHer, long, onto, script, soon, speak, whoIs, type Todo, type Wants } from './reckon.ts';
 import { HILL_KEYS, SOUL_KEYS, STRAY_KEYS, idOf, makeSoul, type AnyKey, type Soul } from './souls.ts';
@@ -487,7 +488,8 @@ function comesUp(world: World, dt: number): void {
   const up = ORDER.filter(inside);
   if (up.length !== (c.used.up ?? 0)) {
     c.used.up = up.length;
-    world.solids = solidsOfHill().filter((s) => !(ORDER as readonly string[]).includes(s.id) || up.includes(s.id as HouseId)).filter((s) => v.front > Math.hypot(s.x - STONE.x, s.z - STONE.z) + 3);
+    const her = before(world);
+    world.solids = [...solidsOfHill(), ...(her ? [stood(statureOf(her) !== 'small')] : [])].filter((s) => !(ORDER as readonly string[]).includes(s.id) || up.includes(s.id as HouseId)).filter((s) => v.front > Math.hypot(s.x - STONE.x, s.z - STONE.z) + 3);
     world.solids.push(...brought(c.kept.pieces.length, c.part !== 'bell'));
     emit(world, { type: 'cost', act: 'risen', n: up.length, part: up.at(-1) ?? '' });
   }

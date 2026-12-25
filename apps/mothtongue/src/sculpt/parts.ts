@@ -71,7 +71,7 @@ export function legs(r: Rest, look: LegLook): Lump[] {
 }
 
 /** An arm in a sleeve, from the shoulder to a cuff. */
-export function sleeve(r: Rest, s: 'L' | 'R', skin: Skin, size: { top: number; elbow: number; cuff: number; short?: number; fold?: number; shut?: boolean; /** Turned back, so far up. */ band?: number }, trim?: Skin): Lump[] {
+export function sleeve(r: Rest, s: 'L' | 'R', skin: Skin, size: { top: number; elbow: number; cuff: number; short?: number; fold?: number; shut?: boolean; /** Turned back, so far up. */ band?: number; /** And how many times, more or less. */ roll?: number }, trim?: Skin): Lump[] {
   const m = s === 'L' ? 1 : -1;
   const a = J(r, `arm${s}`);
   const e = J(r, `fore${s}`);
@@ -89,7 +89,7 @@ export function sleeve(r: Rest, s: 'L' | 'R', skin: Skin, size: { top: number; e
   if (trim && size.band) {
     // Turned back once, because it is somebody else's coat.
     const mid = mix(end, e, size.band / Math.hypot(...([0, 1, 2].map((i) => (e[i] as number) - (end[i] as number)))));
-    out.push(lump(rough(drum(mid, size.cuff * 1.1, size.cuff * 1.13, size.band, 0.012, tilt), (x, y, z) => 0.005 * noise3(x * 17, y * 17, z * 17)), BONE[`fore${s}`], trim, 0.008));
+    out.push(lump(rough(drum(mid, size.cuff * 1.1 * (size.roll ?? 1), size.cuff * 1.13 * (size.roll ?? 1), size.band, 0.012, tilt), (x, y, z) => 0.005 * noise3(x * 17, y * 17, z * 17)), BONE[`fore${s}`], trim, 0.008));
   } else if (trim) out.push(lump(ring(end, size.cuff * 0.9, size.cuff * 0.9, 0.027, tilt), BONE[`fore${s}`], trim, 0.012));
   if (size.shut) {
     out.push(lump(drum(add(end, [down[0] * m, down[1], down[2]], 0.02), size.cuff * 0.7, size.cuff * 0.7, 0.03, 0.01, tilt), BONE[`fore${s}`], leather('black', 0.7), 0, { dab: true }));

@@ -19,7 +19,7 @@
 //   &past=bull:3:sweet!,river>Hem               as somebody the last one's stories have been told to; &past=…;… for more than one of those, the first of them first
 
 import { CLEAR, Game } from '../game/game.ts';
-import { readLife } from '../game/keep.ts';
+import { readLife, wordLeft } from '../game/keep.ts';
 import { openIt, pastFrom, soThere } from '../player/ahead.ts';
 import { speed } from '../ui/speed.ts';
 
@@ -32,13 +32,14 @@ export async function titleScene(q: URLSearchParams): Promise<void> {
   Object.assign(window, { mothtongue: { game, input: game.input, canvas: game.canvas } });
   if (!q.has('still')) game.run();
   if (q.has('speed')) speed(game);
-  if (q.get('at') === 'clay' || (plain(q) && !readLife())) {
-    await game.fresh(pastFrom(q.get('past')));
+  const next = wordLeft();
+  if (next || q.get('at') === 'clay' || (plain(q) && !readLife())) {
+    await (next ? game.fresh(next.past, next.loose) : game.fresh(pastFrom(q.get('past'))));
     document.documentElement.dataset.ready = 'dark';
     return;
   }
   const later = openIt(q);
-  await game.load(!plain(q));
+  await (plain(q) ? game.load() : game.load(true, pastFrom(q.get('past'))));
   const so = soThere(q);
   if (so) game.suppose(so);
   if (later) await game.skipTo(later);

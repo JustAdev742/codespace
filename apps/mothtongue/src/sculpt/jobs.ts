@@ -5,6 +5,7 @@ import { isHill, isHome, type AnyKey } from '../sim/souls.ts';
 import { folkFigure } from './folk.ts';
 import { handFigure } from './hands.ts';
 import { friendFigure } from './friend.ts';
+import { heirFigure } from './heir.ts';
 import { heroFigure } from './hero.ts';
 import { hillFigure } from './hillfolk.ts';
 import { homeFigure } from './homefolk.ts';
@@ -68,11 +69,12 @@ const with_ = (b: Baked, steps: readonly number[]): Baked => ({ ...b, less: less
 
 const puppet = (f: Figure & { seam?: P3[] }, far: boolean): Puppet => ({ skin: with_(pack(skinOf(f)), NEARBY), far: far ? with_(pack(skinOf(f, true)), ACROSS) : null, shade: with_(pack(shadeOf(f)), DARK), frame: f.frame, rest: f.rest, seam: f.seam ?? [] });
 
-export type Job = { kind: 'hero' } | { kind: 'friend' } | { kind: 'player' } | { kind: 'folk'; id: number } | { kind: 'soul'; key: AnyKey } | { kind: 'thing'; name: ThingName } | { kind: 'hands' } | { kind: 'paint'; layer: number };
+export type Job = { kind: 'hero' } | { kind: 'heir' } | { kind: 'friend' } | { kind: 'player' } | { kind: 'folk'; id: number } | { kind: 'soul'; key: AnyKey } | { kind: 'thing'; name: ThingName } | { kind: 'hands' } | { kind: 'paint'; layer: number };
 
 export function run(job: Job): Made | Puppet | Paint {
   if (job.kind === 'paint') return { paint: layerOf(job.layer) };
   if (job.kind === 'hero') return puppet(heroFigure(), true);
+  if (job.kind === 'heir') return puppet(heirFigure(), true);
   if (job.kind === 'friend') return puppet(friendFigure(), true);
   if (job.kind === 'player') return puppet(heroFigure('player'), true);
   if (job.kind === 'folk') return puppet(folkFigure(job.id), true);

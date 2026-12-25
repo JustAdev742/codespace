@@ -72,6 +72,7 @@ export class CitySet {
   /** Everything of hers that is only there when somebody is in it; and the outside of it, when nobody is. */
   private readonly hers: THREE.Group;
   private readonly house: THREE.Mesh;
+  private readonly plinth: THREE.Object3D;
   private readonly leaf: THREE.Mesh;
   /** One for everybody who was on the step. */
   private readonly candles: { mesh: THREE.Mesh; u: number; v: number }[];
@@ -128,7 +129,8 @@ export class CitySet {
     });
     const hinge = inTown(HERS.u + 0.03, HER_DOOR.v - HER_DOOR.half + 0.015);
     this.leaf.position.set(hinge.x, SQUARE, hinge.z);
-    lot([put('clerksdesk', DESK.u, DESK.v, Math.PI / 2), put('plinth', PLINTH.u, PLINTH.v, 0.5)]);
+    lot([put('clerksdesk', DESK.u, DESK.v, Math.PI / 2)]);
+    this.plinth = lot([put('plinth', PLINTH.u, PLINTH.v, 0.5)]);
     this.stalls = lot([put('coatstall', STALLS[0].u, STALLS[0].v, STALLS[0].turn), put('teethstall', STALLS[1].u, STALLS[1].v, STALLS[1].turn)]);
     lot([put('stoodsign', -2.9, -9.4, 0.25), put('theirbanner', -6.4, -12.9, 0.62), put('theirbanner', 7.4, -13.4, -0.5, { size: 0.9 })]);
     lot([put('trough', TROUGH.u, TROUGH.v, 0), put('handcart', 5.4, 9.3, 2.2), put('barrel', 4.6, 7.85, 0.4)]);
@@ -158,6 +160,11 @@ export class CitySet {
     this.smoke = chimneySmoke(pots);
     g.add(this.smoke);
     g.visible = false;
+  }
+
+  /** What there is on the plinth is only as far as they have got. */
+  boots(on: boolean): void {
+    this.plinth.visible = on;
   }
 
   /** There is one for everything that is said of her. */

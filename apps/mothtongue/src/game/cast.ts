@@ -4,17 +4,21 @@ import { isPuppet, sculptAll } from '../sculpt/workshop.ts';
 import { FURTHER_ON, HILL_KEYS, HOME_KEYS, SOUL_KEYS, STRAY_KEYS, type AnyKey } from '../sim/souls.ts';
 import type { Cast } from './show.ts';
 
-const JOBS: Job[] = [{ kind: 'hero' }, ...Array.from({ length: 13 }, (_, id): Job => ({ kind: 'folk', id })), ...NEAR.map((name): Job => ({ kind: 'thing', name }))];
+/** Which of the two of them it is: whoever was first, or whoever has had to come after her. They take it in turns. */
+export type Which = 0 | 1;
+const HER: readonly Job[] = [{ kind: 'hero' }, { kind: 'heir' }];
+const REST: Job[] = [...Array.from({ length: 13 }, (_, id): Job => ({ kind: 'folk', id })), ...NEAR.map((name): Job => ({ kind: 'thing', name }))];
 
 type Things = Partial<Record<ThingName, Made>>;
 
 /** Sculpts everybody and everything in the field. Calls back as each one is finished. */
-export async function makeCast(done: (n: number, of: number) => void = () => undefined, most = 6): Promise<Cast> {
+export async function makeCast(done: (n: number, of: number) => void = () => undefined, most = 6, as: Which = 0): Promise<Cast> {
   let n = 0;
-  const made = await sculptAll(JOBS, () => done(++n, JOBS.length), most);
+  const jobs = [HER[as] as Job, ...REST];
+  const made = await sculptAll(jobs, () => done(++n, jobs.length), most);
   const puppets = made.filter(isPuppet);
   const things: Things = Object.fromEntries(NEAR.map((name, i) => [name, made[14 + i]]));
-  return { hero: puppets[0] as Cast['hero'], folk: puppets.slice(1), things: things as Cast['things'] };
+  return { as, hero: puppets[0] as Cast['hero'], folk: puppets.slice(1), things: things as Cast['things'] };
 }
 
 /** Everything there is somewhere, and everybody in it. */
@@ -39,6 +43,9 @@ const quietly = (): void => undefined;
 
 /** Everything on the other side of the field gate, and everybody down the road, by fewer hands, while somebody is busy in the field. */
 export const makeCountry = (cast: Cast, most = 6, have: Country | null = null): Promise<Country> => make(cast, FAR, [...SOUL_KEYS, ...STRAY_KEYS], most, quietly, have);
+
+/** Whichever of them nobody is being just now, for when there has to be a likeness made of her. */
+export const makeHer = async (as: Which, most = 6): Promise<Cast['hero']> => (await sculptAll([HER[as] as Job], undefined, most))[0] as Cast['hero'];
 
 /** Somebody else being her. */
 export const makePlayer = async (most = 6): Promise<Cast['hero']> => (await sculptAll([{ kind: 'player' }], undefined, most))[0] as Cast['hero'];

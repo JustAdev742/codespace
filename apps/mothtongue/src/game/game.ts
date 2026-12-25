@@ -40,11 +40,11 @@ import { Album } from './album.ts';
 import { FOV, type Eye } from './camera.ts';
 import { ClayRoom, makeClay } from './clay.ts';
 import { Film } from './film.ts';
-import { makeCast, makeCountry, makeFriend, makeFurther, makeHome, makePlayer, makeUphill, type Country } from './cast.ts';
+import { makeCast, makeCountry, makeFriend, makeFurther, makeHome, makePlayer, makeUphill, type Country, type Which } from './cast.ts';
 import { Hearth } from './hearth.ts';
 import { afterwards, byMorning, onward, remember, since, soFar, tonight, unheardOf, whereNext, type Nights, type Where } from '../sim/nights.ts';
-import { after as lived, finished, pastsOf, tuneOf, type Past } from '../sim/past.ts';
-import { keepLife, readLife, type Kept } from './keep.ts';
+import { after as lived, finished, pastsOf, tuneOf, wears, type Past } from '../sim/past.ts';
+import { keepLife, leaveWord, readLife, type Kept } from './keep.ts';
 import { nameOf } from './names.ts';
 import { keepStill, still } from './still.ts';
 import { Night } from './night.ts';
@@ -336,15 +336,19 @@ export class Game {
   }
 
   private people(most?: number): Promise<Cast> {
-    return (this.sculpted ??= makeCast((n, of) => (this.made = n / of), most));
+    return (this.sculpted ??= makeCast((n, of) => (this.made = n / of), most, this.as));
   }
 
   /** Whoever it is only wants to look at one thing, and hasn't come to pick up where they left off. */
   private loose = false;
+  /** Which of the two of them the clay has been made into. */
+  private as: Which = 0;
 
-  /** Mixes the paint, sews the title, sculpts everybody, and opens. */
-  async load(loose = false): Promise<void> {
+  /** Mixes the paint, sews the title, sculpts everybody, and opens. `past` is whoever there was before her. */
+  async load(loose = false, past: readonly Past[] | null = null): Promise<void> {
     this.loose = loose;
+    const life = readLife();
+    this.as = wears(past ?? (life ? pastsOf(life) : []));
     await this.mix();
     this.r.domElement.style.opacity = '1';
     await this.prepare();
@@ -441,8 +445,16 @@ export class Game {
   private past: readonly Past[] = [];
 
   /** From the very beginning: the dark, and somebody to light the lamp. */
-  async fresh(past: readonly Past[] = []): Promise<void> {
+  async fresh(past: readonly Past[] = [], loose = this.loose): Promise<void> {
+    // Everything in the place has been made to fit the other one. It is quicker to go out and come in again.
+    if (this.sculpted && wears(past) !== this.as && leaveWord(past, loose)) {
+      this.to('dark');
+      this.hearth.light();
+      return location.reload();
+    }
+    this.loose = loose;
     this.past = past;
+    this.as = wears(past);
     this.sound.again();
     this.album.clear();
     this.to('dark');
@@ -648,6 +660,7 @@ export class Game {
     this.recall(world);
     this.alone();
     this.asking = null;
+    if (world.first || world.cost) await this.show?.commission(world);
     night.enter(world);
     this.sound.again();
     this.hold();

@@ -759,6 +759,15 @@ export class Told {
       .scale(new V(s, 1, lerp(1, 0.86, shut)));
   }
 
+  /** As many of them as there is somewhere for, sat down, with everything put away; and which way each of them is looking, and how big it is. */
+  roost(on: readonly (readonly [at: THREE.Vector3, yaw: number, size: number])[]): void {
+    for (let i = 0; i < FLOCK; i++) {
+      const [at, yaw, size] = on[i] ?? [new V(), 0, 1e-4];
+      const body = this.bird.at(i * 3).compose(at, new Q().setFromEuler(new THREE.Euler(-0.5, yaw, 0, 'YXZ')), new V(size, size, size));
+      for (const s of [1, -1]) this.wingOf(i, body, s, 0, 1);
+    }
+  }
+
   private birds(h: Hero, dt: number): void {
     const t = this.clock;
     const burst = h.state === 'burst';

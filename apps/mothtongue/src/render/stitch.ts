@@ -150,6 +150,7 @@ uniform float uAsh;
 uniform float uMood;
 uniform vec4 uLent;
 uniform float uGild;
+uniform vec4 uInto;
 uniform float uAway;
 centroid varying vec3 vCol;
 centroid varying vec2 vAt;
@@ -294,7 +295,7 @@ void main() {
   vec3 dye = iCol.rgb;
   float lum = dot(dye, vec3(0.3, 0.55, 0.15));
   if (theirs) dye = uLent.rgb * (0.45 + 0.9 * min(1.0, lum * 1.6));
-  if (uGild > 0.0) dye = mix(dye, vec3(0.74, 0.4, 0.075) * (0.3 + 1.55 * lum), uGild);
+  if (uGild > 0.0) dye = mix(dye, uInto.rgb * (uInto.w + (1.85 - uInto.w) * lum), uGild);
   float edge = uAsh * smoothstep(0.3, 0.4, iCol.a);
   vec3 sulk = mix(vec3(lum), dye, 0.72) * vec3(0.44, 0.33, 0.42) * (1.0 + 0.6 * uAsh) + vec3(0.004, 0.002, 0.007);
   sulk = mix(sulk, iCol.a > 0.7 ? vec3(0.62, 0.035, 0.02) : vec3(0.36, 0.32, 0.33), edge);
@@ -577,6 +578,8 @@ const HERE = new THREE.Matrix4();
 const EVERYWHERE = new THREE.Sphere(new THREE.Vector3(), Infinity);
 
 /** A finished piece: thread, the cloth beneath it, and the cloth's shadow. */
+const GOLDEN = new THREE.Vector4(0.74, 0.4, 0.075, 0.3);
+
 export class Embroidery {
   readonly group = new THREE.Group();
   readonly thread: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
@@ -616,6 +619,8 @@ export class Embroidery {
   readonly ash = { value: 0 };
   /** How much of the thread they used was gold, whatever colour it ought to have been. */
   readonly gild = { value: 0 };
+  /** Or whatever they used instead of gold: what colour that is, and how much of that the darkest of it still has. */
+  readonly into = { value: GOLDEN };
   /** How fast loose thread goes up instead of down. */
   readonly rise = { value: 0 };
   /** How much of it has been taken out of the way of whoever is playing, because they are in it. Nobody else can tell. */
@@ -684,6 +689,7 @@ export class Embroidery {
           uMood: this.mood,
           uLent: this.lent,
           uGild: this.gild,
+          uInto: this.into,
           uAway: this.away,
           uRise: this.rise,
           uCover: { value: this.past },

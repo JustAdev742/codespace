@@ -4,6 +4,7 @@
 
 import { HEARTBEAT, onDeck, soulAt } from '../sim/first.ts';
 import { BARREL, GATE, STREAM, hillY } from '../sim/hill.ts';
+import { before } from '../sim/past.ts';
 import type { Hero, World } from '../sim/types.ts';
 import { forward, rightOf, v3, yawTo, type Vec3 } from '../sim/vec.ts';
 import { Director, plus, type Angle, type Next } from './director.ts';
@@ -24,6 +25,8 @@ const BOARD: Angle = { from: plus(at(GATE.x, 0, GATE.z), gateOut, -5.6, gateBy, 
 /** The orchard. */
 const ORCHARD: Angle = { from: at(-2.6, 1.75, -5.9), to: at(-4.6, 2.35, -16.4), fov: 48, by: v3(0, 0.06, -0.16), slow: 6, lamp: 'none', on: at(-3.4, 2, -14.4) };
 /** From about as high up as she is. */
+/** The same, from in front of anybody who may have been stood there since. */
+const PAST_HER: Angle = { ...ORCHARD, from: at(-3.5, 1.75, -7.6) };
 const STOPPED: Angle = { from: at(4.3, 1.02, 0.9), to: at(-2.6, 1.2, -2.9), fov: 45, by: v3(-0.1, 0, -0.05), slow: 9, lamp: 'none', on: at(0.6, 1, -1.6) };
 /** The last of the light on the river, and nothing the matter. */
 const CROSSING = (world: World): Angle => ({ from: at(-60.6, 0.75, 17.6), to: () => at(world.first!.ferry.x - 0.5, 1.35, world.first!.ferry.z - 0.2), fov: 27, by: v3(-0.12, 0.02, -0.06), slow: 8, lamp: 'none', on: v3(-69, 1, 10.6) });
@@ -50,7 +53,7 @@ export class Evening extends Director {
       case 'lost':
         if (t < 14.4) return ['cups', () => CUPS, false];
         if (t < 18.4) return ['board', () => BOARD, false];
-        if (t < 23.4) return ['orchard', () => ORCHARD, false];
+        if (t < 23.4) return ['orchard', () => (before(world) ? PAST_HER : ORCHARD), false];
         return ['stopped', () => STOPPED, false];
       case 'marl':
         return h.state === 'tied' ? ['tied', () => this.tied(world, h), true] : null;

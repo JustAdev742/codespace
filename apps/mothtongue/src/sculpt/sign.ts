@@ -14,13 +14,26 @@ import type { Skin } from './shape.ts';
 export const PRINT = 1e-5;
 
 /** One line of writing on a face: the middle of it, the line it stands on, how tall a capital is, and how far out the paint is. */
+/** One stroke, or as many as it takes: a brush has to be lifted, or turned, at every sharp corner, or it goes round it on its edge. */
+function turned(stroke: readonly (readonly [number, number])[]): (readonly [number, number])[][] {
+  const out: (readonly [number, number])[][] = [[stroke[0]!]];
+  for (let i = 1; i < stroke.length; i++) {
+    const [a, b, c] = [stroke[i - 1]!, stroke[i]!, stroke[i + 1]];
+    out.at(-1)!.push(b);
+    if (!c) continue;
+    const [ax, ay, bx, by] = [b[0] - a[0], b[1] - a[1], c[0] - b[0], c[1] - b[1]];
+    if (ax * bx + ay * by < 0.55 * Math.hypot(ax, ay) * Math.hypot(bx, by)) out.push([b]);
+  }
+  return out;
+}
+
 export function letters(into: Skinned, f: Face, text: string, s: number, y: number, high: number, d: number, skin: Skin, wide: number): void {
   const line = setLine(text);
   const k = high / 14;
   const from = s - (line.width * k) / 2;
   let n = 0;
   for (const g of line.glyphs)
-    for (const stroke of glyph(g.ch).strokes) {
+    for (const stroke of glyph(g.ch).strokes.flatMap(turned)) {
       n++;
       const base = into.position.length / 3;
       const last = stroke.length - 1;

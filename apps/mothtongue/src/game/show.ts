@@ -19,6 +19,7 @@ import { ClayRoom, type ClayCast } from './clay.ts';
 import { CitySet } from '../render/cityset.ts';
 import { Colossus } from '../render/colossus.ts';
 import { Adored } from '../render/adored.ts';
+import { Monument } from '../render/monument.ts';
 import { Grand } from '../render/grand.ts';
 import { Duel } from '../render/duel.ts';
 import { Locals } from '../render/locals.ts';
@@ -54,13 +55,16 @@ import { blocked } from '../sim/glimpse.ts';
 import { idOf } from '../sim/souls.ts';
 import { THE_INN } from '../sim/town.ts';
 import type { CryId, Hero, SimEvent, World } from '../sim/types.ts';
-import { ROOM as INDOORS, SINGING, SQUARE, toTown } from '../sim/valley.ts';
+import { ROOM as INDOORS, SINGING, SQUARE, inTown, toTown, townYaw } from '../sim/valley.ts';
+import { PLINTH } from '../sim/city.ts';
+import { STOOD, hillY } from '../sim/hill.ts';
+import { before } from '../sim/past.ts';
 import { clamp, forward, lerp, smooth, wrap, yawTo, type Vec3 } from '../sim/vec.ts';
 import { Body } from '../render/body.ts';
 import { thinner } from '../render/coarse.ts';
 import { Underfoot } from '../render/underfoot.ts';
 import { LOOKS_UP } from './city.ts';
-import type { Country } from './cast.ts';
+import { makeHer, type Country, type Which } from './cast.ts';
 import { AWAY_FOR, Pane, type Worn } from './pane.ts';
 import type { Take } from './take.ts';
 import { SLIGHT, houseClear, rackClear, slightClear, thornClear } from './thorn.ts';
@@ -80,6 +84,8 @@ export interface Shot {
 }
 
 export interface Cast {
+  /** Which of them it is that is being her. */
+  as: Which;
   things: Record<ThingName, Made>;
   hero: Puppet & { seam?: readonly (readonly [number, number, number])[] };
   folk: Puppet[];
@@ -326,7 +332,8 @@ export class Show {
     a.body.onPlant = (x, y, z, yaw, side) => tracks.step(x, y, z, yaw, side, 0.94, 1);
     a.body.show(false, 0);
     await breath();
-    const told = new Told(made, a.body, SHADE_LAYER, this.told[0] as Told, true, true);
+    // Whoever it is goes on as the first of them, whoever the last of them is; there is only the one costume.
+    const told = new Told(made, a.body, SHADE_LAYER, this.told[0] as Told, true, this.cast.as === 0);
     told.group.visible = false;
     this.scene.add(told.group);
     await breath();
@@ -1142,7 +1149,50 @@ export class Show {
     this.hung?.begin();
     this.snow.clear();
     this.adored?.away();
+    this.erect(world);
     this.set.tracks.begin(world);
+  }
+
+  /** Whoever there was before her, cut out of stone by somebody who had heard a good deal about it. There is one, and it is wherever she is. */
+  private monument: Monument | null = null;
+  private who = '';
+
+  /** Has it made, if there is anybody to have one made of; and that takes a moment, so it had better be asked for in good time. */
+  async commission(world: Pick<World, 'past'>): Promise<void> {
+    const her = before(world);
+    if (her && her.as !== this.cast.as) this.spared ??= await makeHer(her.as, 2);
+    const it = this.carved(world);
+    if (it) await this.hand([it.group], this.breather());
+  }
+  /** Whoever isn't being anybody at present. She doesn't mind standing still. */
+  private spared: Cast['hero'] | null = null;
+  private carved(world: Pick<World, 'past'>): Monument | null {
+    const her = before(world);
+    const who = her ? JSON.stringify(her) : '';
+    if (who !== this.who) {
+      const same = her?.as === this.cast.as;
+      const made = same ? this.cast.hero : this.spared;
+      // Not yet. There is still some of the mountain on it.
+      if (her && !made) return null;
+      if (this.monument) this.scene.remove(this.monument.group);
+      this.monument = her && made && this.told[0] ? new Monument(made, her, this.told[0], SHADE_LAYER, same) : null;
+      if (this.monument) this.scene.add(this.monument.group);
+      this.who = who;
+    }
+    return this.monument;
+  }
+  /** On the green where she was born, which is wherever anybody is just now; and in front of the big hall, instead of a pair of boots. */
+  private erect(world: World): void {
+    const it = this.carved(world);
+    const home = world.first !== null && (world.cost?.scene ?? 'linen') === 'linen';
+    const square = world.cost !== null && ['city', 'chair'].includes(world.cost.scene);
+    this.city?.boots(!(it && square));
+    if (!it) return;
+    if (home) it.stand({ x: STOOD.x, y: hillY(STOOD.x, STOOD.z), z: STOOD.z, yaw: STOOD.yaw, half: STOOD.half, high: it.stature === 'great' ? 1.05 : 0.72, size: 1 }, world.cost !== null);
+    else if (square) {
+      const p = inTown(PLINTH.u, PLINTH.v);
+      it.stand({ x: p.x, y: SQUARE - 0.02, z: p.z, yaw: townYaw(0.5), half: PLINTH.h, high: PLINTH.high, size: 1.5 });
+    } else it.away();
   }
 
   /** What time it is, wherever this is. */
@@ -1675,6 +1725,7 @@ export class Show {
     if (this.locals) this.locals.lost = this.colossus?.here && (world.upland?.grutch.k ?? 0) > 0.42 ? HIM : null;
     this.locals?.update(world, alpha, slow, this.wind, eyes);
     this.adored?.update(world, dt, slow, this.cam.position);
+    this.monument?.update(slow, world.first !== null && since(world.first, STOOD.x, STOOD.z) > 0.42);
     this.colossus?.update(world, slow, this.wind);
     this.uphillThings(world, slow);
     this.round(world, dt);
@@ -1758,6 +1809,7 @@ export class Show {
     const small = this.small * (this.views.length > 1 ? HALVED : 1);
     this.told.forEach((t, i) => t.group.visible && t.seen(p.cam.position.distanceTo((this.heroes[i] as HeroActor).body.pos) * lens * small));
     if (this.colossus?.here) this.colossus.seen(p.cam.position, lens * small);
+    this.monument?.seen(p.cam.position, lens * small);
     if (this.adored?.here) this.adored.seen(p.cam.position.distanceTo(this.adored.told.body.pos) * lens * small, p.cam.position, lens * small);
     if (this.grand?.here) {
       // As near as the nearest of it is.
