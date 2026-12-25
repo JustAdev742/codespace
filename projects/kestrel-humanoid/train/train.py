@@ -141,9 +141,11 @@ def main():
     ap.add_argument("--save-every", type=int, default=250)
     ap.add_argument("--stand-frac", type=float, default=0.1, help="fraction of commands that are 'stand still'")
     ap.add_argument("--stand-weight", type=float, default=0.0, help="reward for not creeping when told to stand (0: off)")
+    ap.add_argument("--forward", default="", help="only forward commands from this range (m/s), e.g. 0.35,0.9: a stair walk")
     ap.add_argument("--threads", type=int, default=0, help="torch threads in the learner (0 = all cores)")
     args = ap.parse_args()
     os.environ["KESTREL_VARIANT"] = args.variant        # read by model.py / calc before the workers fork
+    os.environ["KESTREL_CMD_FWD"] = args.forward
     os.environ["KESTREL_STAND_FRAC"], os.environ["KESTREL_STAND_W"] = str(args.stand_frac), str(args.stand_weight)
 
     cols = {"rough": None, "flat": [0], "stairs": [0, 4, 5], "mixed": [0, 1, 2, 3, 4, 4, 5, 5],

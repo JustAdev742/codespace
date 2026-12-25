@@ -48,6 +48,7 @@ SCHEDULE = dict(start=15e6, end=25e6, ref_gait=(1.0, 0.3), track_lin=(1.0, 1.5))
 # standing still (train.py --stand-frac / --stand-weight): how often a command is "stand", and a sharp reward for not
 # moving under it; the default (10 %, no term) is what the KESTREL policies were trained with
 STAND_FRAC = float(os.environ.get("KESTREL_STAND_FRAC", "0.1"))
+CMD_FWD = [float(v) for v in os.environ.get("KESTREL_CMD_FWD", "").split(",") if v]    # m/s, forward commands only: "0.35,0.9"
 STAND_W = float(os.environ.get("KESTREL_STAND_W", "0.0"))
 # smoother walking: a low-pass on the joint targets in training too (KESTREL_ACTION_SMOOTH, the filter's memory per 20 ms
 # step), so the policy learns to walk at full speed through it, and heavier penalties on jerky joints
@@ -210,6 +211,8 @@ class Envs:
         s = self.cmd_scale
         if self.rng.random() < STAND_FRAC:
             self.cmd[i] = 0.0
+        elif CMD_FWD:                                   # a walk for one job (stairs at house speeds): straight on, mostly
+            self.cmd[i] = [self.rng.uniform(*CMD_FWD), self.rng.uniform(-0.2, 0.2), self.rng.uniform(-0.4, 0.4)]
         else:
             self.cmd[i] = [self.rng.uniform(-0.4, 1.0) * s, self.rng.uniform(-0.3, 0.3) * s, self.rng.uniform(-0.6, 0.6) * s]
         self.cmd_t[i] = 0

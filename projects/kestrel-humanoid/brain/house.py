@@ -1177,6 +1177,35 @@ class House(SK.World):
         self.reset_extras()
         mujoco.mj_forward(self.e.m, self.e.d[0])
 
+    def help_up(self, x, y, yaw):
+        """The robot back on its feet at the nearest clear floor to a point; the rest of the house stays as it is.
+        (place_robot starts the world afresh: after a fall the tidied toys were all over the floor again.)"""
+        m, d = self.e.m, self.e.d[0]
+        from scipy.ndimage import distance_transform_edt
+        room = distance_transform_edt(~self.occ_now()) * GRID
+        z = self.floor_z(x, y)
+        best = (math.inf, (x, y))
+        for q in np.arange(0.0, 2.6, 0.1):
+            for a in np.arange(max(1, int(24 * min(1.0, q)))) * 2 * math.pi / max(1, int(24 * min(1.0, q))):
+                px, py = x + q * math.cos(a), y + q * math.sin(a)
+                if self.read(room, px, py) > 0.38 and self.read(self.edge_dist, px, py) > 0.35 and (
+                        abs(self.floor_z(px, py) - z) < 0.2) and all(math.dist((px, py), self.person_xy(n)) > 0.9 for n in self.b.people):
+                    cost = q + (0.0 if self.room_of(px, py) == self.room_of(x, y) else 1.0)
+                    best = min(best, (cost, (px, py)))
+        mine = [j for j in range(m.njnt) if m.jnt_bodyid[j] in self.robot_bodies]
+        size = {0: (7, 6), 1: (4, 3), 2: (1, 1), 3: (1, 1)}                 # free, ball, slide, hinge: (qpos, qvel)
+        qk, vk = np.ones(m.nq, bool), np.ones(m.nv, bool)
+        for j in mine:
+            nq, nv = size[int(m.jnt_type[j])]
+            qk[m.jnt_qposadr[j]:m.jnt_qposadr[j] + nq] = False
+            vk[m.jnt_dofadr[j]:m.jnt_dofadr[j] + nv] = False
+        was = d.qpos.copy(), d.qvel.copy(), d.mocap_pos.copy(), d.mocap_quat.copy(), d.xfrc_applied.copy(), d.time
+        self.place_robot(*best[1], yaw)
+        d.qpos[qk], d.qvel[vk] = was[0][qk], was[1][vk]
+        d.mocap_pos[:], d.mocap_quat[:], d.xfrc_applied[:], d.time = was[2:]
+        mujoco.mj_forward(m, d)
+        self.obs, _ = self.e.observe()
+
     # ---------------------------------------------------------------- the moving things
     def step(self, legs=None, arms=None, cmd=(0.0, 0.0, 0.0)):
         self._move_people()

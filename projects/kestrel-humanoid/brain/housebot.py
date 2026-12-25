@@ -481,7 +481,8 @@ class HouseBot:
             # the last few tens of cm: shuffle onto the spot (sideways too). Walking only forward and turning, a goal
             # beside the robot next to a worktop was never reached: it turned into the counter, backed off, and again
             if dgoal < 0.4 and target_person is None and shuffles < 2 and self.clear_line((x, y), goal) and not any(
-                    h.in_box((x, y), fl["box"]) for fl in getattr(h.b, "flights", [])):
+                    h.in_box((x, y), fl["box"]) for fl in getattr(h.b, "flights", [])) and abs(
+                    h.floor_z(*goal) - h.floor_z(x, y)) < 0.04:         # (never sideways off a step)
                 shuffles += 1
                 self.align(goal, face if face is not None else yaw, tol=max(0.04, min(0.07, stop / 2)), max_s=10.0)
                 x, y, yaw = h.robot_pose()
@@ -778,7 +779,9 @@ class HouseBot:
             if self.wall_between((sx, sy), target_xy, fz):
                 continue
             score = math.hypot(sx - x, sy - y) - 2.0 * min(clr[j, i], 0.5)
-            score += 2.0 * max(0.0, min(1.0, (0.45 - h.read(h.edge_dist, sx, sy)) / 0.25))     # not with its back to a step
+            for back in (0.0, 0.45):                      # not beside a step, nor with one behind it where it comes from
+                e = h.read(h.edge_dist, sx - back * math.cos(yaw), sy - back * math.sin(yaw))
+                score += 2.0 * max(0.0, min(1.0, (0.45 - e) / 0.25))
             score += 20.0 * max(0.0, getattr(KM, "FRONT_ROOM", 0.0) - clr[j, i])   # toes and thighs clear of the furniture
             if cost is not None:
                 score += cost(yaw)
@@ -1818,7 +1821,11 @@ class HouseBot:
                 out = -out
         sh_b, el_b, _ = h.ik_right(np.array([target[0] + 0.15 * out[0], target[1] + 0.15 * out[1], hook_z - 0.05]))
         cur = h.arms_now()
-        lower = [(0.0, cur), (2.2, [0.0, sh, -0.2, el]), (3.4, [0.0, sh, -0.2, el])]      # lower slowly, let it stop swinging
+        # over the spot first, then straight down: swung out and down in one go its foot met the top on the way out, stuck
+        # there, and it stood leaning when the hook let go. Slowly, and time to stop swinging
+        sh_o, el_o, err_o = h.ik_right(np.array([target[0], target[1], hook_z + 0.07]))
+        over = [(1.3, [0.0, sh_o, -0.2, el_o])] if err_o < 0.045 else []
+        lower = [(0.0, cur), *over, (2.4, [0.0, sh, -0.2, el]), (3.6, [0.0, sh, -0.2, el])]
         back = [(0.0, [0.0, sh, -0.2, el]), (0.5, [0.0, sh_d, -0.2, el_d]), (1.0, [0.0, sh_b, -0.2, el_b]),
                 (2.0, self.TUCK if low else REST_ARMS)]
         if getattr(self, "_bent", None) is not None:       # bent over it: up from the thing, not down to the thighs
@@ -1833,7 +1840,10 @@ class HouseBot:
                 self.hold_step(stood)
             return True
         stood = h.robot_pose()
-        run(lower, 3.5)
+        run(lower, 3.7)
+        if over and h.holding == obj and h.e.d[0].xmat[h.obj_body[obj]][8] < 0.97:        # leaning: up and down once more
+            run([(0.0, [0.0, sh, -0.2, el]), (0.7, over[0][1]), (1.3, over[0][1]), (2.2, [0.0, sh, -0.2, el]),
+                 (3.0, [0.0, sh, -0.2, el])], 3.1)
         self.release()
         run(back, 2.1)
         self.arms = list(REST_ARMS)
@@ -2726,11 +2736,11 @@ class HouseBot:
         self.stand_still(1.0)
 
     def reset_after_fall(self):
-        """The operator helped it up: stand it on its feet where it fell, clear the e-stop."""
+        """The operator helped it up: stand it on its feet beside where it fell, clear the e-stop."""
         x, y, yaw = self.h.robot_pose()
         held = self.h.holding
         self.release()
-        self.h.place_robot(x, y, yaw)
+        self.h.help_up(x, y, yaw)
         self.seated, self.h.seat_legs = False, None
         self.arms = list(REST_ARMS)
         self.sup.reset_by_operator()

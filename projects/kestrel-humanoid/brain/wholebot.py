@@ -651,11 +651,19 @@ class WholeBot(HB.HouseBot):
                 st = self._spot_for(xy, off, prefer, low, room, up, cost, ((0.46, 0.12), (0.50, 0.10), (0.42, 0.14)))    # 0.55, 1 in 7
                 if st is not None:
                     return st
-        for room in (0.27, 0.22, 0.17):                       # as far from the furniture as the arm allows
-            st = self._spot_for(xy, off, prefer, low, room, up, cost)
-            if st is not None:
+        first = None
+        for room in (0.27, 0.22, 0.17):                       # as far from the furniture as the arm allows, but not beside
+            st = self._spot_for(xy, off, prefer, low, room, up, cost)                                              # a step
+            if st is not None and self._level_round(st):
                 return st
-        return None
+            first = first or st
+        return first
+
+    def _level_round(self, st):
+        """Is the floor level where it would stand and where it comes up from? (Shuffling up to the garden bin from beside
+        the patio step, it stepped back over the edge and fell.)"""
+        (x, y), yaw = st
+        return all(self.h.read(self.h.edge_dist, x - b * math.cos(yaw), y - b * math.sin(yaw)) > 0.25 for b in (0.0, 0.2, 0.4))
 
     def _spot_for(self, xy, off, prefer, low, room, up, cost=None, stances=None):
         best = None
@@ -901,7 +909,7 @@ class WholeBot(HB.HouseBot):
             p = (xy[0] - back * math.cos(yaw), xy[1] - back * math.sin(yaw))
             if best is not None and (self.h.occupied(*p, 0.28) or abs(self.h.floor_z(*p) - self.h.floor_z(*xy)) > 0.03):
                 break
-            room = min(self._load_room((*p, yaw)), 0.08)
+            room = min(self._load_room((*p, yaw)), 0.08) - max(0.0, 0.3 - self.h.read(self.h.edge_dist, *p))    # (no step there)
             if best is None or room > best[0] + 0.005:
                 best = (room, p)
         return best[1]
