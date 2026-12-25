@@ -687,9 +687,9 @@ class HouseBot:
                     return fl, up
         return None
 
-    def stairs(self, fl, up, speed_up=0.6, speed_down=0.5):
+    def stairs(self, fl, up):
         """Stair mode: line up at the foot (or the top), wait until nobody is near, then walk the flight straight and
-        centred at a steady speed (the walking policy climbs at 0.6 m/s held straight; slower, it hesitates)."""
+        centred at the steady speed its walk does stairs best (slower, it hesitates)."""
         h = self.h
         start, end = (fl["bottom"], fl["top"]) if up else (fl["top"], fl["bottom"])
         heading = fl["up_yaw"] if up else wrap(fl["up_yaw"] + math.pi)
@@ -713,7 +713,7 @@ class HouseBot:
                 break
             self.stand_still(0.5)
         self.log(f"  [{h.t:6.1f} s] (stairs: {'up' if up else 'down'})")
-        return self.flight(start, end, heading, getattr(KM, "STAIR_SPEED", speed_up if up else speed_down))
+        return self.flight(start, end, heading, KM.STAIR_SPEED[0 if up else 1])
 
     def flight(self, start, end, heading, v):
         """From one end of a flight to the other, lined up already."""

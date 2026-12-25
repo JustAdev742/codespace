@@ -54,6 +54,8 @@ STIFF_ANKLE = 1.0                 # extra ankle stiffness for planned whole-body
 WALK_POLICY, BODY_NAME = "s1fast", "KESTREL S1"     # the house's walking policy (train/runs/<name>) and the body's name
 WALK_SMOOTH = 0.0                 # the low-pass on joint targets the walking policy was trained with (env.ACTION_SMOOTH)
 STEP_POLICY = None                # another walk for steps and stairs, where the everyday one hesitates at them
+STAIR_SPEED = (0.85, 0.7)         # m/s up and down a flight. Measured on 12 cm steps: 14 of 16 up at 0.8 and 0.9, 4 of 8 at 0.6,
+#                                   5 of 8 at 1.1; down 8 of 8 at any speed from 0.6, but it stops at the top at 0.4
 GAP = 0.20                        # m: half the narrowest passage it walks through
 WHOLE, EXTRA_JOINTS = False, []   # the G1 with all 29 joints under MotionBricks and SONIC (model_g1.py)
 UNITREE = {"h2x": "model_h2x", "g1": "model_g1"}   # bodies built on Unitree's official models
@@ -73,8 +75,7 @@ if _V in UNITREE:                    # Unitree H2-X (on the H2 model): model_h2x
     TABLE_BENDS = getattr(H2X, "TABLE_BENDS", [])
     STEP_POLICY = getattr(H2X, "STEP_POLICY", None)
     GAP = getattr(H2X, "GAP", 0.20)
-    if hasattr(H2X, "STAIR_SPEED"):
-        STAIR_SPEED = H2X.STAIR_SPEED
+    STAIR_SPEED = getattr(H2X, "STAIR_SPEED", (0.6, 0.5))
     WALK_SMOOTH = getattr(H2X, "WALK_SMOOTH", 0.0)
     WHOLE = getattr(H2X, "WHOLE", False)
     EXTRA_JOINTS = H2X.extra_joints() if WHOLE else []

@@ -227,4 +227,4 @@ GAP = 0.26          # half the narrowest passage it takes (52 cm): between an ar
 # lifted 13 cm, paid for the way it makes). The everyday walk steps down only from 0.7 m/s and climbed the house's stairs
 # only when told 1.4; this one crosses them all from 0.4 m/s up, which is as fast as it may go near people.
 STEP_POLICY = "h2x_steps"
-STEP_SPEED, STAIR_SPEED = 0.5, 0.7      # m/s, over a single step and on a flight
+STEP_SPEED, STAIR_SPEED = 0.5, (0.7, 0.7)      # m/s, over a single step and on a flight
