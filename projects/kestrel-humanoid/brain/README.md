@@ -279,14 +279,22 @@ welcome, think, beats). Left alone after "do whatever you want", it picks for it
 went: waters the plants, patrols the rooms, looks out of the windows, tidies things that are out of place, greets
 people, stops to think, or sits down to rest when tired. Standing still, it holds its spot.
 
-**Two bodies.** The **Robot** menu at the top of the page (or `--robot`) switches between:
+**Three bodies.** The **Robot** menu at the top of the page (or `--robot`) switches between:
 
-* **KESTREL S1** (`--robot kestrel`, the default): this project's robot.
+* **KESTREL S1** (`--robot kestrel`, the default): this project's robot. It walks on `train/runs/s1fast`.
 * **Unitree H2-X** (`--robot h2x`): built on Unitree's official H2 model (`robots/unitree_h2`, BSD-3), since
   Unitree has published no H2-X model. The legs, shoulder pitch and elbows move; the waist, head, wrists and other
   arm joints are fixed at Unitree's zero pose, and a hook stands in for the hand the model doesn't have. It walks on
-  its own policy (`train/runs/h2x4`, about 3.4 hours of training here). Its marketed fighting and bodyguard moves
-  are deliberately not included. See `train/model_h2x.py` for every change to Unitree's file and why.
+  its own policy (`train/runs/h2x4`) and takes steps and stairs on a second one trained for them
+  (`train/runs/h2x_steps`). Its marketed fighting and bodyguard moves are deliberately not included. See
+  `train/model_h2x.py` for every change to Unitree's file and why.
+* **Unitree G1** (`--robot g1`): all 29 joints move. NVIDIA's **MotionBricks** plans the next second or so of
+  whole-body movement (about 0.1 s of computing per plan), and NVIDIA's **SONIC** network turns the plan into joint
+  targets for the simulated motors 50 times a second, so it walks, turns, bends and reaches as one body. Both run on
+  an ordinary CPU. MotionBricks only knows flat floors, so
+  stairs and doorsteps are taken by a slow, balanced step controller of this project's own. Fighting styles are left
+  out on purpose. How it works and what was measured:
+  [`train/motion/README.md`](../train/motion/README.md).
 
 Switching restarts the house with the other body (about half a minute); the page reloads by itself.
 
