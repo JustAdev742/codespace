@@ -337,3 +337,28 @@ speed under 85 % of no-load, pelvis rising no faster than 0.8 m/s, and a fall pe
 python train.py --task standup --variant s1body --name standup6 --init standup5 --workers 3 --hours 1
 python eval_standup.py --run standup6 --episodes 64
 ```
+
+## A separate walk for steps and stairs (H2-X, `--forward`, `--lift`)
+
+The H2-X's everyday walk (`h2x4`) hesitated at height changes: it stepped down only when told at least 0.7 m/s, and up
+the house's staircase (12 risers of 10 cm) it got only when told 1.4 m/s, falling two times in three. Near people it may
+do at most 0.4 m/s. `h2x_steps` is the same policy trained further on steps only, about two hours in two runs, with two
+options added for it:
+
+* `--forward 0.3,1.0`: forward commands only, over that range, so slow approaches to a riser are practised;
+* `--lift 1.6`: the reference swing and the minimum sole clearance are 1.6 times higher (13 cm instead of 8).
+
+Measured in the house (`brain/`), three attempts at each speed, stopping at a stall or a fall:
+
+| | everyday walk `h2x4` | `h2x_steps` |
+|---|---|---|
+| Up the staircase | 1 of 3 at 1.4 m/s; stalls slower | 3 of 3 at each of 0.7, 0.8, 0.9 and 1.0 m/s; 1 of 3 at 0.6; stalls at 0.5 and below |
+| Down the staircase | 3 of 3 at 1.4 m/s | 3 of 3 at 0.5, 0.6, 0.7, 0.8 and 1.0 m/s; 2 of 3 at 0.9; stalls at 0.4 and below |
+| Single steps (patio, lounge), both ways | steps down from 0.7 m/s | 3 of 3 at 0.5 and 0.6 m/s; the lounge step down stalls at 0.3 and 0.4 |
+
+The house switches to it while the floor ahead or underfoot is uneven (`STEP_POLICY`, `STEP_SPEED` 0.55 m/s and
+`STAIR_SPEED` 0.75 m/s in `model_h2x.py`), and back to the everyday walk a second after.
+
+```bash
+python train.py --name h2x_steps --variant h2x --init h2x4 --terrain climb --forward 0.3,1.0 --lift 1.6 --workers 3 --hours 2
+```
