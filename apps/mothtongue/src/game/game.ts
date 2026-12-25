@@ -1047,8 +1047,8 @@ export class Game {
     const free = this.input.unheld ? 'Start' : 'Enter';
     this.show?.spare.sew('sit', tape([free], { size: 46, padX: 26, padY: 26, fray: 9, left: 96, mark: (c, h) => c.drawImage(hat(38, 2), 2, h / 2 - 46, 92, 92) }, 2, 8));
     // What to press, and what comes of it. On glass there is a picture on the thing itself, and that is the one to look for.
-    for (const [does, act] of [['lift', 'ring'], ['drop', 'ring'], ['say', 'ring'], ['throw', 'strike'], ['strike', 'strike'], ['jump', 'jump'], ['cut', 'strike']] as const) {
-      const k = this.input.keyFor(act);
+    for (const [does, act] of [['lift', 'ring'], ['drop', 'ring'], ['say', 'ring'], ['throw', 'strike'], ['strike', 'strike'], ['jump', 'jump'], ['cut', 'strike'], ['ring', 'ring'], ['pull', 'glimpse'], ['sew', 'ring'], ['hang', 'ring']] as const) {
+      const k = act === 'glimpse' ? this.input.glimpseKey : this.input.keyFor(act);
       this.show?.tags.sew(does, k === null ? patch(act, 40, 2) : tape([k], { size: 46, padX: 26, padY: 26, fray: 9, left: 96, mark: (c, h) => c.drawImage(patch(does, 38, 2), 2, h / 2 - 46, 92, 92) }, 2, 5 + act.length));
     }
     if (this.menu.name === 'In the dark') this.menu.open(this.inTheDark());
@@ -1172,7 +1172,7 @@ export class Game {
     const n = show.views.length;
     this.keepsake(dt);
     words.only(cut?.on ? cut.take.witness : null);
-    const seen = night.last.take ?? night.arrival.key ?? night.evening.key ?? night.market.key ?? night.city.key ?? night.company.key ?? null;
+    const seen = night.last.take ?? night.arrival.key ?? night.evening.key ?? night.market.key ?? night.city.key ?? night.visits.key ?? night.company.key ?? null;
     if (seen !== this.scene || words.split !== n > 1) words.cut();
     this.scene = seen;
     words.calm = seen !== null;
@@ -1290,7 +1290,7 @@ export class Game {
       if (show) album.open(show, night.world, this.last);
       this.to('album');
     }
-    if (stage === 'play' && night?.world.first?.part === 'away') this.turn(() => this.dusk(), 2.2, 2.6);
+    if (stage === 'play' && night?.world.first?.part === 'away' && !night.world.cost) this.turn(() => this.dusk(), 2.2, 2.6);
     if (this.turning) {
       this.shut = Math.min(1, this.shut + dt / this.lids[0]);
       if (this.shut >= 1) {

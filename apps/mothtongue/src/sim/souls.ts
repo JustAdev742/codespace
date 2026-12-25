@@ -31,6 +31,8 @@ export type SoulAct =
   | 'shield' | 'crane' | 'peer' | 'count' | 'mind' | 'stow' | 'seek'
   // on somebody's back
   | 'ride'
+  // until they have to sit down
+  | 'laugh'
   // when nobody has mentioned them for some time
   | 'lost'
   | 'gone';

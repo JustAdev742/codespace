@@ -25,6 +25,8 @@ export const WITNESS: Readonly<Record<string, Witness>> = {
   Sorrel: { has: 'They call me the One Who *Saw*.', lost: 'They’ll have to call me Sorrel.' },
   'the Herald': { has: 'I was robbed, by FIFTEEN HANDS.', lost: 'I was *glad*, to be honest with you. I’d got to a long bit.' },
   'the ferrywoman': { has: 'There were *horns* on it out to here. I was as near as I am to you.', lost: 'I’ve had my dinner bought me for *weeks* off that.' },
+  // She has got two of them, and they do for different sorts of people.
+  'the ferrywoman, river': { has: 'It drew *back* for her. Like a curtain. I was *in* it, at the time.', lost: 'I’ve been telling folk that river’s got *manners*.' },
   Tup: { has: 'I was as near him as *that*. I’d have done it myself. I’d a bad knee.', lost: 'I’ll have to have the knee looked at.' },
   Marrow: { has: 'Six of us round that fire, and she never touched the *ground*.', lost: 'We’d have given her some soup, if we’d *known*.' },
   'Master Tunnock’s uncle': { has: 'My uncle saw it. With his own two *eyes*.', lost: 'He’d only the one good one. …He did like a hen-house.' },

@@ -52,14 +52,16 @@ ${SATIN}
 void main() {
   float x = position.x;
   float s = position.y;
-  float t = mix(fC.w, fB.w, x);
-  float u = 1.0 - t;
   vec3 a = fA.xyz;
   vec3 b = fB.xyz;
   vec3 c = fC.xyz;
+  float len = length(c - a) + length(b - c);
+  // One that goes over the hill has most of its bends at this end, where there is anybody to see them.
+  float t = mix(fC.w, fB.w, x);
+  t *= mix(1.0, t, smoothstep(14.0, 45.0, len));
+  float u = 1.0 - t;
   vec3 p = a * u * u + c * 2.0 * u * t + b * t * t;
   vec3 tan = normalize((c - a) * u + (b - c) * t + vec3(0.0, 1e-4, 0.0));
-  float len = length(c - a) + length(b - c);
   float hang = 4.0 * u * t;
   float seed = fMore.z;
   // It is only thread. It stirs.

@@ -182,7 +182,9 @@ export function handle(world: World, h: Hero, i: Intent, dt: number): Intent {
   const weak = h.curse?.id === 'spoon' || h.cry?.id === 'ghost' || h.size < 0.7;
 
   if (h.state === 'move' && h.grounded && (f?.free ?? true)) {
-    if (w.ring > 0 && !l && !weak) {
+    // Once they have seen what it was, it stays where it is.
+    const seen = world.cost?.visit ? !['telling', 'again'].includes(world.cost.visit.part) : false;
+    if (w.ring > 0 && !l && !weak && !seen) {
       const near = within(world, h);
       if (near) {
         w.ring = 0;

@@ -1,6 +1,8 @@
 // Everything a world looks like. It reads the simulation and never writes to it.
 
 import { tagOf } from '../sim/firsthand.ts';
+import { signOf } from '../sim/signs.ts';
+import { awayTo } from './visits.ts';
 import * as THREE from 'three';
 import { Face, FolkActor, HeroActor } from '../render/act.ts';
 import { night, paint } from '../render/paint.ts';
@@ -388,6 +390,32 @@ export class Show {
   private hooks(world: World, dt: number): void {
     const { city } = this;
     const c = world.cost;
+    if (c?.scene === 'back' && c.visit) {
+      if (this.hooked === c) return;
+      this.hooked = c;
+      // It has been on them all this time, and it goes all the way back to where it is holding something up.
+      const v = c.visit;
+      const from = new THREE.Vector3();
+      const w = v.at;
+      const far = awayTo(w);
+      const b = new THREE.Vector3(far.x, w.y + far.y, far.z);
+      this.gold.floss.add({
+        width: 0.024, color: [0.74, 0.42, 0.085], glow: 0.5, loose: 0.04,
+        live: (s, by) => {
+          this.bodyOf(v.who)?.point(BONE.chest, 0.02, 1.25, 0.15, from);
+          s.a.copy(from);
+          s.b.copy(b);
+          s.c.lerpVectors(from, b, 0.3).y -= 5.5;
+          // Then they say it, and there is nothing on the other end; and off it goes, slowly, and then all at once.
+          if (v.part === 'after' || (v.part === 'aloud' && c.t > c.n + 0.55)) {
+            s.tail = Math.min(1, s.tail + by * (0.012 + 1.5 * s.tail));
+            s.loose = Math.min(0.5, s.loose + by * 0.3);
+          }
+          return this.hooked === c && s.tail < 1;
+        },
+      });
+      return;
+    }
     if (!city || !c || !city.group.visible) {
       this.hooked = null;
       return;
@@ -1518,8 +1546,8 @@ export class Show {
             const mouth = this.heroes[0]?.body.point(BONE.head, 0, 1.49, 0.15, this.spot);
             if (mouth) this.word.update(world, dt, mouth, this.ahead.set(Math.sin(h.yaw), 0, Math.cos(h.yaw)), this.cam);
           }
-          const tag = tagOf(world);
-          this.tags.update((this.staged && !tag) || this.turning || this.posing ? null : (world.first?.tag ?? tag), dt, this.cam, world.heroes[0]?.pos ?? null);
+          const tag = tagOf(world) ?? signOf(world);
+          this.tags.update((this.staged && !tag) || this.turning || this.posing ? null : (world.cost ? tag : (world.first?.tag ?? tag)), dt, this.cam, world.heroes[0]?.pos ?? null);
           const free = this.room && world.country?.camp?.part === 'field' && !this.turning && !this.posing;
           this.spare.update(free ? { does: 'sit', x: LOGS.friend.x, y: world.ground(LOGS.friend.x, LOGS.friend.z) + LOG + 0.72, z: LOGS.friend.z } : null, dt, this.cam, h.pos);
         }
@@ -1707,6 +1735,7 @@ export class Show {
 
   /** The road, the town, and what time it is there. */
   private country(world: World, dt: number): void {
+    if (world.cost?.scene === 'back') this.hooks(world, dt);
     const { set, valley, home, cam } = this;
     const f = world.first;
     if (home) {
@@ -1740,7 +1769,7 @@ export class Show {
         set.sky.intensity *= 1 + 0.7 * smooth((-this.day(world) - 0.3) / 0.6);
         this.edge = u.hem.edge;
         set.tracks.blank(GONE.x, GONE.z, u.hem.edge + 8.8);
-        this.hooks(world, dt);
+        if (world.cost?.scene !== 'back') this.hooks(world, dt);
         this.snow.update(dt);
         return;
       }

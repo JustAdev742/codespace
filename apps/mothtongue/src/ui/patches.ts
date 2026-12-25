@@ -177,7 +177,7 @@ const PICTURES: Record<Patch, (c: CanvasRenderingContext2D, u: number) => void> 
 };
 
 /** What there is to do with a pair of arms, and with a mouth. */
-export type Doing = 'lift' | 'drop' | 'throw' | 'say' | 'cut';
+export type Doing = 'lift' | 'drop' | 'throw' | 'say' | 'cut' | 'pull' | 'sew' | 'hang';
 const sack = (c: CanvasRenderingContext2D, u: number, x: number, y: number, k: number): void => {
   const s = (p: Pt[]): Pt[] => p.map(([a, b]): Pt => [(x + a * k) * u, (y + b * k) * u]);
   satin(c, s([[-0.3, 0.32], [-0.38, 0.06], [-0.24, -0.18], [-0.08, -0.25], [0.1, -0.25], [0.27, -0.16], [0.38, 0.08], [0.29, 0.33]]), 0.25, u * 0.052, { ...BOOT, color: '#a9793f', shine: '#ecc78e' }, 3);
@@ -231,6 +231,35 @@ const DOINGS: Record<Doing, (c: CanvasRenderingContext2D, u: number) => void> = 
     }
     stem(c, s([[-0.86, -0.4], [-0.4, -0.5], [0, -0.44], [0.4, -0.38], [0.86, -0.46]]), u * 0.085, GILT, 3, 0.4);
   },
+  // A loose end, and two fingers.
+  pull: (c, u) => {
+    const s = (p: Pt[]): Pt[] => p.map(([x, y]): Pt => [x * u, y * u]);
+    stem(c, s([[0.2, -0.86], [0.05, -0.62], [0.3, -0.44], [0.46, -0.6], [0.3, -0.76], [0.08, -0.5], [-0.02, -0.16], [-0.06, 0.12], [-0.1, 0.8]]), u * 0.085, GILT, 3, 0.1);
+    satin(c, s(swell([[0.84, 0.6], [0.56, 0.42], [0.28, 0.2], [0.0, 0.1]], (t) => 0.17 - 0.07 * t)), 0.5, u * 0.052, PALE, 6);
+    satin(c, s(swell([[0.6, 0.74], [0.34, 0.6], [0.12, 0.4], [-0.02, 0.22]], (t) => 0.12 - 0.045 * t)), 0.5, u * 0.052, PALE, 8);
+    for (const m of [-1, 0, 1]) stem(c, s([[-0.62 + m * 0.02, 0.28 + m * 0.24], [-0.34, 0.3 + m * 0.18]]), u * 0.07, GILT, 11 + m);
+  },
+  // In, and out, and in.
+  sew: (c, u) => {
+    const s = (p: Pt[]): Pt[] => p.map(([x, y]): Pt => [x * u, y * u]);
+    const steel = { ...PALE, color: '#c9c6b8', shine: '#fff8e4' };
+    for (const x of [-0.78, -0.36, 0.06]) stem(c, s([[x, 0.5], [x + 0.26, 0.5]]), u * 0.1, GILT, 5 + x);
+    satin(c, s([[0.86, -0.72], [0.74, -0.8], [0.12, 0.36], [0.06, 0.6], [0.24, 0.42]]), 1.0, u * 0.05, steel, 5);
+    stem(c, s([[0.78, -0.66], [0.42, -0.84], [0.0, -0.62], [-0.3, -0.24], [-0.62, -0.1], [-0.84, 0.16], [-0.78, 0.44]]), u * 0.08, GILT, 9, 0.1);
+  },
+  // Up under the lip of it, where it goes.
+  hang: (c, u) => {
+    const s = (p: Pt[]): Pt[] => p.map(([x, y]): Pt => [x * u, y * u]);
+    satin(c, s([[-0.2, -0.82], [0.2, -0.82], [0.4, -0.44], [0.46, -0.02], [0.74, 0.22], [-0.74, 0.22], [-0.46, -0.02], [-0.4, -0.44]]), 0.12, u * 0.052, GILT, 4);
+    stem(c, s([[-0.74, 0.22], [0.74, 0.22]]), u * 0.09, MADDER, 7);
+    for (const m of [-1, 1]) {
+      stem(c, s([[m * 0.42, 0.84], [m * 0.42, 0.46]]), u * 0.075, GILT, 9 + m, 0.5);
+      stem(c, s([[m * 0.42, 0.36], [m * 0.27, 0.54]]), u * 0.075, GILT, 12 + m);
+      stem(c, s([[m * 0.42, 0.36], [m * 0.57, 0.54]]), u * 0.075, GILT, 14 + m);
+    }
+    c.translate(0, -u * 0.12);
+    clapper(c, u * 0.98, { ...PALE, hot: '#e9a63a', hotShine: '#ffe39a' }, 5, false);
+  },
   // Out with it.
   say: (c, u) => {
     const s = (p: Pt[]): Pt[] => p.map(([x, y]): Pt => [x * u, y * u]);
@@ -247,6 +276,9 @@ const CLOTH: Record<Patch | Doing, readonly [[number, number, number], string, s
   throw: [[44, 54, 98], '#b7a47a', '#fff0c8'],
   say: [[196, 180, 142], '#7d2119', '#d4614c'],
   cut: [[44, 54, 98], '#b7a47a', '#fff0c8'],
+  pull: [[62, 72, 52], '#b7a47a', '#fff0c8'],
+  sew: [[44, 54, 98], '#b7a47a', '#fff0c8'],
+  hang: [[118, 34, 26], '#c98a2c', '#ffdf8e'],
   ring: [[118, 34, 26], '#c98a2c', '#ffdf8e'],
   strike: [[44, 54, 98], '#b7a47a', '#fff0c8'],
   jump: [[44, 54, 98], '#b7a47a', '#fff0c8'],

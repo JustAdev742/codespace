@@ -234,7 +234,7 @@ export class City extends Director {
     if (t < 7.8) return ['got', () => this.over(b, a, 1.7, 27, 0.4), true];
     if (t < 11.0) return ['only a', () => this.over(a, b, 1.45, 25, -0.36), true];
     // Whatever she does about it, she does it standing here.
-    return ['may i', () => ({ ...this.pair(a, b, -1, 2.0, 32), cuts: true }), false];
+    return ['may i', () => ({ ...this.pair(a, b, -1, 2.5, 33), cuts: true }), false];
   }
 
   private answered(world: World, h: Hero, c: Reckoning, t: number): Next {
@@ -245,11 +245,20 @@ export class City extends Director {
       if (t < 11.6) return ['that’s all right', () => { const p = r.pos; const q = h.pos; return { from: v3(q.x * 1.6 - p.x * 0.6, q.y + 0.75, q.z * 1.6 - p.z * 0.6), to: () => v3(p.x, p.y + lerp(1.3, 4.2, smooth(((world.cost?.t ?? 0) - 6) / 5)), p.z), fov: 48, by: v3(0, 0.02, 0), slow: 9, on: v3(p.x, p.y + 1.6, p.z), crowd: true, cuts: true, then: HALLWARDS }; }, false];
       return null;
     }
+    // It goes and stands behind her, where it thinks it won't be in the way. It is a head taller, with the hood.
+    if (t < 1.5) return flat(h.pos, r.pos) < 5 ? ['it comes', () => ({ ...this.pair(h.pos, r.pos, -1, 2.7, 33), to: () => ({ ...mid(h.pos, r.pos), y: h.pos.y + 1.26 }) }), true] : null;
     const who = this.voice.now(world);
-    if (this.busy || t > 9 || who === null) return null;
-    if (who === IT) return ['what do i say', () => this.over(h.pos, r.pos, 1.8, 28, 0.4), false];
-    if (who === PELL) return ['she never does', () => this.of(world, PELL, 2.2, 28, 1.05), false];
+    if (t > 9 || who === null) return null;
+    if (who === IT) return flat(h.pos, r.pos) < 3 ? ['what do i say', () => this.behindHer(h, r), true] : null;
+    if (who === PELL && !this.busy) return ['she never does', () => this.of(world, PELL, 2.2, 28, 1.05), false];
     return null;
+  }
+  /** Somebody, and whoever is looking over their shoulder. */
+  private behindHer(h: Hero, r: Hero): Angle {
+    const d = Math.max(0.5, flat(h.pos, r.pos));
+    const [x, z] = [(h.pos.x - r.pos.x) / d, (h.pos.z - r.pos.z) / d];
+    const at_ = (a: number, s: number, up: number): Vec3 => v3(h.pos.x + x * a + z * s, h.pos.y + up, h.pos.z + z * a - x * s);
+    return { from: at_(2.05, 0.72, 1.46), to: () => ({ ...mid(h.pos, r.pos, 0.42), y: h.pos.y + 1.33 }), fov: 33, by: v3(-x * 0.05, 0, -z * 0.05), slow: 9, on: () => ({ ...mid(h.pos, r.pos, 0.35), y: h.pos.y + 1.4 }), crowd: true, cuts: true };
   }
 }
 

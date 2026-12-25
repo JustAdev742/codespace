@@ -491,9 +491,11 @@ export class SoulActor {
     const sleeping = s.act === 'sleep';
     // Children who have nothing to sit on sit on the ground, when they have gone off.
     const onGround = sleeping && seat === 0 && child;
+    // Some things there is no standing up to.
+    const falls = s.act === 'laugh' ? smooth((s.st - 1.25) / 0.6) : 0;
     const sat = (seat > 0 && ['sit', 'sleep', 'tell', 'listen', 'gape'].includes(s.act)) || onGround;
     const hip = (rest.joint[BONE.hips] as readonly [number, number, number])[1];
-    const drop = sat ? (Math.max(seat, 0.02) + 0.085 * (sh / 1.3) + 0.02 - hip) / sh : 0;
+    const drop = sat || falls > 0 ? ((Math.max(seat, 0.02) + 0.085 * (sh / 1.3) + 0.02 - hip) / sh) * (sat ? 1 : falls) : 0;
     const a: Now = { q, t, s: since, phase, run, n, low: drop, sat, loud: this.face.talking };
 
     const stand = (): void => {
@@ -513,8 +515,8 @@ export class SoulActor {
     };
     stand();
     // A jacket that stops at the waist has no lap to lie in, and would only stand out in front of her like a tray.
-    b.lap = sat && this.key !== 'pell' ? 1 : 0;
-    b.seat = sat ? Math.max(seat, 0.02) : 0;
+    b.lap = sat && this.key !== 'pell' ? 1 : falls;
+    b.seat = sat || falls > 0.6 ? Math.max(seat, 0.02) : 0;
     b.bench = this.key === 'lovage';
 
     const kind = this.inHand(s);
@@ -562,6 +564,32 @@ export class SoulActor {
         }
         q.head(lookPitch * 0.7, lookYaw * 0.7);
         break;
+      case 'laugh': {
+        // Bent double with it; and then there isn't anything to be bent double on.
+        const on = ramp(s.st, 0.1, 0.5);
+        const shake = 0.5 + 0.5 * Math.sin(t * 21);
+        const wave_ = 0.5 + 0.5 * Math.sin(s.st * 2.3 - 0.9);
+        const y = drop;
+        q.snap = 1.7;
+        q.hips(0, y - 0.05 * on * (1 - falls), -0.05 * on, lerp(0.3 * on, -0.06, falls));
+        q.spine(lerp(0.62, 0.16 + 0.24 * wave_, falls) * on + 0.07 * shake * on, 0.1 * Math.sin(t * 2.6), 0.07 * Math.sin(t * 3.1));
+        // Down at her knees, and then back at the sky, and then down again.
+        q.head(lerp(0.26, lerp(-0.72, 0.3, wave_), falls) * on + 0.1 * shake * on, lookYaw * 0.35, 0.14 * Math.sin(t * 1.9));
+        q.shrug((0.3 + 0.45 * shake) * on);
+        if (falls > 0.02) {
+          const out = rest.thigh / arm;
+          const down = rest.ankle / sh;
+          q.feet(0.13, down, lerp(0.02, out * 1.1, falls), -0.12, down, lerp(-0.02, out * 0.9, falls));
+        }
+        // One of them on whatever it is that hurts, and one of them trying to make it stop.
+        q.handL(lerp(0.17, 0.05, falls), lerp(0.55, 0.86, falls) + y * falls, lerp(0.24, 0.24, falls), 0.7);
+        q.handR(lerp(-0.17, -0.12, falls), lerp(0.52, 0.8 + 0.3 * (1 - wave_), falls) + y * falls, lerp(0.24, 0.3, falls), 0.7);
+        this.face.sleep();
+        gape = on * (0.42 + 0.3 * shake);
+        wide = 0;
+        brow = 1.3 * on;
+        break;
+      }
       case 'sleep': {
         // Still sitting up with it. The light went out some time ago, and so did they.
         const breath = Math.sin(t * 1.25 + this.seed);

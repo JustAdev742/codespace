@@ -51,7 +51,8 @@ function atTheLanding(seed: number, heroes: number): World {
   const w = beginAtHome(bonfire(seed, heroes), '');
   const f = w.first as First;
   Object.assign(f, { part: 'away', bounds: 'river', free: true, hen: 'gone', gate: 1 });
-  f.quiet.front = 400;
+  // It got as far as the water, and she had already gone.
+  Object.assign(f.quiet, { x: 34, z: -8, front: 92 });
   Object.assign(f.ferry, { f: 1, tilt: 0, x: JETTY_WEST.x + 3.2, z: JETTY_WEST.z + 0.3 });
   f.loads = f.loads.filter((l) => l.id === 'goat');
   for (const h of w.heroes) h.bare = false;
@@ -148,7 +149,8 @@ export function visitDay(seed: number, heroes: number, kept: Cost, lives: Life[]
     if (w.upland) for (const q of w.upland.loads) if (q !== l) q.mode = 'done';
     if (id === 'ounce' && c) {
       const s = c.souls.find((q) => q.key === 'ounce');
-      if (s) Object.assign(s, { act: 'gone' });
+      const y = visit.yaw;
+      if (s) Object.assign(s, { post: { x: spot.x, z: spot.z, yaw: y, seat: STOOL.high }, pos: { ...spot }, vel: { x: 0, y: 0, z: 0 }, yaw: y, act: 'sit', st: 0, to: null, size: s.size });
     }
   }
   arrive(w, seat, spot);
@@ -246,7 +248,7 @@ const whereOfRoad = (_w: World, at: { x: number; z: number }): number => {
 
 // ---------------------------------------------------------------- hearing it
 
-const words = (v: Visit): W.Witness => W.WITNESS[v.piece.said.truth.witness] ?? W.ANYBODY;
+const words = (v: Visit): W.Witness => W.WITNESS[`${v.piece.said.truth.witness}, ${v.piece.said.truth.prop}`] ?? W.WITNESS[v.piece.said.truth.witness] ?? W.ANYBODY;
 /** What they screamed, or what it has been since. */
 const cried = (v: Visit): string => v.piece.said.truth.shout ?? W.CALLED[v.piece.said.thing];
 
@@ -313,9 +315,9 @@ function aloud(world: World): void {
   let t = 1.0;
   if (prop === 'goat') {
     // She laughs until she has to sit down.
-    soon(world, t, v.who, W.LAUGHS);
+    soon(world, t + 0.5, v.who, W.LAUGHS);
     emit(world, { type: 'cost', act: 'laughs', who: v.who });
-    t += long(W.LAUGHS) + 0.9;
+    t += long(W.LAUGHS) + 1.5;
   }
   c.n = t;
   emit(world, { type: 'cost', act: 'floor', who: v.who });
@@ -361,6 +363,11 @@ export function stepBack(world: World, given: readonly Intent[], dt: number): vo
   const v = c.visit as Visit;
   chatter(world, dt);
   void given;
+  // Up goes an arm, the way it did.
+  for (const e of world.events) {
+    const p = e.type === 'say' && e.who === v.who && e.how === 'shout' ? world.people.find((q) => q.id === e.who) : null;
+    if (p) [p.state, p.st, p.hold] = ['shout', 0, 1.45];
+  }
   const was = c.t - dt;
   const at_ = (t: number): boolean => was < t && c.t >= t;
   const how = howIs(v);
@@ -450,11 +457,37 @@ export function stepBack(world: World, given: readonly Intent[], dt: number): vo
   for (const p of world.people) standAbout(world, p, { x: p.pos.x, z: p.pos.z }, her ? her.pos : lookFor(world, v), dt);
   for (const s of soulsOf(world)) {
     if (s.act === 'gone') continue;
+    if (s.key === 'ounce' && v.thing === 'ounce') {
+      const by = world.heroes.find((q) => q.arms === 'ounce');
+      if (by) {
+        if (s.act !== 'ride') [s.act, s.st] = ['ride', 0];
+        s.st += dt;
+        s.pos = { x: by.pos.x - Math.sin(by.yaw) * 0.34, y: by.pos.y + 0.62, z: by.pos.z - Math.cos(by.yaw) * 0.34 };
+        s.yaw = by.yaw;
+        continue;
+      }
+      if (s.act === 'ride') {
+        const l = (world.upland?.loads ?? []).find((q) => q.id === 'ounce');
+        const p = l?.pos ?? by_(world, s.pos);
+        [s.act, s.st] = ['stand', 0];
+        s.pos = { x: p.x, y: world.ground(p.x, p.z), z: p.z };
+        s.post = { x: p.x, z: p.z, yaw: yawTo(p, witness), seat: 0 };
+      }
+      s.eyes = { x: witness.x, y: witness.y + 1.5, z: witness.z };
+    }
     if (s.id === v.who) {
       s.eyes = her ? { x: her.pos.x, y: her.pos.y + 1.5, z: her.pos.z } : lookFor(world, v);
       if (v.part === 'seen' && s.act !== 'point') [s.act, s.st] = ['point', 0];
       else if (v.part === 'aside' && s.act !== 'stand') [s.act, s.st] = ['stand', 0];
-      else if (v.part === 'aloud' && c.t > 0.4 && s.act !== 'tell') [s.act, s.st] = ['tell', 0];
+      else if (v.part === 'aloud' || v.part === 'after') {
+        const goat = v.piece.said.truth.prop === 'goat';
+        // Then it has been said, and there is nothing to be done with their hands.
+        const is = goat ? (c.t < c.n - 0.3 ? 'laugh' : 'sit') : c.t > 0.4 && c.t < c.n + 1.5 ? 'tell' : 'stand';
+        if (s.act !== is) {
+          [s.act, s.st] = [is, 0];
+          if (is === 'sit') s.post = { ...s.post, x: s.pos.x, z: s.pos.z, yaw: s.yaw, seat: 0.03 };
+        }
+      }
     } else if (v.paid.includes(s.key) && !s.to) {
       const look = v.part === 'seen' && her ? her.pos : witness;
       s.eyes = { x: look.x, y: look.y + 1.5, z: look.z };
@@ -483,6 +516,7 @@ const lookFor = (world: World, v: Visit): Vec3 => {
   const s = soulsOf(world).find((q) => q.key === v.paid[k - 1]);
   return s ? s.pos : v.at;
 };
+const by_ = (world: World, p: Vec3): Vec3 => ({ x: p.x, y: world.ground(p.x, p.z), z: p.z });
 function leaves(world: World, key: AnyKey, from: Vec3): void {
   const s = keyed(world, key);
   const a = yawTo(from, s.pos);
@@ -502,6 +536,11 @@ export function whereBack(world: World, h: Hero): Todo {
   if (v.part === 'telling' || v.part === 'again') {
     if (how === 'pull') return { at: h.pos, do: 'glimpse' };
     const k = h.knots.find((q) => q.prop === v.thing);
+    if (how === 'load') {
+      // Up to her, not through her.
+      const d = Math.max(0.01, flat(h.pos, v.at));
+      return { at: { x: v.at.x + ((h.pos.x - v.at.x) / d) * 0.78, y: v.at.y, z: v.at.z + ((h.pos.z - v.at.z) / d) * 0.78 }, do: 'ring' };
+    }
     return { at: k ? k.pos : v.at, do: 'ring' };
   }
   if (v.part === 'seen') return how === 'load' ? { at: h.pos, do: 'ring' } : how === 'wade' ? { at: { x: BEACH.x - 1, z: BEACH.z + 2 }, do: 'go' } : { at: off, do: 'go' };
