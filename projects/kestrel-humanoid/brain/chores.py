@@ -297,6 +297,7 @@ class Chores:
                          ("set the table", self.set_table), ("wash up", self.wash_up), ("take out the trash", self.take_out_trash),
                          ("water the plants", self.water_plants), ("tea", self.make_tea), ("Uno", self.play_uno)]:
             try:
+                self.bot.free_hands()                      # (whatever the last one left in its hand)
                 ok, note = fn()
             except HB.Interrupted as e:
                 ok, note = False, f"interrupted: {e}"

@@ -2113,6 +2113,31 @@ class HouseBot:
         self.memory[obj] = dict(xyz=h.obj_pos(obj), t=h.t, room=h.room_of(fx, fy))
         return True
 
+    def free_hands(self):
+        """Put down whatever it still holds, on the nearest table or worktop, else on the floor: nobody sits down, or
+        begins another job, with the kettle in hand."""
+        h = self.h
+        if h.holding is None:
+            return True
+        at = h.robot_pose()[:2]
+        tops = [n for n, f in h.b.furniture.items() if max(f["size"]) > 0.7 and 0.6 < f["top"] - h.floor_z(*f["xy"]) < 1.0]
+        for n in sorted(tops, key=lambda n: math.dist(at, h.b.furniture[n]["xy"]))[:2]:
+            if self.place(n) or h.holding is None:
+                return True
+        self.place("floor")
+        return h.holding is None
+
+    def clear_spot(self, where, keep):
+        """Move whatever stands or lies on a small spot (the drip tray) to the worktop, to have it free for `keep`."""
+        h = self.h
+        f = h.b.furniture[where]
+        in_way = [o for o in HS.OBJECTS if o not in (keep, h.holding) and abs(h.obj_pos(o)[2] - f["top"]) < 0.3
+                  and all(abs(h.obj_pos(o)[k] - f["xy"][k]) < f["size"][k] / 2 for k in (0, 1))]
+        if not in_way:
+            return True
+        self.free_hands()
+        return all(self.pick(o) and self.free_hands() for o in in_way)
+
     def fetch(self, obj, to="you"):
         self.say("fetch", obj=HS.OBJECTS[obj][5][0])
         if not self.pick(obj):
@@ -2718,7 +2743,8 @@ class HouseBot:
         """Stand a pot, kettle or can on the filling station's drip tray, let the sensor tap run until it holds
         `litres`, pick it up again."""
         h = self.h
-        if h.holding != obj and not self.pick(obj):
+        self.clear_spot("drip tray", obj)
+        if h.holding != obj and not (self.free_hands() and self.pick(obj)):
             return False
         h.fill_to[obj] = litres                      # the station measures what it pours
         if not self.place("drip tray"):
@@ -2917,6 +2943,8 @@ class HouseBot:
         if chair is None:
             x, y, _ = h.robot_pose()
             chair = min(h.b.chairs, key=lambda c: math.dist((x, y), h.b.chairs[c]["xy"]))
+        if not self.free_hands():
+            return False
         c = h.b.chairs[chair]
         f = c["face"]
         mark = (c["xy"][0] + SK_MARK * math.cos(f), c["xy"][1] + SK_MARK * math.sin(f))
