@@ -69,6 +69,8 @@ if _V in UNITREE:                    # Unitree H2-X (on the H2 model): model_h2x
     FRONT_ROOM, STEP_SPEED = getattr(H2X, "FRONT_ROOM", 0.0), getattr(H2X, "STEP_SPEED", 0.4)
     TRIM, BENDS = getattr(H2X, "TRIM", (0.0, 0.0, 0.0)), getattr(H2X, "BENDS", [])
     STEP_POLICY = getattr(H2X, "STEP_POLICY", None)
+    if hasattr(H2X, "STAIR_SPEED"):
+        STAIR_SPEED = H2X.STAIR_SPEED
     WALK_SMOOTH = getattr(H2X, "WALK_SMOOTH", 0.0)
     WHOLE = getattr(H2X, "WHOLE", False)
     EXTRA_JOINTS = H2X.extra_joints() if WHOLE else []

@@ -59,6 +59,9 @@ for _k in ("action_rate", "dof_acc"):
         W[_k] = float(os.environ[f"KESTREL_W_{_k.upper()}"])
 if STAND_W:
     W["stand"] = STAND_W
+PROGRESS_W = float(os.environ.get("KESTREL_PROGRESS", "0"))
+if PROGRESS_W:
+    W["progress"] = PROGRESS_W
 AIR_T = 0.4                       # biped air-time reward saturates at 0.4 s (Isaac Lab threshold)
 GAIT_PERIOD, STANCE = KM.GAIT["period"], KM.GAIT["stance"]   # s; fraction of the period each foot is down (K1/S1 0.8 s, 0.55)
 # reference swing pose from the gait clock (Humanoid-Gym's joint_pos term): offsets from the default stance at
@@ -365,6 +368,9 @@ class Envs:
         rt = {}
         rt["track_lin"] = np.exp(-e_lin / 0.25)
         rt["track_ang"] = np.exp(-e_ang / 0.25)
+        if PROGRESS_W:       # how much of the way it is told to go it goes: told 0.4 m/s, standing still at the edge of a step
+            c2 = np.sum(self.cmd[:, :2] ** 2, 1)                            # kept over half of the tracking reward
+            rt["progress"] = np.clip(np.sum(lin_v[:, :2] * self.cmd[:, :2], 1) / np.maximum(c2, 1e-6), 0, 1) * (c2 > 0.01)
         if STAND_W:          # told to stand: a few cm/s of creep already costs most of this term (tracking barely notices)
             still = np.all(self.cmd == 0.0, axis=1)
             rt["stand"] = still * np.exp(-(np.sum(lin_v[:, :2] ** 2, 1) + 0.25 * ang_v[:, 2] ** 2) / 0.005)

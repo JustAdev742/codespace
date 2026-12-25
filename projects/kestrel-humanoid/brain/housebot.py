@@ -695,7 +695,7 @@ class HouseBot:
                 break
             self.stand_still(0.5)
         self.log(f"  [{h.t:6.1f} s] (stairs: {'up' if up else 'down'})")
-        return self.flight(start, end, heading, speed_up if up else speed_down)
+        return self.flight(start, end, heading, getattr(KM, "STAIR_SPEED", speed_up if up else speed_down))
 
     def flight(self, start, end, heading, v):
         """From one end of a flight to the other, lined up already."""

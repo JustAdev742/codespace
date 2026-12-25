@@ -129,6 +129,7 @@ def main():
     ap.add_argument("--hours", type=float, default=1.0, help="wall-clock budget for this invocation")
     ap.add_argument("--task", choices=["walk", "standup"], default="walk",
                     help="walk: the locomotion task (env.py); standup: from a chair to standing (standup_env.py, s1body)")
+    ap.add_argument("--progress", type=float, default=0.0, help="reward for really going the way it is told (slow walks over steps)")
     ap.add_argument("--lift", type=float, default=1.0, help="how high it is taught to lift its feet: 1 = 8 cm, 1.6 for steps")
     ap.add_argument("--terrain", choices=["rough", "flat", "stairs", "mixed", "climb"], default="rough",
                     help="rough: all 6 types equally; mixed: stairs get half the environments; climb: 40 %% stairs up, "
@@ -146,7 +147,7 @@ def main():
     ap.add_argument("--threads", type=int, default=0, help="torch threads in the learner (0 = all cores)")
     args = ap.parse_args()
     os.environ["KESTREL_VARIANT"] = args.variant        # read by model.py / calc before the workers fork
-    os.environ["KESTREL_LIFT"] = str(args.lift)
+    os.environ["KESTREL_LIFT"], os.environ["KESTREL_PROGRESS"] = str(args.lift), str(args.progress)
     os.environ["KESTREL_CMD_FWD"] = args.forward
     os.environ["KESTREL_STAND_FRAC"], os.environ["KESTREL_STAND_W"] = str(args.stand_frac), str(args.stand_weight)
 
