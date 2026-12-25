@@ -17,6 +17,7 @@ import { Band } from './band.ts';
 import type { SungLine } from './chorus.ts';
 import { Campfire } from './campfire.ts';
 import { Hillside } from './hillside.ts';
+import { Uplands } from './uplands.ts';
 import { RATE } from './dsp.ts';
 import { Kit } from './kit.ts';
 import type { Name } from './sounds.ts';
@@ -90,8 +91,9 @@ export class Ears {
   private readonly house: { low: BiquadFilterNode; pan: StereoPannerNode };
   private readonly abroad: Abroad;
   private readonly hillside: Hillside;
+  private readonly uplands: Uplands;
   private readonly campfire: Campfire;
-  private loops: Partial<Record<'potter' | 'slick' | 'blaze' | 'hearth' | 'windL' | 'windR' | 'crickets' | 'mutters' | 'wheel' | 'river' | 'frogs' | 'dawn' | 'snug', Loop>> = {};
+  private loops: Partial<Record<'potter' | 'slick' | 'blaze' | 'hearth' | 'windL' | 'windR' | 'crickets' | 'mutters' | 'wheel' | 'river' | 'frogs' | 'dawn' | 'snug' | 'fordwater' | 'hemroom', Loop>> = {};
   private view: View = { x: 0, z: 0, yaw: 0, hx: 0, hz: 0 };
   private last = new Map<Name, number>();
   private recent = new Map<string, number>();
@@ -152,6 +154,7 @@ export class Ears {
     this.abroad = new Abroad(this, new Band((name, n, o) => this.start(name, { n, wait: o.at - this.now, gain: o.gain, rate: o.rate, pan: o.pan, long: o.long, bus: 'inn' })));
     this.hillside = new Hillside(this);
     this.campfire = new Campfire(this);
+    this.uplands = new Uplands(this);
   }
 
   /** How far ahead anybody has to have made their mind up. */
@@ -320,10 +323,12 @@ export class Ears {
 
   private speak(who: number, text: string, how: Manner, at: { x: number; z: number } | null, late = 0): void {
     const t = this.now + late;
-    const s = at ? this.spot(at.x, at.z, how === 'scream' ? 16 : how === 'shout' ? 12 : 8) : { gain: 1, pan: 0, low: 14000, d: 0 };
+    // There is more of some people than there is of others, and it goes further.
+    const big = this.world ? this.uplands.voice(this.world, who) : { rate: 1, gain: 1, carry: 0 };
+    const s = at ? this.spot(at.x, at.z, (how === 'scream' ? 16 : how === 'shout' ? 12 : 8) + big.carry) : { gain: 1, pan: 0, low: 14000, d: 0 };
     // Through two inches of oak.
     const low = who === THE_INN ? 1500 : s.low * 1.3;
-    this.wait(this.kit.say(who, text, how), t, { gain: LOUD[how] * (who >= FIRST_SOUL ? 1.35 : 1) * Math.max(0.28, s.gain), pan: s.pan, low, echo: how === 'scream' ? 0.4 : how === 'shout' ? 0.22 : 0.07 });
+    this.wait(this.kit.say(who, text, how), t, { gain: LOUD[how] * (who >= FIRST_SOUL ? 1.35 : 1) * Math.max(0.28, s.gain) * big.gain, rate: big.rate, pan: s.pan, low, echo: how === 'scream' ? 0.4 : how === 'shout' ? 0.22 : 0.07 });
   }
   /** The same voice for anybody who wants it somewhere, or some time, or some way round, in particular. */
   voice(who: number, text: string, how: Manner, o: Cue & { turned?: boolean }): () => void {
@@ -374,6 +379,8 @@ export class Ears {
     this.abroad.event(world, e);
     this.hillside.event(world, e);
     this.campfire.event(world, e);
+    this.uplands.event(world, e);
+    this.world = world;
     switch (e.type) {
       case 'say': {
         if (e.how === 'sing') {
@@ -486,7 +493,15 @@ export class Ears {
         this.start('huff', { gain: 0.35, bus: 'near' });
         break;
       case 'step':
-        if (world.first) {
+        if (world.upland) {
+          const p = e.who === 'hero' ? me : them(e.id);
+          const near = e.who === 'hero' ? 1 : Math.hypot(p.x - me.x, p.z - me.z) < 10 && this.spare('steps', 0.06) ? 0.5 : 0;
+          if (near > 0) {
+            const on = this.uplands.foot(world, { x: p.x, y: 'y' in p ? (p as { y: number }).y : me.y, z: p.z });
+            if (near === 1) this.start(on.name, { gain: on.gain, rate: (0.95 + 0.1 * ((this.count % 7) / 7)) * (hero.size < 0.7 ? 1.4 : 1) });
+            else this.there(on.name, p, on.gain * 0.8, { carry: 5, rate: 0.9 + 0.04 * (('id' in e ? e.id : 0) % 6), echo: 0 });
+          }
+        } else if (world.first) {
           if (e.who === 'hero') this.hillside.foot(world, hero);
         } else if (world.country?.open && Math.hypot(me.x, me.z) > world.radius - 1) {
           if (e.who === 'hero') this.abroad.foot(hero);
@@ -613,8 +628,36 @@ export class Ears {
     }
   }
 
+  private world: World | null = null;
+
   private power(act: string, me: { x: number; z: number }): void {
     switch (act) {
+      case 'stamp':
+        this.there('slap', me, 0.7, { carry: 14, rate: 1.5, echo: 0.3 });
+        this.there('iron', me, 0.8, { carry: 12, rate: 0.6, echo: 0.3 });
+        break;
+      case 'clang':
+        this.there('iron', me, 0.95, { n: this.count % 3, carry: 12, rate: 0.75, echo: 0.3 });
+        this.there('thock', me, 0.5, { rate: 1.3 });
+        break;
+      case 'wail':
+        this.there('linenOut', me, 0.7, { carry: 14, rate: 0.6, echo: 0.6 });
+        this.there('oohs', me, 0.6, { n: 1, carry: 14, rate: 0.55, low: 1700, bus: 'voice', echo: 0.7 });
+        break;
+      case 'through':
+        this.start('linenIn', { gain: 0.5, rate: 1.5, bus: 'near', echo: 0.3 });
+        break;
+      case 'ripple':
+        this.there('splash', me, 1, { carry: 13, rate: 0.75, echo: 0.3 });
+        this.there('swing', me, 0.6, { n: 2, rate: 0.55 });
+        break;
+      case 'both':
+        this.start('swing', { n: 2, gain: 0.8, rate: 0.7, pan: -0.35 });
+        this.start('swing', { n: 1, gain: 0.7, rate: 0.62, wait: 0.05, pan: 0.35 });
+        break;
+      case 'stuck':
+        this.start('strain', { gain: 0.4, rate: 1.1 });
+        break;
       case 'wave':
         this.there('flame', me, 0.95, { carry: 12, echo: 0.3 });
         break;
@@ -734,6 +777,7 @@ export class Ears {
     this.abroad.again();
     this.hillside.again();
     this.campfire.again();
+    this.uplands.again();
     if (this.stage === 'stopped') this.band.title(this.now + 0.6);
   }
 
@@ -772,7 +816,8 @@ export class Ears {
       if (stage === 'play' && band.scene === 'off' && world.phase === 'road' && world.country && world.phaseT > 3) band.road(now + 1.2);
       // And if there is somebody else on the log, she might play it to them.
       if (stage === 'play' && band.scene === 'off' && this.campfire.alone(world)) band.road(now + 0.6);
-      if (band.scene === 'road' && world.phase !== 'road' && !this.campfire.alone(world)) band.hush(now);
+      if (stage === 'play' && band.scene === 'off' && this.uplands.walking(world) && (world.upland?.t ?? 0) > 2.4) band.road(now + 0.9);
+      if (band.scene === 'road' && world.phase !== 'road' && !this.campfire.alone(world) && !this.uplands.walking(world)) band.hush(now);
       // Nobody was playing anything when these came in.
       if (stage === 'play' && band.scene === 'off' && world.phase === 'fight' && world.phaseT < 0.4 && world.country?.camp) band.fight(now);
 
@@ -780,9 +825,9 @@ export class Ears {
       const wind = clamp(0.5 + 1.1 * Math.max(world.wind.strength, 1 - Math.abs(now - this.gust - 0.7) / 1.5), 0, 1.6);
       const quiet = shut ? 0.35 : 1;
       // Before any of it there was a hill, and then there was somewhere without any weather.
-      const air = world.first ? this.hillside.air(world) : 1;
+      const air = world.first ? this.hillside.air(world) : this.uplands.air(world);
       if (world.first) this.hillside.update(world, dt, quiet);
-      else this.hold(this.loop('blaze', 'blaze', 0, 'world'), 0.5 * fire.gain * quiet, fire.pan, 0.5 + 0.5 * pace);
+      else this.hold(this.loop('blaze', 'blaze', 0, 'world'), world.upland ? 0 : 0.5 * fire.gain * quiet, fire.pan, 0.5 + 0.5 * pace);
       this.hold(this.loop('windL', 'wind', 0, 'world'), (0.035 + 0.19 * wind) * quiet * air, -0.75, 0.6 + 0.4 * pace, 0.4);
       this.hold(this.loop('windR', 'wind', 1, 'world'), (0.03 + 0.18 * wind) * quiet * air, 0.75, 0.6 + 0.4 * pace, 0.5);
       // Whoever is in charge of the crickets goes to bed at about the time everybody else gets up.
@@ -790,11 +835,12 @@ export class Ears {
       const still = now > this.hush && dark && (world.phase === 'cornered' || world.waiting || world.phase === 'after' || world.phase === 'last' || world.phase === 'road' || world.phase === 'camp' || world.phase === 'fire') ? 1 : 0;
       this.hold(this.loop('crickets', 'crickets', 0, 'world'), 0.028 * still * quiet, -0.4, 1, still ? 1.6 : 0.05);
       // Twelve people round a fire; or later on, however many there are of them in a square, until she comes in.
-      const town = this.campfire.crowd(world) ?? this.abroad.crowd(world) ?? this.hillside.crowd(world);
+      const town = this.uplands.crowd(world) ?? this.campfire.crowd(world) ?? this.abroad.crowd(world) ?? this.hillside.crowd(world);
       const m = town ? this.spot(town.x, town.z, 12) : this.spot(3, 0, 12);
       this.hold(this.loop('mutters', 'mutters', 0, 'world'), this.held || shut ? 0 : (town ? town.gain : 0.09 * Math.min(1, calm / 7)) * m.gain, m.pan, 1, this.held || world.phase === 'gate' ? 0.05 : 0.5);
       this.abroad.update(world, dt, quiet, pace);
       this.campfire.update(world, dt, quiet);
+      this.uplands.update(world, dt, quiet);
       if (now > this.nextOwl && still && !shut) {
         this.nextOwl = now + 19 + 11 * ((this.count % 10) / 10);
         this.start('owl', { gain: 0.07, pan: 0.7, low: 1600, echo: 0.5 });

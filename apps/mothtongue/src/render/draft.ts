@@ -9,6 +9,7 @@ import type { ThingName } from '../sculpt/things.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
 import { MOON, PLACE, ground, solidsOfField } from '../sim/bonfire.ts';
 import type { CryId, World } from '../sim/types.ts';
+import { DRAY, FORD, HOLLOW, HUT, LAMP, OLD_GATE, gap, gapYaw, upAt } from '../sim/upland.ts';
 import { yawTo } from '../sim/vec.ts';
 import type { Body } from './body.ts';
 import { flesh } from '../sculpt/skins.ts';
@@ -545,6 +546,8 @@ export class Press {
 
 /** Which drawing each real thing goes in. */
 type Real = 'bonfire' | 'brazier' | 'moon' | 'thorn' | 'lantern' | 'scythes' | 'scarecrow';
+/** And what there is at the top of the hill. */
+type Uphill = 'lantern' | 'antlers' | 'oldgate' | 'mist' | 'ford' | 'moon';
 
 /** Somebody to be drawn, and everything they could be taken for. */
 interface Sitter {
@@ -562,6 +565,10 @@ export class Board {
   private readonly odd = new Map<Embroidery, THREE.Mesh>();
   private readonly real = {} as Record<Real, THREE.Object3D>;
   private readonly wain: THREE.Object3D;
+  /** The same again, for the top of the hill. */
+  private uphill: Record<Uphill, THREE.Object3D> | null = null;
+  private readonly rock: THREE.Object3D[] = [];
+  private readonly file = new Map<number, THREE.SkinnedMesh>();
   private readonly faces: THREE.Object3D[] = [];
   private readonly flicker: THREE.Object3D[][] = [];
   private readonly press: Press;
@@ -639,6 +646,52 @@ export class Board {
     this.press = new Press(n);
   }
 
+  /** What there is to be taken for something at Carding Gap; and who. */
+  raise(made: Record<ThingName, Made>, file: readonly (readonly [number, Body])[]): void {
+    if (this.uphill) return;
+    const { scene } = this;
+    const skin = (name: ThingName, id: number): THREE.Mesh => new THREE.Mesh(geometryOf(made[name].skin), flat(id, -1, { color: true, stuff: true }));
+    const at = (o: THREE.Object3D, p: { x: number; y: number; z: number }, yaw = 0): THREE.Object3D => {
+      o.position.set(p.x, p.y, p.z);
+      o.rotation.y = yaw;
+      scene.add(o);
+      return o;
+    };
+    const lamp = new THREE.Group();
+    const light = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 10), flat(5, SILK.cream));
+    light.position.y = 0.24;
+    lamp.add(skin('lantern', 3), light);
+    const wet = new THREE.Mesh(new THREE.PlaneGeometry(FORD.wide * 2, FORD.half * 2.4), flat(7, SILK.indigo));
+    wet.rotation.set(-Math.PI / 2, 0, 0);
+    const ford = new THREE.Group();
+    ford.add(wet);
+    // Flat on the bottom, and it has no particular top.
+    const fog = new THREE.Group();
+    for (const [x, z, r, h] of [[0, 0, HOLLOW.r, 0.34], [1.3, 0.9, 1.9, 0.5], [-1.2, -0.7, 2.1, 0.44], [0.5, -1.6, 1.6, 0.4]] as const) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 8, 0, Math.PI * 2, 0, Math.PI / 2), flat(7, SILK.cream));
+      m.scale.set(r, h, r);
+      m.position.set(x, 0.06, z);
+      fog.add(m);
+    }
+    const moon = new THREE.Mesh(new THREE.CircleGeometry(Math.tan(MOON.size) * 150, 40), flat(8, SILK.cream));
+    scene.add(moon);
+    this.uphill = {
+      lantern: at(lamp, upAt(LAMP.s, LAMP.q)),
+      antlers: at(skin('hut', 6), upAt(HUT.s, HUT.q), gapYaw(-Math.PI / 2)),
+      oldgate: at(skin('oldgate', 4), upAt(OLD_GATE.s, OLD_GATE.q), gapYaw(-Math.PI / 2)),
+      mist: at(fog, upAt(HOLLOW.s, HOLLOW.q)),
+      ford: at(ford, { ...gap(FORD.s, 0), y: FORD.level + 0.02 }, gapYaw()),
+      moon,
+    };
+    this.rock.push(at(skin('dray', 6), upAt(DRAY.s, DRAY.q), gapYaw(Math.PI / 2)));
+    for (const [id, body] of file) {
+      const m = plain(body, 3);
+      m.visible = false;
+      this.file.set(id, m);
+      scene.add(m);
+    }
+  }
+
   /** Everything on it is got ready to be drawn. */
   async ready(r: THREE.WebGLRenderer, cam: THREE.Camera): Promise<void> {
     await this.press.ready(r, this.scene, cam);
@@ -661,23 +714,34 @@ export class Board {
         }
     });
     const on = (id: string): boolean => world.props.find((p) => p.id === id)?.on ?? true;
+    const up = world.upland !== null;
+    for (const [id, o] of Object.entries(this.uphill ?? {})) o.visible = up && (cry === null || id === prop) && on(id);
+    for (const o of this.rock) o.visible = up && (cry === 'wings' || cry === null);
+    const who = up && prop === 'somebody' ? world.props.find((p) => p.id === 'somebody') : undefined;
+    const them = who && 'x' in who ? [...world.people].filter((p) => p.state !== 'gone').sort((a, b) => Math.hypot(a.pos.x - who.x, a.pos.z - who.z) - Math.hypot(b.pos.x - who.x, b.pos.z - who.z))[0] : undefined;
+    for (const [id, m] of this.file) {
+      m.visible = id === them?.id;
+      if (m.visible) m.skeleton.update();
+    }
     for (const [id, o] of Object.entries(this.real) as [Real, THREE.Object3D][]) {
       const crows = id === 'scarecrow';
       // If it is nothing in particular, then everything there is to choose from.
-      o.visible = cry === null ? !crows && on(id) : crows ? cry === 'crows' : id === (prop ?? '') && on(id);
+      o.visible = !up && (cry === null ? !crows && on(id) : crows ? cry === 'crows' : id === (prop ?? '') && on(id));
     }
     for (const s of this.sitters) (s.she.material as THREE.ShaderMaterial).uniforms.uDyed!.value = dyeOf(s.who, line !== null);
-    this.wain.visible = cry === 'wings' || cry === null;
+    this.wain.visible = !up && (cry === 'wings' || cry === null);
     // Where everybody stands on one line, a lamp that was nearer than she was stands on it too.
-    const lamp = this.real.lantern.position;
-    lamp.y = ground(lamp.x, lamp.z);
+    const lamp = (up && this.uphill ? this.uphill : this.real).lantern.position;
+    lamp.y = world.ground(lamp.x, lamp.z);
     if (line) {
       const [near, far] = [lamp, line].map((p) => Math.hypot(p.x - cam.position.x, p.z - cam.position.z)) as [number, number];
       if (near < far) lamp.y = cam.position.y + ((line.y - cam.position.y) * near) / far;
     }
-    const moon = this.real.moon;
-    moon.position.copy(cam.position).addScaledVector(MOON_DIR, 150);
-    moon.lookAt(cam.position);
+    for (const moon of [this.real.moon, this.uphill?.moon]) {
+      if (!moon) continue;
+      moon.position.copy(cam.position).addScaledVector(MOON_DIR, 150);
+      moon.lookAt(cam.position);
+    }
     for (const g of this.faces) g.rotation.y = Math.atan2(cam.position.x - g.getWorldPosition(this.spot).x, cam.position.z - this.spot.z);
     this.turn++;
     for (const [a, b] of this.flicker as [THREE.Object3D, THREE.Object3D][]) {

@@ -11,6 +11,7 @@ import { other, seesInFriend } from '../sim/friend.ts';
 import { shadowOnWall } from '../sim/glimpse.ts';
 import { KNOT_R, knotFor } from '../sim/knots.ts';
 import type { CryId, Hero, Knot, World } from '../sim/types.ts';
+import { gapYaw } from '../sim/upland.ts';
 import { clamp, flat, forward, smooth, yawTo } from '../sim/vec.ts';
 import { Floss, type Strand } from './floss.ts';
 import { tint } from './palette.ts';
@@ -53,12 +54,12 @@ interface Sign {
 }
 
 const MOST = 5;
-const LIES: readonly CryId[] = ['fire', 'wings', 'horns', 'giant', 'arms', 'crows'];
-const THINGS = ['bonfire', 'moon', 'thorn', 'lantern', 'scythes', 'crows', 'brazier'] as const;
+const LIES: readonly CryId[] = ['fire', 'wings', 'horns', 'giant', 'arms', 'crows', 'iron', 'ghost', 'water', 'twin'];
+const THINGS = ['bonfire', 'moon', 'thorn', 'lantern', 'scythes', 'crows', 'brazier', 'antlers', 'oldgate', 'mist', 'ford', 'somebody'] as const;
 /** How far off the ground the bow is: over the stubble, and just about over people's heads by the top of the picture. */
 const HUNG = 1.22;
 /** How close to the middle of each thing the stitching that leads to it goes. */
-export const EDGE: Record<string, number> = { bonfire: 1.85, thorn: 0.62, scythes: 0.35, crows: 0.36, lantern: 0.46, brazier: 0.66 };
+export const EDGE: Record<string, number> = { bonfire: 1.85, thorn: 0.62, scythes: 0.35, crows: 0.36, lantern: 0.46, brazier: 0.66, antlers: 0.85, oldgate: 0.3, mist: 2.8, ford: 2.4, somebody: 0.5 };
 /** The moon's stitches hang this far off: near enough that the night doesn't swallow them. */
 const SKY = 26;
 
@@ -251,7 +252,7 @@ export class Ties {
       out.setPosition(cam.x + f.x * c * SKY, cam.y + u * SKY, cam.z + f.z * c * SKY);
       return;
     }
-    const yaw = id === 'thorn' ? THORN_YAW : id === 'scythes' ? yawTo(PLACE.scythes, PLACE.fire) : id === 'crows' ? yawTo(PLACE.scarecrow, PLACE.fire) : 0;
+    const yaw = id === 'thorn' ? THORN_YAW : id === 'scythes' ? yawTo(PLACE.scythes, PLACE.fire) : id === 'crows' ? yawTo(PLACE.scarecrow, PLACE.fire) : id === 'antlers' || id === 'oldgate' ? gapYaw(-Math.PI / 2) : id === 'ford' ? gapYaw() : 0;
     out.makeRotationY(yaw).setPosition(p.x, p.y, p.z);
   }
 

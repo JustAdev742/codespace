@@ -442,6 +442,9 @@ export class SoulActor {
       return;
     }
     this.stopped = null;
+    // Everybody is the size they are, but for one of them, who is somebody else's business.
+    b.size = s.key === 'grutch' ? 1 : (s.size ?? 1);
+    if (s.key === 'bede' && world.upland && !world.upland.hem.bede.woke) this.face.sleep();
 
     const speed = Math.hypot(s.vel.x, s.vel.z);
     const run = clamp(speed / 2.4, 0, 1);

@@ -12,6 +12,7 @@ import { Eye } from './camera.ts';
 import { Ear } from './ear.ts';
 import { Evening } from './evening.ts';
 import { Company } from './company.ts';
+import { Pass } from './pass.ts';
 import { Arrival } from './gate.ts';
 import { Last } from './last.ts';
 import type { Shot, Show } from './show.ts';
@@ -62,6 +63,8 @@ export class Night {
   readonly evening = new Evening();
   /** And the ones round a fire. */
   readonly company = new Company();
+  /** The top of the hill, when there is something going on there that isn't her. */
+  readonly pass = new Pass();
   /** And one for when she stops to listen. */
   readonly ear = new Ear();
   /** While this is true nobody's hands are on her. */
@@ -138,6 +141,7 @@ export class Night {
     this.arrival.again();
     this.evening.again();
     this.company.again();
+    this.pass.again();
     this.ear.again();
     this.paused = false;
     this.hands = true;
@@ -200,7 +204,24 @@ export class Night {
         input.thump(1, 1, 240);
         break;
       case 'power':
-        eye.jolt(e.act === 'wave' || e.act === 'toss' ? 0.3 : 0.15);
+        eye.jolt(e.act === 'stamp' ? 0.75 : e.act === 'wave' || e.act === 'toss' || e.act === 'clang' ? 0.3 : 0.15);
+        if (e.act === 'stamp' || e.act === 'clang') input.thump(1, 0.7, 200);
+        break;
+      case 'giant':
+        // It is felt through the soles of the feet first, by anybody who has got theirs on the right way round.
+        if (e.act === 'slap') {
+          const far = e.x !== undefined && e.z !== undefined ? Math.hypot(e.x - h.pos.x, e.z - h.pos.z) : 0;
+          eye.jolt(1.05 / (1 + far * 0.08));
+          input.thump(1, 1, 260);
+        } else if (e.act === 'breathe') input.thump(0.1, 0.45, 1200);
+        else if (e.act === 'hurt' || e.act === 'struck') {
+          eye.jolt(e.act === 'hurt' ? 0.55 : 0.3);
+          input.thump(0.8, 0.5, 140);
+        } else if (e.act === 'knee') input.thump(0.5, 0.3, 1500);
+        break;
+      case 'curse':
+        eye.jolt(0.16);
+        input.thump(0.3, 0.6, 220);
         break;
       case 'land':
         if (e.speed > 9) eye.jolt(0.35);
@@ -288,7 +309,7 @@ export class Night {
 
   /** Whichever of those there is. */
   get staged(): Take | null {
-    return this.cut?.on ? this.cut.take : (this.last.take ?? this.arrival.take ?? this.evening.take ?? this.company.take);
+    return this.cut?.on ? this.cut.take : (this.last.take ?? this.arrival.take ?? this.evening.take ?? this.pass.take ?? this.company.take);
   }
 
   /** What to look at: whatever somebody has arranged, and otherwise what the player is looking at. She walks out of a picture on the road; she doesn't blink out of it. */
@@ -350,8 +371,10 @@ export class Night {
       this.evening.sun = show.sun;
       this.evening.update(world, h, dt, about, aspect);
       this.company.update(world, h, dt, false, aspect);
+      this.pass.update(world, h, dt, about, aspect);
+      if (this.pass.then !== null) eye.face(this.pass.then);
       if (this.evening.then !== null) eye.face(this.evening.then);
-      if (this.evening.cuts) this.given = null;
+      if (this.evening.cuts || this.pass.cuts) this.given = null;
       const { staged } = this;
       if (staged) staged.hero = h.id;
       this.eyes.forEach((e, n) => {
@@ -393,7 +416,7 @@ export class Night {
       if (two) {
         this.given = null;
         for (const k of this.eyes.keys()) show.look(this.halfOf(k), k);
-      } else show.look(this.view((this.cut?.on ? this.cut.shot() : null) ?? this.last.shot() ?? this.arrival.shot() ?? this.evening.take ?? this.company.take ?? shot ?? null, dt, eye));
+      } else show.look(this.view((this.cut?.on ? this.cut.shot() : null) ?? this.last.shot() ?? this.arrival.shot() ?? this.evening.take ?? this.pass.take ?? this.company.take ?? shot ?? null, dt, eye));
       show.animate(world, dt, a);
       for (const f of this.after) f(dt);
     }

@@ -5,6 +5,7 @@ import type { Puppet } from '../sculpt/jobs.ts';
 import { BONE } from '../sculpt/rig.ts';
 import { eyesBy } from '../sim/eyes.ts';
 import { HEARTBEAT } from '../sim/first.ts';
+import { hisEyes } from '../sim/gap.ts';
 import { RUN } from '../sim/hero.ts';
 import { GATE, TOP } from '../sim/hill.ts';
 import { much } from '../sim/legend.ts';
@@ -365,12 +366,69 @@ export class FolkActor {
       if (me.hold === 'lean') q.handL(0.29, 0.62, 0.05 - pump * 3);
     };
 
+    /** Three days behind the same coat. Each of them has found somewhere to put their hands. */
+    const inLine = (): void => {
+      const { grutch: g } = world.upland as NonNullable<World['upland']>;
+      const his = hisEyes(g.k);
+      const w = Math.sin(t * 1.5 + this.seed) * 0.012;
+      const c = Math.cos(phase);
+      const go = smooth(b.speed / 1.4);
+      q.hips(sway + 0.035 * Math.sin(t * 0.37 + this.seed), -0.02, 0, 0.02);
+      q.spine(0.03 + w, n(4, 0.4) * 0.12, 0.03 * Math.sin(t * 0.37 + this.seed));
+      if (dist > 3.4 && g.k > 0.3) {
+        // Straight up, with their mouths a little open. It doesn't wear off.
+        const to = Math.atan2(his.x - at.x, his.z - at.z) - yaw;
+        q.head(-Math.atan2(his.y - at.y - HEAD, Math.max(1.4, Math.hypot(his.x - at.x, his.z - at.z))) * 0.9, clamp(Math.atan2(Math.sin(to), Math.cos(to)), -1.1, 1.1) + n(8, 0.3) * 0.12, n(6, 0.4) * 0.1);
+        b.gaze.set(his.x, his.y, his.z);
+        gape = 0.07 + 0.05 * n(7, 0.3);
+        wide = 0.35;
+        brow = 0.5;
+      } else {
+        q.head(lookPitch, lookYaw, n(6, 0.5) * 0.12);
+        brow = 0.1;
+      }
+      const now = (t * 0.09 + this.seed * 3.7) % 1;
+      switch (this.id % 5) {
+        case 0:
+          q.handL(-0.1, 0.92 + w, 0.235, 0.62);
+          q.handR(0.11, 0.875 + w, 0.21, 0.62);
+          break;
+        case 1:
+          q.handL(0.27, 0.655, 0.03, 0.95);
+          q.handR(-0.27, 0.655, 0.03, 0.95);
+          break;
+        case 2:
+          q.handL(0.05, 0.6 + w, -0.2, 0.75);
+          q.handR(-0.06, 0.62 + w, -0.2, 0.75);
+          break;
+        case 3:
+          q.handL(0.27, 0.66, 0.02, 0.9);
+          // To see him better. As if that was the difficulty.
+          if (now < 0.45) q.handR(-0.1, 1.27, 0.19, 0.95);
+          else q.handR(-0.3, 0.6, 0.06, 0.2);
+          break;
+        default:
+          q.handL(0.3, 0.6 + w, 0.05, 0.15);
+          if (now < 0.3) q.handR(-0.09, 1.16 + 0.012 * Math.sin(t * 13), 0.04, 0.95);
+          else q.handR(-0.17, 0.68, 0.14, 0.75);
+      }
+      if (go > 0.3) {
+        q.handL(0.27, 0.68 + 0.05 * c, 0.06 + 0.2 * c, 0.15);
+        q.handR(-0.27, 0.68 - 0.05 * c, 0.06 - 0.2 * c, 0.15);
+      }
+    };
+
     switch (p.state) {
       case 'watch':
       case 'return':
       case 'stroll':
       case 'enter':
+      case 'file':
         stand();
+        if (world.upland) {
+          inLine();
+          break;
+        }
         carryWeapon();
         if (wake) {
           // Leaning on whatever they were hitting her with.
@@ -1222,7 +1280,7 @@ export class HeroActor {
    */
   private atHome(world: World, h: Hero, t: number, run: number, phase: number, at: { x: number; y: number; z: number }, yaw: number): { carry: number; wide: number; gape: number; brow: number } | null {
     const f = world.first;
-    if (!f) return null;
+    if (!f && !world.upland) return null;
     const q = this.body.pose;
     const b = this.body;
     const s = h.st;
@@ -1255,9 +1313,43 @@ export class HeroActor {
       out.brow = 0.35;
       out.gape = 0.05;
     };
+    /** And under a pie woman, who has a good deal to say about it, and all of it in your ear. */
+    const aback = (k: number): void => {
+      const sag = Math.sin(t * 1.7) * 0.012;
+      q.hips(0.03 * c * run, -0.055 * k + sag, -0.05 * k, 0.12 * k);
+      q.spine(0.42 * k + 0.05 * run, 0.06 * c * run, 0.05 * Math.sin(t * 1.1));
+      q.head(-0.36 * k + this.nod * 0.4, this.look * 0.5, 0.05 * Math.sin(t * 0.8));
+      // A knee to each hand, behind her.
+      q.handL(lerp(0.3, 0.27, k), lerp(0.6, 0.6, k) + sag, lerp(0.08, -0.02, k), 0.75);
+      q.handR(lerp(-0.3, -0.27, k), lerp(0.6, 0.57, k) + sag, lerp(0.08, -0.02, k), 0.75);
+      q.shrug(0.5 * k);
+      out.brow = -0.2;
+      out.gape = 0.1 + 0.08 * run;
+      out.wide = 0.15;
+    };
     const wet = smooth((h.deep - 0.35) / 0.5);
 
+    if (what === 'ounce') {
+      aback(h.state === 'lift' ? ramp(s, 0.1, 0.55) : h.state === 'lower' ? 1 - ramp(s, 0, 0.35) : 1);
+      return out;
+    }
     switch (h.state) {
+      case 'offer': {
+        // Up, as high as she goes, and then a bit.
+        const k = ramp(s, 0, 0.3);
+        const more = 0.02 * Math.sin(t * 7) * k;
+        q.snap = 2.4;
+        q.hips(0, 0.022 * k, 0.03 * k, -0.06 * k);
+        q.spine(-0.16 * k);
+        q.head(-0.34 * k, 0, 0.04 * Math.sin(t * 3));
+        q.handL(lerp(0.13, 0.15, k), lerp(0.74, 1.33, k) + more, lerp(0.34, 0.16, k), 0.35);
+        q.handR(lerp(-0.13, -0.15, k), lerp(0.74, 1.33, k) - more, lerp(0.34, 0.16, k), 0.35);
+        q.shrug(0.7 * k);
+        out.gape = 0.22 * k;
+        out.brow = 0.6;
+        out.wide = 0.35;
+        return out;
+      }
       case 'lift': {
         const long = goat ? 0.8 : what === 'tongue' ? 0.62 : what === 'hen' ? 0.3 : 0.42;
         const u = clamp(s / long, 0, 1);
@@ -1360,6 +1452,7 @@ export class HeroActor {
         return out;
       }
       case 'held': {
+        if (!f) return null;
         if (f.part === 'leave' || f.part === 'marl') {
           // Between the shoulders, with the flat of a hand.
           const k = 1 - ramp(s, 0.2, 0.6);
@@ -1665,9 +1758,16 @@ export class HeroActor {
     const seer = (pinned && eyesBy(world, pinned.witness)) ?? who;
     // Or whoever wants something off her. Some of them she has to look down for.
     let eyes: { x: number; y: number; z: number } | null = seer ? { x: seer.pos.x, y: seer.pos.y + ('high' in seer && seer.high ? seer.high : 1.5), z: seer.pos.z } : null;
-    if (world.first || world.country?.open)
+    if (world.first || world.upland || world.country?.open)
       for (const p of world.first?.souls ?? world.country?.souls ?? []) {
-        if (p.act === 'gone' || p.act === 'sleep') continue;
+        if (p.act === 'gone' || p.act === 'sleep' || p.act === 'ride') continue;
+        const big = p.key === 'grutch' && world.upland ? world.upland.grutch : null;
+        if (big && big.k > 0.3) {
+          // It is quite hard to look at anybody else.
+          const d = Math.hypot(p.pos.x - at.x, p.pos.z - at.z) - 12 * big.k;
+          if (d < best) [best, eyes] = [d, hisEyes(big.k)];
+          continue;
+        }
         const d = Math.hypot(p.pos.x - at.x, p.pos.z - at.z) - (p.busy > 0 || p.act === 'offer' ? 2.5 : 0);
         if (d >= best) continue;
         best = d;
@@ -1676,7 +1776,7 @@ export class HeroActor {
     let down = 0;
     if (eyes) {
       want = clamp(Math.atan2(Math.sin(yawTo(at, eyes) - yaw), Math.cos(yawTo(at, eyes) - yaw)), -1.1, 1.1);
-      down = clamp(Math.atan2(at.y + 1.5 - eyes.y, Math.max(0.6, Math.hypot(eyes.x - at.x, eyes.z - at.z))), -0.3, 0.55);
+      down = clamp(Math.atan2(at.y + 1.5 - eyes.y, Math.max(0.6, Math.hypot(eyes.x - at.x, eyes.z - at.z))), world.upland ? -0.55 : -0.3, 0.55);
     }
     const log = world.country?.camp && h.state === 'sit' ? attention(world, h) : null;
     if (world.country?.camp && h.state === 'sit') {
@@ -1721,6 +1821,7 @@ export class HeroActor {
 
     b.hem = null;
     b.lap = 0;
+    b.size = h.size;
     for (const m of this.meal) m.visible = false;
     if (world.first) stand();
     const before = this.atHome(world, h, t, run, phase, at, yaw);

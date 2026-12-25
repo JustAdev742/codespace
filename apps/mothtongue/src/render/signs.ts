@@ -227,6 +227,43 @@ export function emblem(cry: CryId): Pattern {
       o.stitch(at(0.43, -0.058), [s * 0.04 - c * 0.05, c * 0.04 + s * 0.05, 0], FACE, 0.026, tint('skinPale', 1.3), 0.5, 0.9, { a: 0 });
     }
     piece(o, [[0, 0.17, 0.012], [0, 0.32, 0.012], [0, 0.48, 0.012]], (v) => (v < 0.5 ? 0.075 - 0.05 * v : 0.062 * Math.sqrt(Math.max(0, 1 - ((v - 0.76) / 0.26) ** 2)) + 0.004), () => mixTint('oat', 'gold', 0.3, 1.1), 0.3, 0.45);
+  } else if (cry === 'iron') {
+    // A gate, with somebody's feet and the top of their head showing.
+    const iron = (u: number, v: number): Rgb => mixTint('iron', 'indigoPale', 0.4 + 0.4 * Math.abs(u) + 0.15 * Math.sin(v * 7), 1.75);
+    for (let i = -2; i <= 2; i++) {
+      const high = 0.86 - 0.035 * i * i;
+      piece(o, [[i * 0.14, 0.18, 0], [i * 0.14, 0.18 + (high - 0.18) * 0.5, 0], [i * 0.14, high, 0]], (v) => (v > 0.9 ? 0.3 * (1 - v) + 0.004 : Math.abs(i) === 2 ? 0.036 : 0.026), iron, 0.32, 0.7, { gap: 0.022, len: 0.1, edge: Math.abs(i) === 2 ? pale : undefined, glow: 0.35 });
+    }
+    for (const y of [0.3, 0.66]) piece(o, [[-0.31, y, 0.012], [0, y + 0.012, 0.012], [0.31, y, 0.012]], () => 0.03, iron, 0.55, 0.86, { gap: 0.022, len: 0.1, edge: pale, glow: 0.35 });
+    // It is hot where it has been hit.
+    for (const [x, y] of [[-0.02, 0.48], [0.05, 0.52], [0.0, 0.55]] as const) o.stitch([x, y, 0.03], [0.05, 0.02, 0], FACE, 0.03, tint('gold', 1.5), 0.9, 0.93, { a: 0 });
+  } else if (cry === 'ghost') {
+    // Boots, and then nothing much, and then eyes.
+    const fog = (u: number, v: number): Rgb => mixTint('indigoPale', 'oatPale', 0.35 + 0.5 * v - 0.2 * Math.abs(u), 1.3);
+    [[-0.2, 0.5, 0.09], [0.0, 0.62, 0.12], [0.19, 0.48, 0.085]].forEach(([x, h, w], i) =>
+      piece(o, [[(x as number) * 1.5, 0.3, 0.004 * i], [(x as number) * 1.1 + 0.05, 0.3 + (h as number) * 0.4, 0.004 * i], [(x as number) * 1.2 - 0.05, 0.3 + (h as number) * 0.75, 0.004 * i], [(x as number) * 0.7, 0.3 + (h as number), 0.004 * i]], (v) => (w as number) * Math.sin(Math.PI * Math.min(1, 0.12 + v * 0.86)) + 0.006, fog, 0.4 + 0.05 * i, 0.84, { gap: 0.03, len: 0.12, glow: 0.4 }),
+    );
+    for (const m of [-1, 1]) {
+      piece(o, [[m * 0.1 - 0.02, 0.19, 0.012], [m * 0.1 + 0.05, 0.19, 0.012], [m * 0.1 + 0.12, 0.185, 0.012]], (v) => 0.042 - 0.012 * v, () => tint('timber', 1.4), 0.3, 0.5, { gap: 0.02, len: 0.06, edge: pale, glow: 0.4 });
+      o.stitch([m * 0.045, 0.72, 0.022], [0.0, 0.055, 0], FACE, 0.045, tint('indigoDeep', 1), 0.1, 0.93, { a: 0 });
+    }
+  } else if (cry === 'water') {
+    const sea = (u: number, v: number): Rgb => (Math.abs(u) > 0.62 ? tint('oatPale', 1.3) : mixTint('indigo', 'indigoPale', 0.3 + 0.4 * Math.sin(v * 9) ** 2, 1.5));
+    [0.2, 0.31, 0.42].forEach((y, i) =>
+      piece(o, [[-0.42 + 0.05 * i, y, 0.004 * i], [-0.2, y + 0.045, 0.004 * i], [0.02, y - 0.01, 0.004 * i], [0.22, y + 0.045, 0.004 * i], [0.42 - 0.05 * i, y, 0.004 * i]], (v) => 0.044 * Math.sin(Math.PI * Math.min(1, 0.1 + v * 0.85)) + 0.004, sea, 0.32 + i * 0.05, 0.72, { gap: 0.024, len: 0.1, glow: 0.4 }),
+    );
+    // One foot after the other, and dry.
+    for (const [x, y] of [[-0.1, 0.62], [0.12, 0.76]] as const) {
+      piece(o, [[x - 0.03, y - 0.09, 0.016], [x, y, 0.016], [x + 0.02, y + 0.11, 0.016]], (v) => (v < 0.4 ? 0.036 : 0.03 + 0.032 * Math.sin(((v - 0.4) / 0.6) * Math.PI * 0.86)), () => tint('gold', 1.4), 0.7, 0.92, { gap: 0.02, len: 0.06, edge: pale, glow: 0.55 });
+    }
+  } else if (cry === 'twin') {
+    const [a, b] = [mixTint('oat', 'gold', 0.3, 1.15), tint('indigoPale', 1.45)];
+    piece(o, [[0, 0.17, 0], [0, 0.34, 0], [0, 0.52, 0]], (v) => 0.2 - 0.09 * v, (u) => (u < 0 ? a : b), 0.3, 0.6, { edge: pale, glow: 0.35 });
+    for (const m of [-1, 1]) {
+      piece(o, [[m * 0.1, 0.5, 0.01], [m * 0.16, 0.64, 0.01], [m * 0.17, 0.82, 0.01], [m * 0.15, 0.93, 0.01]], (v) => (v < 0.2 ? 0.05 : 0.018 + 0.1 * Math.sin(Math.PI * Math.min(1, ((v - 0.2) / 0.8) * 0.94 + 0.05))), () => (m < 0 ? a : b), 0.5, 0.84, { gap: 0.026, edge: pale, glow: 0.4 });
+      // They have just noticed.
+      o.stitch([m * 0.13, 0.765, 0.03], [0.034, 0, 0], FACE, 0.032, m < 0 ? tint('indigoDeep', 1.1) : pale, 0.6, 0.94, { a: 0 });
+    }
   } else {
     const ink = (u: number, v: number): Rgb => mixTint('indigo', 'indigoPale', 0.25 + 0.6 * Math.abs(u) * (1 - v * 0.4), 1.4);
     [[-0.36, 0.72], [-0.24, 0.88], [-0.06, 0.95]].forEach(([x, y], i) =>
@@ -309,6 +346,31 @@ export function drawn(prop: string): Pattern {
   } else if (prop === 'brazier') {
     run(o, hoopOf(0.62, 0.05), 18, 0.04, UP, 0, 0.6);
     run(o, hoopOf(0.47, 0.98), 15, 0.04, (u) => [Math.sin(u * 6.283), 0.2, Math.cos(u * 6.283)], 0.3, 0.95);
+  } else if (prop === 'antlers') {
+    // Along the front of the roof, and out to every point of them. This one faces along z, and nought is the ground under them.
+    for (const m of [-1, 1]) {
+      const beam = through([[m * 0.07, 2.08, 0.05], [m * 0.39, 2.23, 0.2], [m * 0.69, 2.54, 0.2], [m * 0.7, 2.98, 0.06]]);
+      for (const side of [-1, 1]) run(o, beside(beam, (u) => side * (0.12 - 0.05 * u)), 13, 0.046, [0, 0.2, 1], 0, 0.7);
+      for (const [u, x, y] of [[0.12, 0.05, 0.32], [0.34, 0.02, 0.36], [0.56, -0.05, 0.34], [0.74, -0.06, 0.26]] as const) {
+        const a = beam(u);
+        run(o, (v) => [a[0] + m * (x + 0.06) * v, a[1] + y * v, a[2] + 0.22 * v + 0.03], 4, 0.036, [m, 0.1, 0.6], 0.5, 0.95);
+      }
+    }
+  } else if (prop === 'oldgate') {
+    const [w, h] = [1.12, 2.16];
+    for (const m of [-1, 1]) for (const z of [-0.16, 0.16]) run(o, (u) => [m * w, 0.08 + (h - 0.1) * u, z], 15, 0.045, [m, 0, z * 3], 0, 0.6);
+    run(o, (u) => [-w + 2 * w * u, h + 0.02, 0], 16, 0.048, UP, 0.5, 0.95);
+  } else if (prop === 'mist') {
+    // Nobody can draw round the edge of it. This is as near as anybody has got.
+    run(o, (u) => { const a = u * 6.283; const r = 2.7 * (1 + 0.1 * Math.sin(a * 5 + 1) + 0.05 * Math.sin(a * 11)); return [Math.sin(a) * r, 0.42 + 0.1 * Math.sin(a * 3), Math.cos(a) * r]; }, 46, 0.055, UP, 0, 0.7);
+    run(o, (u) => { const a = u * 6.283 + 0.4; const r = 1.8 * (1 + 0.12 * Math.sin(a * 4)); return [Math.sin(a) * r, 0.62 + 0.08 * Math.sin(a * 2), Math.cos(a) * r]; }, 26, 0.045, UP, 0.4, 0.95, 0.42);
+  } else if (prop === 'ford') {
+    for (const [z, n, by] of [[-1.7, 26, 0.17], [0, 30, 0.24], [1.7, 26, 0.17]] as const)
+      run(o, (u) => [(u - 0.5) * 8.4, 0.045, z + by * Math.sin(u * 26 + z)], n, 0.055, UP, Math.abs(z) * 0.1, 0.7 + Math.abs(z) * 0.1);
+  } else if (prop === 'somebody') {
+    run(o, hoopOf(0.46, 0.05), 15, 0.04, UP, 0, 0.6);
+    for (const [y, r, n] of [[0.72, 0.33, 10], [1.24, 0.36, 11]] as const) run(o, hoopOf(r, y), n, 0.036, (u) => [Math.sin(u * 6.283), 0.1, Math.cos(u * 6.283)], 0.3, 0.8);
+    run(o, hoopOf(0.23, 1.86), 9, 0.036, UP, 0.6, 0.96);
   } else if (prop === 'moon') {
     // Round the moon, as wide as the sky is far: one unit is the middle of it to its edge, and it faces +z. No rays, or it is the sun.
     const face: P3 = [0, 0, 1];

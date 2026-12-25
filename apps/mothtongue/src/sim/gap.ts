@@ -137,7 +137,7 @@ const limb = (s: Solid, a: readonly [number, number], b: readonly [number, numbe
   Object.assign(s, { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, yaw: yawTo(p, q), hx: half, hz: flat(p, q) / 2, r: 0 });
 };
 const nothing = (id: string): Solid => ({ id, x: G0.x, z: G0.z, yaw: 0, hx: 0, hz: 0, r: 0, y0: -99, y1: -99, stand: false, blocks: false, breaks: false, low: false });
-const HIS = ['gr:seat', 'gr:legL', 'gr:legR', 'gr:sideN', 'gr:sideS'];
+const HIS = ['gr:seat', 'gr:legL', 'gr:legR', 'gr:sideN', 'gr:sideS', 'gr:bootL'];
 /** How high it is under his knee: enough for a child that somebody has said there is nothing of, or for everybody. */
 const LOW = 0.92;
 const ARCH = 3.1;
@@ -146,13 +146,17 @@ const ARCH = 3.1;
 function fit(world: World): void {
   const g = upOf(world).grutch;
   const k = g.k;
-  const [seat, legL, legR, sideN, sideS] = HIS.map((id) => world.solids.find((s) => s.id === id)) as [Solid, Solid, Solid, Solid, Solid];
+  const [seat, legL, legR, sideN, sideS, bootL] = HIS.map((id) => world.solids.find((s) => s.id === id)) as [Solid, Solid, Solid, Solid, Solid, Solid];
   const at = gap(SEAT.s, SEAT.q);
   Object.assign(seat, { x: at.x, z: at.z, r: Math.max(0.34, 2.5 * k), y0: PASS - 1, y1: PASS + Math.max(1.1, 8.4 * k) });
   const big = k > 0.3;
   const under = PASS + (g.knee > 0.5 ? lerp(LOW, ARCH, (g.knee - 0.5) * 2) : k > 0.55 ? LOW : -1);
-  limb(legL, [0.2, SEAT.q + 1.6 * k], [-6.9 * k, SEAT.q + 3.4 * k], 0.95 * k);
+  // This one is kept in, so that anybody in the queue can see what he has got in that hand.
+  limb(legL, [0.2, SEAT.q + 1.3 * k], [-6.6 * k, SEAT.q + 2.1 * k], 0.9 * k);
   Object.assign(legL, big ? { y0: PASS - 2, y1: PASS + 1.9 * k } : { y0: -99, y1: -99 });
+  // And the boot on the end of it has fallen over, the same as he would have if there was any room.
+  limb(bootL, [-6.9 * k, SEAT.q + 3.0 * k], [-6.7 * k, SEAT.q - 1.0 * k], 0.8 * k);
+  Object.assign(bootL, big ? { y0: PASS - 2, y1: PASS + 2.3 * k } : { y0: -99, y1: -99 });
   limb(legR, [0.2, SEAT.q - 1.6 * k], [-6.6 * k, SEAT.q - 4.4 * k], 0.95 * k);
   Object.assign(legR, big ? { y0: under, y1: PASS + 4.4 * k } : { y0: -99, y1: -99 });
   // Either side of him there is a hand on a rock, for as long as his hands reach.
@@ -435,6 +439,10 @@ function settle(world: World, how: Answer): void {
   W.AT_LAST.forEach(([id, text], i) => up.later.push({ at: world.t + 3.2 + i * 2.6, who: id, text, how: i === 0 ? 'shout' : 'talk' }));
 }
 
+/** Where he puts her down, and where whoever she belongs to is holding her arms out. */
+const DOWN = gap(-5.5, 5.2);
+const HANDS = gap(-7.0, 5.15);
+
 function doIt(world: World, act: string): void {
   const up = upOf(world);
   const g = up.grutch;
@@ -448,14 +456,13 @@ function doIt(world: World, act: string): void {
       for (const h of world.heroes) if (h.arms === 'lamb') h.arms = null;
       (loadOf(world, 'lamb') as Load).mode = 'done';
       g.reach = palmAt(1);
+      // She is not going to be stood behind a shed when it comes down.
+      send(nettle, HANDS.x, HANDS.z, 'gape', yawTo(HANDS, DOWN), 3.2);
       break;
-    case 'lower': {
-      const to = gap(-7.6, 4.6);
-      g.reach = { x: to.x, y: uplandY(to.x, to.z) + 0.75, z: to.z };
-      const by = gap(-8.9, 4.2);
-      send(nettle, by.x, by.z, 'offer', yawTo(by, to), 2.4);
+    case 'lower':
+      g.reach = { x: DOWN.x, y: uplandY(DOWN.x, DOWN.z) + 0.75, z: DOWN.z };
+      send(nettle, HANDS.x, HANDS.z, 'offer', yawTo(HANDS, DOWN), 3.2);
       break;
-    }
     case 'home':
       up.lamb = 'home';
       g.reach = null;

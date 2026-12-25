@@ -250,7 +250,8 @@ function* sew(his: Puppet): Generator<void, Sewn> {
   o.fray = 0.4;
   const heart: P3 = [0, 0.86, 0.05];
   // He comes undone from his hat and his boots and the ends of his fingers, and is last seen round about the third button.
-  const ord = (p: P3): number => clamp(Math.hypot((p[0] - heart[0]) * 1.15, p[1] - heart[1], (p[2] - heart[2]) * 0.8) / 1.06, 0, 0.97) ** 0.8;
+  // From the boots in. His head goes last, hat and all: it is who he is.
+  const ord = (p: P3): number => clamp(Math.hypot((p[0] - heart[0]) * 1.15, p[1] - heart[1], (p[2] - heart[2]) * 0.8) / 1.06, 0, 0.97) ** 0.8 * lerp(1, 0.3, clamp((p[1] - 0.98) / 0.12, 0, 1));
   const at = (i: number): P3 => [b.position[i * 3] as number, b.position[i * 3 + 1] as number, b.position[i * 3 + 2] as number];
 
   // Dark cloth, all over: every corner of it where anybody will look twice, and well down out of the way of the thread where they won't.
@@ -478,7 +479,7 @@ function* sew(his: Puppet): Generator<void, Sewn> {
     };
     tube(o, {
       path, length: 0.23, radius: (v) => 0.031 * Math.sqrt(clamp(v / 0.1, 0.25, 1)) * (1 - 0.9 * smooth((v - 0.45) / 0.55)) + 0.002, gap: 0.0056, len: 0.05, spiral: 0.12 * m,
-      color: (a) => hairs[Math.floor((a + 9) * 23) % 3] as Rgb, glow: 0.1, cloth: mul(hairs[2], 0.4), ord: (v) => 0.66 + 0.3 * v, hold: () => ({ a: BONE.head }), up: [0, 0, 1], sides: 8, steps: 12, thick: 1.8, guides: false,
+      color: (a) => hairs[Math.floor((a + 9) * 23) % 3] as Rgb, glow: 0.1, cloth: mul(hairs[2], 0.4), ord: (v) => 0.12 + 0.18 * v, hold: () => ({ a: BONE.head }), up: [0, 0, 1], sides: 8, steps: 12, thick: 1.8, guides: false,
     });
     // Up his nose, which is where most people are looking from.
     for (let i = 0; i < 7; i++) o.stitch([m * 0.024 + (i - 3) * 0.0042, 1.139, 0.318], [0, 0.004, 0.02 * Math.sqrt(1 - ((i - 3) / 4) ** 2)], [0, -1, 0.25], 0.0076, tint('black', 0.5), 0, 0.6, { a: BONE.head });
@@ -679,6 +680,7 @@ export class Colossus {
   private was = 1;
   private strain = 0;
   private reach = 1;
+  private gives = 1;
   private fresh = true;
   private readonly a = new V3();
   private readonly b = new V3();
@@ -693,6 +695,8 @@ export class Colossus {
     b.palms = this.palms;
     b.knees = 1.5;
     b.soles = 0.62;
+    // He has been sat there a long time. One of them has gone over.
+    b.flop[0] = 1.2;
     b.sprawls = true;
     const { skeleton } = b.mesh;
     this.all = new Embroidery(sewn.all, skeleton, layer, { shadow: true });
@@ -842,6 +846,12 @@ export class Colossus {
     const toll = this.to(g.palm, this.b);
     const from = this.to(b.joint(BONE.armL, this.c), this.c);
     const flat = this.palms[0];
+    // Nearly to the ground, with something in it. It is a long way to bend for a man with a sack.
+    const stoop = answer === 'kinder' ? smooth((0.35 - toll.y) / 0.2) : 0;
+    lean += 0.4 * stoop;
+    const far = clamp(from.distanceTo(toll) / ((b.rest.upper + b.rest.fore) * 1.12), 1, 1.45);
+    this.gives += (lerp(1, far, stoop) - this.gives) * (1 - Math.exp(-dt * 4));
+    for (const i of [BONE.armL, BONE.foreL, BONE.handL]) swell[i] = this.gives;
     flat.d.set(toll.x - from.x, 0, toll.z - from.z).normalize();
     flat.n.copy(UP).addScaledVector(flat.d, 0.12).normalize();
     flat.k = 1;
@@ -969,7 +979,7 @@ export class Colossus {
     // His leg goes up like the bar on a gate.
     const lift = smooth(g.knee);
     const tap = 0.012 * Math.max(0, Math.sin(t * 5.6)) * (n(9, 0.2) > 0 ? 1 : 0);
-    q.feet(0.41 / arm, (0.165 + tap) / sh, 0.795 / arm, lerp(-0.53, -0.55, lift) / arm, lerp(0.16, 0.5, lift) / sh, lerp(0.7, 0.66, lift) / arm);
+    q.feet(0.255 / arm, (0.165 + tap) / sh, 0.8 / arm, lerp(-0.53, -0.55, lift) / arm, lerp(0.16, 0.5, lift) / sh, lerp(0.7, 0.66, lift) / arm);
     q.hips(0.004 * n(1, 0.3), drop, 0, -0.1 - 0.06 * lift, 0.04 * n(2, 0.2));
     q.spine(lean - 0.1 * lift, turn, tip);
     q.head(nod, lookYaw, tip * 1.4);

@@ -9,6 +9,7 @@ import { Gold } from '../render/gold.ts';
 import { Hoop } from '../render/hoop.ts';
 import { Loose } from '../render/loose.ts';
 import { CUTS } from '../render/legend.ts';
+import { Away, Lamb, Rudeness, nurse } from '../render/carried.ts';
 import { Colossus } from '../render/colossus.ts';
 import { Locals } from '../render/locals.ts';
 import { hash } from '../render/noise.ts';
@@ -522,6 +523,9 @@ export class Show {
   readonly word = new Word();
   /** Something Pell says about a coat, while she is saying it. */
   private readonly coat = new TallCoat(SHADE_LAYER);
+  private lamb: Lamb | null = null;
+  private away: Away | null = null;
+  private readonly rude: Rudeness[] = [];
   /** What hangs over the boatmen's fire. */
   hung: Hung | null = null;
 
@@ -560,6 +564,11 @@ export class Show {
     await this.hand([up.group, locals.group, ...(big ? [big.group] : [])], breath);
     big?.begin();
     this.colossus = big;
+    this.lamb = new Lamb(made.things);
+    this.away = new Away();
+    this.scene.add(this.lamb.group, this.away.group);
+    this.board.raise(made.things, this.folk.map((f) => [f.id, f.body] as const));
+    await this.hand([this.lamb.group, this.away.group], breath);
     this.upland = up;
   }
 
@@ -567,6 +576,22 @@ export class Show {
   get sun(): Vec3 {
     const { x, y, z } = night.uSunAt.value;
     return { x, y, z };
+  }
+
+  /** A lamb, a word, and whatever he has been calling people. */
+  private uphillThings(world: World, dt: number): void {
+    if (!this.lamb || !this.away) return;
+    if (world.upland)
+      world.heroes.forEach((h, i) => {
+        const a = this.heroes[i];
+        if (!a) return;
+        if (!this.rude[i]) this.scene.add((this.rude[i] = new Rudeness(a.body, SHADE_LAYER)).group);
+        this.rude[i]?.update(world, h, dt);
+      });
+    const by = nurse(world);
+    if (by) this.lamb.toward(by.yaw);
+    this.lamb.update(world, this.heroes.map((a) => a.body), this.colossus?.here ? this.colossus.body : null, dt);
+    this.away.update(world, dt);
   }
 
   /** All of it is handed to the graphics card here, or it would be on the way in at the gate. */
@@ -808,6 +833,8 @@ export class Show {
     this.valley?.again();
     this.locals?.begin();
     this.colossus?.begin();
+    this.away?.clear();
+    for (const r of this.rude) r.clear();
     this.rumour?.begin();
     this.hung?.begin();
     this.set.tracks.begin(world);
@@ -853,7 +880,10 @@ export class Show {
       // One line, and as many mouths as want to join in.
       else for (const who of [e.who, ...(e.with ?? [])]) (this.folk[who] ?? this.locals?.actors.get(who))?.face.say(e.text, loud);
       this.colossus?.event(e);
-    } else if (e.type === 'giant') this.colossus?.event(e);
+    } else if (e.type === 'giant') {
+      this.colossus?.event(e);
+      this.lamb?.event(e);
+    }
     else if (e.type === 'pose') {
       const a = this.heroes[e.hero];
       if (a) a.aimFor = e.cry;
@@ -1274,6 +1304,7 @@ export class Show {
     if (this.locals) this.locals.lost = this.colossus?.here && (world.upland?.grutch.k ?? 0) > 0.42 ? HIM : null;
     this.locals?.update(world, alpha, slow, this.wind, eyes);
     this.colossus?.update(world, slow, eyes[0] as THREE.Vector3, this.wind);
+    this.uphillThings(world, slow);
     this.round(world, dt);
     for (const v of views) {
       if (two) v.lend(this.fading());
@@ -1288,7 +1319,7 @@ export class Show {
       this.rumour.staged = this.staged !== null;
       this.rumour.update(world, dt, this.cam);
     }
-    const him = this.staged && this.folk[this.staged.witness];
+    const him = this.staged && (this.folk[this.staged.witness] ?? (world.upland ? this.locals?.actors.get(this.staged.witness) : undefined));
     const subject = this.heroes[this.staged?.hero ?? 0];
     if (him) {
       // And another for his. It is the lamp from the brazier: nobody will miss it for a second.

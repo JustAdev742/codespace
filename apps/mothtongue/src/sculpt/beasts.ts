@@ -271,3 +271,80 @@ export const goatSlung: Thin = (into, plain) =>
     box: { min: [-0.62, -0.42, -0.5], max: [0.62, 0.98, 0.5] },
     lie: (p, n, k) => (p[1] > 0.2 && p[0] > 0.0 ? null : { way: [span(k, -0.4, 0.4), -1, (p[2] > -0.12 ? 0.35 : -0.25) + span(k + 1, -0.2, 0.2)], long: n[1] < 0 ? span(k + 2, 0.08, 0.13) : span(k + 2, 0.06, 0.1), tone: n[1] < -0.2 ? 0.82 : 1.04 }),
   });
+
+// ---------------------------------------------------------------- Button
+
+const NEW: Skin = { ...felted('oatPale', 0.98), scale: 3.6 };
+const SOCK = leather('bark', 0.62);
+
+/** Three weeks old. It is mostly ears, and what is left over is knees. */
+function lambHead(l: Look): Lump[] {
+  const at = placed(l);
+  const turn: P3 = [l.nod ?? 0, l.yaw ?? 0, 0];
+  return [
+    lump(blend([egg(at([0, 0.02, 0.0]), [0.05, 0.052, 0.058], turn), limb(at([0, 0.006, 0.035]), at([0, -0.018, 0.094]), 0.036, 0.025)], 0.022), B, dyed(NEW, 0.95), 0.012),
+    // Pink, and usually wet.
+    lump(egg(at([0, -0.008, 0.116]), [0.013, 0.01, 0.009], turn), B, leather('skinRuddy', 0.85), 0.006),
+    lump(slab(at([0, -0.028, 0.108]), [0.016, 0.0022, 0.014], 0.0015, turn), B, SOCK, 0.002, { cut: true }),
+    // The one patch, round the one eye, which is where the name comes from.
+    lump(egg(at([0.04, 0.03, 0.03]), [0.024, 0.028, 0.03], turn), B, SOCK, 0.006, { dab: true }),
+    // The same hat they all have.
+    lump(rough(egg(at([0, 0.062, -0.012]), [0.036, 0.026, 0.038], turn), (x, y, z) => 0.008 * noise3(x * 60, y * 60, z * 60)), B, NEW, 0.012),
+    ...[1, -1].flatMap((m) => [
+      lump(blend([limb(at([0.04 * m, 0.04, -0.012]), at([0.078 * m, 0.034, -0.014]), 0.012, 0.013), egg(at([0.106 * m, 0.014, -0.012]), [0.036, 0.021, 0.0085], [turn[0], turn[1], -0.62 * m])], 0.012), B, m > 0 ? SOCK : dyed(NEW, 0.9), 0.006),
+      lump(ball(at([0.0385 * m, 0.03, 0.044]), 0.0125), B, { ...leather('black', 0.5), rough: 0.08 }, 0.002),
+      lump(egg(at([0.037 * m, 0.0415, 0.042]), [0.0145, 0.0055, 0.0145], [turn[0], turn[1], -0.25 * m]), B, m > 0 ? SOCK : dyed(NEW, 0.82), 0.002),
+      lump(egg(at([0.0065 * m, -0.006, 0.1245]), [0.0028, 0.002, 0.0025], turn), B, leather('madderDeep', 0.5), 0.0015),
+    ]),
+  ];
+}
+const lambLeg = (hip: P3, knee: P3, foot: P3): Lump[] => [
+  lump(blend([limb(hip, knee, 0.027, 0.0165), ball(knee, 0.0185)], 0.01), B, dyed(NEW, 0.94), 0.014),
+  lump(limb(knee, foot, 0.0165, 0.0135), B, SOCK, 0.006),
+  lump(ball(foot, 0.0165), B, leather('black', 0.9), 0.004),
+];
+const CURLY = (x: number, y: number, z: number): number => 0.009 * noise3(x * 30, y * 30, z * 30) + 0.004 * noise3(x * 70, y * 70, z * 70);
+
+function lambOf(into: Skinned, plain: boolean, o: { body: Lump[]; legs: Lump[]; head: Look; box: { min: P3; max: P3 } }): void {
+  if (plain) {
+    sculpt([...o.body, ...o.legs, ...lambHead(o.head)], { ...o.box, cell: 0.02, plain }, into);
+    return;
+  }
+  sculpt(o.body, { ...o.box, cell: 0.0105 }, into);
+  sculpt(o.legs, { ...o.box, cell: 0.0082 }, into);
+  sculpt(lambHead(o.head), { ...o.box, cell: 0.0056 }, into);
+}
+
+/** On her own feet, all four of which have been put down in a hurry. She faces along z. */
+export const lamb: Thin = (into, plain) =>
+  lambOf(into, plain, {
+    body: [
+      lump(rough(blend([egg([0, 0.255, -0.055], [0.078, 0.082, 0.1]), egg([0, 0.262, 0.05], [0.07, 0.08, 0.082]), limb([0, 0.3, 0.09], [0, 0.375, 0.145], 0.05, 0.036)], 0.05), CURLY), B, NEW, 0.02),
+      lump(limb([0, 0.29, -0.145], [0.012, 0.19, -0.178], 0.018, 0.014), B, NEW, 0.014),
+    ],
+    legs: [
+      ...lambLeg([0.045, 0.215, 0.08], [0.052, 0.115, 0.075], [0.085, 0.014, 0.1]),
+      ...lambLeg([-0.045, 0.215, 0.08], [-0.046, 0.115, 0.09], [-0.088, 0.014, 0.085]),
+      ...lambLeg([0.048, 0.21, -0.095], [0.05, 0.125, -0.14], [0.076, 0.014, -0.108]),
+      ...lambLeg([-0.048, 0.21, -0.095], [-0.044, 0.125, -0.145], [-0.08, 0.014, -0.14]),
+    ],
+    head: { at: [0.004, 0.41, 0.16], nod: 0.1, yaw: 0.16 },
+    box: { min: [-0.2, -0.02, -0.26], max: [0.2, 0.54, 0.34] },
+  });
+
+/** And off them: laid across somebody's hands, with all four hanging down. Nought is the underneath of her middle. */
+export const lambHeld: Thin = (into, plain) =>
+  lambOf(into, plain, {
+    body: [
+      lump(rough(blend([egg([-0.06, 0.075, 0], [0.1, 0.08, 0.076]), egg([0.05, 0.082, 0], [0.082, 0.078, 0.07]), limb([0.1, 0.11, 0.0], [0.165, 0.175, 0.03], 0.05, 0.036)], 0.05), CURLY), B, NEW, 0.02),
+      lump(limb([-0.15, 0.095, 0], [-0.19, 0.0, 0.012], 0.018, 0.014), B, NEW, 0.014),
+    ],
+    legs: [
+      ...lambLeg([0.075, 0.035, 0.045], [0.1, -0.065, 0.062], [0.112, -0.165, 0.05]),
+      ...lambLeg([0.075, 0.035, -0.045], [0.088, -0.07, -0.055], [0.066, -0.168, -0.062]),
+      ...lambLeg([-0.095, 0.03, 0.045], [-0.09, -0.07, 0.07], [-0.13, -0.155, 0.055]),
+      ...lambLeg([-0.095, 0.03, -0.045], [-0.12, -0.06, -0.06], [-0.1, -0.165, -0.07]),
+    ],
+    head: { at: [0.19, 0.205, 0.05], nod: 0.12, yaw: 0.62 },
+    box: { min: [-0.26, -0.21, -0.2], max: [0.36, 0.34, 0.26] },
+  });

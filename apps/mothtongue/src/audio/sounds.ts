@@ -3,6 +3,7 @@
 
 import { Filter, RATE, between, body, breath, dice, ease, filter, finish, loop, mix, pluck, push, ring, silence, thud, type Mode, type Rand } from './dsp.ts';
 import { homely } from './homely.ts';
+import { uphill } from './uphill.ts';
 import { outdoors } from './outdoors.ts';
 import { FLAW, grains, hump, one, punch, type Make, type Recipe } from './stuff.ts';
 import { HER, VOICES, hum, voiceOf, yell } from './voice.ts';
@@ -703,6 +704,7 @@ const hz = (m: number): number => 440 * 2 ** ((m - 69) / 12);
 export const RECIPES = {
   // A game starts at the bench, so what is wanted there is made before anything else is.
   ...homely,
+  ...uphill,
   clank: one(clank, 5),
   swing: { of: 3, make: (r, n) => ([whoosh(210, 640, 0.27), whoosh(240, 760, 0.25), whoosh(170, 560, 0.36)][n] as Make)(r, n) } as Recipe,
   hit: one(knock(false), 4),

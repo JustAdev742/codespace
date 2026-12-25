@@ -320,6 +320,12 @@ export class Body {
   knees = 0;
   /** How far the soles of its boots are turned in, for whoever is looking at them. */
   soles = 0;
+  /** Boots that have fallen over sideways, each way round: how far out the toes have gone, left and right. */
+  readonly flop: [number, number] = [0, 0];
+  /** 1 is with its feet on the wrong legs. */
+  turnout = 0;
+  /** Where whatever it carries would be, if it was still carrying it. */
+  readonly held = new THREE.Matrix4();
   /** Whether what they have on lies along their legs, however long that is. */
   sprawls = false;
 
@@ -448,7 +454,8 @@ export class Body {
     const speed = Math.hypot(vx, vz);
     this.speed += (speed - this.speed) * Math.min(1, dt * 14);
     const run = smooth((this.speed - 1.9) / 2.4);
-    this.phase = (this.phase + (speed * dt) / lerp(st.walk, st.run, run)) % 1;
+    // Somebody half the size takes twice as many.
+    this.phase = (this.phase + (speed * dt) / (lerp(st.walk, st.run, run) * (this.size < 1 ? 0.3 + 0.7 * this.size : 1))) % 1;
     void pos;
     void yaw;
   }
@@ -522,9 +529,10 @@ export class Body {
       return Math.abs(h - y) > 0.55 ? y : h;
     };
     if (going) {
-      const stride = lerp(st.walk, st.run, run);
+      const short = Math.min(1, this.size);
+      const stride = lerp(st.walk, st.run, run) * short;
       const duty = lerp(0.62, 0.3, run);
-      const reach = Math.min(stride * duty, lerp(0.74, 0.86, run) * leg);
+      const reach = Math.min(stride * duty, lerp(0.74, 0.86, run) * leg * short);
       const ux = vx / speed;
       const uz = vz / speed;
       const ahead = ux * fx + uz * fz;
@@ -549,17 +557,17 @@ export class Body {
           pitch = lerp(0.35, 1.15, run) * (1 - k) ** 0.7 * (1 - k) - 0.26 * k;
         }
         if (ahead < 0) pitch *= 0.25;
-        const w = hipW * st.wide * lerp(1.15, 0.72, run) * m;
+        const w = hipW * st.wide * lerp(1.15, 0.72, run) * m * short;
         const x = pos.x + ux * along + rx * w;
         const z = pos.z + uz * along + rz * w;
-        const y = settle(x, z, pos.y) + up;
+        const y = settle(x, z, pos.y) + up * short;
         const k = this.started ? 1 - Math.exp(-dt * 38) : 1;
         f.at.x += (x - f.at.x) * k;
         f.at.y += (y - f.at.y) * k;
         f.at.z += (z - f.at.z) * k;
         if (Math.hypot(f.at.x - x, f.at.z - z) > 0.8) f.at.set(x, y, z);
         f.pitch += (pitch - f.pitch) * k;
-        f.yaw = yaw + m * st.toes * (1 - run * 0.7);
+        f.yaw = yaw + m * (st.toes * (1 - run * 0.7) + 1.25 * this.turnout);
         f.step = -1;
       });
       const beat = this.phase * Math.PI * 4;
@@ -574,11 +582,11 @@ export class Body {
       const [l, r] = this.feet;
       this.feet.forEach((f, i) => {
         const m = i === 0 ? 1 : -1;
-        const w = hipW * st.wide * 1.35 * m;
-        const stagger = 0.055 * m;
+        const w = hipW * st.wide * 1.35 * m * Math.min(1, this.size);
+        const stagger = 0.055 * m * Math.min(1, this.size);
         const x = pos.x + rx * w + fx * stagger;
         const z = pos.z + rz * w + fz * stagger;
-        const want = yaw + m * st.toes * 1.5;
+        const want = yaw + m * (st.toes * 1.5 + 1.25 * this.turnout);
         if (!this.started) {
           f.at.set(x, settle(x, z, pos.y), z);
           f.yaw = want;
@@ -795,13 +803,14 @@ export class Body {
       (P[foot] as THREE.Vector3).copy(end);
       const fq = Q[foot] as THREE.Quaternion;
       fq.copy(plantQ);
-      if (free > 0.001) fq.slerp(new Q4().copy(Q[shin] as THREE.Quaternion).multiply(turn(0.32, 0, -m * this.soles)), free);
+      if (free > 0.001) fq.slerp(new Q4().copy(Q[shin] as THREE.Quaternion).multiply(turn(0.32, m * (this.flop[i as 0 | 1]), -m * this.soles * (1 - Math.min(1, Math.abs(this.flop[i as 0 | 1]))))), free);
     });
 
     this.drape(dt, yaw, wind);
 
     for (let i = 0; i < BONES; i++) {
       const b = (this.bones[i] as THREE.Bone).matrixWorld;
+      if (i === BONE.weapon) this.held.compose(P[i] as THREE.Vector3, Q[i] as THREE.Quaternion, a1.set(1, 1, 1)).premultiply(this.root);
       if (i === BONE.weapon && this.loose) {
         b.compose(this.loose.p, this.loose.q, a1.set(1, 1, 1));
         continue;

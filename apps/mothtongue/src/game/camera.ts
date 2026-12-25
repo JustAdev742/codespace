@@ -207,6 +207,8 @@ export class Eye {
     this.hint = null;
   }
 
+  private little = 1;
+
   update(world: World, h: Hero, p: Vec3, dt: number): void {
     this.t += dt;
     this.idle += dt;
@@ -268,6 +270,9 @@ export class Eye {
       this.round = null;
     }
     if (h.state === 'down' && !s) want = 5.8;
+    // Down where she is, if there is any less of her than there was.
+    this.little += (h.size - this.little) * k(5);
+    want *= lerp(0.56, 1, clamp((this.little - 0.38) / 0.62, 0, 1));
     this.want += (want - this.want) * k(want > this.want ? 4.6 : 1.7);
     this.side += (side - this.side) * k(3);
     this.fov += (fov - this.fov) * k(3);
@@ -285,7 +290,7 @@ export class Eye {
     const r = rightOf(this.heading);
     this.look.x = this.at.x + r.x * this.side;
     this.look.z = this.at.z + r.z * this.side;
-    this.look.y = this.at.y + HIGH - this.tip * Math.min(9, this.dist * 1.1);
+    this.look.y = this.at.y + HIGH * lerp(0.3, 1, this.little) - this.tip * Math.min(9, this.dist * 1.1);
     // Nothing to stand on back there? Then up, and look over the top of it, before coming in close.
     // (Not while the story has it: then it would rather look over her shoulder than down on her hood.)
     // Nor with a giant in front of her: from up there it would be all hem.

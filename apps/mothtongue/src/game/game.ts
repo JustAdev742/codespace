@@ -43,6 +43,7 @@ import { afterwards, hasFire, remember, tonight, unheardOf } from '../sim/nights
 import { keepLife, readLife, type Kept } from './keep.ts';
 import { nameOf } from './names.ts';
 import { Night } from './night.ts';
+import { heard } from './pass.ts';
 import { Show, type Cast, type Shot } from './show.ts';
 import type { Take } from './take.ts';
 
@@ -612,7 +613,7 @@ export class Game {
 
   /** Somewhere further on, with no title and no waiting for the rest of the world to be made on the way there. */
   async skipTo(world: World): Promise<void> {
-    await (world.first ? this.raise() : this.abroad);
+    await (world.first ? this.raise() : world.upland ? this.hills() : this.abroad);
     const { night } = this;
     if (!night) return;
     this.words.clear();
@@ -644,8 +645,13 @@ export class Game {
     this.film = film;
     // There isn't room for two people's thumbs on one telephone.
     if (!fingers()) await show.join(await makeFriend(most), town);
-    // And what there is after tomorrow, for whenever it is tomorrow.
-    await show.uphill(await makeUphill(cast, most, town));
+    // And what there is after tomorrow, for whenever it is tomorrow. Nobody has to wait for it to have tonight.
+    this.raising = (async (): Promise<void> => show.uphill(await makeUphill(cast, most, town)))();
+  }
+  private raising: Promise<void> = Promise.resolve();
+  private async hills(): Promise<void> {
+    await this.abroad;
+    await this.raising;
   }
 
   /** Somebody who comes in half way through has still got to have been there for the beginning of it. */
@@ -1032,6 +1038,8 @@ export class Game {
         this.keepsake(0);
         break;
       case 'say':
+        // There are people a long way off up here, and they are talking to each other.
+        if (!heard(world, e.who, e.how === 'shout')) break;
         this.words.say(e.who, e.text, e.how, e.who === PYM && isTruth(e.text) ? 'board' : e.how === 'shout' && e.who === this.crier ? 'banner' : 'tape', e.how !== 'sing' ? null : world.first ? homeLine(world.first.home, e.text, (e.with?.length ?? 0) > 0) : lineIn(songOf(world), e.text)?.line, e.with);
         this.crier = null;
         break;

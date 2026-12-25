@@ -3,7 +3,7 @@
 
 import type { Hero, Intent, Knot, World } from '../sim/types.ts';
 import { SEAT } from '../sim/gap.ts';
-import { DRAY, HEM, HUT, LAMP, LEDGES, STOOL, gap, inGap } from '../sim/upland.ts';
+import { HEM, HUT, LAMP, LEDGES, STOOL, gap, inGap } from '../sim/upland.ts';
 import { flat, forward, rightOf, yawTo } from '../sim/vec.ts';
 import { Walker } from './walker.ts';
 
@@ -169,10 +169,10 @@ export class Hiker {
   }
 
   /** Stands where there is a knot, rings, and holds still. */
-  private pose(world: World, h: Hero, out: Intent, by: { x: number; z: number }, far: number): boolean {
+  private pose(world: World, h: Hero, out: Intent, by: { x: number; z: number }, far: number, but = ''): boolean {
     if (h.cry || h.ring) return false;
     const near = (k: Knot): number => flat(k.pos, by) + 0.35 * flat(k.pos, h.pos);
-    const k = h.knots.filter((q) => flat(q.pos, by) < far).sort((a, b) => near(a) - near(b))[0];
+    const k = h.knots.filter((q) => q.cry !== but && flat(q.pos, by) < far).sort((a, b) => near(a) - near(b))[0];
     if (!k) return this.walk(world, h, { x: by.x, z: by.z }, out, 2.4) && false;
     if (!this.walk(world, h, k.pos, out, 0.5)) return false;
     this.press(out, 'ring', 0);
@@ -186,8 +186,8 @@ export class Hiker {
     if (g.k < 0.62 && h.cry) {
       const at = gap(SEAT.s - 1, SEAT.q);
       const d = flat(h.pos, at);
-      // Whatever part of him comes first will do.
-      const reach = 1.6 + 3 * g.k;
+      // Whatever part of him comes first will do. It is generally a boot.
+      const reach = 2 + 4.6 * g.k;
       if (d > reach) this.stick(h, yawTo(h.pos, at), out);
       else {
         this.stick(h, yawTo(h.pos, at), out, 0.25);
@@ -200,8 +200,7 @@ export class Hiker {
       return;
     }
     if (h.cry) return void this.walk(world, h, gap(-9.4, 1.6), out, 1);
-    // Whatever is nearest to him that would do.
-    this.pose(world, h, out, gap(HUT.s, HUT.q - 3), 16);
-    void DRAY;
+    // Whatever is nearest to him that would do. Not the lantern: that would be a lot like somebody he might know.
+    this.pose(world, h, out, gap(HUT.s, HUT.q - 3), 16, 'giant');
   }
 }

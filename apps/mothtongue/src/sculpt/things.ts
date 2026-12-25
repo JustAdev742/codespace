@@ -7,7 +7,7 @@ import { axis, ball, blend, both, drum, egg, limb, lump, over, ring, rough, shap
 import { empty, sculpt, type Skinned } from './mesh.ts';
 import { felted, glass, leather, metal, rock, straws, timber, toned, wool } from './skins.ts';
 import { sheet } from './house.ts';
-import { goat, goatSlung, sheep } from './beasts.ts';
+import { goat, goatSlung, lamb, lambHeld, sheep } from './beasts.ts';
 import { HELD, held, type Held } from './held.ts';
 import * as clutter from './clutter.ts';
 import { edge, gable, gableWood } from './ruin.ts';
@@ -997,6 +997,8 @@ const ALL = {
   hurdle: drawn(heights.hurdle),
   fold: drawn(heights.fold),
   trough: drawn(heights.trough),
+  lamb: drawn(lamb),
+  lambheld: drawn(lambHeld),
   // Marl's bench.
   clayroom: drawn(bench_.clayroom),
   claywheel: { make: bench_.slop, thin: bench_.claywheel, cell: 0.0072, room: { min: [-0.46, 0.44, -0.46], max: [0.46, 0.5, 0.46] } },
