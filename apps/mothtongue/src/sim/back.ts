@@ -21,7 +21,7 @@ import { stepLoad, type Load, type LoadId } from './load.ts';
 import { chatter, costOf, first, freshReckoning, long, next, onto, soon, speak, whoIs, type Todo, type Visit } from './reckon.ts';
 import { clear } from './solids.ts';
 import { STOPS, idOf, makeSoul, type AnyKey, type Soul } from './souls.ts';
-import { missing } from './tale.ts';
+import { begin, missing, type Tale } from './tale.ts';
 import type { CryId, Hero, Intent, Person, Prop, World } from './types.ts';
 import { STOOL, upAt } from './upland.ts';
 import { SQUARE, beside, inTown } from './valley.ts';
@@ -86,6 +86,10 @@ function atTheirFire(seed: number, heroes: number): World {
   w.props = [];
   return w;
 }
+
+/** If nobody has kept hold of who told whom, there is still what every one of them comes with: what it was, and where, and who was looking. */
+const onlyThat = ({ said, hero }: Piece): Tale =>
+  begin({ id: said.tale, who: hero, deed: said.truth.deed, place: said.truth.place, carrier: said.truth.witness, details: [{ ...said, touched: false, lent: null }] });
 
 /** All of it that there is to know about one of them, before anybody has got there. */
 export function visitDay(seed: number, heroes: number, kept: Cost, lives: Life[], before: Before, hem: Hem['lit'], part: string): World {
@@ -157,11 +161,11 @@ export function visitDay(seed: number, heroes: number, kept: Cost, lives: Life[]
   arrive(w, seat, spot);
   if (c) {
     // It is only the one story, tonight.
-    const tale = taleWith(lives, piece);
+    const tale = taleWith(lives, piece) ?? onlyThat(piece);
     c.life = w.heroes.map((h) => structuredClone(lives.find((l) => l.hero === h.id)) ?? { hero: h.id, tales: [], known: [], firsthand: [], craft: [], cut: [] });
     const i = Math.max(0, w.heroes.findIndex((h) => h.id === piece.hero));
     visit.n = w.heroes[i]?.id ?? 0;
-    if (tale) c.life[i] = { ...(c.life[i] as Life), tales: [structuredClone(tale)], known: [{ town: piece.said.town, name: null, said: [structuredClone(piece.said)], gaps: missing(tale) }], cut: [] };
+    c.life[i] = { ...(c.life[i] as Life), tales: [structuredClone(tale)], known: [{ town: piece.said.town, name: null, said: [structuredClone(piece.said)], gaps: missing(tale) }], cut: [] };
   }
   if (how === 'pull') (w.heroes[visit.n] ?? (w.heroes[0] as Hero)).said = [structuredClone(piece.said)];
   tells(w);

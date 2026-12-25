@@ -117,12 +117,20 @@ export function hair(h: Head, skin: Skin, o: { long?: number; fringe?: number; w
 }
 
 /** Long loose hair or a beard, as a bundle of locks. */
-export function locks(points: readonly (readonly [P3, P3, P3])[], r0: number, r1: number, skin: Skin, bones: readonly [number, number]): Lump[] {
+export function locks(points: readonly (readonly [P3, P3, P3])[], r0: number, r1: number, skin: Skin, bones: readonly [number, number], hung?: Lump['bones']): Lump[] {
+  const more = hung ? { bones: hung } : {};
   return points.flatMap(([a, b, c], i) => [
-    lump(pit(limb(a, b, r0, (r0 + r1) * 0.55), 0.004, 40, i), bones[0], skin, 0.012),
-    lump(pit(limb(b, c, (r0 + r1) * 0.55, r1), 0.004, 40, i + 9), bones[1], skin, 0.012),
+    lump(pit(limb(a, b, r0, (r0 + r1) * 0.55), 0.004, 40, i), bones[0], skin, 0.012, more),
+    lump(pit(limb(b, c, (r0 + r1) * 0.55, r1), 0.004, 40, i + 9), bones[1], skin, 0.012, more),
   ]);
 }
+/** One end of a beard is on somebody's chin, and the other is lying on their chest, and they can nod as much as they like. */
+export const lies = (f: Frame, long: number): Lump['bones'] => (_x, y, _z, give) => {
+  const k = Math.max(0, Math.min(1, (f.chin + 0.02 - y) / long));
+  const w = k * k * (3 - 2 * k);
+  give(BONE.jaw, 1 - w);
+  give(BONE.chest, w);
+};
 
 export interface Look {
   frame: Frame;

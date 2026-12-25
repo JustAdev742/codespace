@@ -5,7 +5,7 @@
 import { hash, noise3 } from '../render/noise.ts';
 import type { HillKey } from '../sim/souls.ts';
 import type { Figure } from './figure.ts';
-import { F, figureOf, hair, locks, on, overlay, pit, span, torso, type Look } from './folk.ts';
+import { F, figureOf, hair, lies, locks, on, overlay, pit, span, torso, type Look } from './folk.ts';
 import { heroFigure } from './hero.ts';
 import { ball, blend, both, drum, egg, legs, limb, lump, mix, neck, ring, rough, within, without, type Lump, type P3, type Skin } from './kit.ts';
 import { BONE, type Frame } from './rig.ts';
@@ -342,6 +342,7 @@ export const HILL_LOOKS: Record<Exclude<HillKey, 'lark'>, Look> = {
             0.016,
             straws('linen', 0.95),
             [BONE.jaw, BONE.jaw],
+            lies(f, 0.3),
           ),
         ],
         face: [

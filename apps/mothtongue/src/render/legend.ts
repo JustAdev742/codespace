@@ -361,6 +361,9 @@ export class Legend {
     }
   }
 
+  /** How much of a big right hand there is. Anybody draws theirs in a bit, to pick up something small. */
+  dainty = 1;
+
   /** Whichever half of it she has, and however much of that anybody believes. */
   private half(m: Made, w: Halves | null, side: Side, dt: number, lash: number): void {
     const k = w ? w[side] : 0;
@@ -441,6 +444,7 @@ export class Legend {
    */
   private hang(m: Made, dt: number, sour: number, flames: number): void {
     const { piece, rig } = m;
+    const draws = this.dainty < 1 && m === this.made.get('grip');
     const base = new M();
     const p0 = new V();
     const tip = new V();
@@ -457,7 +461,7 @@ export class Legend {
       }
       if (on >= 0) {
         const r = piece.root[i] as P3;
-        const s = piece.fits[i] ? 1 : m.big;
+        const s = (piece.fits[i] ? 1 : m.big) * (draws && (on === BONE.handR || on === BONE.foreR) ? this.dainty : 1);
         this.on(on, to, m.rest)
           .multiply(base.makeTranslation(r[0], r[1], r[2]))
           .multiply(base.makeScale(s, s, s))

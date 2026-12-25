@@ -382,3 +382,21 @@ One line each, newest last. Later plot is left out on purpose.
 - Moths have a body by day. At night they are lights, and there is a road of them over the hill to the next town.
 - A river somebody has given her runs round her and off behind, the way she is going.
 - The market gate is grey and the sun comes up when somebody wins, so waking up can't be any lighter than it is.
+- What is waiting in the third town is made out of exactly what she got there with, and nothing else. What it is isn't written down in here, and neither is anything about it.
+- Whoever saw a thing is the only one who can take it back, and they have to see it again first.
+- If there was never anything there, whoever thought there was has to say so. It takes them longer.
+- Somebody has always paid to listen.
+- Nothing that comes off has to be fought for. It can be hit, and nothing happens, and nobody minds.
+- Getting there with nothing at all still gets all of it. It is only shorter.
+- The same four things she can do at a fire will do in a front room. Each of them gets an answer, once.
+- There is one question in there with no right answer, and it is asked until somebody gets up and does something about it.
+- What is given away goes somewhere that can be seen from where she was standing, and a window comes on there.
+- Nobody says any of the forty names until she has put one, and then they say whichever it was, as if it always had been.
+- Two players who put two names get a sign with two names on it.
+- The last morning was at midnight blue to begin with. Linen has to be light to be seen to be white, so it is an hour later.
+- There is no sound after the last one. Even the menu keeps quiet.
+- The page can be shut anywhere in the last act, and opens again at the beginning of whichever part it was.
+- Nobody can carry on with a life that has been told all the way to the end. They can begin again.
+- The man at the gate was drawn twice and thrown out twice, because both times he looked like an old insult to somebody. He is bald and ginger now, and wears an eyeshade.
+- People standing about turn round to look at things. They had stopped doing it two milestones ago, when somebody made them cheaper, and nobody noticed.
+- Nobody stands where the last camera has to go out backwards.

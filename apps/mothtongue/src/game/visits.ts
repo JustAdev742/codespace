@@ -2,8 +2,10 @@
 // in front of it; what it was that was behind her; and them, saying so.
 
 import { howOf } from '../sim/cost.ts';
+import { soulBy } from '../sim/country.ts';
 import { long, type Reckoning, type Visit } from '../sim/reckon.ts';
 import { extent } from '../sim/sayings.ts';
+import { idOf } from '../sim/souls.ts';
 import type { Load } from '../sim/load.ts';
 import type { Hero, World } from '../sim/types.ts';
 import { flat, forward, v3, yawTo, type Vec3 } from '../sim/vec.ts';
@@ -50,8 +52,8 @@ export class Visits extends Director {
       case 'telling':
         // Everybody's back, and somebody having the time of their life.
         if (t < 1.35) return ['they have paid', () => this.behind(world, v, 3.3, 1.2, 1.75, 44), false];
-        if (said && t < 5.5) return ['once more', () => this.of(world, v.who, 2.35, 36, 1.45), false];
-        if (said && t < 14) return ['and I says', () => this.behind(world, v, 2.7, -1.35, 1.62, 42), false];
+        if (said && t < 5.5) return ['once more', () => this.of(world, v.who, 2.35, 36, 1.45, this.open(world, v)), false];
+        if (said && t < 14) return ['and I says', () => this.behind(world, v, 2.7, v.who === idOf('tup') ? 1.35 : -1.35, 1.62, 42), false];
         return null;
       case 'seen':
         return t < 2.9 ? ['there it is', () => this.there(world, h, v), false] : null;
@@ -107,7 +109,7 @@ export class Visits extends Director {
     const near = Math.min(flat(w.pos, it) + 0.4, flatOne ? 3.6 : 7.5);
     // She is somewhere at the edge of it, having got out of the way.
     const side = Math.sign((h.pos.x - it.x) * r.x + (h.pos.z - it.z) * r.z) || 1;
-    return { from: v3(it.x - f.x * near + r.x * 0.3 * side, w.pos.y + 1.55, it.z - f.z * near + r.z * 0.3 * side), to: v3(it.x + r.x * 0.55 * side, it.y, it.z + r.z * 0.55 * side), fov: flatOne ? 40 : 44, by: v3(f.x * 0.12, 0, f.z * 0.12), slow: 3, on: it };
+    return { from: v3(it.x - f.x * near + r.x * 0.3 * side, w.pos.y + 1.55, it.z - f.z * near + r.z * 0.3 * side), to: v3(it.x + r.x * 0.55 * side, it.y + (flatOne ? 0.36 : 0), it.z + r.z * 0.55 * side), fov: 44, by: v3(f.x * 0.12, 0, f.z * 0.12), slow: 3, on: it };
   }
 
   private left(world: World, v: Visit): Angle {
@@ -115,8 +117,13 @@ export class Visits extends Director {
   }
 
   /** From lower than they are, so that it is the biggest they have ever been, over the least they have ever said. */
+  /** Whichever side of them it isn't that they have a hand up on, or a sheet of paper; if it matters. */
+  private open(world: World, v: Visit): number | null {
+    const by = v.who === idOf('quill') ? 0.62 : v.who === idOf('tup') ? -0.62 : 0;
+    return by ? (soulBy(world, v.who)?.yaw ?? 0) + by : null;
+  }
   private up(world: World, v: Visit, far: number, high: number, fov: number): Angle {
-    const a = this.of(world, v.who, far, fov);
+    const a = this.of(world, v.who, far, fov, 1.46, this.open(world, v));
     const w = them(world, v.who);
     const from = a.from as Vec3;
     return { ...a, from: v3(from.x, w.pos.y + high, from.z), to: () => { const p = them(world, v.who).pos; return v3(p.x, p.y + 1.62, p.z); }, by: v3(0, -0.02, 0) };

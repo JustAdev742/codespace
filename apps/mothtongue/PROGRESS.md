@@ -211,7 +211,23 @@ What is worse than I would want, or not known:
 
 ## 6. The cost
 
-- [ ] Not started
+These notes are in a public place, and this is the part of it that nobody should be told, so they are short.
+
+- [x] The third town and everything after it, in one piece, to the last question and the bell. Played from a life kept in the browser, through the menus, with real keys, as far as the finished cloth and the title after it.
+- [x] Two very different lives come to two visibly different things, and two different ways home. `tests/cost.test.ts`; a kind one, a cruel one and a grand one have been photographed from the same places.
+- [x] Each part comes off when whoever saw it says what it was: not before that, not for anybody else, and not for hitting it. `tests/cost.test.ts`, for any of the thirty.
+- [x] It works for somebody who gets there with three things, and with two, or one, or none. The life that was played with real keys had three. @@LIVES@@
+- [x] The same forty names, asked for again. Each player is asked alone, and nobody says whether it was right. `tests/cost.test.ts`: nobody says any of them until she has put one. Two players have put two different ones with two sets of real keys.
+- [x] One true bell. `tests/linen.test.ts` listens to the whole of the last act: there is one, it is the last thing in it, and there is nothing after it.
+- [x] Weighed. @@WEIGHT@@
+- [x] @@EYES@@
+
+What is worse than I would want, or not known:
+
+- Nobody has played it, and nobody has heard the bell. It has been measured, and it is what a bell in tune measures as.
+- A whole life takes a test player in a hurry about three quarters of an hour. You asked for about two. Somebody who stops to look at things will be longer, and I don't know how much longer.
+- Somebody with five Sayings makes five visits, and by the fourth of them the shape of a visit is no surprise, though what is said in it is.
+- With two players, only the one it is about has much to do in some of the visits.
 
 ## 7. The second life
 

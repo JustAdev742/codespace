@@ -41,7 +41,7 @@ import { ClayRoom, makeClay } from './clay.ts';
 import { Film } from './film.ts';
 import { makeCast, makeCountry, makeFriend, makeFurther, makeHome, makePlayer, makeUphill, type Country } from './cast.ts';
 import { Hearth } from './hearth.ts';
-import { afterwards, byMorning, onward, remember, soFar, tonight, unheardOf, whereNext, type Where } from '../sim/nights.ts';
+import { afterwards, byMorning, onward, remember, soFar, tonight, unheardOf, whereNext, type Nights, type Where } from '../sim/nights.ts';
 import { keepLife, readLife, type Kept } from './keep.ts';
 import { nameOf } from './names.ts';
 import { Night } from './night.ts';
@@ -621,6 +621,11 @@ export class Game {
   // ------------------------------------------------------------------ somewhere else
 
   /** Somewhere further on, with no title and no waiting for the rest of the world to be made on the way there. */
+  /** Somebody has come in at the end of a life by its address, and it isn't to be kept. This is whose it is. */
+  suppose(so: Nights): void {
+    this.life = { ...so, chapter: 'night', part: 'yard', home: so.home ?? 0 };
+  }
+
   async skipTo(world: World): Promise<void> {
     await (world.cost ? this.furthest() : world.first ? this.raise() : world.upland ? this.hills() : this.abroad);
     const { night } = this;

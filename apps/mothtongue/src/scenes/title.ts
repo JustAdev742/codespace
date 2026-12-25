@@ -18,7 +18,7 @@
 
 import { CLEAR, Game } from '../game/game.ts';
 import { readLife } from '../game/keep.ts';
-import { openIt } from '../player/ahead.ts';
+import { openIt, soThere } from '../player/ahead.ts';
 import { speed } from '../ui/speed.ts';
 
 /** Nobody has asked to be anywhere. */
@@ -37,6 +37,8 @@ export async function titleScene(q: URLSearchParams): Promise<void> {
   }
   const later = openIt(q);
   await game.load(!plain(q));
+  const so = soThere(q);
+  if (so) game.suppose(so);
   if (later) await game.skipTo(later);
   document.documentElement.dataset.ready = 'title';
 }

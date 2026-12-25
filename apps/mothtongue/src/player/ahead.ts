@@ -14,10 +14,10 @@ import { duskRoad } from '../sim/country.ts';
 import { downTheHill, lifeWith, openAt, taleFrom } from '../sim/later.ts';
 import { FIRST_NIGHT } from '../sim/camp.ts';
 import { freshCost, takenBack, type Leg } from '../sim/cost.ts';
-import { lastDay } from '../sim/days.ts';
+import { lastDay, type So } from '../sim/days.ts';
 import type { Hem } from '../sim/hem.ts';
 import { pressed } from '../sim/linen.ts';
-import { marketDay } from '../sim/nights.ts';
+import { marketDay, unheardOf, type Nights } from '../sim/nights.ts';
 import type { AnyKey } from '../sim/souls.ts';
 import { arrive, type Saying } from '../sim/tale.ts';
 import type { Answer } from '../sim/talk.ts';
@@ -65,7 +65,7 @@ export function toMarket(w: World, part: Fair['part'], secs = 0, how: keyof type
 }
 
 /** And everything after that: somebody with this much said about her, so far through it. */
-export function toTheEnd(q: URLSearchParams): World {
+function thatFar(q: URLSearchParams): So {
   const at = q.get('at') as string;
   const heroes = q.has('two') ? 2 : 1;
   const lives = ['said', 'said2'].slice(0, heroes).flatMap((k, i) => (q.get(k) ? [lifeWith(q.get(k) as string, i, q.get('by') as AnyKey | null)] : []));
@@ -77,11 +77,17 @@ export function toTheEnd(q: URLSearchParams): World {
   kept.asked = (q.get('asked') ?? '').split(',').filter(Boolean).map(Number);
   kept.leg = (q.get('leg') ?? (at === 'chair' ? 'chair' : at === 'linen' ? (kept.asked.length ? 'home' : 'linen') : off.length || at === 'back' ? 'road' : 'gate')) as Leg;
   if (['chair', 'linen'].includes(at)) kept.stays = q.get('stays') !== '0';
-  const w = lastDay(
-    { seed: Number(q.get('seed') ?? 3), kept, lives, before: { ...FIRST_NIGHT, night: 2, knows: Number(q.get('knows') ?? 3) }, hem: (q.get('hem') ?? 'lit') as Hem['lit'], home: Number(q.get('home') ?? 7) },
-    heroes,
-    at === 'back' ? (q.get('to') ?? kept.pieces[0]?.said.part ?? null) : null,
-  );
+  return { seed: Number(q.get('seed') ?? 3), kept, lives, before: { ...FIRST_NIGHT, night: 2, knows: Number(q.get('knows') ?? 3) }, hem: (q.get('hem') ?? 'lit') as Hem['lit'], home: Number(q.get('home') ?? 7) };
+}
+/** Everything there has been of whoever would be there, for whatever comes after it. */
+export function soThere(q: URLSearchParams): Nights | null {
+  if (!['city', 'back', 'chair', 'linen'].includes(q.get('at') ?? '')) return null;
+  const { seed, kept, lives, before, hem, home } = thatFar(q);
+  return { ...unheardOf(seed), nights: 4, fires: before.night, knows: before.knows, lives, cost: kept, home, over: { giant: 'alone', hem, stories: [], tales: [], hers: true } };
+}
+export function toTheEnd(q: URLSearchParams): World {
+  const so = thatFar(q);
+  const w = lastDay(so, q.has('two') ? 2 : 1, q.get('at') === 'back' ? (q.get('to') ?? so.kept.pieces[0]?.said.part ?? null) : null);
   if (!q.has('part')) return w;
   const keeps = q.get('keeps') ?? 'none';
   const minds = w.heroes.map(() => new Goer({ stays: q.get('stays') !== '0', keeps: keeps === 'all' || keeps === 'none' ? keeps : keeps.split(',') }));

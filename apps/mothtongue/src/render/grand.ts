@@ -8,8 +8,9 @@ import { ARCHWAY } from '../sim/city.ts';
 import { temperOf, type Temper } from '../sim/cost.ts';
 import type { It } from '../sim/reckon.ts';
 import type { Hero, World } from '../sim/types.ts';
+import { scaleOf } from '../sim/sayings.ts';
 import { toTown } from '../sim/valley.ts';
-import { clamp, lerp, smooth, yawTo, type Vec3 } from '../sim/vec.ts';
+import { approach, clamp, lerp, smooth, yawTo, type Vec3 } from '../sim/vec.ts';
 import type { HeroActor } from './act.ts';
 import { Body, type Palm } from './body.ts';
 import { add, cross, mix, mul, norm, sat, sub } from './forms.ts';
@@ -333,6 +334,10 @@ const UP = new V(0, 1, 0);
 const TURN = Math.PI * 2;
 /** From the wrist to where the fingers meet. */
 const PINCH = 0.155;
+/** And to the end of a fist as big as a ham, which is all there is of it to pick anybody up with. */
+const HAM = 0.37;
+/** But it can be drawn in as far as this, by anybody who is trying to be careful. */
+const DAINTY = 0.46;
 
 /** Whatever lies about on the ground round somebody. */
 const LOW = /^(river|dead|night|wolf|frost|dance|seam)/;
@@ -451,7 +456,10 @@ export class Grand {
     this.gold.rise.value = this.gone ? 1.6 : 0;
     this.gold.update(dt, this.gone ? 0 : 1, 1, 0.115, 1);
     this.grow(this.a.set(at.x, at.y, at.z), this.size);
-    b.point(BONE.handR, -0.565, 0.71, 0.075, this.pinch);
+    // The very end of whatever there is on the end of its arm.
+    const [x, y, z] = b.rest.joint[BONE.handR] as P3;
+    const k = this.ends / PINCH;
+    b.point(BONE.handR, lerp(x, -0.565, k), lerp(y, 0.71, k), lerp(z, 0.075, k), this.pinch);
   }
 
   /** Where a bit of it has got to, big as it is. */
@@ -490,6 +498,7 @@ export class Grand {
   }
 
   /** What it does with itself. All of it is the way she would, if she had been told about it by somebody. */
+  private ends = PINCH;
   private pose(world: World, r: Hero, it: It, at: Vec3, yaw: number, dt: number): void {
     const b = this.actor.body;
     const q = b.pose;
@@ -515,6 +524,10 @@ export class Grand {
     const lookYaw = clamp(Math.atan2(gaze.x, Math.max(0.05, gaze.z)), -1.1, 1.1);
     const lookPitch = clamp(-Math.atan2(gaze.y - 1.52, Math.max(0.3, Math.hypot(gaze.x, gaze.z))), -0.5, 1.05);
     const { mind, bend } = it;
+    // Fists like those have to be kept out of the way of everything, or there would be nothing to see but fists.
+    const hams = this.size > 1.5 ? r.said.find((s) => s.thing === 'grip') : undefined;
+    const { legend } = this.told;
+    legend.dainty = hams && it.hand ? approach(legend.dainty, Math.min(1, DAINTY / scaleOf(hams.size)), dt * 0.7) : 1;
 
     let lean = 0.03 + breath + run * 0.17;
     let turn = lookYaw * 0.25 * mind;
@@ -548,6 +561,11 @@ export class Grand {
       lean -= 0.03;
       wide = 0.5;
       brow = 0.35;
+      if (hams) {
+        R = [-0.68 + wave, 1.12 + breath, 0.0, 1.0];
+        pr.d.set(-0.42 + wave, 1, -0.04).normalize();
+        L = [0.48, 0.64 + breath, 0.08, 0.75];
+      }
     } else if (this.temper === 'cruel') {
       L = [0.4, 0.62 + breath, 0.14, 0.5];
       R = [-0.4, 0.62 + breath, 0.14, 0.5];
@@ -561,6 +579,7 @@ export class Grand {
       nod -= 0.08 * (1 - mind);
       wide = 0.4;
       brow = 0.1;
+      if (hams) [L, R] = [[0.5, 0.66 + breath, 0.08, 0.85], [-0.5, 0.66 + breath, 0.08, 0.85]];
     }
 
     // Down on one knee, which is a long way; or across the top of a wall.
@@ -589,7 +608,7 @@ export class Grand {
       wide = lerp(0.7, 1.05, k);
       brow = lerp(0.4, 0.75, k);
       lean = lerp(lean, 0.02, k);
-      if (this.temper === 'kind') {
+      if (this.temper === 'kind' && !hams) {
         // In case.
         L = [lerp(L[0], 0.03, k), lerp(L[1], 0.93, k), lerp(L[2], 0.44, k), 0.5];
         pl.d.set(-0.45, 0.02, 1).normalize();
@@ -650,7 +669,9 @@ export class Grand {
       const d = pr.d.set(-0.05, -0.92, 0.36).normalize();
       pr.n.set(0.35, 0.3, 0.9).normalize();
       pr.k = near;
-      const wrist = [to.x - d.x * PINCH, to.y - d.y * PINCH, to.z - d.z * PINCH] as const;
+      // By the very end of it, so that there is still somebody to be seen under all that.
+      const off = (this.ends = hams ? Math.max(PINCH, HAM * scaleOf(hams.size) * legend.dainty + 0.035) : PINCH);
+      const wrist = [to.x - d.x * off, to.y - d.y * off, to.z - d.z * off] as const;
       q.handR(lerp(R[0], wrist[0] / arm, near), lerp(R[1], wrist[1] / sh, near), lerp(R[2], wrist[2] / arm, near), 0.55);
       const from = this.a.copy(b.joint(BONE.armR, this.a)).sub(new V(at.x, at.y, at.z)).applyAxisAngle(UP, -yaw);
       const long = Math.hypot(wrist[0] - from.x, wrist[1] - from.y, wrist[2] - from.z);

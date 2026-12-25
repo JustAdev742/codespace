@@ -6,7 +6,7 @@ import { noise3 } from '../render/noise.ts';
 import type { Tint } from '../render/palette.ts';
 import type { SoulKey, StrayKey } from '../sim/souls.ts';
 import type { Figure } from './figure.ts';
-import { F, figureOf, hair, locks, on, overlay, pit, span, torso, type Head, type Look } from './folk.ts';
+import { F, figureOf, hair, lies, locks, on, overlay, pit, span, torso, type Head, type Look } from './folk.ts';
 import { ball, below, blend, both, drum, egg, legs, limb, lump, mix, neck, ring, rough, shapeHang as hang, slab, sleeve, within, without, type Field, type Lump, type P3, type Skin } from './kit.ts';
 import { BONE, coatBones, type Frame, type Rest } from './rig.ts';
 import { felted, flesh, knitted, leather, metal, straws, timber, wool } from './skins.ts';
@@ -98,8 +98,9 @@ const LOOKS: Record<SoulKey | StrayKey, Look> = {
             0.02,
             straws('linen', 0.92),
             [BONE.jaw, BONE.jaw],
+            lies(f, 0.2),
           ),
-          tied([0, f.chin - 0.137, f.stoop + 0.1], 0.036, red, BONE.jaw, 0.2),
+          tied([0, f.chin - 0.137, f.stoop + 0.1], 0.036, red, BONE.chest, 0.2),
           tied(wrist('L', 0.98), 0.046, red, BONE.foreL, 1.2),
           tied(wrist('R', 0.96), 0.046, red, BONE.foreR, -1.4),
         ],
@@ -278,11 +279,12 @@ const LOOKS: Record<SoulKey | StrayKey, Look> = {
         neck(f, flesh('skinRuddy', 1), 1.7),
         // A beard like a doormat, with half of it going the other way.
         ...locks(
-          [-2, -1, 0, 1, 2].map((i) => [h.at(i * 0.11, 0.13 + Math.abs(i) * 0.03, 0.26 - Math.abs(i) * 0.05), [i * 0.055, f.chin - 0.06, f.stoop + 0.13 - Math.abs(i) * 0.012], [i * 0.085, f.chin - 0.16 + Math.abs(i) * 0.022, f.stoop + 0.15]] as const),
+          [-2, -1, 0, 1, 2].map((i) => [h.at(i * 0.11, 0.13 + Math.abs(i) * 0.03, 0.26 - Math.abs(i) * 0.05), [i * 0.055, f.chin - 0.06, f.stoop + 0.13 - Math.abs(i) * 0.012], [i * 0.085, f.chin - 0.16 + Math.abs(i) * 0.022, f.stoop + 0.195 - Math.abs(i) * 0.01]] as const),
           0.056,
           0.03,
           straws('ginger', 1.0),
           [BONE.jaw, BONE.jaw],
+          lies(f, 0.15),
         ),
       ],
       face: [

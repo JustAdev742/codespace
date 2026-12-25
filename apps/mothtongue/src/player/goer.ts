@@ -24,6 +24,7 @@ export class Goer {
   private wait = 0;
   private down = 0;
   private sat = 0;
+  private held = 0;
   private tries = 0;
   private round: { x: number; z: number } | null = null;
   private until = 0;
@@ -76,7 +77,12 @@ export class Goer {
       return { ...out, ...straight(h, to.at), jump: this.down > 0.35 };
     }
     if (!there) return { ...out, ...hands, view: this.look(h, to.at, dt) };
-    if (to.do === 'glimpse') out.glimpse = true;
+    if (to.do === 'glimpse') {
+      // If nothing comes of holding on to it, let go of it, and get hold of it again.
+      this.held = h.pull || c.pull > 0 ? 0 : this.held + dt;
+      out.glimpse = this.held < 1.6;
+      if (this.held > 1.9) this.held = 0;
+    }
     // Nobody rings anything the moment they get there.
     if (to.do === 'ring' && this.wait <= 0 && h.ring === null && h.state !== 'ring') {
       if (this.down <= 0) {

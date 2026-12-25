@@ -160,6 +160,27 @@ test('any of the thirty of them, whoever it was that saw it', () => {
   }
 }, 60_000);
 
+test('if nobody has kept hold of who told it to whom, she can still be shown what it was', () => {
+  // What it was, and where, and who saw it, goes about with every one of them.
+  for (const said of ['unseen:3,king:3,strides', 'hooves:3,crows:2']) {
+    const n = life([said]);
+    const kept = piecesOf(n.lives);
+    n.cost = { ...(tonight(n).cost as NonNullable<World['cost']>).kept, leg: 'road' };
+    n.lives = [];
+    for (const p of kept) {
+      const w = onward(n, 1, p.said.part);
+      const mind = new Goer();
+      let done = false;
+      for (let i = 0; i < 60 * 60 && !done; i++) {
+        step(w, w.heroes.map((h) => mind.play(w, h, 1 / 60)));
+        done = w.events.some((e) => e.type === 'cost' && e.act === 'aloud' && e.part === p.said.part);
+        w.events.length = 0;
+      }
+      expect([p.said.thing, done]).toEqual([p.said.thing, true]);
+    }
+  }
+});
+
 test('two of them, asked one at a time, who don’t put the same thing', () => {
   const l = through(life([ONE, OTHER], { two: true }), { stays: true, keeps: ['head'] }, 2, [3, 31]);
   expect(l.over).toBe(true);

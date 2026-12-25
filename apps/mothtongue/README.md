@@ -11,7 +11,9 @@ a village on a hill, a harvest supper, a ferry, a goat, and a road where everybo
 it gets to the next town, where you walk in at the gate and become whatever it was by then. After that, one
 night after another: a field with twelve recruits in it, a terrible liar of eleven who shouts for you, and a fire
 where the others finish the story and all you can do is laugh, wince, pour or look at your boots. A second player
-can sit down at any fire and share the screen. The rest is in `PROGRESS.md`.
+can sit down at any fire and share the screen. Then over a hill with somebody very large sitting on it, a market
+with somebody else being you on the stage, and a third town, which this page isn't going to say anything about, and
+all the way home. That is one whole life. The rest is in `PROGRESS.md`.
 
 ## Play it
 
@@ -116,6 +118,10 @@ The people on the road are `mump`, `comfit`, `tib`, `marrow`, `crake` and `tunno
 | `?at=gap&said=bull:3,river&seed=3` | The pass, and who is sitting in it. `&run=insulted,bede&secs=30` has a test player walk the first part of it: `fought`, `insulted`, `brother`, `kinder` or `alone`. |
 | `?at=drove&how=kinder&said=bull:3` | The fire on the other side, after any of those five. `&two` for two players. |
 | `?at=fair&said=bull:3,river&seed=3` | Low Carding on market day. `&hem=out` or `lit`, `&part=show` to begin on the stage, `&how=sharp`, `steady`, `clumsy` or `shy` for who gets her that far, `&two` for two players. |
+| `?at=city&said=bull:3:sweet,river,fire:3&seed=3` | The third town, and everything after it, for somebody who is all of that. Don't, if you haven't been there yet. `&two` for two players. |
+| `?at=back&to=head&said=bull:3,river` | Going back to see somebody about one of them. Nor this. |
+| `?at=chair&said=bull:3,river&off=head,feet` | A front room. Nor this. |
+| `?at=linen&said=bull:3,river&off=head,feet&home=7&knows=3` | The last of it. Really not this. `&part=bell&keeps=none`, `all`, or some of the parts, for how it comes out. |
 | `?scene=wear&said=goat:1;goat:2;goat:3;goat:4` | One thing after another, worn. |
 | `?scene=tale&said=wings:1;wings:3:sour` | The same things as they are drawn on the road and in the film. |
 | `?scene=bonfire&seed=3&bot=steady&t=30` | A still: half a minute into a night played by a test player (`sharp`, `steady` or `clumsy`). |
