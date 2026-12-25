@@ -36,6 +36,8 @@ export interface Take {
   light?: number;
   /** It is as much of a picture of everybody else, and nobody is to step out of it. */
   crowd?: boolean;
+  /** And nobody at all is to be stood nearer than this. */
+  clear?: number;
   /** Where each of them comes in the picture: −1 to 1 across and up. */
   who: readonly [number, number];
   she: readonly [number, number];

@@ -3,7 +3,8 @@
 
 import { ARCHWAY, CASEMENT, HERS, LEANS, ROOM, STANDS_AT, TROUGH, cityAt } from '../sim/city.ts';
 import { left, standing } from '../sim/cost.ts';
-import { BELL, HOUSES, hillY } from '../sim/hill.ts';
+import { HOUSES, hillY } from '../sim/hill.ts';
+import { HANGS, HUMMING, PUSH } from '../sim/linen.ts';
 import type { Reckoning } from '../sim/reckon.ts';
 import { SEES } from '../sim/tenter.ts';
 import type { SimEvent, World } from '../sim/types.ts';
@@ -323,11 +324,18 @@ export class CitySounds {
         break;
       case 'hangs':
         this.hum?.();
-        this.hum = null;
-        near('heave', 0.6);
-        near('iron', 0.8, 0.8, 0.7);
-        near('creak', 0.7, 0.6, 1.0);
-        near('strain', 0.5, 0.7, 1.4);
+        this.hum = this.hums = null;
+        near('swing', 0.4, 0.7, 0.1);
+        near('heave', 0.55, 1, 0.75);
+        near('strain', 0.42, 0.8, 1.2);
+        // It goes on the hook that it came off.
+        near('iron', 0.85, 0.72, HANGS.up - 0.02);
+        near('creak', 0.6, 0.6, HANGS.up + 0.25);
+        break;
+      case 'stops':
+        // She has heard somebody.
+        this.hum?.();
+        this.hum = this.hums = null;
         break;
       case 'rings':
         this.ring();
@@ -347,7 +355,7 @@ export class CitySounds {
 
   private marl(told: boolean, i = 0): void {
     const { ears } = this;
-    const at = { x: BELL.x + 1.5, z: BELL.z - 1.1 };
+    const at = HUMMING;
     const s = ears.spot(at.x, at.z, 12);
     const line: SungLine = { text: HUM[i % HUM.length] as string, thing: null, half: i % 2 ? 1 : 0, last: i % 4 > 1, mood: 'plain', by: told ? 'gold' : 'marl' };
     this.hum = ears.sing(line, { gain: (told ? 0.95 : 0.85) * Math.max(0.35, s.gain), pan: s.pan * 0.8, low: 9000, echo: told ? 0.55 : 0.14 });
@@ -363,7 +371,7 @@ export class CitySounds {
     this.hums = null;
     this.over = true;
     ears.band.hush(ears.now);
-    ears.toll();
+    ears.toll(PUSH);
   }
 
   // ------------------------------------------------------------------ all the time

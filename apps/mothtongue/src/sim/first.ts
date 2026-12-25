@@ -32,6 +32,8 @@ export interface Quiet {
   /** How much of the red has gone out of the apples; and how much of the name has gone off whatever it was on. */
   red: number;
   name: number;
+  /** At the very end it goes the other way: nearer than that there is something, and further than that, as far as it had got, there isn't. */
+  back?: { was: { x: number; z: number; front: number }; bare: { x: number; z: number; r: number }[] };
 }
 
 export interface Ferry {
@@ -981,6 +983,15 @@ function swim(s: Soul, dt: number): void {
 /** How near the end of what they are doing somebody has to be to be left alone. */
 export const paused = (f: First, id: number): boolean => f.gone.some((g) => g.who === id);
 /** Whether a place is cloth already. */
-export const isCloth = (f: First, x: number, z: number): boolean => Math.hypot(x - f.quiet.x, z - f.quiet.z) < f.quiet.front;
+/** How far the Quiet has got past here: one, and there is no colour left in it; two, and there is nothing. */
+export function since(f: First, x: number, z: number): number {
+  const q = f.quiet;
+  const d = Math.hypot(x - q.x, z - q.z);
+  if (!q.back) return q.front <= 0 ? -1 : (q.front - d) / 5.5;
+  const { was, bare } = q.back;
+  const s = bare.reduce((k, b) => Math.max(k, (b.r - Math.hypot(x - b.x, z - b.z)) / 2.2), (d - q.front) / 5.5);
+  return Math.min(s, (was.front - Math.hypot(x - was.x, z - was.z)) / 5.5);
+}
+export const isCloth = (f: First, x: number, z: number): boolean => since(f, x, z) > 0;
 export const TOP_OF_IT = TOP;
 export type { Line, SoulAct };

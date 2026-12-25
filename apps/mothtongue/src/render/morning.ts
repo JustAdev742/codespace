@@ -83,7 +83,7 @@ export function chimneySmoke(from: readonly Pot[] = breakfasts()): THREE.Mesh<TH
       blending: THREE.CustomBlending,
       blendSrc: THREE.OneFactor,
       blendDst: THREE.OneMinusSrcAlphaFactor,
-      uniforms: { uMuch: { value: 1 }, uLaid: { value: new THREE.Vector4(0, 0, 0, 1) }, ...AIRS, uStuff: night.uStuff, uTime: night.uTime, uWind: night.uWind, uDay: night.uDay, uLow: night.uLow, uMid: night.uMid, uDrain: night.uDrain, uQuiet: night.uQuiet },
+      uniforms: { uMuch: { value: 1 }, uLaid: { value: new THREE.Vector4(0, 0, 0, 1) }, ...AIRS, uStuff: night.uStuff, uTime: night.uTime, uWind: night.uWind, uDay: night.uDay, uLow: night.uLow, uMid: night.uMid, uDrain: night.uDrain, uQuiet: night.uQuiet, uWas: night.uWas, uBrought: night.uBrought, uBare: night.uBare },
       vertexShader: /* glsl */ `
 attribute vec4 aGo;
 attribute float aBig;

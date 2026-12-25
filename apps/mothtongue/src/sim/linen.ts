@@ -12,13 +12,13 @@ import { stepSoul } from './country.ts';
 import { beginAtHome, type First } from './first.ts';
 import { emit, say } from './harm.ts';
 import type { Hem } from './hem.ts';
-import { BELL, GATE, HOUSES, LANE, hillY, keepOnHill, solidsOfHill, type HouseId } from './hill.ts';
+import { BELL, GATE, HOUSES, LANE, boxed, hillY, keepOnHill, round, solidsOfHill, type HouseId } from './hill.ts';
 import type { Life } from './legend.ts';
 import { chatter, costOf, first, freshReckoning, holdHer, letHer, long, onto, script, soon, speak, whoIs, type Todo, type Wants } from './reckon.ts';
 import { HILL_KEYS, SOUL_KEYS, STRAY_KEYS, idOf, makeSoul, type AnyKey, type Soul } from './souls.ts';
 import { follow, walkHer } from './tenter.ts';
-import type { Hero, Intent, World } from './types.ts';
-import { clamp, flat, lerp, smooth, turn, yawTo, type Vec3 } from './vec.ts';
+import type { Hero, Intent, Solid, World } from './types.ts';
+import { clamp, flat, forward, lerp, rightOf, smooth, turn, yawTo, type Vec3 } from './vec.ts';
 import { NAMES } from './words/names.ts';
 import * as W from './words/linen.ts';
 
@@ -36,6 +36,9 @@ export interface Village {
   best: AnyKey[];
   /** Which way she hums, now that there is somebody humming. */
   marl: 'known' | 'told';
+  /** She is on her way in under it, with that on her back. */
+  comes: boolean;
+  /** She has got there, and up it goes. */
   hung: boolean;
   /** When it rang. */
   rang: number | null;
@@ -69,12 +72,54 @@ export const HUNG = [25.5, 20.6, 15.8, 11, 6.2].map((d, i) => {
   const p = down(d, side * 2.35);
   return { x: p.x, z: p.z, yaw: p.yaw - side * 0.62 };
 });
+/** What has been carried up there, that anybody could walk into. */
+const brought = (frames: number, wheel = true): Solid[] => [
+  ...HUNG.slice(0, frames).map((p, i) => boxed(`frame${i}`, { x: p.x, z: p.z, yaw: p.yaw, hx: 1.06, hz: 0.09, high: 2.35 }, { blocks: false })),
+  ...(wheel ? [round('wheel', STONE.x, STONE.z, 0.46, 1.1, { blocks: false })] : []),
+];
 const FROM = 32.5;
+/** The small places, over the water. Each of them is three roofs and a chimney, and nobody up late. */
+export const OVER_THERE = [
+  { x: -101, z: 25, turn: 0.35 }, { x: -112, z: -8, turn: -0.1 }, { x: -103, z: -41, turn: -0.6 }, { x: -124, z: 46, turn: 0.5 }, { x: -129, z: -27, turn: -0.3 },
+] as const;
 /** Where the first of them is lying, the one that was poured that morning. Nobody mentions it. */
-export const IN_THE_GRASS = (() => {
-  const p = down(3.4, 3.5);
-  return { x: p.x, z: p.z, yaw: p.yaw + 2.3 };
+export const IN_THE_GRASS = down(3.4, 3.5);
+/** And where anybody would have to be stood, that saw the two of them at once. */
+export const FROM_THE_GRASS = { x: IN_THE_GRASS.x - 2.85, z: IN_THE_GRASS.z + 1.75, up: 1.02 } as const;
+
+/** By the bell: so far out from under the middle of the beam, and so far along it. */
+export function about(out: number, along: number): { x: number; z: number } {
+  const [f, r] = [forward(BELL.yaw), rightOf(BELL.yaw)];
+  return { x: BELL.x + f.x * out + r.x * along, z: BELL.z + f.z * out + r.z * along };
+}
+/** Whoever it is that hums. She has got her back to the lane. */
+export const HUMMING = (() => {
+  const p = about(2.05, 1.5);
+  return { ...p, yaw: yawTo(p, BELL) };
 })();
+/** How long it takes to get a thing like that up where it goes: off her back, up as far as it will go, and let go of. */
+export const HANGS = { off: 0.5, up: 2.05, lets: 2.6, free: 3.4 } as const;
+/** How long it goes on for, and a little while after that. */
+export const OVER = 18;
+/** How long there is between a push and what comes of it. */
+export const PUSH = 0.3;
+/** How far over the bell is, and what is in it, so long after she has hung it, or since she gave it a push. */
+export function swing(hung: number, rang: number | null): { bell: number; tongue: number } {
+  if (rang === null) return { bell: 0, tongue: hung > HANGS.up ? 0.075 * Math.sin((hung - HANGS.up) * 3.4) * Math.exp((HANGS.up - hung) / 2.2) : 0 };
+  if (rang < PUSH) return { bell: 0, tongue: rang < 0.17 ? -0.3 * smooth(rang / 0.17) : lerp(-0.3, 0.27, ((rang - 0.17) / (PUSH - 0.17)) ** 1.6) };
+  const t = rang - PUSH;
+  const bell = 0.17 * Math.sin((t * Math.PI) / 1.05) * Math.exp(-t / 6);
+  // It hits it the once. After that the two of them go the same way.
+  return { bell, tongue: bell + 0.27 * Math.exp(-t / 0.55) * Math.cos(t * 5) };
+}
+
+/** Across the wheel from her, on a stool: how far, and how far round. */
+const AT_IT = [1.1275, -0.1155] as const;
+const sits = (s: Soul): void => {
+  Object.assign(s, { act: 'sit', st: 9, to: null });
+  s.post = { ...s.post, yaw: STONE.yaw, seat: 0.415 };
+  s.yaw = STONE.yaw;
+};
 
 const village = (world: World): Village => costOf(world).hands as Village;
 const f_ = (world: World): First => world.first as First;
@@ -105,8 +150,9 @@ export function linenDay(seed: number, heroes: number, kept: Cost, lives: Life[]
   const w = beginAtHome(bonfire(seed, heroes), NAMES[home] ?? '');
   const f = f_(w);
   Object.assign(f, { part: 'away', bounds: 'blank', free: true, hen: 'gone', gate: 1, loads: [] });
-  Object.assign(f.quiet, { x: STONE.x, z: STONE.z, front: 0, red: 0, name: 1 });
-  w.solids = [];
+  // It got as far as the last bit of the lane, that time, and there it stopped.
+  Object.assign(f.quiet, { x: STONE.x, z: STONE.z, front: -20, red: 0, name: 0, back: { was: { x: 34, z: -8, front: 92 }, bare: [] } });
+  w.solids = brought(kept.pieces.length);
   w.phase = 'town';
   w.phaseT = 9;
   w.waiting = false;
@@ -117,7 +163,7 @@ export function linenDay(seed: number, heroes: number, kept: Cost, lives: Life[]
   const friends = [...new Set(best.flat())];
   const asker = best.map((l, i) => l.find((k) => !best.slice(0, i).some((q) => q[0] === k)) as AnyKey);
   c.hands = {
-    houses: [], front: -20, names: kept.asked.map((n) => NAMES[n] ?? ''), asking: 0, best: asker, marl: 'known', hung: false, rang: null,
+    houses: [], front: -20, names: kept.asked.map((n) => NAMES[n] ?? ''), asking: 0, best: asker, marl: 'known', comes: false, hung: false, rang: null,
   };
   // They have all come up with her, as far as they can.
   for (const s of f.souls) [s.act, s.to] = ['gone', null];
@@ -132,10 +178,9 @@ export function linenDay(seed: number, heroes: number, kept: Cost, lives: Life[]
   const [a, b] = [Math.sin(STONE.yaw), Math.cos(STONE.yaw)];
   const spot = (r: number, th: number): { x: number; z: number } => ({ x: STONE.x - Math.sin(STONE.yaw + th) * r, z: STONE.z - Math.cos(STONE.yaw + th) * r });
   const lane = down(9);
-  asker.forEach((k, i) => {
-    const p = spot(0.95, i ? -0.75 : 0.12);
-    stand(k, p.x, p.z, lane);
-  });
+  asker.forEach((k, i) => (i ? stand(k, spot(1.75, -0.95).x, spot(1.75, -0.95).z, lane) : sits(stand(k, spot(...AT_IT).x, spot(...AT_IT).z, lane))));
+  // Nobody has said it is them that will be asking; but they have a way of getting there first.
+  const ahead = asker.map((k) => ({ ...(f.souls.find((s) => s.key === k) as Soul) }));
   friends.filter((k) => !asker.includes(k)).forEach((k, i) => {
     const p = spot(2.5 + 0.35 * (i % 2), (i % 2 ? 1 : -1) * (0.62 + 0.36 * Math.floor(i / 2)));
     stand(k, p.x, p.z, lane);
@@ -149,6 +194,9 @@ export function linenDay(seed: number, heroes: number, kept: Cost, lives: Life[]
       stand(k, start.x + fx * on - fz * by, start.z + fz * on + fx * by, down(FROM - 9));
     }
   }
+  c.ahead = () => {
+    for (const s of ahead) Object.assign(f.souls.find((q) => q.key === s.key) as Soul, { ...s, post: { ...s.post }, pos: { ...s.pos }, vel: { x: 0, y: 0, z: 0 } });
+  };
   const from = again ? { x: STONE.x + a * 1.5, z: STONE.z + b * 1.5 } : start;
   w.heroes.forEach((h, i) => {
     const p = { x: from.x + Math.cos(up) * i * 1.1, z: from.z - Math.sin(up) * i * 1.1 };
@@ -205,14 +253,27 @@ function lane(world: World, given: readonly Intent[], dt: number, hem: Hem['lit'
     const k = kept.given.length;
     const to = hem === 'out' && !kept.given.some((g) => g.to === 'Hem') ? 'Hem' : (W.SMALL[k % W.SMALL.length] as string);
     kept.given.push({ part: p.said.part, to });
+    // Nobody could go on walking about while that was going on.
+    c.used.away = c.t + 5.4;
+    holdHer(h);
     emit(world, { type: 'cost', act: 'given', hero: h.id, part: p.said.part, n: at });
-    c.later = c.later.filter((l) => l.at < world.t + 0.2);
+    // Whatever anybody was in the middle of saying about it can wait; but it is too late to tell her how.
+    const late = [W.UP_HERE[2]?.[1], kept.given.length === kept.pieces.length ? W.UP_HERE[1]?.[1] : ''];
+    c.later = c.later.filter((l) => !late.includes(l.text)).map((l) => (l.at < world.t + 0.2 ? l : { ...l, at: l.at + 7.2 }));
     soon(world, 4.2, whoIs(to === 'Hem' ? 'nettle' : (W.TELLERS[k % W.TELLERS.length] as AnyKey)), W.THEIRS[p.said.thing], 'talk');
   });
+  if (c.used.away) {
+    const to = OVER_THERE[(kept.given.length - 1) % OVER_THERE.length] as (typeof OVER_THERE)[number];
+    for (const q of world.heroes) if (q.state === 'held') q.yaw = turn(q.yaw, yawTo(q.pos, to), 3.4 * dt);
+    if (c.t < c.used.away) return;
+    c.used.away = 0;
+    for (const q of world.heroes) letHer(q);
+  }
   const h = world.heroes.reduce((a, b) => (flat(b.pos, STONE) < flat(a.pos, STONE) ? b : a));
   if (flat(h.pos, STONE) > 2.5 || c.later.some((l) => l.at - world.t < 4)) return;
   c.later = [];
   onto(world, 'asked');
+  c.ahead?.();
   for (const q of world.heroes) holdHer(q);
 }
 
@@ -253,6 +314,15 @@ export function pressed(world: World, name: number): void {
   v.asking++;
   c.gone = false;
   if (v.asking < world.heroes.length) {
+    // The other of them gets up, and lets this one sit down.
+    const [a, b] = v.best.map((k) => f_(world).souls.find((s) => s.key === k)) as [Soul?, Soul?];
+    if (a && b) {
+      const p = { x: b.pos.x, z: b.pos.z, yaw: b.yaw, seat: 0 };
+      Object.assign(b, { pos: { ...a.pos } });
+      b.post = { ...p, x: a.pos.x, z: a.pos.z };
+      sits(b);
+      Object.assign(a, { act: 'stand', st: 0, post: p, pos: { x: p.x, y: hillY(p.x, p.z), z: p.z }, yaw: p.yaw });
+    }
     onto(world, 'asked');
     c.t = 1.2;
     return;
@@ -294,7 +364,7 @@ function rises(world: World, friends: readonly AnyKey[]): void {
   const names = v.names.filter((n, i, l) => n && l.indexOf(n) === i);
   const say_ = (who: number, name: string, loud: boolean): void => {
     soon(world, t, who, `*${name}*.`, loud ? 'shout' : 'talk');
-    t += 1.9;
+    t += 1.55;
   };
   if (names[0]) say_(whoIs(best), names[0], false);
   soon(world, t, whoIs(best), W.READS);
@@ -307,16 +377,18 @@ function rises(world: World, friends: readonly AnyKey[]): void {
     last = h.who;
     h.at = t + 0.4;
     soon(world, t, h.who, h.text, h.how === 'told' ? 'shout' : 'talk');
-    t += long(h.text) + 1.5;
+    t += long(h.text) + 1.2;
     if (h.id === 'foundry' && h.how === 'known') {
       soon(world, t, h.who, W.HUMS[1] as string);
       t += long(W.HUMS[1] as string) + 1.4;
     }
   });
-  c.used.over = t + 1.2;
-  soon(world, t + 2.4, whoIs(best), W.HANG_IT);
+  c.used.over = t + 0.4;
+  soon(world, t + 3.0, whoIs(best), W.HANG_IT);
   for (const h of world.heroes) letHer(h);
 }
+/** How much room there has to be round the middle of a house for all of it to be in it. */
+const NEXT_DOOR = 3.7;
 /** How far it has to have got for all of that one to be there. */
 const reach = (id: HouseId): number => Math.hypot(HOUSES[id].x - STONE.x, HOUSES[id].z - STONE.z) + HOUSE;
 
@@ -324,29 +396,72 @@ function comesUp(world: World, dt: number): void {
   const c = costOf(world);
   const v = village(world);
   const f = f_(world);
+  // Nothing that has come up goes down again, whatever else is going on.
+  const t = c.part === 'bell' ? 1e6 : c.t;
   let to = 4;
-  for (const h of v.houses) if (h.at !== null && c.t >= h.at) to = Math.max(to, reach(h.id));
+  for (const h of v.houses) if (h.at !== null && h.how === 'known' && t >= h.at) to = Math.max(to, reach(h.id));
   // And all the way down to the water, once they have finished.
-  if (c.t > (c.used.over ?? 0)) to = 64;
+  if (t > (c.used.over ?? 0)) to = v.houses.some((h) => h.how === 'known') ? 64 : 13;
   v.front += clamp((to - v.front) * 0.9, 0, 9.5) * dt;
   f.quiet.front = v.front;
-  const inside = (id: HouseId): boolean => v.houses.some((h) => h.id === id && h.how !== null && h.at !== null && v.front > reach(id) - 4);
+  // Each of them stays cloth until somebody has said it, however far the rest of it has got; and some of them nobody does.
+  const said = (h: Risen): number => (h.how === 'known' && h.at !== null ? smooth((t - h.at) / 1.7) : 0);
+  f.quiet.back!.bare = v.houses
+    .map((h) => {
+      const at = HOUSES[h.id];
+      let [x, z, r] = [at.x, at.z, h.how === 'told' ? 6.4 : 8.2];
+      // Not that it is allowed to lie over the house next door, once somebody has remembered that one.
+      for (const q of v.houses) {
+        const k = q.id === h.id ? 0 : said(q);
+        if (k === 0) continue;
+        const by = HOUSES[q.id];
+        const d = Math.hypot(at.x - by.x, at.z - by.z);
+        const over = Math.max(0, NEXT_DOOR + (h.how === 'told' ? 6.4 : 8.2) - d) * k;
+        x += ((at.x - by.x) / d) * over * 0.6;
+        z += ((at.z - by.z) / d) * over * 0.6;
+        r -= over * 0.4;
+      }
+      return { x, z, r: r - 10.4 * said(h), d: Math.hypot(at.x - STONE.x, at.z - STONE.z) };
+    })
+    .filter((b) => b.r > -2 && b.d - b.r < v.front + 5)
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 6);
+  const inside = (id: HouseId): boolean => v.houses.some((h) => h.id === id && h.at !== null && (h.how === 'told' ? t > h.at + 1.5 : h.how === 'known' && t > h.at + 1.3));
   // Nothing comes up through anybody.
   const up = ORDER.filter(inside);
   if (up.length !== (c.used.up ?? 0)) {
     c.used.up = up.length;
     world.solids = solidsOfHill().filter((s) => !(ORDER as readonly string[]).includes(s.id) || up.includes(s.id as HouseId)).filter((s) => v.front > Math.hypot(s.x - STONE.x, s.z - STONE.z) + 3);
+    world.solids.push(...brought(c.kept.pieces.length, c.part !== 'bell'));
     emit(world, { type: 'cost', act: 'risen', n: up.length, part: up.at(-1) ?? '' });
   }
-  if (c.t > (c.used.over ?? 0) && first(world, 'marl')) {
-    // Whoever it is that was humming. She has got her back to them.
-    const p = { x: BELL.x + 1.5, z: BELL.z - 1.1 };
+  if (c.part === 'rises' && c.t > (c.used.over ?? 0) + 4.8 && first(world, 'marl')) {
+    // They have all come round it, by the time anybody thinks to look; but for a way in from the lane.
+    const way = Math.atan2(GATE.x - BELL.x, GATE.z - BELL.z);
+    let i = 0;
+    const spread = [1.05, -0.95, 1.5, -1.42, 1.95, -1.86, 2.35, -2.3, 1.24, -1.16, 1.72, -1.64, 2.75, -2.7];
+    for (const s of f.souls) {
+      if (s.act === 'gone' || s.key === 'marl') continue;
+      const [a, r] = [way + (spread[i % spread.length] as number), 3.9 + (i > 7 && i < 12 ? 1.3 : 0) + 0.24 * Math.sin(i * 2.1)];
+      const p = { x: BELL.x + Math.sin(a) * r, z: BELL.z + Math.cos(a) * r };
+      const post = { ...p, yaw: yawTo(p, BELL), seat: 0 };
+      Object.assign(s, { post, pos: { ...p, y: hillY(p.x, p.z) }, yaw: post.yaw, act: 'stand', st: 0, to: null, vel: { x: 0, y: 0, z: 0 } });
+      i++;
+    }
+    // And whoever it is that was humming.
     let s = f.souls.find((q) => q.key === 'marl');
-    const post = { ...p, yaw: yawTo(p, BELL), seat: 0 };
+    const post = { ...HUMMING, seat: 0 };
     if (!s) f.souls.push((s = makeSoul('marl', post)));
-    Object.assign(s, { post, pos: { ...p, y: hillY(p.x, p.z) }, yaw: post.yaw, act: 'stand', st: 0, to: null, eyes: { x: BELL.x, y: hillY(BELL.x, BELL.z) + 2.3, z: BELL.z } });
-    emit(world, { type: 'cost', act: 'hums', who: s.id, part: v.marl });
+    Object.assign(s, { post, pos: { x: post.x, y: hillY(post.x, post.z), z: post.z }, yaw: post.yaw, act: 'stand', st: 0, to: null, eyes: { x: BELL.x, y: hillY(BELL.x, BELL.z) + 2.3, z: BELL.z } });
+    world.solids = world.solids.filter((q) => q.id !== 'wheel');
+    world.solids.push(round('marl', post.x, post.z, 0.3, 1.5, { blocks: false }));
+    // And if there are two of her, the other one is round the far side of it, where it isn't in anybody's way.
+    if (world.rival && c.it) {
+      const p = about(-1.75, 1.35);
+      Object.assign(world.rival, { pos: { ...p, y: hillY(p.x, p.z) }, vel: { x: 0, y: 0, z: 0 }, yaw: yawTo(p, BELL) });
+    }
     onto(world, 'bell');
+    emit(world, { type: 'cost', act: 'hums', who: s.id, part: v.marl });
     c.used.over = -1;
   }
 }
@@ -355,34 +470,58 @@ function comesUp(world: World, dt: number): void {
 export function rungOnHill(world: World, h: Hero): void {
   const c = costOf(world);
   const v = village(world);
-  if (c.scene !== 'linen' || c.part !== 'bell' || v.rang !== null) return;
-  if (flat(h.pos, BELL) > 2.1) return;
-  if (!v.hung) {
-    v.hung = true;
-    c.n = c.t;
-    holdHer(h);
-    h.yaw = yawTo(h.pos, BELL);
-    emit(world, { type: 'cost', act: 'hangs', hero: h.id });
-    return;
+  if (c.scene !== 'linen' || c.part !== 'bell' || v.comes || v.hung) return;
+  if (flat(h.pos, BELL) > 2.4) return;
+  v.comes = true;
+  c.used.by = h.id;
+  c.n = c.t;
+  c.later = [];
+  for (const q of world.heroes) holdHer(q);
+}
+/** Whoever it is has got something to say about it. It is only the one of them that turns round first. */
+function hums(world: World): void {
+  const c = costOf(world);
+  const v = village(world);
+  const s = f_(world).souls.find((q) => q.key === 'marl');
+  if (!s) return;
+  const h = world.heroes.reduce((a, b) => (flat(b.pos, s.pos) < flat(a.pos, s.pos) ? b : a));
+  const her = { x: h.pos.x, y: h.pos.y + 1.5, z: h.pos.z };
+  if (!v.comes && c.t > 2.6 && (flat(h.pos, s.pos) < 3.6 || c.t > 5.5) && first(world, 'stops')) {
+    c.used.stops = c.t;
+    emit(world, { type: 'cost', act: 'stops', who: s.id });
+    script(world, W.MARL[v.marl].map((text, i): [AnyKey, string, number] => ['marl', text, i ? 1.1 : 0.9]));
   }
+  if (c.once.includes('stops') && v.marl === 'told') s.eyes = her;
+  // She has to see that it goes on straight.
+  if (v.hung && v.marl === 'known') s.eyes = c.t - c.n > HANGS.lets - 0.2 ? her : { x: BELL.x, y: hillY(BELL.x, BELL.z) + 1.9, z: BELL.z };
 }
 function bell(world: World, given: readonly Intent[], dt: number): void {
   const c = costOf(world);
   const v = village(world);
   comesUp(world, dt);
-  const near = world.heroes.filter((h) => flat(h.pos, BELL) < 2.1);
-  if (!v.hung) return;
-  const h = near[0] ?? (world.heroes[0] as Hero);
-  h.yaw = turn(h.yaw, yawTo(h.pos, BELL), 6 * dt);
+  hums(world);
+  if (!v.comes) return;
+  const h = world.heroes.find((q) => q.id === c.used.by) ?? (world.heroes[0] as Hero);
+  // In under it, from whichever side of the beam she was.
+  const f = forward(BELL.yaw);
+  const to = about(0.47 * ((h.pos.x - BELL.x) * f.x + (h.pos.z - BELL.z) * f.z < 0 ? -1 : 1), 0);
+  const left = walkHer(h, to, yawTo(to, BELL), dt, 2.3);
+  if (!v.hung) {
+    if (left > 0.09 && c.t - c.n < 2.6) return;
+    v.hung = true;
+    c.n = c.t;
+    emit(world, { type: 'cost', act: 'hangs', hero: h.id });
+    return;
+  }
   const pulls = given.some((i) => i.ring || i.strike || i.jump);
-  if (v.rang === null && c.t - c.n > 3.4 && pulls) {
+  if (v.rang === null && c.t - c.n > HANGS.free && pulls) {
     v.rang = world.t;
     c.later = [];
     c.kept.leg = 'over';
     // And that is the last anybody hears of it.
     emit(world, { type: 'cost', act: 'rings', hero: h.id });
   }
-  if (v.rang !== null && world.t - v.rang > 13 && !c.gone) {
+  if (v.rang !== null && world.t - v.rang > OVER && !c.gone) {
     c.gone = true;
     emit(world, { type: 'cost', act: 'go', part: 'over' });
   }
@@ -398,7 +537,7 @@ export function stepLinen(world: World, given: readonly Intent[], dt: number, he
   switch (c.part) {
     case 'lane':
       lane(world, given, dt, hem);
-      along(world, dt);
+      if (c.part === 'lane') along(world, dt);
       break;
     case 'asked':
       asked(world, dt);
@@ -418,7 +557,7 @@ export function stepLinen(world: World, given: readonly Intent[], dt: number, he
   if (world.rival && c.it) {
     c.it.t += dt;
     c.it.eyes = c.part === 'rises' ? up(world, null) : { x: h.pos.x, y: h.pos.y + 1.5, z: h.pos.z };
-    follow(world, dt);
+    if (c.part !== 'bell') follow(world, dt);
   }
   void v;
   void smooth;
@@ -439,9 +578,20 @@ function along(world: World, dt: number): void {
   const f = f_(world);
   const h = world.heroes[0] as Hero;
   void dt;
-  for (const [k, side, back, pace] of [['pell', 1.2, 0.5, 5], ['lark', -1.6, 1.0, 4.2], ['tack', -2.1, 2.2, 3.6], ['enid', 1.0, 3.0, 1.5]] as const) {
+  const { best } = village(world);
+  // Whoever it is has gone on in front.
+  if (costOf(world).t > 3) {
+    best.forEach((k, i) => {
+      const s = f.souls.find((q) => q.key === k);
+      if (!s || s.act !== 'stand' || flat(s.pos, STONE) < 4) return;
+      const p = { x: STONE.x - Math.sin(STONE.yaw) * (1.9 + i * 0.7), z: STONE.z - Math.cos(STONE.yaw) * (1.9 + i * 0.7) };
+      s.act = 'walk';
+      s.to = { ...p, yaw: STONE.yaw, act: 'stand', pace: k === 'pell' ? 5.2 : 3.4 };
+    });
+  }
+  for (const [k, side, back, pace] of [['pell', 1.25, 0.4, 5], ['lark', 2.3, 1.3, 4.2], ['tack', -2.7, 1.5, 3.6], ['enid', 0.8, 3.2, 1.5]] as const) {
     const s = f.souls.find((q) => q.key === k);
-    if (!s || s.act === 'gone') continue;
+    if (!s || s.act === 'gone' || (best.includes(k) && costOf(world).t > 3)) continue;
     const [fx, fz] = [Math.sin(h.yaw), Math.cos(h.yaw)];
     const to = { x: h.pos.x - fx * back - fz * side, z: h.pos.z - fz * back + fx * side };
     const d = flat(s.pos, to);
@@ -464,6 +614,6 @@ export function whereOnHill(world: World, h: Hero, wants: Wants): Todo {
     const at = HUNG[n % HUNG.length] as (typeof HUNG)[number];
     return { at: { x: at.x + Math.sin(at.yaw) * 1.3, z: at.z + Math.cos(at.yaw) * 1.3 }, do: 'glimpse' };
   }
-  if (c.part === 'bell' && v.rang === null) return v.hung ? { at: h.pos, do: c.t - c.n > 3.6 ? 'ring' : 'wait' } : { at: { x: BELL.x - 1.1, z: BELL.z + 1.1 }, do: 'ring' };
+  if (c.part === 'bell' && v.rang === null) return v.hung ? { at: h.pos, do: c.t - c.n > 3.6 ? 'ring' : 'wait' } : { at: about(1.2, 0.1), do: 'ring' };
   return { at: h.pos, do: 'wait' };
 }

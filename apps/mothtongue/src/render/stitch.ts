@@ -7,7 +7,7 @@
 
 import * as THREE from 'three';
 import type { P3 } from '../sculpt/shape.ts';
-import { AIR, AIRS, PLASTER, TUNNEL, night, paint } from './paint.ts';
+import { AIR, AIRS, BROUGHT, PLASTER, TUNNEL, night, paint } from './paint.ts';
 import { ACT, type Shadow } from './shadow.ts';
 import { LAYER } from './textures.ts';
 
@@ -48,19 +48,15 @@ mat4 boneAt(float i) {
   return mat4(texelFetch(uBones, ivec2(x, y), 0), texelFetch(uBones, ivec2(x + 1, y), 0), texelFetch(uBones, ivec2(x + 2, y), 0), texelFetch(uBones, ivec2(x + 3, y), 0));
 }`;
 
-/** One stitch: four points along, three across. Twelve triangles. */
+/** One stitch: four points along, three across. Twelve triangles; or six, without the middle one. */
+const FULL = new THREE.Uint16BufferAttribute([0, 1, 2].flatMap((i) => [0, 1].flatMap((k) => { const a = i * 3 + k; return [a, a + 1, a + 3, a + 1, a + 4, a + 3]; })), 1);
+const RIBBON = new THREE.Uint16BufferAttribute([0, 1, 2].flatMap((i) => { const a = i * 3; return [a, a + 2, a + 3, a + 2, a + 5, a + 3]; }), 1);
 function stitchGeometry(): THREE.InstancedBufferGeometry {
   const g = new THREE.InstancedBufferGeometry();
   const p: number[] = [];
-  const idx: number[] = [];
   for (let i = 0; i < 4; i++) for (const s of [-1, 0, 1]) p.push(i / 3, s, 0);
-  for (let i = 0; i < 3; i++)
-    for (let k = 0; k < 2; k++) {
-      const a = i * 3 + k;
-      idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3);
-    }
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-  g.setIndex(idx);
+  g.setIndex(FULL);
   return g;
 }
 
@@ -681,7 +677,7 @@ export class Embroidery {
         vast: o.vast,
         side: THREE.DoubleSide,
         bump: 0.7,
-        uniforms: { ...own, uAway: this.away, uPlaster: night.uPlaster, uHole: night.uHole },
+        uniforms: { ...own, uAway: this.away, uPlaster: night.uPlaster, uHole: night.uHole, uBrought: BROUGHT },
         declare: HIDE,
         sway: 'transformed += flutter(position, aSew.y); vSew = uOn > 0.5 ? aSew.z : aSew.x; if (uOn > 0.5) transformed -= objectNormal * aSew.w * (1.0 - slim(uCoverNow, vSew));',
         declareFragment: `uniform float uCoverNow; uniform float uAway; varying float vSew;${PLASTER}${o.solid ? '' : HERSELF}`,
@@ -765,6 +761,14 @@ transformed = act(transformed + flutter(position, aSew.y));`,
     // Fatter and longer at once, or from the other side of a field it is not stitching but sweetcorn.
     this.fat.value.set(k ** -0.52, k ** -0.4);
   }
+
+  /** From across a green nobody can see that they have got an edge to them, and half of it will do. */
+  ribbon(far: boolean): void {
+    if (far === this.flat) return;
+    this.flat = far;
+    this.thread.geometry.setIndex(far ? RIBBON : FULL);
+  }
+  private flat = false;
 
   /** Moves it on to somebody else's bones. */
   hang(skeleton: THREE.Skeleton): void {

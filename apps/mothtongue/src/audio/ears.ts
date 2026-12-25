@@ -72,6 +72,8 @@ interface Loop {
   pan: StereoPannerNode;
 }
 
+/** Everybody but her, all together. */
+const VOICES = 0.95;
 const LOUD: Record<Manner, number> = { scream: 1.5, shout: 0.62, talk: 0.56, mutter: 0.62, hero: 1, sing: 0.5 };
 
 export class Ears {
@@ -153,7 +155,7 @@ export class Ears {
     low.connect(pan);
     pan.connect(this.duck);
     this.house = { low, pan };
-    this.bus = { world: g(0.9, this.muffle), voice: g(0.95, this.out), music: g(0.62, this.veil), near: g(0.8, this.out), inn: g(0, low) };
+    this.bus = { world: g(0.9, this.muffle), voice: g(VOICES, this.out), music: g(0.62, this.veil), near: g(0.8, this.out), inn: g(0, low) };
     this.echo = g(0.5, this.out);
     this.send = g(1, this.echo);
     this.band = new Band((name, n, o) => this.start(name, { n, wait: o.at - this.now, gain: o.gain, rate: o.rate, pan: o.pan, long: o.long, back: o.back, bus: 'music', echo: 0.12 }));
@@ -168,8 +170,8 @@ export class Ears {
     return this.stage === 'play';
   }
   /** It is the only thing in the whole of it that has ever rung true, and everything else has the manners to stop. */
-  toll(): void {
-    this.start('bell', { gain: 1.1, bus: 'near', echo: 0.7 });
+  toll(wait = 0): void {
+    this.start('bell', { gain: 1.1, bus: 'near', echo: 0.7, wait });
     this.ended = true;
     for (const k of ['world', 'voice', 'music', 'inn'] as const) {
       this.bus[k].gain.cancelScheduledValues(this.now);
@@ -805,6 +807,8 @@ export class Ears {
     this.campfire.again();
     this.uplands.again();
     this.city.again();
+    // It was only out of manners. Everything else is told how loud to be sixty times a second, but nobody tells them.
+    if (this.ended) this.bus.voice.gain.setTargetAtTime(VOICES, this.now, 0.1);
     this.ended = false;
     if (this.stage === 'stopped') this.band.title(this.now + 0.6);
   }

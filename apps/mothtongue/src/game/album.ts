@@ -4,8 +4,8 @@ import type * as THREE from 'three';
 import type { Detail, ThingId } from '../sim/tale.ts';
 import { Press, sheet } from '../render/draft.ts';
 import { FEET, OVER, keepsake, satin, type Hoop, type Keepsake, type Span } from '../render/hoop.ts';
-import { heightFor } from '../render/likeness.ts';
-import { extent, strongest } from '../sim/sayings.ts';
+import { heightFor, type Likeness } from '../render/likeness.ts';
+import { Capital, extent, nameFor, strongest } from '../sim/sayings.ts';
 import { LongCloth } from '../render/longcloth.ts';
 import { CRIES } from '../sim/cries.ts';
 import { eyesBy } from '../sim/eyes.ts';
@@ -17,7 +17,7 @@ import { fingers, page } from '../ui/page.ts';
 import { INK, RED, archway, bare, sprig, tape } from '../ui/sewn.ts';
 import type { Kept } from './film.ts';
 import type { Show } from './show.ts';
-import { CUSHION, byThen, closing, overTheHill, trusted } from './witness.ts';
+import { CUSHION, byThen, closing, fromHere, overTheHill, trusted, whatBecame } from './witness.ts';
 
 /** More than this and nobody could make any of them out. */
 const MOST = 6;
@@ -41,6 +41,8 @@ interface Fame {
   name: string;
   thing: ThingId;
   keep: Keepsake;
+  /** What goes under it, if it isn't only who said so. */
+  under?: string;
 }
 
 /** Everything about where things go, in pixels. */
@@ -166,10 +168,16 @@ export class Album {
       const it = country.life[i]?.known.at(-1);
       const her = show.likenessOf(i);
       if (!it?.name || it.said.length === 0 || !her) return;
+      this.fame.push({ hero: h.id, name: it.name, thing: (strongest(it.said)[0] as Detail).thing, keep: Album.worn(show, her, it.said, it.gaps) });
+    });
+  }
+
+  /** Somebody, with that on, from in front. */
+  private static worn(show: Show, her: Likeness, said: readonly Detail[], gaps: Parameters<Likeness['wear']>[1]): Keepsake {
       // As far up the cloth as anything else that is sewn on it, and as wide as it has to be.
-      const tall = clamp((heightFor(it.said, 2.1) * 0.875) / (0.94 - FEET) / (0.5 / OVER), 2.6, 9);
-      const broad = clamp(Math.max(...it.said.map((s) => (extent(s)?.[0] ?? 0.4) * 2.3)) / tall, 1, 1.8);
-      her.wear(it.said, it.gaps);
+      const tall = clamp((heightFor(said, 2.1) * 0.875) / (0.94 - FEET) / (0.5 / OVER), 2.6, 9);
+      const broad = clamp(Math.max(...said.map((s) => (extent(s)?.[0] ?? 0.4) * 2.3)) / tall, 1, 1.8);
+      her.wear(said, gaps);
       her.only = null;
       her.look(tall, 0.12, broad, 0, 0.5 + (0.5 * FEET) / OVER);
       her.cut();
@@ -187,8 +195,7 @@ export class Album {
         const mid = ((a.x + b.x) / 2) * OVER * broad;
         (m.uniforms.uEyes!.value as THREE.Vector4).set(mid - out, a.y * OVER, mid + out, b.y * OVER);
       }
-      this.fame.push({ hero: h.id, name: it.name, thing: (strongest(it.said)[0] as Detail).thing, keep: keepsake(show.r, to, m, broad) });
-    });
+      return keepsake(show.r, to, m, broad);
   }
 
   clear(): void {
@@ -206,6 +213,7 @@ export class Album {
     this.trees = [];
     this.last = null;
     this.words = null;
+    this.hushed = false;
     this.el.replaceChildren();
     this.cloth.group.visible = false;
     this.t = -1;
@@ -250,6 +258,28 @@ export class Album {
     const { fair, upland } = world;
     this.market = fair !== null;
     this.words = { night: world.seed, line: world.country?.snipped.length ? CUSHION : fair && upland ? overTheHill({ hem: upland.hem.lit, hers: fair.won !== 1 }, name(0), world.seed) : closing(world.ending ?? 'silent', last, world.seed, this.pages.length, known, town?.fed && world.heroes.length > 1 ? name(1) : null) };
+    this.hang(world);
+  }
+
+  /** And all of it, when there isn't going to be any more: what each of them was, and what has become of it, and where she is from. */
+  whole(show: Show, world: World): void {
+    const c = world.cost;
+    if (!c) return;
+    const { pieces, given } = c.kept;
+    pieces.forEach((p, i) => {
+      const her = show.likenessOf(p.hero) ?? show.likenessOf(0);
+      if (!her) return;
+      const to = given.find((g) => g.part === p.said.part)?.to ?? null;
+      this.fame.push({ hero: p.hero, name: nameFor([p.said]) ?? '', thing: p.said.thing, under: whatBecame(p.said.truth.prop, i, to), keep: Album.worn(show, her, [p.said], []) });
+    });
+    // Nobody has got anything to add to that, and nobody is to make a sound.
+    this.hushed = true;
+    this.words = { night: world.seed, line: fromHere(c.hands?.names.filter(Boolean) ?? [], given.length, pieces.length) };
+    this.hang(world);
+  }
+  private hushed = false;
+
+  private hang(world: World): void {
     for (const p of [...this.pages, ...this.fame]) this.cloth.on.add(p.keep.mesh);
     this.cloth.group.visible = this.many > 0;
     this.t = 0;
@@ -274,7 +304,7 @@ export class Album {
     const fit = (text: string, s: number): string[] => wrapLines(text, (slot * 0.86 * 14) / s);
     // The words first, because the cloth has to be big enough for them.
     const said = (p: Page | Fame): [string, string] => {
-      if ('name' in p) return [(p.name[0] ?? '').toUpperCase() + p.name.slice(1), byThen(p.hero, this.fame.length, this.words?.night ?? 0, this.market)];
+      if ('name' in p) return [Capital(p.name), p.under ?? byThen(p.hero, this.fame.length, this.words?.night ?? 0, this.market)];
       const before = seen.get(p.who) ?? 0;
       seen.set(p.who, before + 1);
       return [CRIES[p.cry].shout, trusted(p.who, this.words?.night ?? 0, before)];
@@ -377,7 +407,7 @@ export class Album {
       const from = LEAD + i * EACH;
       if (this.t > from && this.sewn <= i) {
         this.sewn = i + 1;
-        if (this.t < from + 0.5) this.onSew('name' in p ? p.thing : p.cry, i);
+        if (this.t < from + 0.5 && !this.hushed) this.onSew('name' in p ? p.thing : p.cry, i);
       }
       const m = p.keep.mesh;
       m.renderOrder = 92;
@@ -392,7 +422,7 @@ export class Album {
     });
     if (this.last && this.t > this.length - 1) {
       this.last.style.opacity = '1';
-      if (!this.lined) this.onLine(this.told);
+      if (!this.lined && !this.hushed) this.onLine(this.told);
       this.lined = true;
     }
   }

@@ -836,7 +836,8 @@ export function stepHero(world: World, h: Hero, i: Intent, dt: number, real: num
     case 'sit':
       h.vel.x = h.vel.z = 0;
       // Whatever she wants to do next, she has to get up to do it.
-      if (h.st > 0.9 && (w.m > 0.5 || h.want.jump > 0 || h.want.strike > 0)) setHero(h, 'move');
+      // And there are places where somebody would have something to say about it.
+      if (h.st > 0.9 && !world.cost?.company && (w.m > 0.5 || h.want.jump > 0 || h.want.strike > 0)) setHero(h, 'move');
       break;
   }
 

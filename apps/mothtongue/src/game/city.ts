@@ -25,8 +25,10 @@ export const LOOKS_UP = SEES - 0.05;
 export class Voice {
   private who: number | null = null;
   private till = -9;
+  private text = '';
   hears(world: World, who: number, text: string): void {
     this.who = who;
+    this.text = text;
     this.till = world.t + long(text) + 0.55;
   }
   again(): void {
@@ -35,6 +37,9 @@ export class Voice {
   }
   now(world: World): number | null {
     return world.t < this.till ? this.who : null;
+  }
+  line(world: World): string | null {
+    return world.t < this.till ? this.text : null;
   }
 }
 

@@ -10,7 +10,7 @@ import { glyph } from '../ui/font.ts';
 import { GILT, add, cross, leaf, lengthOf, mix, mul, norm, sat, spineOf, sub, through, tube } from './forms.ts';
 import { hash, noise3 } from './noise.ts';
 import { mixTint, tint } from './palette.ts';
-import { between, both, curl, fresh, gild, gloves, handOf, line, mine, panel, piece, type Joint, type Piece } from './pieces.ts';
+import { between, both, corner, curl, fresh, gild, gloves, handOf, line, mine, panel, piece, type Joint, type Piece } from './pieces.ts';
 import type { Hold, Pattern, Rgb } from './stitch.ts';
 
 const NOTHING: P3 = [0, 0, 0];
@@ -38,7 +38,7 @@ interface Disc {
 }
 
 /** Something round and flat, sewn from the middle outwards. */
-function disc(o: Pattern, d: Disc): void {
+export function disc(o: Pattern, d: Disc): void {
   for (const m of d.back ? both : ([1] as const)) {
     const y = mul(d.y, m);
     const n = norm(cross(d.x, y));
@@ -324,7 +324,12 @@ export function gold(like: Baked, joints: readonly P3[]): Piece {
       const vein = Math.abs(Math.sin(at * 2.5 + 2.6 * noise3(p[0] * 9, p[1] * 9, p[2] * 9 + 5)));
       return vein < 0.26 * (1 - (u - edge) / (TOP - edge)) + 0.03 ? (h > 0.5 ? pale : bright) : null;
     },
-    glow: (u) => (u < HAND ? 0.42 : 0.55), under: (u) => (u < HAND + 0.02 ? tint('goldDeep', 0.62) : mixTint('oatDark', 'goldDeep', 0.3, 0.42)),
+    glow: (u) => (u < HAND ? 0.42 : 0.55), under: (u, i) => {
+      if (u < HAND + 0.02) return tint('goldDeep', 0.62);
+      // The sleeve is still whatever colour it was.
+      const own = corner(like.color, i);
+      return [own[0] * 0.66, own[1] * 0.62, own[2] * 0.56];
+    },
   });
   const list: Joint[] = joints.map((j, i): Joint => [j, i, null, 0, j]);
   for (const m of both) {

@@ -11,7 +11,8 @@ export interface Angle {
   /** Where from; which can be on its way somewhere. */
   from: Vec3 | (() => Vec3);
   to: Vec3 | (() => Vec3);
-  fov: number;
+  /** How much of it. If it is always changing, it is exactly that much, whatever shape the page is. */
+  fov: number | (() => number);
   /** Which way it drifts, in metres a second, and how long before it stops. */
   by?: Vec3;
   slow?: number;
@@ -26,10 +27,14 @@ export interface Angle {
   witness?: number;
   /** It is them it is a picture of. Nobody is in the way. */
   crowd?: boolean;
+  /** It is a picture of a place: whoever is nearer than this was asked to get out of it. */
+  clear?: number;
   /** When it is over it is over, and nobody walks from there to here. */
   cuts?: boolean;
   /** Which way she ought to be looking when she gets her eyes back. */
   then?: number;
+  /** She is walking about in it, and up the picture is up. */
+  steer?: boolean;
 }
 
 /** Somewhere in the square, which has always had the same measure, whoever has been building on it. */
@@ -72,6 +77,11 @@ export abstract class Director {
 
   get take(): Take | null {
     return this.now?.take ?? null;
+  }
+
+  /** Which way is away, if there is anybody to walk it. */
+  get steer(): number | null {
+    return this.now?.angle.steer ? this.now.take.yaw : null;
   }
 
   /** Which picture it is. */
@@ -117,8 +127,8 @@ export abstract class Director {
     const look = typeof angle.to === 'function' ? angle.to() : angle.to;
     const on = (typeof angle.on === 'function' ? angle.on() : angle.on) ?? v3(h.pos.x, h.pos.y + 1.2, h.pos.z);
     const focus = Math.hypot(on.x - pos.x, on.y - pos.y, on.z - pos.z);
-    const fov = this.aspect < WIDE ? (360 / Math.PI) * Math.atan(Math.tan((angle.fov * Math.PI) / 360) * Math.min(1.9, WIDE / this.aspect)) : angle.fov;
-    return { witness: angle.witness ?? -1, out: NOBODY, gone: [], yaw: yawTo(pos, look), pos, look, fov, focus, soft: focus * 0.32, score: 0, tall: 0.5, lamp: angle.lamp === 'none' ? NOWHERE : angle.lamp, haze: angle.haze, light: angle.light, crowd: angle.crowd, who: [0, 0], she: [0, 0], why: [0, 0] };
+    const fov = typeof angle.fov === 'function' ? angle.fov() : this.aspect < WIDE ? (360 / Math.PI) * Math.atan(Math.tan((angle.fov * Math.PI) / 360) * Math.min(1.9, WIDE / this.aspect)) : angle.fov;
+    return { witness: angle.witness ?? -1, out: NOBODY, gone: [], yaw: yawTo(pos, look), pos, look, fov, focus, soft: focus * 0.32, score: 0, tall: 0.5, lamp: angle.lamp === 'none' ? NOWHERE : angle.lamp, haze: angle.haze, light: angle.light, crowd: angle.crowd, clear: angle.clear, who: [0, 0], she: [0, 0], why: [0, 0] };
   }
 
   /** Whether there is anything going on that it knows about. */

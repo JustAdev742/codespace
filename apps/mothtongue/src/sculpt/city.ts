@@ -5,7 +5,7 @@
 // and y is up from the ground. Whatever there are several of stands on nought, and looks along z.
 
 import { hash, noise3 } from '../render/noise.ts';
-import { ARCHWAY, CASEMENT, FRAME, HALL, HEARTH, HER_DOOR, PLINTH, ROOM, STALL, TOWERS, WALL } from '../sim/city.ts';
+import { ARCHWAY, BUCKET, CASEMENT, FRAME, HALL, HEARTH, HER_DOOR, PLINTH, ROOM, STALL, TOWERS, WALL } from '../sim/city.ts';
 import { SIGNS } from '../sim/words/city.ts';
 import { sheet } from './house.ts';
 import { ball, blend, egg, limb, lump, rough, slab, without, type Lump, type P3, type Rgb, type Skin } from './kit.ts';
@@ -682,7 +682,10 @@ export const herRoom: Thin = (into, plain) => {
     [0, ds - HER_DOOR.half, 0, high], [ds - HER_DOOR.half, ds + HER_DOOR.half, HER_DOOR.high, high], [ds + HER_DOOR.half, ws - CASEMENT.half, 0, high],
     [ws - CASEMENT.half, ws + CASEMENT.half, 0, CASEMENT.sill], [ws - CASEMENT.half, ws + CASEMENT.half, CASEMENT.top, high], [ws + CASEMENT.half, front.long, 0, high],
   ];
-  for (const [a, b, lo, hi] of bits) panel(into, front, { s0: a, s1: b, y0: lo, y1: hi, seed: 320 + a * 3, damp: 0.2, step: 0.26, bulge: 0, skin: wash, dark: (_s, y) => Math.min(1, 0.5 + (high - y) * 0.9) });
+  for (const [a, b, lo, hi] of bits) panel(into, front, { s0: a, s1: b, y0: lo, y1: hi, seed: 320, damp: 0.2, step: 0.26, bulge: 0, skin: wash, dark: (_s, y) => Math.min(1, 0.5 + (high - y) * 0.9) });
+  // No two of them quite meet, and there is a good deal of daylight out there.
+  for (const [f, a, b] of [[near, -0.3, near.long + 0.3], [far, -0.3, far.long + 0.3], [end, -0.3, end.long + 0.3], [front, -0.3, ds - HER_DOOR.half - 0.2], [front, ws + CASEMENT.half + 0.2, front.long + 0.3]] as const)
+    quad(into, [f.at(a, -0.1, -0.05), f.at(b, -0.1, -0.05), f.at(b, high + 0.2, -0.05), f.at(a, high + 0.2, -0.05)], f.n, wash, { shade: 0.4 });
   // How thick it is, seen in the window.
   const deep = 0.34;
   const hole = (s: number, y: number, d: number): P3 => front.at(s, y, -d);
@@ -693,6 +696,11 @@ export const herRoom: Thin = (into, plain) => {
   board(into, hole(wa - 0.06, lo + 0.015, deep / 2 - 0.03), hole(wb + 0.06, lo + 0.02, deep / 2 - 0.03), [1, 0, 0], deep + 0.12, 0.045, tinted(OAK, 1.1), { steps: 4, seed: 6 });
   for (const s of [wa + 0.03, ws, wb - 0.03]) board(into, hole(s, lo, deep - 0.04), hole(s, hi, deep - 0.04), [0, 0, 1], s === ws ? 0.045 : 0.07, 0.05, tinted(OAK, 0.9), { steps: 3, seed: s });
   for (const y of [lo + 0.05, (lo + hi) / 2, hi - 0.03]) board(into, hole(wa, y, deep - 0.04), hole(wb, y, deep - 0.04), UP, y > lo + 0.1 && y < hi - 0.1 ? 0.03 : 0.065, 0.045, tinted(OAK, 0.9), { steps: 3, seed: y });
+  // A candle in a saucer, on the end of the sill, for anybody who wants to look in.
+  const stub = (p: P3): P3 => { const q = hole(ws - 0.4, lo + 0.04, 0.13); return [q[0] + p[0], q[1] + p[1], q[2] + p[2]]; };
+  thrown(into, [[0.03, 0], [0.062, 0.006], [0.07, 0.018], [0.066, 0.019], [0.03, 0.01], [0.004, 0.009]], flat(rock('stonePale', 0.8)), { sides: 14, fine: 2, seed: 3, turn: stub });
+  thrown(into, [[0.03, 0.008], [0.025, 0.014], [0.0205, 0.03], [0.021, 0.1], [0.019, 0.112], [0.011, 0.106], [0.003, 0.104]], flat(rock('oatPale', 1.02)), { sides: 12, fine: 2, seed: 5, turn: stub });
+  pole(into, through([stub([0, 0.1, 0]), stub([0.002, 0.118, 0.001]), stub([0.005, 0.127, 0.002])]), () => 0.0022, SOOT, 0, { sides: 4, steps: 2 });
   // The door, shut. There are marks on the back of it, up one side, with names; but they are other people's children.
   const [da, db] = [ds - HER_DOOR.half, ds + HER_DOOR.half];
   planks(into, front, da, db, 0.02, () => HER_DOOR.high, 5, timber('moss', 0.62), { seed: 31, ledges: [0.36, 1.5], thick: 0.05, off: -0.1, straps: true });
@@ -751,11 +759,34 @@ export const herRoom: Thin = (into, plain) => {
   for (let i = 0; i < steps; i++) pole(into, through([at((i / steps) * all), at(((i + 1) / steps) * all)]), () => 0.0038, wool('oat', 0.95), 0, { sides: 3, steps: 1 });
   for (let i = 0; i < 211; i++) {
     const p = at(((i + 0.5) / 211) * all * 0.985);
-    const one = i === 87;
+    const one = i === 16;
     // Each of them with an end left on it.
     pole(into, through([[p[0], p[1] + 0.012, p[2]], [p[0], p[1] - 0.012, p[2]]]), () => 0.0095, one ? wool('linen', 1.1) : tinted(red, span(i, 0.8, 1.2), span(i + 2, -0.1, 0.1)), 0, { sides: 5, steps: 1 });
     pole(into, through([[p[0], p[1] - 0.01, p[2]], [p[0] + 0.008 * Math.sin(i * 2.2), p[1] - 0.05 - 0.018 * hash(i), p[2] + 0.004]]), () => 0.0032, one ? wool('linen', 1.1) : red, 0, { sides: 3, steps: 1 });
   }
+  // What she sits on: it has been a good bucket, and it is upside down.
+  const pail = (p: P3): P3 => [BUCKET.u + p[0], p[1], BUCKET.v + p[2]];
+  thrown(into, [[0.1, 0.0], [0.142, 0.002], [0.136, 0.12], [0.128, 0.24], [0.12, 0.322], [0.112, 0.334], [0.004, 0.33]], timber('timberPale', 0.7), { sides: 22, fine: 2, seed: 12, turn: pail, tone: (_u, a) => 0.86 + 0.22 * hash(Math.floor((a / TAU) * 11) + 5) });
+  for (const [y, r] of [[0.055, 0.143], [0.27, 0.13]] as const) pole(into, (u) => pail([Math.cos(u * TAU) * r, y, Math.sin(u * TAU) * r]), () => 0.0075, metal('ironWorn', 0.9), 0, { sides: 5, steps: 22 });
+  // And what there is to offer anybody, on the box that the candles come in.
+  const box: P3 = [16.12, 0.24, -3.62];
+  crate(into, box[0] - 0.24, box[0] + 0.24, 0, box[1], box[2] - 0.17, box[2] + 0.17, timber('timber', 0.75), 0.62);
+  hung(into, (s, t) => { const x = mix(-0.27, 0.27, s); const over = Math.max(0, Math.abs(t - 0.5) - 0.32) / 0.18; return [box[0] + x, box[1] + 0.006 - 0.12 * over ** 1.4 - 0.004 * Math.sin(s * 19) * over, box[2] + (t < 0.5 ? -1 : 1) * Math.min(Math.abs(t - 0.5) / 0.32, 1) * 0.176 + (t < 0.5 ? -1 : 1) * 0.012 * over]; }, 12, 14, wool('oatPale', 0.86), (s) => (Math.abs(s - 0.12) < 0.03 || Math.abs(s - 0.88) < 0.03 ? 0.55 : 1));
+  const set = (dx: number, dz: number, s = 1, turned = 0) => (p: P3): P3 => { const [c, n] = [Math.cos(turned), Math.sin(turned)]; return [box[0] + dx + (p[0] * c + p[2] * n) * s, box[1] + 0.008 + p[1] * s, box[2] + dz + (p[2] * c - p[0] * n) * s]; };
+  const pot = set(0.09, 0.03, 1, 2.5);
+  const brown = glass('moorit', 0.8);
+  thrown(into, [[0.05, 0.0], [0.078, 0.016], [0.09, 0.055], [0.078, 0.095], [0.046, 0.112], [0.05, 0.117], [0.03, 0.126], [0.01, 0.129], [0.013, 0.143], [0.002, 0.148]], brown, { sides: 20, fine: 2, seed: 4, turn: pot });
+  pole(into, through([pot([0.075, 0.045, 0]), pot([0.115, 0.06, 0]), pot([0.13, 0.098, 0]), pot([0.152, 0.112, 0])]), (u) => mix(0.02, 0.0105, u), brown, 0, { sides: 8, steps: 8 });
+  pole(into, (u) => pot([-0.076 - 0.05 * Math.sin(u * Math.PI), 0.028 + 0.072 * u, 0]), () => 0.0085, brown, 0, { sides: 7, steps: 10 });
+  for (const [dx, dz, k] of [[-0.05, -0.085, 1], [-0.16, -0.03, 2]] as const) {
+    const cup = set(dx, dz, 1, k * 2.1);
+    thrown(into, [[0.02, 0.0], [0.03, 0.008], [0.037, 0.034], [0.039, 0.056], [0.035, 0.056], [0.031, 0.03], [0.002, 0.024]], flat(rock('linen', 0.9)), { sides: 14, fine: 2, seed: k, turn: cup });
+    pole(into, (u) => cup([-0.036 - 0.018 * Math.sin(u * Math.PI), 0.014 + 0.03 * u, 0]), () => 0.004, flat(rock('linen', 0.9)), 0, { sides: 5, steps: 7 });
+  }
+  // The one that is open. It is the same one it always is.
+  const open = set(-0.09, 0.085, 1.06);
+  thrown(into, [[0.012, 0], [0.043, 0.002], [0.047, 0.03], [0.047, 0.08], [0.039, 0.096], [0.034, 0.094], [0.036, 0.078], [0.002, 0.074]], plum, { sides: 14, fine: 2, seed: 8, turn: open });
+  pole(into, through([open([0.01, 0.06, 0.0]), open([0.055, 0.15, 0.012])]), () => 0.0042, metal('ironWorn', 1.3), 0, { sides: 5, steps: 2 });
   // A mat, where there was going to be a chair.
   thrown(into, [[0.02, 0.016], [0.3, 0.017], [0.62, 0.014], [0.66, 0.004]], knitted('slate', 1.0), { sides: 26, fine: 2, seed: 9, turn: ([x, y, z]) => [15.5 + x * 1.35, y + 0.005, -3.7 + z], tone: (u) => (Math.floor(u * 9) % 2 ? 1.25 : 0.8) });
 };

@@ -198,7 +198,8 @@ export class Input implements Hands {
     });
     document.addEventListener('pointerlockchange', () => {
       if (this.locked) this.loose = false;
-      else if (this.live) this.onLost();
+      // It was put down, and not dropped.
+      else if (this.live && !this.free) this.onLost();
     });
   }
 

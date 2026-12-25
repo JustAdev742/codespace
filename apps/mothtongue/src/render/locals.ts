@@ -12,7 +12,7 @@ import { lerp, wrap } from '../sim/vec.ts';
 import { since } from './hill.ts';
 import { blankAt } from './upland.ts';
 import type { Body } from './body.ts';
-import { paint } from './paint.ts';
+import { BROUGHT, paint } from './paint.ts';
 import { SoulActor } from './souls.ts';
 
 /** Further off than this nobody can see what anybody is doing. */
@@ -29,7 +29,7 @@ export class Locals {
   readonly group = new THREE.Group();
   readonly actors = new Map<number, SoulActor>();
   private readonly held: Partial<Record<Held, THREE.BufferGeometry>> = {};
-  private readonly hard = paint({ key: 'still', loose: true });
+  private readonly hard = paint({ key: 'still', loose: true, uniforms: { uBrought: BROUGHT } });
   private readonly now = new Map<number, Spot>();
   private readonly was = new Map<number, Spot>();
   private readonly layer: number;
@@ -125,7 +125,7 @@ export class Locals {
       const s = souls.find((q) => q.id === id);
       const n = this.now.get(id);
       const w = this.was.get(id);
-      if (!s || !n || !w || id === this.lost || s.act === 'gone' || eyes.every((eye) => Math.hypot(n.x - eye.x, n.z - eye.z) > (f ? 90 : FAR)) || (f && since(f, n.x, n.z) > 2.3) || (world.upland && blankAt(world.upland.hem.edge, n.x, n.z) > 2.6)) {
+      if (!s || !n || !w || id === this.lost || s.act === 'gone' || eyes.every((eye) => Math.hypot(n.x - eye.x, n.z - eye.z) > (f ? 90 : FAR)) || (f && !world.cost && since(f, n.x, n.z) > 2.3) || (world.upland && blankAt(world.upland.hem.edge, n.x, n.z) > 2.6)) {
         a.show(false, 99);
         continue;
       }

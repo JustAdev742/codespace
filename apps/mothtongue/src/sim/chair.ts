@@ -4,7 +4,7 @@
 // It is only a conversation. One of them can't say anything about herself, and the other has never been asked.
 
 import type { Before } from './camp.ts';
-import { BUCKET, CASEMENT, CHAIRS, CITY, HERS, HER_DOOR, INDOORS, LAST_CHAIR, ROOM, STOOL, cityAt, postAt } from './city.ts';
+import { BOARDS, BUCKET, CASEMENT, CHAIRS, CITY, HERS, HER_DOOR, INDOORS, LAST_CHAIR, ROOM, STOOL, cityAt, postAt } from './city.ts';
 import type { Cost } from './cost.ts';
 import { put, send, stepSoul, type Country } from './country.ts';
 import { leanOn, upright, type Leaning, type Reaction } from './fire.ts';
@@ -40,7 +40,7 @@ export interface Company extends Leaning {
 }
 
 /** What they have made of each of those. */
-const MADE_OF: Readonly<Record<Reaction, readonly [ThingId, Size]>> = { laugh: ['church', 3], wince: ['honest', 4], boots: ['gold', 3], pour: ['giant', 4] };
+export const MADE_OF: Readonly<Record<Reaction, readonly [ThingId, Size]>> = { laugh: ['church', 3], wince: ['honest', 4], boots: ['gold', 3], pour: ['giant', 4] };
 export const FOUR: readonly Reaction[] = ['laugh', 'wince', 'boots', 'pour'];
 const sung = (thing: ThingId, size: Size): Saying => ({
   thing, part: partOf(thing), size, mood: 'sweet' as Mood, lent: null, touched: true, town: 'Tenter', tale: 'enid',
@@ -72,7 +72,7 @@ function solidsOfRoom(): Solid[] {
 function seat(world: World, h: Hero): void {
   const at = h.id === 0 ? STOOL : SECOND;
   const p = inTown(at.u, at.v);
-  Object.assign(h, { state: 'sit', st: Math.max(h.st, 0), pos: { ...p, y: SQUARE }, vel: { x: 0, y: 0, z: 0 }, grounded: true, mien: null });
+  Object.assign(h, { state: 'sit', st: Math.max(h.st, 0), pos: { ...p, y: BOARDS }, vel: { x: 0, y: 0, z: 0 }, grounded: true, mien: null });
   h.st = 9;
   h.yaw = h.aim = yawTo(p, inTown(BUCKET.u, BUCKET.v));
   void world;
@@ -81,7 +81,7 @@ function seat(world: World, h: Hero): void {
 export function chairDay(seed: number, heroes: number, kept: Cost, before: Before, hem: Hem['lit']): World {
   const w = cityDay(seed, heroes, { ...kept, leg: 'dusk' }, before, hem);
   const c = country(w);
-  Object.assign(w, { place: INDOORS, solids: solidsOfRoom(), ground: () => SQUARE });
+  Object.assign(w, { place: INDOORS, solids: solidsOfRoom(), ground: () => BOARDS });
   w.rival = null;
   c.day = -2.6;
   const r = (w.cost = freshReckoning(kept, 'chair', 'in'));
@@ -91,25 +91,26 @@ export function chairDay(seed: number, heroes: number, kept: Cost, before: Befor
     let s = c.souls.find((q) => q.key === key);
     if (!s) c.souls.push((s = makeSoul(key, postAt([u, v, face, seatHigh]))));
     put(s, postAt([u, v, face, seatHigh]), act);
-    s.pos.y = SQUARE;
+    s.pos.y = key === 'enid' ? BOARDS : SQUARE;
     s.eyes = null;
     return s;
   };
-  stand('enid', BUCKET.u, BUCKET.v, 0.5, BUCKET.high, 'sit');
-  PILGRIMS.forEach((k, i) => stand(k, ...(UNDER[i] as readonly [number, number]), Math.PI / 2, 0, 'kneel'));
+  // She has heard the latch.
+  stand('enid', BUCKET.u, BUCKET.v, -0.85, BUCKET.high, 'sit');
+  PILGRIMS.forEach((k, i) => (stand(k, ...(UNDER[i] as readonly [number, number]), Math.PI / 2, 0, 'kneel').has = 'candle'));
   r.company = {
     ...upright(), said: FOUR.map((f) => sung(...MADE_OF[f])), found: [], asking: false, now: null, sings: 1, shut: 0, verse: 0, step: [...PILGRIMS], told: 0,
   };
   w.heroes.forEach((h, i) => {
     const p = inTown(HER_DOOR.v && ROOM.u0 + 0.55, HER_DOOR.v - 0.1 - i * 0.7);
-    Object.assign(h, { pos: { ...p, y: SQUARE }, dry: { ...p, y: SQUARE }, vel: { x: 0, y: 0, z: 0 }, said: [], grounded: true });
+    Object.assign(h, { pos: { ...p, y: BOARDS }, dry: { ...p, y: BOARDS }, vel: { x: 0, y: 0, z: 0 }, said: [], grounded: true });
     h.yaw = h.view = h.aim = townYaw(Math.PI / 2 + 0.3);
     holdHer(h);
   });
   if (kept.stays) {
     // It has been told to wait outside. It hasn't.
     const it = structuredClone(w.heroes[0]) as Hero;
-    Object.assign(it, { id: RIVAL, said: [], size: 1, state: 'held', craft: [], pos: { ...inTown(ROOM.u0 + 0.6, HER_DOOR.v + 0.35), y: SQUARE } });
+    Object.assign(it, { id: RIVAL, said: [], size: 1, state: 'held', craft: [], pos: { ...inTown(ROOM.u0 + 0.6, HER_DOOR.v + 0.35), y: BOARDS } });
     it.yaw = townYaw(Math.PI / 2);
     w.rival = it;
     r.it = { act: 'small', t: 0, tall: 1, to: 1, eyes: cityAt(BUCKET.u, BUCKET.v, 1.1), mind: 0.6, bend: 0, hand: null, holds: null };
@@ -271,8 +272,9 @@ function sits(world: World, dt: number): void {
   }
   const s = c.t - c.n;
   if (s > 1.7 && first(world, 'down')) {
-    put(enid, postAt([chair.u, chair.v, chair.face, 0.45]), 'sit');
-    enid.pos.y = SQUARE;
+    // She goes down into it a bit. They are only rushes.
+    put(enid, postAt([chair.u, chair.v, chair.face, 0.37]), 'sit');
+    enid.pos.y = BOARDS;
     emit(world, { type: 'cost', act: 'sat' });
   }
   // Nothing happens, for some time.
@@ -290,7 +292,7 @@ function sits(world: World, dt: number): void {
     const its = CHAIRS[LAST_CHAIR + 1] as (typeof CHAIRS)[number];
     const p = inTown(its.u + Math.sin(its.face) * 0.5, its.v + Math.cos(its.face) * 0.5);
     if (it.state !== 'sit' && walkHer(it, p, townYaw(its.face), dt, 1.7) < 0.3) {
-      Object.assign(it, { state: 'sit', st: 9, pos: { ...inTown(its.u, its.v), y: SQUARE }, yaw: townYaw(its.face), vel: { x: 0, y: 0, z: 0 } });
+      Object.assign(it, { state: 'sit', st: 9, pos: { ...inTown(its.u, its.v), y: BOARDS }, yaw: townYaw(its.face), vel: { x: 0, y: 0, z: 0 } });
     }
   }
   if (c.used.till && c.t > c.used.till && !c.gone) morning(world);
@@ -302,7 +304,7 @@ function morning(world: World): void {
   const day = country(world);
   onto(world, 'step');
   emit(world, { type: 'cost', act: 'light' });
-  day.day = 0.74;
+  day.day = 1.12;
   Object.assign(world, { place: CITY, ground: uplandY });
   world.solids = [wall('hers', HERS.u, HERS.u + 4, HERS.v - 2.6, HERS.v + 2.6, 9)];
   world.heroes.forEach((h, i) => {
@@ -479,7 +481,8 @@ export function stepChair(world: World, given: readonly Intent[], dt: number): v
   }
   for (const s of country(world).souls) {
     if (s.act === 'gone') continue;
-    if (s.key === 'enid') s.eyes = { x: h.pos.x, y: h.pos.y + 1.2, z: h.pos.z };
+    // Whoever it is, she looks at them; unless it is the window, or she is sat down at last.
+    if (s.key === 'enid') s.eyes = c.part === 'sits' ? null : c.part === 'sings' && m.shut < 0.5 ? cityAt(ROOM.u0, CASEMENT.v, 1.5) : { x: h.pos.x, y: h.pos.y + 1.2, z: h.pos.z };
     else if (m.step.includes(s.key)) s.eyes = c.part === 'step' ? { x: h.pos.x, y: h.pos.y + 1.5, z: h.pos.z } : cityAt(ROOM.u0 - 0.3, CASEMENT.v, 1.5);
     else if (c.part === 'step' && !s.to) s.eyes = { x: h.pos.x, y: h.pos.y + 1.5, z: h.pos.z };
     stepSoul(world, s, dt);

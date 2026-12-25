@@ -10,7 +10,8 @@ import { RIVAL, WHEN, hours } from '../sim/fair.ts';
 import { HEARTBEAT } from '../sim/first.ts';
 import { hisEyes } from '../sim/gap.ts';
 import { RUN } from '../sim/hero.ts';
-import { GATE, TOP } from '../sim/hill.ts';
+import { BELL, GATE, TOP, hillY } from '../sim/hill.ts';
+import { HANGS, swing } from '../sim/linen.ts';
 import { much } from '../sim/legend.ts';
 import { JUMP, sinceBelief } from '../sim/people.ts';
 import { bodyBy } from '../sim/powers.ts';
@@ -1589,6 +1590,67 @@ export class HeroActor {
     }
   }
 
+  /** How long it is since she got in under the bell with it, if it was her that did. */
+  private hangs(world: World, h: Hero): number | null {
+    const c = world.cost;
+    return c?.hands?.hung && c.used.by === h.id ? c.t - c.n : null;
+  }
+  /** Off her back, up into the dark, and on to the hook that it came off. It has been a long way round. */
+  private goesBack(world: World, h: Hero, s: number): void {
+    const b = this.body;
+    const v = world.cost?.hands;
+    const a = (b.away ??= { p: new THREE.Vector3(), q: new THREE.Quaternion(), k: 0 });
+    const { bell, tongue } = swing(s, v && v.rang !== null ? world.t - v.rang : null);
+    const f = forward(BELL.yaw);
+    const F = forward(h.yaw);
+    const r = rightOf(h.yaw);
+    const high = hillY(BELL.x, BELL.z) + BELL.high;
+    const lean = Math.sin(tongue);
+    const dir = new THREE.Vector3(f.x * lean, -Math.cos(tongue), f.z * lean);
+    // It is a ring over a hook, a hand's breadth under the loops; and it is the ring that goes up first.
+    const hook = new THREE.Vector3(BELL.x - f.x * 0.22 * Math.sin(bell), high + 1.04 - 0.22 * Math.cos(bell), BELL.z - f.z * 0.22 * Math.sin(bell)).addScaledVector(dir, 0.1);
+    const k = ramp(s, 0.55, HANGS.up);
+    const under = ramp(s, 0.55, 1.15);
+    a.p.set(lerp(h.pos.x + F.x * 0.36, hook.x, under), lerp(h.pos.y + 1.7, hook.y, k), lerp(h.pos.z + F.z * 0.36, hook.z, under));
+    a.k = ramp(s, 0.08, HANGS.off);
+    // Round the side of her, and not through the middle.
+    const round = 0.66 * Math.sin(Math.PI * a.k);
+    a.p.x += r.x * round;
+    a.p.z += r.z * round;
+    const z = new THREE.Vector3(F.x, 0, F.z);
+    z.addScaledVector(dir, -z.dot(dir)).normalize();
+    a.q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(dir, z), dir, z));
+  }
+  /** What she does with her arms about it. */
+  private hanging(world: World, h: Hero): { wide: number; gape: number; brow: number } | null {
+    const s = this.hangs(world, h);
+    if (s === null) return null;
+    const q = this.body.pose;
+    const rang = world.cost?.hands?.rang ?? null;
+    const u = rang === null ? -1 : world.t - rang;
+    const got = ramp(s, 0, 0.4);
+    const k = ramp(s, 0.55, HANGS.up);
+    const go = ramp(s, HANGS.lets, HANGS.lets + 0.55);
+    // It only wants a push.
+    const push = u < 0 ? 0 : ramp(u, 0, 0.1) * (1 - ramp(u, 0.45, 1.0));
+    const on = Math.max(got * (1 - go), push);
+    const shake = 0.007 * Math.sin(s * 37) * k * (1 - ramp(s, HANGS.up, HANGS.up + 0.1));
+    const y = lerp(lerp(0.66, 1.33, k), 1.36, push) + shake;
+    const z = lerp(lerp(0.33, 0.39, k), 0.5, push > 0 ? ramp(u, 0.14, 0.32) : 0);
+    q.snap = 2.2;
+    q.hips(0, lerp(-0.03, 0.028, k) * on, 0.03 * on, lerp(0.05, -0.05, k) * on);
+    q.spine(lerp(0.14, -0.13, k) * on, 0, 0);
+    // Over her shoulder for it, and then both hands under the heavy end of it.
+    const over = Math.sin(Math.PI * ramp(s, 0, 0.55));
+    q.handL(lerp(0.24, 0.1, on), lerp(0.62, y, on), lerp(0.08, z, on), 0.45);
+    q.handR(lerp(-0.24, -0.1, on) - 0.16 * over, lerp(0.62, y - 0.02, on) + 0.4 * over, lerp(0.08, z, on) - 0.3 * over, 0.5);
+    q.shrug(0.75 * k * on);
+    // And then she listens to it.
+    const hears = u < 0 ? 0 : ramp(u, 1.6, 2.6);
+    q.head(lerp(lerp(0.12, -0.52, k), -0.2, hears), 0, 0.1 * hears);
+    return { wide: lerp(0.35, 0.05, hears), gape: 0.1 * k * (1 - go), brow: lerp(0.1, 0.55, Math.max(go, k * 0.4)) };
+  }
+
   /**
    * Before it was hers it was only the heaviest thing in the village. It lies wherever it was last dropped, or goes end
    * over end through the air, or is on Marl's shoulder.
@@ -1596,6 +1658,8 @@ export class HeroActor {
   private clapper(world: World, h: Hero, marl: Body | null, dt: number): void {
     const b = this.body;
     const f = world.first;
+    const up = this.hangs(world, h);
+    if (up !== null) return this.goesBack(world, h, up);
     if (!f || !h.bare) {
       b.away = null;
       return;
@@ -2153,8 +2217,10 @@ export class HeroActor {
       want = clamp(Math.atan2(Math.sin(yawTo(at, eyes) - yaw), Math.cos(yawTo(at, eyes) - yaw)), -1.1, 1.1);
       down = clamp(Math.atan2(at.y + 1.5 - eyes.y, Math.max(0.6, Math.hypot(eyes.x - at.x, eyes.z - at.z))), world.upland ? -0.55 : -0.3, 0.55);
     }
-    const log = world.phase === 'fire' && h.state === 'sit' ? attention(world, h) : null;
-    if (world.phase === 'fire' && h.state === 'sit') {
+    // Or in somebody's front room, with nobody there but the one person.
+    const hostess = world.cost?.company && h.state === 'sit' ? (world.country?.souls.find((s) => s.key === 'enid' && s.act !== 'gone') ?? null) : null;
+    const log = hostess ? { x: hostess.pos.x, y: hostess.pos.y + 0.98, z: hostess.pos.z } : world.phase === 'fire' && h.state === 'sit' ? attention(world, h) : null;
+    if ((world.phase === 'fire' || hostess) && h.state === 'sit') {
       eyes = log ?? { x: at.x + Math.sin(yaw) * 4, y: at.y + 0.5, z: at.z + Math.cos(yaw) * 4 };
       want = clamp(Math.atan2(Math.sin(yawTo(at, eyes) - yaw), Math.cos(yawTo(at, eyes) - yaw)), -1.15, 1.15);
       down = clamp(Math.atan2(at.y + 1.12 - eyes.y, Math.max(0.6, Math.hypot(eyes.x - at.x, eyes.z - at.z))), -0.55, 0.5);
@@ -2230,7 +2296,7 @@ export class HeroActor {
         const being = c?.becoming;
         stand();
         if (world.cost) b.palms = null;
-        const fair = this.market(h, world, at, yaw, t) ?? this.nothing(world, at, yaw);
+        const fair = this.hanging(world, h) ?? this.market(h, world, at, yaw, t) ?? this.nothing(world, at, yaw);
         if (fair) ({ wide, gape, brow } = fair);
         else if (c?.port.lift && c.port.by === h.id) {
           // It has been down since Tuesday. Somebody only had to get under it.
@@ -2387,7 +2453,7 @@ export class HeroActor {
       }
 
       case 'sit': {
-        if (world.phase === 'fire') {
+        if (world.phase === 'fire' || hostess) {
           [wide, gape, brow] = this.bySomebodysFire(h, t);
           break;
         }

@@ -18,6 +18,7 @@ import { PYM, isTruth } from '../sim/lines.ts';
 import type { CryId, Deed, SimEvent, World } from '../sim/types.ts';
 import { AWAY, START, ground } from '../sim/bonfire.ts';
 import { NOTHING, homeIndex, type ClayEvent } from '../sim/clay.ts';
+import { pressed } from '../sim/linen.ts';
 import { duskRoad, evening } from '../sim/country.ts';
 import { idOf } from '../sim/souls.ts';
 import { songOf } from '../sim/town.ts';
@@ -39,7 +40,7 @@ import { ClayRoom, makeClay } from './clay.ts';
 import { Film } from './film.ts';
 import { makeCast, makeCountry, makeFriend, makeFurther, makeHome, makePlayer, makeUphill, type Country } from './cast.ts';
 import { Hearth } from './hearth.ts';
-import { afterwards, byMorning, onward, remember, soFar, tonight, unheardOf, whereNext } from '../sim/nights.ts';
+import { afterwards, byMorning, onward, remember, soFar, tonight, unheardOf, whereNext, type Where } from '../sim/nights.ts';
 import { keepLife, readLife, type Kept } from './keep.ts';
 import { nameOf } from './names.ts';
 import { Night } from './night.ts';
@@ -53,6 +54,10 @@ const MARL = idOf('marl');
 const CROWN = { from: 1.25, sewn: 1.7, off: 5.6, gone: 10 } as const;
 /** How long it takes the camera to come round behind her when the night begins. */
 const ROUND = 3;
+/** What there is to go on to, if it isn't only another night. */
+const NEXT: Partial<Record<Where, string>> = { hills: 'Over the hill', city: 'The big road' };
+/** And for anybody who would sooner have another go at what they have just had. */
+const AGAIN: Partial<Record<Where, string>> = { market: 'Start the morning again', city: 'Go back a little' };
 
 /** A scrap of cloth with what to press on it, and what happens if you do. */
 const ringTag = (key: string): HTMLCanvasElement =>
@@ -298,6 +303,7 @@ export class Game {
     if (this.show) this.show.resize(w, h);
     else this.print.resize(w, h);
     this.room?.resize(w / h);
+    this.asking?.room.resize(w / h);
     this.over.aspect = w / h;
     this.over.updateProjectionMatrix();
     this.album.layout();
@@ -424,6 +430,8 @@ export class Game {
 
   /** From the very beginning: the dark, and somebody to light the lamp. */
   async fresh(): Promise<void> {
+    this.sound.again();
+    this.album.clear();
     this.to('dark');
     this.hearth.light();
     if (!light.uStuff.value) await this.mix();
@@ -598,7 +606,7 @@ export class Game {
   private tied = '';
   /** What to press, for anybody who has been looking at it for a while without pressing anything. */
   private tie(room: ClayRoom | null): void {
-    const at = room && this.stage === 'clay' && this.input.device !== 'touch' ? room.wants : null;
+    const at = room && (this.stage === 'clay' || this.asking) && this.input.device !== 'touch' ? room.wants : null;
     const key = at ? this.input.pointing ? 'Click' : (this.input.keyFor('ring') ?? '') : '';
     this.scrap.style.opacity = key ? '1' : '0';
     if (!key || !at) return;
@@ -619,6 +627,7 @@ export class Game {
     this.words.clear();
     this.recall(world);
     this.alone();
+    this.asking = null;
     night.enter(world);
     this.sound.again();
     this.hold();
@@ -654,7 +663,9 @@ export class Game {
       this.raised = true;
     })();
     this.going = this.raising.then(async () => {
-      await show.further(await makeFurther(cast, most, up));
+      const all = await makeFurther(cast, most, up);
+      await show.further(all);
+      await show.lastly(all, await makeClay(() => undefined, most));
       this.gone = true;
     });
   }
@@ -781,7 +792,10 @@ export class Game {
 
   private front(first = 0): Page {
     const life = this.loose ? null : readLife();
-    const start: Page['items'] = life
+    // Nobody can carry on with one that has been told all the way to the end.
+    const start: Page['items'] = life?.cost?.leg === 'over'
+      ? [{ kind: 'go', label: 'Begin again', act: () => this.turn(() => void this.fresh()) }]
+      : life
       ? [
           { kind: 'go', label: 'Carry on', act: () => this.resume(life) },
           { kind: 'go', label: 'Begin again', act: () => this.turn(() => void this.fresh()) },
@@ -867,7 +881,7 @@ export class Game {
   /** For anybody who would like another go at it. */
   private back(): Page['items'] {
     const life = this.life;
-    if (!life || life.chapter === 'night') return [{ kind: 'go', label: life && whereNext(life) === 'market' ? 'Start the morning again' : 'Start the night again', act: () => this.turn(() => this.anew()) }];
+    if (!life || life.chapter === 'night') return [{ kind: 'go', label: AGAIN[life ? whereNext(life) : 'road'] ?? 'Start the night again', act: () => this.turn(() => this.anew()) }];
     return [{ kind: 'go', label: life.chapter === 'dusk' ? 'Start the road again' : 'Go back a little', act: () => this.resume(life) }];
   }
 
@@ -891,7 +905,7 @@ export class Game {
     this.menu.close();
     this.motto.style.opacity = '0';
     this.input.live = true;
-    if (this.input.device === 'keys' || this.input.other?.kind === 'keys') this.input.grab();
+    if (!this.asking && (this.input.device === 'keys' || this.input.other?.kind === 'keys')) this.input.grab();
     if (this.input.device === 'touch') this.fill();
   }
 
@@ -995,6 +1009,7 @@ export class Game {
   private into(next: World): void {
     const { night } = this;
     if (!night) return;
+    this.asking = null;
     night.enter(next);
     this.sound.again();
     this.hold();
@@ -1140,10 +1155,68 @@ export class Game {
     const so = { ...this.so, ...soFar(world, this.so) };
     if (!this.loose) this.keep(so);
     else this.life = so;
-    if (e.act === 'kept' || e.part === 'clay' || e.part === 'over') return;
+    if (e.part === 'clay') return this.asks(e.n ?? 0);
+    if (e.act === 'kept') return;
+    if (e.part === 'over') return this.finish();
     const part = e.part && !['road', 'dusk', 'chair', 'linen'].includes(e.part) ? e.part : null;
     const heroes = world.heroes.length;
     this.turn(() => this.into(onward(this.so, heroes, part)), 0.5, 1.1);
+  }
+
+  /** She has rung it. There is only one thing left to look at, and nobody is to make a sound. */
+  private finish(): void {
+    this.input.live = false;
+    this.input.release();
+    if (this.night) this.night.hands = false;
+    this.words.hush();
+    this.closed = 0;
+    this.to('closing');
+  }
+
+  /** The wheel on the hill, and whose hands are on it, while somebody's are. */
+  private asking: { room: ClayRoom; who: number } | null = null;
+
+  /** All forty of them, out where it was. She is on her own with it. */
+  private asks(who: number): void {
+    const room = this.show?.white?.clay;
+    if (!room || !this.night) return;
+    room.resize(page.w / page.h);
+    room.ask();
+    this.asking = { room, who };
+    this.night.hands = false;
+    // Whoever has got the mouse wants it on the page.
+    this.input.free = true;
+    this.input.release();
+  }
+  /** What she is doing about it. Whoever is over the other side of the wheel hasn't got a word to say. */
+  private presses(dt: number): void {
+    const { asking, night, input } = this;
+    if (!asking || !night) return;
+    if (this.stage !== 'play' || night.paused || this.turning) return this.tie(null);
+    const { room, who } = asking;
+    const their = who > 0 ? night.friend?.intent(0) : null;
+    const touch = room.touch(input);
+    if (their) Object.assign(touch, { up: their.my, across: their.mx, hold: touch.hold || their.ring || their.strike || their.jump });
+    room.update(dt, touch);
+    for (const e of room.clay.events.splice(0)) {
+      if (e.type === 'say' || e.type === 'hum' || e.type === 'stage') continue;
+      this.sound.clay(e.type);
+      const by = who > 0 ? (night.friend ?? input) : input;
+      if (e.type === 'lean') by.thump(0.25, 0.15, 500);
+      if (e.type === 'pressed') by.thump(0.7, 0.5, 220);
+    }
+    this.tie(room);
+    // Long enough to have a look at it.
+    if (!(room.clay.stage === 'done' && room.clay.t > 3.4) && room.clay.stage !== 'over') return;
+    this.asking = null;
+    this.tie(null);
+    night.hands = true;
+    input.free = false;
+    pressed(night.world, homeIndex(room.clay));
+    // And up it goes: over the gate, and round the bell that hangs there. If there were two of them asked, both.
+    const said = night.world.cost?.hands?.names.filter(Boolean) ?? [];
+    if (said.length) this.show?.home?.name(said);
+    if (!this.asking) this.hold();
   }
 
   /** Something has just come true, and the picture of it has yet to be taken. */
@@ -1172,7 +1245,7 @@ export class Game {
     const n = show.views.length;
     this.keepsake(dt);
     words.only(cut?.on ? cut.take.witness : null);
-    const seen = night.last.take ?? night.arrival.key ?? night.evening.key ?? night.market.key ?? night.city.key ?? night.visits.key ?? night.company.key ?? null;
+    const seen = night.last.take ?? night.arrival.key ?? night.evening.key ?? night.market.key ?? night.city.key ?? night.visits.key ?? night.room.key ?? night.hill.key ?? night.company.key ?? null;
     if (seen !== this.scene || words.split !== n > 1) words.cut();
     this.scene = seen;
     words.calm = seen !== null;
@@ -1280,14 +1353,16 @@ export class Game {
     const bare = stage === 'sewing' || (stage === 'title' && title.done < 0.999);
     if (bare) this.fade = 1;
     else this.fade = Math.max(0, this.fade - dt / (stage === 'title' ? 2.6 : 0.9));
-    if (stage === 'closing' || stage === 'album') this.dim = Math.min(1, this.dim + dt / 1.6);
+    // It gets dark, for that. But not when there is a sun coming up that everybody has been waiting for.
+    if (stage === 'closing' || stage === 'album') this.dim = Math.min(night?.world.cost ? 0.42 : 1, this.dim + dt / 1.6);
     if (stage === 'closing' && (this.closed += dt) > 0.7 && night) {
       this.words.clear();
       // Everything on it is small, and nothing is in a hurry any more.
       this.sharp = this.scale;
       this.scale = Math.min(this.scale, 1);
       this.resize();
-      if (show) album.open(show, night.world, this.last);
+      if (show && night.world.cost) album.whole(show, night.world);
+      else if (show) album.open(show, night.world, this.last);
       this.to('album');
     }
     if (stage === 'play' && night?.world.first?.part === 'away' && !night.world.cost) this.turn(() => this.dusk(), 2.2, 2.6);
@@ -1317,7 +1392,9 @@ export class Game {
         at: 'low',
         across: true,
         items: [
-          { kind: 'go', label: whereNext(this.so) === 'hills' ? 'Over the hill' : 'Another night', act: () => this.turn(() => this.anew()) },
+          night?.world.cost
+            ? { kind: 'go', label: 'Begin again', act: () => this.turn(() => void this.fresh()) }
+            : { kind: 'go', label: NEXT[whereNext(this.so)] ?? 'Another night', act: () => this.turn(() => this.anew()) },
           { kind: 'go', label: 'Quit', act: () => this.turn(() => this.toTitleAgain()) },
         ],
       });
@@ -1326,6 +1403,7 @@ export class Game {
       if (this.motto.style.opacity !== words) this.motto.style.opacity = words;
     }
 
+    this.presses(dt);
     const whole = this.fade >= 1;
     this.linen += ((stage === 'stopped' ? 1 : 0) - this.linen) * (1 - Math.exp(-dt * 9));
     this.words.hidden = stage === 'stopped' || (this.film?.running ?? false);
@@ -1400,21 +1478,23 @@ export class Game {
     const { night, show, leans, input } = this;
     const c = (this.stage === 'play' && night?.world.country?.camp) || null;
     const f = c?.part === 'fire' ? c.fire : null;
-    const asks = f ? f.stage === 'wait' : c?.part === 'field' && c.asking;
+    // Or somebody has stopped talking, and is looking at her, and it isn't about her at all.
+    const m = (this.stage === 'play' && night?.world.cost?.company) || null;
+    const asks = m ? m.asking : f ? f.stage === 'wait' : c?.part === 'field' && c.asking;
     const who = f ? whoLeans(f) : 0;
     // Whoever does the telling, only the one it is about can take any of it back.
-    if (c) leans.sew(page.w, page.h, { ...this.signs(who), moth: this.signs(f ? f.about : who).moth });
-    const at = asks ? show?.middleOf(who) : null;
+    if (c || m) leans.sew(page.w, page.h, { ...this.signs(who), moth: this.signs(f ? f.about : who).moth });
+    const at = asks && !(m && night?.room.key !== 'by the fire') ? show?.middleOf(who) : null;
     leans.update(dt, {
       // Over her head and at her feet, and no further out to the side than there is room for before it is somebody else's.
       round: at ? { x: at.x * page.w, y: at.y * page.h, out: clamp(at.m * 0.6, 0.155, 0.24) * page.h, up: clamp(at.m * 0.94, 0.17, 0.31) * page.h } : null,
-      lean: (asks && (f ?? c)?.lean) || null,
+      lean: (asks && (m ?? f ?? c)?.lean) || null,
       give: f !== null && who !== f.about,
       send: f !== null && who === f.about && f.hill && f.sent.length === 0,
       swear: f !== null && maySwear(f, f.about) && f.stage !== 'answer',
     });
     input.glass.badges = input.device === 'touch' ? leans.badges() : [];
-    input.glass.bare = c !== null && night?.staged != null;
+    input.glass.bare = (c !== null || (m !== null && m.asking)) && night?.staged != null;
   }
 
   /** What is written on each thing there is to do, if there is anything to write it on. */

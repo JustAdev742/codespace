@@ -75,9 +75,14 @@ export const HEARD: Readonly<Record<HouseId, readonly [who: AnyKey, text: string
   tholes: ['odo', 'And they all had a horse *each*!'],
   foundry: ['comfit', 'And a bellfounder, with a voice like an *angel*.'],
 };
+/** Whoever it is at the bell. One of them has got her back to it, and hasn't stopped what she is doing. */
+export const MARL: Readonly<Record<'known' | 'told', readonly [string, string]>> = {
+  known: ['I said *straight* to the green.', 'You’ll have stopped for *everybody*.'],
+  told: ['Oh, my *darling*. You’ve come *home*.', 'And whatever’s *that* you’ve got, my love?'],
+};
 /** Nobody has said it out loud for a very long time. */
 export const HANG_IT = 'Go *on*, then.';
 
 export const everyLineOnTheHill = (): string[] => [
-  ...UP_HERE.map(([, t]) => t), ...Object.values(THEIRS), ASKS, ASKED_AGAIN, READS, ...Object.values(KNOWS).map(([, t]) => t), ...HUMS, ...Object.values(HEARD).map(([, t]) => t), HANG_IT,
+  ...UP_HERE.map(([, t]) => t), ...Object.values(THEIRS), ASKS, ASKED_AGAIN, READS, ...Object.values(KNOWS).map(([, t]) => t), ...HUMS, ...Object.values(HEARD).map(([, t]) => t), ...MARL.known, ...MARL.told, HANG_IT,
 ];

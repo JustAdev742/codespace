@@ -145,11 +145,11 @@ export const JETTY_WEST = { x: -86.4, z: 9.1, yaw: FERRY_YAW, hx: 1.0, hz: 1.7, 
 export const BOLLARD = { x: -62.6, z: 13.0 } as const;
 export const HAULED_OUT = { x: -64.2, z: 11.2 } as const;
 
-const boxed = (id: string, b: Omit<Building, 'id'>, more: Partial<Solid> = {}): Solid => {
+export const boxed = (id: string, b: Omit<Building, 'id'>, more: Partial<Solid> = {}): Solid => {
   const y = hillY(b.x, b.z);
   return { id, x: b.x, z: b.z, yaw: b.yaw, hx: b.hx, hz: b.hz, r: 0, y0: y - 2, y1: y + b.high, stand: false, blocks: true, breaks: false, low: false, ...more };
 };
-const round = (id: string, x: number, z: number, r: number, high: number, more: Partial<Solid> = {}): Solid => {
+export const round = (id: string, x: number, z: number, r: number, high: number, more: Partial<Solid> = {}): Solid => {
   const y = hillY(x, z);
   return { id, x, z, yaw: 0, hx: 0, hz: 0, r, y0: y - 2, y1: y + high, stand: false, blocks: false, breaks: false, low: false, ...more };
 };

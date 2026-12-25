@@ -3,6 +3,7 @@
 import { ANSEL, BRAM, DUNSTAN, HOB, JESSOP, MAUD, NAN, NOB, PERKIN, PYM, RECRUITS, SORREL, TOBIT, WILF } from '../sim/folk.ts';
 import { idOf } from '../sim/souls.ts';
 import type { Ending } from '../sim/types.ts';
+import { IT_WAS } from '../sim/words/unravel.ts';
 
 export const TRUSTED: Record<number, readonly string[]> = {
   [MAUD]: ['Corporal Maud, who has put it in the report', 'Corporal Maud, who has had more trouble from a door', 'Corporal Maud, who counted twice'],
@@ -98,4 +99,27 @@ export function overTheHill(over: { hem: 'lit' | 'pale' | 'out'; hers: boolean }
   return nth(OVER_THE_HILL[of], Math.floor(night / 2)).replaceAll('%', name ?? 'her');
 }
 
-export const everyCaption = (): string[] => [CUSHION, ...Object.values(TRUSTED).flat(), ...Object.values(CLOSING).flat(), ...Object.values(NOTHING_SEEN), ...IN_TOWN, ...BOTH_IN_TOWN, ...Object.values(OVER_THE_HILL).flat(), ...WHICH.flatMap((w) => BY_THEN.map((b) => `${w}, ${b}`)), ...NOBODY_YET];
+/** When there isn't any more of it. What became of each of them: `%` is wherever has got it now. */
+export const GAVE: readonly string[] = ['They have it at % now.', 'Ask for it at %.', 'It has got a bit bigger, at %.', 'It’s the only one they’ve got, at %.', 'They say it was always theirs, at %.'];
+/** And whatever she couldn't let go of. */
+export const KEPT: readonly string[] = ['Nobody asks for that one.', 'That’s not how it goes in the song.', 'It isn’t what they put on the statue.', 'You might have mentioned it.', 'Nobody believes that, either.'];
+/** And that is what it was called; or that is what she said it was. `&` is what the other one said, if there was one, and it wasn't the same. */
+export const FROM_HERE = {
+  given: 'And you’re from *%*, if anybody asks.',
+  some: 'And you’re from *%*. Some of that is true.',
+  kept: 'And you’re from *%*. It never once rained.',
+  both: 'And you’re from *%*. And you’re from *&*. It depends which side of the bell you’re stood.',
+} as const;
+
+/** What it was, and what has become of it. */
+export function whatBecame(prop: string, i: number, to: string | null): string {
+  const was = IT_WAS[prop] ?? `It was ${prop}.`;
+  return `${was} ${nth(to === null ? KEPT : GAVE, i).replaceAll('%', to ?? '')}`;
+}
+export function fromHere(names: readonly string[], given: number, of: number): string {
+  const [a = '', b = a] = names;
+  const line = FROM_HERE[a !== b ? 'both' : given >= of ? 'given' : given === 0 ? 'kept' : 'some'];
+  return line.replaceAll('%', a).replaceAll('&', b);
+}
+
+export const everyCaption = (): string[] => [...GAVE, ...KEPT, ...Object.values(FROM_HERE), CUSHION, ...Object.values(TRUSTED).flat(), ...Object.values(CLOSING).flat(), ...Object.values(NOTHING_SEEN), ...IN_TOWN, ...BOTH_IN_TOWN, ...Object.values(OVER_THE_HILL).flat(), ...WHICH.flatMap((w) => BY_THEN.map((b) => `${w}, ${b}`)), ...NOBODY_YET];

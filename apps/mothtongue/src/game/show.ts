@@ -13,8 +13,11 @@ import { Hoop } from '../render/hoop.ts';
 import { Loose } from '../render/loose.ts';
 import { CUTS } from '../render/legend.ts';
 import { Away, Lamb, Rudeness, nurse } from '../render/carried.ts';
+import { WhiteHill, lightOf } from '../render/whitehill.ts';
+import { ClayRoom, type ClayCast } from './clay.ts';
 import { CitySet } from '../render/cityset.ts';
 import { Colossus } from '../render/colossus.ts';
+import { Adored } from '../render/adored.ts';
 import { Grand } from '../render/grand.ts';
 import { Duel } from '../render/duel.ts';
 import { Locals } from '../render/locals.ts';
@@ -365,6 +368,26 @@ export class Show {
   }
 
   /** Tenter, and who is to be found there; and what everybody else has come to see. */
+  /** And the last of it, which is mostly cloth. */
+  async lastly(made: Country, clay: ClayCast): Promise<void> {
+    if (this.white || !this.city || !this.home) return;
+    const breath = this.breather();
+    const wheel = new ClayRoom(clay, true);
+    wheel.resize(this.aspect);
+    await breath();
+    const white = new WhiteHill(made.things, wheel, this.city.cloths);
+    white.sample();
+    const marl = this.locals?.actors.get(idOf('marl'));
+    if (marl) await white.gild(marl.body, breath);
+    this.scene.add(white.group);
+    await this.hand([white.group], breath);
+    white.group.visible = false;
+    this.white = white;
+  }
+  /** How many of them have been let go of, that there has been a thread for. */
+  private sent = 0;
+  white: WhiteHill | null = null;
+
   async further(made: Country): Promise<void> {
     if (this.city || !this.upland || !this.rival) return;
     const breath = this.breather();
@@ -380,7 +403,18 @@ export class Show {
     await this.hand([city.group, locals.group, grand.group, this.snow.mesh], breath);
     this.grand = grand;
     this.city = city;
+    const enid = made.souls.find(([k]) => k === 'enid');
+    const her = locals.actors.get(idOf('enid'));
+    if (!enid || !her) return;
+    await breath();
+    const adored = await Adored.sew(enid[1], her, this.told[0] as Told, this.gold.floss, SHADE_LAYER, breath);
+    this.scene.add(adored.group);
+    await this.hand([adored.group], breath);
+    adored.group.visible = false;
+    this.adored = adored;
   }
+  /** Somebody else, and what they have made of her. */
+  private adored: Adored | null = null;
   city: CitySet | null = null;
   grand: Grand | null = null;
   private readonly snow = new Snow();
@@ -416,12 +450,48 @@ export class Show {
       });
       return;
     }
-    if (!city || !c || !city.group.visible) {
+    const up = this.white?.group.visible ? this.white : null;
+    if (!city || !c || !(city.group.visible || up)) {
       this.hooked = null;
       return;
     }
     const { cloths } = city;
     const { pieces } = c.kept;
+    if (up) {
+      // She hasn't got to say anything. It goes to whoever wants it, and goes a long way.
+      const n = c.kept.given.length;
+      if (this.hooked !== c) {
+        this.hooked = c;
+        this.sent = n;
+      }
+      for (; this.sent < n; this.sent++) {
+        const k = this.sent;
+        const i = pieces.findIndex((p) => p.said.part === c.kept.given[k]?.part);
+        cloths.lose(i);
+        const a = cloths.middle(i, new THREE.Vector3());
+        const b = lightOf(k, new THREE.Vector3());
+        for (let j = 0; j < 5; j++) {
+          const side = (j - 2) * 0.16;
+          let gone = -0.16 * j;
+          this.gold.floss.add({
+            width: j === 2 ? 0.05 : 0.026, color: [0.86, 0.5, 0.11], glow: 0.62, loose: 0.1, head: 0,
+            live: (s, by) => {
+              gone += by;
+              s.a.set(a.x, a.y + side * 1.6, a.z + side);
+              s.b.copy(b);
+              s.c.lerpVectors(a, b, 0.4).y += 11 + j * 0.9;
+              s.c.z += (j - 2) * 2.4;
+              s.head = clamp(gone / 2.7, 0, 1) ** 1.35;
+              s.tail = clamp((gone - 1.1) / 2.7, 0, 1) ** 1.35;
+              if (s.head > 0.96) up.lights(k);
+              return this.hooked === c && s.tail < 1;
+            },
+          });
+        }
+      }
+      cloths.update(this.r, dt, (hero) => this.likenessOf(hero) ?? this.likenessOf(0));
+      return;
+    }
     if (this.hooked !== c) {
       this.hooked = c;
       if (c.scene === 'city' || c.scene === 'chair') city.stand(pieces.length);
@@ -1060,6 +1130,7 @@ export class Show {
     this.rumour?.begin();
     this.hung?.begin();
     this.snow.clear();
+    this.adored?.away();
     this.set.tracks.begin(world);
   }
 
@@ -1592,6 +1663,7 @@ export class Show {
     this.cottage = world.upland === null && world.first === null;
     if (this.locals) this.locals.lost = this.colossus?.here && (world.upland?.grutch.k ?? 0) > 0.42 ? HIM : null;
     this.locals?.update(world, alpha, slow, this.wind, eyes);
+    this.adored?.update(world, dt, slow, this.cam.position);
     this.colossus?.update(world, slow, eyes[0] as THREE.Vector3, this.wind);
     this.uphillThings(world, slow);
     this.round(world, dt);
@@ -1600,6 +1672,9 @@ export class Show {
       if (two) v.lend(this.fading());
       for (const f of this.folk) if (f.body.shade.visible) this.wear(v, f.body, f.id, dt);
       for (const [id, a] of this.locals?.actors ?? []) if (a.here) this.wear(v, a.body, id, dt);
+      // Nobody has ever seen her but the ones who made her up.
+      const marl = this.white?.group.visible ? this.locals?.actors.get(idOf('marl')) : undefined;
+      if (marl && this.white?.golden(world, marl.body, v.who === 0 ? dt : 0, v.cam.position)) wornOf(marl.body).value = 1;
       this.prune(v, world, dt);
       v.settled = true;
       if (two) v.keep(this.fading());
@@ -1671,6 +1746,7 @@ export class Show {
     const lens = Math.tan((p.cam.fov * Math.PI) / 360) / Math.tan((50 * Math.PI) / 360);
     const small = this.small * (this.views.length > 1 ? HALVED : 1);
     this.told.forEach((t, i) => t.group.visible && t.seen(p.cam.position.distanceTo((this.heroes[i] as HeroActor).body.pos) * lens * small));
+    if (this.adored?.here) this.adored.seen(p.cam.position.distanceTo(this.adored.told.body.pos) * lens * small, p.cam.position, lens * small);
     if (this.grand?.here) {
       // As near as the nearest of it is.
       const b = this.rival?.a.body as Body;
@@ -1742,6 +1818,8 @@ export class Show {
       const lent = home.update(world, dt, cam.position);
       this.bank.visible = !f;
       if (f && lent) {
+        const white = this.white?.update(world, dt, cam.position, lent, this.views.map((v) => v.cam)) ?? false;
+        if (white) this.hooks(world, dt);
         if (valley) valley.group.visible = false;
         set.update(world, dt, cam.position, lent);
         const h = world.heroes[0];
@@ -1751,6 +1829,9 @@ export class Show {
         if (f.part === 'overboard' && !this.over) {
           this.over = true;
           set.tracks.across();
+        } else if (q.back) {
+          // It has been cloth for a long time, and nobody has been up here since.
+          if (world.cost?.part === 'lane' || world.cost?.part === 'asked') set.tracks.blank(q.back.was.x, q.back.was.z, q.back.was.front);
         } else if (!this.over && q.front > 0.5 && f.part !== 'lost') set.tracks.blank(q.x, q.z, q.front);
         return;
       }
@@ -1848,7 +1929,8 @@ export class Show {
     const w = wornOf(body);
     if (this.staged) {
       // Whoever was asked to step out of it has. And anybody who has wandered across the front of it since is not there either.
-      const across = this.staged.crowd ? near < 0.62 : near < (w.value > 0.5 ? 1.3 : 1.05) || (t > 0 && t < len - 1.1 && off < (w.value > 0.5 ? 0.62 : 0.45));
+      const { crowd, clear } = this.staged;
+      const across = crowd || clear ? near < (clear ?? 0.62) : near < (w.value > 0.5 ? 1.3 : 1.05) || (t > 0 && t < len - 1.1 && off < (w.value > 0.5 ? 0.62 : 0.45));
       const want = this.staged.out.has(who) || (across && who !== this.staged.witness) ? 1 : 0;
       w.value = p.settled ? clamp(w.value + Math.sign(want - w.value) * dt * 5, 0, 1) : want;
       return;

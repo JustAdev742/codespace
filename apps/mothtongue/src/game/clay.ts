@@ -74,7 +74,9 @@ const MOLTEN: readonly [number, number, number] = [5.2, 1.75, 0.3];
 const SPARKS = 22;
 
 export class ClayRoom {
-  readonly scene = new THREE.Scene();
+  /** All of it; or only the wheel and the rack of it, for standing somewhere else. */
+  readonly scene: THREE.Object3D;
+  private readonly outside: boolean;
   readonly cam = new THREE.PerspectiveCamera(56, 1.78, 0.05, 40);
   readonly clay = lump();
   /** How well the lamp has taken, from 0 to 1. */
@@ -127,9 +129,10 @@ export class ClayRoom {
   private pan = new THREE.Vector2();
   private readonly nowhere: World;
 
-  constructor(made: ClayCast) {
-    const { scene } = this;
-    scene.background = new THREE.Color('#0a090c');
+  /** `outside` is with no room round it, and nobody in it: whoever is asking has brought themselves. */
+  constructor(made: ClayCast, outside = false) {
+    this.outside = outside;
+    const scene = (this.scene = outside ? new THREE.Group() : Object.assign(new THREE.Scene(), { background: new THREE.Color('#0a090c') }));
     const plain = paint({ solid: true, kept: true });
     const dark = new THREE.MeshBasicMaterial();
     const put = (name: ThingName, into: THREE.Object3D): void => {
@@ -143,8 +146,10 @@ export class ClayRoom {
       cast.layers.set(SHADE_LAYER);
       into.add(cast);
     };
-    put('clayroom', scene);
-    put('clayleft', this.spare);
+    if (!outside) {
+      put('clayroom', scene);
+      put('clayleft', this.spare);
+    }
     put('claywheel', this.table);
     put('clayrack', this.rack);
     put('claypit', this.pit);
@@ -161,6 +166,8 @@ export class ClayRoom {
     put('claylamp', lantern);
     lantern.position.set(LANTERN.x, LANTERN.y, LANTERN.z);
     this.hands = new Hands(made.hands, paint({ solid: true, kept: true, figure: 0.6 }), SHADE_LAYER);
+    // They go wherever the wheel has been put.
+    if (outside) this.hands.group.traverse((o) => o instanceof THREE.SkinnedMesh && (o.bindMode = THREE.DetachedBindMode));
     RACKED.forEach((name, i) => {
       const { cut, from } = stamp(name, i);
       const wood = new THREE.Mesh(cut, plain);
@@ -176,15 +183,46 @@ export class ClayRoom {
     this.rack.add(this.gap);
     this.marl = new SoulActor(made.marl, paint({ key: 'puppet', figure: 0.75 }), plain, 'marl', {}, SHADE_LAYER);
     this.marl.habit = ({ q, low, t, loud }) => this.busy(q, low, t, loud);
-    scene.add(this.wheel, this.spare, this.pit, this.ladle, this.stream, this.sparks, this.rack, lantern, this.hands.group, ...this.marl.body.parts, this.flame.mesh, this.flame.solid);
-    this.lights();
+    scene.add(this.wheel, this.rack, lantern, this.hands.group);
+    if (!outside) {
+      scene.add(this.spare, this.pit, this.ladle, this.stream, this.sparks, ...this.marl.body.parts, this.flame.mesh, this.flame.solid);
+      this.lights();
+    }
     this.cam.layers.enable(GOLD_LAYER);
     this.nowhere = { t: 0, ground: () => 0, country: null, first: null, heroes: [], people: [] } as unknown as World;
+    if (outside) this.afresh();
     this.aim(0, true);
     const [r, l] = this.want();
     between(r, r, 0, this.now[0]);
     between(l, l, 0, this.now[1]);
     this.update(0, NOTHING);
+  }
+
+  /** Smooth, and with nothing on it; and all forty of them back where they go. */
+  afresh(): void {
+    const c = this.clay;
+    if (c.taken !== null) this.rack.add(this.stamps[c.taken] as THREE.Object3D);
+    for (const m of this.stamps) m.visible = true;
+    Object.assign(c, lump(), { stage: 'ask', t: 0.4, said: 9, done: 1 });
+    c.smooth.fill(1);
+    c.wet.fill(0.55);
+    this.bell.write('');
+    this.hands.group.visible = false;
+    this.spin = this.turning = this.touching = this.brought = 0;
+    this.pan.set(0, 0);
+    this.gap.visible = false;
+  }
+  /** Somebody has sat down to it. */
+  ask(): void {
+    this.afresh();
+    this.hands.group.visible = true;
+    this.aim(0, true);
+  }
+  /** What there is to see from where she is, out of doors: where that is, what at, how much of it, and how far off. */
+  get seen(): { from: THREE.Vector3; to: THREE.Vector3; fov: number; focus: number } {
+    const m = this.scene.matrixWorld;
+    const to = new V3(0, 0, -this.focus).applyMatrix4(this.cam.matrixWorld);
+    return { from: this.cam.position.clone().applyMatrix4(m), to: to.applyMatrix4(m), fov: this.fov, focus: this.focus };
   }
 
   /** The same lamps as everywhere else, and as many of them: whatever can be painted by those can be painted by these. */
@@ -677,8 +715,16 @@ export class ClayRoom {
       this.gap.quaternion.copy(this.held.quat);
     }
 
+    // She has brought the lamp round, so that you can see what you are doing.
+    const round = c.stage === 'press' || c.stage === 'done' || c.stage === 'over' || (c.stage === 'fetch' && c.t > 0.8) ? 1 : 0;
+    this.brought += (round - this.brought) * (1 - Math.exp(-dt * 2.6));
+    if (this.outside) return;
     this.people(dt);
     this.burn(dt);
+  }
+  /** How far round the lamp is. */
+  get round(): number {
+    return smooth(this.brought);
   }
 
   private people(dt: number): void {
@@ -703,11 +749,7 @@ export class ClayRoom {
     const { t } = this;
     const k = smooth(this.lit) * (1 - 0.35 * Math.exp(-(((this.lit - 0.42) / 0.1) ** 2)));
     const flick = 1 + 0.035 * Math.sin(t * 11.3) + 0.03 * Math.sin(t * 17.9 + 1) + 0.02 * Math.sin(t * 5.1);
-    // She has brought the lamp round, so that you can see what you are doing.
-    const c = this.clay;
-    const round = c.stage === 'press' || c.stage === 'done' || c.stage === 'over' || (c.stage === 'fetch' && c.t > 0.8) ? 1 : 0;
-    this.brought += (round - this.brought) * (1 - Math.exp(-dt * 2.6));
-    const b = smooth(this.brought);
+    const b = this.round;
     this.lamp.position.set(lerp(LANTERN.x + 0.03, -0.62, b), lerp(LANTERN.y + 0.03, 1.13, b), lerp(LANTERN.z + 0.07, 0.6, b));
     this.lamp.target.position.set(lerp(0.12, 0.05, b), 0.76, lerp(-0.28, -0.05, b));
     this.lamp.intensity = lerp(21, 17, b) * k * flick;
@@ -757,6 +799,11 @@ export class ClayRoom {
   get lantern(): { x: number; y: number } {
     const p = this.p.set(LANTERN.x, LANTERN.y - 0.2, LANTERN.z).project(this.cam);
     return { x: clamp(p.x * 0.5 + 0.5, 0.2, 0.8), y: clamp(0.5 - p.y * 0.5, 0.2, 0.8) };
+  }
+
+  /** Where a place on the wheel is, wherever that has been put. */
+  at(x: number, y: number, z: number, out: THREE.Vector3): THREE.Vector3 {
+    return out.set(x, y, z).applyMatrix4(this.scene.matrixWorld);
   }
 
   /** Where somebody's mouth is, for whatever they have to say. */

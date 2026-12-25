@@ -76,6 +76,8 @@ interface Made {
   e: Embroidery;
   rig: Rig;
   piece: Piece;
+  /** Where the joints were of whoever it was cut for. */
+  rest: readonly P3[];
   /** Where the end of each thing that swings has got to, and how fast it is going. */
   at: (THREE.Vector3 | null)[];
   v: THREE.Vector3[];
@@ -200,7 +202,8 @@ export class Legend {
     if (what === 'gold') e.sheen.value = 1.15;
     this.yarns.watch(e, 1);
     this.group.add(e.group);
-    const m: Made = { e, rig, piece: p, at: p.tip.map((t) => (t ? new V() : null)), v: p.tip.map(() => new V()), big: 1, fresh: true };
+    // What was cut for somebody else goes on wherever theirs would have been: a hat is for a head, however low down that is.
+    const m: Made = { e, rig, piece: p, rest: lent ? lent.rest : rest, at: p.tip.map((t) => (t ? new V() : null)), v: p.tip.map(() => new V()), big: 1, fresh: true };
     this.made.set(what, m);
     return m;
   }
@@ -427,8 +430,8 @@ export class Legend {
   }
 
   /** The place on the living body where that bit of the coat was made. */
-  private on(bone: number, out: THREE.Matrix4): THREE.Matrix4 {
-    const j = this.rest[bone] as P3;
+  private on(bone: number, out: THREE.Matrix4, rest: readonly P3[] = this.rest): THREE.Matrix4 {
+    const j = rest[bone] as P3;
     return out.copy(this.body.boneMatrix(bone)).multiply(new M().makeTranslation(-j[0], -j[1], -j[2]));
   }
 
@@ -455,7 +458,7 @@ export class Legend {
       if (on >= 0) {
         const r = piece.root[i] as P3;
         const s = piece.fits[i] ? 1 : m.big;
-        this.on(on, to)
+        this.on(on, to, m.rest)
           .multiply(base.makeTranslation(r[0], r[1], r[2]))
           .multiply(base.makeScale(s, s, s))
           .multiply(base.makeTranslation(j[0] - r[0], j[1] - r[1], j[2] - r[2]));

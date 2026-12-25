@@ -742,7 +742,9 @@ export function follow(world: World, dt: number): void {
   const r = world.rival as Hero;
   const h = nearestTo(world, r.pos);
   const f = { x: Math.sin(h.yaw), z: Math.cos(h.yaw) };
-  const to = { x: h.pos.x - f.x * 1.5 + f.z * 0.7, z: h.pos.z - f.z * 1.5 - f.x * 0.7 };
+  // Up a hill it walks beside her, like anybody.
+  const [back, left] = world.cost?.scene === 'linen' ? [0.15, 1.75] : [1.5, 0.7];
+  const to = { x: h.pos.x - f.x * back + f.z * left, z: h.pos.z - f.z * back - f.x * left };
   const d = flat(r.pos, to);
   const v = d < 0.35 ? 0 : clamp(d * 2.1, 0.6, 5.6);
   const a = yawTo(r.pos, to);

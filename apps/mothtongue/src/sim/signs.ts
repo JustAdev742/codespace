@@ -70,7 +70,7 @@ const linen: For = (world) => {
   const c = world.cost;
   const v = c?.hands;
   const h = world.heroes[0];
-  if (!c || !v || !h || h.state !== 'move') return null;
+  if (!c || !v || !h || (h.state !== 'move' && !v.hung)) return null;
   if (c.part === 'lane') {
     const at = atHung(world, h);
     const f = at === null ? null : HUNG[at];
@@ -78,7 +78,7 @@ const linen: For = (world) => {
     const n = forward(yawTo(f, h.pos));
     return { does: 'pull', x: f.x + n.x * 0.3 + n.z * 1.36, y: hillY(f.x, f.z) + 1.5, z: f.z + n.z * 0.3 - n.x * 1.36 };
   }
-  if (c.part !== 'bell' || v.rang !== null || flat(h.pos, BELL) > 2.9) return null;
+  if (c.part !== 'bell' || v.rang !== null || (v.comes && !v.hung) || flat(h.pos, BELL) > 2.9) return null;
   const n = forward(yawTo(BELL, h.pos));
   const at = { x: BELL.x + n.x * 0.75 + n.z * 0.8, y: hillY(BELL.x, BELL.z) + 1.35, z: BELL.z + n.z * 0.75 - n.x * 0.8 };
   // Nobody needs telling twice what to do with a bell. If they do, they can have a little while first.

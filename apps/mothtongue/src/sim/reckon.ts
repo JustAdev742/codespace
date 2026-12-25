@@ -64,6 +64,8 @@ export interface Reckoning {
   visit: Visit | null;
   company: Company | null;
   hands: Village | null;
+  /** Puts whoever is going to ask her where they ask it. */
+  ahead?: () => void;
   /** Rings at nothing, since anybody last said so; and how long somebody has been stood in one place. */
   rings: number;
   still: number;

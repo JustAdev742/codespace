@@ -10,6 +10,8 @@ import { LAYER, WAYS } from './textures.ts';
 
 /** How many feet at once can leave rings on the water. */
 export const PLASHES = 8;
+/** How many places there can be that nobody has said anything about. */
+const BARE = 6;
 const rgb = (r: number, g: number, b: number): THREE.Color => new THREE.Color().setRGB(r, g, b);
 
 /** Values every material shares. Change them here and the whole night changes. */
@@ -46,6 +48,11 @@ export const night = {
   uRed: { value: 0 },
   /** Where it is coming from, how far it has got, and nought if there is no such thing. */
   uQuiet: { value: new THREE.Vector4(0, 0, 0, 0) },
+  /** For when it goes the other way: how far it had got, and the places where there still isn't anything. */
+  uWas: { value: new THREE.Vector3(0, 0, 0) },
+  /** One for anything that has been brought there since. */
+  uBrought: { value: 0 },
+  uBare: { value: Array.from({ length: BARE }, () => new THREE.Vector3(0, 0, 0)) },
   /** The small fire by the gate, for anything that can see it in a puddle. */
   uSmallFire: { value: new THREE.Vector4(0, 1, 0, 0) },
   /** How tall each of them is. */
@@ -286,12 +293,19 @@ vec2 ringsAt(vec2 p) {
  */
 export const QUIET = /* glsl */ `
 uniform vec4 uQuiet;
+uniform float uBrought;
+uniform vec3 uWas;
+uniform vec3 uBare[${BARE}];
 float sinceQuiet(vec2 p) {
-  if (uQuiet.w < 0.5) return -1.0;
+  if (uQuiet.w < 0.5 || uQuiet.w * uBrought > 1.5) return -1.0;
   vec2 d = p - uQuiet.xy;
   // It goes along some lanes before others.
   float round = atan(d.y, d.x);
-  return (uQuiet.z - length(d) + 1.1 * sin(round * 9.0 + 0.7) + 0.7 * sin(round * 23.0 + d.x * 0.21)) / 5.5;
+  float ragged = 1.1 * sin(round * 9.0 + 0.7) + 0.7 * sin(round * 23.0 + d.x * 0.21);
+  if (uQuiet.w < 1.5) return (uQuiet.z - length(d) + ragged) / 5.5;
+  float s = (length(d) - uQuiet.z + ragged) / 5.5;
+  for (int i = 0; i < ${BARE}; i++) s = max(s, (uBare[i].z - distance(p, uBare[i].xy) + 0.4 * ragged) / 2.2);
+  return min(s, (uWas.z - distance(p, uWas.xy) + ragged) / 5.5);
 }`;
 /** What is standing comes down a little, as whatever was holding it up comes out. */
 const SAG = /* glsl */ `if (uQuiet.w > 0.5) {
@@ -305,6 +319,8 @@ const SAG = /* glsl */ `if (uQuiet.w > 0.5) {
   transformed.y -= loose * loose * (0.5 + 1.5 * own) * min(1.0, max(0.0, transformed.y) * 0.6 + 0.2);
   transformed.xz += loose * uWind.xz * (0.2 + 0.5 * own) * 0.5;
 }`;
+/** For the uniforms of anything that didn't come up out of the ground there. */
+export const BROUGHT = { value: 1 };
 const LINEN = tint('linen', 0.92)
   .map((v) => v.toFixed(4))
   .join(', ');
@@ -603,7 +619,7 @@ export function paint(o: PaintOptions = {}): THREE.MeshStandardMaterial {
   const figure = { value: o.figure ?? 0 };
   if (o.vast) m.defines = { ...m.defines, VAST: 1 };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, night, { uBump: bump, uBoilAmount: boil, uWorn: worn, uFigure: figure }, o.uniforms ?? {});
+    Object.assign(s.uniforms, night, { uBump: bump, uBoilAmount: boil, uWorn: worn, uFigure: figure }, o.figure ? { uBrought: BROUGHT } : {}, o.uniforms ?? {});
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
@@ -908,7 +924,8 @@ ${o.tint ?? ''}`,
       )
       .replace(
         '#include <aomap_fragment>',
-        /* glsl */ `reflectedLight.indirectDiffuse *= vSurf.w * (0.75 + 0.25 * grain.hollow);
+        // Where there was a wall there is still something of a mark, but it is nobody's shadow.
+        /* glsl */ `reflectedLight.indirectDiffuse *= ${o.ground ? 'mix(vSurf.w, 1.0, 0.7 * linen)' : 'vSurf.w'} * (0.75 + 0.25 * grain.hollow);
 reflectedLight.indirectSpecular *= vSurf.w;
 reflectedLight.directSpecular *= vSurf.w${o.ground ? ' * mix(0.4, 1.5, damp) * (1.0 - 0.8 * pool)' : ''};`,
       )

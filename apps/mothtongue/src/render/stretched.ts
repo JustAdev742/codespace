@@ -11,7 +11,7 @@ import { thinner } from './coarse.ts';
 import { Press, sheet, type Sheet } from './draft.ts';
 import { OVER, satin } from './hoop.ts';
 import { heightFor, type Likeness } from './likeness.ts';
-import { paint } from './paint.ts';
+import { BROUGHT, paint } from './paint.ts';
 import { merge, pair, spotsOf, type Put } from './set.ts';
 
 const N = 640;
@@ -49,7 +49,8 @@ export class Stretched {
   readonly group = new THREE.Group();
   private readonly hung: Hung[] = [];
   private frames: THREE.Mesh | null = null;
-  private count = -1;
+  /** Where they are standing. */
+  private count = '';
   private readonly press = new Press(N, BROAD);
   private readonly page = new THREE.Scene();
   private readonly flat = new THREE.OrthographicCamera((-OVER * BROAD) / 2, (OVER * BROAD) / 2, OVER / 2, -OVER / 2, 0, 1);
@@ -91,7 +92,7 @@ export class Stretched {
       const [fast, pulled, holes] = [{ value: 0 }, { value: 0 }, { value: 0 }];
       const mat = paint({
         key: 'stretched', loose: true, side: THREE.DoubleSide,
-        uniforms: { uSewn: { value: on.texture }, uFast: fast, uPulled: pulled, uHoles: holes },
+        uniforms: { uSewn: { value: on.texture }, uFast: fast, uPulled: pulled, uHoles: holes, uBrought: BROUGHT },
         sway: /* glsl */ `{
   // The wind gets behind it.
   vec2 in1 = 1.0 - pow(abs(vec2(transformed.x / ${(WIDE / 2).toFixed(3)}, (transformed.y - ${MIDDLE.toFixed(3)}) / ${(HIGH / 2).toFixed(3)})), vec2(2.4));
@@ -102,7 +103,6 @@ export class Stretched {
         declareFragment: PICTURE,
         tint: /* glsl */ `{
   vec2 at = vec2(vRest.x / ${WIDE.toFixed(3)} + 0.5, (vRest.y - ${(MIDDLE - HIGH / 2).toFixed(3)}) / ${HIGH.toFixed(3)});
-  if (!gl_FrontFacing) at = at;
   vec4 s = texture2D(uSewn, at);
   float on = clamp(s.a * 1.15, 0.0, 1.0);
   // Off to the side there is a shadow of it, and where it was there are holes.
@@ -111,7 +111,11 @@ export class Stretched {
   if (gl_FrontFacing) {
     diffuseColor.rgb *= 1.0 - 0.45 * under * (1.0 - on);
     diffuseColor.rgb = mix(diffuseColor.rgb, silk, on);
-  } else diffuseColor.rgb *= 1.0 - 0.25 * on;
+  } else {
+    // The back of it is only the ends of everything, but anybody could see what it was.
+    float ends = 0.5 + 0.5 * sin(at.x * 420.0 + 7.0 * sin(at.y * 90.0)) * sin(at.y * 310.0 + 5.0 * sin(at.x * 70.0));
+    diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.3 * under), silk * 0.62, on * (0.45 + 0.4 * ends));
+  }
   float in2 = min(min(at.x, 1.0 - at.x) * ${WIDE.toFixed(3)}, min(at.y, 1.0 - at.y) * ${HIGH.toFixed(3)});
   // Gone all the way round, twice, by somebody who does it for a living.
   float hem = max(smoothstep(0.011, 0.007, abs(in2 - 0.05)), smoothstep(0.011, 0.007, abs(in2 - 0.078)));
@@ -132,19 +136,21 @@ export class Stretched {
 
   /** Puts so many of them where they go, with nothing on them yet. */
   stand(at: readonly { x: number; y: number; z: number; yaw: number }[]): void {
+    const where = at.map((p) => `${p.x.toFixed(1)},${p.z.toFixed(1)}`).join(' ');
     if (this.frames) {
-      if (at.length === this.count) return;
+      if (this.count === where) return;
       this.group.remove(this.frames);
       thinner.drop(this.frames);
       this.frames.geometry.dispose();
       this.frames = null;
     }
-    this.count = at.length;
+    this.count = where;
+    for (const h of this.hung) h.mesh.visible = false;
     if (at.length === 0) return;
     const puts: Put[] = at.map((p) => ({ made: this.made.tenterframe, ...p }));
     const y = Math.min(...puts.map((p) => p.y));
     const low = puts.map((p) => ({ ...p, y: p.y - y }));
-    this.frames = pair(geometryOf(merge(low.map((p) => ({ b: p.made.skin, p })))), geometryOf(merge(low.map((p) => ({ b: p.made.shade, p })))), paint({ key: 'still', loose: true }), spotsOf(low));
+    this.frames = pair(geometryOf(merge(low.map((p) => ({ b: p.made.skin, p })))), geometryOf(merge(low.map((p) => ({ b: p.made.shade, p })))), paint({ key: 'still', loose: true, uniforms: { uBrought: BROUGHT } }), spotsOf(low));
     this.frames.position.y = y;
     this.group.add(this.frames);
     this.hung.forEach((h, i) => {

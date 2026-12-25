@@ -655,7 +655,8 @@ interface Glove {
   /** `at` is how far round. */
   color: (up: number, at: number, p: P3, h: number) => Rgb | null;
   glow: (up: number, at: number, p: P3) => number;
-  under: (up: number) => Rgb;
+  /** So far up from the fingertips, and over which corner of whatever they have on already. */
+  under: (up: number, i: number) => Rgb;
 }
 
 /** Sewn over her own hands, so that they do whatever hers do. The bones are her own. */
@@ -683,7 +684,7 @@ export function gloves(o: Pattern, like: Baked, joints: readonly P3[], g: Glove)
     const p = corner(like.position, i);
     const n = corner(like.normal, i);
     const u = up(p);
-    const id = o.cloth(add(p, n, 0.0035), n, g.under(u), ordOf(u), holds[i] as Hold);
+    const id = o.cloth(add(p, n, 0.0035), n, g.under(u, i), ordOf(u), holds[i] as Hold);
     ids2.set(i, id);
     return id;
   };

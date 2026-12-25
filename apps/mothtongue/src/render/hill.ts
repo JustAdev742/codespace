@@ -11,7 +11,8 @@ import type { P3, Skin } from '../sculpt/kit.ts';
 import { BRONZE, NAME_BOARD, WRITTEN } from '../sculpt/thrums.ts';
 import type { ThingName } from '../sculpt/things.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
-import { climbing, type First, type Part } from '../sim/first.ts';
+import { climbing, since, type First, type Part } from '../sim/first.ts';
+import { FROM_THE_GRASS, IN_THE_GRASS, swing } from '../sim/linen.ts';
 import {
   AWAY_WEST, BANKS, BARREL, BASKET, BEACH, BELL, BENCH, BOLLARD, CART, COOP, FERRY, FERRY_YAW, GATE, HOUSES, JETTY, JETTY_WEST, LADDER, LANE, ORCHARD, STREAM, STREET, SUNSET, TABLE, TOP, WALL_YAW, WEDGE, WHEEL,
   YARD_WALL, downhill, hillY, offStream, streamAt, type HouseId,
@@ -228,15 +229,18 @@ function inOrder(into: Skinned, from: number, along: (p: P3) => number): void {
 }
 
 /** Round the bell, twice, so that there is always one to read; and across the board over the gate, both ways. */
-function writeOn(home: string): { bell: THREE.BufferGeometry; gate: THREE.BufferGeometry } {
+function writeOn(all: readonly string[]): { bell: THREE.BufferGeometry; gate: THREE.BufferGeometry } {
   const bell = empty();
-  const wide = setLine(home).width / 14;
+  const names = all.filter((n, i) => all.indexOf(n) === i);
   const r = WRITTEN.out(WRITTEN.y + WRITTEN.high / 2);
-  const high = Math.min(WRITTEN.high, (r * Math.PI * 0.8) / wide);
-  const y = WRITTEN.y + (WRITTEN.high - high) / 2;
   const cast: Skin = { ...tinted(BRONZE, 2.1, 0.03), rough: 0.24 };
   const behind: Skin = { ...tinted(BRONZE, 0.28), rough: 0.6 };
-  for (const turn of [0, Math.PI]) {
+  for (const [side, turn] of [0, Math.PI].entries()) {
+    // One of them on one side of it and one on the other, if there are two.
+    const home = names[side % names.length] ?? '';
+    const wide = setLine(home).width / 14;
+    const high = Math.min(WRITTEN.high, (r * Math.PI * 0.8) / wide);
+    const y = WRITTEN.y + (WRITTEN.high - high) / 2;
     const round: Face = {
       at: (s, h, d = 0) => {
         const a = turn + s / r;
@@ -264,15 +268,19 @@ function writeOn(home: string): { bell: THREE.BufferGeometry; gate: THREE.Buffer
   }
   const gate = empty();
   const x = GATE.half + 0.12;
-  const tall = Math.min(0.285, (x * 1.72) / wide);
   const white: Skin = { ...tinted({ ...BRONZE, color: tint('oatPale', 1.35) }, 1), layer: 'brush', scale: 2, rough: 0.8, fuzz: 0 };
-  const low = (NAME_BOARD.y0 + NAME_BOARD.y1) / 2 - tall / 2;
-  for (const m of [1, -1]) {
-    const from = gate.position.length / 3;
-    const f = faceOf(-x * m, 0.03 * m, x * m, 0.03 * m);
-    letters(gate, f, home, f.long / 2, low, tall, 0.04, white, 0.021);
-    inOrder(gate, from, (p) => clamp((p[0] * m) / (wide * tall) + 0.5, 0, 1));
-  }
+  // Two of them have to share the board, one over the other.
+  names.forEach((home, i) => {
+    const wide = setLine(home).width / 14;
+    const tall = Math.min(names.length > 1 ? 0.15 : 0.285, (x * 1.72) / wide);
+    const low = (NAME_BOARD.y0 + NAME_BOARD.y1) / 2 - tall / 2 + (names.length > 1 ? 0.115 - i * 0.23 : 0);
+    for (const m of [1, -1]) {
+      const from = gate.position.length / 3;
+      const f = faceOf(-x * m, 0.03 * m, x * m, 0.03 * m);
+      letters(gate, f, home, f.long / 2, low, tall, 0.04, white, names.length > 1 ? 0.015 : 0.021);
+      inOrder(gate, from, (p) => clamp((p[0] * m) / (wide * tall) + 0.5, 0, 1));
+    }
+  });
   return { bell: geometryOf(pack(bell)), gate: geometryOf(pack(gate)) };
 }
 const wrapTo = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -306,14 +314,19 @@ const POTS: readonly Pot[] = (
 /** How late it is, and it is only ever getting later. */
 const LATE: Record<Part, number> = { yard: -2, evening: -1.96, gather: -1.9, toast: -1.86, lost: -1.8, marl: -1.76, leave: -1.68, landing: -1.6, asked: -1.57, crossing: -1.52, overboard: -1.49, ashore: -1.44, away: -1.32 };
 export const lateness = (f: First): number => LATE[f.part];
-
-/** How far the Quiet has got past here: one, and there is no colour left in it; two, and there is nothing. */
-export const since = (f: First, x: number, z: number): number => (f.quiet.front <= 0 ? -1 : (f.quiet.front - Math.hypot(x - f.quiet.x, z - f.quiet.z)) / 5.5);
+/** And the last morning there is: before it is light, and then with the sun just up, and then up. */
+const DAWN: Readonly<Record<string, number>> = { lane: 0.5, asked: 0.55, rises: 1.05, bell: 1.45 };
+export { since };
 
 export class HillSet {
   readonly group = new THREE.Group();
   /** What time it was a moment ago. */
   day = -2;
+  private readonly hook = new THREE.Vector3();
+  /** Whose each of them was. */
+  private readonly houses = new Map<HouseId, THREE.Object3D>();
+  /** The first of them, that was poured that morning. It is lying where it fell, and nobody has ever said so. */
+  private readonly fallen: THREE.Group = new THREE.Group();
   readonly bell: THREE.Object3D;
   private readonly standing: Standing[] = [];
   private readonly leaf: THREE.Object3D;
@@ -325,7 +338,7 @@ export class HillSet {
   private readonly flap: THREE.Object3D;
   private readonly rope: THREE.Object3D;
   readonly goat: THREE.Object3D;
-  private readonly names: { bell: THREE.Mesh; gate: THREE.Mesh };
+  private readonly names: { bell: THREE.Mesh; gate: THREE.Mesh; first: THREE.Mesh };
   private readonly smoke: THREE.Mesh;
   private readonly grass: THREE.InstancedMesh[];
   private readonly lent: Lent = {
@@ -381,7 +394,11 @@ export class HillSet {
     };
 
     g.add(...makeHill(), makeRiver({ at: (t) => ({ x: streamAt(lerp(250, -250, t)), z: lerp(250, -250, t) }), half: () => BANKS + 3.3, level: STREAM, town: false, under: 5.4 }));
-    for (const id of OF) stays(lone(id, HOUSES[id].x, hillY(HOUSES[id].x, HOUSES[id].z), HOUSES[id].z, HOUSES[id].yaw, wall));
+    for (const id of OF) {
+      const m = lone(id, HOUSES[id].x, hillY(HOUSES[id].x, HOUSES[id].z), HOUSES[id].z, HOUSES[id].yaw, wall);
+      this.houses.set(id, m);
+      stays(m);
+    }
 
     // The yard, and what is in the way out of it.
     stays(
@@ -499,10 +516,27 @@ export class HillSet {
 
     const paper = written();
     const blank = new THREE.BufferGeometry();
-    this.names = { bell: new THREE.Mesh(blank, paper), gate: new THREE.Mesh(blank, paper) };
+    this.names = { bell: new THREE.Mesh(blank, paper), gate: new THREE.Mesh(blank, paper), first: new THREE.Mesh(blank, paper) };
     this.bell.add(this.names.bell);
     gate.add(this.names.gate);
-    this.names.bell.receiveShadow = this.names.gate.receiveShadow = true;
+    this.names.bell.receiveShadow = this.names.gate.receiveShadow = this.names.first.receiveShadow = true;
+    // On its side, with a good part of it in the ground.
+    const { x: gx, z: gz } = IN_THE_GRASS;
+    const down = shaded('bell', still);
+    down.add(this.names.first);
+    this.fallen.add(down);
+    // On its side, with its lip dug in, and what is written on it to the lane. Nobody has turned it over to look.
+    const face = new THREE.Vector3(FROM_THE_GRASS.x - gx, 0, FROM_THE_GRASS.z - gz).normalize();
+    face.y = 0.2;
+    face.normalize();
+    const up = new THREE.Vector3(0, 1, 0).addScaledVector(face, -face.y).normalize();
+    const side = new THREE.Vector3().crossVectors(up, face).normalize();
+    const over = 1.2;
+    const axis = up.multiplyScalar(Math.cos(over)).addScaledVector(side, -Math.sin(over));
+    this.fallen.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(axis, face), axis, face));
+    this.fallen.position.set(gx, hillY(gx, gz) + 0.13, gz);
+    this.fallen.visible = false;
+    g.add(this.fallen);
 
     this.smoke = chimneySmoke(POTS);
     g.add(this.smoke);
@@ -511,15 +545,16 @@ export class HillSet {
     g.visible = false;
   }
 
-  /** Whatever it was called, somebody has been and written it up. */
-  name(home: string): void {
-    const w = writeOn(home);
-    for (const k of ['bell', 'gate'] as const) {
-      const m = this.names[k];
-      if (m.geometry.hasAttribute('position')) m.geometry.dispose();
-      m.geometry = w[k];
-      m.geometry.computeBoundingSphere();
-    }
+  /** Whatever it was called, somebody has been and written it up. If two people have said two things, it says both. */
+  name(home: string | readonly string[]): void {
+    const w = writeOn(typeof home === 'string' ? [home] : home);
+    for (const k of ['bell', 'gate'] as const) this.puts(k, w[k]);
+  }
+  private puts(k: 'bell' | 'gate' | 'first', g: THREE.BufferGeometry): void {
+    const m = this.names[k];
+    if (m.geometry.hasAttribute('position')) m.geometry.dispose();
+    m.geometry = g;
+    m.geometry.computeBoundingSphere();
   }
 
   /** The evening before, with everybody still in it. */
@@ -531,8 +566,16 @@ export class HillSet {
     night.uQuiet.value.set(0, 0, 0, 0);
     night.uRed.value = 0;
     NAME_GONE.value = 0;
+    this.fallen.visible = false;
     if (!f) return;
-    this.name(f.home);
+    // The last time she is up here it says whatever she has put.
+    const v = world.cost?.hands;
+    if (v) {
+      this.day = DAWN[world.cost?.part ?? 'lane'] ?? DAWN.lane!;
+      this.puts('first', writeOn([f.home]).bell);
+      const put = v.names.filter(Boolean);
+      if (put.length) this.name(put);
+    } else this.name(f.home);
     for (const [i, j] of [JETTY, JETTY_WEST].entries()) {
       STANDING[i + 1]?.at.set(j.x, j.z, Math.cos(j.yaw), Math.sin(j.yaw));
       STANDING[i + 1]?.size.set(j.hx, j.hz, j.deck, 1.1);
@@ -545,17 +588,33 @@ export class HillSet {
     if (!f) return null;
     const t = night.uTime.value;
     const her = world.heroes[0]?.pos ?? eye;
-    this.day = approach(this.day, lateness(f), dt * 0.012);
     const q = f.quiet;
-    night.uQuiet.value.set(q.x, q.z, q.front, q.front > 0.5 ? 1 : 0);
+    const v = world.cost?.hands ?? null;
+    this.day = v ? approach(this.day, DAWN[world.cost?.part ?? 'lane'] ?? 1, dt * 0.035) : approach(this.day, lateness(f), dt * 0.012);
+    night.uQuiet.value.set(q.x, q.z, q.front, q.back ? 2 : q.front > 0.5 ? 1 : 0);
+    if (q.back) {
+      night.uWas.value.set(q.back.was.x, q.back.was.z, q.back.was.front);
+      night.uBare.value.forEach((b, i) => {
+        const n = q.back?.bare[i];
+        b.set(n?.x ?? 0, n?.z ?? 0, n?.r ?? -99);
+      });
+    }
     night.uRed.value = q.red;
     NAME_GONE.value = q.name;
+    this.fallen.visible = v !== null && since(f, IN_THE_GRASS.x, IN_THE_GRASS.z) < 2;
+    // Nobody has ever seen one of those that somebody has only been told about.
+    const real = (m: THREE.Object3D): boolean => {
+      if (!v || !v.houses.length) return true;
+      for (const [id, o] of this.houses) if (o === m) return v.houses.some((h) => h.id === id && h.how === 'known');
+      return true;
+    };
 
     // Whatever the Quiet has been right through isn't there, and neither is what it stood in front of.
     for (const s of this.standing) {
       const gone = since(f, s.at.x, s.at.z);
-      const last = (q.front - Math.hypot(s.at.x - q.x, s.at.z - q.z) - s.r - 1.8) / 5.5;
-      s.mesh.visible = last < 2;
+      const d = Math.hypot(s.at.x - q.x, s.at.z - q.z);
+      const last = q.back ? (d - s.r - 1.8 - q.front) / 5.5 : (q.front - d - s.r - 1.8) / 5.5;
+      s.mesh.visible = last < 2 && real(s.mesh);
       const sunk = smooth((gone - 0.75) / 1.25);
       for (const c of s.shades) if (c.layers.mask === 1 << SHADE_LAYER) {
         c.position.y = -3.6 * sunk;
@@ -564,7 +623,9 @@ export class HillSet {
     }
     for (const m of this.grass) {
       const b = m.boundingSphere as THREE.Sphere;
-      m.visible = (q.front - Math.hypot(b.center.x - q.x, b.center.z - q.z) - b.radius) / 5.5 < 2.3 && eye.distanceTo(b.center) < b.radius + (m.name === 'lawn' ? LAWN : 60);
+      const d = Math.hypot(b.center.x - q.x, b.center.z - q.z);
+      const none = q.back ? Math.min(d - b.radius - q.front, q.back.was.front - Math.hypot(b.center.x - q.back.was.x, b.center.z - q.back.was.z) - b.radius) : q.front - d - b.radius;
+      m.visible = none / 5.5 < 2.3 && eye.distanceTo(b.center) < b.radius + (m.name === 'lawn' ? LAWN : 60);
     }
 
     this.driven = approach(this.driven, f.wedge, dt * 9);
@@ -573,17 +634,24 @@ export class HillSet {
     this.wedge.position.z = WEDGE.z + Math.cos(w) * (-0.12 + 0.14 * this.driven);
     this.leaf.rotation.y = -1.85 * f.gate;
     // Nobody has rung it, but it is up there, and there is always some air moving.
-    this.bell.rotation.set(0.012 * Math.sin(t * 1.1), BELL.yaw, 0.02 * Math.sin(t * 0.83 + 1));
+    // Only the once does anybody, and then it goes about the loops that it hangs by.
+    const over = v && v.rang !== null ? swing(0, world.t - v.rang).bell : 0;
+    const LOOPS = 1.04;
+    this.bell.rotation.set(0.012 * Math.sin(t * 1.1) + over, BELL.yaw, 0.02 * Math.sin(t * 0.83 + 1), 'YXZ');
+    this.hook.set(0, LOOPS, 0).applyEuler(this.bell.rotation);
+    this.bell.position.set(BELL.x - this.hook.x, hillY(BELL.x, BELL.z) + BELL.high + LOOPS - this.hook.y, BELL.z - this.hook.z);
 
     const b = f.ferry;
-    const over = clamp(1 - b.tilt * 1.4, 0, 1);
+    const upright = clamp(1 - b.tilt * 1.4, 0, 1);
     STANDING[0]?.at.set(b.x, b.z, Math.cos(FERRY_YAW), Math.sin(FERRY_YAW));
-    STANDING[0]?.size.set(FERRY.hx, FERRY.hz, lerp(0.42, 0.8, over), lerp(0, 1.9, over));
+    STANDING[0]?.size.set(FERRY.hx, FERRY.hz, lerp(0.42, 0.8, upright), lerp(0, 1.9, upright));
     this.ferry.position.set(b.x, STREAM + 0.02 * Math.sin(t * 1.3) - 0.02 * smooth((b.tilt - 0.3) / 0.7), b.z);
     // That was the end of the rope, as well. Nobody will miss it until tomorrow.
     this.rope.position.y = STREAM - (f.part === 'overboard' ? 2.2 * smooth((f.t - 3) / 1.6) : f.part === 'ashore' || f.part === 'away' ? 2.2 : 0);
     this.ferry.rotation.set(0.014 * Math.sin(t * 1.1 + 1), FERRY_YAW, 2.86 * b.tilt + 0.02 * Math.sin(t * 1.7), 'YXZ');
 
+    // Nobody has left anything about, the last time.
+    if (v) this.basket.visible = this.hen.visible = this.flap.visible = this.goat.visible = false;
     for (const l of f.loads) {
       const held = world.heroes.find((h) => h.arms === l.id);
       if (l.id === 'basket') {
@@ -607,7 +675,9 @@ export class HillSet {
 
     const flick = (i: number): number => 1 + 0.08 * Math.sin(t * 9.1 + i * 2) + 0.06 * Math.sin(t * 15.7 + i) + 0.04 * Math.sin(t * 27.3 + i * 5);
     const { fire, small, lamp, flames } = this.lent;
-    const out = (p: Vec3): number => 1 - smooth(since(f, p.x, p.z) * 1.2);
+    const burns = !v || v.houses.some((h) => h.id === 'foundry' && h.how === 'known');
+    const bakes = !v || v.houses.some((h) => h.id === 'bakery' && h.how === 'known');
+    const out = (p: Vec3): number => ((p === MOUTH ? burns : bakes) ? 1 - smooth(since(f, p.x, p.z) * 1.2) : 0);
     fire.at.set(MOUTH.x, MOUTH.y, MOUTH.z);
     fire.color.copy(FIRELIGHT);
     fire.power = 27 * flick(0) * out(MOUTH) * (1 - smooth((Math.hypot(her.x - MOUTH.x, her.z - MOUTH.z) - 14) / 8));

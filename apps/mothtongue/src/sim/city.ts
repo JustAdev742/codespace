@@ -46,6 +46,8 @@ export const PUT_OUT = { u: -6.6, v: 10.4 } as const;
 export const LEANS = { u: -7.2, v: 0.6 } as const;
 export const OUT_THERE = { lark: { u: 1.9, v: 9.6, face: -2.4, seat: 0.4 }, tack: { u: -1.9, v: 13.6, face: 0.7 } } as const;
 
+/** What there is to stand on in there. It is a step up. */
+export const BOARDS = SQUARE + 0.05;
 /** Her front room, with a bucket in it, and eleven chairs, three of them upstairs. The square is out of the window. */
 export const ROOM = { u0: 12.35, u1: 17.3, v0: -6.3, v1: -1.1, high: 2.55 } as const;
 export const HEARTH = { u: 17.0, v: -3.7 } as const;

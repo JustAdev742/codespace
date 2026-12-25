@@ -5,11 +5,12 @@ import * as THREE from 'three';
 import type { Made } from '../sculpt/jobs.ts';
 import type { ThingName } from '../sculpt/things.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
-import { ARCHWAY, CASEMENT, CHAIRS, DESK, FRAMES, HEARTH, HERS, HOUSES, PLINTH, ROOM, STALLS, STANDS_AT, STOOL, TROUGH, cityAt } from '../sim/city.ts';
+import { SECOND } from '../sim/chair.ts';
+import { ARCHWAY, BOARDS, CASEMENT, CHAIRS, DESK, FRAMES, HEARTH, HERS, HOUSES, LAST_CHAIR, PLINTH, ROOM, STALLS, STANDS_AT, STOOL, TROUGH, cityAt } from '../sim/city.ts';
 import type { World } from '../sim/types.ts';
 import { uplandY } from '../sim/upland.ts';
 import { SQUARE, inTown, toTown, townYaw } from '../sim/valley.ts';
-import { clamp, lerp, smooth } from '../sim/vec.ts';
+import { clamp, forward, lerp, smooth } from '../sim/vec.ts';
 import { pile } from './fire.ts';
 import { chimneySmoke, type Pot } from './morning.ts';
 import { hash, noise3 } from './noise.ts';
@@ -70,8 +71,10 @@ export class CitySet {
   /** Everything of hers that is only there when somebody is in it; and the outside of it, when nobody is. */
   private readonly hers: THREE.Group;
   private readonly house: THREE.Mesh;
+  private readonly stalls: THREE.Mesh;
   private readonly shutters: THREE.Mesh[] = [];
   private readonly ropes: THREE.Mesh[] = [];
+  private readonly second: THREE.Mesh;
   private readonly glow: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
 
   constructor(made: Things) {
@@ -114,7 +117,7 @@ export class CitySet {
     lot([4, 6, 7].map(house), wall);
     this.house = lot([house(HERS.k)], wall);
     lot([put('clerksdesk', DESK.u, DESK.v, Math.PI / 2), put('plinth', PLINTH.u, PLINTH.v, 0.5)]);
-    lot([put('coatstall', STALLS[0].u, STALLS[0].v, STALLS[0].turn), put('teethstall', STALLS[1].u, STALLS[1].v, STALLS[1].turn)]);
+    this.stalls = lot([put('coatstall', STALLS[0].u, STALLS[0].v, STALLS[0].turn), put('teethstall', STALLS[1].u, STALLS[1].v, STALLS[1].turn)]);
     lot([put('stoodsign', -2.9, -9.4, 0.25), put('theirbanner', -6.4, -12.9, 0.62), put('theirbanner', 7.4, -13.4, -0.5, { size: 0.9 })]);
     lot([put('trough', TROUGH.u, TROUGH.v, 0), put('handcart', 5.4, 9.3, 2.2), put('barrel', 4.6, 7.85, 0.4)]);
     this.cloths = new Stretched(made);
@@ -123,13 +126,17 @@ export class CitySet {
 
     // Hers, which has a good deal in it, and nothing that anybody is allowed to touch.
     this.hers = new THREE.Group();
+    this.hers.position.y = BOARDS - SQUARE;
     g.add(this.hers);
     lone('herroom', still, this.hers);
     lot(CHAIRS.map((c, i) => put('plainchair', c.u, c.v, c.face, { up: 0, size: 0.97 + 0.05 * hash(i + 3) })), still, this.hers);
     for (const c of CHAIRS) this.ropes.push(lot([put('chairrope', c.u, c.v, c.face, { up: 0 })], still, this.hers));
-    lot([put('barrel', ROOM.u0 + 0.4, ROOM.v1 - 0.55, 0.4, { up: 0, size: 0.72 })], still, this.hers);
+    this.ropeY = this.ropes[0]?.position.y ?? 0;
+    lot([put('barrel', ROOM.u0 + 0.4, ROOM.v1 - 0.55, 0.4, { up: 0, size: 0.72 }), put('stool', STOOL.u, STOOL.v, 0.4, { up: 0 })], still, this.hers);
+    this.second = lot([put('stool', SECOND.u, SECOND.v, 1.9, { up: 0 })], still, this.hers);
     for (const m of [-1, 1]) {
-      const s = lot([put('hershutter', 0, 0, 0, { up: 0 })], still, this.hers);
+      // Made where nought is, because each of them has got a hinge to go on.
+      const s = lot([{ made: made.hershutter, x: 0, y: 0, z: 0 }], still, this.hers);
       s.userData.m = m;
       this.shutters.push(s);
     }
@@ -148,15 +155,17 @@ export class CitySet {
 
   /** There is one for everything that is said of her. */
   stand(n: number): void {
+    this.group.add(this.cloths.group);
     this.cloths.stand(FRAMES.slice(0, n).map((f) => ({ ...cityAt(f.u, f.v), yaw: townYaw(f.turn) })));
   }
 
   /** The leaves of her shutters, from folded right back to not there being a window. */
   private shut(k: number): void {
-    const a = lerp(2.5, 0, smooth(k));
+    // Flat back against the wall, on the inside.
+    const a = lerp(-2.95, 0, smooth(k));
     for (const s of this.shutters) {
       const m = s.userData.m as number;
-      const at = inTown(ROOM.u0 + 0.06, CASEMENT.v + m * CASEMENT.half);
+      const at = inTown(ROOM.u0 + 0.07, CASEMENT.v + m * CASEMENT.half);
       s.position.set(at.x, SQUARE + CASEMENT.sill, at.z);
       s.rotation.set(0, townYaw(Math.PI / 2) + (m > 0 ? 0 : Math.PI) + m * a, 0);
       s.scale.set(1, 1, m > 0 ? 1 : -1);
@@ -167,12 +176,15 @@ export class CitySet {
     const c = world.cost;
     const { u, v } = toTown(eye.x, eye.z);
     const here = c !== null && (c.scene === 'city' || c.scene === 'chair') && world.upland !== null && Math.hypot(u, v) < SEEN;
-    this.group.visible = this.cloths.group.visible = here;
+    this.group.visible = here;
     if (!here || !c) return false;
+    this.cloths.group.visible = true;
     void dt;
     const indoors = c.scene === 'chair' && c.part !== 'step';
     this.hers.visible = indoors;
     this.house.visible = !indoors;
+    // They pack up at dusk, and it is on their pitch that all of those people have been kneeling.
+    this.stalls.visible = c.scene !== 'chair';
     // The sun comes in through a wall that isn't there, so that wall had better still be in its way.
     for (const s of this.house.children) if (s.layers.mask === 1 << SHADE_LAYER) s.visible = true;
     this.smoke.visible = !indoors;
@@ -180,21 +192,28 @@ export class CitySet {
     const t = night.uTime.value;
     const flick = 1 + 0.05 * Math.sin(t * 13) + 0.04 * Math.sin(t * 21);
     const day = world.country?.day ?? 1;
-    this.glow.visible = indoors || day < -0.6;
+    this.glow.visible = !indoors && day < -0.6;
     if (indoors) {
       lent.lamp.color.copy(LAMPLIGHT);
       this.shut(c.company?.shut ?? 0);
+      this.second.visible = world.heroes.length > 1;
+      // They come off when somebody wants to sit down, and at no other time.
+      const s0 = c.part === 'sits' && c.once.includes('rope') ? c.t - c.n : -1;
+      const its = world.rival && c.used.till ? c.t - (c.used.till - 2.6) : -1;
+      this.ropes.forEach((_, i) => this.freed(i, i === LAST_CHAIR ? s0 : i === LAST_CHAIR + 1 ? its : -1));
       // A fire, that she keeps in herself; and there is a candle on the sill for anybody who wants to look in.
       const h = inTown(HEARTH.u - 0.28, HEARTH.v);
       lent.fire.at.set(h.x, SQUARE + 0.62, h.z);
       lent.fire.power = 15 * flick;
       lent.fire.reach = 9;
       lent.flames.push(...pile(h.x, SQUARE + 0.16, h.z, 0.13, 0.6, 4, 5));
-      const s = inTown(ROOM.u0 + 0.2, CASEMENT.v + 0.4);
-      this.glow.position.set(s.x, SQUARE + CASEMENT.sill + 0.16, s.z);
-      lent.small.at.set(s.x, SQUARE + CASEMENT.sill + 0.34, s.z);
-      lent.small.power = 5 * flick;
-      lent.small.reach = 7;
+      const s = inTown(ROOM.u0 - 0.13, CASEMENT.v + 0.4);
+      lent.flames.push({ x: s.x, y: BOARDS + CASEMENT.sill + 0.158, z: s.z, w: 0.034, h: 0.098, heat: 1, seed: 0.4 });
+      // Its light is a bit further in than it is, or it would be nearly all sill.
+      const l = inTown(ROOM.u0 + 0.3, CASEMENT.v + 0.4);
+      lent.small.at.set(l.x, BOARDS + CASEMENT.sill + 0.34, l.z);
+      lent.small.power = 3.6 * flick * (1 - 0.7 * (c.company?.shut ?? 0));
+      lent.small.reach = 6;
       const [from, to] = [inTown(STOOL.u + 0.2, STOOL.v + 0.4), inTown(STOOL.u + 0.2, STOOL.v - 1.6)];
       lent.lamp.at.set(from.x, SQUARE + 2.35, from.z);
       lent.lamp.to.set(to.x, SQUARE + 0.5, to.z);
@@ -229,9 +248,15 @@ export class CitySet {
     }
     return true;
   }
-  /** A chair that somebody has got up and taken the rope off. */
-  freed(i: number, k: number): void {
+  /** So long since somebody took the rope off that one. It slides down off the front, sign and candle and all. */
+  private freed(i: number, since: number): void {
     const r = this.ropes[i];
-    if (r) r.visible = k < 0.5;
+    const c = CHAIRS[i];
+    if (!r || !c) return;
+    const k = clamp(since / 0.55, 0, 1);
+    r.visible = since < 0.62;
+    const f = forward(townYaw(c.face));
+    r.position.set(f.x * 0.34 * k, this.ropeY - 0.42 * k * k, f.z * 0.34 * k);
   }
+  private ropeY = 0;
 }
