@@ -772,11 +772,17 @@ export class Show {
   private breather(): () => Promise<void> {
     let last = performance.now();
     return async () => {
-      if (performance.now() - last < 5) return;
-      await new Promise((go) => setTimeout(go, 4));
+      // A fair share of however long a picture takes on this machine; or, for somebody who is only waiting, the most of it.
+      const share = this.rush ? Math.max(30, this.pictureTime * 1600) : Math.max(5, this.pictureTime * 220);
+      if (performance.now() - last < share) return;
+      await new Promise((go) => setTimeout(go, this.rush ? 0 : 4));
       last = performance.now();
     };
   }
+  /** How long each picture has been taking lately, in seconds. */
+  pictureTime = 1 / 60;
+  /** Nobody is looking at anything until this has been finished. */
+  rush = false;
 
   /** Whoever isn't here already. */
   private async people(made: Country, breath: () => Promise<void>): Promise<Locals> {

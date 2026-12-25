@@ -627,7 +627,9 @@ export class Game {
   }
 
   async skipTo(world: World): Promise<void> {
+    this.hurries++;
     await (world.cost ? this.furthest() : world.first ? this.raise() : world.upland ? this.hills() : this.abroad);
+    this.hurries--;
     const { night } = this;
     if (!night) return;
     this.words.clear();
@@ -645,6 +647,9 @@ export class Game {
     this.opened = 9;
     this.to('play');
   }
+
+  /** How many things there are that somebody is only waiting for. */
+  private hurries = 0;
 
   /** While somebody is busy in the field, everything on the other side of the gate is made, by as many hands as can be spared. */
   private async beyond(cast: Cast, show: Show): Promise<void> {
@@ -1349,6 +1354,10 @@ export class Game {
     if (this.stage === 'dark' || this.room) return this.bench(real, draw);
     const { night, show, print, title, album, stage } = this;
     const u = print.uniforms;
+    if (show) {
+      if (this.drew) show.pictureTime += (Math.min(1.5, real) - show.pictureTime) * 0.12;
+      show.rush = this.hurries > 0 || this.waited;
+    }
     // Whoever has been waiting for somewhere to sit has got it.
     if (this.guest && show?.able && night && stage === 'play') {
       if (joins(night.world)) this.sit(this.guest);
@@ -1475,7 +1484,8 @@ export class Game {
     });
     this.leaning(dt);
     this.listen(dt);
-    if (!draw) return;
+    this.drew = draw && !this.unseen();
+    if (!this.drew) return;
     if (whole) {
       u.uTime.value = light.uTime.value = this.t;
       if (stage === 'sewing' || !show) light.uFire.value.set(-2.6, 1.4, 0.4, 0.42);
@@ -1487,6 +1497,23 @@ export class Game {
       print.print(this.over);
     } else if (show && night) show.draw(night.world);
     this.pace(real);
+  }
+
+  /** Whether the last picture was one. */
+  private drew = true;
+  /** How many there would have been since there stopped being any point. */
+  private blind = 0;
+
+  /**
+   * There is nothing to be seen through a shut eye. And a title that nobody can get past until something has been made
+   * needn't be painted any oftener than it takes to see that it is still there, on anything that finds painting hard:
+   * whatever they are waiting for will come the sooner.
+   */
+  private unseen(): boolean {
+    const dark = this.waited && this.shut >= 1;
+    const slow = this.hurries > 0 && this.stage === 'title' && (this.show?.pictureTime ?? 0) > 0.08;
+    this.blind = dark || slow ? this.blind + 1 : 0;
+    return this.blind > 3 && this.blind % 40 !== 0;
   }
 
   /** Somebody has got to the good bit, and is looking at her. */
