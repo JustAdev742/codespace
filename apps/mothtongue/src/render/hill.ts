@@ -315,7 +315,7 @@ const POTS: readonly Pot[] = (
 const LATE: Record<Part, number> = { yard: -2, evening: -1.96, gather: -1.9, toast: -1.86, lost: -1.8, marl: -1.76, leave: -1.68, landing: -1.6, asked: -1.57, crossing: -1.52, overboard: -1.49, ashore: -1.44, away: -1.32 };
 export const lateness = (f: First): number => LATE[f.part];
 /** And the last morning there is: before it is light, and then with the sun just up, and then up. */
-const DAWN: Readonly<Record<string, number>> = { lane: 0.5, asked: 0.55, rises: 1.05, bell: 1.45 };
+const DAWN: Readonly<Record<string, number>> = { lane: 0.82, asked: 0.92, rises: 1.1, bell: 1.45 };
 export { since };
 
 export class HillSet {

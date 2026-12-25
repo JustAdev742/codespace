@@ -92,6 +92,10 @@ export function about(out: number, along: number): { x: number; z: number } {
   const [f, r] = [forward(BELL.yaw), rightOf(BELL.yaw)];
   return { x: BELL.x + f.x * out + r.x * along, z: BELL.z + f.z * out + r.z * along };
 }
+/** The way anybody goes out again backwards: round behind whoever was humming, over the green, and through the gate. */
+export const WAY_OUT: readonly (readonly [{ readonly x: number; readonly z: number }, number])[] = [
+  [about(3.3, 0.55), 1.42], [{ x: -10.75, z: 3 }, 1.72], [{ x: -13.6, z: 3.1 }, 1.9], [{ x: -16.9, z: 3.95 }, 1.72], [{ x: -20.2, z: 7.1 }, 1.45], [FROM_THE_GRASS, FROM_THE_GRASS.up],
+];
 /** Whoever it is that hums. She has got her back to the lane. */
 export const HUMMING = (() => {
   const p = about(2.05, 1.5);
@@ -436,10 +440,11 @@ function comesUp(world: World, dt: number): void {
     emit(world, { type: 'cost', act: 'risen', n: up.length, part: up.at(-1) ?? '' });
   }
   if (c.part === 'rises' && c.t > (c.used.over ?? 0) + 4.8 && first(world, 'marl')) {
-    // They have all come round it, by the time anybody thinks to look; but for a way in from the lane.
+    // They have all come round it, by the time anybody thinks to look; but for a way in from the lane, and room
+    // to go out of again backwards without treading on somebody.
     const way = Math.atan2(GATE.x - BELL.x, GATE.z - BELL.z);
     let i = 0;
-    const spread = [1.05, -0.95, 1.5, -1.42, 1.95, -1.86, 2.35, -2.3, 1.24, -1.16, 1.72, -1.64, 2.75, -2.7];
+    const spread = [1.48, -0.95, 1.88, -1.42, 2.27, -1.86, 2.64, -2.3, 1.66, -1.16, 2.07, -1.64, 2.97, -2.7];
     for (const s of f.souls) {
       if (s.act === 'gone' || s.key === 'marl') continue;
       const [a, r] = [way + (spread[i % spread.length] as number), 3.9 + (i > 7 && i < 12 ? 1.3 : 0) + 0.24 * Math.sin(i * 2.1)];

@@ -7,7 +7,7 @@ import { openIt } from '../src/player/ahead.ts';
 import { Goer } from '../src/player/goer.ts';
 import { since } from '../src/sim/first.ts';
 import { HOUSES } from '../src/sim/hill.ts';
-import { STONE, pressed } from '../src/sim/linen.ts';
+import { STONE, WAY_OUT, pressed } from '../src/sim/linen.ts';
 import type { Reckoning, Wants } from '../src/sim/reckon.ts';
 import { idle, step } from '../src/sim/step.ts';
 import type { Intent, SimEvent, World } from '../src/sim/types.ts';
@@ -17,6 +17,13 @@ import { ASKS, HEARD, KNOWS, MARL } from '../src/sim/words/linen.ts';
 const LIFE = 'said=bull:3:sweet,river,fire:3,giant:2&off=head,feet,back,shadow&seed=3&home=7&knows=3&stays=1';
 const open = (q: string): World => openIt(new URLSearchParams(q)) as World;
 const cost = (w: World): Reckoning => w.cost as Reckoning;
+type Flat = { readonly x: number; readonly z: number };
+/** How far somebody is from the nearest bit of a straight line. */
+const fromLine = (p: Flat, a: Flat, b: Flat): number => {
+  const [dx, dz] = [b.x - a.x, b.z - a.z];
+  const k = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(p.x - a.x - dx * k, p.z - a.z - dz * k);
+};
 
 /** The whole of it, from the bottom of the lane, with somebody looking on. */
 function up(wants: Wants, look: (w: World, events: readonly SimEvent[]) => void, two = false, dawdles = 0): World {
@@ -60,7 +67,7 @@ test('whoever it is that asks has sat down to do it, however anybody came up the
 test('there is no house anywhere until somebody has said something about it; and if nobody knew, there isn’t one after that', () => {
   for (const keeps of ['none', 'all', ['back', 'head']] as const) {
     const seen = new Map<string, string>();
-    up({ keeps } as unknown as Wants, (w) => {
+    const w = up({ keeps } as unknown as Wants, (w) => {
       const c = cost(w);
       if (c.part === 'lane' || c.part === 'asked' || !w.first) return;
       const t = c.part === 'bell' ? 1e6 : c.t;
@@ -78,6 +85,12 @@ test('there is no house anywhere until somebody has said something about it; and
     if (keeps === 'none') expect(how).not.toContain('told');
     else if (keeps === 'all') expect(new Set(how)).toEqual(new Set(['told']));
     else expect([how.includes('told'), how.includes('known')]).toEqual([true, true]);
+    // And nobody has stood themselves where whoever is watching has to go out again backwards.
+    const there = [...w.heroes, ...(w.rival ? [w.rival] : []), ...(w.first?.souls.filter((s) => s.act !== 'gone') ?? [])];
+    for (const [i, [b]] of WAY_OUT.entries()) {
+      const a = WAY_OUT[i - 1]?.[0];
+      if (a) for (const { pos } of there) expect(fromLine(pos, a, b)).toBeGreaterThan(1.2);
+    }
   }
   // Nobody that had it from somebody else says the same thing as anybody who was told it.
   const [known, heard] = [Object.values(KNOWS), Object.values(HEARD)].map((l) => (l as readonly (readonly [string, string])[]).map((q) => q[1]));

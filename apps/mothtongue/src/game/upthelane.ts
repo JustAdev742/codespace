@@ -4,7 +4,7 @@
 import { STOOL } from '../sculpt/bench.ts';
 import * as THREE from 'three';
 import { BELL, GATE, HOUSES, TOP, hillY, solidsOfHill } from '../sim/hill.ts';
-import { FROM_THE_GRASS, HUMMING, HUNG, IN_THE_GRASS, STONE, about, down, type Risen, type Village } from '../sim/linen.ts';
+import { HUMMING, HUNG, IN_THE_GRASS, STONE, WAY_OUT, about, down, type Risen, type Village } from '../sim/linen.ts';
 import type { Reckoning } from '../sim/reckon.ts';
 import { idOf } from '../sim/souls.ts';
 import type { Hero, World } from '../sim/types.ts';
@@ -34,9 +34,7 @@ const toward = (a: { x: number; z: number }, b: { x: number; z: number }): { x: 
 const AWAY = 7.4;
 /** And how long it is before there is nothing left of it but the ringing. */
 const BACK = 12;
-/** Round the front of it, over the green, and out by the gate. */
-const OUT = new THREE.CatmullRomCurve3([[about(3.3, 0.55), 1.42], [{ x: -13.4, z: 0.75 }, 1.9], [{ x: -16.9, z: 3.95 }, 1.72], [{ x: -20.2, z: 7.1 }, 1.45], [FROM_THE_GRASS, FROM_THE_GRASS.up]]
-  .map(([p, up]) => { const q = on(p as { x: number; z: number }, up as number); return new THREE.Vector3(q.x, q.y, q.z); }), false, 'centripetal');
+const OUT = new THREE.CatmullRomCurve3(WAY_OUT.map(([p, up]) => { const q = on(p, up); return new THREE.Vector3(q.x, q.y, q.z); }), false, 'centripetal');
 /** Who is small, and has to be looked for lower down. */
 const LITTLE: ReadonlySet<number> = new Set(['nettle', 'tib', 'enid', 'clout', 'peg'].map((k) => idOf(k as 'enid')));
 
@@ -86,7 +84,8 @@ export class UpTheLane extends Director {
       const t = c.t - l.t;
       return [`away ${n}`, () => this.away(l.at, n - 1, h), t < AWAY - 2];
     }
-    if (c.t < 5) return ['it is all white', () => ({ from: on(down(39.5, -1.7), 1.25), to: on(STONE, 1.6), fov: 38, by: v3(0.05, 0.1, 0), slow: 6, on: h.pos, light: 1.1, crowd: true }), c.t < 3.2];
+    // From out over the river, with room in it for the whole of what there isn't.
+    if (c.t < 5) return ['it is all white', () => ({ from: on({ x: -70.5, z: 16.2 }, 6), to: on({ x: -24, z: 5.5 }, -0.1), fov: 34.5, by: v3(0.42, -0.06, -0.1), slow: 7, on: h.pos, light: 1.04, crowd: true }), c.t < 3.2];
     void world;
     return null;
   }
@@ -115,7 +114,7 @@ export class UpTheLane extends Director {
     const who = idOf(v.best[v.asking] ?? 'pell');
     const low = LITTLE.has(who) ? 0.13 : 0;
     const face = by(STOOL.x, 1.13 - low, STOOL.z);
-    if (c.t < 2.25) return ['a wheel', () => ({ from: by(-2.7, 1.42, 2.5), to: by(0.25, 1.02, -0.1), fov: 41, by: v3(0, 0.02, 0), slow: 6, on: by(0, 0.9, 0), crowd: true, light: 1.1 }), true];
+    if (c.t < 2.25) return ['a wheel', () => ({ from: by(-2.35, 1.42, 1.22), to: by(0.3, 1.04, 0.22), fov: 44, by: v3(0, 0.02, 0), slow: 6, on: by(0, 0.9, 0), crowd: true, light: 1.1 }), true];
     if (c.t < 4.35) return ['where are you from', () => ({ from: by(-0.42, 1.36 - low, 0.98), to: face, fov: 37, by: v3(0, -0.02, 0), slow: 5, on: face, crowd: true, light: 1.1 }), true];
     if (c.t < 7.1) return ['she has a go', () => ({ from: by(-0.5, 1.28, -0.42), to: by(0, 1.5, 1.35), fov: 36, by: v3(0, 0.02, 0), slow: 5, on: v3(h.pos.x, h.pos.y + 1.5, h.pos.z), crowd: true, light: 1.15 }), true];
     void world;
