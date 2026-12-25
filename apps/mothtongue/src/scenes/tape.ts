@@ -6,6 +6,7 @@ import { Kit } from '../audio/kit.ts';
 import { openIt } from '../player/ahead.ts';
 import { Camper, type Plans } from '../player/camper.ts';
 import { GOING } from '../player/fairgoer.ts';
+import { Goer } from '../player/goer.ts';
 import type { Errand } from '../player/hiker.ts';
 import { Rover } from '../player/rover.ts';
 import { SKILLS, Tester } from '../player/tester.ts';
@@ -13,7 +14,9 @@ import { Villager, type Errands } from '../player/villager.ts';
 import { Wayfarer, type Manner } from '../player/wayfarer.ts';
 import { percept } from '../sim/percept.ts';
 import { bonfire } from '../sim/bonfire.ts';
+import { pressed } from '../sim/linen.ts';
 import { step } from '../sim/step.ts';
+import type { PartId } from '../sim/types.ts';
 import { DT, type SimEvent, type World } from '../sim/types.ts';
 
 export interface Tape {
@@ -41,7 +44,9 @@ export async function road(o: { at: string; manner?: Manner; plans?: Plans; soun
   // Over the hill, and at the market, they want to know who they are.
   const h = world.heroes[0]!;
   const far = world.upland ? new Rover(3, (q.get('go') ?? 'fought').split(',') as Errand[], o.plans ?? { does: [] }, 0, GOING.sharp) : null;
-  const bot = far ? { play: (w: World) => far.play(w, h, DT) } : home ? new Villager(run) : o.plans ? new Camper(3, o.plans, 0, world.heroes[0]?.view) : new Wayfarer(o.manner ?? 'listen');
+  const keeps = q.get('keeps') ?? 'none';
+  const goer = world.cost ? new Goer({ stays: q.get('stays') !== '0', keeps: keeps === 'all' || keeps === 'none' ? keeps : (keeps.split(',') as PartId[]) }) : null;
+  const bot = goer ? { play: (w: World) => goer.play(w, h, DT) } : far ? { play: (w: World) => far.play(w, h, DT) } : home ? new Villager(run) : o.plans ? new Camper(3, o.plans, 0, world.heroes[0]?.view) : new Wayfarer(o.manner ?? 'listen');
   const log: Tape['log'] = [];
   const most = o.most ?? 90;
   const ctx = new OfflineAudioContext(2, Math.ceil((most + 1) * RATE), RATE);
@@ -62,6 +67,11 @@ export async function road(o: { at: string; manner?: Manner; plans?: Plans; soun
       ears.event(world, e);
       if (!DULL.includes(e.type)) log.push({ t: now, what: Object.values(e).slice(0, 4).join(' ') });
       if (e.type === 'end') over = 0.001;
+      // Somebody has been handed forty names. It goes a good deal quicker without having to look at them.
+      if (e.type === 'cost' && e.act === 'go') {
+        if (e.part === 'clay') pressed(world, 9);
+        else if (e.part !== 'over') over = 0.001;
+      }
     }
     ears.update(world, behind(world), DT);
     if (over > 0) over += DT;

@@ -171,7 +171,7 @@ export class Ears {
   }
   /** It is the only thing in the whole of it that has ever rung true, and everything else has the manners to stop. */
   toll(wait = 0): void {
-    this.start('bell', { gain: 1.1, bus: 'near', echo: 0.7, wait });
+    this.start('bell', { gain: 1.55, bus: 'near', echo: 0.7, wait });
     this.ended = true;
     for (const k of ['world', 'voice', 'music', 'inn'] as const) {
       this.bus[k].gain.cancelScheduledValues(this.now);

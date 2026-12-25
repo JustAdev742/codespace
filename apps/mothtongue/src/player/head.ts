@@ -1,9 +1,11 @@
 // One head, whatever it has got for hands: at home, in the field, and on the road after that.
 
 import { percept } from '../sim/percept.ts';
+import type { Wants } from '../sim/reckon.ts';
 import type { Hero, Intent, World } from '../sim/types.ts';
 import { Camper, type Plans } from './camper.ts';
 import { Fairgoer, type Going } from './fairgoer.ts';
+import { Goer } from './goer.ts';
 import { Hiker, type Errand } from './hiker.ts';
 import { SKILLS, Tester } from './tester.ts';
 import { Villager, type Errands } from './villager.ts';
@@ -22,6 +24,9 @@ export abstract class Head {
 
   /** And who goes to market in the morning. */
   fair = new Fairgoer();
+
+  /** And who goes all the way back again. */
+  last = new Goer();
 
   constructor(seed: number, skill: keyof typeof SKILLS, view: number, mercy = true, manner: Manner | Errands = 'listen') {
     const errands = manner === 'straight' || manner === 'helpful' || manner === 'slow';
@@ -45,6 +50,11 @@ export abstract class Head {
     this.fair = new Fairgoer(how);
   }
 
+  /** And what it would keep of any of it, if anybody asked. */
+  back(wants: Wants): void {
+    this.last = new Goer(wants);
+  }
+
   /** Somebody else has turned the picture round. */
   protected shown(yaw: number): void {
     this.mind.shown(yaw);
@@ -53,6 +63,7 @@ export abstract class Head {
 
   /** What it would like to do about whatever is in front of it. */
   protected think(world: World, dt: number): Intent {
+    if (world.cost) return this.last.play(world, world.heroes[0] as Hero, dt);
     if (world.first) return this.home.play(world);
     if (world.fair || (world.upland && world.phase === 'road')) return this.fair.play(world, world.heroes[0] as Hero, dt);
     if (world.upland && !world.country?.camp) return this.hike.play(world, world.heroes[0] as Hero, dt);

@@ -294,6 +294,10 @@ export class CitySounds {
         there('cloth', them, 0.3, { carry: 7 });
         break;
       case 'opens':
+        // Hers first, and it sticks; and then everybody else's.
+        there('tink', door, 0.5, { carry: 12 });
+        there('creak', door, 0.7, { carry: 12, wait: 0.15, rate: 0.85 });
+        there('thock', door, 0.4, { carry: 12, wait: 1.1, rate: 0.8 });
         for (let i = 0; i < 5; i++) there('board', inTown(i % 2 ? 8 : -8, -2 - i * 2.4), 0.55, { rate: 1 + 0.05 * i, wait: 0.35 * i, carry: 16 });
         band.plain(now + 1.8);
         break;
@@ -410,7 +414,7 @@ export class CitySounds {
 
     const fire = ears.spot(inTown(17, -3.7).x, inTown(17, -3.7).z, 4);
     ears.hold(ears.loop('hearth', 'blaze', 0, 'world'), c.scene === 'chair' && c.part !== 'step' ? 0.3 * fire.gain * quiet : 0, fire.pan, 0.55, 0.5);
-    const birds = c.scene === 'linen' ? 0.16 * this.country(c) : c.scene === 'chair' && c.part === 'step' ? 0.13 : c.scene === 'city' && (world.country?.day ?? 0) > 0 ? 0.05 : 0;
+    const birds = c.scene === 'linen' ? 0.16 * this.country(c) : c.scene === 'chair' && c.part === 'step' ? 0.12 + 0.24 * smooth((c.t - (c.used.opens ?? 1e9) - 3.4) / 2.4) : c.scene === 'city' && (world.country?.day ?? 0) > 0 ? 0.05 : 0;
     if (c.scene !== 'back') ears.hold(ears.loop('dawn', 'dawn', 0, 'world'), birds * quiet, 0.25, c.scene === 'city' ? 0.8 : 1, 0.8);
     if (c.scene === 'city' && c.part !== 'dusk' && now > this.bird) {
       this.bird = now + 9 + 8 * Math.abs(Math.sin(now));
