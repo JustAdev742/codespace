@@ -48,6 +48,8 @@ export interface Nights {
   cost: Cost | null;
   /** Which of the forty she comes from, for whoever keeps count of that. */
   home?: number;
+  /** She could be over the hill by now, and has said she'll stop here another night. */
+  lingers?: boolean;
 }
 
 export const unheardOf = (seed: number): Nights => ({ seed, nights: 0, fires: 0, practice: 0, knows: 0, two: false, lives: [], over: null, cost: null });
@@ -61,8 +63,8 @@ export function whereNext(n: Nights, heroes = 1): Where {
   if (n.over?.hers === null) return 'market';
   // Everybody goes there in the end. It is where all the roads go.
   if (n.over || n.cost) return 'city';
-  // There is only so long that anybody can go on being famous in the one valley.
-  if (n.nights >= 2) return 'hills';
+  // There is only so long that anybody can go on being famous in the one valley, unless they like it there.
+  if (n.nights >= 2 && !n.lingers) return 'hills';
   return heroes > 1 || n.nights % 2 === 0 ? 'fire' : 'road';
 }
 
@@ -131,6 +133,8 @@ export function afterwards(world: World, n: Nights, seed: number): Nights {
     practice: world.pell?.practice ?? n.practice,
     knows: world.pell?.knows ?? n.knows,
     cost: n.cost,
+    // One more night is one more night.
+    lingers: false,
     two: c.camp ? world.heroes.length > 1 : n.two,
     lives: structuredClone(c.absent ? [...c.life, c.absent] : c.life),
     over: world.upland && world.fair ? { giant: world.upland.answer ?? 'alone', hem: world.upland.hem.lit, stories: structuredClone(world.upland.hem.stories), tales: structuredClone(c.tales), hers: world.fair.won !== 1 } : n.over,

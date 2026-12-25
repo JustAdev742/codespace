@@ -216,18 +216,30 @@ These notes are in a public place, and this is the part of it that nobody should
 - [x] The third town and everything after it, in one piece, to the last question and the bell. Played from a life kept in the browser, through the menus, with real keys, as far as the finished cloth and the title after it.
 - [x] Two very different lives come to two visibly different things, and two different ways home. `tests/cost.test.ts`; a kind one, a cruel one and a grand one have been photographed from the same places.
 - [x] Each part comes off when whoever saw it says what it was: not before that, not for anybody else, and not for hitting it. `tests/cost.test.ts`, for any of the thirty.
-- [x] It works for somebody who gets there with three things, and with two, or one, or none. The life that was played with real keys had three. @@LIVES@@
+- [x] It works for somebody who gets there with three things, and with two, or one, or none. The life that was played with real keys had three. More than two hundred others, picked at random, for one player and for two, have gone all the way through without anybody getting stuck.
 - [x] The same forty names, asked for again. Each player is asked alone, and nobody says whether it was right. `tests/cost.test.ts`: nobody says any of them until she has put one. Two players have put two different ones with two sets of real keys.
 - [x] One true bell. `tests/linen.test.ts` listens to the whole of the last act: there is one, it is the last thing in it, and there is nothing after it.
-- [x] Weighed. @@WEIGHT@@
-- [x] @@EYES@@
+- [x] One whole life in one piece. `tests/whole.test.ts` plays one from the yard to the bell on the ordinary controls, in the order the game goes through it, and listens to every word: a dozen times and more before the Quiet, not once after it, and not one of the other thirty-nine either.
+- [x] Weighed. The heaviest picture in it is 129 draw calls and 1.38 million triangles for one player, and 118 and 1.43 million for two, shadows included.
+- [x] Fresh eyes on the screenshots, two weakest screens redone, and most of the rest as well. A reviewer who had seen only forty-one pictures and the vision said that the big moments were the hardest pictures to read. The two weakest were something enormous seen from close to, and a present being given.
+  - [x] From across the square it worked, and from an arm's length it was planks and netting. It is sewn again from the inside out: its face is on a face, its hands have fingers, and a stitch is a skein of hairs now and not a grain of rice. Every embroidered thing in the game has that thread.
+  - [x] Giving something away was the back of a board. It is somebody in particular a long way off, under a window, telling it to a child who ought to be in bed.
+  - [x] Hands were rubber gloves. They have fingers, with joints, and point, fold and hold on to things.
+  - [x] Everybody looked half asleep, and old faces were cracked across. They open their eyes, and the lines are lines.
+  - [x] The only person in it who laughs didn't. She laughs until she has to sit down.
+  - [x] It answered the one question nobody is ever to answer, by putting two things next to each other in the same picture. They are never in the same picture now.
+  - [x] Forty names didn't fit on the page.
+  - [x] Hardly a moth in forty-one pictures. When somebody says what it really was, everything anybody had been told goes off them, and it is moths.
+  - [x] The biggest town there is wasn't very big. There is more of it, going up the hill behind.
+  - [x] Smaller things: a fire that was a smear, a table that was a box, a flame with no candle under it, a chair nobody could tell was a chair, stains under raised arms, folded glass for smoke, a square bite out of the hills, and words that stayed up after everybody had gone somewhere else.
+  - [x] And one nobody could have seen in a picture: if the first village had never been built in that sitting, the last hill was quietly never made either, and the last question waited for ever. It waits for the hill now, and the hill comes.
 
 What is worse than I would want, or not known:
 
 - Nobody has played it, and nobody has heard the bell. It has been measured, and it is what a bell in tune measures as.
-- A whole life takes a test player in a hurry about three quarters of an hour. You asked for about two. Somebody who stops to look at things will be longer, and I don't know how much longer.
+- It is short. A whole life takes a test player who never stops to look at anything twenty-six to twenty-eight minutes, and you asked for about two hours. A person will take longer, and I can't tell how much longer. Anybody who likes it in the valley can have as many more nights there as they want before the hill.
 - Somebody with five Sayings makes five visits, and by the fourth of them the shape of a visit is no surprise, though what is said in it is.
-- With two players, only the one it is about has much to do in some of the visits.
+- With two players, only the one it is about has much to do in some of the visits, and what they find in the square is one thing wearing both of their stories, and only one of their coats.
 
 ## 7. The second life
 

@@ -97,6 +97,7 @@ export function understood(v: unknown): Kept | null {
     lives,
     over: over(v.over) ? v.over : null,
     cost: cost(v.cost) ? v.cost : null,
+    ...(v.lingers === true ? { lingers: true } : {}),
   };
 }
 

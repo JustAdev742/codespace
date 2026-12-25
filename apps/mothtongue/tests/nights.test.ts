@@ -130,6 +130,10 @@ test('the third night is the hill, in whatever she left the valley wearing; and 
   let k: Kept = { ...unheardOf(3), chapter: 'night', part: 'yard', home: 7, lives: [sinceTheFerry()], nights: 2, fires: 1, practice: 2, knows: 1 };
   expect(whereNext({ ...k, nights: 1 })).toBe('road');
   expect(whereNext(k)).toBe('hills');
+  // Unless she would sooner stop another night. It is only the one, and the page can be shut in the middle of it.
+  const stops = shut({ ...k, lingers: true });
+  expect([whereNext(stops), country(tonight(stops)).camp?.night]).toEqual(['fire', 1]);
+  expect(whereNext({ ...stops, ...afterwards(tonight(stops), stops, 9) })).toBe('hills');
   const w = tonight(k);
   expect(w.phase).toBe('pass');
   expect(w.heroes[0]!.said).toEqual(k.lives[0]!.known.at(-1)!.said);

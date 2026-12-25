@@ -400,3 +400,9 @@ One line each, newest last. Later plot is left out on purpose.
 - The man at the gate was drawn twice and thrown out twice, because both times he looked like an old insult to somebody. He is bald and ginger now, and wears an eyeshade.
 - People standing about turn round to look at things. They had stopped doing it two milestones ago, when somebody made them cheaper, and nobody noticed.
 - Nobody stands where the last camera has to go out backwards.
+- Hands have fingers now. It was that or have nobody point at anything.
+- There is more town up the hill behind the square, and nobody can walk to it. It is only there to be big.
+- What is given away is told on a bench under a lit window, over the river, to somebody who should be asleep.
+- When somebody says what it really was, everything that anybody had been told flies off them as moths. It is the only time they go the other way.
+- After two nights in the valley there is the hill, or one more night, and it goes on offering both.
+- One test plays the whole of a life. It is the slowest one there is, and the one I would keep.

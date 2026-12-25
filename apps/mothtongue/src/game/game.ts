@@ -997,11 +997,11 @@ export class Game {
   }
 
   /** Straight into another night. */
-  anew(): void {
+  anew(lingers = this.so.lingers ?? false): void {
     const { night } = this;
     if (!night) return;
     this.crown = -1;
-    this.keep({ ...this.so, chapter: 'night' });
+    this.keep({ ...this.so, chapter: 'night', lingers });
     this.album.clear();
     this.words.clear();
     const next = tonight(this.so, night.friend ? 2 : 1);
@@ -1409,6 +1409,8 @@ export class Game {
           night?.world.cost
             ? { kind: 'go', label: 'Begin again', act: () => this.turn(() => void this.fresh()) }
             : { kind: 'go', label: NEXT[whereNext(this.so)] ?? 'Another night', act: () => this.turn(() => this.anew()) },
+          // The hill will still be there.
+          ...(!night?.world.cost && whereNext(this.so) === 'hills' ? [{ kind: 'go' as const, label: 'One more night', act: () => this.turn(() => this.anew(true)) }] : []),
           { kind: 'go', label: 'Quit', act: () => this.turn(() => this.toTitleAgain()) },
         ],
       });
