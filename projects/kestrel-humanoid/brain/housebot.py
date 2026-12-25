@@ -48,6 +48,7 @@ REST_ARMS = [0.0, 0.0, -0.2, -0.2]
 CARRY_ARMS = [0.0, -0.35, -0.2, -1.5]
 LOOK_EVERY = 12                 # pouring: the robot looks at its stream and corrects every 12 steps (0.24 s)
 REACH_FWD, REACH_RIGHT = KM.REACH_FWD, 0.20  # where a handle must be, in the robot's frame, for the hook to reach it
+AWAY = 0.46                                   # what it pours from or drops is held at least this far ahead (m)
 LOW_HANDLE = KM.LOW_HANDLE                   # handles lower than this above the floor need a crouch (per robot)
 
 
@@ -1886,16 +1887,20 @@ class HouseBot:
                 cands = [c for c in cands if all(math.dist(c, q) > 0.25 for q in others)     # a clear spot on the top
                          and self.bare(c, rad0, top, obj)]
                 scored = []
+
+                def no_room(xy, yaw):                     # (nowhere to stop short of it and raise the load: worth a detour)
+                    return 0.0 if low else 4.0 * h.occupied(xy[0] - 0.4 * math.cos(yaw), xy[1] - 0.4 * math.sin(yaw), 0.28)
                 for c in cands:
-                    st = self.stand_point(c, fwd, right, low=low)
+                    st = self.stand_point(c, fwd, right, low=low, cost=lambda yaw: no_room(
+                        (c[0] - fwd * math.cos(yaw) - right * math.sin(yaw), c[1] - fwd * math.sin(yaw) + right * math.cos(yaw)), yaw))
                     if st is not None:
-                        scored.append((math.dist(st[0], (x0, y0)), st, c))
+                        scored.append((math.dist(st[0], (x0, y0)) + no_room(*st), st, c))
                 if scored:                                # the shortest walk of the nearest few: the closest corner of a table
                     near = {}                             # may be behind an armchair
                     for dist, st, c in sorted(scored, key=lambda q: q[0]):
                         if len(near) < 6:
                             near.setdefault((round(st[0][0], 1), round(st[0][1], 1)), (st, c))
-                    best, spot = min(near.values(), key=lambda q: self.way_cost(q[0][0]))
+                    best, spot = min(near.values(), key=lambda q: self.way_cost(q[0][0]) + no_room(*q[0]))
                     break
             if best is None:
                 self.say("cant", why=f"there's no room to reach the {where}")
@@ -2404,7 +2409,7 @@ class HouseBot:
         name = HS.OBJECTS[obj][5][0]
         # dropped from high enough for this arm to reach well ahead (0.95 m on KESTREL): held low, a load (clothes taken
         # by the fabric) leaves too short a reach to find anywhere to stand round a bin in a corner
-        up = next((float(u) for u in np.arange(0.95, 1.31, 0.05) if self.reach_ahead(u) >= 0.46), 1.0)
+        up = next((float(u) for u in np.arange(0.95, 1.31, 0.05) if self.reach_ahead(u) >= AWAY), 1.0)
         half_h, hz = HS.OBJECTS[obj][1][-1], float(self.load_offset()[2])
         clear = max(0.12, h.floor_z((x0 + x1) / 2, (y0 + y1) / 2) + up - (c["rim"] + half_h + hz))
         spots = self.emptiest(cname, float(max(HS.OBJECTS[obj][1][:2])))
@@ -2453,9 +2458,14 @@ class HouseBot:
             xy, z_top, label = (p[0], p[1]), p[2] + HS.OBJECTS[dst][1][-1], HS.OBJECTS[dst][5][0]
             aim_z = z_top
         real = os.environ.get("KESTREL_POUR", "real") != "rule" and getattr(h, "liquid", None) is not None and h.liquid.ok
+        over = 0.03
+        if isinstance(dst, int) and src is not None:        # held as high as it takes to keep it well in front: tipped, the
+            up = z_top + over + HS.OBJECTS[src][1][-1] + float(self.load_offset()[2]) - h.floor_z(px, py)   # bottom of a
+            over += next((float(u) for u in np.arange(0.0, 0.31, 0.05) if self.reach_ahead(up + u) >= AWAY), 0.15)     # can
+            #                                                 swings back at the legs, and it jammed there
         # real pouring steers its own stream into the opening, so being held a little off-centre is fine
         # (over a mug or pot well clear of it: lowered to 3 cm the arm sagged, and the kettle stood on the mug)
-        ok = self.hold_over(xy, z_top, secs=1.5 if real else 2.0, clear=(0.03 if isinstance(dst, int) else 0.09) if real else 0.05, near_ok=0.14 if real else 0.10,
+        ok = self.hold_over(xy, z_top, secs=1.5 if real else 2.0, clear=(over if isinstance(dst, int) else 0.09) if real else 0.05, near_ok=0.14 if real else 0.10,
                             need=0.5 if real else 0.75, lower=0.15 if real and not isinstance(dst, int) else 0.0)
         if not real:
             res = ok and h.pour(src, dst)
