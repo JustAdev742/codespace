@@ -217,8 +217,8 @@ def full_xml(visual, seat_collision, leg_joints, arm_joints):
   </sensor>
 </mujoco>"""
 TRIM = (-0.02, -0.07, -0.01)        # told to stand still, its walking policy slides sideways: this command really holds it
-# a dining table, a coffee table (see model.py)
-BENDS = [(0.75, (0.86, 0.70), 0.53), (0.55, (0.76, 0.95), 0.52)]
+# the back of a worktop, a dining table, a coffee table (see model.py)
+BENDS = [(0.95, (0.88, 0.85), 0.62), (0.75, (0.86, 0.70), 0.53), (0.55, (0.76, 0.95), 0.52)]
 TABLE_BENDS = [(0.42, (0.76, 0.95), 0.50)]      # over a coffee table also for the small and flat: squatting there its shins
 #                                                 met the table's edge and it went over (at the floor it squats)
 FRONT_ROOM = 0.27   # standing at furniture: its toes and thighs reach further forward than KESTREL's

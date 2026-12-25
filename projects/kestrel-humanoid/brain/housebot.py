@@ -768,6 +768,15 @@ class HouseBot:
         x, y, _ = h.robot_pose()
         return math.dist((x, y), xy) < 2.5 * tol
 
+    def close_up(self, xy, yaw):
+        """It tends to come to rest a few cm short of a mark in front of furniture: what is missing, once it stands."""
+        for _ in range(2):
+            x, y, _ = self.h.robot_pose()
+            short = (xy[0] - x) * math.cos(yaw) + (xy[1] - y) * math.sin(yaw)
+            if short < 0.025:
+                return
+            self.align((xy[0] + min(short, 0.08) * math.cos(yaw), xy[1] + min(short, 0.08) * math.sin(yaw)), yaw, tol=0.035)
+
     def stand_point(self, target_xy, fwd, right, min_clear=0.17, low=False, prefer_yaw=None, cost=None):
         """Where to stand (and which way to face) so that target_xy is fwd ahead and right to the right: the reachable,
         clear candidate with the shortest walk. low: a crouching reach - same floor level as the target, and both feet
@@ -1274,10 +1283,11 @@ class HouseBot:
             return False
         why = "I couldn't get to it"
         h.grasp.pop(obj, None)
+        bend_over = False
         for attempt in range(3):                       # a third try: a shove mid-reach is no reason to give up
             hd = h.handle_of(obj)
             rel = hd[2] - h.floor_z(*hd[:2])
-            low = rel < LOW_HANDLE
+            low = rel < LOW_HANDLE or bend_over
             self.over_top = h.obj_pos(obj)[2] - HS.OBJECTS[obj][1][-1] - h.floor_z(*hd[:2]) > 0.15     # on a table
             fwd0, right = self.reach_offset(rel, low)           # crouched, the hook reaches less far ahead
 
@@ -1297,6 +1307,10 @@ class HouseBot:
             # crouching, level footing matters more than the side (a crouch with a foot on a rug's edge tips over): the
             # side is only a preference standing up; crouched, a handle that would be come at across the mug means the rim
             st, fwd = stand_for(hd, None if low else face)
+            if not low and self.over_top and self.bends(rel) is not None and (st is None or fwd > fwd0 + 0.01):
+                low = True                                      # at the back of a worktop: it bends over it, as people do
+                fwd0, right = self.reach_offset(rel, low)
+                st, fwd = stand_for(hd)
             if face is not None and obj.startswith("mug") and (st is None or abs(wrap(st[1] - face)) > 0.55):
                 # the handle points where it can't be reached from: a finger (the hook) inside the near rim, as people
                 # pick up a mug whose handle faces away
@@ -1332,13 +1346,17 @@ class HouseBot:
             sx = hd[0] - fwd * math.cos(yaw) - right * math.sin(yaw)
             sy = hd[1] - fwd * math.sin(yaw) + right * math.cos(yaw)
             self.align((sx, sy), yaw, tol=0.035)
+            if low and self.over_top:
+                self.close_up((sx, sy), yaw)
             if not low:
                 hd = h.handle_of(obj)
                 self.square_up(hd[:2], z=hd[2])             # the handle in the arm's plane (it cannot reach sideways)
-            ok, why = self._hook(obj)
+            ok, why = self._hook(obj, low)
             if ok:
                 self.say("picked", obj=name)
                 return True
+            # at the back of a worktop, further than it reaches standing up: bend over it
+            bend_over = "out of reach" in why and not low and self.over_top and self.bends(rel) is not None
             self.log(f"  [{h.t:6.1f} s] (pick attempt {attempt + 1}: {why})")
             if h.holding is None:
                 self.arms = list(REST_ARMS)
@@ -1366,11 +1384,12 @@ class HouseBot:
             self.hold_step((ax, ay, ayaw))
         return False
 
-    def _hook(self, obj):
+    def _hook(self, obj, low=None):
         h = self.h
         hd = h.handle_of(obj)
         rel = hd[2] - h.floor_under(*h.robot_pose()[:2])
-        low = rel < LOW_HANDLE
+        if low is None:
+            low = rel < LOW_HANDLE
         # how far above the handle the hook stops (it catches within 7 cm): a low side handle (a mug on the coffee
         # table) sits lower than a handle on top would, and the deeper crouch for it tipped the robot over
         above = 0.045 if (low and obj in O3.FIRM) else 0.02
