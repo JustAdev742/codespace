@@ -1,5 +1,6 @@
 // Plugs the ears in. A browser won't make a sound until somebody has touched something, so this waits to be touched.
 
+import type { ThingId } from '../sim/tale.ts';
 import type { CryId, SimEvent, World } from '../sim/types.ts';
 import type { SungLine } from './chorus.ts';
 import { RATE } from './dsp.ts';
@@ -93,7 +94,7 @@ export class Sound {
   choose(): void {
     this.with((ears) => ears.choose());
   }
-  sew(cry: CryId, i: number): void {
+  sew(cry: CryId | ThingId, i: number): void {
     this.with((ears) => ears.sew(cry, i));
   }
   closing(sung: boolean): void {

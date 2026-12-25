@@ -10,12 +10,13 @@ vec3 sane(vec3 c) { return any(isnan(c)) || any(isinf(c)) ? vec3(0.0) : clamp(c,
 /** How soft something is, going by how far off it is: 0 sharp, 1 as soft as it gets. As if the set were on a table in front of us. */
 const LENS = /* glsl */ `
 uniform sampler2D uDepth;
-uniform float uNear, uFar, uFocus, uDeep, uNearly, uKeep;
+uniform float uNear, uFar, uFocus, uDeep, uNearly, uKeep, uDim;
 float depthAt(vec2 uv) { float z = texture2D(uDepth, uv).x * 2.0 - 1.0; return 2.0 * uNear * uFar / (uFar + uNear - z * (uFar - uNear)); }
 float softness(float z) {
   float far = smoothstep(uFocus * 1.9, uFocus * 1.9 + 46.0 * uDeep, z);
   float near = smoothstep(uNearly, uNearly * 0.33, z);
-  return z < uKeep ? 0.0 : clamp(max(far * 0.85, near), 0.0, 1.0);
+  // Behind a cloth with something to read on it, nothing is anything in particular.
+  return z < uKeep ? 0.0 : clamp(max(max(far * 0.85, near), uKeep > 0.0 ? uDim : 0.0), 0.0, 1.0);
 }
 `;
 const VERT = `varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -126,7 +127,7 @@ varying vec2 vUv;
 uniform sampler2D uScene; uniform sampler2D uGlow; uniform sampler2D uSoft;
 uniform sampler2DArray uStuff;
 uniform vec2 uTexel;
-uniform float uTime, uExposure, uLinen, uDrain, uFade, uGlowAmount, uAspect, uDim, uShut;
+uniform float uTime, uExposure, uLinen, uDrain, uFade, uGlowAmount, uAspect, uShut;
 uniform vec3 uFadeTo;
 ${SANE}
 ${LENS}
@@ -162,7 +163,7 @@ void main() {
   if (uDim > 0.0) {
     // The night goes on behind it, with the lamp turned down.
     float back = uDim * (1.0 - keep);
-    c = mix(c, vec3(dot(c, vec3(0.25, 0.6, 0.15))) * vec3(0.82, 0.92, 1.25), back * 0.3) * (1.0 - 0.62 * back);
+    c = mix(c, vec3(dot(c, vec3(0.25, 0.6, 0.15))) * vec3(0.82, 0.92, 1.25), back * 0.5) * (1.0 - 0.74 * back);
   }
   c *= uExposure;
   vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
@@ -214,8 +215,8 @@ void main() {
 
   /** The same few numbers, for whoever needs to know what is in focus. */
   private lens(): Record<string, THREE.IUniform> {
-    const { uDepth, uNear, uFar, uFocus, uDeep, uNearly, uKeep } = this.uniforms;
-    return { uDepth, uNear, uFar, uFocus, uDeep, uNearly, uKeep };
+    const { uDepth, uNear, uFar, uFocus, uDeep, uNearly, uKeep, uDim } = this.uniforms;
+    return { uDepth, uNear, uFar, uFocus, uDeep, uNearly, uKeep, uDim };
   }
 
   /**

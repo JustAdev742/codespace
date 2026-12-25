@@ -333,7 +333,8 @@ export class Told {
     if (this.out('fire') || this.legend.heat <= 0) this.body.joint(BONE.chest, this.light.pos).y += cover > 0 ? 0.5 : 0;
     else this.legend.hands(this.light.pos);
     if (cover > 0) {
-      (this.forms.fire[0] as Embroidery).glow.value = 0.95 * flick;
+      // A fire wants to be brighter than whatever it is in front of, and by day that is a good deal to ask of it.
+      (this.forms.fire[0] as Embroidery).glow.value = 0.95 * flick * (1 + 1.5 * night.uDay.value);
       this.light.color.set('#ff8a3a');
       this.light.power = cover * flick;
     } else if (this.legend.heat > 0) {

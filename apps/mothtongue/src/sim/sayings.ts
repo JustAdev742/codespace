@@ -81,12 +81,12 @@ const ALONE: Record<ThingId, string> = {
   arms: 'Ten-Hands', grip: 'Never-Let-Go', hot: 'the Hob',
   fire: 'the Burning Woman', wings: 'the Moon’s Goose', church: 'the Walking Church',
   river: 'the Lady of the Ford', strides: 'Seven-Field Sal', hooves: 'Clatter',
-  giant: 'the Long One', crows: 'Mother Crow', unseen: 'Nobody',
+  giant: 'Long Nell', crows: 'Mother Crow', unseen: 'Nobody',
 };
 /** With something said in front of it, or after it. */
 const NOUN: Record<ThingId, string> = {
   goat: 'Goat-Horn', bull: 'Bull', king: 'King', arms: 'Ten-Hands', grip: 'Fist', hot: 'Hob', fire: 'Bonfire', wings: 'Goose', church: 'Steeple',
-  river: 'Lady of the Ford', strides: 'Seven-Field Sal', hooves: 'Clatter', giant: 'Long One', crows: 'Mother Crow', unseen: 'Nobody',
+  river: 'Lady of the Ford', strides: 'Seven-Field Sal', hooves: 'Clatter', giant: 'Long Nell', crows: 'Mother Crow', unseen: 'Nobody',
 };
 const BEFORE: Partial<Record<ThingId, string>> = {
   goat: 'Horned', bull: 'Horned', king: 'Crowned', arms: 'Many-Handed', grip: 'Tight-Fisted', hot: 'Warm-Handed', fire: 'Burning', wings: 'Flying', church: 'Steepled', strides: 'Striding', hooves: 'Hoofed', unseen: 'Unseen',
@@ -103,13 +103,13 @@ export function nameFor(said: readonly Saying[]): string | null {
   if (!a) return null;
   if (b) {
     const after = AFTER[b.thing];
-    if (after && a.thing !== 'river') return `the ${NOUN[a.thing]} ${after}`.replace(/^the (Goat-Horn|Ten-Hands|Clatter|Mother Crow|Seven-Field Sal|Nobody)/, '$1');
+    if (after && a.thing !== 'river') return `the ${NOUN[a.thing]} ${after}`.replace(/^the (Goat-Horn|Ten-Hands|Clatter|Mother Crow|Seven-Field Sal|Long Nell|Nobody)/, '$1');
     const before = BEFORE[b.thing];
     if (before) return `the ${before} ${NOUN[a.thing]}`;
   }
   const mood = BY_MOOD[a.mood];
   if (!mood) return ALONE[a.thing];
-  return `${mood} ${NOUN[a.thing]}`.replace(/^(Bad|Good) (King|Steeple|Bull|Bonfire|Goose|Lady|Long One|Hob|Fist)/, 'the $1 $2');
+  return `${mood} ${NOUN[a.thing]}`.replace(/^(Bad|Good) (King|Steeple|Bull|Bonfire|Goose|Lady|Hob|Fist)/, 'the $1 $2');
 }
 
 /** At the beginning of a sentence it has a capital. */

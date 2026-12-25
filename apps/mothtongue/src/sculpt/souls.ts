@@ -236,7 +236,7 @@ const LOOKS: Record<SoulKey | StrayKey, Look> = {
   sculley: {
     frame: F(0.93, 1.42, 1.5, 1.765, 0.152, { hipWide: 0.08, arm: 0.61, stoop: 0.05 }),
     skin: 'skinTan',
-    face: { skin: 'skinTan', light: 1.22, width: 0.88, cheeks: 0.84, jaw: 0.86, chin: 0.9, nose: 1.3, noseWide: 0.85, noseDrop: 0.2, ears: 1.5, brow: 0.9, browColor: 'timber', browTilt: -0.8, blush: 1.0, mouthWide: 0.86 },
+    face: { skin: 'skinTan', light: 1.22, width: 0.88, cheeks: 0.84, jaw: 0.86, chin: 0.9, nose: 1.3, noseWide: 0.85, noseDrop: 0.2, ears: 1.5, brow: 0.9, browColor: 'timber', browTilt: -0.8, blush: 1.0, chinLight: 1.5, mouthWide: 0.86 },
     eyes: { size: 1.16, pupil: 0.86, iris: 'indigoPale' },
     dress: (f, r, h) => ({
       body: [

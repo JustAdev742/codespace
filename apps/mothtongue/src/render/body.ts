@@ -198,6 +198,9 @@ function fronts(made: Puppet): [number, number] {
 const b1 = new V3();
 const b2 = new V3();
 const b3 = new V3();
+/** Not quite nothing, so that nobody has to divide by it. */
+const NOTHING = new THREE.Matrix4().makeScale(1e-3, 1e-3, 1e-3);
+const ARMS = [BONE.armL, BONE.foreL, BONE.handL, BONE.armR, BONE.foreR, BONE.handR] as const;
 const m1 = new THREE.Matrix4();
 const m2 = new THREE.Matrix4();
 const q1 = new Q4();
@@ -383,6 +386,23 @@ export class Body {
     const { x, y, z } = this.pos;
     const turn = new THREE.Matrix4().makeRotationY(yaw - this.yaw).premultiply(new THREE.Matrix4().makeTranslation(x, y, z)).multiply(new THREE.Matrix4().makeTranslation(-x, -y, -z));
     for (const b of this.bones) b.matrixWorld.premultiply(turn);
+    return undo;
+  }
+
+  /** Hands down, whatever was in them put away, and eyes open: for having its portrait done. Call what comes back to undo it. */
+  sits(): () => void {
+    const undo = holding(this.bones);
+    const chest = this.j[BONE.chest] as THREE.Vector3;
+    for (const b of ARMS) {
+      const j = this.j[b] as THREE.Vector3;
+      this.boneMatrix(b).copy(this.boneMatrix(BONE.chest)).multiply(m1.makeTranslation(j.x - chest.x, j.y - chest.y, j.z - chest.z));
+    }
+    this.boneMatrix(BONE.weapon).copy(this.boneMatrix(BONE.chest)).multiply(NOTHING);
+    const head = this.j[BONE.head] as THREE.Vector3;
+    for (const b of [BONE.lidL, BONE.lidR]) {
+      const j = this.j[b] as THREE.Vector3;
+      this.boneMatrix(b).copy(this.boneMatrix(BONE.head)).multiply(m1.makeRotationX(-0.12).setPosition(j.x - head.x, j.y - head.y, j.z - head.z));
+    }
     return undo;
   }
 
@@ -877,16 +897,16 @@ export class Body {
         const [now, then] = [P[shin] as THREE.Vector3, J[shin] as THREE.Vector3];
         this.front ??= fronts(this.made);
         const ends = this.front[i as 0 | 1];
-        if (then.y - ends < KNEE_LENGTH && was.y - ends > 0.5 * (was.y - then.y)) {
+        if (then.y - ends < KNEE_LENGTH && was.y - ends > 0.72 * (was.y - then.y)) {
           // One that only comes down to the knee lies along the leg as far as that, and falls away to either side of it.
           const hip = i === 0 ? BONE.thighL : BONE.thighR;
           const along = a2.copy(now).sub(P[hip] as THREE.Vector3).normalize();
           const made = a4.copy(then).sub(J[hip] as THREE.Vector3).normalize();
-          q2.setFromUnitVectors(made, along).multiply(q1.setFromAxisAngle(Y, i === 0 ? 0.45 : -0.45));
+          q2.setFromUnitVectors(made, along).multiply(q1.setFromAxisAngle(Y, i === 0 ? 0.95 : -0.95));
           (Q[b] as THREE.Quaternion).slerp(q2, lap * 0.97);
           at.y += 0.045 * lap;
           this.thin[i] = lerp(1, 0.36, lap);
-          this.narrow[i] = lerp(1, 0.78, lap);
+          this.narrow[i] = lerp(1, 0.64, lap);
           // As far as the knee, and over the end of it.
           this.tall[i] = lerp(short, Math.min(1, (was.y - then.y + 0.07) / (was.y - ends)), lap);
           continue;
@@ -897,8 +917,9 @@ export class Body {
         const s = clamp((top - 0.035) / Math.max(0.05, then.y - hem), 0.12, 1);
         a2.set(was.x + now.x - then.x, top + s * (was.y - then.y), was.z + now.z - then.z);
         at.lerp(a2, lap * over);
-        (Q[b] as THREE.Quaternion).slerp(q2.setFromEuler(euler.set(-0.42 * (1 - over), 0, 0, 'XYZ')), lap * 0.94);
-        short = lerp(short, lerp(1, s, over), lap);
+        (Q[b] as THREE.Quaternion).slerp(q2.setFromEuler(euler.set(-0.1 * (1 - over), 0, 0, 'XYZ')), lap * 0.94);
+        // One that stops short of the lap is tugged up clear of it, or it lies there like a tray.
+        short = lerp(short, lerp(0.34, s, over), lap);
       } else if (!front && lap > 0.002 && this.seat > 0) {
         // Out over the back of whatever it is, and down behind.
         const [out, wide] = this.bench ? [0.5, 0.05] : [0.1, -0.06];

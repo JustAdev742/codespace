@@ -280,7 +280,7 @@ One line each, newest last. Later plot is left out on purpose.
 - The joke at the door is seen from inside, from where the porridge is.
 - The water-gate comes down on her horns and she stands there holding it up. It should look heavy.
 - Her five stitches of health are a bootlace up the back of her coat, and it is brown, because it is real.
-- What people remember is dyed: the coat madder, the hood indigo, the sash gold. What they saw was a brown one.
+- She is sewn in her own colours wherever she is sewn, and only the lie gets the madder, indigo and gold. She used to be dyed in told pictures, and a fresh pair of eyes took her for somebody else.
 - Every key that hangs on something has a small sewn picture beside it of what it does, and each is only shown until it has been done.
 - A river has whatever is on its banks in it, on its head. Whoever has been in one is dark and shiny for a minute and a half.
 

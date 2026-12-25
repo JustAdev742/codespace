@@ -297,15 +297,20 @@ export class Gold implements Holds {
   /** Everybody in the square who is watching it happen to her. It is only what they can see. */
   private readonly watching = new Map<number, Strand>();
 
+  private whom = 0;
   private watched(world: World): void {
     const b = world.country?.town.becoming ?? null;
-    const h = world.heroes[0];
+    const h = world.heroes[b?.hero ?? 0];
     const since = b ? b.t - (b.gate ? TURNING.first : TURNING.sudden) : -1;
     if (world.phase !== 'gate' || !b || !h || since < 0.1 || b.asked) {
       for (const [who, s] of this.watching) reel(s, who, false, this);
       this.watching.clear();
       return;
     }
+    // With two of them it is one after the other, and everybody looks round.
+    if (this.whom !== h.id) for (const [who, s] of this.watching) reel(s, who, false, this);
+    if (this.whom !== h.id) this.watching.clear();
+    this.whom = h.id;
     if (this.watching.size) return;
     const near = (world.country?.souls ?? [])
       .filter((s) => s.act !== 'gone' && this.other(s.id) !== null && Math.hypot(s.pos.x - h.pos.x, s.pos.z - h.pos.z) < 15)
@@ -364,11 +369,14 @@ export class Gold implements Holds {
 
   /** The one between her and the last of them, which goes wherever he goes with it. */
   private bond: Strand | null = null;
+  private bound = 0;
 
   private bind(world: World, who: number): void {
     const p = world.people[who];
-    const h = world.heroes[0];
+    // Whichever of them he is looking up at.
+    const h = p && [...world.heroes].sort((a, b) => Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) - Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z))[0];
     if (!p || !h) return;
+    this.bound = h.id;
     let t = -0.5;
     // Round the gatepost on the side the road turns to, at about the height of a hand.
     const g = Math.atan2(world.gate.x, world.gate.z);
@@ -468,7 +476,7 @@ export class Gold implements Holds {
     this.t += real;
     this.now = world.t;
     // Once she is through the gate she is going after him, and there is nothing left to hold her there.
-    const h = world.heroes[0];
+    const h = world.heroes[this.bound] ?? world.heroes[0];
     if (this.bond && world.country?.open && h && Math.hypot(h.pos.x, h.pos.z) > world.radius + 0.4) {
       this.drop(this.bond, false);
       this.bond = null;

@@ -45,6 +45,18 @@ export const IN_TOWN: readonly string[] = [
   'It was only porridge. By Thursday it was a feast, and you ate the table.',
   'They have a song about %. They’d like to know how it ends.',
 ];
+/** And when there are two of them. `%` is the first, and `&` the other. */
+export const BOTH_IN_TOWN: readonly string[] = [
+  'In Slubwater they call you % and &. They only have the one spare bed.',
+  'Nobody in Slubwater can agree which of you was which. They have stopped trying.',
+  'They have a song about the pair of you. It has one good verse, and you both think it’s yours.',
+  'You each say the other one started it. In Slubwater they’ve written that down.',
+  'They kept a table for % and &. It wasn’t big enough for either.',
+];
+/** What goes under what they have made of somebody. */
+export const BY_THEN: readonly string[] = ['by breakfast', 'according to Slubwater', 'by the time it was light', 'as far as the bridge'];
+const WHICH = ['The one in the hood', 'The one in the hat'] as const;
+
 /** She got there before anybody had told them who she was. */
 export const NOBODY_YET: readonly string[] = ['You got there first. So it was only you, and porridge.', 'Nobody in Slubwater had heard of you. They gave you the small bowl.'];
 
@@ -55,12 +67,16 @@ export function trusted(who: number, night: number, before: number): string {
   return nth(TRUSTED[who] ?? ['Somebody'], night + before);
 }
 
-/** `known` is what the town made of her: a name, or null if nobody had said anything yet, or nothing at all if she never got there. */
-export function closing(ending: Ending, last: number | null, night: number, pictures: number, known?: string | null): string {
+/** Who that is under the last of the pictures, if there is any doubt about it. */
+export const byThen = (hero: number, of: number, night: number): string => (of > 1 ? `${WHICH[hero] ?? 'Somebody'}, ${nth(BY_THEN, night + hero)}` : `You, ${nth(BY_THEN, night)}`);
+
+/** `known` is what the town made of her: a name, or null if nobody had said anything yet, or nothing at all if she never got there. `and` is whoever came with her. */
+export function closing(ending: Ending, last: number | null, night: number, pictures: number, known?: string | null, and?: string | null): string {
+  if (known && and) return nth(BOTH_IN_TOWN, night).replaceAll('%', known).replaceAll('&', and);
   if (known === null) return nth(NOBODY_YET, night);
   if (known !== undefined) return nth(IN_TOWN, night).replaceAll('%', known);
   const line = pictures === 0 ? NOTHING_SEEN[ending] : nth(CLOSING[ending], night);
   return line.replaceAll('*', last === null ? 'Somebody' : (RECRUITS[last]?.name ?? 'Somebody'));
 }
 
-export const everyCaption = (): string[] => [...Object.values(TRUSTED).flat(), ...Object.values(CLOSING).flat(), ...Object.values(NOTHING_SEEN), ...IN_TOWN, ...NOBODY_YET];
+export const everyCaption = (): string[] => [...Object.values(TRUSTED).flat(), ...Object.values(CLOSING).flat(), ...Object.values(NOTHING_SEEN), ...IN_TOWN, ...BOTH_IN_TOWN, ...WHICH.flatMap((w) => BY_THEN.map((b) => `${w}, ${b}`)), ...NOBODY_YET];

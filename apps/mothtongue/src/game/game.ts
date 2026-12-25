@@ -15,7 +15,7 @@ import { Title } from '../render/title.ts';
 import { maySwear, whoLeans } from '../sim/fire.ts';
 import { joins, leaves, mayLeave, roomForOne } from '../sim/join.ts';
 import { PYM, isTruth } from '../sim/lines.ts';
-import type { SimEvent, World } from '../sim/types.ts';
+import type { CryId, Deed, SimEvent, World } from '../sim/types.ts';
 import { AWAY, START, ground } from '../sim/bonfire.ts';
 import { NOTHING, homeIndex, type ClayEvent } from '../sim/clay.ts';
 import { duskRoad, evening } from '../sim/country.ts';
@@ -31,7 +31,7 @@ import { fingers, lay, onTurn, page, spot } from '../ui/page.ts';
 import { Leans, type Keys } from '../ui/leaning.ts';
 import { Patches, hat, patch } from '../ui/patches.ts';
 import { Seam } from '../ui/seam.ts';
-import { LINEN, PALE, badge, bare, clapper, tape, weave } from '../ui/sewn.ts';
+import { LINEN, PALE, badge, bare, cap, clapper, tape, weave, wideOf } from '../ui/sewn.ts';
 import { keepSettings, readSettings, type Settings } from '../ui/settings.ts';
 import { Album } from './album.ts';
 import { FOV, type Eye } from './camera.ts';
@@ -56,6 +56,12 @@ const ROUND = 3;
 /** A scrap of cloth with what to press on it, and what happens if you do. */
 const ringTag = (key: string): HTMLCanvasElement =>
   tape([key], { size: 46, padX: 24, padY: 24, fray: 9, left: 62, mark: (c, h) => (c.translate(44, h * 0.14), clapper(c, h * 0.68)) }, 2, 5);
+
+/** When there are two of them it isn't the Tongue that does it, it is whoever is looking. */
+const shoutTag = (key: string): HTMLCanvasElement => {
+  const wide = Math.max(62, wideOf(key, 40) + 34);
+  return tape(['*Shout!*'], { size: 46, padX: 26, padY: 26, fray: 9, left: wide + 22, mark: (c, h) => cap(c, key, 6, h / 2, wide, 40) }, 2, 9);
+};
 
 /** And one for the thread: there is nothing on it but the key, and a length of the thread itself. */
 const pullTag = (key: string): HTMLCanvasElement =>
@@ -191,7 +197,7 @@ export class Game {
   /** Which of the last pictures was up a moment ago. */
   private scene: Take | string | null = null;
   private made = 0;
-  private learned = 0;
+  private learned: [number, number] = [0, 0];
   private readonly sharps = fingers() ? PALM : DESK;
   private scale = fingers() ? 1 : 0;
   /** What that was before the night was over. */
@@ -381,7 +387,7 @@ export class Game {
     this.apply();
     this.words.cut();
     // Whatever anybody has learnt, they haven't.
-    this.learned = 0;
+    this.learned = [0, 0];
     this.tag();
     if (seat.kind === 'keys') input.grab();
   }
@@ -982,15 +988,20 @@ export class Game {
 
   // ------------------------------------------------------------------ what happens
 
+  /** How many times somebody has to do it before they know which key it is. Shouting for somebody else is odder than ringing for yourself. */
+  private get enough(): number {
+    return this.input.other ? 3 : 2;
+  }
+
   /** The key that rings the Tongue, until it has been used often enough to know. */
   private tag(): void {
-    const key = this.input.ringKey;
-    this.show?.hoop.label(this.learned >= 2 || key === null ? null : ringTag(key));
+    const seat = this.input.other;
+    const cue = (i: 0 | 1, key: string | null): HTMLCanvasElement | null => (key === null || this.learned[i] >= this.enough ? null : seat ? shoutTag(key) : ringTag(key));
+    this.show?.hoop.label(cue(0, this.input.ringKey));
     const pull = this.input.glimpseKey;
     this.show?.thread.label(pull === null ? null : pullTag(pull));
     // And the same again for whoever has the other half of it.
-    const seat = this.input.other;
-    this.show?.hoops[1]?.label(this.learned >= 2 || !seat ? null : ringTag(seat.keyFor('ring')));
+    this.show?.hoops[1]?.label(seat && cue(1, seat.keyFor('ring')));
     this.show?.threads[1]?.label(seat && pullTag(seat.keyFor('glimpse')));
     const free = this.input.unheld ? 'Start' : 'Enter';
     this.show?.spare.sew('sit', tape([free], { size: 46, padX: 26, padY: 26, fray: 9, left: 96, mark: (c, h) => c.drawImage(hat(38, 2), 2, h / 2 - 46, 92, 92) }, 2, 8));
@@ -1014,9 +1025,9 @@ export class Game {
         break;
       case 'cry':
         this.crier = e.shouter;
-        this.learned++;
-        if (this.learned === 2) this.tag();
-        if (this.show) this.album.add(this.show, world, e.cry, e.shouter, e.hero);
+        if (++this.learned[e.shouter === -2 ? 1 : 0] === this.enough) this.tag();
+        this.pose = { world, cry: e.cry, who: e.shouter, of: e.hero, deed: world.record.at(-1), t: 0.6 };
+        this.keepsake(0);
         break;
       case 'say':
         this.words.say(e.who, e.text, e.how, e.who === PYM && isTruth(e.text) ? 'board' : e.how === 'shout' && e.who === this.crier ? 'banner' : 'tape', e.how !== 'sing' ? null : world.first ? homeLine(world.first.home, e.text, (e.with?.length ?? 0) > 0) : lineIn(songOf(world), e.text)?.line, e.with);
@@ -1073,6 +1084,20 @@ export class Game {
     }
   }
 
+  /** Something has just come true, and the picture of it has yet to be taken. */
+  private pose: { world: World; cry: CryId; who: number; of: number; deed: Deed | undefined; t: number } | null = null;
+
+  /** Nobody wants to be remembered head over heels. If somebody else did the shouting, it waits until she is on her feet. */
+  private keepsake(dt: number): void {
+    const p = this.pose;
+    if (!p) return;
+    p.t -= dt;
+    const h = p.world.heroes[p.of];
+    if (h && p.t > 0 && ['dodge', 'down', 'rise', 'stagger', 'air'].includes(h.state) && h.cry?.id === p.cry) return;
+    this.pose = null;
+    if (this.show && this.night?.world === p.world) this.album.add(this.show, p.world, p.cry, p.who, p.of, p.deed);
+  }
+
   /** Which half of the picture each of them was last seen talking in. */
   private readonly half = new Map<number, number>();
   /** Who is talking to the one in the other half, and until when. */
@@ -1083,6 +1108,7 @@ export class Game {
     if (!show || !night) return;
     const { world, cut } = night;
     const n = show.views.length;
+    this.keepsake(dt);
     words.only(cut?.on ? cut.take.witness : null);
     const seen = night.last.take ?? night.arrival.key ?? night.evening.key ?? night.company.key ?? null;
     if (seen !== this.scene || words.split !== n > 1) words.cut();
@@ -1133,7 +1159,8 @@ export class Game {
     const across = (this.toward.get(id) ?? 0) > this.t;
     show.each((i, of) => {
       const p = show.headOf(id);
-      if (!p || (of > 1 && across && i === -1 - id)) return;
+      // What she shouts is said by whoever is holding her, and what she calls out is for whoever has to do it.
+      if (!p || (of > 1 && id < 0 && (i === -1 - id) === across)) return;
       const behind = p.behind || this.hid(show, id, i);
       // Nobody's words jump from one side of the page to the other because they have taken a step.
       const n = p.far + (behind ? 100 : 0) - (half.get(id) === i ? 3 : 0);
@@ -1198,7 +1225,7 @@ export class Game {
       this.sharp = this.scale;
       this.scale = Math.min(this.scale, 1);
       this.resize();
-      album.open(night.world, this.last);
+      if (show) album.open(show, night.world, this.last);
       this.to('album');
     }
     if (stage === 'play' && night?.world.first?.part === 'away') this.turn(() => this.dusk(), 2.2, 2.6);

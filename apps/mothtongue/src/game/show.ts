@@ -21,6 +21,7 @@ import { Board } from '../render/draft.ts';
 import { Told } from '../render/told.ts';
 import { ValleySet, makeBank } from '../render/valley.ts';
 import { Hung } from '../render/fireside.ts';
+import { TallCoat } from '../render/tallcoat.ts';
 import { Word } from '../render/word.ts';
 import type { Made, Puppet } from '../sculpt/jobs.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
@@ -207,7 +208,7 @@ export class Show {
     this.gold.other = (id) => (id < 0 ? this.heroes[-1 - id] : this.locals?.actors.get(id))?.body ?? null;
     this.tags = new Label(this.gold.floss);
     this.spare = new Label(this.gold.floss);
-    this.scene.add(this.gold.group, this.hoop.group, this.fx.group, this.thread.tag, this.tags.mesh, this.spare.mesh, this.word.group);
+    this.scene.add(this.gold.group, this.hoop.group, this.fx.group, this.thread.tag, this.tags.mesh, this.spare.mesh, this.word.group, this.coat.group);
     // Whoever mixed the paint has mixed it by now.
     this.print.uniforms.uStuff.value = night.uStuff.value;
   }
@@ -502,6 +503,8 @@ export class Show {
   room = false;
   /** The first thing she ever says. */
   readonly word = new Word();
+  /** Something Pell says about a coat, while she is saying it. */
+  private readonly coat = new TallCoat(SHADE_LAYER);
   /** What hangs over the boatmen's fire. */
   hung: Hung | null = null;
 
@@ -758,6 +761,7 @@ export class Show {
     this.set.again();
     this.first = world.first;
     this.word.begin();
+    this.coat.clear();
     this.home?.again(world);
     this.home?.update(world, 0, this.cam.position);
     this.over = false;
@@ -961,12 +965,16 @@ export class Show {
     const front = new THREE.Vector3(e[8], e[9], e[10]).normalize();
     const up = new THREE.Vector3(e[4], e[5], e[6]).normalize();
     const side = new THREE.Vector3().crossVectors(up, front).normalize();
-    const at = body.joint(BONE.head, new THREE.Vector3()).addScaledVector(up, 0.2);
-    // From whichever side his rake isn't.
-    if (body.joint(BONE.weapon, new THREE.Vector3()).sub(at).dot(side) > 0) side.negate();
-    const cam = new THREE.PerspectiveCamera(12.2, 1, 0.1, 20);
+    // All of the face and what there is room for of the hat, whatever size they come in.
+    const { frame, rest } = body.made;
+    const size = Math.hypot(e[4], e[5], e[6]);
+    const tall = (frame.crown - frame.chin) * size;
+    const mid = ((frame.crown + frame.chin) / 2 - rest.joint[BONE.head][1]) * size;
+    const at = body.joint(BONE.head, new THREE.Vector3()).addScaledVector(up, mid + tall * 0.1);
+    const cam = new THREE.PerspectiveCamera(2 * THREE.MathUtils.radToDeg(Math.atan((tall * 0.76) / 2.19)), 1, 0.1, 20);
     cam.position.copy(at).addScaledVector(front, 2.05).addScaledVector(side, 0.75);
-    cam.position.addScaledVector(up, 0.08);
+    // Up under the hood, or the brim: there is somebody in there.
+    cam.position.addScaledVector(up, who < 0 ? -0.62 : 0.08);
     cam.up.copy(up);
     cam.lookAt(at);
     cam.updateMatrixWorld(true);
@@ -984,6 +992,7 @@ export class Show {
     const shown = mesh.visible;
     mesh.visible = true;
     mesh.layers.enable(SITTING);
+    const done = body.sits();
     const auto = r.shadowMap.autoUpdate;
     r.shadowMap.autoUpdate = false;
     const seen = night.uSeen.value.w;
@@ -1004,6 +1013,7 @@ export class Show {
     night.uSeen.value.w = seen;
     night.uPeep.value.w = peep;
     worn.value = thin;
+    done();
     mesh.layers.disable(SITTING);
     mesh.visible = shown;
     lamps.forEach((l, i) => {
@@ -1309,6 +1319,7 @@ export class Show {
   private round(world: World, dt: number): void {
     const { hung } = this;
     const c = world.country?.camp;
+    this.coat.update(world, dt);
     if (!hung || !c) return;
     const face = (who: number, out: THREE.Vector3): boolean => {
       const b = who < 0 ? this.heroes[-1 - who]?.body : (this.locals?.actors.get(who)?.body ?? this.folk[who]?.body);
@@ -1426,8 +1437,11 @@ export class Show {
     // Never the ones close enough to her to do any harm. Nobody on the road or in the town is going to.
     const gone = w.value > 0.5;
     const between = this.friendly ? t > 0 && t < len - (gone ? 0.35 : 0.55) && off < (gone ? 0.72 : 0.5) : t > 0 && t < len - (gone ? 1.9 : 2.3) && off < (gone ? 0.9 : 0.62);
-    const want = near < (gone ? 1.8 : 1.5) || between ? 1 : 0;
-    w.value = p.settled ? clamp(w.value + Math.sign(want - w.value) * dt * 4.5, 0, 1) : want;
+    // Whoever is right in front of her and could reach her has to be seen, and so does she.
+    const over = !between && t > 0 && t < len - 0.45 && off < 0.5;
+    const want = near < (gone ? 1.8 : 1.5) || between ? 1 : over ? 0.46 : 0;
+    const by = clamp(want - w.value, -dt * 4.5, dt * 4.5);
+    w.value = p.settled ? w.value + by : want;
   }
 
   /** Out of the field, and among people who only want to talk. */
@@ -1448,6 +1462,8 @@ export class Show {
     if (take === this.staged) return;
     this.set.without(world, take?.gone ?? []);
     this.staged = take;
+    // Whatever was in the air was in the air a moment ago, and from somewhere else.
+    if (take) this.fx.puffs.clear();
     night.uMist.value = take?.haze ?? 1;
     this.print.uniforms.uExposure.value = take?.light ?? 1;
     this.gold.staged = take !== null;

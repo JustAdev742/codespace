@@ -96,7 +96,10 @@ export function sleeve(r: Rest, s: 'L' | 'R', skin: Skin, size: { top: number; e
     return out;
   }
   // And you can see a little way up it.
-  out.push(lump(drum(add(end, [down[0] * m, down[1], down[2]], 0.03), size.cuff * 0.55, size.cuff * 0.6, 0.085, 0.01, tilt), BONE[`fore${s}`], skin, 0.012, { cut: true }));
+  // The wall of it has to be thick, or it is torn: so it is shallow, and the rest of the way up is only dark.
+  const wall = Math.max(0.03, size.cuff - 0.042);
+  out.push(lump(drum(add(end, [down[0] * m, down[1], down[2]], 0.02), wall, wall, 0.045, 0.01, tilt), BONE[`fore${s}`], skin, 0.012, { cut: true }));
+  out.push(lump(drum(add(end, [down[0] * m, down[1], down[2]], 0.0), size.cuff * 0.72, size.cuff * 0.72, 0.03, 0.01, tilt), BONE[`fore${s}`], { ...skin, color: skin.color.map((v) => v * 0.28) as unknown as Rgb }, 0, { dab: true }));
   return out;
 }
 
@@ -236,8 +239,42 @@ export function head(r: Rest, f: Frame, o: Face): Lump[] {
 export const neck = (f: Frame, skin: Skin, thick = 1): Lump =>
   lump(limb([0, f.shoulder - 0.06, f.stoop * 0.5], [0, f.chin + 0.05, f.stoop * 0.9], 0.062 * thick, 0.056 * thick), BONE.neck, skin, 0.03);
 
+/**
+ * One row of them, all in a piece, up inside the top lip, where nobody would know. The bottom edge goes part of the
+ * way down with the jaw, so that a mouth that is laughing has some and a mouth that is shut has not. It would be a yawn otherwise.
+ */
+function teeth(out: Skinned, f: Frame): void {
+  const h = f.crown - f.chin;
+  const from = out.position.length / 3;
+  const across = 28;
+  // How high each row of it is, how far back, and how much of it goes with the jaw.
+  const rows = [[0.262, 0.012, 0], [0.236, 0, 0.12], [0.212, 0, 0.34], [0.2, 0.006, 0.44]] as const;
+  const c = tint('bone', 0.98);
+  for (const [y, back, goes] of rows)
+    for (let i = 0; i <= across; i++) {
+      const u = i / across - 0.5;
+      const x = u * 0.19;
+      // Seven of them, with a line between each and the next, and the ends of them rounded.
+      const gap = Math.abs(Math.cos(u * Math.PI * 7)) ** 8;
+      const long = Math.hypot(x * 7, 1);
+      out.position.push(x * h, f.chin + (y + (goes > 0.4 ? 0.007 * gap : 0)) * h, f.stoop + (0.306 - 3.6 * x * x - back) * h);
+      out.normal.push((x * 7) / long, 0, 1 / long);
+      out.color.push(...(c.map((v) => v * (1 - 0.5 * gap)) as unknown as Rgb));
+      out.surf.push(LAYER.brush, 1, 0.34, 0);
+      out.bake.push(0.8, 0);
+      out.skinIndex.push(BONE.head, BONE.jaw, 0, 0);
+      out.skinWeight.push(1 - goes, goes, 0, 0);
+    }
+  for (let j = 0; j < rows.length - 1; j++)
+    for (let i = 0; i < across; i++) {
+      const a = from + j * (across + 1) + i;
+      out.index.push(a, a + across + 1, a + 1, a + 1, a + across + 1, a + across + 2);
+    }
+}
+
 /** Glass eyes with lids of clay, as separate little domes so that the pupil has a clean edge. */
 export function eyes(out: Skinned, r: Rest, f: Frame, o: { size?: number; pupil?: number; iris?: Tint; lid: Rgb }): void {
+  teeth(out, f);
   const h = f.crown - f.chin;
   const rad = EYE * h * (o.size ?? 1);
   const pupil = 0.44 * (o.pupil ?? 1);

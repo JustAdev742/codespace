@@ -1,20 +1,23 @@
 // The night, sewn on a strip of linen: a picture for everything they said, and who said it.
 
 import type * as THREE from 'three';
-import type { Detail } from '../sim/tale.ts';
-import { FEET, type Hoop, type Keepsake, type Span } from '../render/hoop.ts';
+import type { Detail, ThingId } from '../sim/tale.ts';
+import { Press, sheet } from '../render/draft.ts';
+import { FEET, OVER, keepsake, satin, type Hoop, type Keepsake, type Span } from '../render/hoop.ts';
+import { heightFor } from '../render/likeness.ts';
+import { extent, strongest } from '../sim/sayings.ts';
 import { LongCloth } from '../render/longcloth.ts';
 import { CRIES } from '../sim/cries.ts';
 import { eyesBy } from '../sim/eyes.ts';
 import type { CryId, Deed, Eyes, World } from '../sim/types.ts';
-import { smooth } from '../sim/vec.ts';
+import { clamp, smooth } from '../sim/vec.ts';
 import { wrapLines } from '../ui/font.ts';
 import { capSize, lowTop } from '../ui/menu.ts';
 import { fingers, page } from '../ui/page.ts';
-import { INK, RED, bare, sprig, tape } from '../ui/sewn.ts';
+import { INK, RED, archway, bare, sprig, tape } from '../ui/sewn.ts';
 import type { Kept } from './film.ts';
 import type { Show } from './show.ts';
-import { closing, trusted } from './witness.ts';
+import { byThen, closing, trusted } from './witness.ts';
 
 /** More than this and nobody could make any of them out. */
 const MOST = 6;
@@ -30,6 +33,14 @@ interface Page {
   keep: Keepsake;
   /** And the same thing, painted: what was there. */
   paint: THREE.WebGLRenderTarget;
+}
+
+/** And the last word on it: what they had made of her by the time she got there. */
+interface Fame {
+  hero: number;
+  name: string;
+  thing: ThingId;
+  keep: Keepsake;
 }
 
 /** Everything about where things go, in pixels. */
@@ -49,10 +60,11 @@ export class Album {
   readonly cloth = new LongCloth();
   readonly el = document.createElement('div');
   /** One more picture is being sewn. */
-  onSew: (cry: CryId, n: number) => void = () => undefined;
+  onSew: (cry: CryId | ThingId, n: number) => void = () => undefined;
   /** The last line is being sewn. */
   onLine: (told: boolean) => void = () => undefined;
   private pages: Page[] = [];
+  private fame: Fame[] = [];
   private figures: HTMLElement[] = [];
   private trees: HTMLElement[] = [];
   private last: HTMLElement | null = null;
@@ -71,7 +83,7 @@ export class Album {
   }
 
   /** Keeps what the shouter saw, at the moment they said so, of whichever of them it was. */
-  add(show: Show, world: World, cry: CryId, who: number, of = 0): void {
+  add(show: Show, world: World, cry: CryId, who: number, of = 0, deed: Deed | undefined = world.record.at(-1)): void {
     const p = eyesBy(world, who);
     const h = world.heroes[of];
     const told = show.told[of];
@@ -84,7 +96,7 @@ export class Album {
       cam.fov = (2 * Math.atan(Math.tan((cam.fov * Math.PI) / 360) * 1.24) * 180) / Math.PI;
       cam.rotateX(-0.07);
     }
-    this.pages.push({ cry, who, deed: world.record.at(-1), keep, paint: show.truly(cam, who, fingers() ? 512 : 768, of) });
+    this.pages.push({ cry, who, deed, keep, paint: show.truly(cam, who, fingers() ? 512 : 768, of) });
   }
 
   /** Before there was ever a night: what one person saw, across a river, with the sun in her eyes. */
@@ -146,11 +158,44 @@ export class Album {
     p.paint.dispose();
   }
 
+  /** Everybody, as they were called over breakfast, from in front, with all of it on. */
+  private became(show: Show, world: World): void {
+    const { country } = world;
+    if (!country?.town.fed) return;
+    world.heroes.forEach((h, i) => {
+      const it = country.life[i]?.known.at(-1);
+      const her = show.likenessOf(i);
+      if (!it?.name || it.said.length === 0 || !her) return;
+      // As far up the cloth as anything else that is sewn on it, and as wide as it has to be.
+      const tall = clamp((heightFor(it.said, 2.1) * 0.875) / (0.94 - FEET) / (0.5 / OVER), 2.6, 9);
+      const broad = clamp(Math.max(...it.said.map((s) => (extent(s)?.[0] ?? 0.4) * 2.3)) / tall, 1, 1.8);
+      her.wear(it.said, it.gaps);
+      her.only = null;
+      her.look(tall, 0.12, broad, 0, 0.5 + (0.5 * FEET) / OVER);
+      her.cut();
+      her.update(1 / 60, her.facing);
+      const press = new Press(512, broad);
+      const to = sheet(512, broad);
+      her.draw(show.r, press, to);
+      press.dispose();
+      const m = satin(to);
+      her.face(m, OVER * broad, OVER);
+      const big = her.bigEyes();
+      if (big) {
+        const [a, b] = big;
+        const out = Math.max(0.034, (Math.abs(b.x - a.x) * OVER * broad) / 2);
+        const mid = ((a.x + b.x) / 2) * OVER * broad;
+        (m.uniforms.uEyes!.value as THREE.Vector4).set(mid - out, a.y * OVER, mid + out, b.y * OVER);
+      }
+      this.fame.push({ hero: h.id, name: it.name, thing: (strongest(it.said)[0] as Detail).thing, keep: keepsake(show.r, to, m, broad) });
+    });
+  }
+
   clear(): void {
-    for (const p of this.pages) {
-      this.cloth.on.remove(p.keep.mesh);
-      Album.drop(p);
-    }
+    for (const p of [...this.pages, ...this.fame]) this.cloth.on.remove(p.keep.mesh);
+    for (const p of this.pages) Album.drop(p);
+    for (const f of this.fame) f.keep.dispose();
+    this.fame = [];
     for (const o of this.odd) {
       o.keep?.dispose();
       o.paint.dispose();
@@ -175,25 +220,33 @@ export class Album {
   }
 
   private get length(): number {
-    return LEAD + this.pages.length * EACH + 1.2;
+    return LEAD + this.many * EACH + 1.2;
+  }
+
+  /** How many pictures there are on it, of one sort and the other. */
+  private get many(): number {
+    return this.pages.length + this.fame.length;
   }
 
   skip(): void {
     if (this.running) this.t = Math.max(this.t, this.length - 0.05);
   }
 
-  open(world: World, last: number | null): void {
+  open(show: Show, world: World, last: number | null): void {
+    this.became(show, world);
     // Too many to go in a row: keep the ones most people believed.
-    if (this.pages.length > MOST) {
-      const best = [...this.pages].sort((a, b) => (b.deed?.believed ?? 0) - (a.deed?.believed ?? 0)).slice(0, MOST);
+    const most = MOST - this.fame.length;
+    if (this.pages.length > most) {
+      const best = [...this.pages].sort((a, b) => (b.deed?.believed ?? 0) - (a.deed?.believed ?? 0)).slice(0, most);
       for (const p of this.pages) if (!best.includes(p)) Album.drop(p);
       this.pages = this.pages.filter((p) => best.includes(p));
     }
     const town = world.country?.town;
-    const known = town?.fed ? (world.country?.life[0]?.known.at(-1)?.name ?? null) : undefined;
-    this.words = { night: world.seed, line: closing(world.ending ?? 'silent', last, world.seed, this.pages.length, known) };
-    for (const p of this.pages) this.cloth.on.add(p.keep.mesh);
-    this.cloth.group.visible = this.pages.length > 0;
+    const name = (i: number): string | null => world.country?.life[i]?.known.at(-1)?.name ?? null;
+    const known = town?.fed ? name(0) : undefined;
+    this.words = { night: world.seed, line: closing(world.ending ?? 'silent', last, world.seed, this.pages.length, known, town?.fed && world.heroes.length > 1 ? name(1) : null) };
+    for (const p of [...this.pages, ...this.fame]) this.cloth.on.add(p.keep.mesh);
+    this.cloth.group.visible = this.many > 0;
     this.t = 0;
     this.edge = -page.w * 0.12;
     this.sewn = 0;
@@ -207,31 +260,35 @@ export class Album {
     const px = Math.min(2, devicePixelRatio);
     const [W, H] = [page.w, page.h];
     const size = capSize();
-    const n = this.pages.length;
+    const all = [...this.pages, ...this.fame];
+    const n = all.length;
     // The widest any of the writing may be.
     const slot = Math.min((W * 0.92) / Math.max(n, 1), H * 0.5);
     const seen = new Map<number, number>();
     const small = size * Math.min(0.74, 0.44 + slot / H / 1.5);
     const fit = (text: string, s: number): string[] => wrapLines(text, (slot * 0.86 * 14) / s);
     // The words first, because the cloth has to be big enough for them.
-    const words = this.pages.map((p, i) => {
+    const said = (p: Page | Fame): [string, string] => {
+      if ('name' in p) return [(p.name[0] ?? '').toUpperCase() + p.name.slice(1), byThen(p.hero, this.fame.length, this.words?.night ?? 0)];
       const before = seen.get(p.who) ?? 0;
       seen.set(p.who, before + 1);
-      const shout = CRIES[p.cry].shout;
-      const who = trusted(p.who, this.words?.night ?? 0, before);
+      return [CRIES[p.cry].shout, trusted(p.who, this.words?.night ?? 0, before)];
+    };
+    const words = all.map((p, i) => {
+      const [shout, who] = said(p);
       const c = bare([...fit(shout, size * 0.96).map((text) => ({ text, size: size * 0.96, thread: { ...RED, weight: 2.2 } })), ...fit(who, small).map((text) => ({ text, size: small, thread: INK }))], px, i * 9 + 4);
       return { c, label: `“${shout}” ${who}.`, wide: c.width / px, high: c.height / px };
     });
     const text = Math.max(0, ...words.map((w) => w.high));
     // A tenth of it, top and bottom, is border.
-    const spans = this.pages.map((p) => p.keep.spans());
+    const spans = all.map((p) => p.keep.spans());
     /** From the middle of her to the edge of everything that belongs with her. */
     const box = (i: number, d: number): Span => {
       const half = (words[i] as (typeof words)[number]).wide / 2 + size * 0.2;
       const { all } = spans[i] as (typeof spans)[number];
       return [Math.min(all[0] * d, -half), Math.max(all[1] * d, half)];
     };
-    const width = (d: number): number => this.pages.reduce((sum, _, i) => sum + box(i, d)[1] - box(i, d)[0], 0);
+    const width = (d: number): number => all.reduce((sum, _, i) => sum + box(i, d)[1] - box(i, d)[0], 0);
     // As big as there is height for, or as big as will fit side by side with a finger's breadth between.
     const finger = size * 0.7;
     const room = W * 0.9;
@@ -251,11 +308,11 @@ export class Album {
     const mid = Math.max(high / 2 + top, Math.min(H * 0.375, top + most - high / 2));
     const ground = mid - high / 2 + high * 0.105 + d * 0.9;
     // Whatever is left over goes between them, up to a point, and the rest at the two ends.
-    const between = n > 1 ? Math.min((room - width(d)) / (n - 1), H * 0.2) : 0;
+    const between = n > 1 ? Math.min((room - width(d)) / (n - 1), H * (n < 4 ? 0.3 : 0.2)) : 0;
     let x = W * 0.47 - (width(d) + between * (n - 1)) / 2;
     const at: number[] = [];
     const ends: number[] = [];
-    this.pages.forEach((_, i) => {
+    all.forEach((_, i) => {
       const [a, b] = box(i, d);
       at.push(x - a);
       x += b - a;
@@ -265,7 +322,7 @@ export class Album {
     this.plan = { at, ends, d, mid, high, ground };
     this.cloth.hang({ mid, high, ground });
 
-    this.figures = this.pages.map((_, i) => {
+    this.figures = all.map((_, i) => {
       const { c, label } = words[i] as (typeof words)[number];
       const x = at[i] as number;
       const s = this.cloth.sag(x);
@@ -283,8 +340,9 @@ export class Album {
       const tall = Math.min(d * 0.5, (to - from - size * 0.5) / 0.6);
       // Two of them can be too close together for anything to grow there.
       if (tall < d * 0.24) return document.createElement('i');
-      const c = sprig(tall, px, i * 3 + (this.words?.night ?? 0));
-      c.style.cssText += `;position:absolute;left:${x}px;top:${ground + this.cloth.sag(x).down - tall + 2}px;margin-left:${-tall * 0.28}px;clip-path:inset(100% 0 0 0);transition:clip-path .55s ease-out`;
+      const gate = i === this.pages.length - 1;
+      const c = (gate ? archway : sprig)(tall, px, i * 3 + (this.words?.night ?? 0));
+      c.style.cssText += `;position:absolute;left:${x}px;top:${ground + this.cloth.sag(x).down - tall + 2}px;margin-left:${-tall * (gate ? 0.43 : 0.28)}px;clip-path:inset(100% 0 0 0);transition:clip-path .55s ease-out`;
       return c;
     });
     const end = document.createElement('p');
@@ -302,19 +360,19 @@ export class Album {
     if (this.t < 0) return;
     this.t += dt;
     const { d, at, ends, ground } = this.plan;
-    const n = this.pages.length;
+    const n = this.many;
     // On to the next one as each is finished, and a little way past the last. The rest is for some other night.
     const next = Math.min(n, Math.floor((this.t - LEAD + 0.55) / EACH) + 1);
     const to = this.t < LEAD - 0.55 ? -page.w * 0.1 : (ends[Math.max(1, next) - 1] ?? 0);
     this.edge += (to - this.edge) * (1 - Math.exp(-dt * 6.5));
     this.cloth.update(cam, this.edge);
-    this.pages.forEach((p, i) => {
+    [...this.pages, ...this.fame].forEach((p, i) => {
       const x = at[i] as number;
       const s = this.cloth.sag(x);
       const from = LEAD + i * EACH;
       if (this.t > from && this.sewn <= i) {
         this.sewn = i + 1;
-        if (this.t < from + 0.5) this.onSew(p.cry, i);
+        if (this.t < from + 0.5) this.onSew('name' in p ? p.thing : p.cry, i);
       }
       const m = p.keep.mesh;
       m.renderOrder = 92;

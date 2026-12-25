@@ -667,13 +667,20 @@ vSpot = vec4((modelMatrix * seenAt).xyz, aBake.y);`,
     const lights = THREE.ShaderChunk.lights_physical_pars_fragment.replace(
       /float dotNL = saturate\( dot\( geometryNormal, directLight\.direction \) \);\s*vec3 irradiance = dotNL \* directLight\.color;/,
       /* glsl */ `float fuzzy = fuzzHere;
+	vec3 lampLight = directLight.color;
+${
+  o.figure
+    ? `	// By a fire everything is the colour of the fire, faces and all, and then nobody has one. So faces get a cleaner lamp than their coats do.
+	lampLight = mix(lampLight, vec3(1.42, 1.16, 0.98) * dot(lampLight, vec3(0.3, 0.55, 0.15)), 0.42 * bareSkin(fuzzy));`
+    : ''
+}
 	float wrap = 0.05 + 0.28 * fuzzy;
 	float dotNL = saturate( ( dot( geometryNormal, directLight.direction ) + wrap ) / ( 1.0 + wrap ) );
-	vec3 irradiance = dotNL * directLight.color * mix( 1.0, vSurf.w, 0.55 );
-	vec3 sharpLight = saturate( dot( geometryNormal, directLight.direction ) ) * directLight.color * ( 1.0 - fuzzy * 0.85 );
+	vec3 irradiance = dotNL * lampLight * mix( 1.0, vSurf.w, 0.55 );
+	vec3 sharpLight = saturate( dot( geometryNormal, directLight.direction ) ) * lampLight * ( 1.0 - fuzzy * 0.85 );
 	// Wool lights up round the edges.
 	float edge = 1.0 - saturate( dot( geometryNormal, geometryViewDir ) );
-	reflectedLight.directDiffuse += material.diffuseContribution * directLight.color * ( fuzzy * 0.34 * edge * edge * edge * ( 0.25 + dotNL ) * vSurf.w );`,
+	reflectedLight.directDiffuse += material.diffuseContribution * lampLight * ( fuzzy * 0.34 * edge * edge * edge * ( 0.25 + dotNL ) * vSurf.w );`,
     );
     const lit = lights.replace('reflectedLight.directSpecular += irradiance * specularBRDF', 'reflectedLight.directSpecular += sharpLight * specularBRDF');
     if (!lights.includes('fuzzy') || lit === lights) throw new Error('three has changed its lighting code');
@@ -687,6 +694,7 @@ varying vec3 vRestN;
 centroid varying vec4 vSpot;
 /** How woolly it is just here. */
 float fuzzHere;
+${o.figure ? '// Nothing else anybody is made of is exactly as woolly as skin.\nfloat bareSkin(float f) { return 1.0 - smoothstep(0.02, 0.06, abs(f - 0.16)); }' : ''}
 uniform vec4 uMoth;
 uniform float uTime;
 uniform vec3 uRim;
@@ -794,8 +802,8 @@ ${
   o.ground
     ? ''
     : `{
-  float way = max(${o.solid ? '-1.0' : o.wall ? 'max(overPicture(vSpot.xyz), uSeen.w < 0.5 ? -1.0 : 1.9 * smoothstep(0.75, 0.35, length(vSpot.xyz - cameraPosition)) - 1.9)' : o.whole || o.key === 'puppet' ? 'overPicture(vSpot.xyz)' : 'inTheWay(vSpot.xyz) * 1.9'}, ${o.shy ? `max(uWorn - 0.42, 2.4 * smoothstep(${o.shy.toFixed(2)}, ${(o.shy * 0.6).toFixed(2)}, length(vSpot.xyz - cameraPosition)) - 0.5)` : 'uWorn - 0.42'});
-${o.loose ? '  float gone = carriedOff(vSpot.xyz);\n  if (gone >= 0.0) way = max(overPicture(vSpot.xyz), gone - 0.42);\n' : ''}  if (way > -0.41 && way > (texture(uStuff, vec3(vRest.xy * 1.7 + vRest.z, ${LAYER.brush.toFixed(1)})).z - 0.5) * 0.8) discard;
+  float way = max(${o.solid ? '-1.0' : o.wall ? 'max(overPicture(vSpot.xyz), uSeen.w < 0.5 ? -1.0 : 1.9 * smoothstep(0.75, 0.35, length(vSpot.xyz - cameraPosition)) - 1.9)' : o.whole || o.key === 'puppet' ? 'overPicture(vSpot.xyz)' : 'inTheWay(vSpot.xyz) * 1.9'}, ${o.shy ? `max(uWorn - 0.42, 2.4 * smoothstep(${o.shy.toFixed(2)}, ${(o.shy * 0.6).toFixed(2)}, length(vSpot.xyz - cameraPosition)) - 0.5)` : o.figure ? '-1.0' : 'uWorn - 0.42'});
+${o.figure ? '  // Whoever steps in front of the camera goes to gauze, and then to nothing. Holes in a man are a horrible thing to see.\n  if (uWorn > 0.004 && uWorn * 1.02 > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;\n' : ''}${o.loose ? '  float gone = carriedOff(vSpot.xyz);\n  if (gone >= 0.0) way = max(overPicture(vSpot.xyz), gone - 0.42);\n' : ''}  if (way > -0.41 && way > (texture(uStuff, vec3(vRest.xy * 1.7 + vRest.z, ${LAYER.brush.toFixed(1)})).z - 0.5) * 0.8) discard;
 }`
 }
 // Nobody mixes the same colour twice.
@@ -875,11 +883,18 @@ ${o.ground === 'lane' ? '  up = gateIn(vSpot.xyz, d, up);' : ''}
   vec3 seenFrom = normalize(vViewPosition);
   float rim = 1.0 - saturate(dot(normal, seenFrom));
   float lift = 0.5 + 0.5 * dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
-  totalEmissiveRadiance += (diffuseColor.rgb * 0.75 + 0.02) * uRim * rim * rim * (0.35 + lift) * (0.4 + 0.6 * vSurf.w);
+  totalEmissiveRadiance += (diffuseColor.rgb * 0.75 + 0.02) * uRim * rim * rim * (0.35 + lift) * (0.4 + 0.6 * vSurf.w)${o.figure ? ' * smoothstep(0.06, 0.5, vSurf.w)' : ''};
 ${
   o.figure
     ? `  float moonward = smoothstep(-0.3, 0.75, dot(normal, (viewMatrix * vec4(normalize(vec3(uMoonDir.x, 0.45, uMoonDir.z)), 0.0)).xyz));
-  totalEmissiveRadiance += (diffuseColor.rgb * 0.42 + 0.05) * uEdge * pow(rim, 2.4) * (0.2 + 1.2 * moonward) * (0.3 + 0.7 * vSurf.w) * 1.35;
+  // Not inside their mouths, where there is no sky.
+  float out_ = smoothstep(0.12, 0.62, vSurf.w);
+  totalEmissiveRadiance += (diffuseColor.rgb * 0.42 + 0.05) * uEdge * pow(rim, 2.4) * (0.2 + 1.2 * moonward) * (0.3 + 0.7 * vSurf.w) * 1.35 * out_;
+  // What a fire throws on the ground comes up again, and gets in under hats.
+  vec3 hearth = uFire.xyz - vSpot.xyz;
+  float reach = dot(hearth, hearth);
+  float lookedAt = 0.5 + 0.5 * dot(normal, normalize((viewMatrix * vec4(hearth, 0.0)).xyz));
+  totalEmissiveRadiance += diffuseColor.rgb * mix(vec3(1.0, 0.5, 0.2), vec3(1.05, 0.72, 0.46), bareSkin(fuzzHere)) * uFire.w * lookedAt * lookedAt * (0.25 + 0.75 * vSurf.w) * (1.0 + 0.5 * bareSkin(fuzzHere)) * 0.62 / (1.0 + reach * 0.055);
   totalEmissiveRadiance += min(diffuseColor.rgb, vec3(0.3)) * vec3(0.066, 0.074, 0.115) * saturate(dot(normal, seenFrom)) * vSurf.w * uFigure;
   // Whoever it is about has a thin gold edge, wherever the fire is. That is how you find them.
   totalEmissiveRadiance += (diffuseColor.rgb * 0.5 + 0.09) * vec3(1.0, 0.5, 0.15) * pow(rim, 2.6) * (0.55 + 0.9 * lift) * smoothstep(0.8, 1.0, uFigure) * vSurf.w * 1.25;`

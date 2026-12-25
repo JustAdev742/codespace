@@ -193,6 +193,8 @@ export function leaf(o: Pattern, l: Leaf): void {
 }
 
 interface Tube {
+  /** False for something sewn at arm's length, where they would be rings of yellow wire. */
+  guides?: boolean;
   path: (v: number) => P3;
   length: number;
   radius: (v: number) => number;
@@ -265,7 +267,7 @@ export function tube(o: Pattern, t: Tube): void {
       o.stitch(q.p, mul(norm(lean), t.len * j), q.n, t.gap * (t.thick ?? 1.5), [c[0] * j, c[1] * j, c[2] * j], t.glow ?? 0.12, t.ord(v), t.hold(v), 0, q.r);
     }
   }
-  if (o.fray > 0) {
+  if (o.fray > 0 && t.guides !== false) {
     // Where the sides of it are to go, in gold. The rest is sewn over the top of them.
     const n = Math.max(3, Math.round(t.length / 0.06));
     const sides = o.fresh(2);
@@ -1190,11 +1192,12 @@ export function giant(shape: Baked, like: Baked, joints: readonly P3[], seams: r
   const dark = mixTint('indigo', 'indigoDeep', 0.6, 0.72);
   const blue = mixTint('indigo', 'indigoDeep', 0.4, 1.0);
   const gold = tint('gold', 1.2);
-  // It is her shadow that stood up, so it is cut out of the night, stars and all. In the colours of her coat it was a
-  // haystack, in a field that has plenty.
-  const coat = tint('indigo', 1.55);
-  const pale = mixTint('indigo', 'indigoPale', 0.6, 1.3);
-  const hood = mixTint('indigo', 'indigoDeep', 0.2, 1.22);
+  // It is her shadow that stood up, and anybody can see whose: a pale coat, a dark hood, dark legs and a red sash, as
+  // she would be by the light of the moon. In the real colours of her coat it was a haystack, in a field that has
+  // plenty; and all in one blue it was nobody.
+  const coat = mixTint('indigoPale', 'oat', 0.7, 0.74);
+  const pale = mixTint('indigoPale', 'oatPale', 0.76, 0.9);
+  const hood = mixTint('indigoDeep', 'moorit', 0.3, 1.0);
   const red = mixTint('madder', 'madderBright', 0.5, 1.1);
   const cream = tint('goldPale', 1.05);
   const lining = tint('madderDeep', 0.62);

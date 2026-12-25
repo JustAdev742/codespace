@@ -35,7 +35,7 @@ export const FEET = -0.82;
 /** How far off somebody has to be to have all of themselves in a picture. */
 const WHOLE = 3.1;
 /** There is room round the edges of a kept picture for the tops of trees and the ends of carts, which go over the border. */
-const OVER = 1.36;
+export const OVER = 1.36;
 /** A hay cart is longer than anything else is wide. */
 const BROAD = 1.5;
 
@@ -76,8 +76,8 @@ uniform float uBroad;
 uniform vec2 uClip;
 varying vec2 vAt;
 const vec3 SILK[11] = vec3[11](
-  vec3(0.011, 0.013, 0.026), vec3(0.4, 0.27, 0.142), vec3(0.107, 0.055, 0.021), vec3(0.25, 0.034, 0.021), vec3(0.58, 0.235, 0.048), vec3(0.66, 0.112, 0.03),
-  vec3(1.05, 0.8, 0.48), vec3(0.045, 0.072, 0.19), vec3(0.52, 0.225, 0.112), vec3(0.105, 0.132, 0.05), vec3(0.108, 0.108, 0.125)
+  vec3(0.011, 0.013, 0.026), vec3(0.56, 0.4, 0.225), vec3(0.107, 0.055, 0.021), vec3(0.25, 0.034, 0.021), vec3(0.58, 0.235, 0.048), vec3(0.66, 0.112, 0.03),
+  vec3(1.05, 0.8, 0.48), vec3(0.045, 0.072, 0.19), vec3(0.6, 0.31, 0.175), vec3(0.105, 0.132, 0.05), vec3(0.108, 0.108, 0.125)
 );
 const float LAY[11] = float[11](0.7, 1.36, 1.12, 0.14, 0.92, 1.52, 0.34, -0.5, 0.05, 0.5, 0.8);
 float rand(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -109,7 +109,8 @@ int reel(vec2 at, out float win, out float any) {
 }
 /** One thread among many, at this slant: colour, light and all. */
 vec3 satin(vec2 at, vec3 silk, float slant, float seed, float edge, out float order) {
-  slant += (soft(at * 1.7 + seed) - 0.5) * 0.34;
+  // And it goes the way the shape goes, more or less, or it would look like something that had been printed.
+  slant += (soft(at * 1.5 + seed) - 0.5) * 0.7;
   vec2 q = mat2(cos(slant), -sin(slant), sin(slant), cos(slant)) * at;
   q.y += 0.02 * sin(q.x * 3.1 + seed);
   float g = q.y * uRows * 0.5;
@@ -286,6 +287,45 @@ interface Spans {
   /** How far it hangs down past the ground, and how far it falls short of it. */
   under: number;
   over: number;
+}
+
+/** A drawing, finished off on linen, to be sewn on to something. `broad` is how many times as wide as it is high. */
+export function keepsake(r: THREE.WebGLRenderer, to: Sheet, m: THREE.ShaderMaterial, broad: number): Keepsake {
+  const [w, h] = [to.width, to.height];
+  m.uniforms.uOver!.value = OVER;
+  m.uniforms.uBroad!.value = broad;
+  m.uniforms.uRows!.value = 118;
+  m.uniforms.uBare!.value = 1;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(OVER * broad, OVER), m);
+  mesh.layers.set(GOLD_LAYER);
+  let known: Spans | null = null;
+  return {
+    mesh,
+    spans: () => {
+      if (known) return known;
+      // Everything has a dark cord round it, so the first of the three sheets is enough.
+      const was = new Uint8Array(w * h * 4);
+      r.readRenderTargetPixels(to, 0, 0, w, h, was);
+      const row = (y: number): number => Math.floor(((y / OVER) * 0.5 + 0.5) * h);
+      const reach = (from: number, upTo: number): Span => {
+        let [a, b] = [w / 2, w / 2];
+        for (let y = from; y < upTo; y++) for (let x = 0; x < w; x++) if ((was[(y * w + x) * 4] as number) > 90) [a, b] = [Math.min(a, x), Math.max(b, x)];
+        return [((a + 0.5) / w - 0.5) * OVER * broad, ((b + 0.5) / w - 0.5) * OVER * broad];
+      };
+      let y = 0;
+      for (; y < h; y++) {
+        const [a, b] = reach(y, y + 1);
+        if (b > a) break;
+      }
+      known = { all: reach(0, h), low: reach(row(FEET), row(FEET + 1.02)), under: clamp(((row(FEET) - y) / h) * OVER, 0, 0.16), over: clamp(((y - row(FEET)) / h) * OVER, 0, 0.12) };
+      return known;
+    },
+    dispose: () => {
+      to.dispose();
+      m.dispose();
+      mesh.geometry.dispose();
+    },
+  };
 }
 
 /** How big a round of cloth, for a hoop a metre across. */
@@ -625,38 +665,7 @@ export class Hoop {
     this.draw(r, world, h, told, who, cry, h.cry?.prop ?? null, true, to, m, goat);
     Object.assign(this.wide, was);
     this.fresh = true;
-    m.uniforms.uRows!.value = 118;
-    m.uniforms.uBare!.value = 1;
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(OVER * broad, OVER), m);
-    mesh.layers.set(GOLD_LAYER);
-    let known: Spans | null = null;
-    return {
-      mesh,
-      spans: () => {
-        if (known) return known;
-        // Everything has a dark cord round it, so the first of the three sheets is enough.
-        const was = new Uint8Array(n * n * 4);
-        r.readRenderTargetPixels(to, 0, 0, n, n, was);
-        const row = (y: number): number => Math.floor(((y / OVER) * 0.5 + 0.5) * n);
-        const reach = (from: number, upTo: number): Span => {
-          let [a, b] = [n / 2, n / 2];
-          for (let y = from; y < upTo; y++) for (let x = 0; x < n; x++) if ((was[(y * n + x) * 4] as number) > 90) [a, b] = [Math.min(a, x), Math.max(b, x)];
-          return [((a + 0.5) / n - 0.5) * OVER * broad, ((b + 0.5) / n - 0.5) * OVER * broad];
-        };
-        let y = 0;
-        for (; y < n; y++) {
-          const [a, b] = reach(y, y + 1);
-          if (b > a) break;
-        }
-        known = { all: reach(0, n), low: reach(row(FEET), row(FEET + 1.02)), under: clamp(((row(FEET) - y) / n) * OVER, 0, 0.16), over: clamp(((y - row(FEET)) / n) * OVER, 0, 0.12) };
-        return known;
-      },
-      dispose: () => {
-        to.dispose();
-        m.dispose();
-        mesh.geometry.dispose();
-      },
-    };
+    return keepsake(r, to, m, broad);
   }
 
   /** What whoever is looking would see just now. */

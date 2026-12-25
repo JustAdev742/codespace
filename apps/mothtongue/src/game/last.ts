@@ -72,7 +72,7 @@ export function pair(world: World, h: Hero, p: Person, aspect: number, from: { x
           const tall = 1.75 / (2 * lens.ty * off);
           // Side on, so that both their faces are in it; if anything a little round to hers, which is in a hood.
           const hood = s * Math.sin(turn);
-          let score = 1.7 * Math.min(tall, 0.58) + 0.07 * hood - 1.7 * Math.max(0, Math.abs(turn) - 0.15) - 0.8 * Math.max(0, tilt) + firelight(lens, Math.max(hers, his) - lens.near, [she[0], who[0]]);
+          let score = 1.7 * Math.min(tall, 0.58) + 0.05 * hood - 2.9 * Math.max(0, Math.abs(turn) - 0.1) - 0.8 * Math.max(0, tilt) + firelight(lens, Math.max(hers, his) - lens.near, [she[0], who[0]]);
           // Whichever side they were being looked at from.
           score -= Math.sign(Math.sin(yawTo(h.pos, pos) - line)) === was ? 0 : 0.14;
           score -= hatted(world, lens, [up(h.pos, 1.65), up(him, 1.05)]);
@@ -329,7 +329,7 @@ function holds(t: Take, h: Hero, p: Person, aspect: number): boolean {
 type Part = 'none' | 'fallen' | 'pair' | 'her' | 'him' | 'away' | 'theirs';
 
 /** Real seconds from the last blow to the first picture: he has to have landed. */
-const LANDS = 0.7;
+const LANDS = 0.95;
 /** How long he has to answer her in. */
 const ANSWER = 0.72;
 

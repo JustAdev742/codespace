@@ -115,6 +115,8 @@ function theWord(world: World, h: Hero, i: Intent, dt: number): void {
   // Whoever is nearest to him. The other one can do as they like.
   const mine = !world.heroes.some((q) => q !== h && (flat(q.pos, p.pos) < d || (flat(q.pos, p.pos) === d && q.id < h.id)));
   if (mine) world.still = Math.hypot(i.mx, i.my) > 0.2 || i.strike ? 0 : world.still + dt;
+  // Nobody says a thing like that over their shoulder.
+  if (h.state === 'move' && world.phaseT > 0.12 && Math.hypot(i.mx, i.my) < 0.2 && d < 9) h.yaw = h.aim = turn(h.yaw, yawTo(h.pos, p.pos), 8 * dt);
   // A last swing already on its way isn't a decision.
   if (world.phaseT < 0.9 || h.state !== 'move') return;
 
@@ -362,7 +364,11 @@ export function step(world: World, intents: readonly Intent[]): void {
   if (camp && (world.phase === 'fire' || camp.part === 'sleep')) {
     wind(world, dt);
     world.phaseT += dt;
-    for (const p of world.people) stepPerson(world, p, dt);
+    for (const p of world.people) {
+      // Whoever was still running when she sat down has got where he was going by now.
+      if (p.state === 'flee' || p.state === 'leave') setState(p, 'gone');
+      stepPerson(world, p, dt);
+    }
     seated(() => {
       stepRoad(world, dt);
       stepCamp(world, given, dt);
@@ -386,7 +392,11 @@ export function step(world: World, intents: readonly Intent[]): void {
   });
   if (abroad) {
     world.phaseT += dt;
-    for (const p of world.people) stepPerson(world, p, dt);
+    for (const p of world.people) {
+      // He is still going home, whether or not there is anybody left in the field to see him do it.
+      if (p.kind === 'herald' && p.state !== 'gone' && p.freeze <= 0) stepHerald(world, p, dt);
+      stepPerson(world, p, dt);
+    }
     elbowRoom(world);
     updateBlows(world, dt);
     stepRoad(world, dt);

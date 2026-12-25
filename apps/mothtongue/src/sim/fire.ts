@@ -90,7 +90,7 @@ export const RING = {
   friend: [2.3, -0.1],
   pell: [2.15, 0.35],
   pellWithTwo: [0.75, 1.75],
-  him: [-0.55, 1.8],
+  him: [-0.82, 1.72],
   first: [-1.5, 1.05],
   second: [-2.15, 0.05],
   others: [[-2.75, 1.25], [-3.1, 0.35]],
@@ -424,7 +424,7 @@ export function stepFire(world: World, f: Fireside, intents: readonly Intent[], 
       break;
     case 'saw': {
       const n = f.tale.first.length;
-      f.shown = Math.min(n, Math.max(0, Math.floor((f.t - SEES.first - 0.7) / SEES.each) + 1));
+      f.shown = Math.min(n, Math.max(0, Math.floor((f.t - SEES.first + 0.1) / SEES.each) + 1));
       if (f.t < SEES.first + n * SEES.each - 0.2) return null;
       f.shown = n;
       break;

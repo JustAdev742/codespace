@@ -118,11 +118,8 @@ void main() {
 #endif
   // Her face is ruled off from her hood, or between them they are somebody with a beard.
   bool face = k == 8.0;
-  // Told, and not only seen, she is dressed in what there is to tell anybody in: madder, and gold round the middle, and an indigo hood.
-  // Whoever she goes about with came in a grey coat, which is nothing to see on a dark night; and to be told of, that goes in indigo, under a gold hat.
-  if (uDyed > 2.5) k = k == 0.0 || k == 10.0 ? 7.0 : k == 1.0 || k == 6.0 ? 4.0 : k;
-  else if (uDyed > 1.5) k = k == 0.0 ? 10.0 : k;
-  else if (uDyed > 0.5) k = k == 1.0 ? 3.0 : k == 3.0 ? 4.0 : k == 2.0 ? 7.0 : k;
+  // Told or only seen, they have on what they had on, or nobody would know them; and all the madder and gold there is goes on the lie.
+  if (uDyed > 1.5) k = k == 0.0 ? 10.0 : k;
   k = hushed(k);
   gl_FragColor = vec4((k * 16.0 + 8.0) / 255.0, (face ? 9.0 : uId) / 16.0, 0.0, 1.0);
 }`;
@@ -257,6 +254,9 @@ void main() {
   float sum = 0.0;
   float here = 0.0;
   float each = 0.0;
+  // Somebody nobody can see still has an edge.
+  float unseen = 0.0;
+  vec2 toward = vec2(0.0);
   for (int y = -3; y <= 3; y++)
     for (int x = -3; x <= 3; x++) {
       vec2 o = vec2(float(x), float(y));
@@ -264,6 +264,10 @@ void main() {
       float near = exp(-dot(o, o) * 0.26);
       each += near;
       int k = int(s.r * 255.0 / 16.0);
+      if (s.a > 0.5 && k == 11) {
+        unseen += near;
+        toward += o * near;
+      }
       // The last reel has nothing on it.
       if (s.a < 0.5 || k > 10) continue;
       here += near;
@@ -298,6 +302,14 @@ void main() {
     if (c.a > 0.5 && q < z - 0.015 && (abs(s.g - c.g) > 0.01 || z - q > 0.15)) n += w;
   }
   float line = max(rim, smoothstep(0.05, 0.24, n / all) * smoothstep(0.4, 0.6, cover));
+  // All there is of them is where they would be, in running stitch.
+  unseen /= each;
+  float seam = smoothstep(0.16, 0.3, unseen) * smoothstep(0.8, 0.66, unseen) * (1.0 - smoothstep(0.2, 0.5, cover));
+  if (seam > 0.0) {
+    float way = floor(atan(toward.y, toward.x) / 0.7854 + 0.5) * 0.7854;
+    float at = dot(gl_FragCoord.xy, vec2(-sin(way), cos(way))) / (uWide * 4.6);
+    line = max(line * step(0.5, cover), seam * smoothstep(0.35, 0.29, abs(fract(at) - 0.5)));
+  }
   oA = mix(a, vec4(1.0, 0.0, 0.0, 0.0), line);
   oB = b * (1.0 - line);
   oC = d * (1.0 - line);

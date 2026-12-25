@@ -5,6 +5,7 @@ import { preview } from '../sim/belief.ts';
 import { CRIES } from '../sim/cries.ts';
 import { PYM } from '../sim/folk.ts';
 import { LINE, TELLS } from '../sim/step.ts';
+import type { ThingId } from '../sim/tale.ts';
 import type { CryId, SimEvent, World } from '../sim/types.ts';
 import { pooled } from '../render/tracks.ts';
 import { FIRST_SOUL, idOf } from '../sim/souls.ts';
@@ -744,7 +745,7 @@ export class Ears {
     const pace = world && !shut ? world.pace : 1;
 
     if (world) {
-      const hero = world.heroes[0];
+      const hero = world.heroes.find((h) => h.cry) ?? world.heroes[0];
       const c = hero?.cry ?? null;
       band.many = c ? world.people.filter((p) => p.belief?.cry === c.id && p.state !== 'gone').length : 0;
       let close = 0;
@@ -886,7 +887,7 @@ export class Ears {
     this.start('cloth', { gain: 0.24, rate: 1.4, bus: 'near' });
   }
   /** One more picture is being sewn. */
-  sew(cry: CryId, i: number): void {
+  sew(cry: CryId | ThingId, i: number): void {
     this.start('sew', { gain: 0.34, rate: 0.8, bus: 'near' });
     this.start('sew', { gain: 0.26, rate: 0.75, wait: 0.55, bus: 'near' });
     this.band.page(cry, i, this.now + 0.03);

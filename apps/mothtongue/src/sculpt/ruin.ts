@@ -9,7 +9,7 @@ import { egg, lump, ring, rough, slab, smax, type Field, type Lump, type P3, typ
 import type { Skinned } from './mesh.ts';
 import { felted, metal, rock, straws, timber } from './skins.ts';
 import { straw } from './straw.ts';
-import { board, pole, through } from './sweep.ts';
+import { board, cobble, pole, through } from './sweep.ts';
 
 const span = (n: number, a: number, b: number): number => a + (b - a) * hash(n);
 const worn = (f: Field, deep: number, tight: number, seed: number): Field => rough(f, (x, y, z) => noise3(x * tight + seed, y * tight, z * tight + seed) * deep);
@@ -183,6 +183,16 @@ export function gableWood(into: Skinned, plain: boolean): void {
   board(into, [DOOR - 0.72, 2.05, FACE + 0.01], [DOOR + 0.7, 2.13, FACE + 0.01], [0, 1, 0], 0.2, 0.15, dark, { plain, seed: 77, steps: 5 });
   pole(into, through([[DOOR + 0.2, 1.05, 0.25], [DOOR + 0.24, 1.0, 0.31], [DOOR + 0.31, 0.98, 0.3]]), () => 0.016, metal('iron', 1.3), 0, { sides: 5, steps: 4, plain });
   if (plain) return;
+  // Where the rest of it was: along the ground, two sides of a house and most of the end of it, with a gap to come in by.
+  let n = 7000;
+  const footing = (x: number, z: number, along: boolean): void => {
+    const long = span(n++, 0.17, 0.29);
+    const half: P3 = along ? [span(n++, 0.17, 0.23), span(n++, 0.12, 0.19), long] : [long, span(n++, 0.12, 0.19), span(n++, 0.17, 0.23)];
+    if (hash(n++) < 0.1) return;
+    cobble(into, [x + span(n++, -0.05, 0.05), 0, z + span(n++, -0.04, 0.04)], half, rock(hash(n++) < 0.45 ? 'lime' : 'stonePale', span(n++, 0.62, 0.95)), { turn: [span(n++, -0.12, 0.12), span(n++, -0.16, 0.16), span(n++, -0.12, 0.12)], seed: n, moss: (_, q) => (q[1] > 0.6 ? 0.55 : 0.2) });
+  };
+  for (const w of STUBS) for (let z = w.out + 0.2; z < 5.5; z += span(n++, 0.42, 0.56)) footing(w.side * STUB.off, z, true);
+  for (let x = -STUB.off; x < STUB.off + 0.1; x += span(n++, 0.42, 0.56)) if (Math.abs(x - 0.4) > 0.62) footing(x, 5.7, false);
   // A nail, where the picture was.
   pole(into, through([[0.92, 3.7, FACE - 0.02], [0.92, 3.72, FACE + 0.06]]), () => 0.012, metal('iron', 1.4), 0, { sides: 4, steps: 2 });
   // Grass has seeded itself along the top.

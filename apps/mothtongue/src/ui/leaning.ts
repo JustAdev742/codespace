@@ -1,12 +1,12 @@
 // What she can do about what they are saying, which isn't to say anything. Four rounds of cloth, up, down and to
-// either side of her, with a coat button in the middle that goes whichever way she leans; and off in the corner, on
+// either side of her, and whichever she leans towards comes up to meet her; and off in the corner, on
 // its own, the one thing she would say if she could.
 
 import type { Badge } from '../input/glass.ts';
 import type { Choice } from '../sim/fire.ts';
 import { clamp } from '../sim/vec.ts';
 import type { Pt } from './font.ts';
-import { BOOT, GILT, MADDER, NIGHT, OUT, SKY, arc, button, gilded, roundel, satin, stem, swell, yarn } from './patches.ts';
+import { BOOT, GILT, MADDER, NIGHT, OUT, SKY, arc, gilded, roundel, satin, stem, swell } from './patches.ts';
 import { LINEN, PALE, cap, tape, weave, wideOf, type Thread } from './sewn.ts';
 
 type Draw = (c: CanvasRenderingContext2D, u: number) => void;
@@ -166,8 +166,6 @@ interface Round {
 export class Leans {
   readonly el = document.createElement('div');
   private readonly rounds = new Map<Which, Round>();
-  private knob: HTMLCanvasElement | null = null;
-  private line: HTMLCanvasElement | null = null;
   private sewn = '';
   private r = 40;
   private at: NonNullable<Offered['round']> = { x: 0, y: 0, out: 100, up: 100 };
@@ -198,11 +196,6 @@ export class Leans {
     this.r = clamp(h * 0.056, 27, 60);
     this.rounds.clear();
     this.el.replaceChildren();
-    this.line = yarn(100, scale);
-    this.line.style.transformOrigin = '0 50%';
-    this.knob = button(this.r * 0.46, scale);
-    for (const e of [this.line, this.knob]) e.style.opacity = '0';
-    this.el.append(this.line, this.knob);
     for (const which of [...WAYS, 'give', 'moth'] as const) {
       const r = which === 'moth' ? this.r * 1.12 : this.r;
       const el = document.createElement('div');
@@ -286,7 +279,7 @@ export class Leans {
       const [dx, dy] = moth ? [0, 0] : AT[which];
       const mine = !moth && o.lean?.how === which;
       const other = !moth && o.lean !== null && !mine;
-      b.big += ((mine ? 1.16 + 0.06 * Math.sin(this.t * 13) * o.lean!.k : other ? 0.9 : 1) - b.big) * (1 - Math.exp(-dt * 14));
+      b.big += ((mine ? 1.24 + 0.06 * Math.sin(this.t * 13) * o.lean!.k : other ? 0.78 : 1) - b.big) * (1 - Math.exp(-dt * 14));
       if (moth) {
         b.x = Math.max(this.w * 0.055, r * 1.9);
         b.y = this.h - Math.max(this.h * 0.1, r * 1.8);
@@ -298,7 +291,8 @@ export class Leans {
       const e = b.in < 1 ? 1 - (1 - b.in) ** 3 : 1;
       const size = (r * (moth ? 1.12 : 1) + OUT) * 2;
       const turn = (moth ? -5 : 4 * Math.sin(i * 2.3)) + (1 - e) * 24;
-      b.el.style.opacity = String(Math.round(e * (other ? 0.5 : 1) * 100) / 100);
+      b.el.style.opacity = String(Math.round(e * 100) / 100);
+      b.el.style.filter = other ? 'brightness(0.8) saturate(0.85)' : '';
       b.el.style.transform = `translate(${b.x - size / 2}px, ${b.y - size / 2}px) scale(${(0.5 + 0.5 * e + 0.16 * Math.sin(e * Math.PI)) * b.big}) rotate(${turn}deg)`;
       // Sewn down, a stitch at a time, for as long as she is holding it.
       const round = moth ? 0 : which === this.last ? clamp(this.k * 1.04, 0, 1) : 0;
@@ -307,14 +301,6 @@ export class Leans {
       b.gilt.style.webkitMaskImage = mask;
       b.gilt.style.opacity = round > 0.004 ? '1' : '0';
     });
-    if (!this.knob || !this.line) return;
-    const there = Math.max(0, Math.min(1, this.out / 0.25)) * (o.round ? 1 : 0);
-    const [dx, dy] = this.last && this.last !== 'give' ? AT[this.last] : [0, 0];
-    const far = this.k * Math.max(0, (dx ? at.out : at.up) - r * 1.35);
-    const half = r * 0.46 + OUT;
-    this.knob.style.opacity = this.line.style.opacity = String(there);
-    this.knob.style.transform = `translate(${at.x + dx * far - half}px, ${at.y + dy * far - half}px) rotate(${this.k * 0.5 * (dx || dy)}rad)`;
-    this.line.style.transform = `translate(${at.x}px, ${at.y - 6}px) rotate(${Math.atan2(dy, dx)}rad) scaleX(${far / 100})`;
   }
 }
 

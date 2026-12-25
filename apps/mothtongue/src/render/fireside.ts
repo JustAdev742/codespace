@@ -152,7 +152,7 @@ export class Hung {
     const will = this.coming(f);
     her.wear(will?.details ?? said, will?.gaps ?? (f.stage === 'sit' || f.stage === 'saw' ? [] : f.tale.gaps));
     her.only = will ? changed(f.tale, will) : null;
-    her.sews = f.stage === 'wait' ? 1.5 : 1.05;
+    her.sews = f.stage === 'saw' ? 2.3 : f.stage === 'wait' ? 1.5 : 1.05;
     const room = Math.max(2.3, roomFor(f.tale.details), will ? roomFor(will.details) : 0);
     this.tall += (room - this.tall) * (1 - Math.exp(-dt * 2.6));
     if (f.stage !== 'sit') this.done = Math.min(1, this.done + dt * 0.62);

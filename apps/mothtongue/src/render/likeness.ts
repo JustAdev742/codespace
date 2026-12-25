@@ -146,7 +146,8 @@ export class Likeness {
     }
     const she = (this.she.material as THREE.ShaderMaterial).uniforms;
     she.uSilk!.value = told.legend.thin > 0.3 ? 11 : -1;
-    she.uHush!.value = this.only !== null ? 1 : 0;
+    // Whatever they are talking about, it is her that it is about.
+    she.uHush!.value = 0;
     this.snap = false;
   }
 
@@ -170,9 +171,9 @@ export class Likeness {
 
   /**
    * From in front of her, where the light is, or so far round from that. As much of her as there is, in the round.
-   * `wide` is how many times as wide as it is high the picture is, and `at` where she comes in it: −1 is the left of it, and 1 the right.
+   * `wide` is how many times as wide as it is high the picture is, `at` where she comes in it: −1 is the left of it, and 1 the right; and `ground` how far up it she stands.
    */
-  look(tall = roomFor(this.h.said), turn = 0, wide = 1, at = 0): void {
+  look(tall = roomFor(this.h.said), turn = 0, wide = 1, at = 0, ground = GROUND): void {
     const { cam, h } = this;
     this.tall = tall;
     const a = Math.atan2(OUT.x, OUT.z) + turn;
@@ -184,7 +185,7 @@ export class Likeness {
     cam.lookAt(h.pos.x, 1.35, h.pos.z);
     cam.updateProjectionMatrix();
     cam.projectionMatrix.elements[8] = -at;
-    cam.projectionMatrix.elements[9] = (tall / 2 - GROUND * tall - 1.35) / (tall / 2);
+    cam.projectionMatrix.elements[9] = (tall / 2 - ground * tall - 1.35) / (tall / 2);
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     cam.updateMatrixWorld(true);
   }
@@ -200,8 +201,8 @@ export class Likeness {
   }
 
   /** Puts her eyes and her mouth in, for whoever sews them. `wide` is how many times as wide as it is high the picture is. */
-  face(m: THREE.ShaderMaterial, wide = 1): void {
-    putFace(m, 0, this.told.legend.thin > 0.3 ? null : this.actor.body, this.cam, wide);
+  face(m: THREE.ShaderMaterial, wide = 1, high = 1): void {
+    putFace(m, 0, this.told.legend.thin > 0.3 ? null : this.actor.body, this.cam, wide, high);
   }
 
   /** Where the great big one's eyes come in it, from −1 to 1, if there is one. */

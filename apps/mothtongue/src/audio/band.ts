@@ -1,6 +1,6 @@
 // Plays the ballad. Who is playing, and how many of them, is a matter of how many people believe it.
 
-import type { Doing, Habit } from '../sim/tale.ts';
+import type { Doing, Habit, ThingId } from '../sim/tale.ts';
 import type { CryId } from '../sim/types.ts';
 import { GUT, LONG, type Name } from './sounds.ts';
 import { BAR, EIGHTH, REFRAIN, REFRAIN_GROUND, lay, lengthOf, midi, phraseOf, seatOf, sounding, type Lead, type Mood, type Note, type Phrase, type Verse } from './tune.ts';
@@ -174,7 +174,7 @@ export class Band {
   }
 
   /** One bar of one deed, while its picture is being sewn. */
-  page(cry: CryId, i: number, t: number): void {
+  page(cry: CryId | ThingId, i: number, t: number): void {
     if (i === 0) this.hush(t);
     const p = phraseOf(cry);
     const o = Math.min(0, p.octave);

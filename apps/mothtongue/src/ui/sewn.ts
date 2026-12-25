@@ -215,6 +215,62 @@ export function sprig(high: number, scale: number, seed: number): HTMLCanvasElem
   return el;
 }
 
+/** The gate of somewhere: what goes between what happened and what was made of it. */
+export function archway(high: number, scale: number, seed: number): HTMLCanvasElement {
+  const el = document.createElement('canvas');
+  const wide = high * 0.86;
+  el.width = Math.ceil(wide * scale);
+  el.height = Math.ceil(high * scale);
+  el.style.width = `${wide}px`;
+  el.style.height = `${high}px`;
+  const c = el.getContext('2d') as CanvasRenderingContext2D;
+  c.scale(scale, scale);
+  c.translate(wide / 2, high * 0.985);
+  c.lineCap = 'round';
+  const gap = Math.max(0.8, high * 0.011);
+  const [r, thick] = [high * 0.27, high * 0.115];
+  const up = high * 0.5;
+  /** One stone: threads laid across it, and a dark one round it. */
+  const stone = (x: number, y: number, turn: number, w: number, h: number, n: number): void => {
+    const [color, shine] = [['#8a7c69', '#c5b69c'], ['#74685a', '#ab9d88'], ['#9a8a72', '#d6c7aa'], ['#7d6a55', '#b9a386']][Math.floor(seeded(seed + n * 3.7) * 4)] as [string, string];
+    c.save();
+    c.translate(x, y);
+    c.rotate(turn);
+    for (const [off, style, width] of [[high * 0.008, 'rgba(30,18,8,.34)', gap * 1.7], [0, color, gap * 1.6]] as const) {
+      c.strokeStyle = style;
+      c.lineWidth = width;
+      c.beginPath();
+      for (let k = -h / 2 + gap; k < h / 2; k += gap * 1.05) {
+        c.moveTo(-w / 2 + gap + off, k + off);
+        c.lineTo(w / 2 - gap + off, k + off + (seeded(seed + n + k) - 0.5) * gap);
+      }
+      c.stroke();
+    }
+    c.strokeStyle = shine;
+    c.globalAlpha = 0.6;
+    c.lineWidth = gap * 0.7;
+    c.beginPath();
+    for (let k = -h / 2 + gap; k < h / 2; k += gap * 1.05) if (seeded(seed + n * 5 + k) > 0.5) (c.moveTo(-w * 0.32, k), c.lineTo(w * 0.28, k));
+    c.stroke();
+    c.globalAlpha = 1;
+    c.strokeStyle = '#1c2442';
+    c.lineWidth = gap * 1.1;
+    c.beginPath();
+    c.roundRect(-w / 2, -h / 2, w, h, high * 0.018);
+    c.stroke();
+    c.restore();
+  };
+  let n = 0;
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) stone(s * (r + thick / 2), -up * ((i + 0.5) / 4), 0, thick * (i % 2 ? 1 : 1.16), up / 4, n++);
+  const many = 7;
+  for (let i = 0; i < many; i++) {
+    const a = Math.PI * ((i + 0.5) / many);
+    const [m, high_] = [r + thick * (i === 3 ? 0.62 : 0.5), thick * (i === 3 ? 1.34 : 1)];
+    stone(-Math.cos(a) * m, -up - Math.sin(a) * m, a - Math.PI / 2, ((r + thick / 2) * Math.PI) / many, high_, n++);
+  }
+  return el;
+}
+
 export const wideOf = (text: string, size: number): number => (setLine(text).width * size * SLIM) / 14;
 
 const cloths = new Map<string, HTMLCanvasElement>();

@@ -270,7 +270,8 @@ export class Arrival {
     let most = -Infinity;
     // However far up she goes, there is a small person at the bottom of it.
     const [wide, top] = reach(h.said);
-    const far = clamp((Math.max(top / 2, (wide + 0.3) / WIDE) / Math.tan((40 * Math.PI) / 360)) * 1.04, 2.75, 6.4);
+    const bulk = h.said.some((s) => BULKY.has(s.thing) && s.size > 2) ? 1.3 : 1.04;
+    const far = clamp((Math.max(top / 2, (wide + 0.3) / WIDE) / Math.tan((40 * Math.PI) / 360)) * bulk, 2.75, 6.8);
     for (const s of [1, -1])
       for (const turn of [-0.22, -0.45, 0]) {
         const [du, dv] = [side[0] * s * Math.cos(turn) + ((c.u - a.u) / l) * Math.sin(turn), side[1] * s * Math.cos(turn) + ((c.v - a.v) / l) * Math.sin(turn)];

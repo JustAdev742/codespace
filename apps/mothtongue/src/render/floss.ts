@@ -24,7 +24,7 @@ export interface Strand {
   pulse: number;
   /** 0 taut, 1 all over the place. */
   loose: number;
-  /** Running stitch, if it is more than nought: over and under, this many metres at a time. */
+  /** Running stitch, if it isn't nought: over and under, this many metres at a time. Less than nought, and it runs. */
   dash: number;
   /** There is a needle on the end of it for as long as it is on its way. */
   needle: boolean;
@@ -85,7 +85,7 @@ void main() {
   vCol = throughAir(vCol, p, cameraPosition);
   vAt = vec2(t, s);
   vLong = len / max(w, 1e-4);
-  vDash = vec2(fMore.w > 0.0 ? t * len / fMore.w : 0.0, fMore.w / max(w, 1e-4));
+  vDash = vec2(fMore.w == 0.0 ? 0.0 : t * len / abs(fMore.w) - (fMore.w < 0.0 ? uTime * 1.9 : 0.0), abs(fMore.w) / max(w, 1e-4));
   gl_Position = fB.w - fC.w < 0.002 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(p, 1.0);
 }`;
 

@@ -101,6 +101,10 @@ export class Ties {
   /** Somebody else's, sewn already: the same again will do. */
   private readonly like: Ties | null;
   private look: { a: Strand; b: Strand; who: number } | null = null;
+  /** The nearest there is to whoever it would have to be: the only one that is any use to point at. */
+  private next: number | null = null;
+  /** When there are two of them, the stitching that goes along the ground from the other one's feet to there. */
+  private way: { s: Strand; n: number; id: number | null } | null = null;
   private t = 0;
   private readonly spare = new V();
   private readonly turn = new THREE.Euler();
@@ -120,7 +124,7 @@ export class Ties {
     const make = (p: () => Pattern, same: Embroidery | undefined, rig: Rig): Embroidery => {
       const e = new Embroidery(same ?? p(), rig.skeleton, ONLY[whose], { shadow: false });
       e.shade.visible = false;
-      e.fly.value = 0.26;
+      e.fly.value = 0.14;
       e.thread.layers.set(ONLY[whose]);
       e.cloth.layers.set(ONLY[whose]);
       this.group.add(e.group);
@@ -153,6 +157,9 @@ export class Ties {
     const { knots, on: stood } = this.known(world, me);
     const live = new Map<number, Knot>();
     for (const k of knots) live.set(k.id, k);
+    const who = other(world, me) ?? me;
+    const far = (k: Knot): number => flat(k.pos, who.pos) - (k.id === this.next ? 1.5 : 0);
+    this.next = [...knots].sort((a, b) => far(a) - far(b))[0]?.id ?? null;
     for (const t of this.tied) if (t.id !== null && !live.has(t.id)) t.id = null;
     for (const [id, k] of live) {
       if (this.tied.some((t) => t.id === id)) continue;
@@ -179,10 +186,11 @@ export class Ties {
       t.rig.at(0).makeRotationY(this.t * 0.16 + t.pos.z).scale(at.set(size, 1, size)).setPosition(t.pos.x, t.pos.y + 0.015, t.pos.z);
       t.ring.glow.value = 0.5 + 0.55 * t.held + 0.15 * Math.sin(this.t * 3.1 + t.pos.x);
       t.ring.update(dt, it ? 1 : 0, 3.2, 2.2);
-      t.ring.group.visible = t.ring.group.visible && !(this.staged && t.held < 0.4);
+      // Somebody else's, right under the lens, is only so much rope.
+      t.ring.group.visible = t.ring.group.visible && !(this.staged && t.held < 0.4) && Math.hypot(cam.x - t.pos.x, cam.z - t.pos.z) > 3;
       if (it && !t.grown) {
         t.grown = true;
-        this.grow(world, t);
+        this.grow(world, me, t);
       }
     }
     for (const [cry, m] of this.marks) {
@@ -200,14 +208,14 @@ export class Ties {
       const size = 0.8 * clamp(Math.hypot(cam.x - m.at.x, cam.z - m.at.z) / 9, 1, 1.8);
       m.rig.at(0).makeRotationFromEuler(this.turn.set(0, Math.atan2(cam.x - m.at.x, cam.z - m.at.z), 0.05 * Math.sin(this.t * 1.1 + m.at.x), 'YXZ')).scale(at.set(size, size, size)).setPosition(m.at);
       m.e.glow.value = 1 + 0.18 * Math.sin(this.t * 2.6 + m.at.x);
-      m.e.update(dt, on ? 1 : 0, 2.1, 3.4);
+      m.e.update(dt, on ? 1 : 0, 2.1, 6.5);
       if (this.staged) m.e.group.visible = false;
     }
     const wanted = new Set(knots.map((k) => k.prop));
     for (const [id, s] of this.signs) {
       this.place(world, id, cam, s.rig.at(0));
       s.e.glow.value = 1 + 0.25 * Math.sin(this.t * 2.3 + s.e.count);
-      s.e.update(dt, wanted.has(id) ? 1 : 0, 1.5, 1.8);
+      s.e.update(dt, wanted.has(id) ? 1 : 0, 1.5, 3.6);
       if (this.staged) s.e.group.visible = false;
     }
   }
@@ -248,7 +256,7 @@ export class Ties {
   }
 
   /** The end of the cord, going up to the bow; and the stitching that leads from the knot to the thing itself. */
-  private grow(world: World, t: Tied): void {
+  private grow(world: World, me: Hero, t: Tied): void {
     const own = t.id;
     const born = this.t;
     let up = 0;
@@ -274,7 +282,8 @@ export class Ties {
       },
     });
     const p = world.props.find((q) => q.id === t.prop);
-    if (!p || p.shape === 'sky') return;
+    // When there are two of them, what matters is where to send somebody, and that has some stitching of its own.
+    if (!p || p.shape === 'sky' || other(world, me)) return;
     const { ground } = world;
     const lead = (from: number, to: () => { x: number; z: number; edge: number } | null, wait: number): void => {
       let n = 0;
@@ -288,7 +297,7 @@ export class Ties {
         live: (s, dt) => {
           const here = t.id === own;
           const end = to();
-          const want = here && !this.staged && end && this.t - born > wait ? 1 : 0;
+          const want = here && !this.staged && this.next === own && end && this.t - born > wait ? 1 : 0;
           n += Math.sign(want - n) * Math.min(Math.abs(want - n), dt * 2.6);
           if (end) {
             const d = Math.hypot(end.x - t.pos.x, end.z - t.pos.z) || 1;
@@ -313,6 +322,39 @@ export class Ties {
         const at = shadowOnWall(p, t.pos.x, t.pos.z);
         return at && { x: at.x, z: at.z, edge: 0.15 };
       }, 0.4);
+  }
+
+  /** Go there. From the feet of whoever has to go, to the nearest place worth their going to, and it runs. */
+  private send(world: World, me: Hero, dt: number): void {
+    const you = other(world, me);
+    const t = this.tied.find((q) => q.id !== null && q.id === this.next);
+    const far = you && t ? flat(you.pos, t.pos) : 0;
+    // Not while they have something better to be getting on with, or are nearly there.
+    const want = you && t && !this.staged && (you.cry === null || you.cry.strength < 1.5) && far > 1.8;
+    if (!this.way) {
+      if (!want) return;
+      this.way = { n: 0, id: this.next, s: this.floss.add({ width: 0.055, color: GOLD, glow: 0.42, loose: 0, dash: -0.62, head: 0, live: (s) => this.way?.s === s }) };
+    }
+    const { way } = this;
+    if (want && way.n < 0.02) way.id = this.next;
+    const on = want && way.id === this.next;
+    way.n = clamp(way.n + (on ? dt * 3.2 : -dt * 5), 0, 1);
+    if (you && t && way.id === this.next && far > 0.1) {
+      const [x, z] = [(t.pos.x - you.pos.x) / far, (t.pos.z - you.pos.z) / far];
+      const at = (k: number, off: number, out: THREE.Vector3): THREE.Vector3 => {
+        const [px, pz] = [you.pos.x + x * k - z * off, you.pos.z + z * k + x * off];
+        return out.set(px, world.ground(px, pz) + 0.06, pz);
+      };
+      const { s } = way;
+      const end = Math.max(0.7, far - 1.15);
+      at(0.5, 0, s.a);
+      at(end, 0, s.b);
+      // It has to touch the ground in the middle too.
+      at((0.5 + end) / 2, 0.05 * far, s.c);
+      s.c.set(2 * s.c.x - (s.a.x + s.b.x) / 2, 2 * s.c.y - (s.a.y + s.b.y) / 2, 2 * s.c.z - (s.a.z + s.b.z) / 2);
+    }
+    way.s.head = smooth(way.n);
+    if (way.n <= 0 && !want) this.way = null;
   }
 
   /** Whoever would see it, and what they would be looking at, this minute. */
@@ -373,6 +415,7 @@ export class Ties {
     if (!me) return;
     this.t += real;
     this.knots(world, me, real, cam);
+    this.send(world, me, real);
     this.lookers(world, me);
     this.floss.eye.copy(cam);
     this.floss.near.value.set(this.staged ? 0.5 : 1.7, this.staged ? 1.3 : 4.4);
@@ -381,7 +424,8 @@ export class Ties {
 
   clear(): void {
     this.floss.clear();
-    this.look = null;
+    this.look = this.way = null;
+    this.next = null;
     for (const t of this.tied) {
       t.id = null;
       t.grown = false;

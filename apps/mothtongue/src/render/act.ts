@@ -1869,7 +1869,7 @@ export class HeroActor {
       case 'move':
         stand();
         // It is over, and there is only one of him. Somebody lets go of what has been holding her up.
-        this.spent += ((world.phase === 'word' && run < 0.08 && !cry && !h.tongue && h.said.length === 0 && world.phaseT > 0.3 ? 1 : 0) - this.spent) * (1 - Math.exp(-dt * 5));
+        this.spent += ((world.phase === 'word' && run < 0.08 && !cry && !h.tongue && h.said.length === 0 && world.phaseT > 0.2 ? 1 : 0) - this.spent) * (1 - Math.exp(-dt * 8));
         if (this.spent > 0.02) {
           const k = this.spent;
           const him = world.people.find((p) => p.state === 'beaten');

@@ -47,6 +47,8 @@ export interface Camp extends Leaning, Before {
   n: number;
   /** She has told a small one, and is looking to see how it went down. */
   asking: boolean;
+  /** What became of the coat in it, whose coat that is, and how long ago she started saying so. */
+  coat: { who: number; how: keyof typeof COAT; t: number } | null;
   /** Where the fire is, down the road, and where the last man is going to sit when he gets there. */
   miles: number;
   seat: { x: number; z: number };
@@ -136,6 +138,7 @@ export function campNight(seed: number, before: Before = FIRST_NIGHT, heroes = 1
     beats: beatsOf(before, heroes > 1),
     n: 0,
     asking: false,
+    coat: null,
     miles: milesOf(c.stops[fire] as Stop),
     seat: hearth(world).at(...RING.him),
     men: world.people,
@@ -204,13 +207,16 @@ export function stepField(world: World, intents: readonly Intent[], dt: number):
     else if (c.still > 6.5 || (c.free && !c.lean && c.still > 0.6 && pressed(0))) did = 'nothing';
     if (!did) return;
     c.asking = false;
-    const text = COAT[did === 'nothing' ? 'nothing' : (PUSHES[did] as keyof typeof COAT)];
+    const how = did === 'nothing' ? 'nothing' : (PUSHES[did] as keyof typeof COAT);
+    const text = COAT[how];
     // She has to see it before she can say anything about it.
     c.t = did === 'nothing' ? -0.2 : -LEANS * 1.2;
+    c.coat = { who: who.id, how, t: c.t };
     c.beats = [{ at: 0, text, how: 'talk' }, ...c.beats.slice(c.n).map((b) => ({ ...b, at: b.at - (c.beats[c.n - 1] as Beat).at + 3.6 }))];
     c.n = 0;
     return;
   }
+  if (c.coat) c.coat.t += dt;
   // Whoever has heard it before can get on with it.
   const next = c.beats[c.n];
   if (pressed(0) && c.t > 0.5 && next && next.at > c.t + 0.3 && !c.beats.slice(0, c.n).some((b) => c.t - b.at < 0.35)) c.t = next.at - 0.01;
