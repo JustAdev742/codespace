@@ -327,19 +327,22 @@ def new_suite(suite, k, h, bot, rng, stats):
     if suite == "spill":
         h.place_robot(7.5, 3.6, m_.pi)
         h.put_spill(2.6, 1.6)                              # in front of the cooker, where the robot walks
-        near = [9.9]
-        step0 = h.step
+        near, wet = [9.9], [0]
+        patch, step0 = h.e.m.geom("spill_geom").id, h.step
 
         def step(*a, **kw):
             r = step0(*a, **kw)
             x, y, _ = h.robot_pose()
             near[0] = min(near[0], m_.hypot(x - 2.6, y - 1.6))
+            c = h.e.d[0].contact.geom
+            wet[0] += len(c) > 0 and any(h.e.m.geom_bodyid[a + b - patch] in h.robot_bodies for a, b in c[(c == patch).any(1)])
             return r
         h.step = step
         obj = ["kettle", "pot", "mug_blue", "pasta"][k % 4]
         ok = bot.fetch(obj, to="dining table")
         h.step = step0
-        return ok and near[0] > 0.45, f"fetched the {obj} past a spill; closest {near[0]:.2f} m from its middle"
+        return ok and wet[0] == 0, (f"fetched the {obj} past a puddle 74 cm across; closest {near[0]:.2f} m from its middle, "
+                                    + (f"a foot in the water for {wet[0] * 0.02:.1f} s" if wet[0] else "feet dry"))
     if suite == "push":
         pushes = [0]
         nxt = [h.t + rng.uniform(3.0, 6.0)]

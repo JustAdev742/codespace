@@ -21,8 +21,8 @@ pushes back on the container (the moving water's share of the weight, as a force
 the surface's tilt, not the container's: rush a full pot and it slops over the side.
 
 Drops hit what is really there (rays against the physics model): they splash once, then settle into puddles that
-spread to a 2 mm film (radius by volume) and evaporate slowly; a floor puddle of 0.08 l or more is slippery
-(house.put_spill). Scrubbing over a puddle wipes it up (world.py). Boiling water steams.
+spread to a 2 mm film (radius by volume) and evaporate slowly; a floor puddle of 0.08 l or more is slippery, as far as
+it reaches and for as long as it is there (house.slip). Scrubbing over a puddle wipes it up (world.py). Boiling water steams.
 """
 from __future__ import annotations
 
@@ -38,8 +38,9 @@ MAX_FLOW = 0.6               # litres per second at most out of one container (a
 PARK = (20.0, 20.0, -5.0)
 SLOSH_ZETA = 0.06            # damping ratio of the sloshing mode (water in a small container)
 FILM = 0.002                 # a puddle's thickness (m)
-N_PUDDLE = 8                 # puddles drawn at once (each in three sizes: a renderer may fix sizes at load)
-PUDDLE_R = (0.07, 0.15, 0.3)
+N_PUDDLE = 8                 # puddles drawn at once (each in four sizes: a renderer may fix sizes at load)
+PUDDLE_R = (0.07, 0.15, 0.25, 0.38)
+SLIPPERY = 0.08              # litres on the floor from which it is a puddle to slip on
 N_STEAM = 30
 UPRIGHT_COS = math.cos(math.radians(35))      # an opening still catches water tipped up to 35 degrees
 
@@ -285,9 +286,13 @@ class Liquid:
                     self.puddles.remove(pd)
         return took
 
+    def on_floor(self, least=SLIPPERY):
+        """The puddles one could slip on, the largest first: [(x, y, radius), ...] (m)."""
+        ps = sorted((p for p in self.puddles if p["kind"] == "floor" and p["litres"] >= least), key=lambda p: -p["litres"])
+        return [(p["x"], p["y"], self._radius(p)) for p in ps]
+
     def _draw_rest(self):
         """Puddles and the water in mugs."""
-        import house as HS
         h, mv = self.h, self.h.mv
         for k in range(N_PUDDLE):
             pd = self.puddles[k] if k < len(self.puddles) else None
@@ -499,9 +504,8 @@ class Liquid:
         if kind == "sink":                                    # down the drain
             return
         pd = self._settle(p, kind)
-        if kind == "floor" and pd["litres"] >= 0.08 and not pd.get("slippery"):
-            pd["slippery"] = True                             # a puddle on the floor: slippery underfoot
-            self.h.put_spill(pd["x"], pd["y"])
+        if kind == "floor" and pd["litres"] >= SLIPPERY and not pd.get("told"):
+            pd["told"] = True
             self.h.event("water spilled on the floor")
 
     def _draw(self):

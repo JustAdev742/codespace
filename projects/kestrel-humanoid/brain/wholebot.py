@@ -663,8 +663,8 @@ class WholeBot(HB.HouseBot):
         z = float(h.level(np.array([x]), np.array([y]))[0])
         for k in np.arange(0.05, far + 0.05, 0.05):
             w = np.linspace(-0.22, 0.22, 7)
-            q = h.level(x - k * math.cos(yaw) - w * math.sin(yaw), y - k * math.sin(yaw) + w * math.cos(yaw))
-            if np.abs(q - z).max() > 0.03:
+            at = x - k * math.cos(yaw) - w * math.sin(yaw), y - k * math.sin(yaw) + w * math.cos(yaw)
+            if np.abs(h.level(*at) - z).max() > 0.03 or h.wet_dist(*at).min() < 0.0:
                 return float(k)
         return far
 

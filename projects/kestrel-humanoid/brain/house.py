@@ -753,10 +753,9 @@ def build_extras(b):
             b.geom("box", (0.07, 0, 0.724), (0.035, 0.05, 0.004), rgba=(0.85, 0.1, 0.1, 1), name="uno_pile", col=False, dst=[])]
     b.bodies.append(f'<body name="card_tray" mocap="true" pos="20 21 -5">{"".join(tray)}</body>')
     # hazards and visitors, parked out of sight until a test uses them
-    b.bodies.append('<body name="spill" mocap="true" pos="20 22 -5">' + PHYS[0] + '<geom name="spill_geom" type="box" '
-                    'size="0.45 0.3 0.0015" rgba="0.55 0.75 0.95 0.55" friction="0.12 0.005 0.0001" priority="3"/>' + PHYS[1]
-                    + SKIN[0] + '<geom name="spill_geom" type="ellipsoid" size="0.45 0.3 0.0016" rgba="0.62 0.78 0.95 0.5" '
-                    'contype="0" conaffinity="0" mass="0"/>' + SKIN[1] + '</body>')     # looks like a puddle, slips like one
+    b.bodies.append('<body name="spill" mocap="true" pos="20 22 -5">' + PHYS[0] + '<geom name="spill_geom" type="cylinder" '
+                    'size="0.5 0.0015" rgba="0.55 0.75 0.95 0.55" friction="0.12 0.005 0.0001" priority="3"/>' + PHYS[1]
+                    + '</body>')                          # what makes a puddle slippery (pouring.py draws the water)
     dog = [b.geom("box", (0, 0, 0.32), (0.28, 0.1, 0.1), rgba=(0.55, 0.35, 0.18, 1), name="rex_body", dst=[]),
            b.geom("sphere", (0.32, 0, 0.45), (0.09,), rgba=(0.55, 0.35, 0.18, 1), name="rex_head", dst=[])]
     for lx in (-0.2, 0.2):
@@ -1255,7 +1254,6 @@ class House(SK.World):
         self.dog_on, self.dog_goal = False, None
         self.visitor, self.crumbs, self.crumb_i = None, [], 0
         self.dark = False
-        self.hazards = []
         self.water_w = {}
         if getattr(self, "world", None) is not None:
             self.world.reset()
@@ -1381,9 +1379,28 @@ class House(SK.World):
     def set_pile(self, rgb):
         self.mv.geom_rgba[self.pile_gv] = (*rgb, 1.0)
 
-    def put_spill(self, x, y):
-        self.e.d[0].mocap_pos[self.mocap["spill"]] = (x, y, self.floor_z(x, y) + 0.0015)
-        self.hazards = [(x, y, 0.45, 0.30)]              # the robot sees the wet floor and plans round it
+    def put_spill(self, x, y, litres=0.85):
+        """Someone spilled something: a puddle on the floor there (0.85 l: 74 cm across)."""
+        self.liquid.puddles.append(dict(x=x, y=y, z=self.floor_z(x, y), litres=litres, kind="floor", told=True))
+        self.slip()
+
+    def wet(self):
+        """The puddles on the floor, the largest first: [(x, y, radius), ...]. The robot sees them and plans round them."""
+        return self.liquid.on_floor() if getattr(self, "liquid", None) is not None else []
+
+    def wet_dist(self, x, y):
+        """How far from the nearest puddle's edge (m; inside one: negative; none: infinite). x, y: numbers or arrays."""
+        return np.min([np.hypot(x - px, y - py) - r for px, py, r in self.wet()] or [np.full(np.shape(x), np.inf)], axis=0)
+
+    def slip(self):
+        """The floor is slippery where the largest puddle is, as far as it reaches, until it is wiped up or dries."""
+        ps, d = self.wet(), self.e.d[0]
+        if ps:
+            (x, y, r), g = ps[0], self.e.m.geom("spill_geom").id
+            self.e.m.geom_size[g, 0] = r                 # (its collision bounds stay those of the largest, 0.5 m)
+            d.mocap_pos[self.mocap["spill"]] = (x, y, self.floor_z(x, y) + 0.0015)
+        elif d.mocap_pos[self.mocap["spill"]][2] > -1.0:
+            d.mocap_pos[self.mocap["spill"]] = (22.0, 25.0, -5.0)
 
     def push(self, f, secs=0.25):
         self.push_f, self.push_until = np.asarray(f, float), self.t + secs
@@ -1463,6 +1480,7 @@ class House(SK.World):
             self.world.tick(dt)
         if getattr(self, "liquid", None) is not None:
             self.liquid.tick(dt)
+            self.slip()
         if getattr(self, "appliances", None) is not None:
             self.appliances.update(dt)
 
@@ -1726,7 +1744,7 @@ class House(SK.World):
             inside = (X - p[0]) ** 2 + (Y - p[1]) ** 2 <= (half[0] + pad + GRID / 2) ** 2
         occ[j0:j1 + 1, i0:i1 + 1] |= inside
 
-    def occ_now(self, extra=()):
+    def occ_now(self, extra=(), wet=True):
         """Static map plus doors where they stand now, objects not being carried, people and the vacuum."""
         m, d = self.e.m, self.e.d[0]
         occ = self.static_occ.copy()
@@ -1739,8 +1757,8 @@ class House(SK.World):
                     continue
                 self._raster(occ, m, d, g)
         X, Y = MAP_X[0] + (np.arange(occ.shape[1]) + 0.5) * GRID, MAP_Y[0] + (np.arange(occ.shape[0])[:, None] + 0.5) * GRID
-        for x, y, rx, ry in getattr(self, "hazards", []):       # a puddle, by its shape
-            occ |= ((X - x) / (rx + 0.05)) ** 2 + ((Y - y) / (ry + 0.05)) ** 2 < 1.0
+        if wet and self.wet():
+            occ |= self.wet_dist(X, Y) < 0.05
         for (x, y, r) in extra:
             j, i = int((y - MAP_Y[0]) / GRID), int((x - MAP_X[0]) / GRID)
             k = int(r / GRID) + 1
@@ -1749,6 +1767,8 @@ class House(SK.World):
 
     def occupied(self, x, y, r=0.0, static=False):
         dist = self.static_dist
+        if not static and self.wet() and self.wet_dist(x, y) < max(r, 0.05):
+            return True
         i, j = int((x - MAP_X[0]) / GRID), int((y - MAP_Y[0]) / GRID)
         if not (0 <= j < dist.shape[0] and 0 <= i < dist.shape[1]):
             return True
