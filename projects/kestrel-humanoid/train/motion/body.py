@@ -18,10 +18,11 @@ import math
 
 import mujoco
 import numpy as np
+from scipy.spatial import ConvexHull
 
 from . import bricks as B
 from . import sonic as S
-from .climb import Climber
+from .climb import CORNERS, Climber
 from .pose import HAND, Poser, rot_err
 from .terrain import Terrain
 
@@ -344,6 +345,23 @@ class Body:
             if load is not None:
                 c, w = c + load[0] * np.asarray(load[1])[:2], w + load[0]
         return c / w
+
+    def margin(self):
+        """How far (m) the place where the weight would come to rest is inside what the soles touch the floor with (below
+        0: outside, it is going over). A foot on its toes, heel up, only counts with its toes."""
+        c = self.weight() + self.d.qvel[:2] / 3.6                    # (3.6 1/s: a pendulum of the hips' height)
+        self.poser.fk(self.pose())
+        p = []
+        for side in ("left_foot", "right_foot"):
+            o, R = self.poser.frame(side)
+            k = o + CORNERS @ R.T
+            p.append(k[k[:, 2] < k[:, 2].min() + 0.012])
+        p = np.concatenate(p)[:, :2]
+        if len(p) < 3:
+            return -1.0
+        a = p[ConvexHull(p, qhull_options="QJ").vertices]            # (anticlockwise)
+        e = np.roll(a, -1, 0) - a
+        return float(np.min((e[:, 0] * (c[1] - a[:, 1]) - e[:, 1] * (c[0] - a[:, 0])) / np.linalg.norm(e, axis=1)))
 
     def feet_for(self, x, y, yaw):
         """Where the soles are when standing on a mark: {side: (xyz, yaw)}."""

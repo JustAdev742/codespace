@@ -176,6 +176,20 @@ class WholeBot(HB.HouseBot):
                     best = (free, here, to)
         return best[1:]
 
+    def balanced(self, heading, inside=0.03):
+        """Before careful steps, which keep both feet where they are to begin with: the weight well inside the soles. It
+        stopped once with one foot ahead and the rubbish in front of it, on the very edge, and went over the doorstep."""
+        for _ in range(3):
+            t, was = self.h.t, []
+            while self.h.t - t < 1.5:
+                was = (was + [self.b.margin()])[-10:]
+                if len(was) == 10 and min(was) > inside:
+                    return True
+                self.step()
+            x, y, _ = self.h.robot_pose()                # a small step back, feet side by side
+            self.align((x - 0.08 * math.cos(heading), y - 0.08 * math.sin(heading)), heading, tol=0.03)
+        return False
+
     def careful(self, at, heading, length):
         """Step from level to level along a line, up or down, for as far as they follow each other closely. Between two
         steps it can stand and wait, so it does while somebody is close."""
@@ -193,6 +207,7 @@ class WholeBot(HB.HouseBot):
                 break
         spot = lambda d, side: at + d * u + side * 0.10 * n                                         # noqa: E731
         z0 = lambda p: float(h.level(p[:1], p[1:])[0])                                              # noqa: E731
+        self.balanced(heading)
         # first square to the edge, toes just short of it. The first of these steps also brings the feet together: after a
         # turn on the spot they stand up to 30 cm apart, and an ankle does not reach much further
         feet = dict(zip(("left", "right"), b.planted(True)))

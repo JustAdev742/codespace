@@ -63,8 +63,9 @@ AIR_T = 0.4                       # biped air-time reward saturates at 0.4 s (Is
 GAIT_PERIOD, STANCE = KM.GAIT["period"], KM.GAIT["stance"]   # s; fraction of the period each foot is down (K1/S1 0.8 s, 0.55)
 # reference swing pose from the gait clock (Humanoid-Gym's joint_pos term): offsets from the default stance at
 # mid-swing for hip pitch, knee, ankle pitch. Hip -a, knee +2a, ankle -a keeps the sole level and lifts it ~8 cm.
-REF_SWING = np.array([-0.25, 0.50, -0.25])
-SWING_CLEAR = 0.08                # m, minimum sole clearance above the terrain under the swing foot
+LIFT = float(os.environ.get("KESTREL_LIFT", "1"))        # how high it is taught to lift its feet (1 = 8 cm; more for steps)
+REF_SWING = np.array([-0.25, 0.50, -0.25]) * LIFT
+SWING_CLEAR = 0.08 * LIFT         # m, minimum sole clearance above the terrain under the swing foot
 # (-10 x 0.08^2 = 0.064 < 0.3: a barely lifted foot already gains reward, so stepping can be found by
 #  small exploratory lifts; with 0.10 m and -20 a small lift cost more than it earned. The contact term is
 #  0.3 per foot instead of unitree_rl_gym's 0.18 so stepping clearly beats standing with few samples)
