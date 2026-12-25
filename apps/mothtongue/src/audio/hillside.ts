@@ -6,7 +6,8 @@ import { HEARTBEAT, isCloth, soulAt, type First } from '../sim/first.ts';
 import { idOf } from '../sim/souls.ts';
 import type { Hero, SimEvent, World } from '../sim/types.ts';
 import { flat, smooth } from '../sim/vec.ts';
-import { HUM, RHYMES } from '../sim/words/home.ts';
+import { tuneOf } from '../sim/past.ts';
+import { HUM } from '../sim/words/home.ts';
 import { homeLine, type SungLine } from './chorus.ts';
 import type { Ears } from './ears.ts';
 import { LEAD } from './song.ts';
@@ -110,7 +111,7 @@ export class Hillside {
   /** One line of it, by whoever that is. */
   sung(world: World, who: number, text: string, many: boolean): void {
     const f = world.first;
-    const line = f ? homeLine(f.home, text, many) : null;
+    const line = f ? homeLine(f.home, text, many, tuneOf(world.past)) : null;
     if (!f || !line) return;
     const { ears } = this;
     const s = f.souls.find((q) => q.id === who);
@@ -127,11 +128,11 @@ export class Hillside {
       }
   }
   /** What they are going to want in a minute, so that nobody has to wait for them to think of it. */
-  private rehearse(f: First): void {
-    const next = f.part === 'yard' ? RHYMES.slice(0, 2).flat() : f.part === 'toast' ? RHYMES.slice(0, 2).flat() : f.part === 'lost' ? HUM : [];
+  private rehearse(world: World, f: First): void {
+    const next = f.part === 'yard' || f.part === 'toast' ? f.w.RHYMES.slice(0, 2).flat() : f.part === 'lost' ? HUM : [];
     const many = f.part === 'toast';
     for (const text of next) {
-      const l: SungLine | null = homeLine(f.home, text.replaceAll('{home}', f.home), many);
+      const l: SungLine | null = homeLine(f.home, text.replaceAll('{home}', f.home), many, tuneOf(world.past));
       if (l) void this.ears.kit.sing(l);
     }
   }
@@ -148,7 +149,7 @@ export class Hillside {
         if (e.who === MARL && e.how !== 'sing') this.hush();
         break;
       case 'part':
-        this.rehearse(f);
+        this.rehearse(world, f);
         if (e.part === 'gather') for (let i = 0; i < 3; i++) near('tub', GREEN, 0.6, { n: i, wait: 0.5 + i * 0.28, carry: 14 });
         if (e.part === 'lost') {
           // In the middle of a bar.
@@ -258,7 +259,7 @@ export class Hillside {
     const air = this.air(world);
     if (this.asked === '') {
       this.asked = f.home;
-      this.rehearse(f);
+      this.rehearse(world, f);
     }
 
     // The river is where it always was. It is the only thing there is, coming down that hill.

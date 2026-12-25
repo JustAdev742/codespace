@@ -118,6 +118,8 @@ export const BARREL = { x: -3.1, z: -5.1, r: 0.37, high: 0.92 } as const;
 export const BENCH = { x: -6.6, z: -4.6, yaw: 0.5, high: 0.44 } as const;
 export const LADDER = { x: -0.6, z: -12.4, yaw: 0.4 } as const;
 export const BASKET = { x: 1.5, z: -10.6 } as const;
+/** Where they stand somebody, if there has ever been anybody. She has got the best of the light, and her back to the orchard. */
+export const STOOD = { x: -6.2, z: -8.7, yaw: 0.74, half: 0.62, high: 3.2, r: 0.42 } as const;
 /** Under the near leg of the frame, and not as far under it as it should be. */
 export const WEDGE = { x: -8.0, z: -0.3 } as const;
 
@@ -174,6 +176,8 @@ export function solidsOfHill(): Solid[] {
   out.push(round('bollard', BOLLARD.x, BOLLARD.z, 0.2, 0.55));
   return out;
 }
+/** Her, on whatever it is that they have put her on; or only her. */
+export const stood = (plinth: boolean): Solid => (plinth ? boxed('stood', { ...STOOD, hx: STOOD.half, hz: STOOD.half }) : round('stood', STOOD.x, STOOD.z, STOOD.r, 1.8));
 /** Shut, until somebody has got a reason to open it. */
 export const gateLeaf = (): Solid => boxed('gate', { x: GATE.x, z: GATE.z, yaw: GATE.yaw, hx: GATE.half, hz: 0.09, high: 1.25 }, { blocks: false });
 

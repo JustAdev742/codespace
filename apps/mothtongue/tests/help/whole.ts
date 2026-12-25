@@ -10,6 +10,7 @@ import { duskRoad } from '../../src/sim/country.ts';
 import { beginAtHome } from '../../src/sim/first.ts';
 import { pressed } from '../../src/sim/linen.ts';
 import { afterwards, onward, remember, soFar, tonight, unheardOf, whereNext, type Nights } from '../../src/sim/nights.ts';
+import type { Past } from '../../src/sim/past.ts';
 import { step } from '../../src/sim/step.ts';
 import type { SimEvent, World } from '../../src/sim/types.ts';
 import { NAMES } from '../../src/sim/words/names.ts';
@@ -29,9 +30,10 @@ export interface Whole {
   last: SimEvent | null;
 }
 
-export function wholeLife(o: { seed: number; home: number; puts?: number; skill?: keyof typeof SKILLS; manner?: Errands; wants?: Wants; hears?: (e: SimEvent, where: string, w: World) => void }): Whole {
+export function wholeLife(o: { seed: number; home: number; puts?: number; skill?: keyof typeof SKILLS; manner?: Errands; wants?: Wants; past?: readonly Past[]; hears?: (e: SimEvent, where: string, w: World) => void }): Whole {
   const { seed, home, puts = home, skill = 'steady', manner = 'helpful' } = o;
-  let so: Nights = { ...unheardOf(seed), home };
+  const past = o.past ?? [];
+  let so: Nights = { ...unheardOf(seed), home, ...(past.length ? { past } : {}) };
   const parts: Whole['parts'] = [];
   let last: SimEvent | null = null;
   const until = (name: string, w: World, over: (w: World, e: readonly SimEvent[]) => string | null): string => {
@@ -56,7 +58,7 @@ export function wholeLife(o: { seed: number; home: number; puts?: number; skill?
   };
   const ends = (_: World, all: readonly SimEvent[]): string | null => (all.some((e) => e.type === 'end') ? 'end' : null);
 
-  until('home', beginAtHome(bonfire(seed), NAMES[home] as string), (w) => (w.first?.part === 'away' ? 'away' : null));
+  until('home', beginAtHome(bonfire(seed), NAMES[home] as string, past), (w) => (w.first?.part === 'away' ? 'away' : null));
   const dusk = duskRoad(seed);
   remember(dusk, so);
   until('dusk', dusk, ends);

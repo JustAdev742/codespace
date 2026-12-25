@@ -7,19 +7,18 @@ import { edge, send, stepSoul } from './country.ts';
 import { glimpse } from './glimpse.ts';
 import { emit, say } from './harm.ts';
 import {
-  AFLOAT, AWAY_WEST, BARREL, BASKET, BELL, BENCH, BOLLARD, COOP, FERRY, FERRY_YAW, GATE, HAULED_OUT, JETTY, JETTY_WEST, LADDER, PECKING, STREAM, SUNSET, TABLE, TOP, WALL_HIGH, WEDGE, YARD_WALL,
-  depthAt, ferryAt, footing, gateLeaf, hillY, solidsOfHill, type Bounds,
+  AFLOAT, AWAY_WEST, BARREL, BASKET, BELL, BENCH, BOLLARD, COOP, FERRY, FERRY_YAW, GATE, HAULED_OUT, JETTY, JETTY_WEST, LADDER, PECKING, STREAM, STOOD, SUNSET, TABLE, TOP, WALL_HIGH, WEDGE, YARD_WALL,
+  depthAt, ferryAt, footing, gateLeaf, hillY, solidsOfHill, stood, type Bounds,
 } from './hill.ts';
 import { taleOfTheFerry } from './legend.ts';
+import { before, statureOf } from './past.ts';
 import { REACH, stepLoad, within, type Load, type LoadId } from './load.ts';
 import { makeSoul, type AnyKey, type Post, type Soul, type SoulAct } from './souls.ts';
 import type { Tale } from './tale.ts';
 import type { BorneProp, Hero, World } from './types.ts';
 import { DEG, approach, clamp, flat, forward, lerp, rightOf, smooth, turn, v3, yawTo, type Vec3 } from './vec.ts';
-import {
-  APPLES, ASHORE, ASK_AGAIN, BATCH, CLANKED, CROSSING, GATHER, GET_ON, GO_ON, HENS, HORNS, HUM, LANDING, LIFTED, LOST, MARL_KNOWS, MOTH, NOT_YET, NO_IT_HASNT, ORRICE, OVERBOARD, PARSON_WAITS, RHYMES, SET_OFF, STILL_THERE,
-  THOLE, TOAST, TOASTED, WEDGE as KNOCK, type Line,
-} from './words/home.ts';
+import { HUM, TOASTED, type HomeWords } from './words/home.ts';
+import { homeSince } from './words/since.ts';
 
 export type Part = 'yard' | 'evening' | 'gather' | 'toast' | 'lost' | 'marl' | 'leave' | 'landing' | 'asked' | 'crossing' | 'overboard' | 'ashore' | 'away';
 
@@ -100,6 +99,8 @@ export interface First {
   dawdle: number;
   /** She has been asked where she is from, and that is what came out. */
   uttered: number | null;
+  /** What there is to say about it all, if anybody did. */
+  w: HomeWords;
   /** The one thing anybody saw. */
   sight: { at: number; who: number; eye: Vec3 } | null;
   tale: Tale | null;
@@ -143,7 +144,7 @@ const TOASTERS: Partial<Record<AnyKey, Post>> = {
 /** Between two of the houses, where nobody was looking. */
 const ROUND = { x: 6.9, z: 13.6 } as const;
 /** When each of them stops. Marl takes longer. */
-const STOPS_AT: readonly (readonly [AnyKey, number])[] = [['batch', 15.2], ['thole', 20.4], ['swithin', 22.2], ['pomfrey', 24.2], ['fitch', 25.4], ['orrice', 26.6], ['teasel', 30.2]];
+const stopsAt = (f: First): readonly (readonly [AnyKey, number])[] => [['batch', 15.2], ['thole', 20.4], ['swithin', 22.2], ['pomfrey', 24.2], ['fitch', 25.4], ['orrice', 26.6], ['teasel', f.w.STOPS.teasel]];
 const EVERYBODY: readonly AnyKey[] = ['batch', 'thole', 'swithin', 'pomfrey', 'fitch', 'orrice', 'teasel', 'marl'];
 
 const carried = (id: LoadId, x: number, z: number, y = hillY(x, z), yaw = 0): Load => ({ id, pos: v3(x, y, z), vel: v3(), yaw, mode: id === 'hen' ? 'walks' : 'lies', t: 0, spin: 0 });
@@ -166,7 +167,8 @@ const DECKED: Partial<Record<AnyKey, readonly [number, number]>> = { wherry: [-0
 const PARSONS = [0.55, 0.05] as const;
 
 /** Turns whatever world this is into the one she comes from. */
-export function beginAtHome(world: World, home: string): World {
+export function beginAtHome(world: World, home: string, past: World['past'] = world.past): World {
+  world.past = past;
   const f: First = {
     part: 'yard',
     t: 0,
@@ -193,6 +195,7 @@ export function beginAtHome(world: World, home: string): World {
     gone: [],
     dawdle: 0,
     uttered: null,
+    w: homeSince(world),
     sight: null,
     tale: null,
   };
@@ -202,7 +205,8 @@ export function beginAtHome(world: World, home: string): World {
   world.phaseT = 0;
   world.people = [];
   world.props = [{ shape: 'borne', id: 'goat', cry: 'horns', part: 'head', on: false, topples: false, back: 0, draw: 0, solid: null, hero: 0, x: 0, y: 0, z: 0, half: 0.5, y0: 1.35, y1: 2.15, az: Math.atan2(SUNSET.x, SUNSET.z), glare: 4 * DEG, far: 13 } satisfies BorneProp];
-  world.solids = [...solidsOfHill(), gateLeaf()];
+  const her = before(world);
+  world.solids = [...solidsOfHill(), gateLeaf(), ...(her ? [stood(statureOf(her) !== 'small')] : [])];
   world.ground = (x, z) => (aboard(f.ferry, x, z) ? FERRY.deck : footing(x, z));
   for (const h of world.heroes) {
     h.pos = v3(25.8, hillY(25.8, -6.4), -6.4);
@@ -328,16 +332,16 @@ const heading = (s: Soul, to: { x: number; z: number }): void => {
 function yard(world: World, f: First, h: Hero): void {
   const tongue = f.loads[0] as Load;
   const wall = YARD_WALL[1];
-  if (f.t > 1 && once(f, 'set off')) add(f, 'marl', SET_OFF.map((l) => l[1]));
-  if (h.arms === 'tongue' && once(f, 'lifted')) add(f, 'marl', [LIFTED]);
-  if (!f.said.includes('lifted') && quietFor(f) > 9 && !spent(f, 'still', STILL_THERE)) add(f, 'marl', [another(f, 'still', STILL_THERE)]);
+  if (f.t > 1 && once(f, 'set off')) add(f, 'marl', f.w.SET_OFF.map((l) => l[1]));
+  if (h.arms === 'tongue' && once(f, 'lifted')) add(f, 'marl', [f.w.LIFTED]);
+  if (!f.said.includes('lifted') && quietFor(f) > 9 && !spent(f, 'still', f.w.STILL_THERE)) add(f, 'marl', [another(f, 'still', f.w.STILL_THERE)]);
   const thole = soulAt(f, 'thole');
   const near = flat(h.pos, thole.pos);
-  if (h.pos.x < 23.2 && near < 8.5 && once(f, 'stuck')) add(f, 'thole', [THOLE.stuck], 'talk', 'wall');
-  if (h.arms === 'tongue' && f.said.includes('stuck') && (h.pos.x < 21.4 || f.clock - f.asked < 0.1) && once(f, 'full')) add(f, 'thole', [THOLE.full], 'talk', 'wall');
+  if (h.pos.x < 23.2 && near < 8.5 && once(f, 'stuck')) add(f, 'thole', [f.w.THOLE.stuck], 'talk', 'wall');
+  if (h.arms === 'tongue' && f.said.includes('stuck') && (h.pos.x < 21.4 || f.clock - f.asked < 0.1) && once(f, 'full')) add(f, 'thole', [f.w.THOLE.full], 'talk', 'wall');
   const over = tongue.mode === 'lies' && tongue.pos.x < 18;
   if (over) drop(f, 'wall');
-  if (over && h.pos.x > 18 && once(f, 'up')) add(f, 'thole', [THOLE.up], 'talk', 'knees');
+  if (over && h.pos.x > 18 && once(f, 'up')) add(f, 'thole', [f.w.THOLE.up], 'talk', 'knees');
 
   if (!f.said.includes('lifted')) {
     if (f.t > 3.4 && flat(h.pos, tongue.pos) < 5) f.tag = tagAt('lift', tongue.pos.x, tongue.pos.y + 0.55, tongue.pos.z);
@@ -347,68 +351,70 @@ function yard(world: World, f: First, h: Hero): void {
   if (h.pos.x < 17.8 && h.grounded && h.state === 'move') {
     if (over || h.arms === 'tongue') {
       drop(f, 'wall', 'knees');
-      if (once(f, 'over')) add(f, 'thole', [THOLE.over]);
+      if (once(f, 'over')) add(f, 'thole', [f.w.THOLE.over]);
       go(world, f, 'evening');
       send(soulAt(f, 'marl'), 31.6, -5.2, 'stand', null, 1.7);
-    } else if (once(f, 'left')) add(f, 'thole', [THOLE.left]);
+    } else if (once(f, 'left')) add(f, 'thole', [f.w.THOLE.left]);
   }
 }
 
 /** What somebody will say to anybody who stops near them for long enough. */
-const PASTIMES: Partial<Record<AnyKey, { hello?: readonly string[]; idle: readonly string[] }>> = {
-  thole: { idle: [...THOLE.proud, ...THOLE.idle] },
-  batch: { hello: BATCH.hello, idle: BATCH.idle },
-  orrice: { hello: ORRICE.hello, idle: ORRICE.idle },
-};
+const pastimes = (f: First): Partial<Record<AnyKey, { hello?: readonly string[]; idle: readonly string[] }>> => ({
+  thole: { idle: [...f.w.THOLE.proud, ...f.w.THOLE.idle] },
+  batch: f.w.BATCH,
+  orrice: f.w.ORRICE,
+  swithin: { idle: f.w.SWITHIN },
+  pomfrey: { idle: f.w.POMFREY },
+});
 
 function errands(world: World, f: First, h: Hero, dt: number): void {
   const near = (key: AnyKey): number => flat(soulAt(f, key).pos, h.pos);
   const [tongue, hen, basket] = f.loads as [Load, Load, Load];
 
   // They have been skipping to it since they could skip.
-  if (f.hen === 'out' && h.arms !== 'hen' && quietFor(f) > (f.said.includes('rhyme') ? 3.2 : 0.4) && near('teasel') < 15 && !spent(f, 'rhyme', RHYMES)) add(f, 'teasel', another(f, 'rhyme', RHYMES), 'sing');
+  if (f.hen === 'out' && h.arms !== 'hen' && quietFor(f) > (f.said.includes('rhyme') ? 3.2 : 0.4) && near('teasel') < 15 && !spent(f, 'rhyme', f.w.RHYMES)) add(f, 'teasel', another(f, 'rhyme', f.w.RHYMES), 'sing');
 
   if (f.hen === 'out') {
-    if (near('teasel') < 7.2 && h.arms !== 'hen' && once(f, 'hen')) add(f, 'teasel', HENS.help, 'talk', 'hen');
+    if (near('teasel') < 7.2 && h.arms !== 'hen' && once(f, 'hen')) add(f, 'teasel', f.w.HENS.help, 'talk', 'hen');
     if (h.arms === 'hen' && once(f, 'hen held')) {
       drop(f, 'hen');
-      add(f, 'fitch', [HENS.held[0]], 'shout', 'held');
-      add(f, 'teasel', [HENS.held[1]], 'talk', 'held');
+      add(f, 'fitch', [f.w.HENS.held[0]], 'shout', 'held');
+      add(f, 'teasel', [f.w.HENS.held[1]], 'talk', 'held');
     }
   } else if (f.hen === 'roof' && hen.t > 1.5) {
     f.hen = 'in';
     hen.mode = 'done';
     drop(f, 'hen', 'held', 'wrong');
     emit(world, { type: 'hen', act: 'in' });
-    add(f, 'fitch', [HENS.home[0]]);
-    add(f, 'teasel', [HENS.home[1]]);
+    add(f, 'fitch', [f.w.HENS.home[0]]);
+    add(f, 'teasel', [f.w.HENS.home[1]]);
   }
   if (!f.apples) {
-    if (near('pomfrey') < 7.4 && h.arms !== 'basket' && once(f, 'apples')) add(f, 'pomfrey', APPLES.help, 'talk', 'apples');
+    if (near('pomfrey') < 7.4 && h.arms !== 'basket' && once(f, 'apples')) add(f, 'pomfrey', f.w.APPLES.help, 'talk', 'apples');
     if (h.arms === 'basket' && once(f, 'red')) {
       drop(f, 'apples');
-      f.queue.unshift({ who: 'pomfrey', text: APPLES.held[0], how: 'shout', at: f.clock, about: 'red' });
+      f.queue.unshift({ who: 'pomfrey', text: f.w.APPLES.held[0], how: 'shout', at: f.clock, about: 'red' });
     }
     if (basket.mode === 'done') {
       f.apples = true;
-      add(f, 'batch', [APPLES.there[0]]);
-      add(f, 'orrice', [APPLES.there[1]]);
+      add(f, 'batch', [f.w.APPLES.there[0]]);
+      add(f, 'orrice', [f.w.APPLES.there[1]]);
     }
   }
   const bell = flat(h.pos, BELL);
   const has = h.arms === 'tongue';
-  if (bell < 8.4 && (has || flat(tongue.pos, BELL) < 6) && once(f, 'wedge')) add(f, 'swithin', KNOCK.help, 'talk', 'wedge');
+  if (bell < 8.4 && (has || flat(tongue.pos, BELL) < 6) && once(f, 'wedge')) add(f, 'swithin', f.w.WEDGE.help, 'talk', 'wedge');
   if (f.wedge === 2 && tongue.mode === 'lies' && tongue.t > 0.35 && flat(tongue.pos, BELL) < 1.3) {
     if (f.hen === 'in' && f.apples && f.queue.length === 0 && f.clock > f.floor) {
       go(world, f, 'gather');
       return;
     }
     // Nobody has a do without everybody at it, and everybody is waiting for somebody to give them a hand.
-    if (f.hen === 'out' && once(f, 'no hen')) add(f, 'batch', [NOT_YET.hen], 'shout');
-    if (!f.apples && f.hen === 'in' && once(f, 'no apples')) add(f, 'batch', [NOT_YET.apples], 'shout');
+    if (f.hen === 'out' && once(f, 'no hen')) add(f, 'batch', [f.w.NOT_YET.hen], 'shout');
+    if (!f.apples && f.hen === 'in' && once(f, 'no apples')) add(f, 'batch', [f.w.NOT_YET.apples], 'shout');
   }
 
-  for (const [key, p] of Object.entries(PASTIMES) as [AnyKey, { hello?: readonly string[]; idle: readonly string[] }][]) {
+  for (const [key, p] of Object.entries(pastimes(f)) as [AnyKey, { hello?: readonly string[]; idle: readonly string[] }][]) {
     const d = near(key);
     const l = p.hello;
     if (l && d < 5.2 && !spent(f, `hello ${key}`, l) && quietFor(f) > 0.3) add(f, key, [another(f, `hello ${key}`, l)]);
@@ -450,10 +456,10 @@ function cameDown(world: World, f: First, l: Load, hard: number): void {
       emit(world, { type: 'hen', act: 'roof' });
     } else {
       emit(world, { type: 'hen', act: 'cross' });
-      if (quietFor(f) > -0.5) add(f, f.said.filter((s) => s === 'hen wrong').length % 3 === 0 ? 'fitch' : 'teasel', [another(f, 'hen wrong', HENS.wrong)], 'shout', 'wrong');
+      if (quietFor(f) > -0.5) add(f, f.said.filter((s) => s === 'hen wrong').length % 3 === 0 ? 'fitch' : 'teasel', [another(f, 'hen wrong', f.w.HENS.wrong)], 'shout', 'wrong');
     }
   }
-  if (l.id === 'basket' && l.mode === 'lies' && hard > 3) add(f, 'pomfrey', [another(f, 'dropped', APPLES.dropped)], 'shout');
+  if (l.id === 'basket' && l.mode === 'lies' && hard > 3) add(f, 'pomfrey', [another(f, 'dropped', f.w.APPLES.dropped)], 'shout');
   if (l.id !== 'tongue' || hard < 3) return;
   if (f.part === 'evening' && f.wedge < 2 && f.said.includes('wedge')) {
     const d = flat(l.pos, WEDGE);
@@ -461,12 +467,17 @@ function cameDown(world: World, f: First, l: Load, hard: number): void {
       f.wedge++;
       emit(world, { type: 'wedge', n: f.wedge });
       drop(f, 'wedge');
-      if (f.wedge === 1) add(f, 'swithin', [KNOCK.more[0]], 'talk', 'wedge');
-      else add(f, 'swithin', [...KNOCK.done, KNOCK.under]);
+      const [there, nails] = f.w.WEDGE.done;
+      if (f.wedge === 1) add(f, 'swithin', [f.w.WEDGE.more[0] as string], 'talk', 'wedge');
+      else {
+        add(f, 'swithin', [there as string]);
+        if (f.w.LANGUAGE !== null) add(f, 'orrice', [f.w.LANGUAGE], 'shout');
+        add(f, 'swithin', [nails as string, f.w.WEDGE.under]);
+      }
       return;
     }
     if (d < 5) {
-      add(f, 'swithin', [another(f, 'missed', KNOCK.missed)], 'talk', 'wedge');
+      add(f, 'swithin', [another(f, 'missed', f.w.WEDGE.missed)], 'talk', 'wedge');
       return;
     }
   }
@@ -475,10 +486,10 @@ function cameDown(world: World, f: First, l: Load, hard: number): void {
 /** Everybody has something to say about the noise it makes, once. */
 function clanked(f: First, at: { x: number; z: number }): void {
   if (f.quiet.name > 0 || f.queue.length > 1) return;
-  const s = f.souls.filter((q) => CLANKED[q.key as keyof typeof CLANKED] && !f.said.includes(`clank ${q.key}`) && flat(q.pos, at) < 11).sort((a, b) => flat(a.pos, at) - flat(b.pos, at))[0];
+  const s = f.souls.filter((q) => f.w.CLANKED[q.key as keyof typeof f.w.CLANKED] && !f.said.includes(`clank ${q.key}`) && flat(q.pos, at) < 11).sort((a, b) => flat(a.pos, at) - flat(b.pos, at))[0];
   if (!s) return;
   f.said.push(`clank ${s.key}`);
-  add(f, s.key, [CLANKED[s.key as keyof typeof CLANKED] as string], 'shout');
+  add(f, s.key, [f.w.CLANKED[s.key as keyof typeof f.w.CLANKED] as string], 'shout');
 }
 
 // ---------------------------------------------------------------- the speech
@@ -500,7 +511,7 @@ function gather(world: World, f: First): void {
     const b = soulAt(f, 'batch');
     b.post = { x: BARREL.x, z: BARREL.z, yaw: facing(BARREL, BARREL_TOP), seat: 0, up: BARREL.high };
     send(b, BARREL.x + 0.5, BARREL.z + 0.42, 'stand', null, 1.9);
-    for (const [who, text] of GATHER) add(f, who as AnyKey, [text], who === 'batch' ? 'shout' : 'talk');
+    for (const [who, text] of f.w.GATHER) add(f, who as AnyKey, [text], who === 'batch' ? 'shout' : 'talk');
   }
   const b = soulAt(f, 'batch');
   if (!b.to && b.act !== 'toast' && f.t > 1.2) {
@@ -521,7 +532,7 @@ function arrive(f: First, key: AnyKey): void {
 }
 
 function toast(world: World, f: First, h: Hero, dt: number): void {
-  script(world, f, TOAST, dt);
+  script(world, f, f.w.TOAST, dt);
   const marl = soulAt(f, 'marl');
   if (f.t > 11.6 && marl.act === 'gone') send(marl, marl.post.x, marl.post.z, 'stand', marl.post.yaw, 2.3);
   for (const k of EVERYBODY) {
@@ -547,7 +558,7 @@ function stopped(world: World, f: First, key: AnyKey): void {
 
 function lost(world: World, f: First, h: Hero, dt: number): void {
   const q = f.quiet;
-  script(world, f, LOST, dt);
+  script(world, f, f.w.LOST, dt);
   q.name = approach(q.name, 1, dt / 1.6);
   q.red = smooth((f.t - 16.6) / 5.4);
   q.front = lerp(12, 39, smooth((f.t - 14) / 24));
@@ -557,8 +568,8 @@ function lost(world: World, f: First, h: Hero, dt: number): void {
   // Somebody goes to look.
   if (at(12.9)) send(soulAt(f, 'fitch'), GATE.x + 2.5, GATE.z - 0.7, 'stand', facing({ x: GATE.x + 2.5, z: GATE.z - 0.7 }, GATE), 4.4);
   if (at(20.6)) send(soulAt(f, 'pomfrey'), -0.4, -6.9, 'stand', facing({ x: -0.4, z: -6.9 }, { x: -0.6, z: -14 }), 1.6);
-  if (at(28)) send(soulAt(f, 'teasel'), 0.9, -1.5, 'stand', facing({ x: 0.9, z: -1.5 }, TOASTERS.thole as Post), 2.2);
-  for (const [k, when] of STOPS_AT) if (at(when)) stopped(world, f, k);
+  if (at(28)) send(soulAt(f, 'teasel'), 0.9, -1.5, 'stand', facing({ x: 0.9, z: -1.5 }, before(world) ? STOOD : (TOASTERS.thole as Post)), 2.2);
+  for (const [k, when] of stopsAt(f)) if (at(when)) stopped(world, f, k);
   for (const k of EVERYBODY) {
     const s = soulAt(f, k);
     if (s.act === 'pause' || s.to) continue;
@@ -567,7 +578,7 @@ function lost(world: World, f: First, h: Hero, dt: number): void {
   }
   // Marl has seen what it is, and gone to get what she made.
   if (at(23.4)) send(soulAt(f, 'marl'), BELL.x + 0.7, BELL.z + 0.9, 'haul', facing({ x: BELL.x + 0.7, z: BELL.z + 0.9 }, BELL), 2);
-  if (f.t > 31.4) {
+  if (f.t > f.w.STOPS.over) {
     f.floor = Math.min(f.floor, f.clock);
     go(world, f, 'marl');
   }
@@ -600,7 +611,7 @@ function marl(world: World, f: First, h: Hero, dt: number): void {
         h.state = 'tied';
         h.st = 0;
         h.vel = v3();
-        out(world, f, 'marl', MARL_KNOWS[0] as string);
+        out(world, f, 'marl', f.w.MARL_KNOWS[0] as string);
       } else if (m.act !== 'tie') send(m, h.pos.x + ((m.pos.x - h.pos.x) / d) * 0.95, h.pos.z + ((m.pos.z - h.pos.z) / d) * 0.95, 'stand', null, 2.6 + f.t * 0.3);
       heading(m, h.pos);
       return;
@@ -621,7 +632,7 @@ function marl(world: World, f: First, h: Hero, dt: number): void {
       h.state = 'move';
       h.st = 0;
       f.dawdle = 0;
-      out(world, f, 'marl', MARL_KNOWS[1] as string);
+      out(world, f, 'marl', f.w.MARL_KNOWS[1] as string);
       const g = rightOf(GATE.yaw);
       const by = forward(GATE.yaw);
       send(m, GATE.x + g.x * 1.0 - by.x * 1.25, GATE.z + g.z * 1.0 - by.z * 1.25, 'haul', GATE.yaw, 2.8);
@@ -641,17 +652,17 @@ function marl(world: World, f: First, h: Hero, dt: number): void {
     const by = forward(GATE.yaw);
     h.vel = v3(by.x * 3.1, 0, by.z * 3.1);
     emit(world, { type: 'shove', hero: h.id });
-    out(world, f, 'marl', MARL_KNOWS[2] as string);
+    out(world, f, 'marl', f.w.MARL_KNOWS[2] as string);
     f.bounds = 'blank';
     const q = f.quiet;
     q.front += flat(GATE, AFTER_HER) - flat(GATE, q);
     Object.assign(q, AFTER_HER);
     go(world, f, 'leave');
-  } else if (f.t > 9 && f.dawdle > 6 && quietFor(f) > 0 && !spent(f, 'go on', GO_ON)) goOn(f);
+  } else if (f.t > 9 && f.dawdle > 6 && quietFor(f) > 0 && !spent(f, 'go on', f.w.GO_ON)) goOn(f);
 }
 function goOn(f: First): void {
   f.dawdle = 0;
-  add(f, 'marl', [another(f, 'go on', GO_ON)]);
+  add(f, 'marl', [another(f, 'go on', f.w.GO_ON)]);
 }
 
 function leave(world: World, f: First, h: Hero, dt: number): void {
@@ -671,7 +682,7 @@ function leave(world: World, f: First, h: Hero, dt: number): void {
     // Not between one line and the next, where anybody might stop. In the middle of one.
     const into = f.clock - f.hum.at;
     if ((from > 20 || f.t > 46) && into > 0.85 && into < 2.4) hush(world, f, h);
-    else if (from < 20 && quietFor(f) > 0 && f.dawdle > 6 && !spent(f, 'go on', GO_ON)) goOn(f);
+    else if (from < 20 && quietFor(f) > 0 && f.dawdle > 6 && !spent(f, 'go on', f.w.GO_ON)) goOn(f);
   }
   // She would have to be made of something else not to look round.
   if (h.state === 'look') {
@@ -701,7 +712,7 @@ function hush(world: World, f: First, h: Hero): void {
 function landing(world: World, f: First, h: Hero): void {
   const w = soulAt(f, 'wherry');
   heading(w, h.pos);
-  if (once(f, 'landing')) add(f, 'wherry', LANDING.map((l) => l[1]));
+  if (once(f, 'landing')) add(f, 'wherry', f.w.LANDING.map((l) => l[1]));
   if (w.act === 'sit' && f.t > 1.6) edge(w, BOLLARD.x + 0.35, BOLLARD.z - 0.75, 'stand');
   if (f.t > 1 && quietFor(f) > -0.6 && flat(h.pos, w.pos) < 9) go(world, f, 'asked');
 }
@@ -711,7 +722,7 @@ function asked(world: World, f: First, h: Hero): void {
   if (!w.to) heading(w, h.pos);
   if (f.uttered === null) {
     if (h.state === 'move' && h.grounded) f.tag = tagAt('say', h.pos.x, h.pos.y + 2.25, h.pos.z);
-    if (quietFor(f) > 8 && !spent(f, 'ask', ASK_AGAIN)) add(f, 'wherry', [another(f, 'ask', ASK_AGAIN)]);
+    if (quietFor(f) > 8 && !spent(f, 'ask', f.w.ASK_AGAIN)) add(f, 'wherry', [another(f, 'ask', f.w.ASK_AGAIN)]);
     if (h.state === 'move' && h.grounded && f.meant.ring > 0) {
       f.meant.ring = 0;
       f.uttered = f.clock;
@@ -722,7 +733,7 @@ function asked(world: World, f: First, h: Hero): void {
       f.queue.length = 0;
       f.floor = f.clock + 2.8;
       emit(world, { type: 'utter', hero: h.id });
-      for (const [who, text] of MOTH) add(f, who, [text]);
+      for (const [who, text] of f.w.MOTH) add(f, who, [text]);
     }
     return;
   }
@@ -738,7 +749,7 @@ function asked(world: World, f: First, h: Hero): void {
     const p = onDeck(f.ferry, -0.75, -1.1);
     send(w, p.x, p.z, 'haul', FERRY_YAW, 1.9);
   }
-  if (quietFor(f) > 7 && !spent(f, 'get on', GET_ON)) add(f, 'wherry', [another(f, 'get on', GET_ON)]);
+  if (quietFor(f) > 7 && !spent(f, 'get on', f.w.GET_ON)) add(f, 'wherry', [another(f, 'get on', f.w.GET_ON)]);
   const on = aboard(f.ferry, h.pos.x, h.pos.z, 0.25);
   if (on && f.queue.length === 0 && f.clock > f.floor - 0.4 && w.act === 'haul') {
     f.bounds = 'river';
@@ -753,7 +764,7 @@ const TIPS = 15.4;
 export const climbing = (f: First): number => (f.part === 'crossing' ? smooth((f.t - 9.7) / 0.45) : 0);
 
 function crossing(world: World, f: First, h: Hero, dt: number): void {
-  script(world, f, CROSSING, dt);
+  script(world, f, f.w.CROSSING, dt);
   const was = { x: f.ferry.x, z: f.ferry.z };
   f.ferry.f = 0.53 * smooth(f.t / (TIPS + 1.2)) ** 0.9;
   Object.assign(f.ferry, ferryAt(f.ferry.f));
@@ -798,7 +809,7 @@ const OUT_OF_IT = 0.06;
 function overboard(world: World, f: First, h: Hero, dt: number): void {
   const goat = f.loads[3] as Load;
   const p = world.props[0] as BorneProp;
-  if (goat.mode === 'swims') script(world, f, OVERBOARD, dt);
+  if (goat.mode === 'swims') script(world, f, f.w.OVERBOARD, dt);
   // Down, and round, and up again with her hood full of it.
   if (h.grounded && f.t < 2.6 && h.state === 'move') {
     h.state = 'held';
@@ -819,7 +830,7 @@ function overboard(world: World, f: First, h: Hero, dt: number): void {
     goat.pos.z += goat.vel.z * dt;
     goat.pos.y = STREAM - 0.1 + 0.05 * Math.sin(f.clock * 3.1);
     goat.yaw = turn(goat.yaw, yawTo(goat.pos, h.pos), 2 * dt);
-    if (f.t > 13 && quietFor(f) > 6 && !spent(f, 'waits', PARSON_WAITS)) add(f, (['marrow', 'wherry', 'sculley'] as const)[f.said.filter((s) => s === 'waits').length % 3] as AnyKey, [another(f, 'waits', PARSON_WAITS)], 'shout');
+    if (f.t > 13 && quietFor(f) > 6 && !spent(f, 'waits', f.w.PARSON_WAITS)) add(f, (['marrow', 'wherry', 'sculley'] as const)[f.said.filter((s) => s === 'waits').length % 3] as AnyKey, [another(f, 'waits', f.w.PARSON_WAITS)], 'shout');
     if (h.state === 'move' && flat(goat.pos, h.pos) < 3.4) f.tag = tagAt('lift', goat.pos.x, STREAM + 1.15, goat.pos.z);
   }
   p.on = h.arms === 'goat';
@@ -849,7 +860,7 @@ function ashore(world: World, f: First, h: Hero, dt: number): void {
   const at = (s: number): boolean => f.t >= s && f.t - dt < s;
   heading(w, h.pos);
   if (at(HEARTBEAT.shout)) {
-    out(world, f, 'wherry', HORNS, 'shout');
+    out(world, f, 'wherry', f.w.HORNS, 'shout');
     w.act = 'point';
     w.st = 0;
   }
@@ -863,13 +874,13 @@ function ashore(world: World, f: First, h: Hero, dt: number): void {
     emit(world, { type: 'unsee', hero: h.id });
   }
   if (at(HEARTBEAT.no)) {
-    out(world, f, 'wherry', NO_IT_HASNT, 'shout');
+    out(world, f, 'wherry', f.w.NO_IT_HASNT, 'shout');
   }
   if (at(HEARTBEAT.no + 2.2)) {
     w.act = 'stand';
     w.st = 0;
   }
-  script(world, f, ASHORE, dt, HEARTBEAT.talk);
+  script(world, f, f.w.ASHORE, dt, HEARTBEAT.talk);
   // He knows perfectly well how to walk.
   if (goat.mode === 'borne' && f.t > HEARTBEAT.no && h.deep < 0.05 && (f.t > 9 || h.pos.x < -90) && h.state === 'move') {
     const b = rightOf(h.yaw);
@@ -890,7 +901,7 @@ function ashore(world: World, f: First, h: Hero, dt: number): void {
     goat.pos.z += goat.vel.z * dt;
     goat.pos.y = hillY(goat.pos.x, goat.pos.z);
   }
-  const last = HEARTBEAT.talk + (ASHORE[ASHORE.length - 1]?.at ?? 0);
+  const last = HEARTBEAT.talk + (f.w.ASHORE[f.w.ASHORE.length - 1]?.at ?? 0);
   // And they go to get dry.
   if (f.t > last + 0.9)
     (['sculley', 'marrow'] as const).forEach((k, i) => {
@@ -994,4 +1005,4 @@ export function since(f: First, x: number, z: number): number {
 }
 export const isCloth = (f: First, x: number, z: number): boolean => since(f, x, z) > 0;
 export const TOP_OF_IT = TOP;
-export type { Line, SoulAct };
+export type { SoulAct };

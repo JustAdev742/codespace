@@ -6,6 +6,7 @@ import type { Craft, Snip } from '../sim/firsthand.ts';
 import type { Part } from '../sim/first.ts';
 import type { Life } from '../sim/legend.ts';
 import { sinceTheFerry, type Nights, type Over } from '../sim/nights.ts';
+import { REMEMBERED, type Left, type Past } from '../sim/past.ts';
 import { idOf } from '../sim/souls.ts';
 import type { Answer } from '../sim/talk.ts';
 import { HABITS, PARTS, THINGS, partOf, type Detail, type Saying, type Tale, type Telling, type ThingId, type Truth } from '../sim/tale.ts';
@@ -68,6 +69,14 @@ const cost = (v: unknown): v is Cost =>
   thing<Cost>(v) && (LEGS as readonly unknown[]).includes(v.leg) && all(v.pieces, piece) && v.pieces.length <= PARTS.length && (v.just === null || part(v.just)) &&
   (v.stays === null || typeof v.stays === 'boolean') && all(v.given, gift) && all(v.asked, some);
 
+const moods = ['sour', 'plain', 'sweet'];
+const left = (v: unknown): v is Left =>
+  thing<Left>(v) && (THINGS as readonly unknown[]).includes(v.thing) && v.part === partOf(v.thing as ThingId) && [1, 2, 3, 4].includes(v.size as number) && moods.includes(v.mood as string) &&
+  truth(v.truth) && typeof v.owned === 'boolean' && (v.to === null || text(v.to));
+const past = (v: unknown): v is Past =>
+  thing<Past>(v) && some(v.seed) && (v.as === 0 || v.as === 1) && (v.name === null || text(v.name)) && all(v.left, left) && v.left.length <= PARTS.length && typeof v.stays === 'boolean' && typeof v.two === 'boolean' &&
+  ['lit', 'pale', 'out'].includes(v.hem as string) && (v.giant === null || (ANSWERS as readonly unknown[]).includes(v.giant));
+
 /** What was written down, if it makes any sense. */
 export function understood(v: unknown): Kept | null {
   if (!thing<Kept>(v) || !CHAPTERS.includes(v.chapter as Chapter)) return null;
@@ -98,6 +107,8 @@ export function understood(v: unknown): Kept | null {
     over: over(v.over) ? v.over : null,
     cost: cost(v.cost) ? v.cost : null,
     ...(v.lingers === true ? { lingers: true } : {}),
+    // If there is one of them that can't be made out, then there wasn't anybody.
+    ...(all(v.past, past) && v.past.length > 0 ? { past: v.past.slice(-REMEMBERED) } : {}),
   };
 }
 

@@ -9,6 +9,7 @@ import { HillSet } from '../render/hill.ts';
 import { night } from '../render/paint.ts';
 import { Print } from '../render/post.ts';
 import { FieldSet, GOLD_LAYER, SHADE_LAYER } from '../render/set.ts';
+import { pastFrom } from '../player/ahead.ts';
 import { Villager, type Errands } from '../player/villager.ts';
 import type { Made } from '../sculpt/jobs.ts';
 import { THINGS, type ThingName } from '../sculpt/things.ts';
@@ -41,7 +42,7 @@ export async function hill(q: URLSearchParams): Promise<void> {
   const scene = new THREE.Scene();
   scene.add(set.group, home.group);
 
-  const world = beginAtHome(bonfire(3), NAMES[Number(q.get('home') ?? 0)] as string);
+  const world = beginAtHome(bonfire(3), NAMES[Number(q.get('home') ?? 0)] as string, pastFrom(q.get('past')));
   const f = world.first as First;
   const h = world.heroes[0] as Hero;
   const mind = new Villager((q.get('run') ?? 'helpful') as Errands);

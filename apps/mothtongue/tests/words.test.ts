@@ -11,11 +11,12 @@ import { everyFireLine } from '../src/sim/words/fire.ts';
 import { everyGapLine } from '../src/sim/words/gap.ts';
 import { everyHemLine } from '../src/sim/words/hem.ts';
 import { everyRoadLine } from '../src/sim/words/road.ts';
+import { everySinceLine } from '../src/sim/words/since.ts';
 import { everyTownLine } from '../src/sim/words/town.ts';
 import { everyFilmLine } from '../src/sim/words/unravel.ts';
 import { everyVisitLine } from '../src/sim/words/visit.ts';
 
-const everyLine = (): string[] => [...everyVisitLine(), ...everyDroveLine(), ...everyFairLine(), ...beforeIt(), ...afterIt(), ...POURED.first, ...POURED.waiting, POURED.cold, ...HUM, ...everySpoken(), ...everyRoadLine(), ...everyFireLine(), ...everyCampLine(), ...everyGapLine(), ...everyHemLine(), ...everyCall(), ...everyTownLine(), ...everyFilmLine(), ...everyCaption()];
+const everyLine = (): string[] => [...everySinceLine(), ...everyVisitLine(), ...everyDroveLine(), ...everyFairLine(), ...beforeIt(), ...afterIt(), ...POURED.first, ...POURED.waiting, POURED.cold, ...HUM, ...everySpoken(), ...everyRoadLine(), ...everyFireLine(), ...everyCampLine(), ...everyGapLine(), ...everyHemLine(), ...everyCall(), ...everyTownLine(), ...everyFilmLine(), ...everyCaption()];
 
 const read = (f: string): string => {
   const at = new URL(`../${f}`, import.meta.url);

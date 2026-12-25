@@ -314,6 +314,7 @@ export function bonfire(seed: number, heroes = 1): World {
     place: null,
     rival: null,
     cost: null,
+    past: [],
     used: new Set(),
     ids: 0,
     events: [],

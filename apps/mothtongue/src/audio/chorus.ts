@@ -1,8 +1,10 @@
 // What they are singing in the inn. They have got hold of the tune already, and between them most of the words.
 
-import type { ThingId } from '../sim/tale.ts';
+import { THINGS, type ThingId } from '../sim/tale.ts';
 import type { VerseOf } from '../sim/town.ts';
 import { HUM, RHYMES } from '../sim/words/home.ts';
+import { NOBODY_KNOWS } from '../sim/words/since.ts';
+import { SONG } from '../sim/words/town.ts';
 import { LEAD, SPAN, scan } from './song.ts';
 import { BAR, EIGHTH, REFRAIN, lay, midi, phraseOf, sounding, type Mood, type Phrase } from './tune.ts';
 import { HOMEFOLK, SOULS, sing, type Singer } from './voice.ts';
@@ -30,13 +32,20 @@ export function lineIn(song: readonly VerseOf[], text: string): { verse: number;
 
 /**
  * The same tune, before there was anybody for it to be about. They skip to it, and Marl hums it, and nobody
- * up there could tell you where it comes from.
+ * up there could tell you where it comes from. If there has been somebody by then it is hers, which is what `tune` is,
+ * and they could tell you all about it.
  */
-export function homeLine(home: string, text: string, many: boolean): SungLine | null {
+export function homeLine(home: string, text: string, many: boolean, tune: ThingId | null = null): SungLine | null {
   const n = HUM.indexOf(text);
-  if (n >= 0) return { text, thing: null, half: n % 2 ? 1 : 0, last: n > 1, mood: 'plain', by: 'marl' };
+  if (n >= 0) return { text, thing: tune, half: n % 2 ? 1 : 0, last: n > 1, mood: 'plain', by: 'marl' };
+  const by = many ? 'home' : 'child';
   for (const [i, pair] of RHYMES.entries())
-    for (const half of [0, 1] as const) if ((pair[half] as string).replaceAll('{home}', home) === text) return { text, thing: null, half, last: i % 2 === 1, mood: 'plain', by: many ? 'home' : 'child' };
+    for (const half of [0, 1] as const) if ((pair[half] as string).replaceAll('{home}', home) === text) return { text, thing: null, half, last: i % 2 === 1, mood: 'plain', by };
+  for (const half of [0, 1] as const) {
+    const thing = THINGS.find((t) => SONG[t][half] === text);
+    if (thing) return { text, thing, half, last: false, mood: 'plain', by };
+    if (NOBODY_KNOWS.some((pair) => pair[half] === text)) return { text, thing: null, half, last: true, mood: 'plain', by };
+  }
   return null;
 }
 
@@ -94,7 +103,12 @@ const hummed = (l: SungLine): { step: number; slot: number }[] => {
 
 /** How high up the scale the tune is at each syllable, for anybody who would like to see it. */
 export function stepsOf(l: SungLine): { word: number; slot: number; step: number }[] {
-  if (l.by === 'marl' || l.by === 'gold') return hummed(l).map((n, i) => ({ word: i, slot: n.slot, step: n.step }));
+  if (l.by === 'marl' || l.by === 'gold') {
+    const all = hummed(l);
+    // The tune she had to begin with goes one hum to a note. Anybody else's has to make do with the same number of hums.
+    const hums = l.text.split(' ').length;
+    return all.map((n, i) => ({ word: l.thing === null ? i : Math.floor((i * hums) / all.length), slot: n.slot, step: n.step }));
+  }
   const t = tuneOf(l);
   const long = t.notes.reduce((n, [, k]) => n + k, 0);
   return scan(l.text).map((s) => ({ word: s.word, slot: s.slot, step: sounding(t.notes, (t.from + Math.floor(s.slot) + long) % long) }));

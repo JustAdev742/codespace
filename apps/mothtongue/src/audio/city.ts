@@ -10,6 +10,7 @@ import { SEES } from '../sim/tenter.ts';
 import type { SimEvent, World } from '../sim/types.ts';
 import { inTown, toTown } from '../sim/valley.ts';
 import { flat, lerp, smooth } from '../sim/vec.ts';
+import { tuneOf } from '../sim/past.ts';
 import { HUM } from '../sim/words/home.ts';
 import { HYMN } from '../sim/words/chair.ts';
 import type { SungLine } from './chorus.ts';
@@ -332,7 +333,7 @@ export class CitySounds {
         break;
       }
       case 'hums':
-        this.marl(e.part === 'told');
+        this.marl(world, e.part === 'told');
         break;
       case 'hangs':
         this.hum?.();
@@ -365,11 +366,11 @@ export class CitySounds {
     this.hum = this.ears.sing(line, { gain: lerp(0.85, 0.16, shut) * Math.max(0.4, s.gain), pan: s.pan * 0.7, low: lerp(2600, 420, shut), echo: 0.25 });
   }
 
-  private marl(told: boolean, i = 0): void {
+  private marl(world: World, told: boolean, i = 0): void {
     const { ears } = this;
     const at = HUMMING;
     const s = ears.spot(at.x, at.z, 12);
-    const line: SungLine = { text: HUM[i % HUM.length] as string, thing: null, half: i % 2 ? 1 : 0, last: i % 4 > 1, mood: 'plain', by: told ? 'gold' : 'marl' };
+    const line: SungLine = { text: HUM[i % HUM.length] as string, thing: tuneOf(world.past), half: i % 2 ? 1 : 0, last: i % 4 > 1, mood: 'plain', by: told ? 'gold' : 'marl' };
     this.hum = ears.sing(line, { gain: (told ? 0.95 : 0.85) * Math.max(0.35, s.gain), pan: s.pan * 0.8, low: 9000, echo: told ? 0.55 : 0.14 });
     this.hums = { told, i, till: ears.now + 3.6 };
   }
@@ -418,7 +419,7 @@ export class CitySounds {
       const f = inTown(Math.sin(now) * 5, 14 + 4 * Math.cos(now * 1.3));
       ears.there('sheet', f, 0.3 * quiet, { carry: 8, rate: 0.7 + 0.15 * Math.sin(now * 3), low: 3600 });
     }
-    if (this.hums && now > this.hums.till && c.scene === 'linen' && c.part === 'bell' && !c.hands?.hung) this.marl(this.hums.told, this.hums.i + 1);
+    if (this.hums && now > this.hums.till && c.scene === 'linen' && c.part === 'bell' && !c.hands?.hung) this.marl(world, this.hums.told, this.hums.i + 1);
 
     const fire = ears.spot(inTown(17, -3.7).x, inTown(17, -3.7).z, 4);
     ears.hold(ears.loop('hearth', 'blaze', 0, 'world'), c.scene === 'chair' && c.part !== 'step' ? 0.3 * fire.gain * quiet : 0, fire.pan, 0.55, 0.5);

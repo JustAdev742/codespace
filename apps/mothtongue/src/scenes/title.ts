@@ -15,10 +15,12 @@
 // Or from somewhere further back:
 //   ?at=home&part=toast&secs=12&home=7          the last evening, in the eighth of the forty villages, that far into it
 //   ?at=dusk                                    on the road that night
+// And any of them with somebody having been there first:
+//   &past=bull:3:sweet!,river>Hem               as somebody the last one's stories have been told to; &past=…;… for more than one of those, the first of them first
 
 import { CLEAR, Game } from '../game/game.ts';
 import { readLife } from '../game/keep.ts';
-import { openIt, soThere } from '../player/ahead.ts';
+import { openIt, pastFrom, soThere } from '../player/ahead.ts';
 import { speed } from '../ui/speed.ts';
 
 /** Nobody has asked to be anywhere. */
@@ -31,7 +33,7 @@ export async function titleScene(q: URLSearchParams): Promise<void> {
   if (!q.has('still')) game.run();
   if (q.has('speed')) speed(game);
   if (q.get('at') === 'clay' || (plain(q) && !readLife())) {
-    await game.fresh();
+    await game.fresh(pastFrom(q.get('past')));
     document.documentElement.dataset.ready = 'dark';
     return;
   }

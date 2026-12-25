@@ -4,6 +4,7 @@ import type { Country } from './country.ts';
 import type { Mien } from './fire.ts';
 import type { First, Part } from './first.ts';
 import type { LoadId } from './load.ts';
+import type { Past } from './past.ts';
 import type { Pell } from './pell.ts';
 import type { Reckoning } from './reckon.ts';
 import type { Rng } from './rng.ts';
@@ -664,6 +665,8 @@ export interface World {
   rival: Hero | null;
   /** What all of it comes to. */
   cost: Reckoning | null;
+  /** Whoever there was before her, the last of them last. There needn't have been anybody. */
+  past: readonly Past[];
   used: Set<string>;
   ids: number;
   events: SimEvent[];

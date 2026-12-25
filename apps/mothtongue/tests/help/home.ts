@@ -5,7 +5,7 @@ import { step } from '../../src/sim/step.ts';
 import type { SimEvent, World } from '../../src/sim/types.ts';
 
 export const NAME = 'Harrowmere';
-export const atHome = (name = NAME): World => beginAtHome(bonfire(3), name);
+export const atHome = (name = NAME, past: World['past'] = []): World => beginAtHome(bonfire(3), name, past);
 export const first = (w: World): First => w.first as First;
 
 export interface Heard {

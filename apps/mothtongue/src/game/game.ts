@@ -42,7 +42,8 @@ import { ClayRoom, makeClay } from './clay.ts';
 import { Film } from './film.ts';
 import { makeCast, makeCountry, makeFriend, makeFurther, makeHome, makePlayer, makeUphill, type Country } from './cast.ts';
 import { Hearth } from './hearth.ts';
-import { afterwards, byMorning, onward, remember, soFar, tonight, unheardOf, whereNext, type Nights, type Where } from '../sim/nights.ts';
+import { afterwards, byMorning, onward, remember, since, soFar, tonight, unheardOf, whereNext, type Nights, type Where } from '../sim/nights.ts';
+import { after as lived, finished, pastsOf, tuneOf, type Past } from '../sim/past.ts';
 import { keepLife, readLife, type Kept } from './keep.ts';
 import { nameOf } from './names.ts';
 import { keepStill, still } from './still.ts';
@@ -436,8 +437,12 @@ export class Game {
 
   // ------------------------------------------------------------------ before any of it
 
+  /** Whoever there has been already, for whoever is about to be. */
+  private past: readonly Past[] = [];
+
   /** From the very beginning: the dark, and somebody to light the lamp. */
-  async fresh(): Promise<void> {
+  async fresh(past: readonly Past[] = []): Promise<void> {
+    this.past = past;
     this.sound.again();
     this.album.clear();
     this.to('dark');
@@ -480,7 +485,7 @@ export class Game {
 
   /** She is poured, and has to be left alone. That takes as long as it takes to make everything else. */
   private async pour(home: number): Promise<void> {
-    const life: Kept = { ...unheardOf(CLEAR[home % CLEAR.length] as number), chapter: 'home', part: 'yard', home };
+    const life: Kept = { ...unheardOf(CLEAR[home % CLEAR.length] as number), chapter: 'home', part: 'yard', home, ...(this.past.length ? { past: this.past } : {}) };
     this.keep(life);
     this.input.live = this.input.free = false;
     this.menu.close();
@@ -515,7 +520,7 @@ export class Game {
     const { cast, show } = this;
     ready = true;
     await talk;
-    const world = ahead('yard', NAMES[home] as string, life.seed);
+    const world = ahead('yard', NAMES[home] as string, life.seed, 'helpful', 0, this.past);
     this.shutting = 0.7;
     await this.wait(0.8);
     this.room?.dispose();
@@ -558,7 +563,7 @@ export class Game {
         this.sound.mutter(MARL, e.text);
         break;
       case 'hum': {
-        const line = homeLine('', e.text, false);
+        const line = homeLine('', e.text, false, tuneOf(this.past));
         this.words.say(MARL, e.text, 'sing', 'tape', line, []);
         this.sound.mutter(MARL, e.text, line);
         break;
@@ -814,14 +819,13 @@ export class Game {
   private front(first = 0): Page {
     const life = this.loose ? null : readLife();
     // Nobody can carry on with one that has been told all the way to the end.
-    const start: Page['items'] = life?.cost?.leg === 'over'
-      ? [{ kind: 'go', label: 'Begin again', act: () => this.turn(() => void this.fresh()) }]
-      : life
-      ? [
-          { kind: 'go', label: 'Carry on', act: () => this.resume(life) },
-          { kind: 'go', label: 'Begin again', act: () => this.turn(() => void this.fresh()) },
-        ]
-      : [{ kind: 'go', label: 'Begin', act: () => this.begin() }];
+    const from = (past: readonly Past[]) => (): void => this.turn(() => void this.fresh(past));
+    const again = { kind: 'go', label: 'Begin again', act: from([]) } as const;
+    const start: Page['items'] = !life
+      ? [{ kind: 'go', label: 'Begin', act: () => this.begin() }]
+      : finished(life)
+      ? [{ kind: 'go', label: 'Another life', act: from(lived(life)) }, again]
+      : [{ kind: 'go', label: 'Carry on', act: () => this.resume(life) }, pastsOf(life).length ? { ...again, act: () => this.menu.open(this.which(from, life)) } : again];
     const n = start.length;
     return {
       name: 'Mothtongue',
@@ -832,6 +836,22 @@ export class Game {
         ...start,
         { kind: 'go', label: 'Controls', act: () => this.menu.open(this.hands(() => this.menu.open(this.front(n)), 'lower')) },
         { kind: 'go', label: 'Sound and sight', act: () => this.menu.open(this.dials(() => this.menu.open(this.front(n + 1)), 'lower')) },
+      ],
+    };
+  }
+
+  /** There is a world by now, with somebody already in it, and it would be a pity to lose the pair of them by accident. */
+  private which(from: (past: readonly Past[]) => () => void, life: Kept): Page {
+    const back = (): void => this.menu.open(this.front(1));
+    return {
+      name: 'Begin again',
+      at: 'foot',
+      across: true,
+      back,
+      items: [
+        { kind: 'go', label: 'In the same world', act: from(pastsOf(life)) },
+        { kind: 'go', label: 'In a new one', act: from([]) },
+        { kind: 'go', label: 'Back', act: back },
       ],
     };
   }
@@ -848,7 +868,7 @@ export class Game {
       const go = async (): Promise<void> => {
         this.asleep = true;
         await (life.chapter === 'home' ? this.raise() : this.abroad);
-        await this.skipTo(life.chapter === 'home' ? ahead(life.part, NAMES[life.home] as string, life.seed) : life.chapter === 'dusk' ? duskRoad(life.seed) : tonight(life));
+        await this.skipTo(life.chapter === 'home' ? ahead(life.part, NAMES[life.home] as string, life.seed, 'helpful', 0, pastsOf(life)) : life.chapter === 'dusk' ? since(duskRoad(life.seed), life) : tonight(life));
         this.asleep = false;
       };
       void go();
@@ -1055,7 +1075,7 @@ export class Game {
     this.keep({ ...this.so, chapter: 'dusk' });
     this.words.clear();
     this.scene = null;
-    night.enter(duskRoad(seed));
+    night.enter(since(duskRoad(seed), this.so));
     this.sound.again();
     this.opened = 9;
   }
@@ -1163,7 +1183,7 @@ export class Game {
       case 'say':
         // There are people a long way off up here, and they are talking to each other.
         if (!heard(world, e.who, e.how === 'shout')) break;
-        this.words.say(e.who, e.text, e.how, e.who === PYM && isTruth(e.text) ? 'board' : e.how === 'shout' && e.who === this.crier ? 'banner' : 'tape', e.how !== 'sing' ? null : world.first ? homeLine(world.first.home, e.text, (e.with?.length ?? 0) > 0) : lineIn(songOf(world), e.text)?.line, e.with);
+        this.words.say(e.who, e.text, e.how, e.who === PYM && isTruth(e.text) ? 'board' : e.how === 'shout' && e.who === this.crier ? 'banner' : 'tape', e.how !== 'sing' ? null : world.first ? homeLine(world.first.home, e.text, (e.with?.length ?? 0) > 0, tuneOf(world.past)) : lineIn(songOf(world), e.text)?.line, e.with);
         this.crier = null;
         break;
       case 'sight':
@@ -1475,7 +1495,7 @@ export class Game {
         across: true,
         items: [
           night?.world.cost
-            ? { kind: 'go', label: 'Begin again', act: () => this.turn(() => void this.fresh()) }
+            ? { kind: 'go', label: 'Another life', act: () => this.turn(() => void this.fresh(lived(this.so))) }
             : { kind: 'go', label: NEXT[whereNext(this.so)] ?? 'Another night', act: () => this.turn(() => this.anew()) },
           // The hill will still be there.
           ...(!night?.world.cost && whereNext(this.so) === 'hills' ? [{ kind: 'go' as const, label: 'One more night', act: () => this.turn(() => this.anew(true)) }] : []),

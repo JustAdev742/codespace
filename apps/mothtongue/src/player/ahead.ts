@@ -17,7 +17,8 @@ import { freshCost, takenBack, type Leg } from '../sim/cost.ts';
 import { lastDay, type So } from '../sim/days.ts';
 import type { Hem } from '../sim/hem.ts';
 import { pressed } from '../sim/linen.ts';
-import { marketDay, unheardOf, type Nights } from '../sim/nights.ts';
+import { marketDay, since, unheardOf, type Nights } from '../sim/nights.ts';
+import { REMEMBERED, pastOf, type Past } from '../sim/past.ts';
 import type { AnyKey } from '../sim/souls.ts';
 import { arrive, type Saying } from '../sim/tale.ts';
 import type { Answer } from '../sim/talk.ts';
@@ -27,8 +28,8 @@ import { Goer } from './goer.ts';
 import { Hiker, type Errand } from './hiker.ts';
 import { Villager, type Errands } from './villager.ts';
 
-export function ahead(to: Part, home: string, seed = 3, errands: Errands = 'helpful', secs = 0): World {
-  const w = beginAtHome(bonfire(seed), home);
+export function ahead(to: Part, home: string, seed = 3, errands: Errands = 'helpful', secs = 0, past: readonly Past[] = []): World {
+  const w = beginAtHome(bonfire(seed), home, past);
   const f = w.first as First;
   const mind = new Villager(errands);
   for (let i = 0; i < 60 * 600 && !(f.part === to && f.t >= secs); i++) {
@@ -79,15 +80,40 @@ function thatFar(q: URLSearchParams): So {
   if (['chair', 'linen'].includes(at)) kept.stays = q.get('stays') !== '0';
   return { seed: Number(q.get('seed') ?? 3), kept, lives, before: { ...FIRST_NIGHT, night: 2, knows: Number(q.get('knows') ?? 3) }, hem: (q.get('hem') ?? 'lit') as Hem['lit'], home: Number(q.get('home') ?? 7) };
 }
+/**
+ * Whoever there was before any of that: what was said of each, the first of them first, like `bull:3:sweet!,river>Hem;none`.
+ * What somebody owned up to has got a mark on the end of it, and what she gave away says where it is now.
+ */
+export function pastFrom(all: string | null): Past[] {
+  const out: Past[] = [];
+  for (const one of all?.split(';') ?? []) {
+    const bits = one.split(',').filter((b) => b && b !== 'none').map((b) => {
+      const [what = '', to = null] = b.split('>');
+      return { what: what.replace('!', ''), owned: what.endsWith('!'), to };
+    });
+    const cost = freshCost(bits.length ? [lifeWith(bits.map((b) => b.what).join(','))] : []);
+    for (const b of bits) {
+      const p = cost.pieces.find((q) => q.said.thing === b.what.split(':')[0]);
+      if (!p) continue;
+      p.off = b.owned;
+      if (b.to) cost.given.push({ part: p.said.part, to: b.to });
+    }
+    cost.leg = 'over';
+    out.push(pastOf({ ...unheardOf(101 + out.length), cost, past: [...out] }));
+  }
+  return out.slice(-REMEMBERED);
+}
+
 /** Everything there has been of whoever would be there, for whatever comes after it. */
 export function soThere(q: URLSearchParams): Nights | null {
   if (!['city', 'back', 'chair', 'linen'].includes(q.get('at') ?? '')) return null;
   const { seed, kept, lives, before, hem, home } = thatFar(q);
-  return { ...unheardOf(seed), nights: 4, fires: before.night, knows: before.knows, lives, cost: kept, home, over: { giant: 'alone', hem, stories: [], tales: [], hers: true } };
+  const past = pastFrom(q.get('past'));
+  return { ...(past.length ? { past } : {}), ...unheardOf(seed), nights: 4, fires: before.night, knows: before.knows, lives, cost: kept, home, over: { giant: 'alone', hem, stories: [], tales: [], hers: true } };
 }
 export function toTheEnd(q: URLSearchParams): World {
   const so = thatFar(q);
-  const w = lastDay(so, q.has('two') ? 2 : 1, q.get('at') === 'back' ? (q.get('to') ?? so.kept.pieces[0]?.said.part ?? null) : null);
+  const w = after(q, lastDay(so, q.has('two') ? 2 : 1, q.get('at') === 'back' ? (q.get('to') ?? so.kept.pieces[0]?.said.part ?? null) : null));
   if (!q.has('part')) return w;
   const keeps = q.get('keeps') ?? 'none';
   const minds = w.heroes.map(() => new Goer({ stays: q.get('stays') !== '0', keeps: keeps === 'all' || keeps === 'none' ? keeps : keeps.split(',') }));
@@ -102,10 +128,17 @@ export function toTheEnd(q: URLSearchParams): World {
   return w;
 }
 
+/** The same, but not for the first time. */
+const after = <W extends World | null>(q: URLSearchParams, w: W): W => {
+  if (w) since(w, { ...unheardOf(w.seed), past: pastFrom(q.get('past')) });
+  return w;
+};
+
 /** Anywhere there is, by its address. */
-export function openIt(q: URLSearchParams): World | null {
+export const openIt = (q: URLSearchParams): World | null => after(q, opened(q));
+function opened(q: URLSearchParams): World | null {
   const seed = Number(q.get('seed') ?? 3);
-  if (q.get('at') === 'home') return ahead((q.get('part') ?? 'yard') as Part, NAMES[Number(q.get('home') ?? 0)] as string, seed, (q.get('run') ?? 'helpful') as Errands, Number(q.get('secs') ?? 0));
+  if (q.get('at') === 'home') return ahead((q.get('part') ?? 'yard') as Part, NAMES[Number(q.get('home') ?? 0)] as string, seed, (q.get('run') ?? 'helpful') as Errands, Number(q.get('secs') ?? 0), pastFrom(q.get('past')));
   if (q.get('at') === 'dusk') return duskRoad(seed);
   if (q.get('at') === 'gap') {
     const said = arrive(taleFrom(q.get('said') ?? 'fire:2,river'), 'Slubwater');

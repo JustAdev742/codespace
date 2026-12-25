@@ -8,6 +8,7 @@ import { lastDay, type So } from './days.ts';
 import { sitsDown } from './drove.ts';
 import { LEAST, theGap } from './gap.ts';
 import type { Hem } from './hem.ts';
+import type { Past } from './past.ts';
 import { freshLife, taleOfTheFerry, type Life } from './legend.ts';
 import { nameFor, strongest } from './sayings.ts';
 import { HOME, STOPS, idOf, tellerOf, type SoulKey } from './souls.ts';
@@ -50,6 +51,8 @@ export interface Nights {
   home?: number;
   /** She could be over the hill by now, and has said she'll stop here another night. */
   lingers?: boolean;
+  /** Whoever there was before her, if there was anybody: the last of them last. */
+  past?: readonly Past[];
 }
 
 export const unheardOf = (seed: number): Nights => ({ seed, nights: 0, fires: 0, practice: 0, knows: 0, two: false, lives: [], over: null, cost: null });
@@ -70,6 +73,7 @@ export function whereNext(n: Nights, heroes = 1): Where {
 
 /** Everything there has been of either of them so far. Whoever isn't here tonight hasn't stopped having been. */
 export function remember(world: World, n: Nights): void {
+  since(world, n);
   const c = world.country;
   if (!c) return;
   const lives = structuredClone(n.lives);
@@ -77,6 +81,12 @@ export function remember(world: World, n: Nights): void {
   c.life = world.heroes.map((h) => of(h.id) ?? freshLife(h.id));
   c.absent = world.heroes.length < 2 ? of(1) : null;
   for (const h of world.heroes) h.craft = [...(c.life.find((l) => l.hero === h.id)?.craft ?? [])];
+}
+
+/** It is all happening after whatever it is happening after. */
+export function since(world: World, n: Nights): World {
+  world.past = n.past ?? [];
+  return world;
 }
 
 const asBefore = (n: Nights): Before => ({ night: n.fires, practice: n.practice, knows: n.knows, was: mostly(n.lives[0]), two: n.two });
@@ -108,7 +118,7 @@ export function soFar(world: World, n: Nights): Nights {
   return { ...n, cost, lives };
 }
 /** Wherever it is that she is off to next. `to` is a part of her, if it is somebody she has got to see about that. */
-export const onward = (n: Nights, heroes: number, to: string | null = null): World => lastDay(so(n), heroes, to);
+export const onward = (n: Nights, heroes: number, to: string | null = null): World => since(lastDay(so(n), heroes, to), n);
 
 
 /** She has slept on it, and it is the same day that it was going to be anyway. */
@@ -135,6 +145,7 @@ export function afterwards(world: World, n: Nights, seed: number): Nights {
     cost: n.cost,
     // One more night is one more night.
     lingers: false,
+    ...(n.past ? { past: n.past } : {}),
     two: c.camp ? world.heroes.length > 1 : n.two,
     lives: structuredClone(c.absent ? [...c.life, c.absent] : c.life),
     over: world.upland && world.fair ? { giant: world.upland.answer ?? 'alone', hem: world.upland.hem.lit, stories: structuredClone(world.upland.hem.stories), tales: structuredClone(c.tales), hers: world.fair.won !== 1 } : n.over,

@@ -202,6 +202,42 @@ export const ASHORE: readonly { at: number; who: Line[0]; text: string }[] = [
 const all = (v: unknown): string[] => (typeof v === 'string' ? [v] : Array.isArray(v) ? v.flatMap(all) : v && typeof v === 'object' ? Object.values(v).flatMap(all) : []);
 /** Whether it is something somebody says, and not somebody. */
 const spoken = (s: string): boolean => /[ .!?…—*]/.test(s);
+export const everyWordOf = (v: unknown): string[] => all(v).filter(spoken);
 /** The part before, and the part after. */
 export const beforeIt = (): string[] => [CLAY, SET_OFF, LIFTED, STILL_THERE, THOLE, HENS, APPLES, WEDGE, BATCH, ORRICE, CLANKED, NOT_YET, RHYMES, GATHER, TOAST.filter((l) => !l.sung)].flatMap(all).filter(spoken);
 export const afterIt = (): string[] => [LOST, MARL_KNOWS, GO_ON, LANDING, MOTH, ASK_AGAIN, GET_ON, CROSSING, OVERBOARD, PARSON_WAITS, HORNS, NO_IT_HASNT, ASHORE].flatMap(all).filter(spoken);
+
+// ---------------------------------------------------------------- all of it at once
+
+type At<W> = { at: number; who: W; text: string };
+type Say = readonly string[];
+/** Every word of it that is up to whoever is there. Not everybody who lives on top of a hill has had the same things happen. */
+export interface HomeWords {
+  SET_OFF: readonly Line[]; LIFTED: string; STILL_THERE: Say;
+  THOLE: { stuck: string; full: string; up: string; over: string; left: string; proud: Say; idle: Say };
+  HENS: { help: Say; held: Say; wrong: Say; home: Say };
+  RHYMES: readonly (readonly [string, string])[];
+  APPLES: { help: Say; held: Say; dropped: Say; there: Say };
+  WEDGE: { help: Say; more: Say; missed: Say; done: Say; under: string };
+  /** What somebody on a bench thinks of what he said when he hit his thumb, if he said anything. */
+  LANGUAGE: string | null;
+  NOT_YET: { hen: string; apples: string };
+  BATCH: { hello: Say; idle: Say };
+  ORRICE: { hello: Say; idle: Say };
+  SWITHIN: Say;
+  POMFREY: Say;
+  CLANKED: Partial<Record<HomeKey, string>>;
+  GATHER: readonly Line[];
+  TOAST: readonly (At<readonly HomeKey[]> & { sung?: true })[];
+  LOST: readonly At<HomeKey>[];
+  /** When the last of the children does, and how long after that it is all over. */
+  STOPS: { teasel: number; over: number };
+  MARL_KNOWS: Say; GO_ON: Say;
+  LANDING: readonly Line[]; MOTH: readonly Line[]; ASK_AGAIN: Say; GET_ON: Say;
+  CROSSING: readonly At<Line[0]>[]; OVERBOARD: readonly At<Line[0]>[]; PARSON_WAITS: Say; HORNS: string; NO_IT_HASNT: string; ASHORE: readonly At<Line[0]>[];
+}
+/** As it was, the first time there was anybody. */
+export const HOME: HomeWords = {
+  SET_OFF, LIFTED, STILL_THERE, THOLE, HENS, RHYMES, APPLES, WEDGE, LANGUAGE: null, NOT_YET, BATCH, ORRICE, SWITHIN: [], POMFREY: [], CLANKED, GATHER, TOAST, LOST, STOPS: { teasel: 30.2, over: 31.4 },
+  MARL_KNOWS, GO_ON, LANDING, MOTH, ASK_AGAIN, GET_ON, CROSSING, OVERBOARD, PARSON_WAITS, HORNS, NO_IT_HASNT, ASHORE,
+};
