@@ -626,12 +626,15 @@ class World(A.Arena):
         return False
 
     def com_side(self):
-        """Centre of mass to the left (+) of the midpoint between the feet (m), and its sideways speed (m/s)."""
+        """Centre of mass to the left (+) of the midpoint between the feet (m), and its sideways speed (m/s). (Its own, not
+        the pelvis's: bent over, the hips roll one way as the weight goes the other, and the correction for that rocked the
+        robot from foot to foot and 10 cm backwards.)"""
         d, m = self.e.d[0], self.e.m
+        mujoco.mj_subtreeVel(m, d)
         mid = 0.5 * (d.xpos[m.body("l_foot").id] + d.xpos[m.body("r_foot").id])
         _, _, yaw = self.robot_pose()
         r = d.subtree_com[1] - mid
-        v = d.qvel[0:2]
+        v = d.subtree_linvel[1]
         return -r[0] * math.sin(yaw) + r[1] * math.cos(yaw), -v[0] * math.sin(yaw) + v[1] * math.cos(yaw)
 
     def calm_moment(self, max_s=None):

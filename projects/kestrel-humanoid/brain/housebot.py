@@ -396,7 +396,8 @@ class HouseBot:
             i0, i1 = max(0, int((px - 1.7 - HS.MAP_X[0]) / HS.GRID)), min(nx, int((px + 1.7 - HS.MAP_X[0]) / HS.GRID) + 1)
             j0, j1 = max(0, int((py - 1.7 - HS.MAP_Y[0]) / HS.GRID)), min(ny, int((py + 1.7 - HS.MAP_Y[0]) / HS.GRID) + 1)
             r = np.hypot(X[None, i0:i1] - px, Y[j0:j1, None] - py)
-            cost[j0:j1, i0:i1] += 6.0 * np.clip((1.6 - r) / 0.7, 0, 1)       # passing politely beats a long detour
+            cost[j0:j1, i0:i1] += 6.0 * np.clip((1.6 - r) / 0.7, 0, 1)       # passing politely beats a long detour, but
+            cost[j0:j1, i0:i1] += 8.0 * np.clip((1.32 - r) / 0.12, 0, 1)     # within 1.2 m the supervisor stops the robot
             if people_hard:
                 hard[j0:j1, i0:i1] |= r < 0.9
         x, y, _ = h.robot_pose()
@@ -847,8 +848,10 @@ class HouseBot:
         who = [n for n in self.h.b.people if math.dist(self.h.person_xy(n), xy) < 2.0]
         if st is None and who:
             self.say("Excuse me, I need to get in there for a moment.")
+            for n in who:                                   # (those who can step aside do, and come back afterwards)
+                self.h.ask_to_pass(n, [xy])
             t0 = self.h.t
-            while st is None and self.h.t - t0 < 12.0:
+            while st is None and self.h.t - t0 < 20.0:
                 self.stand_still(1.0)
                 st = search()
         return st
@@ -1290,6 +1293,14 @@ class HouseBot:
                     self.log(f"  [{h.t:6.1f} s] (the {name}'s handle faces away: taking it by the rim)")
                     hd = h.handle_of(obj)
                     st, fwd = stand_for(hd)
+            if st is None:                                      # someone in the way: ask, wait a little
+                found = [None, fwd]
+
+                def look():
+                    found[:] = stand_for(hd, None if low else face)
+                    return found[0]
+                self.find_spot(look, hd[:2])
+                st, fwd = found
             if st is None:
                 self.say("pick_fail", obj=name, why=self.why_no_spot(hd[:2]))
                 return False
