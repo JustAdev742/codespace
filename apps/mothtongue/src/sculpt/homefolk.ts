@@ -365,7 +365,7 @@ const LOOKS: Record<HomeKey, Look> = {
     skin: 'skinTan',
     light: 1.06,
     hands: 1.18,
-    face: { skin: 'skinTan', light: 1.14, width: 0.98, cheeks: 1.02, jaw: 1.1, chin: 1.12, nose: 1.15, noseWide: 1.12, ears: 0.9, brow: 1.25, browColor: 'stoneDark', browTilt: 0.2, blush: 0.55, age: 0.85, mouthWide: 1.25 },
+    face: { skin: 'skinTan', light: 1.14, width: 0.98, cheeks: 1.02, jaw: 1.1, chin: 1.12, nose: 1.15, noseWide: 1.12, ears: 0.9, brow: 1.25, browColor: 'stoneDark', browTilt: 0.2, blush: 0.55, age: 0.85, mouthWide: 1.12 },
     eyes: { size: 1.04, pupil: 0.94, iris: 'moss' },
     dress: (f, r, h) => {
       const oil = { ...leather('stubbleDark', 0.98), rough: 0.4 };

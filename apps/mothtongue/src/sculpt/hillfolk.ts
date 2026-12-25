@@ -595,8 +595,9 @@ export const HILL_LOOKS: Record<Exclude<HillKey, 'lark'>, Look> = {
           ...sleeves(r, [a, b], { top: 0.086, elbow: 0.076, cuff: 0.086, fold: 0.014 }),
           belt(f.hip + 0.13, leather('bark', 1.0), { wide: 0.036, thick: 0.012, slope: 0.12, buckle: metal('ironWorn', 1.2) }),
           belt(f.hip + 0.09, leather('timber', 0.95), { wide: 0.03, thick: 0.016, slope: -0.14 }),
-          wrap(f, knitted('stubble', 0.95), { r: 0.112, thick: 0.028, up: 0.03 }),
-          wrap(f, wool('slate', 1.1), { r: 0.116, thick: 0.026, up: 0.075, tilt: -0.1 }),
+          wrap(f, knitted('stubble', 0.95), { r: 0.114, thick: 0.028, up: 0.006 }),
+          // Under his chin, so that everybody gets the words.
+          wrap(f, wool('slate', 1.1), { r: 0.117, thick: 0.024, up: 0.034, tilt: 0.12 }),
           neck(f, flesh('skinTan', 1.02), 0.9),
           drawn((into, worn, far) => {
             // A penny each. They have been pinned on in the order he wrote them.

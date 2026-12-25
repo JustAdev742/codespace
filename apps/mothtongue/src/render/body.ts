@@ -289,6 +289,8 @@ export class Body {
   /** How far down their skirts go, for anybody who is going to sit on something, and whether they are. */
   hem: number | null = null;
   lap = 0;
+  /** How much of the front of it there is, sitting on the ground: all of it, or only what is left when she has gathered it up. */
+  gathered = 1;
   /** What they are sitting on the back of it on, and how high up that is. */
   seat = 0;
   /** Whether it is a bench, which there is a lot of behind them, or only a stump, which there isn't. */
@@ -973,7 +975,7 @@ export class Body {
           this.thin[i] = lerp(1, 0.36, lap);
           this.narrow[i] = lerp(1, 0.64, lap);
           // As far as the knee, and over the end of it.
-          this.tall[i] = lerp(short, Math.min(1, (was.y - then.y + 0.07) / (was.y - ends)), lap);
+          this.tall[i] = lerp(short, Math.min(1, (was.y - then.y + 0.07) / (was.y - ends)) * this.gathered, lap);
           continue;
         }
         const top = now.y + 0.085;

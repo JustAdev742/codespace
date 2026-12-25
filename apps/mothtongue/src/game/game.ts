@@ -1019,6 +1019,8 @@ export class Game {
     const { night } = this;
     if (!night) return;
     this.asking = null;
+    // Nobody's words come along with her.
+    this.words.clear();
     night.enter(next);
     this.sound.again();
     this.hold();

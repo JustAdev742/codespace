@@ -487,7 +487,7 @@ export function stepBack(world: World, given: readonly Intent[], dt: number): vo
       else if (v.part === 'aloud' || v.part === 'after') {
         const goat = v.piece.said.truth.prop === 'goat';
         // Then it has been said, and there is nothing to be done with their hands.
-        const is = goat ? (c.t < c.n - 0.3 ? 'laugh' : 'sit') : c.t > 0.4 && c.t < c.n + 1.5 ? 'tell' : 'stand';
+        const is = goat ? (c.t < c.n - 1.7 ? 'laugh' : 'sit') : c.t > 0.4 && c.t < c.n + 1.5 ? 'tell' : 'stand';
         if (s.act !== is) {
           [s.act, s.st] = [is, 0];
           if (is === 'sit') s.post = { ...s.post, x: s.pos.x, z: s.pos.z, yaw: s.yaw, seat: 0.03 };

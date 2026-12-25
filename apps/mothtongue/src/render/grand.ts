@@ -530,7 +530,8 @@ export class Grand {
     const near = from / Math.max(1, this.size);
     this.told.seen(near);
     this.gold.seen(near, 9, 1);
-    this.gold.ribbon(near > 4.6);
+    // Forty feet of it has got stitches as long as anybody's hand, and the small one hasn't.
+    this.gold.ribbon(near > (this.size > 2 ? 4.6 : 2.9));
     if (!this.dry) return;
     for (const id of ['water', 'ghost'] as const) for (const e of this.told.forms[id]) e.group.visible = false;
     for (const [cut, m] of this.told.legend.made) if (LOW.test(cut)) m.e.group.visible = false;

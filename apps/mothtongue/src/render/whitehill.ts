@@ -228,7 +228,7 @@ export class WhiteHill {
     e.update(dt, 1);
     const d = body.pos.distanceTo(eye);
     e.seen(d, 4.5, 1);
-    e.ribbon(d > 3.2);
+    e.ribbon(d > 2.5);
     return true;
   }
 

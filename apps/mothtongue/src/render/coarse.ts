@@ -48,6 +48,8 @@ interface Thing {
   spots: readonly Spot[] | null;
   /** Which of them each pair of eyes had last. */
   now: [number, number];
+  /** Whether it has been put anywhere yet, that it knows of. */
+  placed?: boolean;
 }
 
 /** Everything that stands about anywhere. */
@@ -101,6 +103,8 @@ class Thinner {
     for (const t of this.things) {
       const { mesh, levels, spots } = t;
       if (!mesh.visible || !mesh.parent?.visible) continue;
+      if (!t.placed) mesh.updateWorldMatrix(true, false);
+      t.placed = true;
       let d = Infinity;
       if (spots) {
         // They are where they are in the place they belong to, which may have been put down anywhere.

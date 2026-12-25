@@ -435,7 +435,7 @@ export class Show {
       const far = awayTo(w);
       const b = new THREE.Vector3(far.x, w.y + far.y, far.z);
       this.gold.floss.add({
-        width: 0.024, color: [0.74, 0.42, 0.085], glow: 0.5, loose: 0.04,
+        width: 0.027, color: [0.86, 0.5, 0.11], glow: 0.62, loose: 0.04,
         live: (s, by) => {
           this.bodyOf(v.who)?.point(BONE.chest, 0.02, 1.25, 0.15, from);
           s.a.copy(from);
@@ -443,8 +443,8 @@ export class Show {
           s.c.lerpVectors(from, b, 0.3).y -= 5.5;
           // Then they say it, and there is nothing on the other end; and off it goes, slowly, and then all at once.
           if (v.part === 'after' || (v.part === 'aloud' && c.t > c.n + 0.55)) {
-            s.tail = Math.min(1, s.tail + by * (0.012 + 1.5 * s.tail));
-            s.loose = Math.min(0.5, s.loose + by * 0.3);
+            s.tail = Math.min(1, s.tail + by * (0.01 + 1.05 * s.tail));
+            s.loose = Math.min(0.6, s.loose + by * 0.35);
           }
           return this.hooked === c && s.tail < 1;
         },

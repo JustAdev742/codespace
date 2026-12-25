@@ -386,8 +386,29 @@ export class Fx {
     }
   }
 
+  /** Somebody has said what it was. Everybody that had been told anything else has got it to let go of, and there is only the one way it can go. */
+  private letGo(world: World, at: { x: number; y: number; z: number }): void {
+    const [dx, dz] = [-71.1 - at.x, -88 - at.z];
+    const d = Math.hypot(dx, dz);
+    const [ux, uz] = d > 24 ? [dx / d, dz / d] : [0.635, 0.7725];
+    const all = [...(world.first?.souls ?? world.country?.souls ?? []), ...world.people].filter((s) => s.pos.x !== at.x && Math.hypot(s.pos.x - at.x, s.pos.z - at.z) < 7).slice(0, 5);
+    const out = (from: THREE.Vector3, on: number, off: number, up: number): THREE.Vector3 => new V(from.x + ux * on - uz * off, at.y + up, from.z + uz * on + ux * off);
+    for (let j = 0; j < 38; j++) {
+      const h = (n: number): number => hash(j * 17 + n * 5 + 811);
+      // One in two of them is off whoever it was that said it.
+      const p = j % 2 || !all.length ? at : (all[j % all.length] as (typeof all)[number]).pos;
+      const from = new V(p.x + (h(1) - 0.5) * 0.5, p.y + 0.9 + 0.5 * h(2), p.z + (h(3) - 0.5) * 0.5);
+      const w = (h(4) - 0.5) * 2;
+      this.flights.push({
+        t: 0, take: 4.6 + 1.6 * h(9), wait: 0.05 + 1.1 * h(10), size: 0.075 + 0.06 * h(11), seed: h(12), lift: 0.9 + 0.7 * h(13), calm: 0.5,
+        legs: [from, from.clone().add(new V((h(5) - 0.5) * 0.5, 0.45, (h(6) - 0.5) * 0.5)), from.clone().add(new V((h(7) - 0.5) * 1.2, 1.1 + 0.5 * h(8), (h(9) - 0.5) * 1.2)), out(from, 2.5, w, 2.7 + h(14)), out(from, 7, w * 1.4, 4.2 + 1.3 * h(15)), out(from, 15, w * 2.4, 7 + 2 * h(16)), out(from, 34, w * 4, 12 + 3 * h(17))],
+      });
+    }
+  }
+
   event(world: World, e: SimEvent): void {
     this.lie = world.ground;
+    if (e.type === 'cost' && e.act === 'aloud' && world.cost?.visit) this.letGo(world, world.cost.visit.at);
     if (e.type === 'cost' && e.act === 'given') this.carried(world, e.n ?? 0, (world.cost?.kept.given.length ?? 1) - 1);
     const P = this.puffs;
     const hero = 'hero' in e && typeof e.hero === 'number' ? bodyBy(world, e.hero) : undefined;

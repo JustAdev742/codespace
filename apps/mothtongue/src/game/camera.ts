@@ -331,18 +331,20 @@ export class Eye {
     let free = 0;
     // It starts to rise before it has to, or it would go through the thing first.
     const soon = [0.16, 0.34].map((t): Vec3 => ({ x: this.look.x + h.vel.x * t, y: this.look.y, z: this.look.z + h.vel.z * t }));
-    for (const more of s ? [0] : [0, 0.22, 0.44, 0.66, 0.88]) {
-      const up = Math.min(1.25, this.pitch + this.tip + more);
+    for (const more of s ? [0] : [0, 0.22, 0.44, 0.66, 0.88, 1.1, 1.3]) {
+      // At the bottom of a stair there is only the one way out, and it is nearly straight up.
+      if (more > 0.9 && free > 1.6) break;
+      const up = Math.min(more > 0.9 ? 1.42 : 1.25, this.pitch + this.tip + more);
       let got = this.reach(world, f, up);
-      if (!s) for (const q of soon) if (got > 0.9 && this.solid(world, q.x, q.y, q.z) === NOTHING) got = Math.min(got, this.reach(world, f, up, this.want, q));
+      if (!s) for (const q of soon) if (got > 0.9 && more < 0.9 && this.solid(world, q.x, q.y, q.z) === NOTHING) got = Math.min(got, this.reach(world, f, up, this.want, q));
       if (got > free + 0.35) {
         free = got;
         lift = more;
       }
       if (free >= enough) break;
     }
-    this.lift += (lift - this.lift) * k(lift > this.lift ? 7 : 2.2);
-    const pitch = clamp(this.pitch + this.tip + this.lift, -0.32, 1.25);
+    this.lift += (lift - this.lift) * k(lift > this.lift ? (lift > 0.9 ? 12 : 7) : 2.2);
+    const pitch = clamp(this.pitch + this.tip + this.lift, -0.32, lift > 0.9 ? 1.42 : 1.25);
     const cp = Math.cos(pitch);
     const bx = -f.x * cp;
     const by = Math.sin(pitch);
@@ -595,11 +597,16 @@ export class Eye {
   private pier(x: number, y: number, z: number): boolean {
     if (y > SQUARE + 0.35) return false;
     const { u, v } = toTown(x, z);
-    const inner = DOCK.v0 + DOCK.landing;
-    // And the wall up the side of the steps.
-    if (u > STEPS.u0 - 0.2 && u < STEPS.u1 + 0.2 && v > inner - 0.24 && v < inner + 0.32) return true;
     if (u < -10.5 || u > quayAt(v) + 0.4) return false;
     return (v > DOCK.v0 - 0.75 && v < DOCK.v0 + 0.22) || (v > DOCK.v1 - 0.22 && v < DOCK.v1 + 0.75);
+  }
+
+  /** The wall up the side of the steps. It is only the thickness of itself, with nothing but air the other side of it. */
+  private stair(x: number, y: number, z: number): boolean {
+    if (y > SQUARE + 0.35) return false;
+    const { u, v } = toTown(x, z);
+    const inner = DOCK.v0 + DOCK.landing;
+    return u > STEPS.u0 - 0.2 && u < STEPS.u1 + 0.2 && v > inner - 0.24 && v < inner + 0.32;
   }
 
   /** Whether the camera could be here. A wagon or a house it can look through, thanks to the moths, but not from the middle of. */
@@ -611,6 +618,7 @@ export class Eye {
     if (abroad && y < WATER + 0.3) return WALL;
     // Other towns stand on the same square, and haven't got the same things on it.
     if (abroad && !world.upland && (this.under(x, y, z) || this.pier(x, y, z) || this.barred(x, y, z))) return WALL;
+    if (abroad && !world.upland && this.stair(x, y, z)) return WAGON;
     // Round the outside runs a wall, and the fire is nowhere to put a camera.
     const d = Math.hypot(x, z);
     // Once the fighting is over it can go by a hand's breadth above.

@@ -4,7 +4,7 @@
 import { ARCHWAY, CASEMENT, HERS, LEANS, ROOM, STANDS_AT, TROUGH, cityAt } from '../sim/city.ts';
 import { left, standing } from '../sim/cost.ts';
 import { HOUSES, hillY } from '../sim/hill.ts';
-import { HANGS, HUMMING, PUSH } from '../sim/linen.ts';
+import { HANGS, HUMMING, PUSH, goes } from '../sim/linen.ts';
 import type { Reckoning } from '../sim/reckon.ts';
 import { SEES } from '../sim/tenter.ts';
 import type { SimEvent, World } from '../sim/types.ts';
@@ -259,6 +259,10 @@ export class CitySounds {
         // Three valleys away.
         ears.start('snap', { gain: 0.8, rate: 0.6, bus: 'near', echo: 0.8 });
         ears.start('rip', { gain: 0.3, rate: 0.5, wait: 0.4, echo: 0.9, low: 1800, pan: 0.4 });
+        // And up they all go, that have been sitting on everybody all this time.
+        near('flutter', 0.4, 0.9, 0.5);
+        near('flutter', 0.5, 1.05, 1.0);
+        ears.start('flutter', { gain: 0.35, rate: 0.8, wait: 1.7, bus: 'near', echo: 0.4, pan: 0.2 });
         band.plain(now + 2.2);
         break;
       // -------- somebody's front room
@@ -302,13 +306,17 @@ export class CitySounds {
         band.plain(now + 1.8);
         break;
       // -------- and home
-      case 'given':
+      case 'given': {
         near('snip', 0.8);
         near('flutter', 0.6, 0.9, 0.35);
         near('flutter', 0.4, 1, 0.9);
-        ears.start('tink', { gain: 0.16, wait: 3.4, pan: 0.4, echo: 0.9 });
-        ears.start('laughs', { gain: 0.05, wait: 3.9, pan: 0.4, echo: 0.9, bus: 'voice', low: 2400 });
+        // Somebody puts a light on, a long way off; and by the time anybody hears it, they are there.
+        const g = goes(Math.max(0, (c.kept.given.length || 1) - 1));
+        ears.start('flutter', { gain: 0.3, wait: g.there - 0.1, pan: -0.2, echo: 0.35, rate: 1.1 });
+        ears.start('tink', { gain: 0.3, wait: g.there + 0.55, pan: 0.15, echo: 0.4, rate: 0.9 });
+        ears.start('laughs', { gain: 0.16, wait: g.says + 2.3, pan: 0.2, echo: 0.4, bus: 'voice', low: 3200, rate: 1.25 });
         break;
+      }
       case 'risen': {
         const v = c.hands;
         const house = v?.houses.find((q) => q.id === e.part);

@@ -277,7 +277,8 @@ const LOOKS: Record<SoulKey | StrayKey, Look> = {
         belt(f.hip + 0.12, leather('timber', 0.85), { wide: 0.1, thick: 0.02, buckle: metal('ironWorn', 1.2) }),
         wrap(f, knitted('slate', 0.5), { r: 0.15, thick: 0.05, up: 0.03 }),
         neck(f, flesh('skinRuddy', 1), 1.7),
-        // A beard like a doormat, with half of it going the other way.
+        // A beard like a doormat, with half of it going the other way. There is more of it underneath, so that nobody sees any jersey.
+        lump(pit(egg([0, f.chin - 0.1, f.stoop + 0.178], [0.142, 0.1, 0.052], [-0.32, 0, 0]), 0.006, 34, 5), BONE.jaw, straws('ginger', 0.82), 0.02, { bones: lies(f, 0.15) }),
         ...locks(
           [-2, -1, 0, 1, 2].map((i) => [h.at(i * 0.11, 0.13 + Math.abs(i) * 0.03, 0.26 - Math.abs(i) * 0.05), [i * 0.055, f.chin - 0.06, f.stoop + 0.15 - Math.abs(i) * 0.012], [i * 0.085, f.chin - 0.16 + Math.abs(i) * 0.022, f.stoop + 0.226 - Math.abs(i) * 0.012]] as const),
           0.058,

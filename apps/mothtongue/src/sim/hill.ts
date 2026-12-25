@@ -61,7 +61,9 @@ export function hillY(x: number, z: number): number {
   if (out > 80) {
     const west = clamp((-x - 60) / out, 0, 1);
     const ridge = 0.5 + 0.5 * noise3(x * 0.011 + 3, 1, z * 0.011);
-    y += smooth((out - 80) / 120) * (6 + 21 * ridge) * (1 - 0.86 * west);
+    // A river that has been going through hills for that long has got room to turn round in.
+    const vale = smooth((Math.abs(offStream(x, z)) - BANKS - 3) / 92);
+    y += smooth((out - 80) / 120) * (6 + 21 * ridge) * (1 - 0.86 * west) * vale;
   }
   // And the river has been going past the bottom of it for as long as there has been a bottom.
   const o = offStream(x, z);

@@ -517,6 +517,9 @@ export class SoulActor {
     stand();
     // A jacket that stops at the waist has no lap to lie in, and would only stand out in front of her like a tray.
     b.lap = sat && this.key !== 'pell' ? 1 : falls;
+    // She has gone down without looking, all in a heap, and is sitting on most of it.
+    const heap = this.key === 'wherry' && ((sat && seat < 0.1) || falls > 0);
+    b.gathered = heap ? 0.34 : 1;
     b.seat = sat || falls > 0.6 ? Math.max(seat, 0.02) : 0;
     b.bench = this.key === 'lovage';
 
@@ -542,6 +545,26 @@ export class SoulActor {
     switch (s.act) {
       case 'stand':
       case 'sit':
+        if (heap && sat) {
+          // There is nothing left in her at all. One arm goes over a knee, and the other one sees to her eyes, and then it can lie down as well.
+          const out = rest.thigh / arm;
+          const down = rest.ankle / sh;
+          const knee = (0.05 + Math.sqrt(Math.max(0.01, rest.thigh ** 2 - (rest.thigh * 0.53) ** 2))) / sh;
+          const wipes = 1 - ramp(s.st, 1.2, 1.75);
+          const still = ramp(s.st, 0, 0.8);
+          const dab = 0.012 * Math.sin(s.st * 9) * wipes;
+          const puff = 0.5 + 0.5 * Math.sin(t * 2.4);
+          q.hips(0, drop - 0.01, -0.05, -0.12);
+          q.spine(lerp(0.34, 0.24, still) + 0.03 * puff, 0.06, 0.05);
+          q.head(lookPitch - 0.06 + 0.1 * wipes, lookYaw * lerp(0.7, 1, still), lerp(0.16, 0.09, still));
+          q.feet(0.17, down, out * 1.12, -0.16, down, out * 0.92);
+          q.shrug(0.16 * puff);
+          q.handL(0.205, knee + 0.03, out * 0.64, 0.62);
+          q.handR(lerp(-0.19, -0.1, wipes) + dab, lerp(knee + 0.035, 0.965 + drop, wipes) + dab * 0.4, lerp(out * 0.54, 0.31, wipes), lerp(0.6, 0.12, wipes));
+          brow = lerp(1.0, 0.55, still);
+          wide = 0.35;
+          break;
+        }
         hands();
         if (up) {
           const k = hump((t * 0.23) % 1, 0.1, 0.75);

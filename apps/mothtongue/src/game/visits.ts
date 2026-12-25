@@ -8,7 +8,7 @@ import { extent } from '../sim/sayings.ts';
 import { idOf } from '../sim/souls.ts';
 import type { Load } from '../sim/load.ts';
 import type { Hero, World } from '../sim/types.ts';
-import { flat, forward, v3, yawTo, type Vec3 } from '../sim/vec.ts';
+import { flat, forward, smooth, v3, yawTo, type Vec3 } from '../sim/vec.ts';
 import { TRUTH } from '../sim/words/back.ts';
 import { Voice } from './city.ts';
 import { Director, plus, type Angle, type Next } from './director.ts';
@@ -135,7 +135,11 @@ export class Visits extends Director {
     const to = awayTo(w.pos);
     const f = forward(yawTo(w.pos, to));
     const r = { x: -f.z, z: f.x };
-    return { from: v3(w.pos.x - f.x * 3.7 + r.x * 1.0, w.pos.y + 1.1, w.pos.z - f.z * 3.7 + r.z * 1.0), to: v3(w.pos.x + f.x * 4, w.pos.y + 3.4, w.pos.z + f.z * 4), fov: 52, by: v3(0, 0.16, 0), slow: 3, on: v3(w.pos.x, w.pos.y + 1.6, w.pos.z), witness: v.who, crowd: true };
+    const c = world.cost as Reckoning;
+    // It has all of them in it to begin with, and then it is watching it go like the rest of them.
+    const t = c.t;
+    const up = (): number => 1.75 + 1.05 * smooth((c.t - t - 0.3) / 2.2);
+    return { from: v3(w.pos.x - f.x * 3.5 + r.x * 1.1, w.pos.y + 1.3, w.pos.z - f.z * 3.5 + r.z * 1.1), to: () => v3(w.pos.x + f.x * 4, w.pos.y + up(), w.pos.z + f.z * 4), fov: 47, by: v3(0, 0.1, 0), slow: 3, on: v3(w.pos.x, w.pos.y + 1.6, w.pos.z), deep: 2.4, witness: v.who, crowd: true };
   }
 }
 

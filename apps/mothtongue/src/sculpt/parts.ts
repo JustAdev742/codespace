@@ -6,7 +6,7 @@ import { noise3 } from '../render/noise.ts';
 import { ball, blend, both, drum, egg, limb, ring, rough, slab, type Field, type Lump, type P3, type Rgb, type Skin } from './shape.ts';
 import { BONE, EYE, type Frame, type Rest } from './rig.ts';
 import { flesh, leather, metal, straws, timber } from './skins.ts';
-import type { Skinned } from './mesh.ts';
+import { fieldOf, type Skinned } from './mesh.ts';
 
 export const add = (a: P3, b: P3, t = 1): P3 => [a[0] + b[0] * t, a[1] + b[1] * t, a[2] + b[2] * t];
 export const mix = (a: P3, b: P3, t: number): P3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -238,9 +238,27 @@ export function head(r: Rest, f: Frame, o: Face): Lump[] {
   for (const m of [1, -1])
     list.push(lump(limb(at(0.075 * m, 0.655 - tilt * 0.05, 0.345), at(0.26 * m, 0.655 + tilt * 0.05, 0.27), s(0.036) * brow, s(0.022) * brow), BONE.brow, bs, s(0.03)));
   if (old > 0) {
-    for (let i = 0; i < (o.lined === false ? 0 : 3); i++)
-      list.push(lump(limb(at(-0.16, 0.76 + i * 0.055, 0.315 - i * 0.03), at(0.16, 0.77 + i * 0.055, 0.31 - i * 0.03), s(0.011), s(0.011)), H, skin, s(0.02), { cut: true }));
-    for (const m of [1, -1]) list.push(lump(limb(at(0.105 * m, 0.39, 0.37), at(0.16 * m, 0.21, 0.31), s(0.014) * old, s(0.012) * old), H, skin, s(0.022), { cut: true }));
+    // Pressed in with the side of a thumb, all of it to the same depth, whatever shape the face is under it. Anything
+    // thinner than that and the clay doesn't know which side of the line it is on, and it comes out as a crack.
+    const lines: Lump[] = [];
+    const face = fieldOf(list);
+    const crease = (line: readonly (readonly [number, number])[], wide: number, deep: number): void => {
+      const p = line.map(([x, y]): P3 => {
+        const [px, py, pz] = at(x, y, 0.62);
+        let z = pz;
+        for (let i = 0; i < 48 && z > f.stoop; i++) {
+          const d = face(px, py, z);
+          if (d < 0.0004) break;
+          z -= Math.max(0.0006, d * 0.8);
+        }
+        return [px, py, z + s(wide) - s(deep) * Math.min(1.35, 0.35 + 0.75 * old)];
+      });
+      for (let i = 1; i < p.length; i++) lines.push(lump(limb(p[i - 1] as P3, p[i] as P3, s(wide), s(wide)), H, skin, s(0.014), { cut: true }));
+    };
+    if (o.lined !== false) for (const y of [0.775, 0.86]) crease([-0.18, -0.06, 0.06, 0.18].map((x) => [x, y + 0.012 * Math.cos(x * 9)] as const), 0.036, 0.0085);
+    const out = Math.max(0.165, 0.118 * mw + 0.05);
+    for (const m of [1, -1]) crease([[0.108 * m, 0.385], [(0.041 + out * 0.62) * m, 0.315], [out * m, 0.225]], 0.036, 0.0125);
+    list.push(...lines);
   }
   if (o.blush) {
     const pink: Skin = { ...skin, color: skin.color.map((v, i) => v * ([1.16, 0.62, 0.58][i] as number)) as unknown as Rgb };
