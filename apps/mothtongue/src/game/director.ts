@@ -6,6 +6,7 @@ import type { Hero, World } from '../sim/types.ts';
 import { SQUARE, inTown } from '../sim/valley.ts';
 import { clamp, forward, lerp, v3, yawTo, type Vec3 } from '../sim/vec.ts';
 import type { Take } from './take.ts';
+import { creep } from './still.ts';
 
 export interface Angle {
   /** Where from; which can be on its way somewhere. */
@@ -123,7 +124,7 @@ export abstract class Director {
   private look(h: Hero): Take {
     const { angle, t } = this.now as NonNullable<Director['now']>;
     const slow = angle.slow ?? 3.4;
-    const k = slow * (1 - (1 - clamp(t / slow, 0, 1)) ** 2) * 0.7;
+    const k = slow * (1 - (1 - clamp(creep(t) / slow, 0, 1)) ** 2) * 0.7;
     const by = angle.by ?? v3();
     const from = typeof angle.from === 'function' ? angle.from() : angle.from;
     const pos = v3(from.x + by.x * k, from.y + by.y * k, from.z + by.z * k);

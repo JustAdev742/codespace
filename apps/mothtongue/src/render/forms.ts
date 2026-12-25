@@ -34,6 +34,7 @@ export const THREAD: Record<CryId, readonly Rgb[]> = {
 
 /** How threadbare a lie gets before it begins to lose its shape. */
 export const FRAY = 0.42;
+const TAU = Math.PI * 2;
 
 interface Spine {
   p: P3;
@@ -65,12 +66,42 @@ interface Leaf {
   steps?: number;
   /** How far the gold sticks out past the edge of it, for something said with a good will. */
   gilt?: number;
+  /** And how far up it that begins, if it isn't at the bottom. */
+  giltFrom?: number;
 }
 
 /** The gold that goes round things people are grateful for. */
 export const GILT: Rgb = tint('goldPale', 1.5);
 
 /** A feather, a flame, a thorn: something long with a middle and two edges. */
+/** Blanket stitch along a line, in gold: a cord, and little bars standing out from it, one long and two short. It only goes on with a good word. */
+export function edging(o: Pattern, path: (v: number) => P3, out: (v: number) => P3, face: (v: number) => P3, size: number, ord: (v: number) => number, hold: (v: number) => Hold, color: Rgb = GILT): void {
+  const long = lengthOf(path);
+  const n = Math.max(3, Math.round(long / (size * 0.64)));
+  o.gilt = true;
+  for (let i = 0; i < n; i++) {
+    const v = (i + 0.5) / n;
+    const [p, d, q] = [path(v), out(v), face(v)];
+    const l = size * (i % 3 === 0 ? 1.25 : 0.72);
+    const t = norm(sub(path(Math.min(1, v + 0.01)), path(Math.max(0, v - 0.01))));
+    o.stitch(add(add(p, d, l * 0.42), q, 0.006), mul(d, l), q, size * 0.34, color, 0.55, ord(v), hold(v));
+    o.stitch(add(p, q, 0.009), mul(t, (long / n) * 1.3), q, size * 0.4, GILT, 0.5, ord(v), hold(v));
+  }
+  o.gilt = false;
+}
+
+/** A star, in the air or on whatever is behind it, that nobody will see unless it is well meant. */
+export function sparkle(o: Pattern, p: P3, face: P3, size: number, ord: number, hold: Hold, color: Rgb = GILT): void {
+  const x = norm(cross(Math.abs(face[1]) > 0.8 ? [1, 0, 0] : [0, 1, 0], face));
+  const y = cross(face, x);
+  o.gilt = true;
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI;
+    o.stitch(add(p, face, 0.0014 * k), mul(add(mul(x, Math.sin(a)), y, Math.cos(a)), size * (k & 1 ? 0.6 : 1)), face, size * 0.15, color, 0.8, ord, hold);
+  }
+  o.gilt = false;
+}
+
 export function leaf(o: Pattern, l: Leaf): void {
   const cup = l.cup ?? 0;
   const at = (a: number, v: number): { p: P3; n: P3; t: P3; side: P3 } => {
@@ -161,7 +192,7 @@ export function leaf(o: Pattern, l: Leaf): void {
       for (let i = 0; i < n; i++) {
         const v = (i + 0.5) / n;
         const w = l.wide(v);
-        if (w < l.gilt * 0.24) continue;
+        if (w < l.gilt * 0.24 || v < (l.giltFrom ?? 0)) continue;
         const q = at(m * w, v);
         const out = l.gilt * (i % 3 === 0 ? 1.25 : 0.72);
         const d = norm(add(mul(q.side, m), q.t, 0.35));
@@ -425,7 +456,7 @@ function flameOn(o: Pattern): (t: Tongue) => void {
       ord: (v) => t.start + (0.985 - t.start) * (0.06 + 0.94 * v),
       hold: () => t.hold,
       flutter: (v) => 0.085 * v ** 1.6 * Math.min(1.5, t.l),
-      ...(t.depth === 0 ? { edge: cord, edgeWidth: 0.0145 * k } : {}),
+      ...(t.depth === 0 ? { edge: cord, edgeWidth: 0.0145 * k, ...(t.loose ? {} : { gilt: 0.085, giltFrom: 0.3 }) } : {}),
     });
   };
 }
@@ -729,6 +760,7 @@ export function wings(): Pattern {
         flutter: (v) => 0.02 * v * v * l,
         edge: kind === 2 ? red : gold,
         edgeWidth: 0.016,
+        ...(kind === 0 ? { gilt: 0.07, giltFrom: 0.58 } : kind === 1 ? { gilt: 0.055, giltFrom: 0.78 } : {}),
       });
     };
     // Flight feathers fan from the hand.
@@ -755,6 +787,7 @@ export function wings(): Pattern {
       }
     // The arm of it.
     const arm = through([s(A), s(B), s(C), s(tip)]);
+    edging(o, (v) => add(arm(v), [0, mix(0.058, 0.02, v), 0.03]), () => norm([m * 0.12, 1, 0]), () => [0, 0, 1], 0.095, (v) => mix(0.02, 0.6, v), (v) => (v < 0.33 ? { a: root } : v < 0.66 ? { a: root + 1 } : { a: root + 2 }));
     tube(o, {
       path: arm,
       length: lengthOf(arm),
@@ -831,6 +864,8 @@ export function arms(): Pattern {
       ord: (v) => at(0.4 + v * 0.38),
       hold: () => ({ a: b }),
       steps: 13,
+      // Bangles.
+      gilt: 0.17,
     });
     // As big as a washerwoman's, with every finger held well away from the next and an outline round it, so that nobody
     // could take it for anything but a hand. Flat, like a glove on a line: there is nothing in it.
@@ -931,6 +966,8 @@ export function crowCloak(): Pattern {
       sides: 7,
       steps: 7,
     });
+    // Somebody has put a collar on it, if it is that sort of crow.
+    edging(o, (v) => [Math.sin(v * TAU) * 0.062, 0.062 + Math.cos(v * TAU) * 0.062, 0.168], (v) => norm([Math.sin(v * TAU), Math.cos(v * TAU), -0.5]), (v) => norm([Math.sin(v * TAU), Math.cos(v * TAU), 0.4]), 0.052, () => ord(0.2), () => mine);
     const beak = through([[0, 0.062, 0.245], [0, 0.058, 0.31], [0, 0.036, 0.375]]);
     tube(o, { path: beak, length: 0.135, radius: (v) => mix(0.0245, 0.003, v), gap: 0.0125, len: 0.095, thick: 1.1, up: [0, 1, 0], color: (a) => (Math.sin(a) < -0.2 ? tint('gold', 0.85) : gold), glow: 0.3, cloth: tint('goldDeep', 0.4), ord: () => ord(0), hold: () => mine, sides: 5, steps: 3 });
     for (const m of [1, -1]) {
@@ -1036,6 +1073,7 @@ export function crowRuff(): Pattern {
         flutter: (v) => 0.03 * v * v,
         edge: line,
         edgeWidth: 0.0105,
+        ...(row === 0 ? { gilt: 0.04, giltFrom: 0.45 } : {}),
       });
     }
   }
@@ -1393,7 +1431,7 @@ export function giant(shape: Baked, like: Baked, joints: readonly P3[], seams: r
   }
   o.thread = -1;
   // Cord, couched down round everything that has an edge: the hood, the cuffs, and where the shadow leaves off.
-  const cord = (field: (p: P3, h: Hold) => number, jump = 0.5, color: Rgb = gold, wide = 0.0125): void => {
+  const cord = (field: (p: P3, h: Hold) => number, jump = 0.5, color: Rgb = gold, wide = 0.0125, bar = 0): void => {
     let owed = 0;
     for (let t = 0; t < I.length; t += 3) {
       const ids = [I[t] as number, I[t + 1] as number, I[t + 2] as number] as const;
@@ -1419,10 +1457,16 @@ export function giant(shape: Baked, like: Baked, joints: readonly P3[], seams: r
       const l = Math.hypot(seg[0], seg[1], seg[2]);
       if (l < 1e-5) continue;
       const nn = norm(add(add(v3(N, ids[0]), v3(N, ids[1])), v3(N, ids[2])));
-      owed += l / 0.017;
+      owed += l / (bar > 0 ? bar * 0.6 : 0.017);
       while (owed >= 1) {
         owed -= 1;
         const p = add(e0, seg, hash(o.count));
+        if (bar > 0) {
+          // Crosses, for something that size.
+          const d = mul(seg, 1 / l);
+          for (const m of [1, -1]) o.stitch(add(p, nn, 0.009 + 0.002 * m), mul(norm(add(d, cross(nn, d), m)), bar), nn, wide, color, 0.55, ordOf(p, hold), hold);
+          continue;
+        }
         o.stitch(add(p, nn, 0.006), mul(seg, 0.036 / l), nn, wide, color, 0.42, ordOf(p, hold), hold);
       }
     }
@@ -1436,6 +1480,14 @@ export function giant(shape: Baked, like: Baked, joints: readonly P3[], seams: r
     }, 0.8, color, wide);
   }
   cord((p) => hole(p) - 0.1, 1);
+  o.gilt = true;
+  cord((p, h) => (sleeve(h) ? 1 : teeth(p) - 0.115), 0.5, GILT, 0.015, 0.075);
+  cord((p, h) => {
+    const m = sleeve(h);
+    return m ? along(p, m).far - 0.7 : -1;
+  }, 0.8, GILT, 0.014, 0.06);
+  cord((p) => hole(p) - 0.36, 1, GILT, 0.013, 0.05);
+  o.gilt = false;
   // Stars, each of them long stitches that cross, and none too near another.
   const sky: P3[] = [];
   const order = holds.map((_, i) => i).sort((x, y) => hash(x * 3 + 1) - hash(y * 3 + 1));

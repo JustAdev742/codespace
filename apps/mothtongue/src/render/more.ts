@@ -7,7 +7,7 @@ import type { Baked } from '../sculpt/jobs.ts';
 import { BONE } from '../sculpt/rig.ts';
 import type { P3 } from '../sculpt/shape.ts';
 import { glyph } from '../ui/font.ts';
-import { GILT, add, cross, leaf, lengthOf, mix, mul, norm, sat, spineOf, sub, through, tube } from './forms.ts';
+import { GILT, add, cross, edging, leaf, lengthOf, mix, mul, norm, sat, sparkle, spineOf, sub, through, tube } from './forms.ts';
 import { hash, noise3 } from './noise.ts';
 import { mixTint, tint } from './palette.ts';
 import { between, both, corner, curl, fresh, gild, gloves, handOf, line, mine, panel, piece, type Joint, type Piece } from './pieces.ts';
@@ -236,6 +236,11 @@ export function honest(): Piece {
       cloth: tint('goldDeep', 0.45), ord: (v) => 0.5 + 0.4 * v + 0.05 * (i % 3), hold: () => hold, steps: 3,
     });
     if (i % 2 === 0) curl(o, p(1.12, 0), [0, 0, 1], 0.012, pale, 0.95, hold);
+    // And further than that, for somebody they were glad to see coming.
+    o.gilt = true;
+    const from = i % 2 === 0 ? 1.28 : 1.34;
+    for (const k of [0, 1]) o.stitch(p(from + 0.3 * k, 0), mul(d, long * 0.24), [0, 0, 1], 0.012 - 0.003 * k, GILT, 0.6, 0.9 + 0.05 * k, hold);
+    o.gilt = false;
   }
   gild(o, Array.from({ length: 21 }, (_, i): P3 => add(HALO, [Math.sin((i / 20) * Math.PI * 2) * 0.232, Math.cos((i / 20) * Math.PI * 2) * 0.232, 0.006])), [0, 0, 1], 0.03, 0.4, hold);
   return piece(o, [[HALO, BONE.head, [0, 2.1, -0.225], 0.3, [0, 1.62, -0.2]]]);
@@ -343,6 +348,12 @@ export function gold(like: Baked, joints: readonly P3[]): Piece {
       const p = add(add(add(at, d, -0.1 + 0.32 * hash(i * 3 + m)), f, Math.cos(a) * (0.1 + 0.07 * hash(i))), q, Math.sin(a) * (0.1 + 0.07 * hash(i)));
       const s = 0.016 + 0.024 * hash(i * 7);
       for (const e of [[0, 1, 0], [1, 0, 0], [0, 0, 1]] as P3[]) for (const n of [[0, 0, 1], [1, 0, 0]] as P3[]) if (Math.abs(e[0] * n[0] + e[2] * n[2]) < 0.5) o.stitch(p, mul(e, e[1] ? s * 1.7 : s), n, 0.0055, GILT, 1.3, 0.75 + 0.2 * hash(i), { a: air }, 0.03);
+    }
+    // Two rings of it, stitched, for hands that somebody was glad of.
+    for (const [back, r] of [[0.075, 0.074], [0.24, 0.092]] as const) {
+      const c = add(at, d, -back);
+      const way = (v: number): P3 => add(mul(f, Math.cos(v * Math.PI * 2)), q, Math.sin(v * Math.PI * 2));
+      edging(o, (v) => add(c, way(v), r), (v) => norm(add(mul(d, -0.6), way(v), 1)), (v) => norm(add(way(v), d, 0.7)), 0.09, () => 0.3, () => ({ a: fore }), tint('oatPale', 1.5));
     }
     // And whatever was on the ends of her sleeves.
     for (let i = 0; i < 4; i++) {
@@ -553,6 +564,9 @@ export function rain(): Piece {
         o.stitch(add(p, [n[0] * 0.006, l * 0.36, n[2] * 0.006]), [-n[0] * 0.009, l * 1.9, -n[2] * 0.009], n, 0.0092, c, 0.5, ord, { a: 1 + k });
       }
     }
+  // It has a lining. They do say.
+  const rim = (v: number): P3 => [Math.sin(v * Math.PI * 2) * 0.47, -0.075 + 0.03 * Math.cos(v * Math.PI * 14), Math.cos(v * Math.PI * 2) * 0.3];
+  edging(o, (v) => add(CLOUD, rim(v)), (v) => norm([Math.sin(v * Math.PI * 2) * 0.55, -1, Math.cos(v * Math.PI * 2) * 0.55]), (v) => norm([Math.sin(v * Math.PI * 2), 0.2, Math.cos(v * Math.PI * 2)]), 0.075, () => 0.45, () => ({ a: 0 }));
   // It has only ever hit a hen.
   const bolt: P3[] = [[0.02, 0, 0], [-0.075, -0.16, 0], [0.03, -0.17, 0], [-0.06, -0.36, 0]];
   for (let i = 0; i < 3; i++) {
@@ -599,6 +613,8 @@ export function frost(joints: readonly P3[]): Piece {
   for (let i = 0; i < 11; i++) {
     const a = ((i + 0.3 * hash(i)) / 11) * Math.PI * 2;
     fern(o, a, 0.14, 0.72 + 0.3 * hash(i * 3 + 1), i & 1 ? ice : white, blue, 0.021, (k) => 0.05 + 0.75 * k, hold);
+    // A star on the end of each, on a kind morning.
+    sparkle(o, round(a, 0.8 + 0.3 * hash(i * 3 + 1), 0.016), [0, 1, 0], 0.15, 0.8, hold);
   }
   // It stands up in it, here and there, and you would know about it if you sat down.
   const spike = (p: P3, d: P3, l: number, w: number, h: Hold, ord: number): void => leaf(o, { ...spineOf([p, add(p, d, l * 0.5), add(p, d, l)], Math.abs(d[1]) > 0.7 ? [0.3, 0, 1] : [0, 1, 0.2]), wide: (v) => w * (1 - v) ** 0.9 + 0.0015, cup: -0.6, gap: 0.0088, len: 0.036, color: (u) => (u > 0.1 ? white : blue), glow: () => 0.36, cloth: tint('indigoPale', 0.8), ord: (v) => ord + 0.08 * v, hold: () => h, steps: 2 });
@@ -611,6 +627,7 @@ export function frost(joints: readonly P3[]): Piece {
   for (let k = 0; k < PRINTS; k++) {
     const h: Hold = { a: 1 + k };
     leaf(o, { ...spineOf([[0, 0.014, -0.125], [0, 0.016, 0], [0, 0.014, 0.14]], [0, 1, 0]), wide: (v) => (v < 0.36 ? 0.04 : 0.053) * bump(0.1 + 0.82 * v, 0.35), gap: 0.0128, len: 0.05, color: (u) => (Math.abs(u) > 0.62 ? ice : white), glow: () => 0.36, cloth: tint('indigoPale', 0.7), ord: () => 0.3, hold: () => h, steps: 3 });
+    sparkle(o, [0, 0.022, 0], [0, 1, 0], 0.13, 0.5, h);
     for (let i = 0; i < 8; i++) fern(o, ((i + 0.5) / 8) * Math.PI * 2, i % 4 === 0 || i % 4 === 3 ? 0.14 : 0.07, 0.24 + 0.09 * hash(i + k * 3), ice, blue, 0.016, () => 0.5, h);
   }
   const list: Joint[] = Array.from({ length: 1 + PRINTS }, (): Joint => [NOTHING, BONE.hips]);
@@ -661,6 +678,9 @@ export function dance(joints: readonly P3[]): Piece {
     // A gold edge round the top of each, and a bow the size of a cabbage on the back of the heel.
     tube(o, { path: (v) => add(s(0, 0.135, -0.012), [Math.sin(v * Math.PI * 2) * 0.073, 0.014 * Math.cos(v * Math.PI * 2), Math.cos(v * Math.PI * 2) * 0.079]), length: 0.48, radius: () => 0.0115, gap: 0.0088, len: 0.03, spiral: 22, color: () => goldy, glow: 0.36, cloth: tint('goldDeep', 0.5), ord: () => 0.34, hold: () => ({ a: foot }), sides: 5, steps: 14, guides: false });
     const knot = s(0, 0.2, -0.092);
+    // And a frill, and a star on the toe, if she is wanted at the wedding.
+    edging(o, (v) => add(s(0, 0.158, -0.008), [Math.sin(v * Math.PI * 2) * 0.08, 0, Math.cos(v * Math.PI * 2) * 0.086]), (v) => norm([Math.sin(v * Math.PI * 2), 0.35, Math.cos(v * Math.PI * 2)]), (v) => norm([Math.sin(v * Math.PI * 2) * 0.35, 1, Math.cos(v * Math.PI * 2) * 0.35]), 0.08, () => 0.4, () => ({ a: foot }));
+    sparkle(o, s(0.016, 0.135, 0.375), norm([0, 0.3, 1]), 0.105, 0.4, { a: foot });
     for (const k of both) {
       leaf(o, { ...spineOf([knot, add(knot, [k * 0.075, 0.062, -0.045]), add(knot, [k * 0.135, 0.02, -0.06]), add(knot, [k * 0.03, -0.012, -0.04])], [0, 0.35, -1]), wide: (v) => 0.034 * bump(0.1 + 0.8 * v, 0.6) + 0.002, gap: 0.0092, len: 0.036, color: (u) => (Math.abs(u) > 0.76 ? deep : red), glow: () => 0.25, cloth: under, ord: () => 0.74, hold: () => ({ a: bow }), flutter: (v) => 0.012 * v, steps: 6, gilt: 0.026 });
       leaf(o, { ...spineOf([knot, add(knot, [k * 0.05, -0.05, -0.09]), add(knot, [k * 0.085, -0.075, -0.2]), add(knot, [k * 0.07, -0.13, -0.3])], [0, 1, -0.4]), wide: (v) => 0.016 + 0.012 * v, gap: 0.0092, len: 0.04, color: (u, v) => (v > 0.92 ? goldy : Math.abs(u) > 0.7 ? deep : red), glow: () => 0.25, cloth: under, ord: (v) => 0.78 + 0.16 * v, hold: () => ({ a: trail }), flutter: (v) => 0.05 * v * v, steps: 6 });
@@ -869,6 +889,8 @@ export function nightfall(): Piece {
     const p: P3 = [m[0] + Math.sin(a) * r, 0, m[2] + Math.cos(a) * r];
     o.stitch([p[0], lift(p[0], -p[2] / long) + 0.012, p[2]], mul([Math.cos(a), 0, -Math.sin(a)], 0.032), [0, 1, 0], 0.016 + 0.1 * thick, k ? silver : goldy, 0.95, 0.5, hold(p[2]));
   }
+  // Bound, down both sides, for an evening that people were sorry to see the end of.
+  for (const m of both) edging(o, (v) => [m * half(v * 0.94 + 0.03), lift(half(v), v) + 0.006, -(v * 0.94 + 0.03) * long], () => [m, 0, -0.25], () => [0, 1, 0], 0.09, (v) => 0.05 + 0.72 * v, (v) => hold(-(v * 0.94 + 0.03) * long));
   // A fringe to it, which is what sweeps up.
   for (let i = 0; i <= 60; i++) {
     const x = ((i / 60) * 2 - 1) * half(1) * 0.98;
@@ -949,6 +971,12 @@ export function wolf(): Piece {
     const s = i & 1 ? 1 : -1;
     tuft([s * 0.03 * (1 + hash(i)), 0.83 + 0.018 * bump(v), mix(0.24, -0.48, v)], norm([s * 0.2, -0.05, -1]), norm([s * 0.35, 1, 0]), 0.12, i % 3 ? dark : grey, between(1 - v, 0, 1, 0.3, 0.7), 0.4);
     tuft([s * (0.06 + 0.04 * hash(i * 3)), 0.6 + 0.03 * v, mix(0.24, -0.4, v)], norm([s * 0.3, -0.5, -0.8]), norm([s, -0.4, 0]), 0.09, i % 3 ? pale : grey, between(1 - v, 0, 1, 0.3, 0.7), 0.3);
+  }
+  // Somebody's dog, then. It has a collar on.
+  {
+    const [c, up] = [[0, 0.845, 0.335] as P3, norm([0, 0.62, -0.78])];
+    const way = (v: number): P3 => add([Math.cos(v * Math.PI * 2), 0, 0], up, Math.sin(v * Math.PI * 2));
+    edging(o, (v) => add(c, way(v), 0.172), (v) => norm(add([0, 0.5, 0.62], way(v), 0.7)), way, 0.075, () => 0.5, () => ({ a: 1, b: 2, w: 0.6 }));
   }
   const brush = through([[0, 0.75, -0.5], [0, 0.68, -0.64], [0, 0.52, -0.77], [0, 0.34, -0.86], [0, 0.25, -0.87]]);
   const fat = (v: number): number => 0.03 + 0.05 * bump(0.1 + 0.82 * v, 0.7);

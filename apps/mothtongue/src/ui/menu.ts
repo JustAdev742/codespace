@@ -1,6 +1,7 @@
 // Menus: strips of tape with words sewn on them, and a gold thread run under the one you are on.
 
 import type { Nav } from '../input/input.ts';
+import { binds } from '../input/keys.ts';
 import { onTurn, page, place, spot } from './page.ts';
 import { INK, RED, cap, sew, tape, wideOf } from './sewn.ts';
 
@@ -8,7 +9,19 @@ export type Item =
   /** Now and then it says what to press, for anybody who hasn't pressed anything yet. */
   | { kind: 'go'; label: string; act: () => void; key?: () => string | null }
   | { kind: 'dial'; label: string; value: number; set: (v: number) => void }
+  /** One thing that can be done, and what does it, for each of whatever there is to do it with. Left and right go from one to the other. */
+  | { kind: 'keys'; label: string; size: () => number; wide: () => readonly number[]; cells: () => readonly Cell[]; col: { at: number }; act: (col: number) => void }
   | { kind: 'flip'; label: string; on: boolean; yes: string; no: string; set: (v: boolean) => void };
+
+export interface Cell {
+  text: string;
+  /** The same, for anybody having it read to them. */
+  aloud: string;
+  /** Somebody is about to press something else instead. */
+  asking?: boolean;
+  /** There is nothing else it could be. */
+  fixed?: boolean;
+}
 
 export interface Page {
   /** For anybody having the screen read to them. */
@@ -23,6 +36,8 @@ export interface Page {
   hung?: () => { x: number; y: number };
   /** Side by side rather than one under another. */
   across?: boolean;
+  /** There are a good many of them, all the same sort of thing: one close under another, and with everything in line. */
+  snug?: boolean;
   first?: number;
 }
 
@@ -44,6 +59,11 @@ const CSS = `
 .wide .sheet.side .items { align-items: flex-start; }
 .sheet .items { display: flex; flex-direction: column; align-items: center; gap: calc(var(--h) * .55); margin: 0; padding: 0; list-style: none; }
 .sheet .items.across { flex-direction: row; gap: calc(var(--w) * 1.4); }
+.sheet .items.snug { gap: 0; }
+.sheet .items.snug > * { margin: -5px 0; }
+.sheet .items.snug > .go { margin-top: calc(var(--h) * .6 - 5px); }
+.sheet .snug > :not(.go):focus, .sheet .snug > :not(.go):active { transform: none; }
+.sheet .snug > :focus { z-index: 1; }
 .sheet button, .sheet [role=slider] { position: relative; display: block; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; outline: none; transition: transform .16s cubic-bezier(.2,.9,.3,1.2); touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .sheet [role=slider] { touch-action: none; }
 .sheet button canvas, .sheet [role=slider] canvas { display: block; }
@@ -54,7 +74,7 @@ const CSS = `
 .sheet :focus { transform: scale(1.05); }
 .sheet :active { transform: scale(1.015); transition-duration: .05s; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
-@media (prefers-reduced-motion: reduce) { .sheet, .sheet * { transition-duration: .01s !important; } }
+.still .sheet, .still .sheet * { transition-duration: .01s !important; }
 `;
 
 /** A twist of gold with a knot in the end of it. */
@@ -123,7 +143,7 @@ export class Menu {
     }
     window.addEventListener('keydown', (e) => {
       if (!this.page || e.metaKey || e.ctrlKey || e.altKey) return;
-      const n = ({ ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Enter: 'ok', NumpadEnter: 'ok', Space: 'ok', Escape: 'back', Backspace: 'back' } as Record<string, Nav | undefined>)[e.code] ?? (e.code === 'KeyE' && this.page.items.some((it) => it.kind === 'go' && it.key) ? 'ok' : undefined);
+      const n = ({ ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Enter: 'ok', NumpadEnter: 'ok', Space: 'ok', Escape: 'back', Backspace: 'back' } as Record<string, Nav | undefined>)[e.code] ?? (binds.keys.ring.includes(e.code) && this.page.items.some((it) => it.kind === 'go' && it.key) ? 'ok' : undefined);
       if (!n || (n === 'ok' && e.repeat)) return;
       e.preventDefault();
       this.nav(n);
@@ -152,7 +172,7 @@ export class Menu {
     sheet.setAttribute('aria-label', p.name);
     if (p.top) sheet.append(p.top);
     const list = document.createElement('div');
-    list.className = `items${p.across ? ' across' : ''}`;
+    list.className = `items${p.across ? ' across' : p.snug ? ' snug' : ''}`;
     this.rows = p.items.map((it, i) => this.row(it, i));
     list.append(...this.rows);
     sheet.append(list);
@@ -178,7 +198,50 @@ export class Menu {
     setTimeout(() => old.remove(), 240);
   }
 
+  /** Whatever is at the top of it has changed. */
+  retop(): void {
+    const { page: p, sheet } = this;
+    if (!p?.top || !p.again || !sheet) return;
+    const now = p.again();
+    p.top.replaceWith(now);
+    p.top = now;
+  }
+
+  /** Everything on the page again, where it is. */
+  refresh(): void {
+    for (const r of this.rows) (r as unknown as { paint: () => void }).paint();
+  }
+
+  /** What does what: the thing itself, and then whatever does it, one under another down the page. */
+  private keysOn(it: Extract<Item, { kind: 'keys' }>, hot: boolean): HTMLCanvasElement {
+    const size = it.size();
+    const [first = 0, ...rest] = it.wide();
+    const gap = size * 2.1;
+    const pad = size * 1.5;
+    const c = tape([''], { size, padX: pad, padY: size * 0.5, min: first + rest.reduce((n, w) => n + w + gap, 0) }, px(), it.label.length * 5 + 3);
+    const g = c.getContext('2d') as CanvasRenderingContext2D;
+    const y = size * 1.5;
+    sew(g, it.label, pad, y, size, INK, it.label.length);
+    let x = pad + first + gap;
+    it.cells().forEach((cell, i) => {
+      const at = hot && i === it.col.at;
+      sew(g, cell.asking ? `*${cell.text}*` : cell.text, x, y, size, at && !cell.asking ? { ...RED, weight: 2.15 } : INK, 30 + i * 20 + it.label.length);
+      x += (rest[i] ?? 0) + gap;
+    });
+    return c;
+  }
+  /** Where the thread goes under the one they are on: from the left of the page, and how long. */
+  private beneath(it: Extract<Item, { kind: 'keys' }>): { x: number; w: number } {
+    const size = it.size();
+    const [first = 0, ...rest] = it.wide();
+    const gap = size * 2.1;
+    const cell = it.cells()[it.col.at];
+    const w = Math.max(size * 2.4, wideOf(cell?.text ?? '', size)) + size * 1.1;
+    return { x: size * 1.5 + first + gap + rest.slice(0, it.col.at).reduce((n, v) => n + v + gap, 0) - size * 0.55, w };
+  }
+
   private draw(it: Item, hot: boolean): HTMLCanvasElement {
+    if (it.kind === 'keys') return this.keysOn(it, hot);
     const size = capSize();
     const key = it.kind === 'go' ? (it.key?.() ?? null) : null;
     if (it.kind === 'go' && key) {
@@ -186,9 +249,10 @@ export class Menu {
       return tape([it.label], { size, thread: hot ? { ...RED, weight: 2.15 } : INK, padX: size * 1.25, left: box + size * 0.7, mark: (c, h) => cap(c, key, 0, h / 2, box, size) }, px(), it.label.length * 7 + 3);
     }
     if (it.kind === 'go') return tape([it.label], { size, thread: hot ? { ...RED, weight: 2.15 } : INK, padX: size * 1.25 }, px(), it.label.length * 7 + 3);
-    const end = it.kind === 'dial' ? size * 9.4 : Math.max(wideOf(it.yes, size), wideOf(it.no, size));
+    const { page: p } = this;
+    const end = it.kind === 'dial' || p?.snug ? size * 9.4 : Math.max(wideOf(it.yes, size), wideOf(it.no, size));
     const gap = size * 1.5;
-    const wide = Math.max(wideOf(it.label, size), size * 8.2);
+    const wide = Math.max(size * 8.2, ...(p?.snug ? p.items : [it]).map((o) => (o.kind === 'go' ? 0 : wideOf(o.label, size))));
     const c = tape([''], { size, padX: size * 1.25, min: wide + gap + end }, px(), it.label.length * 5 + 1);
     const g = c.getContext('2d') as CanvasRenderingContext2D;
     const x0 = size * 1.25;
@@ -240,10 +304,21 @@ export class Menu {
     const b = document.createElement(it.kind === 'dial' ? 'div' : 'button');
     if (b instanceof HTMLButtonElement) b.type = 'button';
     b.tabIndex = 0;
+    b.className = it.kind;
     const paint = (): void => {
       const plain = this.draw(it, false);
       const hot = this.draw(it, true);
       hot.classList.add('hot');
+      if (it.kind === 'keys') {
+        const { x, w } = this.beneath(it);
+        const run = goldThread(w);
+        run.style.left = `${x + w / 2}px`;
+        b.replaceChildren(plain, hot, run);
+        const cells = it.cells();
+        b.setAttribute('aria-label', `${it.label}: ${cells[it.col.at]?.aloud ?? ''}`);
+        b.toggleAttribute('data-asking', cells.some((c) => c.asking));
+        return;
+      }
       b.replaceChildren(plain, hot, goldThread(parseFloat(plain.style.width) * 0.86));
       if (it.kind === 'go') b.setAttribute('aria-label', it.label);
       if (it.kind === 'flip') b.setAttribute('aria-label', `${it.label}: ${it.on ? it.yes : it.no}`);
@@ -260,6 +335,8 @@ export class Menu {
     b.addEventListener('focus', () => {
       if (this.at !== i) this.onMove();
       this.at = i;
+      // Whoever goes down the page stays on the same side of it.
+      if (it.kind === 'keys') paint();
     });
     const change = (by: number): void => {
       if (it.kind === 'dial') {
@@ -270,6 +347,10 @@ export class Menu {
       } else if (it.kind === 'flip') {
         it.on = !it.on;
         it.set(it.on);
+      } else if (it.kind === 'keys') {
+        const to = Math.max(0, Math.min(it.cells().length - 1, it.col.at + by));
+        if (to === it.col.at) return;
+        it.col.at = to;
       }
       this.onMove();
       paint();
@@ -279,7 +360,21 @@ export class Menu {
         this.onPick();
         it.act();
       } else if (it.kind === 'flip') change(1);
+      else if (it.kind === 'keys' && !it.cells()[it.col.at]?.fixed) {
+        this.onPick();
+        it.act(it.col.at);
+      }
     };
+    if (it.kind === 'keys')
+      b.onpointermove = (e) => {
+        const r = place(b);
+        const x = ((spot(e).x - r.left) / (r.right - r.left)) * b.offsetWidth;
+        const size = it.size();
+        const [first = 0, ...rest] = it.wide();
+        let to = 0;
+        for (let i = 1, at = size * 1.5 + first + size * 2.1; i < it.cells().length; i++) if (x > (at += (rest[i - 1] ?? 0) + size * 2.1) - size) to = i;
+        if (to !== it.col.at) change(to - it.col.at);
+      };
     if (it.kind === 'dial') {
       // The bead goes along the thread with whatever has hold of it.
       let held = -1;
@@ -301,7 +396,7 @@ export class Menu {
       };
       b.onpointerup = b.onpointercancel = () => (held = -1);
     }
-    (b as unknown as { nudge: (by: number) => void }).nudge = change;
+    Object.assign(b, { nudge: change, paint });
     return b;
   }
 

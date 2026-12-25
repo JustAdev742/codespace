@@ -5,6 +5,7 @@
 
 import { room } from './take.ts';
 import type { Take } from './take.ts';
+import { creep } from './still.ts';
 import { extent, scaleOf } from '../sim/sayings.ts';
 import type { Detail, Saying, ThingId } from '../sim/tale.ts';
 import { blocked } from '../sim/glimpse.ts';
@@ -184,7 +185,7 @@ export class Arrival {
     const { angle, t } = this.now as NonNullable<Arrival['now']>;
     const slow = angle.slow ?? 3.4;
     // Always just coming to a stop.
-    const k = slow * (1 - (1 - clamp(t / slow, 0, 1)) ** 2) * 0.5 * 1.4;
+    const k = slow * (1 - (1 - clamp(creep(t) / slow, 0, 1)) ** 2) * 0.5 * 1.4;
     const [bu, bv, bup] = angle.by ?? [0, 0, 0];
     const pos = world3([angle.from[0] + bu * k, angle.from[1] + bv * k, angle.from[2] + bup * k]);
     const look = world3(angle.to);

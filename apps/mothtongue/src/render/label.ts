@@ -106,6 +106,7 @@ export class Label {
     this.yarn = this.floss.add({
       width: 0.018,
       color: tint('oatPale', 1.1),
+      slub: true,
       glow: 0.1,
       loose: 0.12,
       live: (s) => {

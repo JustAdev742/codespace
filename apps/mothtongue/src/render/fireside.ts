@@ -238,6 +238,7 @@ export class Hung {
       needle: true,
       live: (s) => {
         s.color = this.gold ? SEEN : WOOL;
+        s.slub = !this.gold;
         s.glow = this.gold ? 0.6 : 0.34;
         s.a.copy(this.mouth).y -= 0.03;
         // On to whichever part of the edge is nearest.
@@ -252,6 +253,7 @@ export class Hung {
       this.floss.add({
         width: 0.02,
         color: i === 1 ? SEEN : WOOL,
+        slub: i !== 1,
         glow: 0.3,
         loose: 0.3,
         live: (s) => {

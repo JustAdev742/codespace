@@ -1,8 +1,8 @@
 // Somebody else: sitting down at a fire, and getting up from it again.
 
 import { describe, expect, test } from 'vitest';
-import { HALF, Seat } from '../src/input/seat.ts';
-import { KEYS } from '../src/input/input.ts';
+import { Seat } from '../src/input/seat.ts';
+import { PLAIN } from '../src/input/keys.ts';
 import { Camper, type Plans } from '../src/player/camper.ts';
 import { Framed, Framer } from '../src/player/pair.ts';
 import { SKILLS } from '../src/player/tester.ts';
@@ -132,10 +132,10 @@ describe('going home', () => {
 
 describe('one keyboard between two', () => {
   test('nothing that is his does anything of hers, but look about', () => {
-    const his = new Set(Object.values(HALF).flat());
-    for (const [act, codes] of Object.entries(KEYS)) if (!act.startsWith('look')) for (const c of codes) expect(his.has(c), `${act} ${c}`).toBe(false);
+    const his = new Set(Object.values(PLAIN.half).flat());
+    for (const [act, codes] of Object.entries(PLAIN.keys)) if (!act.startsWith('look')) for (const c of codes) expect(his.has(c), `${act} ${c}`).toBe(false);
     // And no key of his is two things.
-    expect(his.size).toBe(Object.values(HALF).flat().length);
+    expect(his.size).toBe(Object.values(PLAIN.half).flat().length);
   });
 
   test('and all of his do something', () => {

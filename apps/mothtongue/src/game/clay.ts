@@ -21,6 +21,7 @@ import { idOf, makeSoul } from '../sim/souls.ts';
 import type { World } from '../sim/types.ts';
 import { clamp, lerp, smooth } from '../sim/vec.ts';
 import { page } from '../ui/page.ts';
+import { still } from './still.ts';
 
 const V3 = THREE.Vector3;
 const STEP = 1 / 60;
@@ -839,7 +840,7 @@ export class ClayRoom {
     night.uFire.value.set(-0.92, 0.85, -1.05, 0.2);
     night.uSmallFire.value.w = 0;
     night.uTime.value = this.t;
-    night.uBoil.value = Math.floor(this.t * 8);
+    night.uBoil.value = still.on ? 0 : Math.floor(this.t * 8);
     night.uWind.value.set(0, 0, 0);
     night.uPixel.value = (2 * Math.tan((this.cam.fov * Math.PI) / 360)) / print.target.height;
     const u = print.uniforms;

@@ -200,16 +200,20 @@ void main() {
   float sour = clamp(-uMood, 0.0, 1.0);
 
   vec3 rest = iPos.xyz;
+  // Somebody else's thread lies across the grain, the way a darn does: whoever can't tell the colour of it can tell that.
+  bool theirs = uLent.w > 0.5 && kind > 0.5 && kind < 1.5;
+  vec3 lies = iDir.xyz;
+  if (theirs) lies = (lies * 0.5 + cross(normalize(iNor.xyz), lies) * 0.8) * 0.66;
   // How far it stands off the middle of what it is sewn round, if it goes round anything.
   float round_ = length(iNor.xyz) - 1.0;
   if (uOn > 0.5 && round_ > 0.001) rest -= normalize(iNor.xyz) * round_ * (1.0 - slim(uCover[0], guide ? 0.1 + 2.1 * ord : ord));
   mat4 m = boneAt(iBone.x);
   if (iBone.z > 0.001) m = m * (1.0 - iBone.z) + boneAt(iBone.y) * iBone.z;
-  vec3 p0 = (m * vec4(rest - iDir.xyz * 0.5, 1.0)).xyz + flutter(rest - iDir.xyz * 0.5, iBone.w);
-  vec3 p1 = (m * vec4(rest + iDir.xyz * 0.5, 1.0)).xyz + flutter(rest + iDir.xyz * 0.5, iBone.w);
+  vec3 p0 = (m * vec4(rest - lies * 0.5, 1.0)).xyz + flutter(rest - lies * 0.5, iBone.w);
+  vec3 p1 = (m * vec4(rest + lies * 0.5, 1.0)).xyz + flutter(rest + lies * 0.5, iBone.w);
   vec3 n = normalize(mat3(m) * iNor.xyz);
   float grow = length(m[0].xyz);
-  float w = iPos.w * grow * uFat.x;
+  float w = iPos.w * grow * uFat.x * (theirs ? 1.3 : 1.0);
   // Fewer of them, so each has further to go.
   { vec3 on = (p1 - p0) * (uFat.y - 1.0) * 0.5; p0 -= on; p1 += on; }
   // There is only ever the one side of it to be seen, so that is the side it is sewn on.
@@ -232,6 +236,10 @@ void main() {
   // Never thinner than the eye can follow.
   float dist = length(cameraPosition - p0);
   w = max(w, dist * uPixel * 1.35);
+  if (theirs) {
+    p0 += n * w * 0.3;
+    p1 += n * w * 0.3;
+  }
   vec3 along = p1 - p0;
   float len = length(along);
   vec3 dir = along / max(len, 1e-5);
@@ -285,7 +293,7 @@ void main() {
   float held = 0.93 + 0.14 * rand(seed + floor(uBoil) * 0.37);
   vec3 dye = iCol.rgb;
   float lum = dot(dye, vec3(0.3, 0.55, 0.15));
-  if (uLent.w > 0.5 && mod(kind, 2.0) > 0.5) dye = uLent.rgb * (0.45 + 0.9 * min(1.0, lum * 1.6));
+  if (theirs) dye = uLent.rgb * (0.45 + 0.9 * min(1.0, lum * 1.6));
   if (uGild > 0.0) dye = mix(dye, vec3(0.74, 0.4, 0.075) * (0.3 + 1.55 * lum), uGild);
   float edge = uAsh * smoothstep(0.3, 0.4, iCol.a);
   vec3 sulk = mix(vec3(lum), dye, 0.72) * vec3(0.44, 0.33, 0.42) * (1.0 + 0.6 * uAsh) + vec3(0.004, 0.002, 0.007);
@@ -510,6 +518,26 @@ export function lentStitches(g: THREE.InstancedBufferGeometry): THREE.InstancedB
   return own;
 }
 
+/** For every bone, how far off it the furthest of whatever hangs from it is; or less than nothing, if nothing does. */
+function reaches(thread: THREE.BufferGeometry, cloth: THREE.BufferGeometry, skeleton: THREE.Skeleton): Float32Array {
+  const out = new Float32Array(skeleton.bones.length).fill(-1);
+  const p = new THREE.Vector3();
+  const hangs = (at: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, by: (i: number) => readonly [number, number, number]): void => {
+    for (let i = 0; i < at.count; i++) {
+      const [a, b, w] = by(i);
+      for (const [n, k] of [[a, 1 - w], [b, w]] as const) {
+        const back = skeleton.boneInverses[n];
+        if (back && k > 0.001) out[n] = Math.max(out[n] as number, p.fromBufferAttribute(at, i).applyMatrix4(back).length());
+      }
+    }
+  };
+  const on = thread.getAttribute('iBone');
+  hangs(thread.getAttribute('iPos'), (i) => [on.getX(i), on.getY(i), on.getZ(i)]);
+  const [bone, much] = [cloth.getAttribute('skinIndex'), cloth.getAttribute('skinWeight')];
+  if (bone && much) hangs(cloth.getAttribute('position'), (i) => [bone.getX(i), bone.getY(i), much.getY(i)]);
+  return out;
+}
+
 /** So many of the longest threads, and never all from the one place. */
 function pick(p: Pattern, chain: number[][], many: number): Row[] {
   if (many <= 0) return [];
@@ -544,6 +572,9 @@ function pick(p: Pattern, chain: number[][], many: number): Row[] {
   }
   return out;
 }
+
+const HERE = new THREE.Matrix4();
+const EVERYWHERE = new THREE.Sphere(new THREE.Vector3(), Infinity);
 
 /** A finished piece: thread, the cloth beneath it, and the cloth's shadow. */
 export class Embroidery {
@@ -667,7 +698,6 @@ export class Embroidery {
         defines: { ...(o.solid ? { SOLID: 1 } : {}), ...(o.vast ? { VAST: 1 } : {}) },
       }),
     );
-    this.thread.frustumCulled = false;
 
     const c = p instanceof Embroidery ? p.cloth.geometry : new THREE.BufferGeometry();
     if (!(p instanceof Embroidery)) {
@@ -705,12 +735,13 @@ export class Embroidery {
       }),
     );
     this.cloth.bind(skeleton, new THREE.Matrix4());
-    this.cloth.frustumCulled = false;
     this.cloth.receiveShadow = true;
     this.shade = new THREE.SkinnedMesh(c, new THREE.MeshBasicMaterial({ color: 0, side: THREE.DoubleSide }));
     this.shade.bind(skeleton, new THREE.Matrix4());
-    this.shade.frustumCulled = false;
+    // Some shadows have a mind of their own.
+    this.shade.frustumCulled = !o.shade;
     this.shade.castShadow = o.shadow !== false;
+    for (const m of [this.thread, this.cloth, this.shade]) Object.defineProperty(m, 'boundingSphere', { get: () => this.ball(m) });
     this.shade.layers.set(layer);
     const hide = (m: THREE.Material): THREE.Material => {
       m.side = THREE.DoubleSide;
@@ -774,6 +805,35 @@ transformed = act(transformed + flutter(position, aSew.y));`,
     }
   }
 
+  /** Everywhere that any of it could be, as things stand: whatever isn't in the picture needn't be sewn. */
+  private ball(m: THREE.Mesh): THREE.Sphere {
+    const { center: c } = this.about;
+    const { bones } = this.skeleton;
+    this.reach ??= reaches(this.thread.geometry, this.cloth.geometry, this.skeleton);
+    c.set(0, 0, 0);
+    let [n, far] = [0, 0];
+    for (const [i, r] of this.reach.entries()) {
+      if (r < 0) continue;
+      const e = (bones[i] as THREE.Bone).matrixWorld.elements;
+      c.x += e[12];
+      c.y += e[13];
+      c.z += e[14];
+      n++;
+    }
+    c.divideScalar(Math.max(1, n));
+    for (const [i, r] of this.reach.entries()) {
+      if (r < 0) continue;
+      const e = (bones[i] as THREE.Bone).matrixWorld.elements;
+      const big = Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10]));
+      far = Math.max(far, Math.hypot(e[12] - c.x, e[13] - c.y, e[14] - c.z) + r * big);
+    }
+    // And there are ends that come loose. It is where it is in the world, whatever it has been put inside.
+    this.about.radius = far + 1.6;
+    return m.matrixWorld.equals(HERE) ? this.about : EVERYWHERE;
+  }
+  private readonly about = new THREE.Sphere();
+  private reach: Float32Array | null = null;
+
   /** From far enough off it takes fewer stitches to cover it, so long as they are fatter ones; and so it does if there is a great deal else to look at. */
   seen(from: number, near: number, share = 1): void {
     const k = Math.max(0.3, share * Math.min(1, near / Math.max(from, 0.01)));
@@ -794,6 +854,7 @@ transformed = act(transformed + flutter(position, aSew.y));`,
   hang(skeleton: THREE.Skeleton): void {
     if (!skeleton.boneTexture) skeleton.computeBoneTexture();
     this.skeleton = skeleton;
+    this.reach = null;
     (this.thread.material.uniforms.uBones as THREE.IUniform).value = skeleton.boneTexture;
     this.cloth.bind(skeleton, new THREE.Matrix4());
     this.shade.bind(skeleton, new THREE.Matrix4());

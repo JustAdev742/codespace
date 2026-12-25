@@ -246,6 +246,8 @@ function coatsOf(made: Puppet): Coats {
   return { close, near: less(close), far: made.far && less(geometryOf(made.far)), shade: less(crisp), crisp };
 }
 
+const ball = new THREE.Sphere();
+
 /** Which way a hand lies. */
 export interface Palm {
   d: THREE.Vector3;
@@ -394,6 +396,16 @@ export class Body {
     this.fine(dist);
     if (far) far.visible = here && plain && !worn;
     this.shade.visible = here;
+  }
+
+  /** Whether any of it is in the picture: everything but whatever they are waving about. */
+  within(view: THREE.Frustum): boolean {
+    for (const up of [0.45, 1.35]) {
+      ball.center.set(this.pos.x, this.pos.y + up * this.size, this.pos.z);
+      ball.radius = 0.85 * this.size;
+      if (view.intersectsSphere(ball)) return true;
+    }
+    return false;
   }
 
   /** Every last corner, for whoever is close enough to see a thumbprint. */

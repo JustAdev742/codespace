@@ -2,7 +2,7 @@
 // she is told. The other has a gamepad, or the end of the keyboard that nobody was using; and all of that is pressed
 // for real, so that whatever goes wrong between two people and one computer goes wrong here first.
 
-import { HALF } from '../input/seat.ts';
+import { binds, type Act } from '../input/keys.ts';
 import { percept } from '../sim/percept.ts';
 import { DT, type Hero, type Intent, type SimEvent, type World } from '../sim/types.ts';
 import { wrap } from '../sim/vec.ts';
@@ -83,7 +83,7 @@ export class Couple {
     if (n === 0) return this.hands.press(i, yaw, heading, watching);
     if (this.ghost) return this.ghost.hold(i, yaw, heading, dt, watching);
     const [mx, my] = across(i.mx, i.my, wrap(heading - i.view));
-    const press = (a: keyof typeof HALF, on: boolean): void => this.key(HALF[a][0] as string, on);
+    const press = (a: Act, on: boolean): void => this.key(binds.half[a][0] as string, on);
     press('forward', my > 0.36);
     press('back', my < -0.36);
     press('right', mx > 0.36);

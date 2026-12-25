@@ -54,7 +54,8 @@ export function* unrolled(o: Lie): Generator<void, THREE.Mesh[]> {
   for (let j = 0; j < many; j++)
     for (let i = 0; i < many; i++) {
       const res = at(i, j);
-      const big = res <= 1 ? 2 : res <= 2 ? 4 : 8;
+      // A good deal of it at once: every piece has to be asked for by itself, and what is a long way off is hardly anything, all put together.
+      const big = res <= 1 ? 3 : res <= 2 ? 6 : many;
       const key = `${big}/${Math.floor(i / big)}/${Math.floor(j / big)}`;
       let l = lots.get(key);
       if (!l) lots.set(key, (l = empty()));

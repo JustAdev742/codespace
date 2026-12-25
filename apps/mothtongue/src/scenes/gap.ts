@@ -86,7 +86,8 @@ export async function pass(q: URLSearchParams): Promise<void> {
     const tick = (): void => {
       world.t += 1 / 60;
       g.t += 1 / 60;
-      him.update(world, 1 / 60, cam.position, wind);
+      him.update(world, 1 / 60, wind);
+      him.seen(cam.position, 1);
       real.update(world, soul, { ...seat, y: soul.pos.y }, gapYaw(Math.PI), 1 / 60, wind);
     };
     him.begin();

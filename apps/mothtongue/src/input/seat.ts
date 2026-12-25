@@ -2,28 +2,10 @@
 // keyboard, the right-hand half of it; or, if the first of them has a gamepad, all of it and the mouse as well.
 
 import type { Intent } from '../sim/types.ts';
-import { DOES, KEYS, TURNS, namesOn, push, stickOf, type Act, type Hands } from './input.ts';
+import { Latch, TURNS, push, stickOf, tagOf, type Hands } from './input.ts';
+import { binds, type Act, type Keys, type Press } from './keys.ts';
 
 export type Kind = 'pad' | 'half' | 'keys';
-
-/** The half that nobody is using. Not Shift: press that five times and a window comes up to ask whether you meant it. */
-export const HALF: Record<Act, readonly string[]> = {
-  forward: ['ArrowUp'],
-  back: ['ArrowDown'],
-  left: ['ArrowLeft'],
-  right: ['ArrowRight'],
-  lookLeft: [],
-  lookRight: [],
-  lookUp: [],
-  lookDown: [],
-  jump: ['Slash'],
-  strike: ['Period'],
-  dodge: ['Comma'],
-  glimpse: ['KeyM'],
-  ring: ['Enter', 'NumpadEnter'],
-  pause: [],
-};
-const WRITTEN = { half: { ring: 'Enter', strike: '.', jump: '/', glimpse: 'M' }, keys: { ring: 'E', strike: 'Click', jump: 'Space', glimpse: 'Q' } } as const;
 
 export class Seat implements Hands {
   readonly kind: Kind;
@@ -33,7 +15,7 @@ export class Seat implements Hands {
   /** As the first of them likes it. */
   speed = 1;
   flip = false;
-  private readonly map: Record<Act, readonly string[]>;
+  readonly latch = new Latch();
   private readonly down = new Set<string>();
   private readonly fresh = new Set<string>();
   private dx = 0;
@@ -43,7 +25,11 @@ export class Seat implements Hands {
   constructor(kind: Kind, index = -1) {
     this.kind = kind;
     this.index = index;
-    this.map = kind === 'half' ? HALF : KEYS;
+  }
+
+  /** Whatever the keys are for, on the piece of the keyboard that is theirs. */
+  private get map(): Keys {
+    return binds[this.kind === 'half' ? 'half' : 'keys'];
   }
 
   get pad(): Gamepad | null {
@@ -58,7 +44,7 @@ export class Seat implements Hands {
 
   /** Whether that key is one of theirs. */
   takes(code: string): boolean {
-    return this.kind === 'keys' ? !KEYS.pause.includes(code) : this.kind === 'half' && Object.values(HALF).some((c) => c.includes(code));
+    return this.kind === 'keys' ? !this.map.pause.includes(code) : this.kind === 'half' && Object.values(this.map).some((c) => c.includes(code));
   }
   press(code: string): void {
     this.down.add(code);
@@ -75,12 +61,13 @@ export class Seat implements Hands {
   letGo(): void {
     this.down.clear();
     this.fresh.clear();
+    this.latch.off();
     this.dx = this.dy = 0;
   }
 
   private is(a: Act): boolean {
     const { pad } = this;
-    return pad ? (DOES[a] ?? []).some((b) => (pad.buttons[b]?.value ?? 0) > 0.35) : this.map[a].some((c) => this.down.has(c) || this.fresh.has(c));
+    return pad ? a in binds.pad && binds.pad[a as Press].some((b) => (pad.buttons[b]?.value ?? 0) > 0.35) : this.map[a].some((c) => this.down.has(c) || this.fresh.has(c));
   }
 
   turned(dt: number): { x: number; y: number } {
@@ -99,7 +86,7 @@ export class Seat implements Hands {
     const { pad } = this;
     const l = pad ? stickOf(pad) : { x: 0, y: 0 };
     const k = (a: Act): number => (pad ? 0 : Number(this.is(a)));
-    return { ...push(k('right') - k('left') + l.x, k('forward') - k('back') - l.y), view, jump: this.is('jump'), dodge: this.is('dodge'), strike: this.is('strike'), ring: this.is('ring'), glimpse: this.is('glimpse') };
+    return { ...push(k('right') - k('left') + l.x, k('forward') - k('back') - l.y), view, jump: this.is('jump'), dodge: this.is('dodge'), strike: this.is('strike'), ring: this.is('ring'), glimpse: this.latch.now(this.is('glimpse')) };
   }
 
   spent(): void {
@@ -112,7 +99,7 @@ export class Seat implements Hands {
   }
 
   /** What is written on it. */
-  keyFor(act: 'ring' | 'strike' | 'jump' | 'glimpse'): string {
-    return this.kind === 'pad' ? namesOn(navigator.getGamepads?.()[this.index]?.id ?? '')[act] : WRITTEN[this.kind][act];
+  keyFor(act: Press): string {
+    return tagOf(act, this.kind === 'pad' ? { pad: navigator.getGamepads?.()[this.index]?.id ?? '' } : this.kind);
   }
 }

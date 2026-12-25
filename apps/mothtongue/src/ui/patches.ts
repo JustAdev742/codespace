@@ -557,7 +557,7 @@ const CSS = `
 .thumbs .patch.ready.in > .cloth { animation: none; }
 @keyframes thumbs-round { to { transform: rotate(1turn); } }
 @keyframes thumbs-beat { 0%, 100% { scale: 1; } 40% { scale: 1.07; } }
-@media (prefers-reduced-motion: reduce) { .thumbs .patch.ready .gilt, .thumbs .patch.ready > .cloth { animation: none; } }
+.still .thumbs .patch.ready .gilt, .still .thumbs .patch.ready > .cloth { animation: none; }
 `;
 
 let styled = false;

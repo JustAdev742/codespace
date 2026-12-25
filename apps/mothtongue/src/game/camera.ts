@@ -16,6 +16,7 @@ import { SEAT } from '../sim/gap.ts';
 import { gap } from '../sim/upland.ts';
 import { about } from './floor.ts';
 import { looms, sideOf } from './loom.ts';
+import { still } from './still.ts';
 
 const BACK = 5;
 /** Nobody has built any of this to last. */
@@ -118,6 +119,7 @@ export class Eye {
   }
 
   jolt(amount: number): void {
+    if (still.on) return;
     this.trauma = Math.min(1, this.trauma + amount);
   }
 
@@ -264,7 +266,7 @@ export class Eye {
       // Then in again, once everybody has it who is going to, to be near her when it starts to go.
       want = lerp(wide, wide * (h.cry.id === 'giant' ? 0.96 : 0.76), smooth((since - 2.4) / 2.6));
       side = 0.1;
-      fov = h.cry.id === 'giant' ? FOV + 9 : FOV + 2;
+      if (!still.on) fov = h.cry.id === 'giant' ? FOV + 9 : FOV + 2;
     }
     this.tip += ((h.cry?.id === 'giant' ? TIP : h.cry?.id === 'wings' && !h.grounded ? 0.1 : 0) - this.tip) * k(2.2);
     const last = world.people.find((q) => q.state === 'beaten' || q.state === 'cold' || q.state === 'released');
@@ -305,7 +307,7 @@ export class Eye {
     // Down where she is, if there is any less of her than there was.
     this.little += (h.size - this.little) * k(5);
     want *= lerp(0.56, 1, clamp((this.little - 0.38) / 0.62, 0, 1));
-    this.want += (want - this.want) * k(want > this.want ? 4.6 : 1.7);
+    this.want += (want - this.want) * k(want > this.want && !still.on ? 4.6 : 1.7);
     this.side += (side - this.side) * k(3);
     this.fov += (fov - this.fov) * k(3);
 

@@ -19,6 +19,8 @@ export const night = {
   uTime: { value: 0 },
   /** Steps eight times a second: the shimmer of wool that somebody has just had their fingers on. */
   uBoil: { value: 0 },
+  /** How much of the grass there is any call for: less of it, where there are two pictures to be drawn in the time of one. */
+  uMown: { value: 1 },
   uStuff: { value: null as THREE.DataArrayTexture | null },
   uMoonDir: { value: new THREE.Vector3(0, 0.2, -1) },
   uAirDark: { value: new THREE.Color('#0b1024') },

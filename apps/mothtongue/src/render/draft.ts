@@ -139,8 +139,8 @@ attribute vec4 iBone;
 uniform highp sampler2D uBones;
 uniform float uPixel;
 varying vec3 vCol;
-#ifdef TALE
 attribute vec4 iNor;
+#ifdef TALE
 // How far it has been sewn. Below nought, the last of it is still on its way. And how far the gold edging has got, and the other thing.
 uniform float uFront;
 uniform float uGild;
@@ -165,6 +165,13 @@ void main() {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
+#ifndef TALE
+  // Nobody means anything by it, yet. Gold is for afterwards.
+  if (mod(floor(iNor.w), 4.0) > 1.5) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+#endif
   mat4 m = boneAt(iBone.x);
   if (iBone.z > 0.001) m = m * (1.0 - iBone.z) + boneAt(iBone.y) * iBone.z;
   vec3 a = (m * vec4(iPos.xyz - iDir.xyz * 0.5, 1.0)).xyz;
@@ -404,7 +411,7 @@ export function silk(e: Embroidery, id: number, pixel: THREE.IUniform, tale: { f
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', pair.getAttribute('position'));
   g.setIndex(pair.getIndex());
-  for (const a of ['iPos', 'iDir', 'iCol', 'iBone', ...(tale ? ['iNor'] : [])]) g.setAttribute(a, e.thread.geometry.getAttribute(a));
+  for (const a of ['iPos', 'iDir', 'iCol', 'iBone', 'iNor']) g.setAttribute(a, e.thread.geometry.getAttribute(a));
   g.instanceCount = e.count;
   const m = new THREE.Mesh(
     g,

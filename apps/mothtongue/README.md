@@ -61,6 +61,13 @@ themselves. Neither of you can see your own knots. Hold the seeing button to loo
 and when they are standing in the right place, ring: it's a shout. They can say goodnight from the menu whenever they
 like, and they are still whoever they were when they next sit down.
 
+**None of it is fixed.** Every key and button in the table can be changed on the Controls page: choose one, and press what
+you would rather. If that was doing something already, the two of them swap. The sticks can change hands. On the Sound and
+sight page the words can be made up to nearly twice as big, looking up and down can be turned over, seeing what they see can be
+pressed once instead of held, and the picture can be asked to keep still: no shaking, no lunging, and no shiver in the
+clay. It does that unasked if your computer already asks for less movement. Nobody in the game goes any slower for it.
+Nothing in the game is told by colour alone.
+
 The keys go by where they are on the keyboard, not by the letter on them. A phone can be held either way
 up: the picture lies on its side for you. On an iPhone, "Add to Home Screen" gives you the whole of the
 glass, and the switch on the side turns the sound off.
@@ -71,7 +78,8 @@ glass, and the switch on the side turns the sound off.
 npm test
 ```
 
-All the rules, with no graphics, in about a minute. Three test players of different abilities fight 72 nights
+All the rules, with no graphics. It takes a few minutes, and the longest of them is one whole life from beginning to
+end. Three test players of different abilities fight 72 nights
 using only what a person could see on the screen, and a fourth fights 16 more with two thumbs on a pane of glass.
 Others walk the road, listening, running ahead, ringing at people or putting their lamps out, and have breakfast.
 Three more smooth the clay, choose a name, do what they are asked in the village and get themselves across a river.

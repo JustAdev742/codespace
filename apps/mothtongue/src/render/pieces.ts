@@ -6,7 +6,7 @@ import type { Baked } from '../sculpt/jobs.ts';
 import { BONE } from '../sculpt/rig.ts';
 import type { P3 } from '../sculpt/shape.ts';
 import type { PartId } from '../sim/types.ts';
-import { FRAY, GILT, add, cross, leaf, lengthOf, mix, mul, norm, sat, spineOf, sub, through, tube } from './forms.ts';
+import { FRAY, GILT, add, cross, edging, leaf, lengthOf, mix, mul, norm, sat, sparkle, spineOf, sub, through, tube } from './forms.ts';
 import { hash, noise3 } from './noise.ts';
 import { mixTint, tint } from './palette.ts';
 import { Pattern, type Hold, type Rgb } from './stitch.ts';
@@ -411,6 +411,17 @@ export function king(): Piece {
   }
   curl(o, [0, high + 0.166, -0.008], [0, 1, 0], 0.03, gold, 0.4, on());
   for (const y of [low - 0.004, high + 0.004]) gild(o, Array.from({ length: 13 }, (_, i) => round((i / 12) * Math.PI * 2, wide(y) + 0.008, y)), [0, y > 1.76 ? 1 : -1, 0.01], 0.045, 0.2, on());
+  // Gold on gold is no compliment. Pearls, then, in loops, from each point of it to the next.
+  o.gilt = true;
+  const pearl = tint('oatPale', 1.5);
+  for (let i = 0; i < POINTS; i++)
+    for (let k = 0; k < 6; k++) {
+      const t = k / 6;
+      const a = ((i + t) / POINTS) * Math.PI * 2;
+      const dip = 4 * t * (1 - t);
+      curl(o, round(a, wide(high) + 0.034 + 0.02 * dip, high + 0.075 - 0.092 * dip), norm(round(a, 1, 0.2)), k === 3 ? 0.029 : 0.0195, pearl, 0.6, on());
+    }
+  o.gilt = false;
   // It was made for somebody with more head, and it goes where it likes.
   return piece(o, [[[0, low, -0.008], BONE.head, [0.05, 2.02, -0.035], 0.16, [0, 1.7, 0]]]);
 }
@@ -752,6 +763,15 @@ export function hot(like: Baked, joints: readonly P3[]): Piece {
     glow: (u, at, p) => Math.max(0.1, 1.05 - lick(u, at, p) * 1.9),
     under: (u) => mul(heat[Math.min(5, Math.max(0, Math.floor(u / 0.11)))] as Rgb, 0.42) as Rgb,
   });
+  // Sparks, of the sort that people are pleased to see.
+  for (const m of both) {
+    const { at, d, f, q } = m > 0 ? frames[0] : frames[1];
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.39996;
+      const out = 0.12 + 0.07 * hash(i * 3 + m);
+      sparkle(o, add(add(add(at, d, 0.14 - 0.045 * i), f, Math.cos(a) * out), q, Math.sin(a) * out), [0, 0, 1], 0.06 + 0.035 * hash(i * 5 + m), 0.4, { a: m > 0 ? BONE.handL : BONE.handR }, tint('oatPale', 1.6));
+    }
+  }
   // Little flames along the top of them, all of which burn upwards whatever her hands are doing.
   const bones = joints.length;
   const list: Joint[] = joints.map((j, i): Joint => [j, i, null, 0, j]);
@@ -1218,6 +1238,8 @@ export function hooves(joints: readonly P3[]): Piece {
       steps: 2,
     });
     tube(o, { path: through([at(0, 0.13, 0.005), at(0, 0.28, 0.0), at(0, 0.5, 0.01)]), length: 0.37, radius: (v) => mix(0.074, 0.094, v), gap: 0.0122, len: 0.05, spiral: 0.6, color: (a, v) => (v < 0.3 ? cream : noise3(a * 2, v * 7, m) > 0.35 ? dark : bay), glow: 0.16, cloth: tint('bark', 0.45), ord: (v) => 0.2 + 0.3 * v, hold: (v) => between(v, foot, leg, 0.05, 0.3), sides: 10, steps: 6 });
+    // A frill, over the top of that, for one that people come to see.
+    edging(o, (v) => at(Math.sin(v * Math.PI * 2) * 0.098, 0.322, Math.cos(v * Math.PI * 2) * 0.098 + 0.002), (v) => norm([Math.sin(v * Math.PI * 2), 0.75, Math.cos(v * Math.PI * 2)]), (v) => norm([Math.sin(v * Math.PI * 2), -0.6, Math.cos(v * Math.PI * 2)]), 0.085, () => 0.5, () => ({ a: leg }));
     // Feathers: two rows of them, down over the top of the hoof, and out.
     for (let row = 0; row < 2; row++)
       for (let i = 0; i < 15; i++) {
@@ -1348,7 +1370,14 @@ export function unseen(shape: Baked, joints: readonly P3[], over = 0): Piece {
           const p = add(a.p, sub(b.p, a.p), s);
           const d = norm(sub(b.p, a.p));
           if (over > 0 && p[1] > 1.36) continue;
-          o.stitch(add(p, nn, 0.004 + over), mul(d, over > 0 ? len * 1.25 : len), nn, over > 0 ? width * 1.4 : width, c, 0.5, 0.05 + 0.9 * sat(p[1] / 1.8) * (0.8 + 0.2 * hash(k + t)), hs[0] as Hold, 0.004);
+          const ord = 0.05 + 0.9 * sat(p[1] / 1.8) * (0.8 + 0.2 * hash(k + t));
+          o.stitch(add(p, nn, 0.004 + over), mul(d, over > 0 ? len * 1.25 : len), nn, over > 0 ? width * 1.4 : width, c, 0.5, ord, hs[0] as Hold, 0.004);
+          // One in three of them has been gone over, crosswise, by somebody who thought well of whoever it wasn't.
+          if ((k + Math.round(y / step)) % 3 !== 0) continue;
+          o.gilt = true;
+          const e = cross(nn, d);
+          for (const s of both) o.stitch(add(p, nn, 0.011 + over + 0.002 * s), mul(norm(add(d, e, s)), len * 0.95), nn, width * 1.1, GILT, 0.6, ord, hs[0] as Hold, 0.004);
+          o.gilt = false;
         }
       }
     };

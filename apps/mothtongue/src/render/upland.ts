@@ -215,14 +215,14 @@ function plant(): THREE.InstancedMesh[] {
     const [x, z] = [p.x + (hash(n + 82000) - 0.5) * 9, p.z + (hash(n + 83000) - 0.5) * 9];
     if (free(x, z, 2.1)) put(lists.spiky, x, z, 0.8 + 0.4 * hash(n + 84000));
   }
-  const mat = leafy();
+  const mat = leafy(58);
   return [
-    ...planted(lawn(), lists.turf, leafy(LAWN), 9).map((m) => Object.assign(m, { name: 'lawn' })),
-    ...planted(heather(), lists.ling, mat, 18),
-    ...planted(bracken(), lists.fern, mat, 18),
-    ...planted(dry(), lists.straw, mat),
-    ...planted(reeds(), lists.reed, mat),
-    ...planted(teasel(), lists.spiky, mat),
+    ...planted(lawn(), lists.turf, leafy(LAWN), 12).map((m) => Object.assign(m, { name: 'lawn' })),
+    ...planted(heather(), lists.ling, mat, 24),
+    ...planted(bracken(), lists.fern, mat, 24),
+    ...planted(dry(), lists.straw, mat, 34),
+    ...planted(reeds(), lists.reed, mat, 34),
+    ...planted(teasel(), lists.spiky, mat, 34),
   ];
 }
 
@@ -495,9 +495,8 @@ export class UplandSet {
     stays(lone('well', upAt(HEM.well.s, HEM.well.q).x, upAt(HEM.well.s, HEM.well.q).y, upAt(HEM.well.s, HEM.well.q).z, gapYaw(0.5)));
     stays(lot([
       put('settle', HEM.bench.s, HEM.bench.q, -Math.PI / 2 + 0.06), put('hurdle', 40.3, 5.9, -Math.PI / 2 + 0.3, { size: 0.98 }), put('hurdle', 40.62, 6.12, -Math.PI / 2 + 0.24), put('keg', 36.2, 6.05, 0.4), put('ladder', 46.9, 6.2, -Math.PI / 2 + 0.2),
-      put('hurdle', 44.9, -5.4, 0.2), put('hurdle', 44.6, -7.6, -0.06),
+      put('hurdle', 44.9, -5.4, 0.2), put('hurdle', 44.6, -7.6, -0.06), put('stone', 47.6, 2.9, 1.3), put('stone', 47.9, 4.4, 0.2, { size: 0.8 }), put('stone', 34.6, -3.2, 0.5, { size: 0.7 }),
     ]));
-    stays(lot([put('stone', 47.6, 2.9, 1.3), put('stone', 47.9, 4.4, 0.2, { size: 0.8 }), put('stone', 34.6, -3.2, 0.5, { size: 0.7 })]));
 
     // Sheep. They haven't been told either.
     const flock = (list: readonly (readonly [number, number, number])[]): THREE.InstancedMesh => crowd('sheep', list.map(([s, q, yaw], i) => put('sheep', s, q, yaw, { size: 0.92 + 0.14 * hash(i + s) })), still);
@@ -547,11 +546,11 @@ export class UplandSet {
 
     // Trees, where there was a bit of shelter for one once; and a good many more, down where people have got names for their fields.
     const far = new Map<number, Put[]>();
-    const grows = (name: ThingName, x: number, z: number, size: number, k: number): void => {
-      const s = Math.floor((Math.atan2(x + 60, z + 20) / (Math.PI * 2) + 1) * 9) % 9;
-      far.set(s, [...(far.get(s) ?? []), { made: made[name], x, z, y: uplandY(x, z) - 0.14, yaw: k * 7.1, size }]);
+    // Whichever of them is nearest decides how well the rest of them are made, so the few that anybody walks past are by themselves.
+    const grows = (name: ThingName, x: number, z: number, size: number, k: number, by = Math.floor((Math.atan2(x + 60, z + 20) / (Math.PI * 2) + 1) * 6) % 6): void => {
+      far.set(by, [...(far.get(by) ?? []), { made: made[name], x, z, y: uplandY(x, z) - 0.14, yaw: k * 7.1, size }]);
     };
-    for (const [s, q, size, i] of [[56.6, 6.2, 0.8, 1], [31.4, 9.6, 0.66, 2], [30.2, 13.2, 0.8, 4], [-48.6, 10.6, 0.62, 3], [-56, -7.4, 0.7, 5], [58.4, -30, 0.74, 6], [46.5, -52, 0.8, 7]] as const) grows((['tree0', 'tree2'] as const)[i % 2] as ThingName, gap(s, q).x, gap(s, q).z, size, i);
+    for (const [s, q, size, i, by] of [[56.6, 6.2, 0.8, 1, 10], [31.4, 9.6, 0.66, 2, 11], [30.2, 13.2, 0.8, 4, 11], [-48.6, 10.6, 0.62, 3, 12], [-56, -7.4, 0.7, 5, 12], [58.4, -30, 0.74, 6, 13], [46.5, -52, 0.8, 7, 13]] as const) grows((['tree0', 'tree2'] as const)[i % 2] as ThingName, gap(s, q).x, gap(s, q).z, size, i, by);
     for (let i = 0; i < 260; i++) {
       const a = hash(i + 700) * Math.PI * 2;
       const d = 66 + hash(i + 900) ** 0.8 * 130;
@@ -592,6 +591,16 @@ export class UplandSet {
     night.uRisen.value = 0.66;
   }
 
+  /** There is only grass where somebody is looking. */
+  mow(eye: THREE.Vector3): void {
+    for (const m of this.grass) {
+      const b = m.boundingSphere as THREE.Sphere;
+      const reach = (m.name === 'lawn' ? LAWN : 58) * night.uMown.value;
+      m.visible = eye.distanceTo(b.center) < b.radius + reach && (this.edge + AHEAD - Math.hypot(b.center.x - GONE.x, b.center.z - GONE.z) - b.radius) / 5.5 < 2.3;
+    }
+  }
+  private edge = 0;
+
   update(world: World, dt: number, eye: THREE.Vector3): Lent | null {
     const up: Upland | null = world.upland;
     this.group.visible = up !== null;
@@ -613,11 +622,8 @@ export class UplandSet {
         c.visible = sunk < 0.98;
       }
     }
-    for (const m of this.grass) {
-      const b = m.boundingSphere as THREE.Sphere;
-      const reach = m.name === 'lawn' ? LAWN : 58;
-      m.visible = eye.distanceTo(b.center) < b.radius + reach && (hem.edge + AHEAD - Math.hypot(b.center.x - GONE.x, b.center.z - GONE.z) - b.radius) / 5.5 < 2.3;
-    }
+    this.edge = hem.edge;
+    this.mow(eye);
 
     // Five windows. They go out one at a time, the end house first, and come on again the other way about.
     this.lit += (hem.glow - this.lit) * (1 - Math.exp(-dt * (world.phase === 'fire' ? 5 : 0.9)));

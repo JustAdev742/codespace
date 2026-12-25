@@ -1,57 +1,118 @@
-// The page that says which button does what.
+// The page that says which button does what, and is where to go for anybody who would sooner it didn't.
 
 import type { Patch } from '../input/glass.ts';
-import { capSize } from './menu.ts';
+import { binds, keyName, padName, sayKey, type Act, type Board, type Press } from '../input/keys.ts';
+import { sewable } from './font.ts';
+import { capSize, type Cell, type Item } from './menu.ts';
 import { page } from './page.ts';
 import { button, patch } from './patches.ts';
 import { INK, RED, sew, tape, wideOf } from './sewn.ts';
 
-/** What each thing is, on the keys, on a gamepad, and on the end of the keyboard that nobody is using. */
-const ROWS: readonly (readonly [string, string, string, string])[] = [
-  ['Walk', 'W A S D', 'left stick', 'arrow keys'],
-  ['Look about', 'mouse, or arrow keys', 'right stick', ''],
-  ['Jump, and climb', 'Space', 'A', '/'],
-  ['Throw yourself aside', 'Shift', 'B', ','],
-  ['Swing the Tongue', 'left button, or J', 'X', '.'],
-  ['Ring the Tongue', 'E', 'Y, or right trigger', 'Enter'],
-  ['See what they see', 'hold right button, or Q', 'hold left trigger', 'hold M'],
-  ['Stop a while', 'Esc', 'Start', 'Esc'],
+/** One thing that can be done; the things that have to be pressed to do it, one after another; and what each of those is asked for as. */
+interface Row {
+  label: string;
+  acts: readonly Act[];
+  asks: readonly string[];
+}
+export const ROWS: readonly Row[] = [
+  { label: 'Walk', acts: ['forward', 'left', 'back', 'right'], asks: ['which for forwards?', 'which for left?', 'which for back?', 'which for right?'] },
+  { label: 'Look about', acts: ['lookUp', 'lookLeft', 'lookDown', 'lookRight'], asks: ['which for up?', 'which for left?', 'which for down?', 'which for right?'] },
+  { label: 'Jump, and climb', acts: ['jump'], asks: ['press it now'] },
+  { label: 'Throw yourself aside', acts: ['dodge'], asks: ['press it now'] },
+  { label: 'Swing the Tongue', acts: ['strike'], asks: ['press it now'] },
+  { label: 'Ring the Tongue', acts: ['ring'], asks: ['press it now'] },
+  { label: 'See what they see', acts: ['glimpse'], asks: ['press it now'] },
+  { label: 'Stop a while', acts: ['pause'], asks: ['press it now'] },
 ];
 /** For as long as there is nobody else. */
-const FRIEND = ['A friend, by any fire', 'Enter', 'Start, on another one', ''] as const;
-const HEADS = ['', 'keys and mouse', 'gamepad', 'the other end of it'] as const;
+const FRIEND: Row = { label: 'A friend, by any fire', acts: [], asks: [] };
+/** What there is to do things with: a column each. */
+export type Column = Board | 'pad';
+const HEADS: Record<Column, string> = { keys: 'keys and mouse', pad: 'gamepad', half: 'the other end of it' };
 
-/** `two` is whether anybody is sitting there; and `half`, whether all they have is the other end of the keyboard. */
-export function handsCard(two = false, half = false): HTMLElement {
-  const size = capSize() * (half ? 0.64 : 0.72);
-  const gap = size * 2.1;
-  const lines = two ? ROWS : [...ROWS, FRIEND];
-  // Whoever has the end of the keyboard hasn't got a gamepad.
-  const third = half ? 3 : 2;
-  const col = ([0, 1, third] as const).map((i) => Math.max(...lines.map((r) => wideOf(r[i], size)), wideOf(HEADS[i], size)));
-  const row = size * (two ? 2.15 : 2);
-  const w = (col[0] as number) + (col[1] as number) + (col[2] as number) + gap * 2;
-  const c = tape(Array.from({ length: lines.length + 1 }, () => ''), { size, min: w, padX: size * 2, padY: size * 1.3 + (row - size * 1.62) * (lines.length / 2) }, Math.min(2, devicePixelRatio), 17);
-  const g = c.getContext('2d') as CanvasRenderingContext2D;
-  const x0 = size * 2;
-  const x1 = x0 + (col[0] as number) + gap;
-  const x2 = x1 + (col[1] as number) + gap;
-  const y0 = size * 2.3;
-  sew(g, `*${HEADS[1]}*`, x1, y0, size, INK, 3);
-  sew(g, `*${HEADS[third]}*`, x2, y0, size, INK, 4);
-  lines.forEach((r, i) => {
-    const y = y0 + row * (i + 1);
-    sew(g, r[0], x0, y, size, INK, 10 + i);
-    sew(g, r[1], x1, y, size, INK, 30 + i);
-    sew(g, r[third], x2, y, size, INK, 50 + i);
-  });
-  const f = document.createElement('figure');
-  f.style.cssText = 'margin:0 0 calc(var(--h) * 2.4)';
-  const cap = document.createElement('figcaption');
-  cap.className = 'sr';
-  cap.textContent = lines.map((r) => `${r[0]}: ${r[1]}; ${half ? 'on the other end of the keyboard' : 'on a gamepad'}, ${r[third] || 'nothing'}.`).join(' ');
-  f.append(c, cap);
-  return f;
+const WHOLE: Record<string, string> = { Mouse0: 'left button', Mouse1: 'the wheel', Mouse2: 'right button' };
+const name = (c: string): string => WHOLE[c] ?? keyName(c, sewable);
+const uniq = (l: readonly string[]): string[] => [...new Set(l)];
+
+/** What does it, in words. `held` is whether seeing what they see has to be held on to. */
+function does(row: Row, on: Column, make: string, held: boolean): { text: string; fixed?: boolean } {
+  const [act] = row.acts;
+  if (!act) return { text: on === 'pad' ? 'Start, on another one' : 'Enter', fixed: true };
+  const hold = act === 'glimpse' && held ? 'hold ' : '';
+  if (on === 'pad') {
+    if (act === 'forward' || act === 'lookUp') return { text: (act === 'forward') === binds.crossed ? 'right stick' : 'left stick' };
+    if (act === 'pause') return { text: padName(make, 9) === 'Menu' ? 'Start' : padName(make, 9), fixed: true };
+    return { text: hold + uniq(binds.pad[act as Press].map((n) => padName(make, n))).join(', or ') };
+  }
+  const map = binds[on];
+  if (row.acts.length > 1) {
+    const each = row.acts.map((a) => map[a][0]).filter((c) => c !== undefined);
+    // Nobody at that end has anything to look about with. It looks where they are going.
+    if (!each.length) return { text: '—', fixed: true };
+    return { text: (act === 'lookUp' && on === 'keys' ? 'mouse, or ' : '') + each.map(name).join(' ') };
+  }
+  if (act === 'pause') return on === 'half' ? { text: 'Esc', fixed: true } : { text: uniq(map.pause.map(name)).join(', or ') };
+  // Two will do. There may be a third, for whoever finds it.
+  return { text: hold + uniq(map[act].filter((c) => c !== 'NumpadEnter').map(name)).slice(0, 2).join(', or ') };
+}
+
+/** Which of them somebody is choosing, and how far through it they have got. */
+export interface Asked {
+  row: number;
+  on: Column;
+  n: number;
+  /** They pressed something that nobody can have. */
+  no?: boolean;
+}
+
+export interface Told {
+  /** What there is to be told about. */
+  on: readonly Column[];
+  /** There is nobody else here yet, but there could be. */
+  alone: boolean;
+  /** Which of those somebody is looking at. */
+  col: { at: number };
+  /** What they are in the middle of changing, if they are. */
+  asked: () => Asked | null;
+  /** What sort of gamepad it is. */
+  make: () => string;
+  held: () => boolean;
+  act: (row: number, on: Column) => void;
+}
+
+/** The page itself: what is along the top of it, and a line for each thing there is to do. */
+export function handsPage({ on, alone, col, asked, make, held, act }: Told): { top: () => HTMLElement; items: Item[] } {
+  const rows = alone ? [...ROWS, FRIEND] : ROWS;
+  const size = (): number => Math.min(capSize() * 0.8, page.w / 58);
+  const cells = (r: Row, i: number): Cell[] =>
+    on.map((c) => {
+      const a = asked();
+      const { text, fixed } = does(r, c, make(), held());
+      if (a?.row === i && a.on === c) return { text: a.no ? 'not that one' : (r.asks[a.n] as string), aloud: a.no ? 'Not that one.' : `${r.label}: ${r.asks[a.n]}`, asking: true };
+      const aloud = `${HEADS[c]}, ${text.split(' ').map(sayKey).join(' ')}`;
+      return { text, aloud: fixed ? aloud : `${aloud}. Press to change it.`, ...(fixed ? { fixed } : {}) };
+    });
+  /** As wide as the widest thing that could be in it, so that nothing moves over when somebody changes something. */
+  const wide = (): number[] => {
+    const s = size();
+    return [Math.max(...rows.map((r) => wideOf(r.label, s))), ...on.map((c) => Math.max(wideOf(HEADS[c], s), wideOf('which for forwards?', s), ...rows.map((r) => wideOf(does(r, c, make(), held()).text, s))))];
+  };
+  const top = (): HTMLElement => {
+    const s = size();
+    const [first = 0, ...rest] = wide();
+    const gap = s * 2.1;
+    const strip = tape([''], { size: s, padX: s * 1.5, padY: s * 0.5, min: first + rest.reduce((n, w) => n + w + gap, 0) }, Math.min(2, devicePixelRatio), 17);
+    strip.style.marginBottom = '-5px';
+    const g = strip.getContext('2d') as CanvasRenderingContext2D;
+    const y = s * 1.5;
+    let x = s * 1.5 + first + gap;
+    on.forEach((c, i) => {
+      sew(g, `*${HEADS[c]}*`, x, y, s, INK, 3 + i);
+      x += (rest[i] ?? 0) + gap;
+    });
+    return strip;
+  };
+  return { top, items: rows.map((r, i): Item => ({ kind: 'keys', label: r.label, size, wide, cells: () => cells(r, i), col, act: (c) => act(i, on[c] as Column) })) };
 }
 
 const FINGERS: readonly (readonly [Patch | 'walk' | 'look', string, string])[] = [

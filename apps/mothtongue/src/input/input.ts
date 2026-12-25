@@ -2,10 +2,11 @@
 
 import type { Intent } from '../sim/types.ts';
 import { clamp } from '../sim/vec.ts';
+import { sewable } from '../ui/font.ts';
 import { Glass, arrange, type Patch } from './glass.ts';
+import { binds, bound, keyName, laidOut, padName, type Act, type Board, type Press } from './keys.ts';
 import type { Seat } from './seat.ts';
 
-export type Act = 'forward' | 'back' | 'left' | 'right' | 'lookLeft' | 'lookRight' | 'lookUp' | 'lookDown' | 'jump' | 'dodge' | 'strike' | 'ring' | 'glimpse' | 'pause';
 export type Nav = 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'pause';
 export type Device = 'keys' | 'pad' | 'touch';
 
@@ -23,33 +24,6 @@ export interface Hands {
   thump(strong: number, weak: number, ms: number): void;
 }
 
-/** Physical keys, so that they sit under the same fingers on every layout. */
-export const KEYS: Record<Act, readonly string[]> = {
-  forward: ['KeyW'],
-  back: ['KeyS'],
-  left: ['KeyA'],
-  right: ['KeyD'],
-  lookLeft: ['ArrowLeft'],
-  lookRight: ['ArrowRight'],
-  lookUp: ['ArrowUp'],
-  lookDown: ['ArrowDown'],
-  jump: ['Space'],
-  dodge: ['ShiftLeft', 'ShiftRight'],
-  strike: ['Mouse0', 'KeyJ'],
-  ring: ['KeyE', 'KeyK', 'Mouse1'],
-  glimpse: ['Mouse2', 'KeyQ', 'KeyL'],
-  pause: ['Escape', 'KeyP'],
-};
-
-/** Standard gamepad buttons. */
-export const DOES: Partial<Record<Act, readonly number[]>> = {
-  jump: [0],
-  dodge: [1, 5],
-  strike: [2],
-  ring: [3, 7],
-  glimpse: [6, 4],
-  pause: [9],
-};
 const GLASS: Partial<Record<Act, Patch>> = { jump: 'jump', dodge: 'dodge', strike: 'strike', ring: 'ring', glimpse: 'glimpse' };
 const PAD_NAV: readonly (readonly [number, Nav])[] = [
   [12, 'up'],
@@ -77,16 +51,38 @@ export function push(x: number, y: number): { mx: number; my: number } {
   const m = Math.max(1, Math.hypot(x, y));
   return { mx: x / m, my: y / m };
 }
-export const stickOf = (p: Gamepad): { x: number; y: number } => stick(p.axes[0] ?? 0, p.axes[1] ?? 0);
+const axes = (p: Gamepad, right: boolean): { x: number; y: number } => (right ? stick(p.axes[2] ?? 0, p.axes[3] ?? 0) : stick(p.axes[0] ?? 0, p.axes[1] ?? 0));
+export const stickOf = (p: Gamepad): { x: number; y: number } => axes(p, binds.crossed);
 /** The other one, which is slower in the middle than it is at the edge. */
 export function TURNS(p: Gamepad): { x: number; y: number } {
-  const r = stick(p.axes[2] ?? 0, p.axes[3] ?? 0);
+  const r = axes(p, !binds.crossed);
   const curve = (v: number): number => Math.sign(v) * Math.abs(v) ** 1.6;
   return { x: curve(r.x), y: curve(r.y) };
 }
-/** What is painted on the buttons of one of those. */
-export const namesOn = (id: string): Record<'ring' | 'strike' | 'jump' | 'glimpse', string> =>
-  /054c|sony|dual|playstation/i.test(id) ? { ring: '△', strike: '□', jump: '×', glimpse: 'L2' } : { ring: 'Y', strike: 'X', jump: 'A', glimpse: 'LT' };
+/** What it says on the first of whatever does that, or on the first of them that isn't part of a mouse. */
+const written = (codes: readonly string[], act: Act): string => {
+  const it = (act === 'strike' ? codes[0] : (codes.find((c) => !c.startsWith('Mouse') && c !== 'Escape') ?? codes[0])) ?? '';
+  return it && keyName(it, sewable);
+};
+/** The one to put on a tag, for any of the things that have tags. */
+export const tagOf = (act: Press, on: Board | { pad: string }): string => (typeof on === 'string' ? written(binds[on][act], act) : padName(on.pad, binds.pad[act][0] ?? 0));
+
+/** For anybody who would sooner press a thing once than hold it down: on, until it is pressed again. */
+export class Latch {
+  /** Whether they would. */
+  wanted = false;
+  private on = false;
+  private was = false;
+  now(down: boolean): boolean {
+    if (!this.wanted) return down;
+    if (down && !this.was) this.on = !this.on;
+    this.was = down;
+    return this.on;
+  }
+  off(): void {
+    this.on = this.was = false;
+  }
+}
 
 export class Input implements Hands {
   device: Device = 'keys';
@@ -113,6 +109,8 @@ export class Input implements Hands {
   readonly glass = new Glass(arrange(innerWidth, innerHeight));
   spot: (e: { clientX: number; clientY: number }) => { x: number; y: number } = (e) => ({ x: e.clientX, y: e.clientY });
 
+  /** Whether seeing what they see has to be held on to. */
+  readonly latch = new Latch();
   private readonly down = new Set<string>();
   private readonly fresh = new Set<string>();
   private readonly at: HTMLElement;
@@ -132,6 +130,11 @@ export class Input implements Hands {
 
   constructor(at: HTMLElement) {
     this.at = at;
+    this.overhear();
+    (navigator as unknown as { keyboard?: { getLayoutMap?: () => Promise<ReadonlyMap<string, string>> } }).keyboard?.getLayoutMap?.().then(
+      (l) => (laidOut(l), this.onDevice(this.device)),
+      () => undefined,
+    );
     window.addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const { other } = this;
@@ -145,10 +148,10 @@ export class Input implements Hands {
       if (other?.kind !== 'keys') this.use('keys');
       // If it was what sent a menu away, that is all it was for.
       if (!this.live || e.defaultPrevented) return;
-      if (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'Tab') e.preventDefault();
+      if (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'Tab' || bound(e.code)) e.preventDefault();
       if (e.repeat) return;
       this.keyed = performance.now();
-      if (KEYS.pause.includes(e.code)) {
+      if (binds.keys.pause.includes(e.code)) {
         this.onNav('pause');
         return;
       }
@@ -201,6 +204,51 @@ export class Input implements Hands {
       // It was put down, and not dropped.
       else if (this.live && !this.free) this.onLost();
     });
+  }
+
+  /** Somebody is choosing what to do something with. The next thing they press is what they mean, and is for nothing else. */
+  private chosen: { on: Board | 'pad'; done: (what: string | number | null) => void } | null = null;
+  /** And whatever comes of having pressed it, for a moment after. */
+  private deaf = 0;
+
+  get choosing(): boolean {
+    return this.chosen !== null;
+  }
+  choose(on: Board | 'pad', done: (what: string | number | null) => void): void {
+    this.chosen = { on, done };
+  }
+  private picks(what: string | number | null): void {
+    const { chosen } = this;
+    this.chosen = null;
+    this.deaf = performance.now() + 350;
+    chosen?.done(what);
+  }
+  private overhear(): void {
+    const mine = (e: Event): boolean => {
+      if (!this.chosen && !(performance.now() < this.deaf && e.type !== 'keydown')) return false;
+      if (e.cancelable) e.preventDefault();
+      e.stopImmediatePropagation();
+      return this.chosen !== null;
+    };
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (!mine(e) || e.repeat || /^(Control|Alt|Meta|OS)/.test(e.code)) return;
+        // Anything at all on the keyboard is how to say never mind, to a gamepad.
+        this.picks(e.code === 'Escape' || this.chosen?.on === 'pad' ? null : e.code);
+      },
+      { capture: true },
+    );
+    window.addEventListener(
+      'mousedown',
+      (e) => {
+        if (mine(e)) this.picks(this.chosen?.on === 'keys' ? `Mouse${e.button}` : null);
+      },
+      { capture: true },
+    );
+    for (const t of ['mouseup', 'click', 'auxclick', 'contextmenu'] as const) window.addEventListener(t, mine, { capture: true });
+    // A finger hasn't got any keys on it.
+    window.addEventListener('pointerdown', (e) => this.chosen && e.pointerType === 'touch' && this.picks(null), { capture: true });
   }
 
   /** After a tap a browser pretends that there was a mouse. */
@@ -267,7 +315,7 @@ export class Input implements Hands {
     const p = this.pad();
     const l = p ? stick(p.axes[0] ?? 0, p.axes[1] ?? 0) : { x: 0, y: 0 };
     const b = (n: number): number => (p?.buttons[n]?.pressed ? 1 : 0);
-    const k = (...a: Act[]): number => (a.some((x) => KEYS[x].some((c) => this.down.has(c) || this.fresh.has(c))) ? 1 : 0);
+    const k = (...a: Act[]): number => (a.some((x) => binds.keys[x].some((c) => this.down.has(c) || this.fresh.has(c))) ? 1 : 0);
     return { x: clamp(k('right', 'lookRight') - k('left', 'lookLeft') + l.x + b(15) - b(14), -1, 1), y: clamp(k('forward', 'lookUp') - k('back', 'lookDown') - l.y + b(12) - b(13), -1, 1) };
   }
 
@@ -306,6 +354,7 @@ export class Input implements Hands {
     this.fresh.clear();
     this.glass.letGo();
     this.other?.letGo();
+    this.latch.off();
     this.dx = this.dy = 0;
   }
 
@@ -334,23 +383,25 @@ export class Input implements Hands {
   }
 
   /** What to press, as it is written on the thing itself. Nothing at all is written on glass. */
-  keyFor(act: 'ring' | 'strike' | 'jump'): string | null {
+  keyFor(act: Press): string | null {
     if (this.device === 'touch') return null;
-    if (this.device === 'keys') return { ring: 'E', strike: 'Click', jump: 'Space' }[act];
-    return namesOn(this.padId)[act];
+    return tagOf(act, this.device === 'keys' ? 'keys' : { pad: this.padId });
+  }
+  /** Whichever of those it is, by whatever it calls itself. */
+  get make(): string {
+    return this.pad()?.id ?? this.padId;
   }
 
   /** And the one for looking, which is also the one for pulling. */
   get glimpseKey(): string | null {
-    if (this.device === 'touch') return null;
-    return this.device === 'keys' ? 'Q' : namesOn(this.padId).glimpse;
+    return this.keyFor('glimpse');
   }
 
   private is(a: Act, pad: Gamepad | null): boolean {
-    if (this.other?.kind !== 'keys' && KEYS[a].some((k) => (this.down.has(k) || this.fresh.has(k)) && !this.other?.takes(k))) return true;
+    if (this.other?.kind !== 'keys' && binds.keys[a].some((k) => (this.down.has(k) || this.fresh.has(k)) && !this.other?.takes(k))) return true;
     const patch = GLASS[a];
     if (patch && this.glass.is(patch)) return true;
-    return (DOES[a] ?? []).some((b) => (pad?.buttons[b]?.value ?? 0) > 0.35);
+    return a in binds.pad && binds.pad[a as Press].some((b) => (pad?.buttons[b]?.value ?? 0) > 0.35);
   }
 
   /** Call once a frame, before anything else. Tells the menus about the pad. */
@@ -372,15 +423,22 @@ export class Input implements Hands {
     const now = p.buttons.map((b) => b.value > 0.35);
     const l = stick(p.axes[0] ?? 0, p.axes[1] ?? 0);
     const r = stick(p.axes[2] ?? 0, p.axes[3] ?? 0);
+    if (this.chosen?.on === 'pad') {
+      const got = now.findIndex((on, b) => on && !this.padWas[b]);
+      this.padWas = now;
+      if (got >= 0) this.picks(got === 9 ? null : got);
+      return;
+    }
     if (now.some(Boolean) || l.x || l.y || r.x || r.y) this.use('pad');
-    for (const [b, n] of PAD_NAV) if (now[b] && !this.padWas[b]) this.onNav(n);
+    if (this.chosen && [1, 9].some((b) => now[b] && !this.padWas[b])) this.picks(null);
+    else if (!this.chosen) for (const [b, n] of PAD_NAV) if (now[b] && !this.padWas[b]) this.onNav(n);
     this.padWas = now;
     // The stick walks through a menu too, and keeps walking if it is held.
     const dir = Math.abs(l.y) > 0.6 ? (l.y < 0 ? 'up' : 'down') : Math.abs(l.x) > 0.6 ? (l.x < 0 ? 'left' : 'right') : '';
     this.repeat -= dt;
     if (dir && (dir !== this.stickWas || this.repeat <= 0)) {
       this.repeat = dir === this.stickWas ? 0.14 : 0.38;
-      if (!this.live) this.onNav(dir as Nav);
+      if (!this.live && !this.chosen) this.onNav(dir as Nav);
     }
     this.stickWas = dir;
   }
@@ -442,7 +500,7 @@ export class Input implements Hands {
     const l = p ? stickOf(p) : { x: 0, y: 0 };
     const k = (a: Act): number => (this.is(a, null) ? 1 : 0);
     const thumb = this.glass.stick;
-    return { ...push(k('right') - k('left') + l.x + thumb.mx, k('forward') - k('back') - l.y + thumb.my), view, jump: this.is('jump', p), dodge: this.is('dodge', p), strike: this.is('strike', p), ring: this.is('ring', p), glimpse: this.is('glimpse', p) };
+    return { ...push(k('right') - k('left') + l.x + thumb.mx, k('forward') - k('back') - l.y + thumb.my), view, jump: this.is('jump', p), dodge: this.is('dodge', p), strike: this.is('strike', p), ring: this.is('ring', p), glimpse: this.latch.now(this.is('glimpse', p)) };
   }
 
   /** The world has seen every key that was tapped, however briefly. */

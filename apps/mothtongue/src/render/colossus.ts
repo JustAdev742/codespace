@@ -768,7 +768,7 @@ export class Colossus {
   }
 
   /** `dt` is how long that was for him. */
-  update(world: World, dt: number, eye: THREE.Vector3, wind: THREE.Vector3): void {
+  update(world: World, dt: number, wind: THREE.Vector3): void {
     const up = world.upland;
     this.here = up !== null && up.grutch.k > LEAST + 0.02;
     if (!up || !this.here) {
@@ -811,9 +811,7 @@ export class Colossus {
       this.all.update(2, 1, 100);
       this.all.update(1, 1, 100);
     }
-    const dist = Math.hypot(eye.x - at.x, eye.z - at.z);
-    // From down the road one of his is as big as eight of anybody else's.
-    const share = 4 + 5 * big;
+    this.big = big;
     this.all.update(dt, to, 0.9, 1.5, 0.6);
     this.gilding.update(dt, g.gold, 0.5, 0.5, 0.6);
     this.tears.update(dt, g.weep, 0.8, 0.8, 0.7);
@@ -821,10 +819,19 @@ export class Colossus {
     for (const e of [this.all, this.gilding, this.tears]) {
       e.fly.value = 0.55 * big;
       e.glow.value = 1;
-      e.seen(dist, share);
     }
     this.group.visible = true;
   }
+
+  /** How much of it is worth sewing, from as far away as this looks. From down the road one of his stitches is as big as eight of anybody else's. */
+  seen(eye: THREE.Vector3, k: number): void {
+    const from = Math.hypot(eye.x - this.body.pos.x, eye.z - this.body.pos.z) * k;
+    for (const e of [this.all, this.gilding, this.tears]) {
+      e.seen(from, 3.4 + 3.6 * this.big);
+      e.ribbon(from > 3.4 * this.big + 1.5);
+    }
+  }
+  private big = 1;
 
   /** Somewhere in the world, to him. */
   private to(p: { x: number; y: number; z: number }, out: THREE.Vector3): THREE.Vector3 {

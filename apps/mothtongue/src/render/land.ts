@@ -639,6 +639,7 @@ export const leafy = (reach = 0): THREE.Material =>
     bump: 0.4,
     key: reach > 0 ? `tuft${reach}` : 'tuft',
     side: THREE.DoubleSide,
+    declare: reach > 0 ? 'uniform float uMown;' : '',
     sway: /* glsl */ `
 #ifdef USE_INSTANCING
 {
@@ -651,7 +652,7 @@ export const leafy = (reach = 0): THREE.Material =>
   transformed.y -= 0.45 * dot(over, over) / max(0.3, position.y);
   // A stalk an inch from the lens is a tree.
   transformed *= smoothstep(0.9, 1.9, distance(root, cameraPosition));${reach > 0 ? `
-  transformed *= smoothstep(${reach.toFixed(1)}, ${(reach * 0.62).toFixed(1)}, distance(root.xz, cameraPosition.xz));` : ''}
+  transformed *= smoothstep(${reach.toFixed(1)}, ${(reach * 0.62).toFixed(1)}, distance(root.xz, cameraPosition.xz) / uMown);` : ''}
 }
 #endif`,
   });

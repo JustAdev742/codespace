@@ -6,6 +6,7 @@ import { ahead } from '../player/ahead.ts';
 import { Sound } from '../audio/sound.ts';
 import { arrange } from '../input/glass.ts';
 import { Input, type Nav } from '../input/input.ts';
+import { asTheyWere, binds, rebind, repress, type Act, type Board, type Press } from '../input/keys.ts';
 import { Seat, type Kind } from '../input/seat.ts';
 import { night as light } from '../render/paint.ts';
 import { Print } from '../render/post.ts';
@@ -26,15 +27,15 @@ import { songOf } from '../sim/town.ts';
 import { clamp, forward, lerp, rightOf, smooth, wrap, yawTo } from '../sim/vec.ts';
 import { POURED } from '../sim/words/home.ts';
 import { NAMES } from '../sim/words/names.ts';
-import { Captions, type Box, type Spot } from '../ui/captions.ts';
-import { glassCard, handsCard } from '../ui/hands.ts';
+import { Captions, sample, type Box, type Spot } from '../ui/captions.ts';
+import { ROWS, glassCard, handsPage, type Asked, type Column } from '../ui/hands.ts';
 import { Menu, capSize, type Page } from '../ui/menu.ts';
 import { fingers, lay, onTurn, page, spot } from '../ui/page.ts';
 import { Leans, type Keys } from '../ui/leaning.ts';
 import { Patches, hat, patch } from '../ui/patches.ts';
 import { Seam } from '../ui/seam.ts';
 import { LINEN, PALE, badge, bare, cap, clapper, tape, weave, wideOf } from '../ui/sewn.ts';
-import { keepSettings, readSettings, type Settings } from '../ui/settings.ts';
+import { keepSettings, readSettings, wordsAt, type Settings } from '../ui/settings.ts';
 import { Album } from './album.ts';
 import { FOV, type Eye } from './camera.ts';
 import { ClayRoom, makeClay } from './clay.ts';
@@ -44,6 +45,7 @@ import { Hearth } from './hearth.ts';
 import { afterwards, byMorning, onward, remember, soFar, tonight, unheardOf, whereNext, type Nights, type Where } from '../sim/nights.ts';
 import { keepLife, readLife, type Kept } from './keep.ts';
 import { nameOf } from './names.ts';
+import { keepStill, still } from './still.ts';
 import { Night } from './night.ts';
 import { heard } from './pass.ts';
 import { Show, type Cast, type Shot } from './show.ts';
@@ -107,6 +109,7 @@ export function titleShot(t: number): Shot {
   const f = forward(AWAY);
   const s = rightOf(AWAY);
   const back = 8;
+  if (still.on) t = 0;
   const side = 0.12 * Math.sin(t * 0.17);
   const x = START.x + f.x * back + s.x * side;
   const z = START.z + f.z * back + s.z * side;
@@ -313,8 +316,12 @@ export class Game {
   }
 
   private apply(): void {
-    for (const i of [this.input, this.input.other]) if (i) [i.speed, i.flip] = [0.35 + this.set.look * 0.13, this.set.flip];
-    this.sound.settings(this.set.sound, this.set.music);
+    const { set } = this;
+    for (const i of [this.input, this.input.other]) if (i) [i.speed, i.flip, i.latch.wanted] = [0.35 + set.look * 0.13, set.flip, set.once];
+    this.sound.settings(set.sound, set.music);
+    this.words.scale = wordsAt(set.words);
+    Object.assign(binds, set.keys);
+    keepStill(set.still);
   }
 
   private to(s: Stage): void {
@@ -824,7 +831,7 @@ export class Game {
       items: [
         ...start,
         { kind: 'go', label: 'Controls', act: () => this.menu.open(this.hands(() => this.menu.open(this.front(n)), 'lower')) },
-        { kind: 'go', label: 'Sound and camera', act: () => this.menu.open(this.dials(() => this.menu.open(this.front(n + 1)), 'lower')) },
+        { kind: 'go', label: 'Sound and sight', act: () => this.menu.open(this.dials(() => this.menu.open(this.front(n + 1)), 'lower')) },
       ],
     };
   }
@@ -848,28 +855,80 @@ export class Game {
     });
   }
 
+  /** What somebody is in the middle of saying ought to be done with something else, and which side of the page they are on. */
+  private asked: Asked | null = null;
+  private readonly column = { at: 0 };
+
   /** Both of these keep clear of the title when they are opened under it. */
   private hands(back: () => void, at: Page['at'] = 'side'): Page {
-    const top = (): HTMLElement => (this.input.device === 'touch' ? glassCard() : handsCard(this.input.other !== null, this.input.other?.kind === 'half'));
-    return { name: 'Controls', at, top: top(), again: top, back, items: [{ kind: 'go', label: 'Back', act: back }] };
+    const { input } = this;
+    if (input.device === 'touch') return { name: 'Controls', at, top: glassCard(), again: glassCard, back, items: [{ kind: 'go', label: 'Back', act: back }] };
+    const on: readonly Column[] = ['keys', input.other?.kind === 'half' ? 'half' : 'pad'];
+    this.column.at = input.device === 'pad' ? 1 : 0;
+    const { top, items } = handsPage({ on, alone: !input.other, col: this.column, asked: () => this.asked, make: () => input.make, held: () => !this.set.once, act: (row, c) => this.change(row, c) });
+    const undo = (): void => {
+      asTheyWere();
+      this.changed();
+    };
+    return { name: 'Controls', at, top: top(), again: top, back, snug: true, items: [...items, { kind: 'go', label: 'As they were', act: undo }, { kind: 'go', label: 'Back', act: back }] };
+  }
+
+  /** Something is done with something else from now on. */
+  private changed(): void {
+    this.set.keys = structuredClone(binds);
+    keepSettings(this.set);
+    this.tag();
+    this.menu.retop();
+    this.menu.refresh();
+  }
+
+  /** They would sooner that were something else. Then it is whatever they press next. */
+  private change(row: number, on: Column): void {
+    const { acts } = ROWS[row] as (typeof ROWS)[number];
+    if (on === 'pad' && acts.length > 1) {
+      binds.crossed = !binds.crossed;
+      return this.changed();
+    }
+    const a: Asked = (this.asked = { row, on, n: 0 });
+    const ask = (): void =>
+      this.input.choose(on, (what) => {
+        const act = acts[a.n] as Act;
+        const ok = what !== null && (typeof what === 'number' ? repress(act as Press, what) : rebind(on as Board, act, what));
+        a.no = what !== null && !ok;
+        if (ok) a.n++;
+        if (what === null || a.n >= acts.length) this.asked = null;
+        else ask();
+        if (ok) return this.changed();
+        this.menu.refresh();
+      });
+    ask();
+    this.menu.refresh();
   }
 
   private dials(back: () => void, at: Page['at'] = 'side'): Page {
     const s = this.set;
+    // Somebody saying something, as big as they would be saying it.
+    const says = (): HTMLElement => sample(wordsAt(s.words));
     const keep = (f: () => void) => (): void => {
       f();
       keepSettings(s);
       this.apply();
     };
     return {
-      name: 'Sound and camera',
+      name: 'Sound and sight',
       at,
       back,
+      top: says(),
+      again: says,
+      snug: true,
       items: [
         { kind: 'dial', label: 'Everything you hear', value: s.sound, set: (v) => keep(() => (s.sound = v))() },
         { kind: 'dial', label: 'The ballad', value: s.music, set: (v) => keep(() => (s.music = v))() },
+        { kind: 'dial', label: 'How big the words are', value: s.words, set: (v) => keep(() => ((s.words = v), this.menu.retop()))() },
         { kind: 'dial', label: 'How fast you look', value: s.look, set: (v) => keep(() => (s.look = v))() },
         { kind: 'flip', label: 'Push up to look', on: s.flip, yes: 'down', no: 'up', set: (v) => keep(() => (s.flip = v))() },
+        { kind: 'flip', label: 'See what they see', on: s.once, yes: 'press it once', no: 'hold it down', set: (v) => keep(() => (s.once = v))() },
+        { kind: 'flip', label: 'Things that needn’t move', on: s.still, yes: 'don’t', no: 'do', set: (v) => keep(() => (s.still = v))() },
         { kind: 'go', label: 'Back', act: back },
       ],
     };
@@ -886,7 +945,7 @@ export class Game {
         ...this.back(),
         ...(this.night && mayLeave(this.night.world) ? [{ kind: 'go' as const, label: 'Goodnight to the one in the hat', act: () => (this.goodnight(), this.carryOn()) }] : []),
         { kind: 'go', label: 'Controls', act: () => this.menu.open(this.hands(() => this.menu.open(this.rest(this.night?.world.heroes[1] ? 3 : 2)))) },
-        { kind: 'go', label: 'Sound and camera', act: () => this.menu.open(this.dials(() => this.menu.open(this.rest(this.night?.world.heroes[1] ? 4 : 3)))) },
+        { kind: 'go', label: 'Sound and sight', act: () => this.menu.open(this.dials(() => this.menu.open(this.rest(this.night?.world.heroes[1] ? 4 : 3)))) },
         { kind: 'go', label: 'Quit', act: () => this.turn(() => this.toTitleAgain()) },
       ],
     };
@@ -947,7 +1006,7 @@ export class Game {
       const w = night.world;
       // Anybody who has seen it before can be on their way.
       const keen = Math.hypot(night.hero.vel.x, night.hero.vel.z) > 0.6 || w.cries > 0 || night.hero.state !== 'move' || eye.held;
-      k = Math.min(1, k + (dt / ROUND) * (keen ? 2.6 : 1));
+      k = still.on ? 1 : Math.min(1, k + (dt / ROUND) * (keen ? 2.6 : 1));
       if (k >= 1) night.shot = null;
       if (this.show) this.show.turning = k < 0.86;
       return round(from, eye, k);
@@ -982,7 +1041,7 @@ export class Game {
       items: [
         { kind: 'go', label: 'Carry on', act: on },
         { kind: 'go', label: 'Controls', act: () => this.menu.open(this.hands(again(1))) },
-        { kind: 'go', label: 'Sound and camera', act: () => this.menu.open(this.dials(again(2))) },
+        { kind: 'go', label: 'Sound and sight', act: () => this.menu.open(this.dials(again(2))) },
       ],
     });
     this.menu.open(rest());

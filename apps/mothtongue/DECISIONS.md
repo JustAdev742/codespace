@@ -409,3 +409,9 @@ One line each, newest last. Later plot is left out on purpose.
 - Whatever is being made behind the picture gets a fair share of however long a picture takes on that machine, not five thousandths of a second whatever the machine; and when somebody is only waiting for it, it gets nearly all of it.
 - Nothing is painted behind a shut eye, and a title nobody can get past yet is painted only now and then on anything that finds painting slow. The last act, opened by its address on a computer with no graphics card, went from more than nine minutes to under two.
 - Writing isn't made any plainer for being further off. It is either there to be read or it isn't there. (For a while it hadn't been, on anything, from eight paces, and I had looked straight at the pictures.)
+- A key given to something new swaps with whatever was using it. Nobody is told off, asked if they are sure, or left with a thing they can't do.
+- "Things that needn't move" stops the picture moving and nothing else. Nobody in it goes any slower, because when things happen is what the game is.
+- Somebody else's thread lies across the grain, so that a borrowed detail can be told from her own by anybody, in any light.
+- Gold on gold is no compliment. A crown that is well spoken of gets pearls.
+- Yarn that is only talk has lumps in it. Thread that is what somebody saw is smooth, and stays gold.
+- With two players the grass is thinner and what is far off is plainer, since each of them has only half the page to look at it on.

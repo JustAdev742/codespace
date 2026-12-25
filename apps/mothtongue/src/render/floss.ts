@@ -26,6 +26,8 @@ export interface Strand {
   loose: number;
   /** Running stitch, if it isn't nought: over and under, this many metres at a time. Less than nought, and it runs. */
   dash: number;
+  /** Spun out of what somebody said, and not out of anything they saw: it has lumps in it. */
+  slub: boolean;
   /** There is a needle on the end of it for as long as it is on its way. */
   needle: boolean;
   seed: number;
@@ -64,10 +66,12 @@ void main() {
   vec3 tan = normalize((c - a) * u + (b - c) * t + vec3(0.0, 1e-4, 0.0));
   float hang = 4.0 * u * t;
   float seed = fMore.z;
+  bool lumpy = fMore.y > 1.5;
+  float loose = fMore.y - (lumpy ? 2.0 : 0.0);
   // It is only thread. It stirs.
-  float stir = (0.012 + 0.16 * fMore.y) * hang * min(len, 4.0) * 0.5;
+  float stir = (0.012 + 0.16 * loose) * hang * min(len, 4.0) * 0.5;
   vec3 wave = vec3(sin(t * 9.0 + uTime * 2.3 + seed * 30.0), cos(t * 7.0 + uTime * 1.9 + seed * 17.0), sin(t * 8.0 - uTime * 2.1 + seed * 9.0));
-  p += wave * stir + uWind * 0.05 * hang * (0.4 + fMore.y);
+  p += wave * stir + uWind * 0.05 * hang * (0.4 + loose);
   vec3 v = cameraPosition - p;
   float dist = length(v);
   v /= dist;
@@ -76,6 +80,7 @@ void main() {
   float ends = smoothstep(0.0, 0.03, x) * smoothstep(1.0, 0.97, x);
   // Never thinner than can be seen, and never a hawser because it happens to pass close to whoever is looking.
   float w = max(min(fA.w, dist * 0.0107 / projectionMatrix[1][1]), dist * uPixel * 1.5) * mix(0.35, 1.0, ends);
+  if (lumpy) w *= mix(0.72, 2.5, pow(0.5 + 0.5 * sin(6.28318 * (x * 4.4 + seed)), 5.0));
   // One that comes past the lens on its way to somebody behind it stops short, or it is all anybody would see.
   w *= smoothstep(uClose.x, uClose.y, dist);
   p += side * s * w * 0.5;
@@ -215,7 +220,7 @@ export class Floss {
   }
 
   add(o: Partial<Strand> & Pick<Strand, 'live'>): Strand {
-    const s: Strand = { a: new V(), b: new V(), c: new V(), width: 0.014, color: [1, 0.7, 0.25], glow: 0.5, tail: 0, head: 1, pulse: -9, loose: 0, dash: 0, needle: false, seed: (this.made++ * 0.618) % 1, ...o };
+    const s: Strand = { a: new V(), b: new V(), c: new V(), width: 0.014, color: [1, 0.7, 0.25], glow: 0.5, tail: 0, head: 1, pulse: -9, loose: 0, dash: 0, slub: false, needle: false, seed: (this.made++ * 0.618) % 1, ...o };
     this.strands.push(s);
     if (this.strands.length > MAX) this.strands.shift();
     return s;
@@ -250,7 +255,7 @@ export class Floss {
       this.at.fB.setXYZW(n, s.b.x, s.b.y, s.b.z, Math.min(1, s.head));
       this.at.fC.setXYZW(n, s.c.x, s.c.y, s.c.z, Math.max(0, s.tail));
       this.at.fCol.setXYZW(n, s.color[0], s.color[1], s.color[2], s.glow);
-      this.at.fMore.setXYZW(n, s.pulse, s.loose, s.seed, s.dash);
+      this.at.fMore.setXYZW(n, s.pulse, Math.min(1.4, s.loose) + (s.slub ? 2 : 0), s.seed, s.dash);
       n++;
     }
     this.strands.length = 0;

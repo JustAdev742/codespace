@@ -87,6 +87,19 @@ const SHAPES: Record<string, string> = {
   '△': '-.6,.6 6.4,12 12.2,.6 .6,.6',
   '□': '-.9,.9 .9,11.3 11.3,11.3 11.3,.9 .9,.9',
   '×': '-.8,9 6.8,1.2|-6.8,9 .8,1.2',
+  '○': 'o6.1,12 2.3,10.3 .8,6.2 2.3,2.1 6.1,.4 9.9,2.1 11.4,6.2 9.9,10.3',
+  '←': '-9.9,5.6 .6,5.6|-4.6,9.6 .6,5.6 4.6,1.6',
+  '→': '-.6,5.6 9.9,5.6|-5.9,9.6 9.9,5.6 5.9,1.6',
+  '↑': '-4.4,0 4.4,11.2|-.4,7.2 4.4,11.2 8.4,7.2',
+  '↓': '-4.4,11.2 4.4,0|-.4,4 4.4,0 8.4,4',
+  '=': '-.6,7 7.4,7|-.6,3.6 7.4,3.6',
+  '[': '-4,15 1,15 1,-1.6 4,-1.6',
+  ']': '-.6,15 3.6,15 3.6,-1.6 .6,-1.6',
+  '\\': '-6.2,-1.5 .2,15',
+  '`': '-.6,14.6 3.2,11.6',
+  '<': '-7,9.4 .8,5.2 7,1',
+  '#': '-3.2,13 1.6,1|-7.4,13 5.8,1|-.6,9.4 9,9.4|-0,4.8 8.4,4.8',
+  '^': '-.8,10 4,14 7.2,10',
 };
 
 export type Pt = [number, number];
@@ -115,13 +128,33 @@ function curve(p: Pt[], closed: boolean): Pt[] {
   return out;
 }
 
+/** What goes over the letters that we haven't got: how far across from the middle, and how far above the top. Or under. */
+const OVER: Record<string, Pt[][]> = {
+  '\u0300': [[[-2, 4.6], [1, 2]]],
+  '\u0301': [[[2, 4.6], [-1, 2]]],
+  '\u0302': [[[-2.6, 2], [0, 4.6], [2.6, 2]]],
+  '\u0303': [[[-3, 2.4], [-1, 3.8], [1, 2.6], [3, 4]]],
+  '\u0308': [[[-2.6, 3.4], [-1.7, 1.9]], [[1.7, 3.4], [2.6, 1.9]]],
+  '\u030a': [[[0, 1.4], [-1.6, 3], [0, 4.6], [1.6, 3], [0, 1.4]]],
+  '\u030c': [[[-2.6, 4.6], [0, 2], [2.6, 4.6]]],
+  '\u0327': [[[0, -0.2], [0.8, -2.2], [-1.4, -3.2]]],
+};
+/** Whether there is a way of sewing it. */
+export const sewable = (ch: string): boolean => ch === ' ' || glyph(ch).strokes.length > 0;
+
 const made = new Map<string, Glyph>();
 
 export function glyph(ch: string): Glyph {
   let g = made.get(ch);
   if (g) return g;
   const src = SHAPES[ch];
-  if (!src) g = { strokes: [], width: ch === ' ' ? 5 : 4 };
+  const [bare, mark] = src ? [] : [...ch.normalize('NFD')];
+  // Somebody else's letter, which is one of ours with something over it.
+  if (bare && mark && SHAPES[bare] && OVER[mark]) {
+    const [on, over] = [glyph(bare), OVER[mark]];
+    const [x, y] = [on.width / 2, /[A-Zbdfhklt]/.test(bare) ? 14 : 9];
+    g = { strokes: [...on.strokes, ...over.map((l) => l.map((p): Pt => [x + p[0], (p[1] < 0 ? 0 : y) + p[1]]))], width: on.width };
+  } else if (!src) g = { strokes: [], width: ch === ' ' ? 5 : 4 };
   else {
     const strokes = src.split('|').map((s) => {
       const p = s

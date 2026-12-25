@@ -64,6 +64,7 @@ import type { Country } from './cast.ts';
 import { AWAY_FOR, Pane, type Worn } from './pane.ts';
 import type { Take } from './take.ts';
 import { SLIGHT, houseClear, rackClear, slightClear, thornClear } from './thorn.ts';
+import { still } from './still.ts';
 
 /** Where a picture is taken from. */
 export interface Shot {
@@ -1567,7 +1568,7 @@ export class Show {
     const b = world.country?.town.becoming ?? null;
     this.shod = b && b.said.some((d, i) => d.part === 'feet' && i <= b.done) ? b.hero : -1;
     night.uTime.value += dt;
-    night.uBoil.value = Math.floor(night.uTime.value * 8);
+    night.uBoil.value = still.on ? 0 : Math.floor(night.uTime.value * 8);
     this.print.uniforms.uTime.value = night.uTime.value;
     const slow = dt * world.pace;
     const at = { x: 0, y: 0, z: 0 };
@@ -1674,7 +1675,7 @@ export class Show {
     if (this.locals) this.locals.lost = this.colossus?.here && (world.upland?.grutch.k ?? 0) > 0.42 ? HIM : null;
     this.locals?.update(world, alpha, slow, this.wind, eyes);
     this.adored?.update(world, dt, slow, this.cam.position);
-    this.colossus?.update(world, slow, eyes[0] as THREE.Vector3, this.wind);
+    this.colossus?.update(world, slow, this.wind);
     this.uphillThings(world, slow);
     this.round(world, dt);
     this.stood(world);
@@ -1756,6 +1757,7 @@ export class Show {
     const lens = Math.tan((p.cam.fov * Math.PI) / 360) / Math.tan((50 * Math.PI) / 360);
     const small = this.small * (this.views.length > 1 ? HALVED : 1);
     this.told.forEach((t, i) => t.group.visible && t.seen(p.cam.position.distanceTo((this.heroes[i] as HeroActor).body.pos) * lens * small));
+    if (this.colossus?.here) this.colossus.seen(p.cam.position, lens * small);
     if (this.adored?.here) this.adored.seen(p.cam.position.distanceTo(this.adored.told.body.pos) * lens * small, p.cam.position, lens * small);
     if (this.grand?.here) {
       // As near as the nearest of it is.
@@ -2062,6 +2064,9 @@ export class Show {
     this.unpick(v);
   }
 
+  private readonly view = new THREE.Frustum();
+  private readonly lie = new THREE.Matrix4();
+
   /** Everything that depends on where the picture is being taken from, just before it is. */
   private ready(v: Pane, print: Print): void {
     const c = v.cam;
@@ -2081,9 +2086,16 @@ export class Show {
     night.uPixel.value = (2 * Math.tan((c.fov * Math.PI) / 360)) / print.target.height;
     const small = this.small * (two ? HALVED : 1);
     // Whatever has been set up is looked at for longer than anything that is going by.
-    thinner.look(c.position, small * (this.staged ? 0.8 : 1), v.who);
-    for (const a of this.heroes) a.body.fine(a.body.pos.distanceTo(c.position));
-    if (this.rival?.at) this.rival.a.body.fine(this.rival.a.body.pos.distanceTo(c.position));
+    thinner.look(c.position, small * (this.staged ? 0.8 : two ? 1.2 : 1), v.who);
+    // Nobody can see how carefully somebody has been made who is standing behind them.
+    c.updateMatrixWorld();
+    this.view.setFromProjectionMatrix(this.lie.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
+    for (const b of [...this.heroes.map((a) => a.body), ...(this.rival?.at ? [this.rival.a.body] : [])]) b.fine(b.within(this.view) ? b.pos.distanceTo(c.position) : 99);
+    night.uMown.value = two ? 0.6 : 1;
+    if (two) {
+      this.upland?.mow(c.position);
+      this.home?.mow(c.position);
+    }
     this.gold.ties[v.who]?.aim(c);
     for (const f of this.folk) if (f.body.shade.visible) f.body.show(true, f.body.pos.distanceTo(c.position) * small, wornOf(f.body).value > 0.98);
     // In a picture that has been arranged, whoever isn't near it isn't in focus either.

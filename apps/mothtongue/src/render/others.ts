@@ -4,7 +4,7 @@
 import type { Baked } from '../sculpt/jobs.ts';
 import { BONE } from '../sculpt/rig.ts';
 import type { P3 } from '../sculpt/shape.ts';
-import { FRAY, GILT, add, cross, face, leaf, mix, mul, norm, sat, spineOf, sub, through, tube } from './forms.ts';
+import { FRAY, GILT, add, cross, edging, face, leaf, mix, mul, norm, sat, spineOf, sub, through, tube } from './forms.ts';
 import { hash, noise3 } from './noise.ts';
 import { mixTint, tint } from './palette.ts';
 import { corner, curl, holdsOf, line } from './pieces.ts';
@@ -285,6 +285,14 @@ export function plates(like: Baked, joints: readonly P3[]): Pattern {
     const x = norm(cross(Math.abs(n[1]) > 0.8 ? [1, 0, 0] : [0, 1, 0], n));
     const y = cross(n, x);
     for (const m of both) o.stitch(add(p, n, 0.02 + 0.003 * m), mul(norm(add(mul(x, m), y)), 0.03), n, 0.013, brass, 0.32, ordOf(p, h) + 0.03, h);
+    // And a flower round it, if they were glad of her.
+    o.gilt = true;
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * TAU + 0.3;
+      const e = add(mul(x, Math.cos(a)), y, Math.sin(a));
+      o.stitch(add(add(p, n, 0.021), e, 0.033), mul(e, 0.036), n, 0.014, GILT, 0.5, ordOf(p, h) + 0.03, h);
+    }
+    o.gilt = false;
   }
   // What the plates come up to round her neck, and a cap of three on each shoulder that stands off it.
   for (const m of both)
@@ -427,6 +435,7 @@ export function mist(): Pattern {
       flutter: (v) => 0.055 * v * v,
       thick: 1.6,
       steps: 7,
+      ...(inner ? {} : { gilt: 0.046, giltFrom: 0.55 }),
     });
   }
   // A band of it at her belt, where she stops.
@@ -611,6 +620,8 @@ export function otherHead(like: Baked): Pattern {
   // Everything it says about a face is about hers. This one has only the one bone to it.
   for (let i = own; i < o.bone.length; i += 4) [o.bone[i], o.bone[i + 1], o.bone[i + 2]] = [0, 0, 0];
   curl(o, [0, 1.735, -0.02], [0, 1, 0.12], 0.075, hood, 0.9, { a: 0 });
+  // Its Sunday hood.
+  edging(o, (v) => [Math.sin(v * TAU) * 0.1, 1.51 + Math.cos(v * TAU) * 0.134, 0.168 + 0.014 * Math.cos(v * TAU)], (v) => norm([Math.sin(v * TAU), Math.cos(v * TAU), -0.35]), () => [0, 0, 1], 0.05, () => 0.5, () => ({ a: 0 }));
   // Where it has been sewn on. It doesn't look as if it will hold.
   const n = 22;
   for (const m of both) {

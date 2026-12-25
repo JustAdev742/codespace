@@ -2,6 +2,7 @@
 // and moves a real mouse, so that whatever a person's hands go through, its do too.
 
 import { MOUSE } from '../input/input.ts';
+import { binds, type Act } from '../input/keys.ts';
 import type { Intent, World } from '../sim/types.ts';
 import { wrap } from '../sim/vec.ts';
 import { Head } from './head.ts';
@@ -50,18 +51,23 @@ export class Fingers extends Head {
     this.press(this.think(world, dt), yaw, heading, this.watching(world));
   }
 
+  /** Whatever does that, on whatever it has been changed to. */
+  private does(act: Act, on: boolean): void {
+    this.key(binds.keys[act].find((c) => act === 'strike' || !c.startsWith('Mouse')) as string, on);
+  }
+
   /** Does with its fingers what it has made up its mind to do. */
   press(i: Intent, yaw: number, heading: number, watching = false): void {
     const [mx, my] = across(i.mx, i.my, wrap(heading - i.view));
-    this.key('KeyW', my > 0.36);
-    this.key('KeyS', my < -0.36);
-    this.key('KeyD', mx > 0.36);
-    this.key('KeyA', mx < -0.36);
-    this.key('Space', i.jump);
-    this.key('ShiftLeft', i.dodge);
-    this.key('Mouse0', i.strike);
-    this.key('KeyE', i.ring);
-    this.key('KeyQ', i.glimpse);
+    this.does('forward', my > 0.36);
+    this.does('back', my < -0.36);
+    this.does('right', mx > 0.36);
+    this.does('left', mx < -0.36);
+    this.does('jump', i.jump);
+    this.does('dodge', i.dodge);
+    this.does('strike', i.strike);
+    this.does('ring', i.ring);
+    this.does('glimpse', i.glimpse);
     const x = Math.round(wrap(yaw - i.view) / MOUSE);
     if (x !== 0 && !watching) this.at.dispatchEvent(new MouseEvent('mousemove', { movementX: Math.max(-90, Math.min(90, x)), movementY: 0, bubbles: true }));
   }

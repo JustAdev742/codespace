@@ -127,6 +127,16 @@ export function staveOf(l: SungLine): Stave {
   return { text: l.text, notes: steps.map((s) => ({ word: s.word, high: (s.step - (low + high) / 2) / reach })), feel: l.mood };
 }
 
+/** How big words are, on a page this high. */
+const sizeOf = (scale: number): number => Math.max(14, Math.min(32, page.h * 0.0222)) * scale;
+/** Somebody saying something, for anybody deciding how big that ought to be. There is always room for it to be bigger. */
+export function sample(scale: number): HTMLElement {
+  const box = document.createElement('div');
+  box.style.cssText = `display:flex;align-items:center;min-height:${(sizeOf(1.8) * 2.5).toFixed(0)}px;`;
+  box.append(tape(['Can you read that from there?'], { size: sizeOf(scale), thread: INK }, Math.min(2, devicePixelRatio), 5));
+  return box;
+}
+
 export class Captions {
   readonly el = document.createElement('div');
   /** The same words for anybody who has the screen read to them. */
@@ -152,7 +162,7 @@ export class Captions {
   }
 
   private get base(): number {
-    return Math.max(14, Math.min(32, page.h * 0.0222)) * this.scale;
+    return sizeOf(this.scale);
   }
 
   /** In somebody's hand, there is one place for words, between their thumbs. */

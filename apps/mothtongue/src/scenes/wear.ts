@@ -1,6 +1,6 @@
 // What she looks like in whatever they have said, standing about in the square for it.
 // ?scene=wear&said=bull:3:sweet,river;goat&turn=20,110,200&d=4     one row for each `;`, one picture for each turn
-//   gaps=back,feet     what has slipped their minds        lent=1       somebody else's thread
+//   gaps=back,feet     what has slipped their minds        goat:2+      somebody else's thread
 //   where=u,v,yaw      in the town's own measure           state=sit    or wedged, held, air
 //   run=0,5.5          metres a second, across and ahead   for=3        seconds before the picture
 //   at=.9  up=.3  fov=30   the camera: what height it looks at, how much higher it stands   cover=.4  how much is sewn
@@ -59,7 +59,7 @@ export async function wear(q: URLSearchParams): Promise<void> {
   let n = 0;
   for (const set of sets) {
     her.cry = cries.length ? { id: set as CryId, strength: 8, peak: 8, since: world.t, shouter: 0, prop: 'x', next: 99, loud: false, lasts: 9 } as unknown as Hero['cry'] : null;
-    her.said = set && !cries.length ? (taleFrom(set).details.map((d) => ({ ...d, lent: q.has('lent') ? 'goat' : null })) as unknown as Saying[]) : [];
+    her.said = set && !cries.length ? (taleFrom(set.replace(/[+ ]$/, '')).details.map((d) => ({ ...d, lent: /[+ ]$/.test(set) || q.has('lent') ? 'goat' : null })) as unknown as Saying[]) : [];
     const gaps = (q.get('gaps') ?? '').split(',').filter(Boolean) as PartId[];
     life.known.push({ town: 'Slubwater', name: null, said: her.said, gaps });
     if (her.said.length === 0 && gaps.length > 0) her.said = [{ thing: 'none', part: 'none' } as unknown as Saying];

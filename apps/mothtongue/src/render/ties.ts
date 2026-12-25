@@ -238,7 +238,11 @@ export class Ties {
       this.ball.radius = r * m.getMaxScaleOnAxis();
       e.thread.visible = e.cloth.visible = this.view.intersectsSphere(this.ball);
     };
-    for (const t of this.tied) look(t.ring, t.rig, 1.7);
+    for (const t of this.tied) {
+      look(t.ring, t.rig, 1.7);
+      // From further off than that, what there is between the stitches is the ground, and it is dark enough.
+      if (Math.hypot(cam.position.x - t.pos.x, cam.position.z - t.pos.z) > 11) t.ring.cloth.visible = false;
+    }
     for (const m of this.marks.values()) look(m.e, m.rig, 0.8);
     // A tree has branches a good way up, and a bonfire has a ring right round it.
     for (const s of this.signs.values()) look(s.e, s.rig, 5);

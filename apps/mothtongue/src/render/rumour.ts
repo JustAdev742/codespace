@@ -308,6 +308,7 @@ export class Rumour {
     this.floss.add({
       width: 0.024,
       color: WOOL,
+      slub: true,
       glow: 0.3,
       loose: 0.08,
       live: (s) => {

@@ -243,4 +243,11 @@ What is worse than I would want, or not known:
 
 ## 7. The second life
 
-- [ ] Not started
+- [x] **Every key and button can be changed**, for one player, for two on one keyboard, and on a gamepad. A key that was already doing something swaps with the one it takes over from, so nothing can be left without one. Fourteen tests, one of which makes three thousand changes at random and finds everything still has a key and is read back the same; done with real keys on the real page; and a test player with every key moved fought a whole night.
+- [x] **The words can be made nearly twice as big**, or a little smaller. Looked at, at their biggest, in a fight, at a gate, in the town and at the dock: nothing falls off the page or covers a face.
+- [x] **The picture can be asked to keep still.** No shaking, no lunging, slower pulling out, no shiver in the clay, a title that doesn't drift. It starts that way on a computer that asks for less movement. Three tests, and a night played with it on.
+- [x] **Seeing what they see can be pressed once** instead of held.
+- [x] **Nothing is told by colour alone.** Thread borrowed from somebody else's story lies across the grain, a good word puts on a hem, a bad one hangs loops, and yarn that was only ever talk has lumps in it where thread that somebody saw is smooth. All thirty Sayings photographed four ways and looked at with the colour taken out, and then the fires, a fight and the market contest.
+  - Found on the way: fourteen of the thirty had nothing to show for a good word at all, and had been like that since they were made. The brief says every habit has to show on the body, and for those a sweetened tale looked like a plain one. Each has its own now, and there is a test for it.
+- [x] **The pass with two players was over the limit**, and had never been weighed: 338 draw calls and 1.9 million triangles at worst. Now 300 to 304, and at most 1.49 million. What isn't in the picture is no longer drawn, everything far off is one piece of ground, and half the page gets its own, thinner, grass.
+- [ ] The second life itself

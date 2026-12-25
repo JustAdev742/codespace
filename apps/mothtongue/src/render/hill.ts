@@ -216,7 +216,7 @@ function plant(): THREE.InstancedMesh[] {
     if (to > 0) put(turf, x, z, 0.6 + 0.35 * hash(n + 93000));
     else put(i % 4 ? turf : straw, x, z, 1.05 + 0.5 * hash(n + 93000));
   }
-  const mat = leafy();
+  const mat = leafy(60);
   return [
     ...planted(lawn(), turf, leafy(LAWN), 9).map((m) => Object.assign(m, { name: 'lawn' })),
     ...planted(reeds(), reed, mat),
@@ -607,6 +607,19 @@ export class HillSet {
     }
   }
 
+  /** There is only grass where somebody is looking, and where there is anything at all. */
+  mow(eye: THREE.Vector3): void {
+    const q = this.hush;
+    if (!q) return;
+    for (const m of this.grass) {
+      const b = m.boundingSphere as THREE.Sphere;
+      const d = Math.hypot(b.center.x - q.x, b.center.z - q.z);
+      const none = q.back ? Math.min(d - b.radius - q.front, q.back.was.front - Math.hypot(b.center.x - q.back.was.x, b.center.z - q.back.was.z) - b.radius) : q.front - d - b.radius;
+      m.visible = none / 5.5 < 2.3 && eye.distanceTo(b.center) < b.radius + (m.name === 'lawn' ? LAWN : 60) * night.uMown.value;
+    }
+  }
+  private hush: First['quiet'] | null = null;
+
   update(world: World, dt: number, eye: THREE.Vector3): Lent | null {
     const f = world.first;
     this.group.visible = f !== null;
@@ -647,12 +660,8 @@ export class HillSet {
         c.visible = sunk < 0.98;
       }
     }
-    for (const m of this.grass) {
-      const b = m.boundingSphere as THREE.Sphere;
-      const d = Math.hypot(b.center.x - q.x, b.center.z - q.z);
-      const none = q.back ? Math.min(d - b.radius - q.front, q.back.was.front - Math.hypot(b.center.x - q.back.was.x, b.center.z - q.back.was.z) - b.radius) : q.front - d - b.radius;
-      m.visible = none / 5.5 < 2.3 && eye.distanceTo(b.center) < b.radius + (m.name === 'lawn' ? LAWN : 60);
-    }
+    this.hush = q;
+    this.mow(eye);
 
     this.driven = approach(this.driven, f.wedge, dt * 9);
     const w = this.wedge.rotation.y;
