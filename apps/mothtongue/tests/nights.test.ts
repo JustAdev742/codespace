@@ -10,7 +10,7 @@ import type { Life } from '../src/sim/legend.ts';
 import { arriveWith } from '../src/sim/town.ts';
 import { Hiker } from '../src/player/hiker.ts';
 import { Fairgoer, GOING } from '../src/player/fairgoer.ts';
-import { afterwards, byMorning, mostly, remember, sinceTheFerry, tonight, unheardOf, whereNext, type Over } from '../src/sim/nights.ts';
+import { afterwards, byMorning, mostly, remember, sinceTheFerry, tonight, unheardOf, whereNext } from '../src/sim/nights.ts';
 import { step } from '../src/sim/step.ts';
 import type { Hero, World } from '../src/sim/types.ts';
 import { reelOf } from '../src/sim/unravel.ts';
@@ -42,11 +42,11 @@ const shut = (k: Kept): Kept => {
   return readLife() as Kept;
 };
 
-/** Somebody who has been up there and come down the other side. */
-const OVER: Over = { giant: 'alone', hem: 'lit', stories: [], tales: [sinceTheFerry().tales[0]!], hers: true };
+/** Nobody really stays in the one valley for more than two of them. This is what it would be like if somebody did. */
+const round = (k: Kept): Kept => ({ ...k, nights: k.nights % 2 });
 
 test('four nights, with the page shut in between, and everything anybody said is still there, with whoever saw it', () => {
-  let k: Kept = { ...unheardOf(3), chapter: 'dusk', part: 'away', home: 7, lives: [], over: OVER };
+  let k: Kept = { ...unheardOf(3), chapter: 'dusk', part: 'away', home: 7, lives: [] };
   const dusk = duskRoad(k.seed);
   remember(dusk, k);
   // What the road always makes of it.
@@ -63,7 +63,7 @@ test('four nights, with the page shut in between, and everything anybody said is
   // By a fire; and then with some men, and one who runs; and then a friend turns up, so there is a fire; and then they don't.
   const seen: string[] = [];
   for (const [heroes, seed] of [[1, 6], [1, 9], [2, 12], [1, 14]] as const) {
-    const w = tonight(k, heroes);
+    const w = tonight(round(k), heroes);
     seen.push(country(w).camp ? 'fire' : 'road');
     if (seen.length === 4) {
       // Whoever it was hasn't stopped being anybody. If they sit down again, they are who they were.
@@ -71,7 +71,9 @@ test('four nights, with the page shut in between, and everything anybody said is
       break;
     }
     if (country(w).camp) expect([country(w).camp?.night, country(w).camp?.was]).toEqual([k.fires, mostly(k.lives[0])]);
-    next(night(k, heroes), seed);
+    const so = k.nights;
+    next(night(round(k), heroes), seed);
+    k = { ...k, nights: so + 1 };
     expect(k.lives.length).toBe(heroes);
   }
   expect(seen).toEqual(['fire', 'road', 'fire', 'road']);
@@ -158,7 +160,8 @@ test('the third night is the hill, in whatever she left the valley wearing; and 
   expect(m.phase).toBe('over');
   k = shut({ ...k, ...afterwards(m, k, 11) });
   expect(k.over).toMatchObject({ giant: 'insulted', hem: 'lit', hers: false });
-  expect([k.nights, k.fires, whereNext(k)]).toEqual([3, 2, 'road']);
+  // And from there all of the roads go to the one place.
+  expect([k.nights, k.fires, whereNext(k)]).toEqual([3, 2, 'city']);
   expect(k.lives[0]!.known.map((q) => q.town)).toEqual(['Slubwater', 'Low Carding']);
   expect(k.lives[0]!.craft).toContain('poses');
 });

@@ -5,6 +5,7 @@ import { lerp, smooth } from '../sim/vec.ts';
 import type { Manner } from './souls.ts';
 
 const wave = (t: number, hz: number, k = 0): number => Math.sin(t * hz + k);
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 /** Up for a while, and then down for a while, over and over. */
 const now = (t: number, every: number, share: number, k = 0): number => {
   const u = (((t + k) / every) % 1 + 1) % 1;
@@ -265,6 +266,65 @@ export const HILL_MANNER: Record<HillKey, Manner> = {
       const f = Math.min(1, ((t * 1.8) % 1) * 3);
       q.handL(0.09, 0.9 + low, 0.3, 0.9);
       q.handR(-0.05 + 0.022 * (i - 2), 0.92 + low + 0.05 * (1 - f), 0.36, 0.6);
+    },
+  },
+  docket: {
+    style: { walk: 0.9, sway: 0.5, bounce: 0.4, lift: 0.6, wide: 0.6 },
+    stoop: 0.12,
+    jig: 0.2,
+    brow: -0.35,
+    own: 'ledger',
+    // Open on one arm, and a finger going down it. He gets to the bottom, and turns over.
+    rest: ({ q, low, t }) => {
+      const u = (t * 0.17) % 1;
+      const over = smooth(clamp01((u - 0.86) / 0.06)) * (1 - smooth(clamp01((u - 0.94) / 0.06)));
+      q.shaft(0.1, 0.9 + low, 0.3, 0, 0.94, 0.34, 'left', 0);
+      q.handR(lerp(-0.04, 0.16, over), 0.99 + low - 0.11 * Math.min(1, u / 0.84) + 0.08 * over, 0.33, 0.8);
+      q.spine(0.05, 0.05);
+      q.head(0.34, 0.04, 0);
+    },
+    tell: ({ q, low, t }, k) => {
+      q.shaft(0.1, 0.9 + low, 0.3, 0, 0.94, 0.34, 'left', 0);
+      q.handR(-0.12, lerp(0.92, 1.06, k) + low + 0.01 * wave(t, 5), 0.34, 0.9);
+    },
+  },
+  tack: {
+    style: { walk: 0.86, sway: 1.4, wide: 1.3, bounce: 0.7, lift: 0.7 },
+    stoop: 0.08,
+    jig: 0.5,
+    brow: 0.05,
+    own: 'needle',
+    // Up, and through, and out to the end of her arm.
+    rest: ({ q, low, t, run }) => {
+      const u = (t * 0.42) % 1;
+      const out = smooth(clamp01((u - 0.3) / 0.3)) * (1 - smooth(clamp01((u - 0.72) / 0.28)));
+      const sew = run > 0.05 ? 0 : 1;
+      q.shaft(lerp(-0.12, -0.34, out * sew), lerp(0.86, 1.04, out * sew) + low, lerp(0.34, 0.2, out * sew), 0.5, 0.5, 0.6, 'right');
+      q.handL(0.1, 0.86 + low + 0.01 * wave(t, 2), 0.34, 0.8);
+      if (sew) q.head(0.2 - 0.14 * out, -0.1 * out, 0);
+    },
+    tell: ({ q, low, t }, k) => {
+      q.shaft(-0.3, lerp(0.9, 1.0, k) + low, 0.24, 0.1, 1, 0.2, 'right');
+      q.handL(lerp(0.16, 0.36, k), lerp(0.84, 1.02, k) + low + 0.02 * wave(t, 4), 0.36, 0.6);
+    },
+  },
+  // They hurt when it's wet. She holds the one with the other.
+  enid: {
+    style: { walk: 0.62, sway: 1.7, bounce: 0.5, lift: 0.4, wide: 0.9 },
+    stoop: 0.13,
+    jig: 0.3,
+    brow: 0.25,
+    own: null,
+    rest: ({ q, low, sat, t }) => {
+      const rub = wave(t, 1.6) * now(t, 9, 0.5);
+      const z = sat ? 0.3 : 0.22;
+      const y = sat ? 0.62 : 0.72;
+      q.handL(0.05 + 0.012 * rub, y + low, z, 0.6);
+      q.handR(-0.045, y + 0.012 + low + 0.012 * rub, z + 0.03, 0.6);
+    },
+    tell: ({ q, low, t }, k) => {
+      q.handL(lerp(0.05, 0.2, k), lerp(0.66, 0.86, k) + low, 0.32, 0.6);
+      q.handR(lerp(-0.05, -0.16, k), lerp(0.66, 0.74, k) + low + 0.01 * wave(t, 3), 0.32, 0.6);
     },
   },
   flint: {

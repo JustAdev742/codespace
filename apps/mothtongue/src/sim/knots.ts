@@ -214,7 +214,7 @@ export function spotsFor(world: World, eye: Vec3, p: Prop): Vec3[] {
 
 /** When there is a crowd to be taken for something in front of. */
 const CROWDED = new Set<Phase>(['cornered', 'fight', 'pass', 'stage']);
-export const crowded = (world: World): boolean => CROWDED.has(world.phase);
+export const crowded = (world: World): boolean => CROWDED.has(world.phase) || world.cost?.scene === 'back';
 
 const RING: readonly (readonly [number, number])[] = [0, 1, 2, 3, 4, 5].map((i) => {
   const a = (i / 6) * Math.PI * 2;
@@ -334,7 +334,7 @@ export function tieKnots(world: World, hero: Hero, dt: number): void {
     hero.frames = [];
     return;
   }
-  if (world.heroes.length > 1 && hero !== world.rival) {
+  if (world.heroes.length > 1 && hero !== world.rival && !world.cost) {
     // Nobody can see their own, when there is somebody else to see it for them.
     hero.knots = [];
     tieFrames(world, hero, dt);

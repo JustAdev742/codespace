@@ -732,6 +732,159 @@ export const HILL_LOOKS: Record<Exclude<HillKey, 'lark'>, Look> = {
       };
     },
   },
+
+  // Docket has the gate at Tenter. He has written down everybody who ever came in at it, and has never had to look up.
+  docket: {
+    frame: F(0.7, 1.13, 1.172, 1.45, 0.206, { hipWide: 0.108, arm: 0.52, stoop: 0.05 }),
+    skin: 'skinPale',
+    hands: 0.92,
+    face: { skin: 'skinPale', light: 1.0, width: 1.12, cheeks: 1.26, jaw: 1.14, chin: 0.84, nose: 0.62, noseWide: 1.15, noseDrop: -0.35, ears: 1.25, brow: 0.8, browColor: 'ginger', browTilt: 0.2, blush: 0.6 },
+    eyes: { size: 0.9, pupil: 0.84, iris: 'moss' },
+    dress: (f, r, h) => {
+      const shirt = torso(f, { chest: [0.236, 0.206], waist: [0.262, 0.244], hem: [0.272, 0.254], to: 0.5, fold: 0.03, count: 9, belly: 0.05, skin: wool('oatPale', 0.86), seed: 451.3 });
+      const rust = wool('rust', 0.92);
+      const ink = wool('indigoDeep', 1.1);
+      const wrist = (s: 'L' | 'R', t: number): P3 => mix(r.joint[BONE[`fore${s}`]] as P3, r.joint[BONE[`hand${s}`]] as P3, t);
+      return {
+        body: [
+          ...legs(r, { cloth: wool('stoneDark', 0.9), boot: leather('bark', 1.0), boots: 0.98, thick: 1.02, high: 0.12 }),
+          shirt,
+          overlay(shirt, 0.02, (x, y, z) => Math.max(f.hip - 0.08 - y + 0.05 * Math.max(0, z) * 4, y - f.shoulder - 0.02, z > 0 ? 0.012 + 0.34 * Math.max(0, y - f.shoulder + 0.13) - Math.abs(x) : -1), rust, f, 0.4),
+          ...sleeves(r, wool('oatPale', 0.86), { top: 0.088, elbow: 0.074, cuff: 0.064, fold: 0.013 }),
+          // Over the cuffs, to save them.
+          ...(['L', 'R'] as const).map((s) => lump(rough(limb(wrist(s, 0.16), wrist(s, 0.92), 0.114, 0.094), (_x, y) => 0.005 * Math.sin(y * 90)), BONE[`fore${s}`], ink, 0.01)),
+          wrap(f, felted('linen', 0.94), { r: 0.112, thick: 0.02, up: 0.03 }),
+          neck(f, flesh('skinPale', 0.98), 1.1),
+          buttons(Array.from({ length: 6 }, (_, i) => [0.0, f.shoulder - 0.17 - i * 0.062] as const), 0.0125, timber('bark', 1.2)),
+          drawn((into, worn, far) => {
+            // On a string, so that nobody can walk off with it.
+            const p = worn.at(0.62, f.hip + 0.06, 0.02);
+            pole(into, through([worn.at(0.05, f.hip + 0.13, 0.022), worn.at(0.32, f.hip + 0.05, 0.026), p]), () => 0.0044, wool('oat', 0.9), BONE.hips, { sides: 4, steps: far ? 4 : 9 });
+            pole(into, through([[p[0], p[1] + 0.02, p[2]], [p[0] + 0.004, p[1] - 0.04, p[2] + 0.006]]), (u) => (u < 0.55 ? 0.012 : u > 0.99 ? 0.012 : 0.026), timber('timberPale', 0.9), BONE.hips, { sides: far ? 5 : 9, steps: far ? 4 : 9 });
+          }),
+          drawn((into, worn, far) => {
+            // One for names, and one for everything else.
+            for (const m of [-1, 1] as const) {
+              const [p, q] = [h.at(m * 0.5, 0.6, 0.34), h.at(m * 0.53, 0.66, -0.36)];
+              pole(into, through([p, q]), (u) => (u < 0.01 ? 0.0024 : 0.0074), m > 0 ? timber('madder', 0.9) : timber('timberPale', 1.0), BONE.head, { sides: 6, steps: far ? 2 : 8 });
+            }
+            // Round his neck, with a cork in.
+            const y = f.shoulder - 0.27;
+            const w = worn.at(0.06, y, 0.036);
+            for (const m of [-1, 1]) pole(into, through([worn.at(0.5 * m, f.shoulder - 0.03, 0.012), worn.at(0.3 * m, f.shoulder - 0.14, 0.014), [w[0], y + 0.036, w[2] - 0.004]]), () => 0.0044, wool('oat', 0.85), BONE.chest, { sides: 4, steps: far ? 3 : 8 });
+            pole(into, through([[w[0], y - 0.034, w[2]], [w[0], y + 0.034, w[2] - 0.004]]), (u) => (u < 0.01 ? 0.024 : u < 0.62 ? 0.032 : 0.016), leather('indigo', 1.1), BONE.chest, { sides: far ? 6 : 11, steps: far ? 3 : 8 });
+            pole(into, through([[w[0], y + 0.03, w[2] - 0.004], [w[0], y + 0.052, w[2] - 0.004]]), () => 0.013, timber('timberPale', 1.0), BONE.chest, { sides: far ? 5 : 8, steps: 2 });
+          }),
+        ],
+        face: [
+          // It keeps the glare off. There is no glare. It is generally raining.
+          on(ring(h.at(0, 0.7, -0.03), h.s(0.45), h.s(0.48), h.s(0.036), [-0.05, 0, 0]), leather('bark', 1.2), 0.008),
+          on(both(drum(h.at(0, 0.69, 0.1), h.s(0.56), h.s(0.8), h.s(0.05), 0.012, [0.2, 0, 0]), without((_x, _y, z) => h.at(0, 0, 0.18)[2] - z, egg(h.at(0, 0.66, -0.05), [h.s(0.43), h.s(0.5), h.s(0.46)]), 0.004)), leather('moss', 1.15), 0.01),
+          // What there is of it is over his ears.
+          ...[-1, 1].map((m) => on(pit(blend([egg(h.at(m * 0.43, 0.47, -0.08), [h.s(0.12), h.s(0.17), h.s(0.22)]), ball(h.at(m * 0.5, 0.4, -0.22), h.s(0.1))], h.s(0.05)), 0.008, 38, 3 + m), straws('ginger', 0.9), 0.012)),
+          on(pit(egg(h.at(0, 0.34, -0.42), [h.s(0.3), h.s(0.14), h.s(0.11)]), 0.007, 38, 5), straws('ginger', 0.85), 0.014),
+        ],
+      };
+    },
+  },
+
+  // Mistress Tack is from Fullerfall. What she sews on stays on, and she has come down here to see about a hem.
+  tack: {
+    frame: F(0.73, 1.16, 1.204, 1.478, 0.2, { hipWide: 0.108, arm: 0.545, stoop: 0.05 }),
+    skin: 'skinDeep',
+    hands: 1.12,
+    face: { skin: 'skinDeep', light: 1.12, width: 1.1, cheeks: 1.16, jaw: 1.16, chin: 1.06, nose: 0.98, noseWide: 1.5, noseDrop: 0.05, ears: 1.05, brow: 1.1, browColor: 'stonePale', browTilt: -0.1, blush: 0.4, age: 1.0 },
+    eyes: { size: 1.0, pupil: 0.96, iris: 'bark' },
+    dress: (f, r, h) => {
+      const smock = torso(f, { chest: [0.244, 0.214], waist: [0.25, 0.23], hem: [0.35, 0.33], to: 0.3, fold: 0.06, count: 9, belly: 0.03, skin: wool('oat', 0.86), seed: 461.9 });
+      const cord_ = leather('bark', 0.95);
+      const reel = [wool('oatPale', 1.05), wool('slate', 1.2), wool('rust', 1.1), wool('moss', 1.05), wool('stone', 1.1), wool('oatPale', 1.0), wool('bark', 1.5)];
+      return {
+        body: [
+          ...legs(r, { cloth: wool('moss', 0.72), boot: leather('timber', 0.86), boots: 1.12, thick: 1.0, high: 0.2 }),
+          smock,
+          ...bare(r, 'skinDeep', 1.08, 1.14),
+          ...sleeves(r, wool('oat', 0.86), { top: 0.104, elbow: 0.1, cuff: 0.094, short: 0.34, fold: 0.018 }),
+          apron(smock, f, felted('slate', 0.86), { to: 0.36, top: f.shoulder - 0.12, wide: 0.19, off: 0.03 }),
+          patch(smock, f, 0.0, f.hip - 0.06, 0.15, 0.085, felted('slate', 1.02), 0.045),
+          belt(f.hip + 0.13, cord_, { wide: 0.032, thick: 0.012, buckle: metal('ironWorn', 1.2) }),
+          neck(f, flesh('skinDeep', 1.05), 1.15),
+          drawn((into, worn, far) => {
+            // Standing up in the pocket like eggs.
+            for (let i = 0; i < 7; i++) {
+              const p = worn.at(-0.5 + i * 0.167, f.hip + 0.026, 0.054);
+              const y = p[1] + 0.008 * hash(i);
+              pole(into, through([[p[0], y - 0.03, p[2]], [p[0], y + 0.036, p[2] + 0.004]]), () => 0.0178, reel[i] as Skin, BONE.hips, { sides: far ? 6 : 10, steps: far ? 1 : 5 });
+              pole(into, through([[p[0], y + 0.03, p[2] + 0.004], [p[0], y + 0.043, p[2] + 0.004]]), (u) => (u < 0.01 ? 0.014 : u > 0.99 ? 0.006 : 0.0235), timber('timberPale', 1.0), BONE.hips, { sides: far ? 6 : 10, steps: far ? 3 : 4 });
+            }
+            // The shears, down one side, and they are for coats a good deal bigger than any of these.
+            const s = worn.at(1.5, f.hip + 0.12, 0.03);
+            for (const m of [-1, 1]) {
+              pole(into, through([[s[0], s[1], s[2] + 0.012 * m], [s[0] + 0.012, s[1] - 0.17, s[2] + 0.024 * m], [s[0] + 0.01, s[1] - 0.36, s[2] + 0.002 * m]]), (u) => 0.013 * (1 - 0.72 * u), metal('ironWorn', 1.25), BONE.hips, { sides: far ? 4 : 7, steps: far ? 4 : 9 });
+              pole(into, (u) => [s[0] + 0.004, s[1] + 0.045 + Math.cos(u * TAU) * 0.04, s[2] + 0.036 * m + Math.sin(u * TAU) * 0.03], () => 0.0085, metal('ironWorn', 1.1), BONE.hips, { sides: 5, steps: far ? 8 : 16 });
+            }
+          }),
+          drawn((into, _w, far) => {
+            // Up on her forehead. She can never find them.
+            for (const m of [-1, 1] as const) {
+              const c = h.at(m * 0.175, 0.86, 0.49);
+              pole(into, (u) => [c[0] + Math.sin(u * TAU) * 0.033, c[1] + Math.cos(u * TAU) * 0.027, c[2] - Math.cos(u * TAU) * 0.014 - Math.abs(Math.sin(u * TAU)) * 0.006 * m * m], () => 0.0052, metal('ironWorn', 1.3), BONE.head, { sides: 6, steps: far ? 8 : 18 });
+            }
+          }),
+        ],
+        face: [
+          // Short, so that it doesn't get in anything.
+          ...hair(h, straws('stonePale', 0.82), { long: 0.04, tight: true, wide: 0.97 }),
+          on(ring(h.at(0, 0.83, -0.02), h.s(0.44), h.s(0.47), h.s(0.03), [-0.2, 0, 0]), leather('bark', 1.0), 0.006),
+        ],
+      };
+    },
+  },
+
+  // Enid.
+  enid: {
+    frame: F(0.655, 1.055, 1.096, 1.362, 0.166, { hipWide: 0.1, arm: 0.49, stoop: 0.12 }),
+    skin: 'skinPale',
+    light: 1.04,
+    hands: 1.2,
+    face: { skin: 'skinPale', light: 1.02, width: 1.02, cheeks: 1.02, jaw: 0.92, chin: 0.96, nose: 0.96, noseWide: 1.2, noseDrop: 0.1, ears: 1.15, brow: 0.7, browColor: 'stonePale', browTilt: -0.5, blush: 0.95, age: 1.4 },
+    eyes: { size: 1.0, pupil: 1.02, iris: 'slate' },
+    dress: (f, r, h) => {
+      const gown = torso(f, { chest: [0.2, 0.18], waist: [0.208, 0.196], hem: [0.32, 0.302], to: 0.12, fold: 0.062, count: 11, belly: 0.024, skin: wool('oat', 0.92), seed: 471.1 });
+      const wool_ = knitted('slate', 1.0);
+      return {
+        body: [
+          ...legs(r, { cloth: wool('oat', 0.8), boot: felted('rust', 0.86), boots: 1.14, thick: 0.95, high: 0.1 }),
+          gown,
+          // Her good cardigan. It has been good for thirty years.
+          overlay(gown, 0.022, (x, y, z) => Math.max(f.hip - 0.1 - y, y - f.shoulder - 0.02, z > 0 ? 0.03 + 0.12 * Math.max(0, f.shoulder - 0.1 - y) - Math.abs(x) : -1), wool_, f, 0.4),
+          ...sleeves(r, wool_, { top: 0.088, elbow: 0.084, cuff: 0.074, fold: 0.014 }, knitted('slate', 0.82)),
+          patch(gown, f, 0.62, f.hip - 0.0, 0.055, 0.06, knitted('slate', 0.86), 0.034),
+          wrap(f, knitted('oatDark', 1.0), { r: 0.118, thick: 0.03, up: 0.02 }),
+          neck(f, flesh('skinPale', 1.0), 0.92),
+          buttons([[0.14, f.shoulder - 0.15], [0.17, f.shoulder - 0.23], [0.2, f.shoulder - 0.31], [0.24, f.shoulder - 0.39]], 0.0115, timber('timberPale', 1.0)),
+          drawn((into, worn, far) => {
+            // It used to go round her head twice. There's not the weight in it now.
+            const [p, q, s] = [worn.at(0.62, f.shoulder - 0.06, 0.022), worn.at(0.44, f.shoulder - 0.18, 0.026), worn.at(0.4, f.shoulder - 0.32, 0.026)];
+            const line = through([h.at(0.3, 0.3, -0.34), h.at(0.46, 0.02, -0.06), p, q, s]);
+            cord(into, line, 0.021, straws('linen', 0.98), BONE.chest, { turns: 9, strands: 3, steps: far ? 14 : 40, sides: far ? 4 : 6 });
+            const e = line(1);
+            pole(into, through([[e[0], e[1] + 0.012, e[2]], [e[0], e[1] - 0.012, e[2]]]), () => 0.0165, wool('madder', 0.9), BONE.chest, { sides: 7, steps: 2 });
+            for (let i = 0; i < (far ? 2 : 6); i++) pole(into, through([[e[0], e[1] - 0.008, e[2]], [e[0] + 0.012 * Math.sin(i * 2.1), e[1] - 0.06 - 0.02 * hash(i), e[2] + 0.01 * Math.cos(i * 2.1)]]), (u) => 0.0062 * (1 - 0.75 * u), straws('linen', 1.0), BONE.chest, { sides: 4, steps: 2 });
+            // And what has got out of it.
+            for (let i = 0; i < (far ? 3 : 9); i++) {
+              const m = i % 2 ? 1 : -1;
+              const k = hash(i * 5 + 2);
+              pole(into, through([h.at(m * (0.28 + 0.1 * k), 0.92, 0.06 - 0.3 * k), h.at(m * (0.46 + 0.05 * k), 0.66, 0.14 - 0.3 * k), h.at(m * (0.5 + 0.12 * k), 0.36 + 0.2 * k, 0.16 - 0.3 * k)]), (u) => 0.003 * (1 - 0.6 * u), straws('linen', 1.0), BONE.head, { sides: 4, steps: 5 });
+            }
+          }),
+        ],
+        face: [
+          on(rough(without(egg(h.at(0, 0.62, -0.08), [h.s(0.42), h.s(0.43), h.s(0.45)]), egg(h.at(0, 0.36, 0.42), [h.s(0.4), h.s(0.46), h.s(0.38)]), 0.02), (x, y, z) => -0.0036 * Math.abs(Math.sin(Math.atan2(x, y - 1.24) * 9 + z * 8))), straws('linen', 0.95), 0.01),
+        ],
+      };
+    },
+  },
 };
 
 export function hillFigure(key: HillKey): Figure {

@@ -5,6 +5,7 @@ import type { Mien } from './fire.ts';
 import type { First, Part } from './first.ts';
 import type { LoadId } from './load.ts';
 import type { Pell } from './pell.ts';
+import type { Reckoning } from './reckon.ts';
 import type { Rng } from './rng.ts';
 import type { Place } from './rooms.ts';
 import type { Doing, Habit, Saying, ThingId } from './tale.ts';
@@ -306,7 +307,9 @@ export type HeroState =
   // both hands round her mouth
   | 'call'
   // holding something up, for somebody else to be thanked for
-  | 'offer';
+  | 'offer'
+  // by the scruff
+  | 'dangle';
 
 /** What a player's hands are doing, however they are doing it. */
 export interface Intent {
@@ -475,7 +478,7 @@ export interface Blow {
 }
 
 export type SimEvent =
-  | { type: 'say'; who: number; text: string; how: 'shout' | 'talk' | 'mutter' | 'hero' | 'sing'; /** Whoever else is saying it. */ with?: readonly number[] }
+  | { type: 'say'; who: number; text: string; how: 'shout' | 'talk' | 'mutter' | 'hero' | 'sing'; /** Whoever else is saying it. */ with?: readonly number[]; /** Whose voice it was, before it was theirs. */ as?: number }
   | { type: 'clank'; hero: number; heard: number }
   | { type: 'pose'; hero: number; cry: CryId | null }
   | { type: 'fizzle'; hero: number; broke: boolean }
@@ -505,6 +508,8 @@ export type SimEvent =
   /** Something that will never be said of her again. */
   | { type: 'cut'; hero: number; who: number; thing: ThingId }
   | { type: 'duel'; act: string; hero?: number; who?: number; x?: number; z?: number; n?: number }
+  /** What it comes to. */
+  | { type: 'cost'; act: string; hero?: number; who?: number; part?: string; x?: number; z?: number; n?: number }
   | { type: 'hem'; act: string; n?: number }
   | { type: 'blow'; blow: number; who: number }
   | { type: 'slam'; hero: number; x: number; z: number; r: number }
@@ -657,6 +662,8 @@ export interface World {
   place: Place | null;
   /** Somebody else being her. Nobody is playing them. */
   rival: Hero | null;
+  /** What all of it comes to. */
+  cost: Reckoning | null;
   used: Set<string>;
   ids: number;
   events: SimEvent[];

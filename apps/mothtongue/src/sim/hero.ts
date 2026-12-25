@@ -222,7 +222,7 @@ function startJump(world: World, h: Hero, w: { x: number; z: number; m: number }
 function startRing(world: World, h: Hero): void {
   h.want.ring = 0;
   // One button. If there is something to be said about somebody, it is that.
-  if (shoutAbout(world, h)) return;
+  if (!world.cost && shoutAbout(world, h)) return;
   if (h.tongue || h.ringWait > 0) return;
   if (h.size < 0.7) {
     // It is taller than she is.
@@ -252,13 +252,14 @@ function stepRing(world: World, h: Hero, w: { m: number }, real: number): void {
       h.pos.y = lerp(r.from.y, r.to.y, k);
     }
     if (r.t < SWING) return;
-    if (abroad(world) || home(world)) {
+    if (abroad(world) || (home(world) && !world.cost) || !THERE.holds(world)) {
       // There is nobody out here to hold still for.
       h.ring = null;
       h.ringWait = 0.4;
       setHero(h, 'move');
       clank(world, h, false);
-      if (home(world)) return;
+      if (world.cost) THERE.rung(world, h);
+      if (home(world) || world.cost) return;
       rungOnRoad(world, h);
       rungInTown(world, h);
       return;
@@ -280,6 +281,7 @@ function stepRing(world: World, h: Hero, w: { m: number }, real: number): void {
   h.ring = null;
   h.ringWait = 0.35;
   setHero(h, 'move');
+  if (seen && THERE.posed(world, h, seen)) return;
   if (seen?.who.id === PELL) pellShouts(world, h, seen.who, seen.sight);
   else if (seen) startCry(world, h, seen);
   else emit(world, { type: 'fizzle', hero: h.id, broke });
@@ -814,7 +816,7 @@ export function stepHero(world: World, h: Hero, i: Intent, dt: number, real: num
 
     case 'held':
       // Somebody else is saying where she goes.
-      if (world.phase !== 'gate') friction(h, home(world) ? 6 : 90, dt);
+      if (world.phase !== 'gate') friction(h, home(world) || world.cost ? 6 : 90, dt);
       break;
 
     case 'wedged':

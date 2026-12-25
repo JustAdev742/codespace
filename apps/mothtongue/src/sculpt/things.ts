@@ -12,6 +12,7 @@ import { HELD, held, type Held } from './held.ts';
 import * as clutter from './clutter.ts';
 import { edge, gable, gableWood } from './ruin.ts';
 import * as heights from './heights.ts';
+import * as city from './city.ts';
 import * as market from './market.ts';
 import { cottageRoom, laidBowl, laidSpoon } from './indoors.ts';
 import * as bench_ from './bench.ts';
@@ -1020,6 +1021,23 @@ const ALL = {
   fairflags: drawn(market.fairFlags),
   fairlitter: drawn(market.fairLitter),
   maypost: drawn(market.mayPost),
+  // Tenter, and what is out along the road.
+  citygate: drawn(city.cityGate),
+  clothhall: drawn(city.clothHall),
+  tallone: drawn(city.tallOne),
+  talltwo: drawn(city.tallTwo),
+  tallthree: drawn(city.tallThree),
+  tenterframe: drawn(city.tenterFrame),
+  plinth: { make: city.plinthBoots, thin: city.plinth, cell: 0.034, room: { min: [-1.1, 1.05, -1.1], max: [1.1, 2.7, 1.1] } },
+  coatstall: drawn(city.coatStall),
+  teethstall: drawn(city.teethStall),
+  clerksdesk: drawn(city.clerksDesk),
+  theirbanner: drawn(city.theirBanner),
+  stoodsign: drawn(city.stoodSign),
+  herroom: drawn(city.herRoom),
+  plainchair: drawn(city.plainChair),
+  chairrope: drawn(city.chairRope),
+  hershutter: drawn(city.herShutter),
   // Marl's bench.
   clayroom: drawn(bench_.clayroom),
   claywheel: { make: bench_.slop, thin: bench_.claywheel, cell: 0.0072, room: { min: [-0.46, 0.44, -0.46], max: [0.46, 0.5, 0.46] } },
@@ -1038,7 +1056,9 @@ export const FAR = THINGS.slice(NEAR.length, THINGS.indexOf('foundry'));
 /** And what is only wanted by somebody who hasn't left home yet. */
 export const HOME = THINGS.slice(NEAR.length + FAR.length, THINGS.indexOf('northcrag'));
 /** What there is over the top of the hill, and what they have at home that turns up again there. */
-export const UPHILL: readonly ThingName[] = [...THINGS.slice(THINGS.indexOf('northcrag'), THINGS.indexOf('clayroom')), 'settle', 'ladder', 'keg'];
+export const UPHILL: readonly ThingName[] = [...THINGS.slice(THINGS.indexOf('northcrag'), THINGS.indexOf('citygate')), 'settle', 'ladder', 'keg'];
+/** And at the end of all the roads. */
+export const CITY: readonly ThingName[] = THINGS.slice(THINGS.indexOf('citygate'), THINGS.indexOf('clayroom'));
 /** Or hasn't got the clay off yet. */
 export const BENCH = THINGS.slice(THINGS.indexOf('clayroom'));
 /** And what they have there that turns up again further on. */

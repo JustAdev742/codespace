@@ -2,7 +2,9 @@
 // where it was said.
 
 import { FIRST_NIGHT, campNight, type Before } from './camp.ts';
+import { cutFrom, freshCost, type Cost } from './cost.ts';
 import { evening, soul, type Country } from './country.ts';
+import { lastDay, type So } from './days.ts';
 import { sitsDown } from './drove.ts';
 import { LEAST, theGap } from './gap.ts';
 import type { Hem } from './hem.ts';
@@ -42,19 +44,25 @@ export interface Nights {
   /** Everything that has ever been said of either of them. */
   lives: Life[];
   over: Over | null;
+  /** What it has all come to, once she has been to see. */
+  cost: Cost | null;
+  /** Which of the forty she comes from, for whoever keeps count of that. */
+  home?: number;
 }
 
-export const unheardOf = (seed: number): Nights => ({ seed, nights: 0, fires: 0, practice: 0, knows: 0, two: false, lives: [], over: null });
+export const unheardOf = (seed: number): Nights => ({ seed, nights: 0, fires: 0, practice: 0, knows: 0, two: false, lives: [], over: null, cost: null });
 
 /** What she mostly is, in the last place anybody told her what she was. */
 export const mostly = (l: Life | undefined): ThingId | null => strongest(l?.known.at(-1)?.said ?? [])[0]?.thing ?? null;
 
 /** Where tonight is going to be: round a fire; or with only some men, and one who runs; or up the hill, and down the other side of it, once; or it isn't night any more. */
-export type Where = 'fire' | 'road' | 'hills' | 'market';
+export type Where = 'fire' | 'road' | 'hills' | 'market' | 'city';
 export function whereNext(n: Nights, heroes = 1): Where {
   if (n.over?.hers === null) return 'market';
+  // Everybody goes there in the end. It is where all the roads go.
+  if (n.over || n.cost) return 'city';
   // There is only so long that anybody can go on being famous in the one valley.
-  if (!n.over && n.nights >= 2) return 'hills';
+  if (n.nights >= 2) return 'hills';
   return heroes > 1 || n.nights % 2 === 0 ? 'fire' : 'road';
 }
 
@@ -69,8 +77,12 @@ export function remember(world: World, n: Nights): void {
   for (const h of world.heroes) h.craft = [...(c.life.find((l) => l.hero === h.id)?.craft ?? [])];
 }
 
+const asBefore = (n: Nights): Before => ({ night: n.fires, practice: n.practice, knows: n.knows, was: mostly(n.lives[0]), two: n.two });
+/** What anybody has to know to begin any of the last of it. */
+const so = (n: Nights): So => ({ seed: n.seed, kept: n.cost ?? freshCost(n.lives), lives: n.lives, before: asBefore(n), hem: n.over?.hem ?? 'lit', home: n.home ?? 0 });
+
 export function tonight(n: Nights, heroes = 1): World {
-  const before: Before = { night: n.fires, practice: n.practice, knows: n.knows, was: mostly(n.lives[0]), two: n.two };
+  const before = asBefore(n);
   const made: Record<Where, () => World> = {
     fire: () => campNight(n.seed, before, heroes),
     road: () => evening(n.seed, heroes),
@@ -78,11 +90,24 @@ export function tonight(n: Nights, heroes = 1): World {
     hills: () => theGap(n.seed, heroes, Array.from({ length: heroes }, (_, i) => n.lives.find((l) => l.hero === i)?.known.at(-1)?.said ?? []), before),
     // That fire has been counted.
     market: () => marketDay(n.seed, n.over?.tales, heroes, n.over?.hem, n.over ?? {}, { ...before, night: Math.max(0, n.fires - 1) }),
+    city: () => lastDay(so(n), heroes),
   };
   const world = made[whereNext(n, heroes)]();
   remember(world, n);
   return world;
 }
+
+/** How things stand, with whatever anybody has owned up to since. */
+export function soFar(world: World, n: Nights): Nights {
+  if (!world.cost) return n;
+  const cost = structuredClone(world.cost.kept);
+  const lives = structuredClone(n.lives);
+  for (const p of cost.pieces) if (p.off && !n.cost?.pieces.find((q) => q.said.part === p.said.part)?.off) cutFrom(lives, p);
+  return { ...n, cost, lives };
+}
+/** Wherever it is that she is off to next. `to` is a part of her, if it is somebody she has got to see about that. */
+export const onward = (n: Nights, heroes: number, to: string | null = null): World => lastDay(so(n), heroes, to);
+
 
 /** She has slept on it, and it is the same day that it was going to be anyway. */
 export function byMorning(world: World, n: Nights): Nights {
@@ -105,6 +130,7 @@ export function afterwards(world: World, n: Nights, seed: number): Nights {
     fires: c.camp ? c.camp.night + 1 : n.fires,
     practice: world.pell?.practice ?? n.practice,
     knows: world.pell?.knows ?? n.knows,
+    cost: n.cost,
     two: c.camp ? world.heroes.length > 1 : n.two,
     lives: structuredClone(c.absent ? [...c.life, c.absent] : c.life),
     over: world.upland && world.fair ? { giant: world.upland.answer ?? 'alone', hem: world.upland.hem.lit, stories: structuredClone(world.upland.hem.stories), tales: structuredClone(c.tales), hers: world.fair.won !== 1 } : n.over,

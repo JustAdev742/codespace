@@ -1,8 +1,11 @@
 // The top of the hill, with nobody in it, for looking at.
 // ?scene=gap&from=s,q,up&at=s,q,up&day=-1.3&glow=1&edge=27&fov=50, so far on, so far over and so far up; `&world` and those are x, y and z
+// &city=gate|dusk|chair puts the other town there, and the last of it going on in it
 // &him=sit|breathe|insult|raise|slap|hurt|told:secs&k=1 puts him in it; &knee=, &gold=, &weep=, &answer=, &rows=, &slap=s,q
 
 import * as THREE from 'three';
+import { toTheEnd } from '../player/ahead.ts';
+import { CitySet } from '../render/cityset.ts';
 import { Colossus } from '../render/colossus.ts';
 import { HELD } from '../sculpt/held.ts';
 import { night, paint } from '../render/paint.ts';
@@ -53,7 +56,8 @@ export async function pass(q: URLSearchParams): Promise<void> {
   cam.layers.enable(GOLD_LAYER);
   const print = new Print(r, innerWidth, innerHeight);
   print.uniforms.uStuff.value = night.uStuff.value;
-  const world = theGap(3);
+  const world = q.has('city') ? toTheEnd(new URLSearchParams({ at: q.get('city') === 'chair' ? 'chair' : 'city', said: q.get('said') ?? 'bull:3:sweet,river,fire:3', ...(q.has('part') ? { part: q.get('part') as string, secs: q.get('secs') ?? '0' } : {}), ...(q.has('leg') ? { leg: q.get('leg') as string } : {}) })) : theGap(3);
+  if (q.has('city')) scene.add((up.city = new CitySet(made)).group);
   const hem = world.upland!.hem;
   night.uTime.value = Number(q.get('t') ?? 5);
   hem.glow = Number(q.get('glow') ?? 1);

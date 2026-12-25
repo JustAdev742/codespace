@@ -15,6 +15,7 @@ import type { Solid, World } from '../sim/types.ts';
 import { DRAY, FACE, FOLD, FORD, GONE, HEM, HOLLOW, HUT, LAMP, NORTH, OLD_GATE, STOOL, TRACK, gap, gapYaw, inGap, ridgeAt, solidsOfUpland, upAt, uplandY } from '../sim/upland.ts';
 import { GATE, toTown } from '../sim/valley.ts';
 import { clamp, lerp, offWay, rightOf, smooth } from '../sim/vec.ts';
+import type { CitySet } from './cityset.ts';
 import { FairSet } from './fairset.ts';
 import { NOISE, pile } from './fire.ts';
 import { countryAt } from './lane.ts';
@@ -350,6 +351,8 @@ export class UplandSet {
   private readonly smoke: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly mist: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly fair: FairSet;
+  /** The other town that there is where that one is. It isn't made until somebody is on her way there. */
+  city: CitySet | null = null;
   private readonly glow: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
   /** Which windows there is somebody behind: two for each house, left and right of its door. */
   private readonly panes = HEM.houses.map(() => ({ value: new THREE.Vector2(1, 1) }));
@@ -667,7 +670,8 @@ export class UplandSet {
       lamp.reach = 13;
     }
     // By the time that anybody can see the one, nobody can see the other.
-    this.fair.update(world, dt, eye, this.lent);
+    if (this.city?.update(world, dt, eye, this.lent)) this.fair.group.visible = false;
+    else this.fair.update(world, dt, eye, this.lent);
     return this.lent;
   }
 }

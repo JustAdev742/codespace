@@ -1,0 +1,217 @@
+// Tenter. It has four floors where anywhere else has got one, and every one of them is further out over the street than
+// the one underneath, so that everybody has a good view. All of it is looking the same way.
+
+import * as THREE from 'three';
+import type { Made } from '../sculpt/jobs.ts';
+import type { ThingName } from '../sculpt/things.ts';
+import { geometryOf } from '../sculpt/workshop.ts';
+import { ARCHWAY, CASEMENT, CHAIRS, DESK, FRAMES, HEARTH, HERS, HOUSES, PLINTH, ROOM, STALLS, STANDS_AT, STOOL, TROUGH, cityAt } from '../sim/city.ts';
+import type { World } from '../sim/types.ts';
+import { uplandY } from '../sim/upland.ts';
+import { SQUARE, inTown, toTown, townYaw } from '../sim/valley.ts';
+import { clamp, lerp, smooth } from '../sim/vec.ts';
+import { pile } from './fire.ts';
+import { chimneySmoke, type Pot } from './morning.ts';
+import { hash, noise3 } from './noise.ts';
+import { night, paint } from './paint.ts';
+import { mixTint } from './palette.ts';
+import { SHADE_LAYER, merge, pair, spotsOf, type Lent, type Put } from './set.ts';
+import { Stretched } from './stretched.ts';
+import { ground } from './valley.ts';
+
+type Things = Record<ThingName, Made>;
+const SEEN = 110;
+
+/** Good square setts, worn down in the one place where everybody has always stood, looking the one way. */
+function paving(): THREE.Mesh {
+  const [pos, nor, col, surf, bake, idx] = [[], [], [], [], [], []] as number[][] as [number[], number[], number[], number[], number[], number[]];
+  const stone = mixTint('stone', 'stonePale', 0.5);
+  const wet = (u: number, v: number): number => {
+    const gutter = Math.abs(u - 0.5 * Math.sin(v * 0.4)) - 0.35;
+    return clamp(0.1 + 0.5 * Math.max(0, 1 - gutter / 0.8) * smooth((v + 9) / 3) + noise3(u * 0.3, 4, v * 0.3) * 0.36 - 0.12, 0, 1);
+  };
+  const shut = (u: number, v: number): number => {
+    const walls = Math.min(ARCHWAY.v - ARCHWAY.deep - v + (Math.abs(u) < ARCHWAY.half ? 9 : 0), v + 15.4, 12.0 - Math.abs(u));
+    // It has been stood there for years. Nothing has ever been so clean.
+    const feet = 1 - smooth(Math.min(Math.hypot(u - 1.5, v - STANDS_AT.v), Math.hypot(u + 1.5, v - STANDS_AT.v)) / 1.6 - 0.35);
+    return clamp(0.42 + Math.max(0, walls) * 0.7, 0.42, 1) * (1 + 0.16 * feet);
+  };
+  const patch = (u0: number, u1: number, v0: number, v1: number, high: (u: number, v: number) => number): void => {
+    const [n, m] = [Math.round((u1 - u0) / 0.5), Math.round((v1 - v0) / 0.5)];
+    const base = pos.length / 3;
+    for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) {
+      const [u, v] = [lerp(u0, u1, i / n), lerp(v0, v1, j / m)];
+      const p = inTown(u, v);
+      const w = wet(u, v);
+      pos.push(p.x, high(u, v) + 0.014 + noise3(u * 0.7, 2, v * 0.7) * 0.014 - w * 0.012, p.z);
+      nor.push(0, 1, 0);
+      const t = 0.74 + 0.4 * noise3(u * 0.5, 5, v * 0.5);
+      col.push(stone[0] * t, stone[1] * t, stone[2] * t);
+      surf.push(w, 0.625, lerp(0.84, 0.6, w), 0.04);
+      bake.push(shut(u, v), 0);
+      if (i > 0 && j > 0) {
+        const q = base + j * (n + 1) + i;
+        idx.push(q - n - 2, q - 1, q - n - 1, q - n - 1, q - 1, q);
+      }
+    }
+  };
+  patch(-13.5, 13.5, -17, ARCHWAY.v - ARCHWAY.deep + 0.2, () => SQUARE);
+  patch(-ARCHWAY.half - 0.2, ARCHWAY.half + 0.2, ARCHWAY.v - ARCHWAY.deep + 0.2, ARCHWAY.v + 1.9, () => SQUARE);
+  return ground(pos, nor, col, surf, bake, idx, paint({ ground: 'sett', bump: 1, key: 'sett', uniforms: { uMud: { value: new THREE.Vector3(...mixTint('stoneDark', 'earth', 0.4)) } } }));
+}
+
+const TALL = ['tallone', 'talltwo', 'tallthree'] as const;
+
+export class CitySet {
+  readonly group = new THREE.Group();
+  readonly cloths: Stretched;
+  private readonly smoke: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  /** Everything of hers that is only there when somebody is in it; and the outside of it, when nobody is. */
+  private readonly hers: THREE.Group;
+  private readonly house: THREE.Mesh;
+  private readonly shutters: THREE.Mesh[] = [];
+  private readonly ropes: THREE.Mesh[] = [];
+  private readonly glow: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
+
+  constructor(made: Things) {
+    const g = this.group;
+    const still = paint({ key: 'still', loose: true });
+    const wall = paint({ key: 'wall', wall: true });
+    const middle = inTown(0, 0);
+    const lone = (name: ThingName, mat: THREE.Material, into: THREE.Group = g): THREE.Mesh => {
+      const m = pair(geometryOf(made[name].skin), made[name].shade.index.length ? geometryOf(made[name].shade) : null, mat);
+      m.position.set(middle.x, SQUARE, middle.z);
+      m.rotation.y = townYaw(0);
+      m.name = name;
+      into.add(m);
+      return m;
+    };
+    const put = (name: ThingName, u: number, v: number, turn = 0, more: Partial<Put> & { up?: number } = {}): Put => {
+      const at = inTown(u, v);
+      const { up, ...rest } = more;
+      const y = up !== undefined ? SQUARE + up : Math.abs(u) < 13.6 && v < 7 && v > -20 ? SQUARE : uplandY(at.x, at.z);
+      return { made: made[name], ...at, y, yaw: townYaw(turn), ...rest };
+    };
+    const lot = (list: readonly Put[], mat: THREE.Material = still, into: THREE.Group = g): THREE.Mesh => {
+      const y = Math.min(...list.map((p) => p.y));
+      const low = list.map((p) => ({ ...p, y: p.y - y }));
+      const shades = low.filter((p) => p.made.shade.index.length);
+      const m = pair(geometryOf(merge(low.map((p) => ({ b: p.made.skin, p })))), shades.length ? geometryOf(merge(shades.map((p) => ({ b: p.made.shade, p })))) : null, mat, spotsOf(low));
+      m.position.y = y;
+      m.name = `city ${Object.keys(made).find((k) => made[k as ThingName] === list[0]?.made)}`;
+      into.add(m);
+      return m;
+    };
+    g.add(paving());
+    lone('citygate', wall);
+    lone('clothhall', wall);
+    const house = (i: number): Put => {
+      const h = HOUSES[i] as (typeof HOUSES)[number];
+      return put(TALL[h.k] as ThingName, h.u, h.v, h.turn);
+    };
+    lot([0, 1, 2, 3].map(house), wall);
+    lot([4, 6, 7].map(house), wall);
+    this.house = lot([house(HERS.k)], wall);
+    lot([put('clerksdesk', DESK.u, DESK.v, Math.PI / 2), put('plinth', PLINTH.u, PLINTH.v, 0.5)]);
+    lot([put('coatstall', STALLS[0].u, STALLS[0].v, STALLS[0].turn), put('teethstall', STALLS[1].u, STALLS[1].v, STALLS[1].turn)]);
+    lot([put('stoodsign', -2.9, -9.4, 0.25), put('theirbanner', -6.4, -12.9, 0.62), put('theirbanner', 7.4, -13.4, -0.5, { size: 0.9 })]);
+    lot([put('trough', TROUGH.u, TROUGH.v, 0), put('handcart', 5.4, 9.3, 2.2), put('barrel', 4.6, 7.85, 0.4)]);
+    this.cloths = new Stretched(made);
+    this.cloths.stand(FRAMES.map((f) => ({ ...cityAt(f.u, f.v), yaw: townYaw(f.turn) })));
+    g.add(this.cloths.group);
+
+    // Hers, which has a good deal in it, and nothing that anybody is allowed to touch.
+    this.hers = new THREE.Group();
+    g.add(this.hers);
+    lone('herroom', still, this.hers);
+    lot(CHAIRS.map((c, i) => put('plainchair', c.u, c.v, c.face, { up: 0, size: 0.97 + 0.05 * hash(i + 3) })), still, this.hers);
+    for (const c of CHAIRS) this.ropes.push(lot([put('chairrope', c.u, c.v, c.face, { up: 0 })], still, this.hers));
+    lot([put('barrel', ROOM.u0 + 0.4, ROOM.v1 - 0.55, 0.4, { up: 0, size: 0.72 })], still, this.hers);
+    for (const m of [-1, 1]) {
+      const s = lot([put('hershutter', 0, 0, 0, { up: 0 })], still, this.hers);
+      s.userData.m = m;
+      this.shutters.push(s);
+    }
+    this.hers.visible = false;
+
+    this.glow = new THREE.Mesh(new THREE.SphereGeometry(0.06, 14, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 5.2, 1.9) }));
+    this.glow.scale.y = 1.6;
+    this.glow.visible = false;
+    g.add(this.glow);
+
+    const pots: Pot[] = ([[-13.6, 1.2, 12.6, 0.8], [-14.2, -9.4, 12.9, 0.7], [14.1, 3.4, 12.7, 0.75], [14.2, -10.2, 11.4, 0.9], [2.8, -20.6, 12.2, 0.5]] as const).map(([u, v, high, much]) => ({ ...inTown(u, v), y: SQUARE + high, much }));
+    this.smoke = chimneySmoke(pots);
+    g.add(this.smoke);
+    g.visible = false;
+  }
+
+  /** The leaves of her shutters, from folded right back to not there being a window. */
+  private shut(k: number): void {
+    const a = lerp(2.5, 0, smooth(k));
+    for (const s of this.shutters) {
+      const m = s.userData.m as number;
+      const at = inTown(ROOM.u0 + 0.06, CASEMENT.v + m * CASEMENT.half);
+      s.position.set(at.x, SQUARE + CASEMENT.sill, at.z);
+      s.rotation.set(0, townYaw(Math.PI / 2) + (m > 0 ? 0 : Math.PI) + m * a, 0);
+      s.scale.set(1, 1, m > 0 ? 1 : -1);
+    }
+  }
+
+  update(world: World, dt: number, eye: THREE.Vector3, lent: Lent): boolean {
+    const c = world.cost;
+    const { u, v } = toTown(eye.x, eye.z);
+    const here = c !== null && (c.scene === 'city' || c.scene === 'chair') && world.upland !== null && Math.hypot(u, v) < SEEN;
+    this.group.visible = this.cloths.group.visible = here;
+    if (!here || !c) return false;
+    void dt;
+    const indoors = c.scene === 'chair' && c.part !== 'step';
+    this.hers.visible = indoors;
+    this.house.visible = !indoors;
+    // The sun comes in through a wall that isn't there, so that wall had better still be in its way.
+    for (const s of this.house.children) if (s.layers.mask === 1 << SHADE_LAYER) s.visible = true;
+    this.smoke.visible = !indoors;
+    this.cloths.group.visible = !indoors;
+    const t = night.uTime.value;
+    const flick = 1 + 0.05 * Math.sin(t * 13) + 0.04 * Math.sin(t * 21);
+    const day = world.country?.day ?? 1;
+    this.glow.visible = indoors || day < -0.6;
+    if (indoors) {
+      this.shut(c.company?.shut ?? 0);
+      // A fire, that she keeps in herself; and there is a candle on the sill for anybody who wants to look in.
+      const h = inTown(HEARTH.u - 0.28, HEARTH.v);
+      lent.fire.at.set(h.x, SQUARE + 0.62, h.z);
+      lent.fire.power = 15 * flick;
+      lent.fire.reach = 9;
+      lent.flames.push(...pile(h.x, SQUARE + 0.16, h.z, 0.13, 0.6, 4, 5));
+      const s = inTown(ROOM.u0 + 0.2, CASEMENT.v + 0.4);
+      this.glow.position.set(s.x, SQUARE + CASEMENT.sill + 0.16, s.z);
+      lent.small.at.set(s.x, SQUARE + CASEMENT.sill + 0.34, s.z);
+      lent.small.power = 5 * flick;
+      lent.small.reach = 7;
+      const [from, to] = [inTown(STOOL.u + 0.2, STOOL.v + 0.4), inTown(STOOL.u + 0.2, STOOL.v - 1.6)];
+      lent.lamp.at.set(from.x, SQUARE + 2.35, from.z);
+      lent.lamp.to.set(to.x, SQUARE + 0.5, to.z);
+      lent.lamp.power = 5;
+      lent.lamp.reach = 6;
+      return true;
+    }
+    if (day < -0.6) {
+      // Somebody has left a lamp at the clerk's desk, and gone home.
+      const d = inTown(DESK.u + 0.1, DESK.v - 0.3);
+      this.glow.position.set(d.x, SQUARE + 1.18, d.z);
+      lent.small.at.set(d.x, SQUARE + 1.5, d.z);
+      lent.small.power = 8 * flick;
+      lent.small.reach = 9;
+      const w = inTown(HERS.u - 1.4, HERS.v - 0.6);
+      lent.fire.at.set(w.x, SQUARE + 2.4, w.z);
+      lent.fire.power = 15 * flick;
+      lent.fire.reach = 12;
+    }
+    return true;
+  }
+  /** A chair that somebody has got up and taken the rope off. */
+  freed(i: number, k: number): void {
+    const r = this.ropes[i];
+    if (r) r.visible = k < 0.5;
+  }
+}

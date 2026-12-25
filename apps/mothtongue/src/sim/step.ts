@@ -8,6 +8,7 @@ import { CORNERED, DEAD, DEAD_TRUTH, DOWN, LAST_WORD, RAISED, WHICH_BIT, account
 import { START } from './bonfire.ts';
 import { carryToFire, stepCamp, stepField } from './camp.ts';
 import { stepFirst } from './first.ts';
+import { stepCost } from './days.ts';
 import { overTheHill, shepherd } from './drove.ts';
 import { stepFair, stepStage } from './fair.ts';
 import { answering, stepFirsthand } from './firsthand.ts';
@@ -29,7 +30,7 @@ const LOOKING_BACK = 0.03;
 
 export const idle = (view = 0): Intent => ({ mx: 0, my: 0, view, jump: false, dodge: false, strike: false, ring: false, glimpse: false });
 
-function props(world: World, dt: number): void {
+export function props(world: World, dt: number): void {
   const ringing = world.heroes.some((h) => h.state === 'ring');
   for (const p of world.props) {
     if (p.back <= 0) continue;
@@ -45,7 +46,7 @@ function props(world: World, dt: number): void {
   updateBurning(world);
 }
 
-function wind(world: World, dt: number): void {
+export function wind(world: World, dt: number): void {
   const w = world.wind;
   if (w.t > 0) {
     w.t = Math.max(0, w.t - dt);
@@ -331,6 +332,11 @@ export function step(world: World, intents: readonly Intent[]): void {
   }
   world.t += dt;
   world.dull = Math.max(0, world.dull - dt);
+
+  if (world.cost) {
+    stepCost(world, intents, dt);
+    return;
+  }
 
   if (world.first) {
     wind(world, dt);

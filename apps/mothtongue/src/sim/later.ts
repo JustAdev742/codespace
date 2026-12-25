@@ -21,6 +21,35 @@ import type { Vec3 } from './vec.ts';
 
 const PROP: Record<CryId, string> = { fire: 'bonfire', wings: 'moon', horns: 'thorn', giant: 'lantern', arms: 'scythes', crows: 'crows', iron: 'oldgate', ghost: 'mist', water: 'ford', twin: 'somebody' };
 
+/** What each of them generally began as, and who was there: for anybody who only wants to look at one. */
+const WAS: Record<ThingId, readonly [deed: string, prop: string, place: string, witness: string]> = (() => {
+  const field = (prop: string, who: string): readonly [string, string, string, string] => ['bonfire', prop, 'the stubble field', who];
+  const pass = (prop: string, who = 'Tup'): readonly [string, string, string, string] => ['pass', prop, 'Carding Gap', who];
+  const ferry = (prop: string): readonly [string, string, string, string] => ['ferry', prop, 'the ferry', 'the ferrywoman'];
+  return {
+    goat: ferry('goat'), bull: ferry('goat'), king: ferry('goat'), twin: pass('somebody', 'Nan Thrupp'), turnip: pass('somebody', 'Hob'), honest: field('stood', 'Sorrel'),
+    arms: field('scythes', 'Ansel'), grip: pass('boot'), hot: pass('boot'), green: field('scythes', 'Tobit'), gold: pass('lamb'), pinch: field('scroll', 'the Herald'),
+    fire: field('bonfire', 'Corporal Maud'), wings: field('moon', 'Nob'), church: pass('ounce'), iron: pass('oldgate', 'Big Bram'), tail: pass('oldgate', 'Jessop'), rain: pass('oldgate', 'Old Dunstan'),
+    river: ferry('river'), strides: ferry('river'), hooves: ferry('river'), ghost: pass('mist', 'Wilf'), frost: pass('mist', 'Perkin'), dance: field('rolled', 'Hob'),
+    giant: field('lantern', 'Old Dunstan'), crows: field('crows', 'Jessop'), unseen: ['fire', 'dark', 'the boatmen’s fire', 'Marrow'], dead: field('up', 'Wilf'), night: field('up', 'Wilf'), wolf: field('up', 'Wilf'),
+  };
+})();
+/** Somebody that all of this has been said of, in a town, one way or another. */
+export function lifeWith(said: string, hero = 0): Life {
+  // Nobody ever says more than three things in one go.
+  const all_ = said.split(',').filter(Boolean);
+  const tales: Tale[] = [all_.slice(0, 3), all_.slice(3, 6)].filter((l) => l.length > 0).flatMap((l) => {
+    const made = taleFrom(l.join(','));
+    return made.details.map((d) => {
+      const [deed, prop, place, witness] = WAS[d.thing];
+      const truth = { deed, prop, place, x: 0, z: 0, at: 0, witness };
+      return { ...structuredClone(made), id: `made:${hero}:${d.part}`, who: hero, deed: deed as Tale['deed'], place, first: [{ ...d, truth }], details: [{ ...d, truth }] };
+    });
+  });
+  const all = tales.flatMap((t) => arrive(t, 'Low Carding'));
+  return { hero, tales, known: [{ town: 'Low Carding', name: nameFor(all), said: all, gaps: [] }], firsthand: [idOf('lovage')], craft: [], cut: [] };
+}
+
 const wait = (w: World, seconds: number, hands: (h: Hero) => Partial<Intent> | null = () => ({})): void => {
   const h = w.heroes[0] as Hero;
   for (let i = 0; i < Math.round(seconds * 60); i++) {

@@ -11,12 +11,19 @@ import type { World } from '../sim/types.ts';
 import { theGap } from '../sim/gap.ts';
 import { idle } from '../sim/step.ts';
 import { duskRoad } from '../sim/country.ts';
-import { downTheHill, openAt, taleFrom } from '../sim/later.ts';
+import { downTheHill, lifeWith, openAt, taleFrom } from '../sim/later.ts';
+import { FIRST_NIGHT } from '../sim/camp.ts';
+import { freshCost, takenBack, type Leg } from '../sim/cost.ts';
+import { lastDay } from '../sim/days.ts';
+import type { Hem } from '../sim/hem.ts';
+import { pressed } from '../sim/linen.ts';
 import { marketDay } from '../sim/nights.ts';
 import type { AnyKey } from '../sim/souls.ts';
 import { arrive, type Saying } from '../sim/tale.ts';
 import type { Answer } from '../sim/talk.ts';
 import { NAMES } from '../sim/words/names.ts';
+import type { PartId } from '../sim/types.ts';
+import { Goer } from './goer.ts';
 import { Hiker, type Errand } from './hiker.ts';
 import { Villager, type Errands } from './villager.ts';
 
@@ -57,6 +64,37 @@ export function toMarket(w: World, part: Fair['part'], secs = 0, how: keyof type
   return w;
 }
 
+/** And everything after that: somebody with this much said about her, so far through it. */
+export function toTheEnd(q: URLSearchParams): World {
+  const at = q.get('at') as string;
+  const heroes = q.has('two') ? 2 : 1;
+  const lives = ['said', 'said2'].slice(0, heroes).flatMap((k, i) => (q.get(k) ? [lifeWith(q.get(k) as string, i)] : []));
+  const kept = freshCost(lives);
+  const off = (q.get('off') ?? '').split(',').filter(Boolean) as PartId[];
+  for (const p of off) takenBack(kept, p, 0);
+  kept.just = (q.get('just') ?? null) as PartId | null;
+  kept.asked = (q.get('asked') ?? '').split(',').filter(Boolean).map(Number);
+  kept.leg = (q.get('leg') ?? (at === 'chair' ? 'chair' : at === 'linen' ? (kept.asked.length ? 'home' : 'linen') : off.length || at === 'back' ? 'road' : 'gate')) as Leg;
+  if (['chair', 'linen'].includes(at)) kept.stays = q.get('stays') !== '0';
+  const w = lastDay(
+    { seed: Number(q.get('seed') ?? 3), kept, lives, before: { ...FIRST_NIGHT, night: 2, knows: Number(q.get('knows') ?? 3) }, hem: (q.get('hem') ?? 'lit') as Hem['lit'], home: Number(q.get('home') ?? 7) },
+    heroes,
+    at === 'back' ? (q.get('to') ?? kept.pieces[0]?.said.part ?? null) : null,
+  );
+  if (!q.has('part')) return w;
+  const keeps = q.get('keeps') ?? 'none';
+  const minds = w.heroes.map(() => new Goer({ stays: q.get('stays') !== '0', keeps: keeps === 'all' || keeps === 'none' ? keeps : keeps.split(',') }));
+  let left = -1;
+  for (let i = 0; i < 300 * 60 && left !== 0; i++) {
+    step(w, w.heroes.map((h, k) => (minds[k] as Goer).play(w, h, 1 / 60)));
+    if (w.events.some((e) => e.type === 'cost' && e.act === 'go' && e.part === 'clay')) pressed(w, 9);
+    w.events.length = 0;
+    if (left > 0) left--;
+    else if (left < 0 && w.cost?.part === q.get('part')) left = Math.max(1, Math.round(Number(q.get('secs') ?? 0) * 60));
+  }
+  return w;
+}
+
 /** Anywhere there is, by its address. */
 export function openIt(q: URLSearchParams): World | null {
   const seed = Number(q.get('seed') ?? 3);
@@ -76,5 +114,6 @@ export function openIt(q: URLSearchParams): World | null {
     const w = marketDay(seed, [tale], q.has('two') ? 2 : 1, (q.get('hem') ?? 'lit') as 'lit');
     return q.has('part') ? toMarket(w, q.get('part') as Fair['part'], Number(q.get('secs') ?? 0), (q.get('how') ?? 'steady') as keyof typeof GOING) : w;
   }
+  if (['city', 'back', 'chair', 'linen'].includes(q.get('at') ?? '')) return toTheEnd(q);
   return openAt(q);
 }

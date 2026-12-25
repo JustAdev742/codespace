@@ -14,7 +14,8 @@ export type StrayKey = 'pell';
 /** Over the pass: the ones who live up there, and the ones who are only on their way through. */
 export type HillKey =
   | 'ounce' | 'grutch' | 'nettle' | 'tup' | 'rushen' | 'colley' | 'bede' | 'hask' | 'ivy'
-  | 'yarrow' | 'fell' | 'dag' | 'mab' | 'quill' | 'tether' | 'flint' | 'hale' | 'lark';
+  | 'yarrow' | 'fell' | 'dag' | 'mab' | 'quill' | 'tether' | 'flint' | 'hale' | 'lark'
+  | 'docket' | 'tack' | 'enid';
 export type AnyKey = SoulKey | HomeKey | StrayKey | HillKey;
 
 /** What a body can be doing. */
@@ -131,8 +132,13 @@ const UP_THERE: Record<HillKey, string> = {
   flint: 'Flint',
   hale: 'Hale',
   lark: 'Jessamy Lark',
+  docket: 'Docket',
+  tack: 'Mistress Tack',
+  enid: 'Enid',
 };
 export const HILL_KEYS = Object.keys(UP_THERE) as HillKey[];
+/** The ones there is no need to have met until you get there. */
+export const FURTHER_ON: readonly HillKey[] = ['docket', 'tack', 'enid'];
 export const isHill = (key: AnyKey): key is HillKey => key in UP_THERE;
 export const isStray = (key: AnyKey): key is StrayKey => key in STRAYS;
 /** Whether this is one of the people off the hill. */

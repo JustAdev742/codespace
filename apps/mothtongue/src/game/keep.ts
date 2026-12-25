@@ -1,6 +1,7 @@
 // Which life it is, and how far along it she has got: remembered between one sitting and the next, if the browser is
 // willing. The village is only written down as a number. There is nowhere in here that says what it was called.
 
+import { LEGS, type Cost, type Piece } from '../sim/cost.ts';
 import type { Craft, Snip } from '../sim/firsthand.ts';
 import type { Part } from '../sim/first.ts';
 import type { Life } from '../sim/legend.ts';
@@ -60,6 +61,13 @@ const over = (v: unknown): v is Over =>
   thing<Over>(v) && (ANSWERS as readonly unknown[]).includes(v.giant) && ['lit', 'pale', 'out'].includes(v.hem as string) && all(v.stories, story) && all(v.tales, tale) && v.tales.length > 0 &&
   (v.hers === null || typeof v.hers === 'boolean');
 
+const piece = (v: unknown): v is Piece =>
+  thing<Piece>(v) && saying(v.said) && (v.hero === 0 || v.hero === 1) && typeof v.off === 'boolean' && typeof v.fast === 'boolean' && (v.by === null || some(v.by));
+const gift = (v: unknown): v is Cost['given'][number] => thing<Cost['given'][number]>(v) && part(v.part) && text(v.to);
+const cost = (v: unknown): v is Cost =>
+  thing<Cost>(v) && (LEGS as readonly unknown[]).includes(v.leg) && all(v.pieces, piece) && v.pieces.length <= PARTS.length && (v.just === null || part(v.just)) &&
+  (v.stays === null || typeof v.stays === 'boolean') && all(v.given, gift) && all(v.asked, some);
+
 /** What was written down, if it makes any sense. */
 export function understood(v: unknown): Kept | null {
   if (!thing<Kept>(v) || !CHAPTERS.includes(v.chapter as Chapter)) return null;
@@ -88,6 +96,7 @@ export function understood(v: unknown): Kept | null {
     two: v.two === true,
     lives,
     over: over(v.over) ? v.over : null,
+    cost: cost(v.cost) ? v.cost : null,
   };
 }
 
