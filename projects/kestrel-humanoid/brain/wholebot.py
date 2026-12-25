@@ -274,7 +274,7 @@ class WholeBot(HB.HouseBot):
     def hold_step(self, anchor):
         return self.step()
 
-    def square_up(self, xy, tol=0.015):
+    def square_up(self, xy, tol=0.015, z=None, right=None):
         return                                      # the arm reaches sideways: nothing to line up
 
     def align(self, xy, face, tol=0.04, max_s=12.0):

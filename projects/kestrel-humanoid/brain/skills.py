@@ -382,6 +382,72 @@ class World(A.Arena):
                 out[i] = min(hi - 0.01, max(lo + 0.01, out[i] - math.atan2(R[2, 1], R[2, 2])))
         return out
 
+    def stance(self, yaw=None):
+        """How the feet stand now, seen from the body (or from a body turned over them to face yaw): per side (how far ahead of the midpoint between them, how far to
+        the left of it, toe angle to the left of where the body faces), or None if they are not both flat on the floor."""
+        d, m = self.e.d[0], self.e.m
+        yaw = self.robot_pose()[2] if yaw is None else yaw
+        c, s = math.cos(yaw), math.sin(yaw)
+        out, mid = {}, 0.5 * (d.xpos[m.body("l_foot").id] + d.xpos[m.body("r_foot").id])
+        for sd in "lr":
+            b = m.body(f"{sd}_foot").id
+            R, q = d.xmat[b].reshape(3, 3), d.xpos[b]
+            if R[2, 2] < 0.985 or q[2] - self.floor_under(q[0], q[1]) > 0.085:
+                return None
+            toe = (math.atan2(R[1, 0], R[0, 0]) - yaw + math.pi) % (2 * math.pi) - math.pi
+            dx, dy = q[:2] - mid[:2]
+            out[sd] = (float(np.clip(dx * c + dy * s, -0.06, 0.06)), float(dy * c - dx * s), float(np.clip(toe, -0.35, 0.35)))
+        return out
+
+    def planted_pose(self, legs, stance):
+        """The same leg pose with the feet where they stand (a step apart, toes turned out) instead of parallel: feet that
+        have to slide into a planned pose turn the whole body with them. Solved leg by leg on the model."""
+        m = self.e.m
+        if not hasattr(self, "_leg_ik"):
+            self._leg_ik = mujoco.MjData(m)
+        dd = self._leg_ik
+        out = np.array(legs, float)
+        dd.qpos[:] = 0
+        dd.qpos[2], dd.qpos[3] = 1.0, 1.0
+        for j, i in LEG.items():
+            dd.qpos[m.joint(j).qposadr[0]] = out[i]
+        mujoco.mj_kinematics(m, dd)
+        feet = [dd.xpos[m.body(f"{sd}_foot").id][1] for sd in "lr"]
+        hips, half = 0.5 * (feet[0] + feet[1]), 0.5 * (feet[0] - feet[1])
+        for sd in "lr":
+            b = m.body(f"{sd}_foot").id
+            names = [j for j in KM.LEG_JOINTS if j.startswith(sd + "_")]
+            adr = [int(m.joint(j).qposadr[0]) for j in names]
+            dof = [int(m.joint(j).dofadr[0]) for j in names]
+            lo, hi = (np.array([m.jnt_range[m.joint(j).id][k] for j in names]) for k in (0, 1))
+            q0 = np.array([dd.qpos[a] for a in adr])
+            Rf, pf = dd.xmat[b].reshape(3, 3).copy(), dd.xpos[b].copy()
+            fore, left, toe = stance[sd]
+            if left is None:                                           # as wide as the pose has them
+                left = half if sd == "l" else -half
+            goal = pf + Rf[:, 0] * fore + np.array([0.0, left + hips - pf[1], 0.0])
+            turn = np.array([[math.cos(toe), -math.sin(toe), 0], [math.sin(toe), math.cos(toe), 0], [0, 0, 1]])
+            Rg = Rf @ turn                                             # about the foot's own upright axis: it stays flat
+            q, jp, jr = q0.copy(), np.zeros((3, m.nv)), np.zeros((3, m.nv))
+            for _ in range(25):
+                for a, v in zip(adr, q):
+                    dd.qpos[a] = v
+                mujoco.mj_kinematics(m, dd)
+                mujoco.mj_comPos(m, dd)
+                E3 = Rg @ dd.xmat[b].reshape(3, 3).T
+                err = np.r_[goal - dd.xpos[b], 0.5 * np.array([E3[2, 1] - E3[1, 2], E3[0, 2] - E3[2, 0], E3[1, 0] - E3[0, 1]])]
+                if np.abs(err).max() < 5e-4:
+                    break
+                mujoco.mj_jacBody(m, dd, jp, jr, b)
+                J = np.r_[jp[:, dof], jr[:, dof]]
+                q = np.clip(q + np.clip(J.T @ np.linalg.solve(J @ J.T + 1e-5 * np.eye(6), err), -0.2, 0.2), lo + 0.01, hi - 0.01)
+            if np.abs(err).max() > 0.02:                               # out of this leg's range: as it was
+                q = q0
+            for j, a, v in zip(names, adr, q):
+                out[LEG[j]] = v
+                dd.qpos[a] = v
+        return out
+
     def sole_shift(self):
         """How far this robot's sole centre is ahead of KESTREL's, relative to the ankle (m): the balance targets and gates
         were set on KESTREL (sole centre 6 cm ahead of the ankle; the H2's is 3.75 cm)."""
@@ -393,13 +459,15 @@ class World(A.Arena):
         return self._sole_shift
 
     # ---------------------------------------------------------------- skills
-    def _pose_path(self, spec):
-        """[(time, z_hip, torso_pitch, com_off), ...] -> [(time, 12 leg targets)] via solve_pose."""
-        out, g = [], (-0.3, 0.6, -0.3)
+    def _pose_path(self, spec, yaw=None):
+        """[(time, z_hip, torso_pitch, com_off), ...] -> [(time, 12 leg targets)] via solve_pose, the feet left where they
+        stand now; yaw: the hips turn over the feet to face it."""
+        out, g, stance = [], (-0.3, 0.6, -0.3), self.stance(yaw)
         for (t, z, tp, co) in spec:
             x, _ = self.solve_pose(z, tp, co, g)
             g = x
-            out.append((t, self.leg_pose(x)))
+            pose = self.leg_pose(x)
+            out.append((t, self.planted_pose(pose, stance) if stance else pose))
         return out
 
     def stiff(self, on, k=4.0, d=2.0):
@@ -463,7 +531,7 @@ class World(A.Arena):
             hip, ank, hroll, aroll = ([LEG[f"{sd}_{j}"] for sd in "lr"] for j in ("hip_pitch", "ankle_pitch", "hip_roll", "ankle_roll"))
             (h_lo, h_hi), (a_lo, a_hi) = self.gate_ranges()
             lo, hi = lo + self.sole_shift(), hi + self.sole_shift()     # the gate was set on KESTREL's foot
-            c_prev, v, v_side = self.com_ahead(), 0.0, 0.0
+            c_prev, v, v_side, out = self.com_ahead(), 0.0, 0.0, 0.0
             kp, kd, share = SWAY
             while tau < secs and t_wall < max_s:
                 legs = keyframes(legs_kf, tau).copy()
@@ -484,7 +552,11 @@ class World(A.Arena):
                     go = tau >= gate_until or lo - 0.02 <= c + 0.2 * v <= hi + 0.02
                 tau += E.DT if go else 0.0
                 t_wall += E.DT
-                if self.step(legs=legs, arms=arms_kf(tau) if callable(arms_kf) else keyframes(arms_kf, tau)):
+                arms = np.array(arms_kf(tau) if callable(arms_kf) else keyframes(arms_kf, tau), float)
+                want = float(np.clip(20.0 * (lo + 0.02 - c), 0.0, 1.2)) if tau >= gate_from else 0.0
+                out += float(np.clip(on * want - out, -1.5 * E.DT, 2.5 * E.DT))      # the weight is too far back: the
+                arms[0] = min(arms[0], max(arms[0] - out, -1.4))                     # free arm out in front, as people do
+                if self.step(legs=legs, arms=arms):
                     return False
             return tau >= secs
         finally:
@@ -529,7 +601,11 @@ class World(A.Arena):
             self._stand_pose = self.leg_pose(self.solve_pose(KM.STAND_HIP - 0.03, 0.0, 0.04)[0])
         if not self.calm_moment():
             return False
-        legs = [(0.0, self.legs_now()), (0.6, self._stand_pose), (1.4, self._stand_pose)]
+        stance = self.stance()                    # the feet slide side by side and apart (they walk close together), but
+        if stance:                                # the toes stay as they point: turning them turned the whole body
+            stance = {sd: (0.0, None, toe) for sd, (_, _, toe) in stance.items()}
+        stand = self.planted_pose(self._stand_pose, stance) if stance else self._stand_pose
+        legs = [(0.0, self.legs_now()), (0.6, stand), (1.4, stand)]
         arms = [(0.0, self.arms_now()), (0.6, [0.0, 0.0, -0.2, -0.2])]
         return self._run_balanced(legs, arms, 1.4, gate_from=0.3, lo=0.0, hi=0.08, max_s=4.0)
 
@@ -544,15 +620,18 @@ class World(A.Arena):
 
     def calm_moment(self, max_s=None):
         """Let the walking policy keep balancing (it steps in place) until both feet are down and the weight is centred
-        between them, not swaying: the moment to switch to a planned motion. Planting the feet mid-sway tips the robot
+        between them, not swaying nor falling back on the heels: the moment to switch to a planned motion. Planting the feet mid-sway tips the robot
         sideways, which the forward-backward balance gate cannot catch."""
         d, m = self.e.d[0], self.e.m
         lf, rf = m.body("l_foot").id, m.body("r_foot").id
         max_s = getattr(KM, "CALM_S", 3.0) if max_s is None else max_s     # the H2-X sways longer after walking
+        c0 = self.com_ahead()
         for _ in range(int(max_s / E.DT)):
             side, vside = self.com_side()
+            c = self.com_ahead()
+            ahead, c0 = c + 0.2 * (c - c0) / E.DT, c              # where the weight will be in a moment
             down = [d.xpos[f][2] - self.floor_under(d.xpos[f][0], d.xpos[f][1]) < 0.082 for f in (lf, rf)]
-            if all(down) and abs(side) < 0.02 and abs(vside) < 0.08:
+            if all(down) and abs(side) < 0.02 and abs(vside) < 0.08 and ahead > -0.02 + self.sole_shift():
                 return True
             if self.step(arms=[0.0, 0.0, -0.2, -0.2]):
                 return False
