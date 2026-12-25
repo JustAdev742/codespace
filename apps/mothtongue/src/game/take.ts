@@ -33,11 +33,15 @@ export interface Take {
   lamp?: Vec3;
   /** How much of the usual mist there is, and of the usual light. */
   haze?: number;
+  /** How gently it goes soft, beyond whatever is sharp. */
+  deep?: number;
   light?: number;
   /** It is as much of a picture of everybody else, and nobody is to step out of it. */
   crowd?: boolean;
   /** And nobody at all is to be stood nearer than this. */
   clear?: number;
+  /** Whatever anybody says while it is up goes to the edge of the page, with their face beside it: there is too much going on. */
+  aside?: boolean;
   /** Where each of them comes in the picture: −1 to 1 across and up. */
   who: readonly [number, number];
   she: readonly [number, number];

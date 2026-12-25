@@ -13,7 +13,8 @@ import { Hoop } from '../render/hoop.ts';
 import { Loose } from '../render/loose.ts';
 import { CUTS } from '../render/legend.ts';
 import { Away, Lamb, Rudeness, nurse } from '../render/carried.ts';
-import { WhiteHill, lightOf } from '../render/whitehill.ts';
+import { WhiteHill } from '../render/whitehill.ts';
+import { UNDER_IT, goes, overThere } from '../sim/linen.ts';
 import { ClayRoom, type ClayCast } from './clay.ts';
 import { CitySet } from '../render/cityset.ts';
 import { Colossus } from '../render/colossus.ts';
@@ -469,21 +470,24 @@ export class Show {
         const i = pieces.findIndex((p) => p.said.part === c.kept.given[k]?.part);
         cloths.lose(i);
         const a = cloths.middle(i, new THREE.Vector3());
-        const b = lightOf(k, new THREE.Vector3());
+        // Into the lap of whoever is going to be telling it.
+        const lap = overThere(k, UNDER_IT.out + 0.32, UNDER_IT.along + 0.34);
+        const b = new THREE.Vector3(lap.x, world.ground(lap.x, lap.z) + 0.78, lap.z);
+        const { there } = goes(k);
         for (let j = 0; j < 5; j++) {
           const side = (j - 2) * 0.16;
-          let gone = -0.16 * j;
+          let gone = -0.13 * j;
           this.gold.floss.add({
-            width: j === 2 ? 0.05 : 0.026, color: [0.86, 0.5, 0.11], glow: 0.62, loose: 0.1, head: 0,
+            width: j === 2 ? 0.034 : 0.02, color: [0.86, 0.5, 0.11], glow: 0.62, loose: 0.1, head: 0,
             live: (s, by) => {
               gone += by;
               s.a.set(a.x, a.y + side * 1.6, a.z + side);
               s.b.copy(b);
               s.c.lerpVectors(a, b, 0.4).y += 11 + j * 0.9;
               s.c.z += (j - 2) * 2.4;
-              s.head = clamp(gone / 2.7, 0, 1) ** 1.35;
-              s.tail = clamp((gone - 1.1) / 2.7, 0, 1) ** 1.35;
-              if (s.head > 0.96) up.lights(k);
+              s.head = clamp(gone / (there + 0.65), 0, 1) ** 1.35;
+              s.tail = clamp((gone - 1.4) / (there + 1.1), 0, 1) ** 1.35;
+              if (s.head > 0.985) up.lights(k);
               return this.hooked === c && s.tail < 1;
             },
           });

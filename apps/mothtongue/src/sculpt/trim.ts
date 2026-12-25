@@ -27,7 +27,7 @@ export interface Trim {
 export type Piece = Lump | Trim;
 export const isTrim = (p: Piece): p is Trim => 'on' in p;
 
-const ARMS: ReadonlySet<number> = new Set([BONE.armL, BONE.foreL, BONE.handL, BONE.armR, BONE.foreR, BONE.handR]);
+const ARMS: ReadonlySet<number> = new Set([BONE.armL, BONE.foreL, BONE.handL, BONE.armR, BONE.foreR, BONE.handR, BONE.indexL, BONE.hookL, BONE.tipsL, BONE.curlL, BONE.indexR, BONE.hookR, BONE.tipsR, BONE.curlR]);
 const TURN = Math.PI * 2;
 
 export function wornBy(body: readonly Lump[]): Worn {

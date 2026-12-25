@@ -4,13 +4,12 @@
 import { STOOL } from '../sculpt/bench.ts';
 import * as THREE from 'three';
 import { BELL, GATE, HOUSES, TOP, hillY, solidsOfHill } from '../sim/hill.ts';
-import { HUMMING, HUNG, IN_THE_GRASS, STONE, WAY_OUT, about, down, type Risen, type Village } from '../sim/linen.ts';
+import { HUMMING, HUNG, IN_THE_GRASS, STONE, UNDER_IT, WAY_OUT, about, beside, down, goes, overThere, type Risen, type Village } from '../sim/linen.ts';
 import type { Reckoning } from '../sim/reckon.ts';
 import { idOf } from '../sim/souls.ts';
 import type { Hero, World } from '../sim/types.ts';
-import { clamp, lerp, smooth, v3, type Vec3 } from '../sim/vec.ts';
+import { clamp, smooth, v3, type Vec3 } from '../sim/vec.ts';
 import { GOLDEN } from '../render/heardof.ts';
-import { lightOf } from '../render/whitehill.ts';
 import type { ClayRoom } from './clay.ts';
 import { Director, mid, type Angle, type Next } from './director.ts';
 
@@ -30,8 +29,6 @@ const toward = (a: { x: number; z: number }, b: { x: number; z: number }): { x: 
   const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
   return { x: (b.x - a.x) / l, z: (b.z - a.z) / l };
 };
-/** How long it takes to get there, and for anybody over there to have something to say about it. */
-const AWAY = 7.4;
 /** And how long it is before there is nothing left of it but the ringing. */
 const BACK = 12;
 const OUT = new THREE.CatmullRomCurve3(WAY_OUT.map(([p, up]) => { const q = on(p, up); return new THREE.Vector3(q.x, q.y, q.z); }), false, 'centripetal');
@@ -80,27 +77,48 @@ export class UpTheLane extends Director {
       this.last = { at: c.kept.pieces.findIndex((p) => p.said.part === part), t: c.t };
     }
     const l = this.last;
-    if (l && c.t - l.t < AWAY) {
+    const g = goes(n - 1);
+    if (l && c.t - l.t < g.ends) {
       const t = c.t - l.t;
-      return [`away ${n}`, () => this.away(l.at, n - 1, h), t < AWAY - 2];
+      if (t >= g.there) return [`there ${n}`, () => this.there(n - 1), t < g.ends - 1.5];
+      const m = c.used.m ?? 1;
+      if (g.over !== null && t >= g.over) return [`over ${n}`, () => this.over(beside(l.at, m), l.at, n - 1), true];
+      return [`lets go ${n}`, () => this.letsGo(l.at, m), true];
     }
     // From out over the river, with room in it for the whole of what there isn't.
     if (c.t < 5) return ['it is all white', () => ({ from: on({ x: -70.5, z: 16.2 }, 6), to: on({ x: -24, z: 5.5 }, -0.1), fov: 34.5, by: v3(0.42, -0.06, -0.1), slow: 7, on: h.pos, light: 1.04, crowd: true }), c.t < 3.2];
     void world;
     return null;
   }
-  /** From where it was, over the water, to wherever it is that wants it. */
-  private away(i: number, n: number, h: Hero): Angle {
+  /** The front of it, coming undone, and her stood next to it watching it go. It goes straight past whoever is looking. */
+  private letsGo(i: number, m: number): Angle {
     const at = HUNG[i % HUNG.length] as (typeof HUNG)[number];
-    const q = lightOf(n, new THREE.Vector3());
-    const to = v3(q.x, q.y, q.z);
-    const d = toward(at, to);
-    const r = { x: -d.z, z: d.x };
-    // From uphill of it, and over towards the middle of the lane, so that it goes away from anybody who is looking.
-    const m = Math.sign((STONE.x - at.x) * r.x + (STONE.z - at.z) * r.z + (h.pos.x - at.x) * r.x + (h.pos.z - at.z) * r.z) || 1;
-    const from = v3(at.x - d.x * 4.7 + r.x * m * 2.35, 0, at.z - d.z * 4.7 + r.z * m * 2.35);
-    from.y = Math.max(hillY(from.x, from.z) + 1.55, hillY(at.x, at.z) + 2.15);
-    return { from, to: v3(lerp(from.x, to.x, 0.7) + r.x * m * -2.5, to.y + 3.4, lerp(from.z, to.z, 0.7) + r.z * m * -2.5), fov: 47, by: v3(d.x * 0.08, 0.05, d.z * 0.08), slow: 8, on: h.pos, crowd: true, light: 1.1 };
+    const [s, c] = [Math.sin(at.yaw), Math.cos(at.yaw)];
+    const p = (out: number, along: number): { x: number; z: number } => ({ x: at.x + s * out + c * m * along, z: at.z + c * out - s * m * along });
+    const g = hillY(at.x, at.z);
+    const q = p(4.3, 1.5);
+    const to = p(0.1, 0.3);
+    return { from: v3(q.x, Math.max(hillY(q.x, q.z) + 1.05, g + 0.72), q.z), to: v3(to.x, g + 1.28, to.z), fov: 42, by: v3(-s * 0.07, 0.03, -c * 0.07), slow: 6, on: on(p(0.3, 0.8), 1.4), crowd: true, clear: 3.2, light: 1.1 };
+  }
+  /** From behind her, over the water, to wherever it is that wants it. */
+  private over(a: { x: number; z: number }, i: number, n: number): Angle {
+    const b = overThere(n, 1, UNDER_IT.along);
+    const d = toward(a, b);
+    // From the side of her that hasn't got a great big frame stood on it.
+    const at = HUNG[i % HUNG.length] as (typeof HUNG)[number];
+    const w = Math.sign((at.x - a.x) * -d.z + (at.z - a.z) * d.x) || 1;
+    // Her at the one side of it, from about the belt up, and all that way in the rest of it.
+    const p = (back: number, off: number, up: number): Vec3 => v3(a.x - d.x * back - d.z * off, hillY(a.x, a.z) + up, a.z - d.z * back + d.x * off);
+    const from = p(2.5, -w * 0.82, 1.72);
+    from.y = Math.max(from.y, hillY(from.x, from.z) + 0.9);
+    const far = p(-60, w * 4.4, 0);
+    return { from, to: v3(far.x, hillY(b.x, b.z) + 4.4, far.z), fov: 33, by: v3(d.x * 0.1, 0.04, d.z * 0.1), slow: 6, on: on(a, 1.5), deep: 4.6, crowd: true, clear: 2.2, light: 1.12 };
+  }
+  /** And whoever has got it now. */
+  private there(n: number): Angle {
+    const p = (out: number, along: number, up: number): Vec3 => on(overThere(n, out, along), up);
+    const d = toward(overThere(n, 5, 0), overThere(n, 1, 0));
+    return { from: p(5.2, -0.75, 1.2), to: p(0.9, -0.42, 1.14), fov: 38, by: v3(d.x * 0.09, 0, d.z * 0.09), slow: 8, on: p(1, -0.9, 1.1), crowd: true, light: 1.2 };
   }
 
   // ---------------------------------------------------------------- and who it is that asks
@@ -115,7 +133,7 @@ export class UpTheLane extends Director {
     const low = LITTLE.has(who) ? 0.13 : 0;
     const face = by(STOOL.x, 1.13 - low, STOOL.z);
     if (c.t < 2.25) return ['a wheel', () => ({ from: by(-2.35, 1.42, 1.22), to: by(0.3, 1.04, 0.22), fov: 44, by: v3(0, 0.02, 0), slow: 6, on: by(0, 0.9, 0), crowd: true, light: 1.1 }), true];
-    if (c.t < 4.35) return ['where are you from', () => ({ from: by(-0.42, 1.36 - low, 0.98), to: face, fov: 37, by: v3(0, -0.02, 0), slow: 5, on: face, crowd: true, light: 1.1 }), true];
+    if (c.t < 4.35) return ['where are you from', () => ({ from: by(-0.66, 1.38 - low, 1.16), to: by(STOOL.x + 0.34, 1.12 - low * 0.6, STOOL.z), fov: 39, by: v3(0, -0.02, 0), slow: 5, on: face, crowd: true, light: 1.1 }), true];
     if (c.t < 7.1) return ['she has a go', () => ({ from: by(-0.5, 1.28, -0.42), to: by(0, 1.5, 1.35), fov: 36, by: v3(0, 0.02, 0), slow: 5, on: v3(h.pos.x, h.pos.y + 1.5, h.pos.z), crowd: true, light: 1.15 }), true];
     void world;
     return ['put it', () => ({ from: by(-0.98, 1.46, 1.02), to: by(0.62, 1.09, -0.86), fov: 44, by: v3(0.02, 0, 0), slow: 6, on: face, crowd: true, light: 1.1 }), true];
@@ -175,7 +193,8 @@ export class UpTheLane extends Director {
 
   private bell(world: World, c: Reckoning, v: Village, h: Hero): Next {
     if (v.rang !== null) return ['a long way back', () => this.back(world, v.rang ?? 0), true];
-    if (v.comes) return ['where it goes', () => ({ from: on(about(2.3, -2.05), 1.3), to: on(about(0.55, 0.42), 1.72), fov: 50, by: v3(0, 0.02, 0), slow: 9, on: on(BELL, 1.7), crowd: true, clear: 1.3 }), true];
+    if (v.hung && c.t - c.n > 1.05) return ['up it goes', () => ({ from: on(about(2.0, -1.3), 1.1), to: on(about(0.3, 0.32), 1.78), fov: 51, by: v3(0, 0.02, 0), slow: 9, on: on(BELL, 1.7), crowd: true, clear: 1.3 }), true];
+    if (v.comes) return ['where it goes', () => ({ from: on(about(-2.75, -1.2), 1.3), to: on(BELL, 1.84), fov: 48, by: v3(0.02, 0, 0.05), slow: 9, on: on(BELL, 1.7), crowd: true, clear: 1.3 }), true];
     const since = c.t - (c.used.stops ?? 1e9);
     if (since > 0.45 && since < (v.marl === 'told' ? 6.4 : 5.2)) {
       const s = world.first?.souls.find((q) => q.key === 'marl');
@@ -187,7 +206,7 @@ export class UpTheLane extends Director {
       // Nobody that is stood where she is can see it, but there is a face to that one as well.
       if (s) return ['straight to the green', () => ({ from: on(about(0.62, 0.62), 1.42), to: on(mid(on(s.pos, 0), on(h.pos, 0), 0.12), 1.5), fov: 37, by: v3(0.02, 0, 0.03), slow: 7, on: on(s.pos, 1.5), crowd: true, clear: 0.9 }), since < 2.4];
     }
-    if (c.t < 4.4) return ['somebody humming', () => ({ from: on({ x: HUMMING.x + 1.22, z: HUMMING.z + 2.1 }, 1.5), to: on(mid(on(HUMMING, 0), on(BELL, 0), 0.42), 1.5), fov: 42, by: v3(-0.03, 0, -0.06), slow: 7, on: on(HUMMING, 1.4), crowd: true, clear: 1.7 }), c.t < 2.6];
+    if (c.t < 4.4) return ['somebody humming', () => ({ from: on({ x: HUMMING.x + 0.76, z: HUMMING.z + 2.31 }, 1.5), to: on({ x: HUMMING.x + 0.11, z: HUMMING.z - 1.24 }, 1.5), fov: 40, by: v3(-0.03, 0, -0.06), slow: 7, on: on(HUMMING, 1.4), crowd: true, clear: 1.7 }), c.t < 2.6];
     return null;
   }
   /** Out through the gate, the way she came in, and as far as whatever is lying about in the grass. */

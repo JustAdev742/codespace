@@ -47,7 +47,7 @@ export const THEIRS: Readonly<Record<ThingId, string>> = {
   wolf: 'The wolf comes every winter and lies down by the *fire*. Nobody says a word about it.',
 };
 /** Who is telling it, over there, to somebody who is meant to be in bed. */
-export const TELLERS: readonly AnyKey[] = ['bede', 'mump', 'rushen', 'wick', 'tether'];
+export const TELLERS: readonly AnyKey[] = ['mump', 'rushen', 'bede', 'wick', 'tether'];
 
 /** She has got to the top, and that is a stone, with some clay on it. */
 export const ASKS = 'Where are you *from*?';

@@ -25,6 +25,7 @@ import { fbm3, hash } from './noise.ts';
 import { AIR, AIRS, night, paint } from './paint.ts';
 import { mixTint } from './palette.ts';
 import { SHADE_LAYER, merge, pair, shadeMat, spotsOf, type Lent, type Put } from './set.ts';
+import { thinner } from './coarse.ts';
 import { unrolled, type Coat } from './terrain.ts';
 
 type Things = Record<ThingName, Made>;
@@ -432,6 +433,8 @@ export class UplandSet {
       m.receiveShadow = true;
       s.castShadow = true;
       s.layers.set(SHADE_LAYER);
+      // Nobody can count the curls on a sheep from the next valley.
+      thinner.add(m, spotsOf(list));
       m.computeBoundingSphere();
       s.computeBoundingSphere();
       m.add(s);

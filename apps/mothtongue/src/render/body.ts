@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import type { Puppet } from '../sculpt/jobs.ts';
-import { BONE, BONES, type Rest } from '../sculpt/rig.ts';
+import { BONE, BONES, handBone, type Rest } from '../sculpt/rig.ts';
 import type { P3 } from '../sculpt/shape.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
 import { plainer } from './coarse.ts';
@@ -75,6 +75,8 @@ export class Pose {
   snap = 1;
   /** 1 is curled up with the coat pulled round the knees. */
   tuck = 0;
+  /** Which hand has a finger out: 1 the left, -1 the right, 0 neither. */
+  points: 0 | 1 | -1 = 0;
   private readonly h: number;
   private readonly s: number;
 
@@ -158,6 +160,8 @@ export interface Style {
   toes: number;
   /** How far the long end of a hood hangs down from the way it was made, at its root and at its middle. */
   tail?: readonly [number, number];
+  /** It is down, and lies between their shoulders, and stays there whichever way they look. */
+  nape?: boolean;
 }
 
 interface Foot {
@@ -201,6 +205,8 @@ const b3 = new V3();
 /** Not quite nothing, so that nobody has to divide by it. */
 const NOTHING = new THREE.Matrix4().makeScale(1e-3, 1e-3, 1e-3);
 const ARMS = [BONE.armL, BONE.foreL, BONE.handL, BONE.armR, BONE.foreR, BONE.handR] as const;
+/** The first finger and the end of it, and the rest and the ends of those. */
+const FINGERS = [[BONE.indexL, BONE.hookL, BONE.tipsL, BONE.curlL], [BONE.indexR, BONE.hookR, BONE.tipsR, BONE.curlR]] as const;
 const m1 = new THREE.Matrix4();
 const m2 = new THREE.Matrix4();
 const q1 = new Q4();
@@ -311,6 +317,9 @@ export class Body {
   private readonly armD: [THREE.Vector3, THREE.Vector3];
   private readonly armN: [THREE.Vector3, THREE.Vector3];
   private readonly elbow = [new V3(), new V3()];
+  /** How far shut each of its hands is, from -1, which is as open as it goes; and how much of a finger is out. */
+  private readonly fist: [number, number] = [0, 0];
+  private readonly finger: [number, number] = [0, 0];
   size = 1;
   /** Any of them that are bigger than they were made, joint by joint. An arm that is longer reaches further. */
   swell: Float32Array | null = null;
@@ -416,7 +425,7 @@ export class Body {
   sits(): () => void {
     const undo = holding(this.bones);
     const chest = this.j[BONE.chest] as THREE.Vector3;
-    for (const b of ARMS) {
+    for (const b of [...ARMS, ...FINGERS.flat()]) {
       const j = this.j[b] as THREE.Vector3;
       this.boneMatrix(b).copy(this.boneMatrix(BONE.chest)).multiply(m1.makeTranslation(j.x - chest.x, j.y - chest.y, j.z - chest.z));
     }
@@ -427,6 +436,13 @@ export class Body {
       this.boneMatrix(b).copy(this.boneMatrix(BONE.head)).multiply(m1.makeRotationX(-0.12).setPosition(j.x - head.x, j.y - head.y, j.z - head.z));
     }
     return undo;
+  }
+
+  /** How far that arm is from hanging down: nothing, until there is some daylight in under it. */
+  private raised(a: number, b: number): number {
+    const [p, q] = [this.p[a] as THREE.Vector3, this.p[b] as THREE.Vector3];
+    const k = Math.min(1, Math.max(0, ((q.y - p.y) / Math.max(1e-4, p.distanceTo(q)) + 0.5) / 0.7));
+    return k * k * (3 - 2 * k);
   }
 
   /** A joint in the world. */
@@ -509,6 +525,8 @@ export class Body {
     this.walk(dt, pos, yaw, vx, vz, ground);
     this.solve(dt, yaw, wind);
     this.started = true;
+    const open = (this.mesh.material as THREE.Material).userData.open as { value: THREE.Vector2 } | undefined;
+    open?.value.set(this.raised(BONE.armL, BONE.foreL), this.raised(BONE.armR, BONE.foreR));
   }
 
   private walk(dt: number, pos: { x: number; y: number; z: number }, yaw: number, vx: number, vz: number, ground: (x: number, z: number) => number): void {
@@ -766,6 +784,21 @@ export class Body {
         const back = new V3(-(this.armD[i] as THREE.Vector3).y * m, (this.armD[i] as THREE.Vector3).x * m, 0);
         hq.slerp(frameTurn(this.armD[i] as THREE.Vector3, back, lies.d, b2.copy(lies.n).negate(), gripQ), lies.k);
       }
+      // Shut on whatever is in it, half shut on nothing by somebody running, and open for being held up, or laid on something.
+      const e = i as 0 | 1;
+      const lifted = smooth((down.y / Math.max(1e-4, down.length()) + 0.45) / 0.8);
+      const shut = hold > 0.5 ? 1 : lerp(0.1 + 0.55 * smooth((this.speed - 1.9) / 2.4), -1, Math.max(lifted, lies?.k ?? 0));
+      const out = this.pose.points === m && hold <= 0.5 ? 1 : 0;
+      const quick = dt > 0 && this.started ? 1 - Math.exp(-dt * 15) : 1;
+      this.fist[e] += (shut - this.fist[e]) * quick;
+      this.finger[e] += (out - this.finger[e]) * quick;
+      const [k, o] = [this.fist[e], this.finger[e]];
+      const [low, high] = k < 0 ? [k * 0.16, k * 0.46] : [k * 1.0, k * 1.3];
+      const [index, hook, tips, curl] = FINGERS[e];
+      this.child(index, hand, q1.setFromAxisAngle(Z, -m * lerp(low, -0.1, o)));
+      this.child(hook, index, q1.setFromAxisAngle(Z, -m * lerp(high, -0.44, o)));
+      this.child(tips, hand, q1.setFromAxisAngle(Z, -m * lerp(low, 1.15, o)));
+      this.child(curl, tips, q1.setFromAxisAngle(Z, -m * lerp(high, 1.45, o)));
     }
 
     // Legs. Planted feet stay where they are in the world whatever the hips are doing.
@@ -817,7 +850,7 @@ export class Body {
       }
       const coat = i >= BONE.coatFL && i <= BONE.coatBR ? i - BONE.coatFL : -1;
       const [wide, short, thin] = coat < 0 ? [1, 1, 1] : [this.narrow[coat] as number, this.tall[coat] as number, this.thin[coat] as number];
-      b.compose(P[i] as THREE.Vector3, Q[i] as THREE.Quaternion, a1.set(wide, short, thin).multiplyScalar(this.swell?.[i] ?? 1)).premultiply(this.root);
+      b.compose(P[i] as THREE.Vector3, Q[i] as THREE.Quaternion, a1.set(wide, short, thin).multiplyScalar(this.swell?.[handBone(i)] ?? 1)).premultiply(this.root);
       if (i === BONE.weapon && this.away && this.away.k > 0) {
         b.decompose(a2, q1, a1);
         b.compose(a2.lerp(this.away.p, this.away.k), q1.slerp(this.away.q, this.away.k), a1.set(1, 1, 1));
@@ -902,7 +935,7 @@ export class Body {
     const tp = swing(8, clamp(-lz * 0.1 - fall * 0.09, -0.25, 1.25), 2.1, 0.3);
     const tr = swing(9, clamp(lx * 0.075, -0.8, 0.8), 1.9, 0.28);
     const [root, bend] = this.style.tail ?? [0, 0];
-    this.child(BONE.tail, BONE.head, q1.setFromEuler(euler.set(tp * 0.6 - root, 0, tr * 0.6, 'XYZ')));
+    this.child(BONE.tail, this.style.nape ? BONE.chest : BONE.head, q1.setFromEuler(euler.set(tp * 0.6 - root, 0, tr * 0.6, 'XYZ')));
     const tp2 = swing(10, clamp(tp * 1.15 + fall * -0.05, -0.5, 1.45), 1.6, 0.26);
     const tr2 = swing(11, tr * 1.2, 1.5, 0.26);
     this.child(BONE.tail2, BONE.tail, q1.setFromEuler(euler.set(tp2 * 0.8 - bend, 0, tr2 * 0.8, 'XYZ')));

@@ -11,7 +11,7 @@ import { HOUSES } from './town.ts';
 const ONLY_HERS = 1;
 /** How far up it goes before there is none of it left. */
 const TALL = 7.5;
-const ROWS = 16;
+const ROWS = 34;
 /** Where the pot is on each kind of house. */
 const POT = [
   [-1.75, 6.34, -0.25],
@@ -104,8 +104,8 @@ vec3 way(float t) {
   // There is no wind indoors.
   vec3 p = (vec3(-0.5, 0.0, -0.32) * t * t * 3.4 + uWind * t * t * 1.6) * step(0.5, aBig);
   p.y = up;
-  p.x += (sin(up * 1.25 - beat * 0.8 + own) + 0.5 * sin(up * 2.9 - beat * 1.3 + own * 2.0)) * 0.3 * t;
-  p.z += (cos(up * 1.05 - beat * 0.7 + own) + 0.5 * cos(up * 2.6 - beat * 1.1 + own)) * 0.3 * t;
+  p.x += (sin(up * 1.05 - beat * 0.8 + own) + 0.24 * sin(up * 2.3 - beat * 1.3 + own * 2.0)) * 0.3 * t;
+  p.z += (cos(up * 0.9 - beat * 0.7 + own) + 0.24 * cos(up * 2.1 - beat * 1.1 + own)) * 0.3 * t;
   return position + p * aBig + uLaid.xyz * step(aBig, 0.08);
 }
 void main() {
@@ -144,7 +144,9 @@ void main() {
   // Carded: it comes off the comb in locks, and every lock has hairs.
   float lock = lick(vec2(vGo.y * wide * 0.16 + own, t * 0.52 - beat * 0.03));
   float hair = brush(vec2(vGo.y * wide * 0.55 + own, t * 0.5 - beat * 0.03));
-  float a = smoothstep(1.0, 0.1, abs(vGo.y) + (0.5 - lock) * 1.1 + (0.5 - hair) * 0.5);
+  // Nothing to it at the edges, and it comes apart the higher it gets.
+  float a = smoothstep(1.0, 0.0, abs(vGo.y) * (1.12 + 0.25 * t) + (0.5 - lock) * (0.9 + 0.7 * t) + (0.5 - hair) * 0.6);
+  a *= a * (1.6 - 0.6 * a);
   // Off a bowl there is only as much as you would blow away.
   if (vBowl > 0.5) a = smoothstep(1.0, 0.0, abs(vGo.y)) * smoothstep(0.3, 0.75, lock * 0.6 + hair * 0.5) * 0.42;
   a *= smoothstep(0.0, 0.05, t) * pow(1.0 - t, 1.25) * (0.35 + 0.3 * hair) * vGo.w * vStill;

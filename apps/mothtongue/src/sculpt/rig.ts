@@ -8,9 +8,13 @@ export const BONE = {
   armL: 9, foreL: 10, handL: 11, armR: 12, foreR: 13, handR: 14,
   thighL: 15, shinL: 16, footL: 17, thighR: 18, shinR: 19, footR: 20,
   coatFL: 21, coatFR: 22, coatBL: 23, coatBR: 24, tail: 25, weapon: 26, lidL: 27, lidR: 28, tail2: 29,
+  // The first finger, which is for pointing with, and the end of it; and the other three, which go about together.
+  indexL: 30, hookL: 31, tipsL: 32, curlL: 33, indexR: 34, hookR: 35, tipsR: 36, curlR: 37,
 } as const;
 export type BoneName = keyof typeof BONE;
 export const BONES = Object.keys(BONE).length;
+/** Whose hand a finger is on; and everything else is on what it is on. */
+export const handBone = (b: number): number => (b < BONE.indexL ? b : b < BONE.indexR ? BONE.handL : BONE.handR);
 
 export interface Rest {
   joint: P3[];
@@ -87,6 +91,8 @@ export function restOf(f: Frame): Rest {
   j[BONE.lidL] = j[BONE.eyeL] as P3;
   j[BONE.lidR] = j[BONE.eyeR] as P3;
   put('weapon', 0, 0, 0);
+  // Wherever the fingers are, the hand will say when it is made. Until it is they are in there somewhere.
+  for (const s of ['L', 'R'] as const) for (const b of ['index', 'hook', 'tips', 'curl'] as const) j[BONE[`${b}${s}`]] = j[BONE[`hand${s}`]] as P3;
   return { joint: j, upper, fore, thigh: f.hip - knee, shin: knee - ankle, ankle, armDir: dir };
 }
 

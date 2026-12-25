@@ -5,6 +5,7 @@ import { hash, noise3 } from '../render/noise.ts';
 import { mixTint } from '../render/palette.ts';
 import { BELL, COOP, FERRY, GATE, HOUSES, JETTY, JETTY_WEST, TABLE, type HouseId } from '../sim/hill.ts';
 import { bowl, jug, loaf, pot } from './indoors.ts';
+import { sheet } from './house.ts';
 import { DARK, GREY, OAK, RIVER, UP, beam, casement, chimney, crate, faceOf, lime, masonry, panel, planks, quad, roof, span, tinted, type Face } from './mason.ts';
 import type { Skinned } from './mesh.ts';
 import { egg, lump, rough, type Lump, type P3, type Skin } from './kit.ts';
@@ -604,13 +605,40 @@ export const BELL_WIDE = 0.56;
 export const theBell: Thin = (into, plain) => {
   bell(into, [0, 0, 0], BELL_WIDE, BRONZE, 4, 0, plain);
   if (plain) return;
-  // Ribbons, from the loops, because Teasel said there had to be.
-  for (let i = 0; i < 5; i++) {
-    const a = i * 1.26 + 0.4;
-    const c = [wool('rust', 1.15), wool('oatPale', 1), wool('slate', 1.2), wool('stubble', 1.05), wool('rust', 0.95)][i] as Skin;
-    straw(into, [[Math.cos(a) * 0.1, 0.98, Math.sin(a) * 0.1], [Math.cos(a) * 0.3, 0.9, Math.sin(a) * 0.3], [Math.cos(a) * 0.4, 0.68, Math.sin(a) * 0.4], [Math.cos(a + 0.1) * 0.45, 0.42, Math.sin(a + 0.1) * 0.45]], [Math.cos(a), 0.3, Math.sin(a)], 0.05, { ...c, layer: 'weave' }, 1, { end: 0.9 });
+  // Ribbons, from the loops, because Teasel said there had to be. They have been kept off the writing.
+  for (let i = 0; i < 6; i++) {
+    const m = i % 2 ? 1 : -1;
+    const a = (m > 0 ? 0 : Math.PI) + (Math.floor(i / 2) - 1) * 0.42;
+    const c = [wool('rust', 1.15), wool('oatPale', 1), wool('slate', 1.2), wool('stubble', 1.05), wool('madder', 0.8), wool('oat', 0.95)][i] as Skin;
+    const long = [0.34, 0.5, 0.56, 0.3, 0.42, 0.6][i] as number;
+    const p = (r: number, y: number, by = 0): P3 => [Math.cos(a + by) * r, y, Math.sin(a + by) * r];
+    ribbon(into, [p(0.03, 1.03), p(0.13, 1.0), p(0.3, 0.9), p(0.385, 0.76, 0.03), p(0.42, 0.76 - long * 0.45, 0.07 * m), p(0.475, 0.76 - long * 0.8, -0.03), p(0.52, 0.76 - long, 0.1 * m)], 0.034, c, (1.1 + 0.5 * i) * m, [Math.cos(a), 0.6, Math.sin(a)]);
   }
 };
+/** It got as far as the first field. It hasn't had anything on it since. */
+export const fellBell: Thin = (into, plain) => bell(into, [0, 0, 0], BELL_WIDE, { ...BRONZE, color: mixTint('goldDeep', 'mossDark', 0.42, 0.72), rough: 0.5 }, 4, 0, plain);
+/** Flat, where it lies against anything; and after that it does what it likes. */
+function ribbon(into: Skinned, pts: readonly P3[], wide: number, skin: Skin, twist: number, out: P3): void {
+  const line = through(pts);
+  const n = 24;
+  const [a, b]: [P3[], P3[]] = [[], []];
+  for (let i = 0; i <= n; i++) {
+    const u = i / n;
+    const [c, p, q] = [line(u), line(Math.max(0, u - 0.02)), line(Math.min(1, u + 0.02))];
+    const t: P3 = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+    const x: P3 = [t[1] * out[2] - t[2] * out[1], t[2] * out[0] - t[0] * out[2], t[0] * out[1] - t[1] * out[0]];
+    const l = Math.hypot(...x) || 1;
+    const y: P3 = [x[1] * t[2] - x[2] * t[1], x[2] * t[0] - x[0] * t[2], x[0] * t[1] - x[1] * t[0]];
+    const m = Math.hypot(...y) || 1;
+    const by = twist * Math.max(0, (u - 0.42) / 0.58) ** 1.3;
+    const [s, k] = [Math.sin(by) / m, Math.cos(by) / l];
+    const w = (wide / 2) * Math.min(1, 0.5 + u * 4);
+    const d = [0, 1, 2].map((j) => ((x[j as 0] as number) * k + (y[j as 0] as number) * s) * w) as unknown as P3;
+    a.push([c[0] + d[0], c[1] + d[1], c[2] + d[2]]);
+    b.push([c[0] - d[0], c[1] - d[1], c[2] - d[2]]);
+  }
+  for (const rows of [[a, b], [b, a]]) sheet(into, rows, skin);
+}
 /** How far up the bell the writing goes, how tall it is, and how far out the bell is there. */
 export const WRITTEN = { y: 0.655 * BELL_WIDE + 0.03, high: 0.36 * BELL_WIDE - 0.075, out: (y: number): number => mix(0.735, 0.632, Math.min(1, Math.max(0, (y / BELL_WIDE - 0.655) / 0.375))) * BELL_WIDE } as const;
 

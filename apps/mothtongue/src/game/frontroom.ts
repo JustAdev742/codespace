@@ -20,7 +20,7 @@ const HER = at(BUCKET.u, BUCKET.v, 0.98);
 const YOU = at(STOOL.u, STOOL.v, 1.1);
 const THE_ONE = CHAIRS[LAST_CHAIR] as (typeof CHAIRS)[number];
 /** What there is by the hearth, that nobody has touched. */
-const TEA = at(16.12, -3.62, 0.36);
+const TEA = at(16.4, -3.56, 0.5);
 
 /** Things that she says, and where to look while she does. */
 const HINTS: Readonly<Record<Reaction, readonly (() => Angle)[]>> = {
@@ -30,14 +30,14 @@ const HINTS: Readonly<Record<Reaction, readonly (() => Angle)[]>> = {
   ],
   wince: [
     () => ({ from: at(14.35, -4.3, 1.36), to: at(16.3, -6.25, 1.36), fov: 33, by: way(0.07, 0), slow: 6, on: at(16.0, -6.2, 1.4), crowd: true }),
-    () => ({ from: at(14.5, -3.7, 0.8), to: TEA, fov: 25, by: way(0.03, -0.01), slow: 6, on: TEA, crowd: true }),
+    () => ({ from: at(14.55, -3.5, 1.16), to: TEA, fov: 29, by: way(0.03, -0.01), slow: 6, on: TEA, crowd: true }),
   ],
   boots: [
     () => ({ from: at(16.1, -3.62, 0.92), to: at(15.66, -4.3, 0.62), fov: 31, by: way(-0.02, -0.02), slow: 6, on: at(15.66, -4.3, 0.62), crowd: true }),
     () => ({ from: at(16.1, -3.62, 0.92), to: at(15.66, -4.3, 0.62), fov: 31, by: way(-0.02, -0.02), slow: 6, on: at(15.66, -4.3, 0.62), crowd: true }),
   ],
   pour: [
-    () => ({ from: at(14.5, -3.7, 0.8), to: TEA, fov: 25, by: way(0.03, -0.01), slow: 6, on: TEA, crowd: true }),
+    () => ({ from: at(14.55, -3.5, 1.16), to: TEA, fov: 29, by: way(0.03, -0.01), slow: 6, on: TEA, crowd: true }),
     () => ({ from: at(14.1, -3.4, 1.35), to: at(17.2, -5.3, 1.98), fov: 37, by: way(0.02, 0.09), slow: 7, on: at(17.2, -5.0, 2.0), crowd: true }),
   ],
 };
@@ -117,7 +117,7 @@ export class FrontRoom extends Director {
 
   /** It gets in at the window. */
   private sings(c: Reckoning, m: Company, says: string | null): Next {
-    if (c.t < 3.2) return ['them again', () => ({ from: at(14.9, -3.5, 1.32), to: at(ROOM.u0, CASEMENT.v - 0.1, 1.34), fov: 39, by: way(-0.06, -0.02), slow: 6, on: at(ROOM.u0, CASEMENT.v, 1.3), crowd: true }), true];
+    if (c.t < 3.2) return ['them again', () => ({ from: at(14.5, -4.52, 1.52), to: at(ROOM.u0, CASEMENT.v + 0.02, 1.2), fov: 41, by: way(-0.06, -0.01), slow: 6, on: at(10.4, CASEMENT.v, 1), crowd: true }), true];
     // From where she has just got up, so that away is towards it.
     if (m.shut === 0) return ['a good push', () => ({ from: at(17.0, -1.72, 1.66), to: at(14.0, -4.05, 1.06), fov: 47, on: at(15.2, -3.6, 1.1), crowd: true, steer: true }), true];
     const s = c.t - c.n;

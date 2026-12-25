@@ -6,7 +6,7 @@ import { AIR, AIRS, night } from './paint.ts';
 import { hash } from './noise.ts';
 import { SATIN, her, type Embroidery } from './stitch.ts';
 
-const SEGMENTS = 11;
+const SEGMENTS = 24;
 
 const VERT = /* glsl */ `
 attribute vec4 aFrom;
@@ -38,8 +38,8 @@ void main() {
   // Whatever it was wound round, it still thinks it is.
   float x = position.x;
   float len = 0.34 + 0.72 * own(5.0) * own(5.0);
-  float turns = (3.2 + 5.0 * own(6.0)) * (own(7.0) > 0.5 ? 1.0 : -1.0);
-  float fat = len * (0.09 + 0.13 * own(8.0));
+  float turns = (2.6 + 5.6 * own(6.0)) * (own(7.0) > 0.5 ? 1.0 : -1.0);
+  float fat = len * (0.1 + 0.12 * own(8.0));
   float spin = way + a * (own(9.0) - 0.5) * 3.4;
   float tip = (own(10.0) - 0.5) * 2.6 + a * (own(11.0) - 0.5) * 2.2;
   vec3 z = vec3(cos(spin) * cos(tip), sin(tip), sin(spin) * cos(tip));
@@ -57,7 +57,8 @@ void main() {
   vec3 side = normalize(cross(tan, eye));
   vec3 n = normalize(cross(side, tan));
   float ends = smoothstep(0.0, 0.1, x) * smoothstep(1.0, 0.9, x);
-  float w = max(0.017 + 0.011 * own(13.0), dist * uPixel * 1.6) * mix(0.3, 1.0, ends) * smoothstep(1.3, 2.6, dist);
+  // Nor right up against the lens, where a bit of thread is a hosepipe.
+  float w = max(0.012 + 0.009 * own(13.0), dist * uPixel * 1.6) * mix(0.3, 1.0, ends) * smoothstep(1.9, 4.4, dist);
   float s = position.y;
   p += side * s * w * 0.5;
   vCol = throughAir(satin(p, normalize(n + side * s * 0.95), tan, eye, aTone.rgb, 0.8), p, cameraPosition);

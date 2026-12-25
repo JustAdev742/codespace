@@ -1,6 +1,7 @@
 // A turntable for looking at puppets, for the person making them.
 // ?scene=puppets&who=hero, or &who=0,1,2 for a line-up, or &who=mump,wick for people off the road, or &who=a.goat for a
-// thing; and &wears=goatslung puts a thing across everybody's shoulders
+// thing; and &wears=goatslung puts a thing across everybody's shoulders. &fist=1 shuts their hands and -1 opens them, and
+// &points has a finger out; &x= looks that far to one side.
 
 import * as THREE from 'three';
 import { night, paint } from '../render/paint.ts';
@@ -52,10 +53,23 @@ export async function puppets(q: URLSearchParams): Promise<void> {
     (bones[BONE.lidL] as THREE.Bone).rotation.x = lids;
     (bones[BONE.lidR] as THREE.Bone).rotation.x = lids;
     (bones[BONE.jaw] as THREE.Bone).rotation.x = Number(q.get('jaw') ?? 0);
+    const f = Number(q.get('fist') ?? 0);
+    const [low, high] = f < 0 ? [f * 0.16, f * 0.46] : [f, f * 1.3];
+    for (const [m, i] of [[1, BONE.indexL], [-1, BONE.indexR]] as const) {
+      const out = q.has('points');
+      // Each of them turns about where it is, so the end of a finger has to be hung on the rest of it.
+      const [index, hook, tips, curl] = [0, 1, 2, 3].map((k) => bones[i + k]) as [THREE.Bone, THREE.Bone, THREE.Bone, THREE.Bone];
+      for (const [a, b, x, y] of [[index, hook, out ? -0.1 : low, out ? -0.44 : high], [tips, curl, out ? 1.15 : low, out ? 1.45 : high]] as const) {
+        b.position.sub(a.position);
+        a.add(b);
+        a.rotation.z = -m * x;
+        b.rotation.z = -m * y;
+      }
+    }
     const root = new THREE.Group();
     root.position.x = (n - (made.length - 1) / 2) * gap;
     root.rotation.y = turn;
-    root.add(...bones);
+    root.add(...bones.filter((b) => b.parent === null));
     scene.add(root);
     mesh.bind(new THREE.Skeleton(bones, inverse), new THREE.Matrix4());
     mesh.frustumCulled = false;
@@ -85,13 +99,14 @@ export async function puppets(q: URLSearchParams): Promise<void> {
   const dist = Number(q.get('d') ?? 5);
   const look = Number(q.get('y') ?? 0.95);
   const from = Number(q.get('a') ?? 0);
+  const aside = Number(q.get('x') ?? 0);
   r.setScissorTest(true);
   for (let i = 0; i < n; i++) {
     const a = ((from + (i * 360) / n) * Math.PI) / 180;
     cam.aspect = innerWidth / n / innerHeight;
     cam.updateProjectionMatrix();
-    cam.position.set(Math.sin(a) * dist, look + 0.35, Math.cos(a) * dist);
-    cam.lookAt(0, look, 0);
+    cam.position.set(aside + Math.sin(a) * dist, look + 0.35 * Math.min(1, dist / 2), Math.cos(a) * dist);
+    cam.lookAt(aside, look, 0);
     const x = (innerWidth / n) * i;
     r.setViewport(x, 0, innerWidth / n, innerHeight);
     r.setScissor(x, 0, innerWidth / n, innerHeight);

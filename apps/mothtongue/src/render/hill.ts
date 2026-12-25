@@ -12,7 +12,7 @@ import { BRONZE, NAME_BOARD, WRITTEN } from '../sculpt/thrums.ts';
 import type { ThingName } from '../sculpt/things.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
 import { climbing, since, type First, type Part } from '../sim/first.ts';
-import { FROM_THE_GRASS, IN_THE_GRASS, swing } from '../sim/linen.ts';
+import { FROM_THE_GRASS, IN_THE_GRASS, OVER_THERE, UNDER_IT, overThere, swing } from '../sim/linen.ts';
 import {
   AWAY_WEST, BANKS, BARREL, BASKET, BEACH, BELL, BENCH, BOLLARD, CART, COOP, FERRY, FERRY_YAW, GATE, HOUSES, JETTY, JETTY_WEST, LADDER, LANE, ORCHARD, STREAM, STREET, SUNSET, TABLE, TOP, WALL_YAW, WEDGE, WHEEL,
   YARD_WALL, downhill, hillY, offStream, streamAt, type HouseId,
@@ -29,6 +29,7 @@ import { fbm3, hash } from './noise.ts';
 import { night, paint } from './paint.ts';
 import { mixTint, tint } from './palette.ts';
 import { SHADE_LAYER, merge, pair, shadeMat, spotsOf, type Lent, type Put } from './set.ts';
+import { thinner } from './coarse.ts';
 import { rolledOut, type Coat } from './terrain.ts';
 
 type Things = Record<ThingName, Made>;
@@ -194,6 +195,27 @@ function plant(): THREE.InstancedMesh[] {
     put(reed, x, z, 0.8 + 0.6 * hash(n + 73000));
     if (i % 3 === 0) put(turf, x + side * 1.3, z, 1.3);
   }
+  // Over there it grows right up to the step, except where they sit.
+  OVER_THERE.forEach((_, k) => {
+    for (let i = 0; i < 150; i++) {
+      n++;
+      const [out, along] = [0.66 + 6.4 * hash(n + 81000) ** 1.6, lerp(-4.2, 4.2, hash(n + 82000))];
+      if (Math.abs(along - 0.7) < 0.55 || (out < 1.9 && Math.abs(along - UNDER_IT.along) < 1.15)) continue;
+      const p = overThere(k, out, along);
+      put(i % 9 ? turf : straw, p.x, p.z, (out < 1 ? 1.05 : 0.8) + 0.6 * hash(n + 83000));
+    }
+  });
+  // It has come up all round the old one, and through it, and nobody has been along with a scythe.
+  for (let i = 0; i < 130; i++) {
+    n++;
+    const a = hash(n + 91000) * 6.283;
+    const r = 0.4 + 1.5 * hash(n + 92000) ** 1.3;
+    const [x, z] = [IN_THE_GRASS.x + Math.sin(a) * r * 1.1, IN_THE_GRASS.z + Math.cos(a) * r];
+    // It keeps low on the one side of it, where it is always wet.
+    const to = (FROM_THE_GRASS.x - IN_THE_GRASS.x) * Math.sin(a) + (FROM_THE_GRASS.z - IN_THE_GRASS.z) * Math.cos(a);
+    if (to > 0) put(turf, x, z, 0.6 + 0.35 * hash(n + 93000));
+    else put(i % 4 ? turf : straw, x, z, 1.05 + 0.5 * hash(n + 93000));
+  }
   const mat = leafy();
   return [
     ...planted(lawn(), turf, leafy(LAWN), 9).map((m) => Object.assign(m, { name: 'lawn' })),
@@ -315,13 +337,17 @@ const POTS: readonly Pot[] = (
 const LATE: Record<Part, number> = { yard: -2, evening: -1.96, gather: -1.9, toast: -1.86, lost: -1.8, marl: -1.76, leave: -1.68, landing: -1.6, asked: -1.57, crossing: -1.52, overboard: -1.49, ashore: -1.44, away: -1.32 };
 export const lateness = (f: First): number => LATE[f.part];
 /** And the last morning there is: before it is light, and then with the sun just up, and then up. */
-const DAWN: Readonly<Record<string, number>> = { lane: 0.82, asked: 0.92, rises: 1.1, bell: 1.45 };
+const DAWN: Readonly<Record<string, number>> = { lane: 0.94, asked: 1.02, rises: 1.18, bell: 1.5 };
+/** It gets light down there last of all. */
+const DOWN_THERE = 0.6;
 export { since };
 
 export class HillSet {
   readonly group = new THREE.Group();
-  /** What time it was a moment ago. */
+  /** What time it is, wherever anybody is looking at it from. */
   day = -2;
+  /** What time it was a moment ago. */
+  private late = -2;
   private readonly hook = new THREE.Vector3();
   /** Whose each of them was. */
   private readonly houses = new Map<HouseId, THREE.Object3D>();
@@ -440,6 +466,7 @@ export class HillSet {
       m.receiveShadow = true;
       s.castShadow = true;
       s.layers.set(SHADE_LAYER);
+      thinner.add(m, spotsOf(list));
       m.computeBoundingSphere();
       s.computeBoundingSphere();
       m.add(s);
@@ -520,21 +547,19 @@ export class HillSet {
     this.bell.add(this.names.bell);
     gate.add(this.names.gate);
     this.names.bell.receiveShadow = this.names.gate.receiveShadow = this.names.first.receiveShadow = true;
-    // On its side, with a good part of it in the ground.
+    // On its side, on its lip and its shoulder, with a good part of it in the ground. Nobody has turned it over to look.
     const { x: gx, z: gz } = IN_THE_GRASS;
-    const down = shaded('bell', still);
+    const down = shaded('fellbell', still);
     down.add(this.names.first);
     this.fallen.add(down);
-    // On its side, with its lip dug in, and what is written on it to the lane. Nobody has turned it over to look.
-    const face = new THREE.Vector3(FROM_THE_GRASS.x - gx, 0, FROM_THE_GRASS.z - gz).normalize();
-    face.y = 0.2;
-    face.normalize();
-    const up = new THREE.Vector3(0, 1, 0).addScaledVector(face, -face.y).normalize();
-    const side = new THREE.Vector3().crossVectors(up, face).normalize();
-    const over = 1.2;
-    const axis = up.multiplyScalar(Math.cos(over)).addScaledVector(side, -Math.sin(over));
+    const near = new THREE.Vector3(FROM_THE_GRASS.x - gx, 0, FROM_THE_GRASS.z - gz).normalize();
+    const side = new THREE.Vector3(near.z, 0, -near.x);
+    // From the lip of it to the loops: away to the one side, and down a bit, because that is the thin end.
+    const axis = side.clone().multiplyScalar(0.93).addScaledVector(near, -0.36).setY(-0.3).normalize();
+    const face = near.clone().setY(0.62).normalize();
+    face.addScaledVector(axis, -face.dot(axis)).normalize();
     this.fallen.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(axis, face), axis, face));
-    this.fallen.position.set(gx, hillY(gx, gz) + 0.13, gz);
+    this.fallen.position.set(gx, hillY(gx, gz) + 0.4, gz).addScaledVector(axis, -0.42);
     this.fallen.visible = false;
     g.add(this.fallen);
 
@@ -560,7 +585,7 @@ export class HillSet {
   /** The evening before, with everybody still in it. */
   again(world: World): void {
     this.driven = 0;
-    this.day = world.first ? lateness(world.first) : 0;
+    this.day = this.late = world.first ? lateness(world.first) : 0;
     const f = world.first;
     night.uShore.value = (f ? STREAM : WATER) + 0.42;
     night.uQuiet.value.set(0, 0, 0, 0);
@@ -571,7 +596,7 @@ export class HillSet {
     // The last time she is up here it says whatever she has put.
     const v = world.cost?.hands;
     if (v) {
-      this.day = DAWN[world.cost?.part ?? 'lane'] ?? DAWN.lane!;
+      this.day = this.late = DAWN[world.cost?.part ?? 'lane'] ?? DAWN.lane!;
       this.puts('first', writeOn([f.home]).bell);
       const put = v.names.filter(Boolean);
       if (put.length) this.name(put);
@@ -590,7 +615,8 @@ export class HillSet {
     const her = world.heroes[0]?.pos ?? eye;
     const q = f.quiet;
     const v = world.cost?.hands ?? null;
-    this.day = v ? approach(this.day, DAWN[world.cost?.part ?? 'lane'] ?? 1, dt * 0.035) : approach(this.day, lateness(f), dt * 0.012);
+    this.late = v ? approach(this.late, DAWN[world.cost?.part ?? 'lane'] ?? 1, dt * 0.035) : approach(this.late, lateness(f), dt * 0.012);
+    this.day = v && eye.x < -86 ? DOWN_THERE : this.late;
     night.uQuiet.value.set(q.x, q.z, q.front, q.back ? 2 : q.front > 0.5 ? 1 : 0);
     if (q.back) {
       night.uWas.value.set(q.back.was.x, q.back.was.z, q.back.was.front);

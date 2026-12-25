@@ -14,6 +14,7 @@ import type { Floss } from './floss.ts';
 import { FRONT, THREAD, flameFront, ripple } from './forms.ts';
 import { landY } from '../sim/lie.ts';
 import { DOOR, SQUARE, inTown } from '../sim/valley.ts';
+import { HUNG, UNDER_IT, goes, overThere } from '../sim/linen.ts';
 import { Moths } from './moths.ts';
 import { hash } from './noise.ts';
 import { AIR, AIRS, night } from './paint.ts';
@@ -365,8 +366,29 @@ export class Fx {
     return f ? f.body.joint(BONE.chest, new V()) : new V();
   }
 
+  /** One of hers that has been let go of, on its way to somewhere that hadn't got one. It takes a good few to carry it. */
+  private carried(world: World, i: number, k: number): void {
+    const at = HUNG[i % HUNG.length] as (typeof HUNG)[number];
+    const a = new V(at.x, world.ground(at.x, at.z) + 1.3, at.z);
+    const { there, ends } = goes(k);
+    const over = (out: number, along: number, up: number): THREE.Vector3 => {
+      const p = overThere(k, out, along);
+      return new V(p.x, world.ground(p.x, p.z) + up, p.z);
+    };
+    for (let j = 0; j < 17; j++) {
+      const h = (n: number): number => hash(j * 13 + n * 7 + k * 101);
+      const from = a.clone().add(new V((h(1) - 0.5) * 1.5, (h(2) - 0.5) * 1.3, (h(3) - 0.5) * 1.5));
+      const b = over(4, UNDER_IT.along + 1.5 * (h(4) - 0.5), 1.8 + 0.8 * h(5));
+      const mid = (u: number): THREE.Vector3 => from.clone().lerp(b, u).add(new V((h(6) - 0.5) * 9, 2 + 26 * u * (1 - u) + 5 * (h(7) - 0.5), (h(8) - 0.5) * 12));
+      // Once they have got there they go round the window, the way they do.
+      const round = Array.from({ length: 6 }, (_, n) => over(0.95 + 0.9 * h(20 + n), UNDER_IT.along + 2 * (h(30 + n) - 0.5), 1.25 + 0.95 * h(40 + n)));
+      this.flights.push({ t: 0, take: ends - 0.2 + 1.6 * h(9), wait: 0.15 + 0.9 * h(10), size: 0.075 + 0.05 * h(11), seed: h(12), legs: [from, from.clone().add(new V(0, 0.35, 0)), from.clone().add(new V(0, 0.9, 0)), mid(0.16), mid(0.5), mid(0.84), b, ...round], lift: Math.max(0.7, there * 0.24), calm: 0.3 });
+    }
+  }
+
   event(world: World, e: SimEvent): void {
     this.lie = world.ground;
+    if (e.type === 'cost' && e.act === 'given') this.carried(world, e.n ?? 0, (world.cost?.kept.given.length ?? 1) - 1);
     const P = this.puffs;
     const hero = 'hero' in e && typeof e.hero === 'number' ? bodyBy(world, e.hero) : undefined;
     const person = 'who' in e && typeof e.who === 'number' ? world.people.find((p) => p.id === e.who) : undefined;

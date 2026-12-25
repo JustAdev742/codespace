@@ -112,6 +112,7 @@ export class CitySet {
     g.add(paving());
     lone('citygate', wall);
     lone('clothhall', wall);
+    lone('otherstreets', wall);
     const house = (i: number): Put => {
       const h = HOUSES[i] as (typeof HOUSES)[number];
       return put(i === HERS.k ? 'tallhers' : (TALL[h.k] as ThingName), h.u, h.v, h.turn);
@@ -228,7 +229,8 @@ export class CitySet {
       lent.fire.at.set(h.x, SQUARE + 0.62, h.z);
       lent.fire.power = 15 * flick;
       lent.fire.reach = 9;
-      lent.flames.push(...pile(h.x, SQUARE + 0.16, h.z, 0.13, 0.6, 4, 5));
+      const g = inTown(ROOM.u1 + 0.07, HEARTH.v);
+      lent.flames.push(...pile(g.x, SQUARE + 0.2, g.z, 0.2, 0.56, 7, 5));
       const s = inTown(ROOM.u0 - 0.13, CASEMENT.v + 0.4);
       lent.flames.push({ x: s.x, y: BOARDS + CASEMENT.sill + 0.158, z: s.z, w: 0.034, h: 0.098, heat: 1, seed: 0.4 });
       // Its light is a bit further in than it is, or it would be nearly all sill.
@@ -256,6 +258,18 @@ export class CitySet {
       return true;
     }
     lent.lamp.color.copy(LAMPLIGHT);
+    const it = world.rival;
+    if (it && c.it && day < 0) {
+      // There is still that much gold in it. Whoever it is looking at is the better for it.
+      const h = world.heroes.reduce((a, b) => (Math.hypot(b.pos.x - it.pos.x, b.pos.z - it.pos.z) < Math.hypot(a.pos.x - it.pos.x, a.pos.z - it.pos.z) ? b : a));
+      const far = Math.hypot(h.pos.x - it.pos.x, h.pos.z - it.pos.z);
+      const [x, z] = [(h.pos.x - it.pos.x) / Math.max(0.1, far), (h.pos.z - it.pos.z) / Math.max(0.1, far)];
+      lent.lamp.at.set(it.pos.x + x * 0.62, it.pos.y + 1.72, it.pos.z + z * 0.62);
+      lent.lamp.to.set(it.pos.x + x * 2.4, it.pos.y + 1.0, it.pos.z + z * 2.4);
+      lent.lamp.color.set('#ffc979');
+      lent.lamp.power = 7.5 * smooth((-0.2 - day) / 0.5) * smooth((7 - far) / 3) * (c.it.act === 'goes' ? smooth(1 - c.it.t / 5) : 1);
+      lent.lamp.reach = 8;
+    }
     if (day < -0.6) {
       // Somebody has left a candle on the clerk's desk, and gone home.
       const d = inTown(DESK.u - 0.12, DESK.v + 0.5);

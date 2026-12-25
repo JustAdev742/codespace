@@ -226,15 +226,29 @@ function crowd(world: World, dt: number): void {
     const home = COME[s.key];
     if (home) {
       if (s.busy <= 0 && !s.to) {
-        s.eyes = { x: at.x, y: her ? her.pos.y : it.pos.y + 8, z: at.z };
-        const want = down && !her ? 'stand' : 'crane';
-        if (s.act !== want) [s.act, s.st] = [want, 0];
+        s.eyes = { x: at.x, y: her ? her.pos.y : it.pos.y + (down ? 1.4 : 8), z: at.z };
+        const want = does(c, s.id, her !== null);
+        // It takes a moment to get to the back.
+        if (s.act !== want && (want === 'crane' || s.st > 0.25 + 0.09 * (s.id % 7))) [s.act, s.st] = [want, 0];
         const p = inTown(...home);
         if (flat(p, s.pos) > 0.9) send(s, p.x, p.z, 'crane', townYaw(Math.PI), 1.2);
       }
     }
     stepSoul(world, s, dt);
   }
+}
+/** What any of them does about whatever it is doing. It is a long time since it did anything. */
+function does(c: Reckoning, id: number, held: boolean): Soul['act'] {
+  const own = id % 5;
+  if (c.part === 'down') {
+    if (c.t < 1.9) return 'crane';
+    // First it was her they were in the way of.
+    if (c.t < 2.9) return own === 1 ? 'point' : 'stand';
+    if (!held) return own < 2 ? 'shield' : own === 2 ? 'shy' : 'gape';
+    return c.t < GRAB + 0.7 ? 'gape' : own === 0 ? 'point' : own === 3 ? 'gape' : own === 4 ? 'cheer' : 'crane';
+  }
+  if (c.part === 'falls' && c.t > 1.7 && c.t < 7.4) return own === 0 ? 'point' : own === 1 ? 'shield' : own === 2 ? 'crane' : 'gape';
+  return 'crane';
 }
 const nearestTo = (world: World, p: { x: number; z: number }): Hero => world.heroes.reduce((a, b) => (flat(b.pos, p) < flat(a.pos, p) ? b : a));
 
@@ -296,7 +310,9 @@ function down(world: World, dt: number): void {
   if (at(3.7)) speak(world, whoIs('mab'), W.KNEELS[0]?.[1] as string, 'shout');
   // It is a long way down, and it takes its time over it.
   const f = { x: Math.sin(r.yaw), z: Math.cos(r.yaw) };
-  const face = { x: r.pos.x + f.x * 4.2, y: SQUARE + it.tall * 1.42 + HANGS * 0.3, z: r.pos.z + f.z * 4.2 };
+  // Out to one side, where it can get a proper look at her.
+  const [ahead, aside] = [0.43 * it.tall, 0.37 * it.tall];
+  const face = { x: r.pos.x + f.x * ahead - f.z * aside, y: SQUARE + it.tall * 1.42 + HANGS * 0.3, z: r.pos.z + f.z * ahead + f.x * aside };
   if (c.t > 2.9 && c.t < GRAB) {
     const k = smooth((c.t - 2.9) / (GRAB - 2.9));
     const from = { x: r.pos.x + f.x * 2.6 - f.z * 2.4, y: SQUARE + it.tall * 0.7, z: r.pos.z + f.z * 2.6 + f.x * 2.4 };
@@ -675,7 +691,7 @@ function dusk(world: World, given: readonly Intent[], dt: number): void {
     const docket = soul(world, 'docket');
     if (flat(h.pos, docket.pos) < 5 && first(world, 'shut')) speak(world, docket.id, W.DESK_SHUTS);
     r.yaw = turn(r.yaw, yawTo(r.pos, h.pos), 1.2 * dt * smooth((9 - d) / 4));
-    if (d > 3.4) return;
+    if (d > 2.5) return;
     for (const q of world.heroes) holdHer(q);
     becomes(it, 'asks');
     onto(world, 'asks');
@@ -738,7 +754,7 @@ function answers(world: World, stays: boolean): void {
   script(world, stays ? W.STAYED : W.WENT, 0.5);
 }
 /** It has never walked anywhere. It has only ever arrived. */
-export function follow(world: World, dt: number): void {
+export function follow(world: World, dt: number, mark: { x: number; z: number; look: { x: number; z: number } } | null = null): void {
   const r = world.rival as Hero;
   const h = nearestTo(world, r.pos);
   const f = { x: Math.sin(h.yaw), z: Math.cos(h.yaw) };
@@ -751,7 +767,8 @@ export function follow(world: World, dt: number): void {
     const pell = country(world).souls.find((s) => s.key === 'pell' && s.act !== 'gone');
     c.used.side = pell && flat(pell.pos, place(left)) < flat(pell.pos, place(-left)) ? -1 : 1;
   }
-  const to = place(left * (c?.used.side ?? 1));
+  // Unless it has been asked to stand somewhere, and look at something.
+  const to = mark ?? place(left * (c?.used.side ?? 1));
   const d = flat(r.pos, to);
   const v = d < 0.35 ? 0 : clamp(d * 2.1, 0.6, 5.6);
   const a = yawTo(r.pos, to);
@@ -761,7 +778,7 @@ export function follow(world: World, dt: number): void {
   r.pos.x += r.vel.x * dt;
   r.pos.z += r.vel.z * dt;
   r.pos.y = world.ground(r.pos.x, r.pos.z);
-  r.yaw = turn(r.yaw, v > 0 ? a : yawTo(r.pos, h.pos), 6 * dt);
+  r.yaw = turn(r.yaw, v > 0 ? a : yawTo(r.pos, mark?.look ?? h.pos), 6 * dt);
 }
 
 // ---------------------------------------------------------------- one sixtieth of a second of it

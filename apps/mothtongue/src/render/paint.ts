@@ -344,8 +344,11 @@ if (since > 0.0) {
   vec2 q = (side ? vRest.zy : top ? vRest.xz : vRest.xy) * ${many.toFixed(1)};
   vec2 id = floor(q);
   vec2 off = (fract(q) - 0.5) * 2.0;
+  // No thread goes all at once: it works loose from somewhere along it, and that end comes out first.
   float weft = fract(sin(id.y * 12.9898 + 4.1) * 43758.5453);
   float warp = fract(sin(id.x * 78.233 + 1.7) * 43758.5453);
+  weft = clamp(weft * 0.8 + 0.2 * (0.5 + 0.5 * sin(q.x * 0.21 + weft * 40.0)), 0.0, 1.0);
+  warp = clamp(warp * 0.8 + 0.2 * (0.5 + 0.5 * sin(q.y * 0.17 + warp * 40.0)), 0.0, 1.0);
   bool over = mod(id.x + id.y, 2.0) < 0.5;
   linen = smoothstep(0.0, 0.8, since * 1.5 - 0.5 * (over ? weft : warp));
   // Across, first, and then up and down.
@@ -367,6 +370,8 @@ const CLOTH_LAID = /* glsl */ `
 float linen = 0.0;
 {
   float since = sinceQuiet(vSpot.xz);
+  vec2 clothX = dFdx(vSpot.xz) * 1.12;
+  vec2 clothY = dFdy(vSpot.xz) * 1.12;
   if (since > -0.3) {
     // It doesn't stop in a line. Every thread gives up where it gives up.
     vec2 q = vSpot.xz * 21.0;
@@ -377,14 +382,26 @@ float linen = 0.0;
     linen = smoothstep(0.0, 0.1 + 0.012 * far, since + (lump - 0.5) * 0.5 - 0.22 * own + 0.05);
     if (linen > 0.0) {
       vec2 at = vSpot.xz * 1.12;
-      vec4 weave = texture(uStuff, vec3(at, ${LAYER.weave.toFixed(1)}));
-      vec4 fine = texture(uStuff, vec3(at * 0.23 + 0.31, ${LAYER.weave.toFixed(1)}));
+      // In a coarser and a coarser thread the further off it is, so that wherever it is looked at from it is cloth.
+      float level = min(log2(max(far, 13.0) / 13.0) * 0.62, 2.999);
+      float s1 = exp2(-1.6 * floor(level));
+      float s2 = s1 * exp2(-1.6);
+      vec4 weave = mix(textureGrad(uStuff, vec3(at * s1, ${LAYER.weave.toFixed(1)}), clothX * s1, clothY * s1), textureGrad(uStuff, vec3(at * s2, ${LAYER.weave.toFixed(1)}), clothX * s2, clothY * s2), smoothstep(0.35, 1.0, fract(level)));
+      vec4 fine = textureGrad(uStuff, vec3(at * 0.23 + 0.31, ${LAYER.weave.toFixed(1)}), clothX * 0.23, clothY * 0.23);
       vec2 lie = (weave.xy * 2.0 - 1.0) * 0.9 + (fine.xy * 2.0 - 1.0) * 0.25;
       // It has been kept folded, in somebody's chest, for longer than anybody has been alive.
       vec2 fold = vec2(vSpot.x * 0.94 + vSpot.z * 0.34, vSpot.z * 0.94 - vSpot.x * 0.34) / vec2(6.4, 5.2);
       fold += 0.012 * sin(fold.yx * 7.0);
       vec2 over = (fract(fold) - 0.5) * vec2(6.4, 5.2);
       vec2 edge = 1.0 - smoothstep(0.02, 0.16 + 0.006 * far, 0.5 * vec2(6.4, 5.2) - abs(over));
+      // One width of it was never going to be enough. Wherever two of them meet, somebody has sat and sewn it, both sides.
+      float sewn = 0.0;
+      {
+        float off = 0.5 * 6.4 - abs(over.x);
+        float run = fold.y * 5.2;
+        float dash = smoothstep(0.32, 0.4, abs(fract(run * 1.9) - 0.5));
+        sewn = (1.0 - dash) * (1.0 - smoothstep(0.035, 0.055 + 0.0012 * far, abs(off - 0.24))) * (1.0 - smoothstep(26.0, 60.0, far));
+      }
       vec2 ridge = -sign(over) * edge * (1.0 - 2.0 * step(0.5, fract(floor(fold + 0.5).yx * 0.5 + floor(fold.yx) * 0.5))) * 0.34;
       // And it lies in long soft creases, wherever it is on a slope.
       vec2 slack = (texture(uStuff, vec3(vSpot.xz * 0.021 + 0.6, ${LAYER.brush.toFixed(1)})).xy - 0.5) * 0.55;
@@ -392,7 +409,7 @@ float linen = 0.0;
       // The only marks on it are hers.
       vec2 g = tiltHere();
       g *= smoothstep(0.02, 0.09, length(g));
-      vec3 blank = vec3(${LINEN}) * (0.62 + 0.42 * weave.w) * (0.94 + 0.12 * fine.w) * (1.0 - 0.1 * max(edge.x, edge.y)) * (1.0 - 0.42 * mark.r);
+      vec3 blank = vec3(${LINEN}) * (0.62 + 0.42 * weave.w) * (0.94 + 0.12 * fine.w) * (1.0 - 0.1 * max(edge.x, edge.y)) * (1.0 - 0.42 * mark.r) * (1.0 - 0.34 * sewn);
       grain.slope = mix(grain.slope, vec3(lean.x, 0.0, lean.y) + vec3(g.x, 0.0, g.y) * 1.3 / uBump, linen);
       grain.height = mix(grain.height, 0.5, linen);
       grain.hollow = mix(grain.hollow, 0.8, linen);
@@ -617,15 +634,18 @@ export function paint(o: PaintOptions = {}): THREE.MeshStandardMaterial {
   /** How much of it the moths have had: for people who will stand in front of the camera. */
   const worn = { value: 0 };
   const figure = { value: o.figure ?? 0 };
+  /** How far up each arm is: it is only dark in under there while they are down. */
+  const open = { value: new THREE.Vector2() };
   if (o.vast) m.defines = { ...m.defines, VAST: 1 };
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, night, { uBump: bump, uBoilAmount: boil, uWorn: worn, uFigure: figure }, o.figure ? { uBrought: BROUGHT } : {}, o.uniforms ?? {});
+    Object.assign(s.uniforms, night, { uBump: bump, uBoilAmount: boil, uWorn: worn, uFigure: figure, uOpen: open }, o.figure ? { uBrought: BROUGHT } : {}, o.uniforms ?? {});
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
         /* glsl */ `#include <common>
 attribute vec4 aSurf;
 attribute vec2 aBake;
+${o.figure ? 'uniform vec2 uOpen;' : ''}
 ${o.ground ? 'varying float vBare;' : 'flat varying float vLayer;\nvarying vec3 vRest;\nvarying vec3 vAx;\nvarying vec3 vAy;'}
 ${o.ground === 'lane' ? 'attribute vec4 aLane;\nvarying vec4 vLane;' : ''}
 // Taken where the triangle really is, not in the middle of the dot: at the very edge of something those are
@@ -665,7 +685,19 @@ vRest = position + restOffset + vec3(sin(uBoil * 12.9898), sin(uBoil * 78.233), 
 vRestN = normal;
 ${o.ground === 'lane' ? 'vLane = aLane;' : ''}
 ${o.ground ? 'vBare' : 'vLayer'} = aSurf.x;
-vSurf = vec4(aSurf.yzw, aBake.x);`,
+vSurf = vec4(aSurf.yzw, aBake.x);
+${
+  o.figure
+    ? `#ifdef USE_SKINNING
+{
+  float raised = position.x > 0.0 ? uOpen.x : uOpen.y;
+  float sleeve = dot(step(vec4(8.5), skinIndex) * step(skinIndex, vec4(14.5)) + step(vec4(29.5), skinIndex), skinWeight);
+  float flank = dot(step(vec4(0.5), skinIndex) * step(skinIndex, vec4(2.5)), skinWeight) * smoothstep(0.05, 0.13, abs(position.x));
+  vSurf.w = mix(vSurf.w, max(vSurf.w, 0.86), raised * max(sleeve, flank));
+}
+#endif`
+    : ''
+}`,
       )
       .replace(
         '#include <skinning_vertex>',
@@ -832,7 +864,7 @@ ${
 }
 diffuseColor.rgb *= (0.66 + 0.62 * grain.hollow) * (0.8 + 0.42 * mixed);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(1.02, 1.0, 0.95), uDrain);
-${o.kept || o.ground === 'sett' ? 'float linen = 0.0;' : o.ground ? CLOTH_LAID : `${o.figure ? '' : REDS}${clothStanding(o.figure ? 46 : 17)}`}`,
+${o.kept || o.ground === 'sett' ? 'float linen = 0.0;' : o.ground ? CLOTH_LAID : `${o.figure ? '' : REDS}${clothStanding(o.figure ? 46 : 27)}`}`,
       )
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = clamp(vSurf.y + (0.5 - grain.height) * 0.25${o.ground ? ' - 0.4 * damp' : ''}, 0.08, 1.0);`)
       .replace(
@@ -935,5 +967,6 @@ reflectedLight.directSpecular *= vSurf.w${o.ground ? ' * mix(0.4, 1.5, damp) * (
   m.customProgramCacheKey = () => key;
   m.userData.bump = bump;
   m.userData.worn = worn;
+  m.userData.open = open;
   return m;
 }

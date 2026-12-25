@@ -169,6 +169,16 @@ export class Legend {
     this.rest = made.rest.joint;
   }
 
+  /** How thick whatever she is made of is, if it isn't clay. */
+  private thick = 0;
+  thicken(by: number): void {
+    if (this.thick === by) return;
+    this.thick = by;
+    const was = this.made.get('unseen');
+    if (was) this.group.remove(was.e.group);
+    this.made.delete('unseen');
+  }
+
   /** Sews one of them, if nobody has yet. It takes a moment. */
   ready(what: Cut): Made {
     const had = this.made.get(what);
@@ -183,7 +193,7 @@ export class Legend {
       hot: () => hot(her.skin, rest),
       strides: () => strides(rest),
       hooves: () => hooves(rest),
-      unseen: () => unseen(her.shade, rest),
+      unseen: () => (this.thick > 0 ? unseen(her.far ?? her.skin, rest, this.thick) : unseen(her.shade, rest)),
       turnip, honest, tail, rain, dead, wolf,
       night: nightfall,
       green: () => green(her.skin, rest),

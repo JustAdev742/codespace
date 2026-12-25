@@ -9,10 +9,11 @@ import { ARCHWAY, BUCKET, CASEMENT, FRAME, HALL, HEARTH, HERS, HER_DOOR, PLINTH,
 import { SIGNS } from '../sim/words/city.ts';
 import { sheet } from './house.ts';
 import { ball, blend, egg, limb, lump, rough, slab, without, type Lump, type P3, type Rgb, type Skin } from './kit.ts';
+import { inTheGrate } from './indoors.ts';
 import { DARK, GREY, OAK, UP, beam, casement, coping, crate, faceOf, lime, masonry, panel, planks, quad, span, tinted, type Face } from './mason.ts';
 import type { Skinned } from './mesh.ts';
 import { letters } from './sign.ts';
-import { felted, glass, knitted, leather, metal, rock, straws, timber, wool } from './skins.ts';
+import { felted, glass, leather, metal, rock, straws, timber, wool } from './skins.ts';
 import { board, cobble, coin, cord, pole, thrown, through } from './sweep.ts';
 
 type Thin = (into: Skinned, plain: boolean) => void;
@@ -24,6 +25,8 @@ const SOOT = flat(rock('timber', 0.4));
 const PALE = timber('timberPale', 0.8);
 /** Out of the ground forty miles off, and squared, and paid for. */
 const DRESSED = rock('stonePale', 0.62);
+/** And whitewashed, every other year, where it is dark. */
+const LIMED: Skin = { ...rock('stonePale', 0.86), rough: 0.97 };
 
 /** Cloth, hung up: how far across, and how far down. There are two sides to it. */
 function hung(into: Skinned, at: (s: number, t: number) => P3, n: number, m: number, skin: Skin, tone: (s: number, t: number) => number = () => 1, shade: (s: number, t: number) => number = () => 1): void {
@@ -164,12 +167,12 @@ export const cityGate: Thin = (into, plain) => {
   for (const m of [-1, 1]) {
     const g = half + 0.02;
     const f = m < 0 ? faceOf(-g, v + deep - 0.12, -g, v - deep + 0.12) : faceOf(g, v - deep + 0.12, g, v + deep - 0.12);
-    ashlar(into, (s, y) => ({ c: f.at(s, y, -0.15), yaw: f.yaw }), { s0: 0, s1: f.long, y0: -0.3, y1: SPRING, seed: 23 + m, long: 0.5 });
+    ashlar(into, (s, y) => ({ c: f.at(s, y, -0.15), yaw: f.yaw }), { s0: 0, s1: f.long, y0: -0.3, y1: SPRING, seed: 23 + m, long: 0.5, damp: 0.2, skin: LIMED });
   }
   for (let i = 0; i < 14; i++) {
     const [a, b] = [(i / 14) * Math.PI, ((i + 1) / 14) * Math.PI];
     const c = (a + b) / 2;
-    for (let k = 0; k < 3; k++) cobble(into, [Math.cos(c) * (half + 0.13), SPRING + Math.sin(c) * (half + 0.13), v - deep + 0.3 + k * 0.55], [0.225, 0.15, 0.285], tinted(DRESSED, span(i * 3 + k, 0.7, 1.05)), { cut: true, turn: [0, 0, c - Math.PI / 2], seed: i * 5 + k, sides: ['foot'] });
+    for (let k = 0; k < 3; k++) cobble(into, [Math.cos(c) * (half + 0.13), SPRING + Math.sin(c) * (half + 0.13), v - deep + 0.3 + k * 0.55], [0.225, 0.15, 0.285], tinted(LIMED, span(i * 3 + k, 0.76, 1.1)), { cut: true, turn: [0, 0, c - Math.PI / 2], seed: i * 5 + k, sides: ['foot'] });
   }
   // One each side, to be looked at. There has never been anybody in them.
   for (const [i, t] of TOWERS.entries()) {
@@ -259,7 +262,7 @@ export const clothHall: Thin = (into, plain) => {
   const f = faceOf(-half - 0.12, front + 0.16, half + 0.12, front + 0.16);
   const fw = f.long;
   for (let i = 0; i < 21; i++) board(into, f.at(0.2 + (i * (fw - 0.4)) / 20, floor - 0.02, -0.6), f.at(0.2 + (i * (fw - 0.4)) / 20, floor - 0.03, 0.06 + span(i + 7, 0, 0.05)), UP, 0.18, 0.16, DARK, { seed: i + 7, steps: 1 });
-  panel(into, f, { s0: 0, s1: fw, y0: floor + 0.05, y1: eave + 0.1, seed: 12, damp: 0.12, skin: lime(0.92), step: 0.42 });
+  panel(into, f, { s0: 0, s1: fw, y0: floor + 0.05, y1: eave + 0.1, bulge: 0.012, seed: 12, damp: 0.12, skin: lime(0.92), step: 0.42 });
   beam(into, f, [-0.05, floor + 0.13], [fw + 0.05, floor + 0.15], 0.28, { proud: 0.08, seed: 1, steps: 9 });
   beam(into, f, [0, 4.18], [fw, 4.2], 0.16, { proud: 0.05, seed: 2, steps: 9 });
   beam(into, f, [0, 6.42], [fw, 6.4], 0.16, { proud: 0.05, seed: 3, steps: 9 });
@@ -288,7 +291,7 @@ export const clothHall: Thin = (into, plain) => {
     const [gw, base, top] = [big ? 1.55 : 1.05, eave + 0.05, big ? ridge + 0.75 : ridge - 0.35];
     const g = faceOf(x - gw, front + 0.2, x + gw, front + 0.2);
     const peak = (s: number): number => base + (1 - Math.abs(s - gw) / gw) * (top - base);
-    panel(into, g, { s0: 0, s1: gw * 2, y0: base - 0.1, y1: top, top: peak, seed: 100 + i, damp: 0, step: 0.24, skin: lime(0.95) });
+    panel(into, g, { s0: 0, s1: gw * 2, y0: base - 0.1, y1: top, top: peak, bulge: 0.01, seed: 100 + i, damp: 0, step: 0.24, skin: lime(0.95) });
     for (const m of [-1, 1]) board(into, g.at(gw + m * (gw + 0.16), base - 0.12, 0.12), g.at(gw, top + 0.12, 0.12), [0, 1, 0], 0.2, 0.06, DARK, { seed: 110 + i + m, steps: 4 });
     beam(into, g, [gw, base], [gw, top - 0.2], 0.12, { proud: 0.03, seed: 120 + i });
     if (!big) casement(into, g, gw, base + 0.86, 0.58, 0.7, { bars: [1, 1], seed: 130 + i, glow: 0.2 });
@@ -361,7 +364,7 @@ const tall = (o: Tall): Thin => (into, plain) => {
       quad(into, [[-hx, y + 0.03, z(i - 1) - 0.1], [hx, y + 0.03, z(i - 1) - 0.1], [hx, y + 0.03, z(i)], [-hx, y + 0.03, z(i)]], [0, -1, 0], tinted(DARK, 0.75), { shade: 0.34 });
     }
     if (i === 0) masonry(into, f, { s0, s1: w, y0: -0.15, y1: 0.45, size: 1.05, seed, crown: true, deep: 0.18, green: 0.16, skip: (s, _y, q) => Math.abs(s - door) < 0.5 + q * 0.7 });
-    const plaster = { y1: y + h + 0.05, seed: seed + i, damp: i === 0 ? 0.6 : 0.06, skin: wall, step: 0.34, dark: (_s: number, q: number): number => Math.min(1, 0.36 + (y + h - q) * 1.4) };
+    const plaster = { y1: y + h + 0.05, bulge: 0.012, seed: seed + i, damp: i === 0 ? 0.6 : 0.06, skin: wall, step: 0.34, dark: (_s: number, q: number): number => Math.min(1, 0.36 + (y + h - q) * 1.4) };
     const gap = hers && i === 0;
     const [ga, gb] = [door - HER_DOOR.half, door + HER_DOOR.half];
     const parts: readonly (readonly [number, number])[] = gap ? [[0, ga], [gb, w]] : [[0, w]];
@@ -414,7 +417,7 @@ const tall = (o: Tall): Thin => (into, plain) => {
   // The point of it, and where it all goes up on a rope.
   const f = faceOf(-hx - 0.02, z(last), hx + 0.02, z(last));
   const gw = f.long / 2;
-  panel(into, f, { s0: 0, s1: gw * 2, y0: eave - 0.05, y1: ridge, top: (s) => eave + (1 - Math.abs(s - gw) / gw) * (ridge - eave), seed: seed + 31, damp: 0, skin: wall, step: 0.3, dark: (s, y) => Math.min(1, 0.4 + (eave + (1 - Math.abs(s - gw) / gw) * (ridge - eave) - y)) });
+  panel(into, f, { s0: 0, s1: gw * 2, y0: eave - 0.05, y1: ridge, top: (s) => eave + (1 - Math.abs(s - gw) / gw) * (ridge - eave), bulge: 0.012, seed: seed + 31, damp: 0, skin: wall, step: 0.3, dark: (s, y) => Math.min(1, 0.4 + (eave + (1 - Math.abs(s - gw) / gw) * (ridge - eave) - y)) });
   beam(into, f, [gw, eave], [gw, ridge - 0.25], 0.15, { proud: 0.045, seed: seed + 32 });
   beam(into, f, [gw * 0.42, eave + (ridge - eave) * 0.4], [gw * 1.58, eave + (ridge - eave) * 0.4], 0.14, { proud: 0.04, seed: seed + 33 });
   for (const m of [-1, 1]) {
@@ -430,7 +433,7 @@ const tall = (o: Tall): Thin => (into, plain) => {
       const long = side.long;
       const at = (s: number): number => (m < 0 ? s : long - s);
       const own = seed + 44 + m * 3 + i * 7;
-      panel(into, side, { s0: 0, s1: long, y0: i === 0 ? 0 : y + 0.02, y1: y + h + 0.1, seed: own, damp: 0, step: 0.7, skin: wall, dark: () => 0.62 });
+      panel(into, side, { s0: 0, s1: long, y0: i === 0 ? 0 : y + 0.02, y1: y + h + 0.1, bulge: 0.012, seed: own, damp: 0, step: 0.7, skin: wall, dark: () => 0.62 });
       if (i === 0) return;
       beam(into, side, [0, y + 0.1], [long, y + 0.11], 0.2, { proud: 0.05, seed: own, steps: 3 });
       beam(into, side, [0, y + h - 0.02], [long, y + h - 0.01], 0.15, { proud: 0.045, seed: own + 1, steps: 3 });
@@ -463,6 +466,205 @@ export const tallOne = tall({ wide: 4.9, floors: [2.7, 2.35, 2.2, 2.0], out: 0.3
 export const tallHers = tall({ wide: 4.9, floors: [2.7, 2.35, 2.2, 2.0], out: 0.34, wall: lime(0.92), leaf: timber('rust', 0.62), door: HER_DOOR.v - HERS.v + 2.45, shop: false, lit: [2, 5], seed: 211, dyed: wool('slate', 1.1), hers: true });
 export const tallTwo = tall({ wide: 5.1, floors: [2.6, 2.3, 2.15], out: 0.36, wall: { ...lime(0.86), color: lime(0.86).color.map((c, i) => c * [1.05, 0.92, 0.76][i as 0]) as unknown as Rgb }, leaf: timber('slate', 0.62), door: 4.0, shop: false, lit: [3], seed: 331, dyed: wool('rust', 0.95) });
 export const tallThree = tall({ wide: 4.7, floors: [2.75, 2.3, 2.2, 1.95], out: 0.3, wall: { ...lime(0.8), color: lime(0.8).color.map((c, i) => c * [0.9, 0.94, 0.92][i as 0]) as unknown as Rgb }, leaf: timber('moss', 0.62), door: 2.35, shop: false, lit: [4, 7], seed: 452, dyed: wool('oat', 0.86) });
+
+// ---------------------------------------------------------------- the rest of it
+
+/** What you would call the colour of a house, if it had ever been any one colour. */
+const HUES = [[1.02, 0.95, 0.84], [0.92, 0.94, 0.95], [1.04, 0.9, 0.74], [0.9, 0.93, 0.84], [1.0, 0.86, 0.8]] as const;
+
+/** One of a great many, from a good way off: the front of it, the sides, what keeps the rain out, and whether there is anybody up. */
+function oneMore(into: Skinned, o: { x: number; z: number; y: number; yaw: number; wide: number; long: number; eave: number; steep: number; seed: number; hung?: Skin }): void {
+  const { x, z, y, yaw, wide: w, long: d, eave, seed } = o;
+  const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
+  const turned = (a: number, up: number, out: number): P3 => [a * c + out * s, up, -a * s + out * c];
+  const at = (a: number, up: number, out: number): P3 => { const p = turned(a, up, out); return [x + p[0], y + p[1], z + p[2]]; };
+  const own = (k: number, a: number, b: number): number => span(seed * 7.3 + k, a, b);
+  const hue = HUES[Math.floor(hash(seed + 3) * HUES.length) % HUES.length] as (typeof HUES)[number];
+  const pale = lime(own(1, 0.62, 0.96));
+  const wall: Skin = { ...pale, color: pale.color.map((q, i) => q * (hue[i as 0] as number)) as unknown as Rgb };
+  const [hw, ridge, foot] = [w / 2, eave + w * o.steep, -6];
+  const n = turned(0, 0, 1);
+  const face = (p: readonly [P3, P3, P3, P3], skin: Skin, shade: number, glow = 0): void => quad(into, p, n, skin, { shade, glow });
+  /** A length of something, flat on the front. */
+  const strip = (a0: number, u0: number, a1: number, u1: number, wide: number, out = 0.03, skin = DARK, tone = 1): void => {
+    const l = Math.hypot(a1 - a0, u1 - u0) || 1;
+    const [px, py] = [(-(u1 - u0) / l) * wide * 0.5, ((a1 - a0) / l) * wide * 0.5];
+    quad(into, [at(a0 - px, u0 - py, out), at(a1 - px, u1 - py, out), at(a1 + px, u1 + py, out), at(a0 + px, u0 + py, out)], n, skin, { shade: 0.8, tone });
+  };
+  face([at(-hw, foot, 0), at(hw, foot, 0), at(hw, eave, 0), at(-hw, eave, 0)], wall, 0.86);
+  face([at(-hw, eave, 0), at(hw, eave, 0), at(0, ridge, 0), at(0, ridge, 0)], wall, 0.8);
+  for (const m of [-1, 1]) {
+    const [near, far] = m > 0 ? [0, -d] : [-d, 0];
+    quad(into, [at(m * hw, foot, near), at(m * hw, foot, far), at(m * hw, eave, far), at(m * hw, eave, near)], turned(m, 0, 0), tinted(wall, 0.9), { shade: 0.7 });
+  }
+  const floors = eave > 7.6 ? 3 : 2;
+  const high = eave / floors;
+  for (let i = 0; i < floors; i++) {
+    strip(-hw, eave - i * high - 0.06, hw, eave - i * high - 0.04, 0.24);
+    strip(-hw, eave - (i + 0.56) * high, hw, eave - (i + 0.56) * high, 0.13);
+    const posts = [-0.96, -0.34, 0.34, 0.96];
+    for (const a of posts) strip(a * hw, eave - (i + 1) * high, a * hw, eave - i * high, 0.17);
+    if (hash(seed + i * 5) > 0.35) for (const m of [-1, 1]) strip(m * hw * 0.92, eave - (i + 0.06) * high, m * hw * 0.4, eave - (i + 0.52) * high, 0.12);
+    for (const a of [-0.65, 0, 0.65]) {
+      const k = i * 5 + a * 3;
+      if (own(k + 40, 0, 1) < 0.3) continue;
+      const up = eave - (i + 0.34) * high;
+      const lit = own(k + 60, 0, 1) > 0.62;
+      const [q, t] = [hw * 0.2, high * 0.19];
+      face([at(a * hw - q, up - t, 0.035), at(a * hw + q, up - t, 0.035), at(a * hw + q, up + t, 0.035), at(a * hw - q, up + t, 0.035)], lit ? LAMP : tinted(DARK, 0.5), 0.8, lit ? own(k + 70, 0.45, 0.8) : 0);
+      strip(a * hw, up - t, a * hw, up + t, 0.05, 0.05);
+      strip(a * hw - q, up, a * hw + q, up, 0.045, 0.05);
+      for (const m of [-1, 1]) strip(a * hw + m * q, up - t, a * hw + m * q, up + t, 0.09, 0.055, tinted(OAK, 0.8));
+    }
+  }
+  strip(0, eave, 0, ridge - 0.2, 0.17);
+  strip(-hw * 0.56, eave + (ridge - eave) * 0.44, hw * 0.56, eave + (ridge - eave) * 0.44, 0.14);
+  // The roof, a course at a time. It has settled in the middle.
+  const slate = hash(seed + 11) > 0.72 ? rock('rust', 0.5) : rock('slate', own(13, 0.5, 0.72));
+  const [edge, low] = [hw + 0.42, eave - (0.42 / hw) * (ridge - eave)];
+  const long = Math.hypot(edge, ridge - low);
+  const [R, C] = [7, 4];
+  for (const m of [-1, 1]) {
+    const up = turned(m * ((ridge - low) / long), edge / long, 0);
+    const p = (s_: number, t: number, lift: number): P3 => at(m * edge * (1 - t) + m * lift * ((ridge - low) / long), mix(low, ridge, t) + lift * (edge / long) - 0.2 * Math.sin(s_ * Math.PI) * (0.3 + 0.7 * t), mix(0.42, -d - 0.2, s_));
+    for (let r = 0; r < R; r++)
+      for (let i = 0; i < C; i++) {
+        const [a, b] = m > 0 ? [i / C, (i + 1) / C] : [(i + 1) / C, i / C];
+        const k = seed * 13 + r * 11 + i + m * 90;
+        const lift = 0.06 + 0.05 * hash(k + 4);
+        quad(into, [p(a, r / R - 0.03, lift), p(b, r / R - 0.03, lift + 0.02), p(b, (r + 1) / R, 0), p(a, (r + 1) / R, 0)], up, tinted(slate, span(k, 0.72, 1.2), span(k + 6, -0.06, 0.1)), { shade: 0.92 });
+      }
+    strip(m * edge, low - 0.02, 0, ridge + 0.02, 0.26, 0.44, DARK, 0.9);
+  }
+  // Somewhere for the smoke to go.
+  const [cx, co] = [hw * own(21, 0.2, 0.5) * (hash(seed + 9) > 0.5 ? 1 : -1), -d * own(22, 0.25, 0.7)];
+  const stack = (r: number, lo: number, hi: number, skin: Skin): void => {
+    const corner = [[-r, r], [r, r], [r, -r], [-r, -r]] as const;
+    corner.forEach(([a, b], i) => {
+      const [e, f] = corner[(i + 1) % 4] as readonly [number, number];
+      quad(into, [at(cx + a, lo, co + b), at(cx + e, lo, co + f), at(cx + e, hi, co + f), at(cx + a, hi, co + b)], turned((a + e) / 2 / r, 0, (b + f) / 2 / r), skin, { shade: 0.8 });
+    });
+    quad(into, [at(cx - r, hi, co + r), at(cx + r, hi, co + r), at(cx + r, hi, co - r), at(cx - r, hi, co - r)], UP, skin, { shade: 0.7 });
+  };
+  const brick = tinted(rock('rust', 0.55), own(24, 0.8, 1.1));
+  stack(0.34, ridge - w * 0.4, ridge + 0.75, brick);
+  stack(0.42, ridge + 0.62, ridge + 0.82, tinted(brick, 0.8));
+  if (!o.hung) return;
+  // And there is always something that wants airing.
+  const from = at(hw * 0.3, eave + 0.3, 0);
+  const to = at(hw * 0.3, eave + 0.75, 2.5);
+  pole(into, through([from, to]), () => 0.05, PALE, 0, { sides: 5, steps: 1, seed });
+  hung(into, (a, t) => {
+    const u = 0.18 + 0.78 * a;
+    const sway = 0.12 * Math.sin(a * 9 + seed) * t;
+    return [mix(from[0], to[0], u) + c * sway, mix(from[1], to[1], u) - 0.05 - t * own(30, 3.0, 4.4), mix(from[2], to[2], u) - s * sway];
+  }, 7, 5, { ...o.hung, scale: 1.6 }, (a, t) => 0.86 + 0.22 * noise3(a * 4, t * 3, seed));
+}
+const LAMP: Skin = { ...rock('ginger', 1.5), layer: 'brush', scale: 0.8, rough: 0.5, fuzz: 0 };
+
+/** The wall, the rest of the way round: out from the end of what is by the gate, and up the hill, and out of sight. */
+const ROUND: readonly (readonly [x: number, z: number, high: number])[] = [[WALL.half - 0.4, 6.5, WALL.high], [21.5, 4.4, 5.9], [28.5, -2.2, 8.6], [33.5, -11.5, 11.6], [36, -24, 14.4]];
+
+/**
+ * There isn't a bigger one. It goes up behind the square on three sides, street over street, further than anybody has ever
+ * bothered to count; and from down there, all there is to see of it is roofs, and who has got a light on.
+ */
+export const otherStreets: Thin = (into, plain) => {
+  if (plain) return;
+  const dyes = [wool('rust', 0.9), wool('slate', 1.0), wool('oat', 0.95), wool('moss', 0.95), wool('stone', 0.9), wool('oatDark', 0.95)] as const;
+  let k = 0;
+  const street = (list: readonly (readonly [x: number, z: number])[], up: number): void => {
+    for (const [x, z] of list) {
+      k++;
+      const s = 300 + k * 3.7;
+      const [px, pz] = [x + span(s, -0.7, 0.7), z + span(s + 1, -0.7, 0.7)];
+      const yaw = Math.atan2(-px, -4 - pz) + span(s + 2, -0.16, 0.16);
+      oneMore(into, {
+        x: px, z: pz, y: up + span(s + 4, -0.9, 0.9), yaw, wide: span(s + 5, 4.5, 6.0), long: span(s + 6, 5, 6.6), eave: span(s + 7, 6.6, 9.4), steep: span(s + 8, 0.58, 0.8), seed: k,
+        hung: k % 4 === 1 ? (dyes[(k >> 2) % dyes.length] as Skin) : undefined,
+      });
+    }
+  };
+  const run = (m: number, x: number, from: number, to: number, n: number): (readonly [number, number])[] => Array.from({ length: n }, (_, i) => [m * (x + 0.04 * (i - n / 2) ** 2), mix(from, to, i / (n - 1))] as const);
+  for (const m of [-1, 1]) {
+    street(run(m, 19.6, 0.6, -20.5, 5), 2.6);
+    street(run(m, 25.4, -4.4, -28, 5), 6.2);
+    street(run(m, 31.2, -10, -34, 5), 9.8);
+  }
+  const over = (x: number, z: number, n: number): (readonly [number, number])[] => Array.from({ length: n }, (_, i) => [mix(-x, x, i / (n - 1)), z] as const);
+  street(over(14, -27.2, 6), 3.0);
+  street(over(20, -33.4, 8), 6.8);
+  street(over(25, -39.6, 9), 10.6);
+  // Three that were built to be looked up at. Nobody has ever hung anything in them.
+  const tower = (x: number, z: number, r: number, y0: number, y1: number, hat: number, sides: number, seed: number): void => {
+    const rim = (q: number, y: number, e = 0): P3 => [x + Math.sin(q) * (r + e), y, z + Math.cos(q) * (r + e)];
+    for (let i = 0; i < sides; i++) {
+      const [a, b] = [((i - 0.5) / sides) * TAU, ((i + 0.5) / sides) * TAU];
+      const mid = (a + b) / 2;
+      const n: P3 = [Math.sin(mid), 0, Math.cos(mid)];
+      const rows = Math.round((y1 - y0) / 0.75);
+      for (let j = 0; j < rows; j++) quad(into, [rim(a, mix(y0, y1, j / rows)), rim(b, mix(y0, y1, j / rows)), rim(b, mix(y0, y1, (j + 1) / rows) - 0.05), rim(a, mix(y0, y1, (j + 1) / rows) - 0.05)], n, tinted(DRESSED, span(seed + i * 9 + j, 0.76, 1.12), 0.04), { shade: 0.84 });
+      quad(into, [rim(a, y0, -0.03), rim(b, y0, -0.03), rim(b, y1, -0.03), rim(a, y1, -0.03)], n, rock('stoneDark', 0.5), { shade: 0.4 });
+      for (const y of [y1 - 3.4, y1 - 0.3]) {
+        quad(into, [rim(a, y, 0.18), rim(b, y, 0.18), rim(b, y + 0.3, 0.18), rim(a, y + 0.3, 0.18)], n, tinted(DRESSED, 1.15), { shade: 0.9 });
+        quad(into, [rim(a, y, 0), rim(b, y, 0), rim(b, y, 0.18), rim(a, y, 0.18)], [0, -1, 0], DRESSED, { shade: 0.4 });
+      }
+      if (i % 2 === 0) {
+        const [u, v] = [mix(a, b, 0.32), mix(a, b, 0.68)];
+        const lit = i % 4 === 0;
+        quad(into, [rim(u, y1 - 2.5, 0.02), rim(v, y1 - 2.5, 0.02), rim(v, y1 - 1.0, 0.02), rim(u, y1 - 1.0, 0.02)], n, lit ? LAMP : tinted(DARK, 0.4), { shade: 0.7, glow: lit ? 0.6 : 0 });
+      }
+      const steps = 8;
+      for (let j = 0; j < steps; j++) {
+        const [t0, t1] = [j / steps, (j + 1) / steps];
+        const q = (ang: number, t: number, e: number): P3 => rim(ang, y1 + hat * t, 0.5 * (1 - t) - r * t + e);
+        quad(into, [q(a, t0, 0.07), q(b, t0, 0.07), q(b, t1, 0), q(a, t1, 0)], [n[0] * 0.88, 0.46, n[2] * 0.88], tinted(rock('slate', 0.6), span(seed + i * 5 + j * 3, 0.72, 1.2)), { shade: 0.92 });
+      }
+    }
+    pole(into, through([[x, y1 + hat - 0.2, z], [x + 0.03, y1 + hat + 1.6, z]]), (u) => 0.06 * (1 - 0.6 * u), metal('ironWorn', 1), 0, { sides: 5, steps: 2 });
+  };
+  tower(-23.0, -16.5, 1.7, 2, 21.5, 5.2, 12, 5);
+  tower(9.5, -30.6, 2.3, 2, 23.5, 6.4, 8, 17);
+  tower(28.6, -20.2, 1.5, 4, 22.4, 4.8, 12, 29);
+  // What keeps it all in.
+  for (const m of [-1, 1])
+    for (let i = 0; i + 1 < ROUND.length; i++) {
+      const [p, q] = [ROUND[i] as (typeof ROUND)[number], ROUND[i + 1] as (typeof ROUND)[number]];
+      const f = m > 0 ? faceOf(p[0], p[1], q[0], q[1]) : faceOf(-q[0], q[1], -p[0], p[1]);
+      const along = (s: number): number => (m > 0 ? s / f.long : 1 - s / f.long);
+      const top = (s: number): number => mix(p[2], q[2], along(s));
+      const n = Math.round(f.long / 0.95);
+      // There is somebody inside it as well, for the first bit; and it is the same wall from in there.
+      for (const w of i < 2 ? [1, -1] : [1]) {
+        const at = (s: number, y: number, d: number): P3 => (w > 0 ? f.at(s, y, d) : f.at(f.long - s, y, -d));
+        const over = (s: number): number => top(w > 0 ? s : f.long - s);
+        const out: P3 = [f.n[0] * w, 0, f.n[2] * w];
+        for (let j = 0; j < n; j++) {
+          const [a, b] = [(j / n) * f.long, ((j + 1) / n) * f.long];
+          const rows = Math.ceil((over((a + b) / 2) + 3) / 0.62);
+          for (let r = 0; r < rows; r++) {
+            const [lo, hi] = [-3 + r * 0.62, Math.min(-3 + (r + 1) * 0.62, Math.min(over(a), over(b)))];
+            if (hi - lo < 0.05) continue;
+            const [e, g] = r % 2 ? [Math.max(0, a - 0.47), Math.min(f.long, b - 0.47)] : [a, b];
+            const own = seedOf(i, j, r, m * w);
+            quad(into, [at(e + 0.02, lo + 0.02, 0.4 + 0.05 * hash(own)), at(g - 0.02, lo + 0.02, 0.4 + 0.05 * hash(own + 1)), at(g - 0.02, hi - 0.02, 0.4 + 0.05 * hash(own + 2)), at(e + 0.02, hi - 0.02, 0.4 + 0.05 * hash(own + 3))], out, tinted(rock('stone', 0.74), span(own + 4, 0.72, 1.16), span(own + 5, -0.04, 0.09)), { shade: 0.86 });
+          }
+        }
+        quad(into, [at(0, -3, 0.34), at(f.long, -3, 0.34), at(f.long, over(f.long), 0.34), at(0, over(0), 0.34)], out, rock('stoneDark', 0.6), { shade: 0.45 });
+      }
+      for (let j = 0; j < n; j += 2) {
+        const [a, b] = [(j / n) * f.long, ((j + 1) / n) * f.long];
+        const y = Math.min(top(a), top(b));
+        const tooth = tinted(rock('stone', 0.8), span(j + i * 40, 0.8, 1.1));
+        quad(into, [f.at(a, y - 0.05, 0.42), f.at(b, y - 0.05, 0.42), f.at(b, y + 0.75, 0.42), f.at(a, y + 0.75, 0.42)], f.n, tooth, { shade: 0.9 });
+        quad(into, [f.at(b, y - 0.05, -0.2), f.at(a, y - 0.05, -0.2), f.at(a, y + 0.75, -0.2), f.at(b, y + 0.75, -0.2)], [-f.n[0], 0, -f.n[2]], tooth, { shade: 0.8 });
+        quad(into, [f.at(a, y + 0.75, 0.42), f.at(b, y + 0.75, 0.42), f.at(b, y + 0.75, -0.2), f.at(a, y + 0.75, -0.2)], UP, rock('stone', 0.9), { shade: 0.9 });
+      }
+      quad(into, [f.at(0, top(0), 0.42), f.at(f.long, top(f.long), 0.42), f.at(f.long, top(f.long), -0.4), f.at(0, top(0), -0.4)], UP, rock('stone', 0.86), { shade: 0.9 });
+      if (i > 1) quad(into, [f.at(f.long, -3, -0.4), f.at(0, -3, -0.4), f.at(0, top(0), -0.4), f.at(f.long, top(f.long), -0.4)], [-f.n[0], 0, -f.n[2]], rock('stoneDark', 0.8), { shade: 0.6 });
+    }
+};
+const seedOf = (i: number, j: number, r: number, m: number): number => 900 + i * 211 + j * 17 + r * 3 + m * 1000;
 
 // ---------------------------------------------------------------- what the place is called after
 
@@ -696,7 +898,10 @@ export const herRoom: Thin = (into, plain) => {
   const far = faceOf(u1, v1, u0, v1);
   const front = faceOf(u0, v1, u0, v0);
   const end = faceOf(u1, v0, u1, v1);
-  for (const [i, f] of [near, far, end].entries()) panel(into, f, { s0: 0, s1: f.long, y0: 0, y1: high, seed: 300 + i, damp: 0.24, step: 0.3, skin: wash, dark: (s, y) => Math.min(1, 0.5 + (high - y) * 0.9) * Math.min(1, 0.62 + Math.min(s, f.long - s) * 0.7) });
+  // There is a hole in the end one, for the fire to be in.
+  const hs = HEARTH.v - v0;
+  const [ha, hb, ht, hd] = [hs - 0.56, hs + 0.56, 1.14, 0.38];
+  for (const [i, f, a, b, lo] of [[0, near, 0, near.long, 0], [1, far, 0, far.long, 0], [2, end, 0, ha, 0], [2, end, ha, hb, ht], [2, end, hb, end.long, 0]] as const) panel(into, f, { s0: a, s1: b, y0: lo, y1: high, seed: 300 + i, damp: 0.24, step: 0.3, skin: wash, dark: (s, y) => Math.min(1, 0.5 + (high - y) * 0.9) * Math.min(1, 0.62 + Math.min(s, f.long - s) * 0.7) });
   // The one with the square on the other side of it: a door, and a window with a seat, round which there is a wall.
   const [ds, ws] = [v1 - HER_DOOR.v, v1 - CASEMENT.v];
   const bits: readonly (readonly [number, number, number, number])[] = [
@@ -705,7 +910,7 @@ export const herRoom: Thin = (into, plain) => {
   ];
   for (const [a, b, lo, hi] of bits) panel(into, front, { s0: a, s1: b, y0: lo, y1: hi, seed: 320, damp: 0.2, step: 0.26, bulge: 0, skin: wash, dark: (_s, y) => Math.min(1, 0.5 + (high - y) * 0.9) });
   // No two of them quite meet, and there is a good deal of daylight out there.
-  for (const [f, a, b] of [[near, -0.3, near.long + 0.3], [far, -0.3, far.long + 0.3], [end, -0.3, end.long + 0.3], [front, -0.3, ds - HER_DOOR.half - 0.2], [front, ws + CASEMENT.half + 0.2, front.long + 0.3]] as const)
+  for (const [f, a, b] of [[near, -0.3, near.long + 0.3], [far, -0.3, far.long + 0.3], [end, -0.3, ha], [end, hb, end.long + 0.3], [front, -0.3, ds - HER_DOOR.half - 0.2], [front, ws + CASEMENT.half + 0.2, front.long + 0.3]] as const)
     quad(into, [f.at(a, -0.1, -0.05), f.at(b, -0.1, -0.05), f.at(b, high + 0.2, -0.05), f.at(a, high + 0.2, -0.05)], f.n, wash, { shade: 0.4 });
   // How thick it is, seen in the window.
   const deep = 0.34;
@@ -732,8 +937,30 @@ export const herRoom: Thin = (into, plain) => {
   quad(into, [[u0, high, v0], [u1, high, v0], [u1, high, v1], [u0, high, v1]], [0, -1, 0], tinted(DARK, 1.3), { shade: 0.5 });
   for (let i = 0; i < 5; i++) board(into, [mix(u0 + 0.5, u1 - 0.5, i / 4), high - 0.08, v0], [mix(u0 + 0.5, u1 - 0.5, i / 4) + 0.02, high - 0.09, v1], UP, 0.17, 0.15, DARK, { steps: 5, seed: i + 60 });
   // The hearth, and what is over it.
-  const hs = HEARTH.v - v0;
-  quad(into, [end.at(hs - 0.56, 0, 0.02), end.at(hs + 0.56, 0, 0.02), end.at(hs + 0.56, 1.14, 0.02), end.at(hs - 0.56, 1.14, 0.02)], end.n, rock('black', 0.6), { shade: 0.22 });
+  {
+    // Brick, and thirty years of what comes off a fire: least of it at the bottom, where it has been burnt off again.
+    const clay = rock('rust', 0.5);
+    const course = (p: (a: number, y: number) => P3, n: P3, long: number, seed: number): void => {
+      quad(into, [p(0, -0.05), p(long, -0.05), p(long, ht + 0.4), p(0, ht + 0.4)], n, rock('black', 1.2), { shade: 0.3 });
+      for (let r = 0; r < 13; r++)
+        for (let a = r % 2 ? -0.1 : 0, i = 0; a < long; a += 0.21, i++) {
+          const [x0, x1] = [Math.max(0.004, a + 0.006), Math.min(long - 0.004, a + 0.204)];
+          if (x1 - x0 < 0.03) continue;
+          const k = seed + r * 17 + i;
+          const soot = 1 - 0.86 * Math.min(1, Math.max(0, (r * 0.095 - 0.12) / 0.62));
+          const q = (x: number, y: number): P3 => { const o = p(x, y); return [o[0] + n[0] * 0.008, o[1], o[2] + n[2] * 0.008]; };
+          quad(into, [q(x0, r * 0.095 + 0.006), q(x1, r * 0.095 + 0.006 + 0.004 * hash(k + 3)), q(x1, r * 0.095 + 0.088), q(x0, r * 0.095 + 0.088 - 0.004 * hash(k + 5))], n, tinted(clay, span(k, 0.6, 1.15) * soot, span(k + 2, -0.05, 0.1)), { shade: 0.62 + 0.3 * soot });
+        }
+    };
+    course((a, y) => end.at(ha + a, y, -hd), end.n, hb - ha, 3);
+    course((a, y) => end.at(ha, y, 0.02 - a), end.along, hd + 0.02, 5);
+    course((a, y) => end.at(hb, y, a - hd), [-end.along[0], 0, -end.along[2]], hd + 0.02, 7);
+    quad(into, [end.at(ha, ht, 0.02), end.at(ha, ht + 0.4, -hd), end.at(hb, ht + 0.4, -hd), end.at(hb, ht, 0.02)], [end.n[0] * 0.5, -0.86, end.n[2] * 0.5], rock('black', 0.8), { shade: 0.25 });
+    quad(into, [end.at(ha, 0.004, 0.02), end.at(hb, 0.004, 0.02), end.at(hb, 0.004, -hd), end.at(ha, 0.004, -hd)], UP, rock('stoneDark', 0.7), { shade: 0.5 });
+    // What it stood in yesterday.
+    thrown(into, [[0.02, 0.05], [0.2, 0.04], [0.36, 0.014], [0.42, 0]].reverse() as [number, number][], flat(rock('stonePale', 0.5)), { sides: 18, fine: 2, seed: 8, wonky: 0.16, turn: ([x, y, z]) => { const c = end.at(hs + z, 0.004 + y, -0.08); return [c[0] + x * 0.62, c[1], c[2]]; } });
+    inTheGrate(into, end, hs, -0.1, 0.8);
+  }
   for (const m of [-1, 1]) for (let k = 0; k < 4; k++) cobble(into, end.at(hs + m * 0.68, 0.14 + k * 0.28, 0.1), [0.15, 0.145, 0.2], tinted(rock('stone', 0.86), span(k + m * 5, 0.8, 1.12)), { cut: true, turn: [0, end.yaw, 0], seed: k + m * 7, sides: ['front', 'left', 'right'], fine: true });
   board(into, end.at(hs - 0.95, 1.22, 0.14), end.at(hs + 0.95, 1.23, 0.14), UP, 0.17, 0.32, tinted(OAK, 0.9), { steps: 5, seed: 71 });
   board(into, end.at(hs - 1.05, 1.33, 0.16), end.at(hs + 1.05, 1.335, 0.16), [1, 0, 0], 0.36, 0.045, tinted(OAK, 1.1), { steps: 5, seed: 72 });
@@ -790,9 +1017,33 @@ export const herRoom: Thin = (into, plain) => {
   thrown(into, [[0.1, 0.0], [0.142, 0.002], [0.136, 0.12], [0.128, 0.24], [0.12, 0.322], [0.112, 0.334], [0.004, 0.33]], timber('timberPale', 0.7), { sides: 22, fine: 2, seed: 12, turn: pail, tone: (_u, a) => 0.86 + 0.22 * hash(Math.floor((a / TAU) * 11) + 5) });
   for (const [y, r] of [[0.055, 0.143], [0.27, 0.13]] as const) pole(into, (u) => pail([Math.cos(u * TAU) * r, y, Math.sin(u * TAU) * r]), () => 0.0075, metal('ironWorn', 0.9), 0, { sides: 5, steps: 22 });
   // And what there is to offer anybody, on the box that the candles come in.
-  const box: P3 = [16.12, 0.24, -3.62];
-  crate(into, box[0] - 0.24, box[0] + 0.24, 0, box[1], box[2] - 0.17, box[2] + 0.17, timber('timber', 0.75), 0.62);
-  hung(into, (s, t) => { const x = mix(-0.27, 0.27, s); const over = Math.max(0, Math.abs(t - 0.5) - 0.32) / 0.18; return [box[0] + x, box[1] + 0.006 - 0.12 * over ** 1.4 - 0.004 * Math.sin(s * 19) * over, box[2] + (t < 0.5 ? -1 : 1) * Math.min(Math.abs(t - 0.5) / 0.32, 1) * 0.176 + (t < 0.5 ? -1 : 1) * 0.012 * over]; }, 12, 14, wool('oatPale', 0.86), (s) => (Math.abs(s - 0.12) < 0.03 || Math.abs(s - 0.88) < 0.03 ? 0.55 : 1));
+  const box: P3 = [16.12, 0.31, -3.62];
+  const leg = timber('timber', 0.85);
+  for (const m of [-1, 1]) {
+    for (const k of [-1, 1]) pole(into, through([[box[0] + m * 0.215, 0, box[2] + k * 0.15], [box[0] + m * 0.2, box[1] * 0.5, box[2] + k * 0.138], [box[0] + m * 0.195, box[1] - 0.01, box[2] + k * 0.13]]), (u) => 0.013 + 0.009 * u, leg, 0, { sides: 8, steps: 5, seed: m * 3 + k });
+    pole(into, through([[box[0] + m * 0.205, 0.1, box[2] - 0.14], [box[0] + m * 0.205, 0.1, box[2] + 0.14]]), () => 0.009, leg, 0, { sides: 6, steps: 2, seed: m });
+  }
+  pole(into, through([[box[0] - 0.2, 0.1, box[2]], [box[0] + 0.2, 0.104, box[2]]]), () => 0.009, leg, 0, { sides: 6, steps: 2, seed: 7 });
+  board(into, [box[0] - 0.25, box[1] - 0.012, box[2]], [box[0] + 0.25, box[1] - 0.012, box[2]], [0, 0, 1], 0.36, 0.022, tinted(leg, 0.9), { steps: 3, seed: 5 });
+  {
+    // The good cloth, with a stripe round it.
+    const over = (d: number, half: number): readonly [number, number] => {
+      const down = Math.max(0, Math.abs(d) - half);
+      return [Math.sign(d) * (Math.min(Math.abs(d), half) + Math.min(0.012, down) + down * 0.14), down];
+    };
+    hung(into, (s, t) => {
+      const [x, a] = over(mix(-0.375, 0.375, s), 0.255);
+      const [z, b] = over(mix(-0.305, 0.305, t), 0.185);
+      const down = Math.hypot(a, b);
+      const fold = 0.011 * Math.min(1, down * 12);
+      return [box[0] + x + fold * Math.sin(t * 34 + 1), box[1] + 0.004 - down, box[2] + z + fold * Math.sin(s * 41)];
+    }, 30, 26, wool('linen', 0.92), (s, t) => {
+      const [a, b] = [Math.max(0, Math.abs(s - 0.5) - 0.34) / 0.16, Math.max(0, Math.abs(t - 0.5) - 0.303) / 0.197];
+      const e = Math.max(a, b);
+      return e > 0.62 && e < 0.8 ? 0.52 : 0.96;
+    });
+  }
+
   const set = (dx: number, dz: number, s = 1, turned = 0) => (p: P3): P3 => { const [c, n] = [Math.cos(turned), Math.sin(turned)]; return [box[0] + dx + (p[0] * c + p[2] * n) * s, box[1] + 0.008 + p[1] * s, box[2] + dz + (p[2] * c - p[0] * n) * s]; };
   const pot = set(0.09, 0.03, 1, 2.5);
   const brown = glass('moorit', 0.8);
@@ -809,7 +1060,13 @@ export const herRoom: Thin = (into, plain) => {
   thrown(into, [[0.012, 0], [0.043, 0.002], [0.047, 0.03], [0.047, 0.08], [0.039, 0.096], [0.034, 0.094], [0.036, 0.078], [0.002, 0.074]], plum, { sides: 14, fine: 2, seed: 8, turn: open });
   pole(into, through([open([0.01, 0.06, 0.0]), open([0.055, 0.15, 0.012])]), () => 0.0042, metal('ironWorn', 1.3), 0, { sides: 5, steps: 2 });
   // A mat, where there was going to be a chair.
-  thrown(into, [[0.02, 0.016], [0.3, 0.017], [0.62, 0.014], [0.66, 0.004]], knitted('slate', 1.0), { sides: 26, fine: 2, seed: 9, turn: ([x, y, z]) => [15.5 + x * 1.35, y + 0.005, -3.7 + z], tone: (u) => (Math.floor(u * 9) % 2 ? 1.25 : 0.8) });
+  // Everybody's coats, in strips, plaited, and wound round till they ran out.
+  const rags = [wool('slate', 0.85), wool('rust', 0.82), wool('oat', 0.8), wool('moss', 0.8), wool('stoneDark', 1.0), wool('oatPale', 0.7), wool('rust', 0.62), wool('slate', 0.62)] as const;
+  for (let i = 0; i < 10; i++) {
+    const [a, b] = [Math.max(0.004, i * 0.066), (i + 1) * 0.066];
+    const on = ([x, y, z]: P3): P3 => [15.5 + x * 1.35, y + 0.004 + 0.003 * Math.sin(Math.atan2(z, x) * 3), -3.7 + z];
+    thrown(into, [[b + 0.003, 0.002], [b - 0.006, 0.0165], [(a + b) / 2, 0.022], [a + 0.006, 0.0165], [a, 0.002]], { ...(rags[(i * 3) % 8] as Skin), scale: 5 }, { sides: 20 + i * 4, fine: 1, seed: 9, wonky: 0.04, turn: on, tone: (_u, q) => 0.92 + 0.2 * (0.5 + 0.5 * Math.sin(q * (6 + i * 5))) });
+  }
 };
 
 /** Ladder-backed, with a rush seat. She had them off her mother. */

@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import type { ClayRoom } from '../game/clay.ts';
-import { LANTERN, RACK, STOOL } from '../sculpt/bench.ts';
+import { LANTERN, RACK, STOOL, WICK } from '../sculpt/bench.ts';
 import { pack, type Made } from '../sculpt/jobs.ts';
 import { empty } from '../sculpt/mesh.ts';
 import { timber } from '../sculpt/skins.ts';
@@ -16,7 +16,7 @@ import { geometryOf } from '../sculpt/workshop.ts';
 import { HOUSES, hillY, type HouseId } from '../sim/hill.ts';
 import type { P3 } from '../sculpt/shape.ts';
 import { BONE } from '../sculpt/rig.ts';
-import { HUNG, OVER_THERE, STONE, plan } from '../sim/linen.ts';
+import { HUNG, OVER_THERE, STONE, UNDER_IT, overThere, plan } from '../sim/linen.ts';
 import type { World } from '../sim/types.ts';
 import { smooth } from '../sim/vec.ts';
 import { allOver, type AllOver } from './allover.ts';
@@ -37,7 +37,7 @@ const V3 = THREE.Vector3;
 
 /** Where the door is, that somebody opens when it gets there. */
 const PANE = { x: 2.3, y: 1.15, z: 0.4 } as const;
-export const lightOf = (n: number, out: THREE.Vector3): THREE.Vector3 => {
+const lightOf = (n: number, out: THREE.Vector3): THREE.Vector3 => {
   const p = OVER_THERE[n % OVER_THERE.length] as (typeof OVER_THERE)[number];
   const yaw = Math.PI / 2 + p.turn;
   return out.set(p.x + Math.sin(yaw) * PANE.x + Math.cos(yaw) * PANE.z, hillY(p.x, p.z) + PANE.y, p.z + Math.cos(yaw) * PANE.x - Math.sin(yaw) * PANE.z);
@@ -47,8 +47,9 @@ export const lightOf = (n: number, out: THREE.Vector3): THREE.Vector3 => {
 const BRIGHT: AllOver = {
   ramp: [mixTint('goldDeep', 'madderDeep', 0.35, 0.62), mixTint('goldDeep', 'gold', 0.3, 0.95), mixTint('gold', 'goldDeep', 0.15, 0.98), mixTint('gold', 'goldPale', 0.6, 0.98), mixTint('goldPale', 'oatPale', 0.45, 1.02)],
   own: (l, head) => (head ? 0.5 + 0.7 * l : 0.3 + 1.15 * l),
-  under: [0.42, 0.36, 0.3], row: 0.032, gap: 0.0088, glow: [0.08, 0.2], round: true,
-  face: 'sings', ink: mixTint('madderDeep', 'crow', 0.3, 0.6), red: mixTint('madder', 'madderBright', 0.4, 0.95),
+  under: [0.8, 0.66, 0.44], row: 0.036, gap: 0.0104, glow: [0.08, 0.2], round: true,
+  face: 'smiles', ink: mixTint('madderDeep', 'crow', 0.45, 0.42), red: mixTint('madder', 'madderBright', 0.4, 0.95),
+  skin: { pale: mixTint('goldPale', 'skinPale', 0.62, 1.12), blush: mixTint('madderBright', 'goldPale', 0.45, 0.9) },
 };
 /** And there is always somebody who is quite sure about the wings. */
 function winged(o: Pattern, joints: readonly P3[]): Pattern {
@@ -137,6 +138,10 @@ export class WhiteHill {
 
     // All of those are dark. There is nobody in them who has got anything to stay up for.
     const glow = new THREE.PlaneGeometry(1, 1);
+    const plank = empty();
+    board(plank, [-1.0, UNDER_IT.high - 0.03, 0], [1.0, UNDER_IT.high - 0.02, 0.01], [0, 0, 1], 0.36, 0.055, { ...timber('timberPale', 0.62), scale: 3.2 }, { seed: 61, steps: 5 });
+    for (const m of [-0.74, 0.74]) board(plank, [m, -0.3, 0], [m, UNDER_IT.high - 0.05, 0], [0, 0, 1], 0.3, 0.07, oak, { seed: 63 + m, steps: 2 });
+    const seat = pack(plank);
     OVER_THERE.forEach((p, i) => {
       const roofs: Put[] = [];
       const yaw = Math.PI / 2 + p.turn;
@@ -151,7 +156,8 @@ export class WhiteHill {
         key: 'dark', wall: true, uniforms: { uUp: this.up[i] as THREE.IUniform }, declareFragment: 'uniform float uUp;',
         tint: 'totalEmissiveRadiance += diffuseColor.rgb * vSpot.w * (1.0 - linen) * (uUp - 1.0);',
       });
-      const all = pair(geometryOf(merge(down.map((r) => ({ b: r.made.skin, p: r })))), null, dark, spotsOf(down));
+      const b0 = overThere(i, UNDER_IT.out, UNDER_IT.along);
+      const all = pair(geometryOf(merge([...down.map((r) => ({ b: r.made.skin, p: r })), { b: seat, p: { made: made.lowhouse, x: b0.x, y: hillY(b0.x, b0.z) - low, z: b0.z, yaw: b0.yaw } }])), geometryOf(merge([{ b: made.lowhouse.shade, p: down[0] as Put }])), dark, spotsOf(down));
       all.position.y = low;
       g.add(all);
       // The light of it falls out over the step, and a good way up the road.
@@ -221,8 +227,8 @@ export class WhiteHill {
     e.stand();
     e.update(dt, 1);
     const d = body.pos.distanceTo(eye);
-    e.seen(d, 6, 1);
-    e.ribbon(d > 4.5);
+    e.seen(d, 4.5, 1);
+    e.ribbon(d > 3.2);
     return true;
   }
 
@@ -276,19 +282,25 @@ export class WhiteHill {
       s.e.update(dt, 1, 0.24);
       const d = Math.max(1, s.at.distanceTo(eye) - GOLDEN[s.id][0]);
       s.e.seen(d, 13, 0.9);
-      s.e.ribbon(d > 7);
+      s.e.ribbon(d > 4);
       // They are very big, and most of them are behind whoever is looking.
       const [round, tall] = GOLDEN[s.id];
       this.ball.center.set(s.at.x, s.at.y + tall / 2, s.at.z);
       this.ball.radius = Math.hypot(round, tall / 2);
       s.e.thread.visible = views.some((v) => this.sees(v).intersectsSphere(this.ball));
     }
+    // From up here it is a light. From over there it is somebody's window.
+    let [by, off] = [-1, 30];
+    this.panes.forEach((p, i) => {
+      const d = p.position.distanceTo(eye);
+      if (d < off) [by, off] = [i, d];
+    });
     this.lit.forEach((k, i) => {
       if (k > 0) this.lit[i] = Math.min(1, k + dt / 1.6);
       const pane = this.panes[i] as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
       const s = smooth(k) * (1 + 0.06 * Math.sin(t * 7 + i * 2) + 0.05 * Math.sin(t * 12.7 + i));
-      pane.visible = k > 0;
-      (this.up[i] as { value: number }).value = 1.9 * s;
+      pane.visible = k > 0 && i !== by;
+      (this.up[i] as { value: number }).value = (i === by ? 1.25 : 1.9) * s;
       pane.material.color.setRGB(3.4 * s, 1.55 * s, 0.42 * s);
       const smoke = this.smokes[i] as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
       smoke.visible = k > 0.4;
@@ -301,7 +313,7 @@ export class WhiteHill {
     this.flame.mesh.visible = this.flame.solid.visible = !cleared;
     if (cleared) return true;
     // Somebody has brought a lamp.
-    const at = this.clay.at(LANTERN.x, LANTERN.y - 0.118, LANTERN.z, this.p);
+    const at = this.clay.at(LANTERN.x, LANTERN.y - WICK, LANTERN.z, this.p);
     const flick = 1 + 0.035 * Math.sin(t * 11.3) + 0.03 * Math.sin(t * 17.9 + 1) + 0.02 * Math.sin(t * 5.1);
     const day = c.part === 'rises' ? 0.7 : 1;
     this.flame.set([{ x: at.x, y: at.y, z: at.z, w: 0.026, h: 0.088, heat: 1, seed: 0.37 }], eye);
@@ -321,6 +333,14 @@ export class WhiteHill {
     lent.fire.color.set('#ffb070');
     lent.fire.power = Math.max(lent.fire.power, 1.7 * b);
     lent.fire.reach = Math.max(lent.fire.reach, 5);
+    if (by >= 0) {
+      // Out of the window, and over the backs of their heads.
+      const p = overThere(by, 0.86, UNDER_IT.along);
+      lent.fire.at.set(p.x, hillY(p.x, p.z) + 1.66, p.z);
+      lent.fire.color.set('#ffa552');
+      lent.fire.power = 8 * (this.up[by] as { value: number }).value;
+      lent.fire.reach = 10;
+    }
     return true;
   }
 }

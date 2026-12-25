@@ -308,7 +308,8 @@ export class Captions {
     const { x, y, all } = this.lie(c, p, s, size);
     if (full.some((f) => all.l < f.r + 5 && all.r > f.l - 5 && all.t < f.b + 5 && all.b > f.t - 5)) return Infinity;
     let n = 0;
-    if (c.who >= 0) {
+    // Either of theirs can be anywhere; anybody else's, and anything's, had better not be on top of them.
+    if (c.who >= 0 || c.who < -2) {
       for (const f of her) {
         const u = under(all, f);
         if (u > 0) n += 0.35 + 2 * u;
@@ -331,7 +332,7 @@ export class Captions {
       n += (0.95 * Math.hypot(m.x - from.x, m.y - from.y)) / H;
       // It has been pushed away from them by the edge of the picture.
       n += (1.5 * Math.hypot(x - s.x - p.x, y - s.y - p.y)) / H;
-      if (c.who >= 0)
+      if (c.who >= 0 || c.who < -2)
         for (let i = 1; i < 7; i++) {
           const q = { x: from.x + ((m.x - from.x) * i) / 7, y: from.y + ((m.y - from.y) * i) / 7 };
           // If they are standing nose to nose there is no way round.

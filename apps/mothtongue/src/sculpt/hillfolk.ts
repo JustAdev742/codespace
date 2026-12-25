@@ -779,8 +779,8 @@ export const HILL_LOOKS: Record<Exclude<HillKey, 'lark'>, Look> = {
         ],
         face: [
           // It keeps the glare off. There is no glare. It is generally raining.
-          on(ring(h.at(0, 0.7, -0.03), h.s(0.45), h.s(0.48), h.s(0.036), [-0.05, 0, 0]), leather('bark', 1.2), 0.008),
-          on(both(drum(h.at(0, 0.69, 0.1), h.s(0.56), h.s(0.8), h.s(0.05), 0.012, [0.2, 0, 0]), without((_x, _y, z) => h.at(0, 0, 0.18)[2] - z, egg(h.at(0, 0.66, -0.05), [h.s(0.43), h.s(0.5), h.s(0.46)]), 0.004)), leather('moss', 1.15), 0.01),
+          on(ring(h.at(0, 0.75, -0.03), h.s(0.435), h.s(0.465), h.s(0.036), [-0.16, 0, 0]), leather('bark', 1.2), 0.008),
+          on(both(drum(h.at(0, 0.8, 0.1), h.s(0.5), h.s(0.74), h.s(0.05), 0.012, [-0.12, 0, 0]), without((_x, _y, z) => h.at(0, 0, 0.16)[2] - z, egg(h.at(0, 0.66, -0.05), [h.s(0.43), h.s(0.5), h.s(0.46)]), 0.004)), leather('moss', 1.15), 0.01),
           // What there is of it is over his ears.
           ...[-1, 1].map((m) => on(pit(blend([egg(h.at(m * 0.43, 0.47, -0.08), [h.s(0.12), h.s(0.17), h.s(0.22)]), ball(h.at(m * 0.5, 0.4, -0.22), h.s(0.1))], h.s(0.05)), 0.008, 38, 3 + m), straws('ginger', 0.9), 0.012)),
           on(pit(egg(h.at(0, 0.34, -0.42), [h.s(0.3), h.s(0.14), h.s(0.11)]), 0.007, 38, 5), straws('ginger', 0.85), 0.014),
@@ -848,14 +848,14 @@ export const HILL_LOOKS: Record<Exclude<HillKey, 'lark'>, Look> = {
     skin: 'skinPale',
     light: 1.04,
     hands: 1.2,
-    face: { skin: 'skinPale', light: 1.02, width: 1.02, cheeks: 1.02, jaw: 0.92, chin: 0.96, nose: 0.96, noseWide: 1.2, noseDrop: 0.1, ears: 1.15, brow: 0.7, browColor: 'stonePale', browTilt: -0.5, blush: 0.95, age: 1.4 },
+    face: { skin: 'skinPale', light: 1.02, width: 1.02, cheeks: 1.02, jaw: 0.92, chin: 0.96, nose: 0.96, noseWide: 1.2, noseDrop: 0.1, ears: 1.15, brow: 0.7, browColor: 'stonePale', browTilt: -0.5, blush: 0.95, age: 1.4, lined: false },
     eyes: { size: 1.0, pupil: 1.02, iris: 'slate' },
     dress: (f, r, h) => {
       const gown = torso(f, { chest: [0.2, 0.18], waist: [0.208, 0.196], hem: [0.32, 0.302], to: 0.12, fold: 0.062, count: 11, belly: 0.024, skin: wool('oat', 0.92), seed: 471.1 });
       const wool_ = knitted('slate', 1.0);
       return {
         body: [
-          ...legs(r, { cloth: wool('oat', 0.8), boot: felted('rust', 0.86), boots: 1.14, thick: 0.95, high: 0.1 }),
+          ...legs(r, { cloth: wool('oat', 0.8), boot: felted('rust', 0.86), boots: 1.14, thick: 0.48, high: 0.1 }),
           gown,
           // Her good cardigan. It has been good for thirty years.
           overlay(gown, 0.022, (x, y, z) => Math.max(f.hip + 0.035 - y, y - f.shoulder - 0.02, z > 0 ? 0.03 + 0.12 * Math.max(0, f.shoulder - 0.1 - y) - Math.abs(x) : -1), wool_, f, 0.4),

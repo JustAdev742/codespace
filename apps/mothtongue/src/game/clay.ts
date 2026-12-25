@@ -11,7 +11,7 @@ import { Hands, between, grip, type Grip } from '../render/hands.ts';
 import { night, paint } from '../render/paint.ts';
 import type { Print } from '../render/post.ts';
 import { GOLD_LAYER, SHADE_LAYER } from '../render/set.ts';
-import { LANTERN, PIT, RACK, SHANK, STAMP, STOOL, WHEEL } from '../sculpt/bench.ts';
+import { LANTERN, PIT, RACK, SHANK, STAMP, STOOL, WHEEL, WICK } from '../sculpt/bench.ts';
 import type { Job, Made, Puppet } from '../sculpt/jobs.ts';
 import { BONE } from '../sculpt/rig.ts';
 import { BENCH, type ThingName } from '../sculpt/things.ts';
@@ -767,7 +767,7 @@ export class ClayRoom {
     }
     this.flame.level.value = k;
     this.flame.mesh.visible = k > 0.01;
-    this.flame.set([{ x: LANTERN.x, y: LANTERN.y - 0.118, z: LANTERN.z, w: 0.026, h: 0.088, heat: 1, seed: 0.37 }], this.eye);
+    this.flame.set([{ x: LANTERN.x, y: LANTERN.y - WICK, z: LANTERN.z, w: 0.026, h: 0.088, heat: 1, seed: 0.37 }], this.eye);
     this.lamp.shadow.needsUpdate = true;
     this.fire.shadow.needsUpdate = true;
     this.fire.shadow.camera.updateProjectionMatrix();

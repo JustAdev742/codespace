@@ -105,7 +105,7 @@ export class City extends Director {
     if (t < 2.45) return ['name', () => ({ from: at(1.35, 5.75, 1.62), to: at(-2.2, 4.1, 1.14), fov: 35, by: way(-0.1, -0.03, 0), slow: 6, on: at(-1.9, 4.2, 1.2), witness: DOCKET }), true];
     // There is a name. It is only that nobody has got any way of hearing it.
     if (t < 4.55) return ['says it', () => ({ from: at(p.u - 1.72, p.v - 0.62, 1.42), to: at(p.u, p.v, 1.45), fov: 28, by: way(0.05, 0.02, 0), slow: 5, witness: DOCKET }), true];
-    if (t < 8.55) return ['up and down', () => ({ from: at(0.62, 5.16, 1.72), to: at(-3.1, 3.88, 1.24), fov: 23, by: way(-0.04, -0.02, 0), slow: 7, on: at(-3.4, 4.2, 1.35), witness: DOCKET }), true];
+    if (t < 8.55) return ['up and down', () => ({ from: at(-0.35, 2.92, 1.22), to: at(-3.3, 4.02, 1.25), fov: 30, by: way(-0.05, 0.02, 0), slow: 7, on: at(-3.4, 4.2, 1.35), witness: DOCKET }), true];
     return ['nobody, one', () => ({ from: at(-1.95, 5.05, 1.86), to: at(-3.02, 4.16, 1.08), fov: 33, by: way(-0.03, -0.02, 0), slow: 6, on: at(-2.9, 4.2, 1.1), witness: DOCKET }), true];
   }
 
@@ -115,9 +115,9 @@ export class City extends Director {
     const r = world.rival;
     const tall = r?.size ?? 1;
     // They have all got the same look on their faces. It isn't for her. She is the one out of focus.
-    if (t < 2.75) return ['all of them', () => ({ from: at(0.1, -4.75, 1.46), to: at(0.06, 2.6, 1.34), fov: 37, by: way(-0.02, 0.12, 0), slow: 5, on: at(0.1, 1.2, 1.4), witness: COMFIT, crowd: true }), true];
+    if (t < 2.75) return ['all of them', () => ({ from: at(0.1, -4.75, 1.46), to: at(0.06, 2.6, 1.34), fov: 37, by: way(-0.02, 0.12, 0), slow: 5, on: at(0.1, 1.2, 1.4), witness: COMFIT, crowd: true, haze: 0.45 }), true];
     // This is where it happens. It has always happened here.
-    if (t < 6.1) return ['any moment', () => ({ from: at(-0.55, 0.12, 1.12), to: at(0.16, 2.9, 1.46), fov: 42, by: way(0.03, 0.1, 0.02), slow: 6 }), true];
+    if (t < 6.1) return ['any moment', () => ({ from: at(-0.55, 0.12, 1.12), to: at(0.16, 2.9, 1.46), fov: 42, by: way(0.03, 0.1, 0.02), slow: 6, haze: 0.45 }), true];
     if (t < LOOKS_UP - 1.2) return ['go out', () => ({ from: at(3.35, 0.35, 1.18), to: at(0.52, 3.0, 1.12), fov: 35, by: way(-0.05, 0.03, 0), slow: 7, on: at(0.6, 2.8, 1.2) }), true];
     // They mean it, too.
     if (t < LOOKS_UP) return ['there she is', () => ({ from: at(0.02, -10.35, 0.92), to: at(0.05, -7.2, 1.16), fov: 39, by: way(0, 0.1, 0.01), slow: 4, on: at(0, -7.5, 1.2), witness: TIB, crowd: true }), true];
@@ -127,9 +127,9 @@ export class City extends Director {
       const from = at(1.08, 5.6, 0.72);
       const [low, high] = [at(0, -3, 1.1), at(0.1, STANDS_AT.v, tall * 0.985)];
       const { cost } = world;
-      return { from, to: () => mid(low, high, smooth(((cost?.t ?? 0) - LOOKS_UP - 0.35) / 3.7)), fov: 57, by: way(-0.03, 0.04, 0), slow: 8, on: at(0, -1.4, 2.4) };
+      return { from, to: () => mid(low, high, smooth(((cost?.t ?? 0) - LOOKS_UP - 0.35) / 3.7)), fov: 57, by: way(-0.03, 0.04, 0), slow: 8, on: at(0, -1.4, 2.4), aside: true };
     }, true];
-    if (t < LOOKS_UP + 10.15) return ['that’s you', () => ({ from: at(0.42, 0.62, 1.2), to: at(0.72, 2.85, 1.24), fov: 34, by: way(0.02, 0.05, 0), slow: 7, on: at(0.6, 2.8, 1.3) }), true];
+    if (t < LOOKS_UP + 10.15) return ['that’s you', () => ({ from: at(0.42, 0.62, 1.2), to: at(0.72, 2.85, 1.24), fov: 34, by: way(0.02, 0.05, 0), slow: 7, on: at(0.6, 2.8, 1.3), haze: 0.45 }), true];
     // It has. They are even done up wrong in the same place.
     return ['boots', () => ({ from: at(0.3, STANDS_AT.v + 7.1, 1.02), to: at(0.0, STANDS_AT.v, 0.27 * tall), fov: 45, by: way(-0.02, -0.09, 0.03), slow: 7, on: at(0, STANDS_AT.v + 0.9, 1), crowd: true, cuts: true, then: HALLWARDS }), true];
   }
@@ -144,15 +144,18 @@ export class City extends Director {
     const z = c.used.z === undefined ? h.pos.z : c.used.z;
     const p = toTown(x, z);
     const face = (up = 1.5): Vec3 => at(0, STANDS_AT.v + 0.14 * tall, tall * up);
-    if (t < 2.85) return ['it looks', () => ({ from: this.clear(world, [[0.75, 2.35], [-0.6, 2.4], [0.1, 2.1], [1.5, 2.3], [-1.4, 2.2], [2.1, 1.7]].map(([u, v]) => at(p.u + (u as number), p.v + (v as number), 0.62)), face(1.2)), to: () => mid(at(p.u, p.v, 1.6), face(1.42), 0.62), fov: 54, by: way(-0.03, 0.02, 0.01), slow: 6, on: face(1.2) }), true];
+    if (t < 2.85) return ['it looks', () => ({ from: this.clear(world, [[0.75, 2.35], [-0.6, 2.4], [0.1, 2.1], [1.5, 2.3], [-1.4, 2.2], [2.1, 1.7]].map(([u, v]) => at(p.u + (u as number), p.v + (v as number), 0.62)), face(1.2)), to: () => mid(at(p.u, p.v, 1.6), face(1.42), 0.62), fov: 54, by: way(-0.03, 0.02, 0.01), slow: 6, on: face(1.2), aside: true }), true];
     // There are ten people in between, and they all think it is them.
-    if (t < 4.55) return ['it stoops', () => ({ from: at(p.u + 6.4, p.v + 3.4, 2.7), to: at(lerp(p.u, 0, 0.4), lerp(p.v, STANDS_AT.v, 0.36), 0.44 * tall), fov: 55, by: way(-0.12, -0.02, -0.02), slow: 6, on: at(p.u, p.v, 2) }), true];
+    if (t < 4.62) return ['it stoops', () => {
+      const from = this.clear(world, [[-1.5, -4.3], [1.4, -4.4], [-2.3, -3.8], [2.4, -3.7], [0.3, -4.7], [-0.8, -3.6]].map(([u, v]) => at(p.u + (u as number), p.v + (v as number), 1.12)), at(p.u, p.v, 1.4));
+      return { from, to: at(p.u, p.v, 1.86), fov: 47, by: way(0, 0.14, 0.02), slow: 5, on: at(p.u, p.v, 1.4), crowd: true, aside: true, haze: 0.6 };
+    }, true];
     const up = (): Vec3 => ({ x: h.pos.x, y: h.pos.y + 1, z: h.pos.z });
-    if (t < 7.75) return ['up she goes', () => ({ from: at(p.u - 3.1, p.v + 3.6, 0.95), to: () => mid(up(), face(1.3), 0.2), fov: 47, by: way(0.04, 0.03, 0.02), slow: 7, on: up }), true];
+    if (t < 7.75) return ['up she goes', () => ({ from: at(p.u - 1.1, p.v + 4.3, 0.95), to: () => mid(up(), face(1.36), 0.42), fov: 54, by: way(0.04, 0.03, 0.02), slow: 7, on: up, aside: true }), true];
     // From the side, with what there is of the country behind them.
-    if (t < 9.6) return ['how do you do', () => ({ from: at(6.3, STANDS_AT.v + 3.2, tall * 1.44), to: at(0.0, STANDS_AT.v + 2.4, tall * 1.41), fov: 45, by: way(-0.16, -0.02, 0.02), slow: 6, on: at(0.4, STANDS_AT.v + 2.6, tall * 1.4) }), true];
+    if (t < 9.6) return ['how do you do', () => ({ from: at(1.12 * tall, STANDS_AT.v + 0.98 * tall, tall * 1.3), to: () => mid(up(), face(1.42), 0.56), fov: 46, by: way(-0.16, -0.05, 0.02), slow: 6, on: face(1.4), aside: true }), true];
     // From behind the shoulder it hasn't got hold of.
-    return ['only', () => ({ from: () => { const q = up(); const d = way(1.16, 2.3); return v3(q.x + d.x, q.y + 0.46, q.z + d.z); }, to: () => at(-0.42, STANDS_AT.v + 0.14 * tall, tall * 1.47), fov: 37, by: way(0.02, -0.05, 0), slow: 8, on: face(1.48), crowd: true }), true];
+    return ['only', () => ({ from: () => { const q = up(); const d = way(1.5, 4.7); return v3(q.x + d.x, q.y + 0.36, q.z + d.z); }, to: () => mid(up(), face(1.47), 0.52), fov: 36, by: way(0.02, -0.08, 0), slow: 8, on: face(1.48), crowd: true }), true];
   }
 
   /** Whichever of these there is nobody's elbow in front of. */
@@ -203,8 +206,10 @@ export class City extends Director {
     // It was all of that a moment ago. The camera stays where it is, and it is the other thing that moves.
     if (t < 6.3) return ['comes off', () => {
       const tall = it.tall;
-      const from = this.clear(world, [[3.1, 1.5], [2.4, 1.9], [4.2, 0.9], [-1.6, 1.7], [-3.4, 1.2], [0.4, 1.2]].map(([u, v]) => at(u as number, v as number, 1.95)), at(0, STANDS_AT.v, 2));
-      return { from, to: () => at(-0.1, STANDS_AT.v, 0.36 * tall + 0.44 * it.tall), fov: tall > 3.4 ? 57 : 45, by: way(-0.06, -0.09, 0.02), slow: 9, on: at(0, STANDS_AT.v, 6), crowd: true };
+      // High enough for whatever it is that is on its way; and for the last of it, near enough to see who that is.
+      const [near, up] = tall > 3.4 ? [0, c.kept.just === 'head' || c.kept.just === 'back' ? 0.52 : 0.34] : [-5.2, 0.3];
+      const from = this.clear(world, [[3.1, 1.9], [2.4, 2.3], [4.2, 1.3], [-1.6, 2.1], [-3.4, 1.6], [0.4, 1.6], [1.2, 2.4], [-0.6, 2.4]].map(([u, v]) => at((u as number) * (near ? 0.6 : 1), (v as number) + near, near ? 1.62 : 1.95)), at(0, STANDS_AT.v, 2));
+      return { from, to: () => at(-0.1, STANDS_AT.v, up * tall + 0.44 * it.tall), fov: tall > 3.4 ? 60 : 40, by: way(-0.06, -0.09, 0.02), slow: 9, on: at(0, STANDS_AT.v, 6), crowd: true, aside: true };
     }, true];
     const who = this.voice.now(world);
     if (t < 8.45) return ['snow', () => ({ ...this.of(world, who !== null && who > 99 ? who : COMFIT, 2.7, 33, 1.4), light: 1.1 }), true];
@@ -240,7 +245,7 @@ export class City extends Director {
     if (t < 7.8) return ['got', () => this.over(b, a, 1.7, 27, 0.4), true];
     if (t < 11.0) return ['only a', () => this.over(a, b, 1.45, 25, -0.36), true];
     // Whatever she does about it, she does it standing here.
-    return ['may i', () => ({ ...this.pair(a, b, -1, 2.5, 33), cuts: true }), false];
+    return ['may i', () => ({ ...this.pair(a, b, 1, 2.1, 31), cuts: true }), false];
   }
 
   private answered(world: World, h: Hero, c: Reckoning, t: number): Next {

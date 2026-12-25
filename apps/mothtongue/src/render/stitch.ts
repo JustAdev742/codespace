@@ -149,6 +149,7 @@ uniform float uSheen;
 uniform float uAsh;
 uniform float uMood;
 uniform vec4 uLent;
+uniform float uGild;
 uniform float uAway;
 centroid varying vec3 vCol;
 centroid varying vec2 vAt;
@@ -285,6 +286,7 @@ void main() {
   vec3 dye = iCol.rgb;
   float lum = dot(dye, vec3(0.3, 0.55, 0.15));
   if (uLent.w > 0.5 && mod(kind, 2.0) > 0.5) dye = uLent.rgb * (0.45 + 0.9 * min(1.0, lum * 1.6));
+  if (uGild > 0.0) dye = mix(dye, vec3(0.74, 0.4, 0.075) * (0.3 + 1.55 * lum), uGild);
   float edge = uAsh * smoothstep(0.3, 0.4, iCol.a);
   vec3 sulk = mix(vec3(lum), dye, 0.72) * vec3(0.44, 0.33, 0.42) * (1.0 + 0.6 * uAsh) + vec3(0.004, 0.002, 0.007);
   sulk = mix(sulk, iCol.a > 0.7 ? vec3(0.62, 0.035, 0.02) : vec3(0.36, 0.32, 0.33), edge);
@@ -305,9 +307,22 @@ void main() {
   // Two plies, twisted. From far off they blur into one.
   float turns = vAt.x * vLong * 0.62;
   float seen = 1.0 - smoothstep(0.25, 0.7, fwidth(turns));
-  float ply = sin((turns + vAt.y * 0.8) * 3.14159 * 1.4) * seen;
-  float round = 1.0 - min(1.0, vAt.y * vAt.y);
+  float s = clamp(vAt.y, -1.0, 1.0);
+  float ply = sin((turns + s * 0.8) * 3.14159 * 1.4) * seen;
+  float round = 1.0 - s * s;
   vec3 c = clamp(vCol, 0.0, 12.0) * (0.46 + 0.54 * round) * (0.89 + 0.18 * ply);
+  // From near enough, it is a skein of hairs, going round as the whole of it does, with a ditch between each and the next.
+  float near = 1.0 - smoothstep(0.05, 0.15, fwidth(vAt.y));
+  if (near > 0.0) {
+    float end = min(vAt.x, 1.0 - vAt.x);
+    // It has no corners. Where it goes in, it goes in at a point, and it is dark down there.
+    float in_ = max(0.0, 1.0 - end * vLong * 1.7);
+    c *= 1.0 - 0.86 * smoothstep(0.82, 1.06, s * s + in_ * in_) * near;
+    float u = asin(s) * 2.7 + vAt.x * vLong * 0.5;
+    float ditch = smoothstep(0.35, 1.0, abs(fract(u) - 0.5) * 2.0) * (1.0 - smoothstep(0.3, 0.8, fwidth(u)));
+    float hair = (1.1 - 0.62 * ditch) * (0.84 + 0.32 * fract(sin(floor(u) * 12.9898 + 3.1) * 43758.5453));
+    c *= mix(1.0, hair * (0.45 + 0.55 * smoothstep(0.0, 0.2, end)), near);
+  }
   c = mix(c, vec3(dot(c, vec3(0.3, 0.55, 0.15))), uDrain);
   gl_FragColor = vec4(c, 1.0);
 }`;
@@ -560,12 +575,16 @@ export class Embroidery {
   readonly glow = { value: 1 };
   /** How long its loose ends are. Small things have short ones. */
   readonly fly = { value: 1 };
+  /** How much thicker the thread is than it was meant to be, if somebody is making do. */
+  plump = 1;
   /** How much fatter each one is than it was sewn, and how much longer. */
   private readonly fat = { value: new THREE.Vector2(1, 1) };
   /** Silk, or something a good deal cheaper. */
   readonly sheen = { value: 0.8 };
   /** Black to begin with, so that a bad word can't make it any blacker: it goes grey round the edges, and red in the eye. */
   readonly ash = { value: 0 };
+  /** How much of the thread they used was gold, whatever colour it ought to have been. */
+  readonly gild = { value: 0 };
   /** How fast loose thread goes up instead of down. */
   readonly rise = { value: 0 };
   /** How much of it has been taken out of the way of whoever is playing, because they are in it. Nobody else can tell. */
@@ -582,7 +601,7 @@ export class Embroidery {
   readonly rows: readonly Row[];
 
   /** `p` is what to sew; or a piece that has been sewn already, and this is the same one again on somebody else's bones. */
-  constructor(p: Pattern | Embroidery, skeleton: THREE.Skeleton, layer: number, o: { shadow?: boolean; solid?: boolean; vast?: boolean; loose?: number; /** Whether thread comes out of this one too, if it is one that has been sewn already. */ again?: boolean; /** Whose shadow it is part of, if that has ideas of its own. */ shade?: Shadow } = {}) {
+  constructor(p: Pattern | Embroidery, skeleton: THREE.Skeleton, layer: number, o: { shadow?: boolean; solid?: boolean; vast?: boolean; /** How big a hole there is in it, if it isn't as big as everybody else's. */ hole?: { value: number }; loose?: number; /** Whether thread comes out of this one too, if it is one that has been sewn already. */ again?: boolean; /** Whose shadow it is part of, if that has ideas of its own. */ shade?: Shadow } = {}) {
     if (!skeleton.boneTexture) skeleton.computeBoneTexture();
     this.count = p.count;
     this.share = p instanceof Embroidery ? p.share : 1 - p.fray;
@@ -621,7 +640,7 @@ export class Embroidery {
           uPixel: night.uPixel,
           uSeen: night.uSeen,
           uPeep: night.uPeep,
-          uVast: night.uVast,
+          uVast: o.hole ?? night.uVast,
           uPlaster: night.uPlaster,
           uHole: night.uHole,
           ...her,
@@ -633,6 +652,7 @@ export class Embroidery {
           uAsh: this.ash,
           uMood: this.mood,
           uLent: this.lent,
+          uGild: this.gild,
           uAway: this.away,
           uRise: this.rise,
           uCover: { value: this.past },
@@ -677,7 +697,7 @@ export class Embroidery {
         vast: o.vast,
         side: THREE.DoubleSide,
         bump: 0.7,
-        uniforms: { ...own, uAway: this.away, uPlaster: night.uPlaster, uHole: night.uHole, uBrought: BROUGHT },
+        uniforms: { ...own, uAway: this.away, uPlaster: night.uPlaster, uHole: night.uHole, uBrought: BROUGHT, ...(o.hole ? { uVast: o.hole } : {}) },
         declare: HIDE,
         sway: 'transformed += flutter(position, aSew.y); vSew = uOn > 0.5 ? aSew.z : aSew.x; if (uOn > 0.5) transformed -= objectNormal * aSew.w * (1.0 - slim(uCoverNow, vSew));',
         declareFragment: `uniform float uCoverNow; uniform float uAway; varying float vSew;${PLASTER}${o.solid ? '' : HERSELF}`,
@@ -759,7 +779,7 @@ transformed = act(transformed + flutter(position, aSew.y));`,
     const k = Math.max(0.3, share * Math.min(1, near / Math.max(from, 0.01)));
     this.thread.geometry.instanceCount = Math.ceil(this.count * k);
     // Fatter and longer at once, or from the other side of a field it is not stitching but sweetcorn.
-    this.fat.value.set(k ** -0.52, k ** -0.4);
+    this.fat.value.set(k ** -0.52 * this.plump, k ** -0.4);
   }
 
   /** From across a green nobody can see that they have got an edge to them, and half of it will do. */

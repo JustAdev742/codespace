@@ -483,6 +483,7 @@ export class SoulActor {
     q.shrug(0);
     q.gripL = 0.3;
     q.gripR = 0;
+    q.points = 0;
     let wide = 0.1;
     let gape = 0;
     let brow = me.brow;
@@ -647,6 +648,7 @@ export class SoulActor {
         hands();
         q.spine(-0.06, -0.2);
         q.handL(0.1 + lookYaw * 0.45, 1.05 + drop - lookPitch * 0.3 + 0.012 * wag(a, 9), 0.66, 0.2);
+        q.points = 1;
         if (world.first) {
           // The first time she ever saw one.
           const k = 1 - ramp(since, 1.5, 2.6);

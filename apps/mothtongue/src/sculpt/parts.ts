@@ -103,7 +103,10 @@ export function sleeve(r: Rest, s: 'L' | 'R', skin: Skin, size: { top: number; e
   return out;
 }
 
-/** A clay hand, half closed, big enough to act with. */
+/**
+ * A clay hand, big enough to act with, and lying the way one does when nobody is doing anything with it. The fingers
+ * have got a bend at the bottom and another in the middle, so that it can be opened, or shut, or point at somebody.
+ */
 export function hand(r: Rest, s: 'L' | 'R', skin: Skin, size = 1): Lump[] {
   const m = s === 'L' ? 1 : -1;
   const b = BONE[`hand${s}`];
@@ -118,23 +121,33 @@ export function hand(r: Rest, s: 'L' | 'R', skin: Skin, size = 1): Lump[] {
     at[2] + (d[2] * along + fwd) * size,
   ];
   const z = size;
+  const lean = m * Math.atan2(r.armDir[0], -r.armDir[1]);
   const out: Lump[] = [
     lump(limb(go(-0.14, 0, 0), go(0.01, 0, 0), 0.036 * z, 0.031 * z), f, skin, 0.02),
-    lump(blend([egg(go(0.052, 0.004, 0.004), [0.034 * z, 0.05 * z, 0.044 * z], [0, 0, m * 0.66]), limb(go(0.03, 0, 0.012), go(0.075, 0.002, -0.012), 0.03 * z, 0.03 * z)], 0.02), b, skin, 0.022),
+    lump(blend([egg(go(0.048, 0.003, 0), [0.029 * z, 0.052 * z, 0.044 * z], [0, 0, lean]), limb(go(0.022, -0.006, 0.02), go(0.072, 0, 0.021), 0.025 * z, 0.021 * z), limb(go(0.022, -0.006, -0.018), go(0.068, 0, -0.023), 0.024 * z, 0.019 * z)], 0.018), b, skin, 0.02),
   ];
   for (let i = 0; i < 4; i++) {
-    const w = 0.036 - i * 0.0235;
-    const len = [0.94, 1.04, 1, 0.82][i] as number;
-    const k0 = go(0.092, 0.006, w);
-    const k1 = go(0.092 + 0.036 * len, -0.004, w * 1.06);
-    const k2 = go(0.1 + 0.05 * len, -0.034 * len, w * 1.04);
-    const fat = (i === 3 ? 0.0125 : 0.0145) * z;
-    out.push(lump(limb(k0, k1, fat * 1.12, fat), b, skin, 0.007), lump(limb(k1, k2, fat, fat * 0.92), b, skin, 0.005));
+    const w = [0.0385, 0.0128, -0.0126, -0.0372][i] as number;
+    const len = [0.95, 1.07, 1, 0.8][i] as number;
+    const from = [0.088, 0.093, 0.09, 0.08][i] as number;
+    const fat = (i === 3 ? 0.0114 : 0.0131) * z;
+    const k0 = go(from, 0.005, w);
+    const k1 = go(from + 0.041 * len, 0.0005, w * 1.12);
+    const k2 = go(from + 0.066 * len, -0.0095 * len, w * 1.2);
+    const k3 = go(from + 0.086 * len, -0.024 * len, w * 1.25);
+    const [low, high] = i === 0 ? [BONE[`index${s}`], BONE[`hook${s}`]] : [BONE[`tips${s}`], BONE[`curl${s}`]];
+    out.push(
+      lump(ball(k0, fat * 1.2), b, skin, 0.006),
+      lump(limb(k0, k1, fat * 1.03, fat), low, skin, 0.0025),
+      lump(blend([limb(k1, k2, fat, fat * 0.97), limb(k2, k3, fat * 0.97, fat * 0.88)], 0.004), high, skin, 0.0025),
+    );
+    if (i === 0) [r.joint[low], r.joint[high]] = [k0, k1];
   }
-  const t0 = go(0.03, -0.008, 0.034);
-  const t1 = go(0.075, -0.026, 0.064);
-  const t2 = go(0.108, -0.044, 0.056);
-  out.push(lump(limb(t0, t1, 0.02 * z, 0.0165 * z), b, skin, 0.014), lump(limb(t1, t2, 0.0165 * z, 0.0145 * z), b, skin, 0.005));
+  [r.joint[BONE[`tips${s}`]], r.joint[BONE[`curl${s}`]]] = [go(0.09, 0.005, -0.012), go(0.131, 0.0005, -0.014)];
+  const t0 = go(0.026, -0.01, 0.034);
+  const t1 = go(0.066, -0.022, 0.064);
+  const t2 = go(0.1, -0.036, 0.066);
+  out.push(lump(limb(t0, t1, 0.02 * z, 0.0155 * z), b, skin, 0.014), lump(limb(t1, t2, 0.0155 * z, 0.0132 * z), b, skin, 0.004));
   return out;
 }
 
@@ -159,6 +172,8 @@ export interface Face {
   chinLight?: number;
   eye?: number;
   age?: number;
+  /** Whether it has got as far as the forehead. */
+  lined?: boolean;
   blush?: number;
   mouthWide?: number;
 }
@@ -223,7 +238,7 @@ export function head(r: Rest, f: Frame, o: Face): Lump[] {
   for (const m of [1, -1])
     list.push(lump(limb(at(0.075 * m, 0.655 - tilt * 0.05, 0.345), at(0.26 * m, 0.655 + tilt * 0.05, 0.27), s(0.036) * brow, s(0.022) * brow), BONE.brow, bs, s(0.03)));
   if (old > 0) {
-    for (let i = 0; i < 3; i++)
+    for (let i = 0; i < (o.lined === false ? 0 : 3); i++)
       list.push(lump(limb(at(-0.16, 0.76 + i * 0.055, 0.315 - i * 0.03), at(0.16, 0.77 + i * 0.055, 0.31 - i * 0.03), s(0.011), s(0.011)), H, skin, s(0.02), { cut: true }));
     for (const m of [1, -1]) list.push(lump(limb(at(0.105 * m, 0.39, 0.37), at(0.16 * m, 0.21, 0.31), s(0.014) * old, s(0.012) * old), H, skin, s(0.022), { cut: true }));
   }

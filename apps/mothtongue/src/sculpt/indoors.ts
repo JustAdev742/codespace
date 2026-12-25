@@ -298,6 +298,29 @@ function laid(into: Skinned, t: P3): void {
   jug(into, [t[0] - 0.44, top, t[2] + 0.19], 0.22, pot('oatmeal', 0.72), 2.2, 4);
 }
 
+/** What there is to see of a fire, in somebody's hearth: `s` along the wall, and `d` out from it. */
+export function inTheGrate(into: Skinned, l: Face, s: number, d: number, size = 1): void {
+  // It has been raked over, and there is a good deal left in it.
+  for (let i = 0; i < 26; i++) {
+    const t = i * 2.4;
+    const q = 0.27 * size * Math.sqrt(hash(i + 61));
+    const c = l.at(s + Math.cos(t) * q * 1.25, 0.03 + 0.07 * (1 - q / (0.27 * size)), d + Math.sin(t) * q * 0.62);
+    const hot = hash(i + 17);
+    const skin: Skin = hot > 0.36 ? { ...rock('ginger', 0.9), color: [0.62, 0.05 + 0.09 * hot, 0.008], layer: 'brush', rough: 1, glow: 0.7 + 1.3 * hot } : { ...rock('black', 2.4), rough: 0.95 };
+    thrown(into, [[0, -0.02], [0.045, -0.01], [0.055, 0.02], [0.03, 0.045], [0, 0.05]], skin, { turn: at(c, i, span(i, -0.5, 0.5), span(i + 5, 0.6, 1.15)), sides: 7, fine: 1, wonky: 0.5, seed: i });
+  }
+  for (const m of [-1, 1]) {
+    // Two dogs to hold it in, and the logs across them.
+    const [a, b, c, e, f] = [l.at(s + m * 0.36 * size, 0.13, d - 0.2 * size), l.at(s + m * 0.36 * size, 0.13, d + 0.17 * size), l.at(s + m * 0.36 * size, 0, d + 0.16 * size), l.at(s + m * 0.36 * size, 0.18, d + 0.17 * size), l.at(s + m * 0.36 * size, 0.32, d + 0.16 * size)];
+    board(into, a, b, l.along, 0.03, 0.03, IRON, { seed: m, steps: 3 });
+    pole(into, through([c, e, f]), (u) => 0.015 + (u > 0.88 ? 0.012 : 0), IRON, 0, { sides: 6, steps: 9 });
+  }
+  for (const [x, y, z, k, seed] of [[0, 0.2, -0.06, 0.42, 1], [0.03, 0.2, 0.07, 0.4, 2], [-0.02, 0.29, 0, 0.38, 3]] as const) {
+    const lie = through([l.at(s + (x - k) * size, y - 0.01, d + z * size), l.at(s + x * size, y + 0.012, d + (z + 0.015) * size), l.at(s + (x + k) * size, y, d + (z - 0.01) * size)]);
+    pole(into, lie, (u) => (0.058 - 0.004 * u) * size, { ...timber('bark', 0.6), scale: 2.6 }, 0, { sides: 9, steps: 7, seed });
+  }
+}
+
 /** A chimney you could stand in, a fire that hasn't been out since her wedding, and a pot for nine. */
 function hearth(into: Skinned, l: Face, u0: number, v0: number): void {
   const out = 0.36;

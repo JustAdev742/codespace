@@ -15,6 +15,7 @@ import type { HeroActor } from './act.ts';
 import { Body, type Palm } from './body.ts';
 import { add, cross, mix, mul, norm, sat, sub } from './forms.ts';
 import { hash, noise3 } from './noise.ts';
+import { night } from './paint.ts';
 import { mixTint } from './palette.ts';
 import { holdsOf } from './pieces.ts';
 import { along as run, lines, lumps, reach } from './rows.ts';
@@ -49,14 +50,14 @@ function* grand(shape: Baked, joints: readonly P3[], seams: readonly P3[]): Gene
   const holds = holdsOf(shape);
 
   // Whoever sewed it had a dozen, and used the brown ones in the folds and the pale ones along the top of them.
-  const coat = warmed(mixTint('goldDeep', 'rust', 0.4, 0.5), mixTint('gold', 'goldDeep', 0.2, 1.02), mixTint('goldPale', 'oatPale', 0.3, 1.1));
-  const hood = warmed(mixTint('goldDeep', 'moorit', 0.6, 0.46), mixTint('goldDeep', 'rust', 0.25, 0.92), mixTint('gold', 'goldDeep', 0.3, 0.98));
+  const coat = warmed(mixTint('goldDeep', 'rust', 0.4, 0.54), mixTint('gold', 'goldDeep', 0.12, 1.12), mixTint('goldPale', 'gold', 0.25, 1.2));
+  const hood = warmed(mixTint('goldDeep', 'moorit', 0.45, 0.5), mixTint('goldDeep', 'gold', 0.35, 1.0), mixTint('gold', 'goldPale', 0.15, 1.1));
   const sash: [Rgb, Rgb, Rgb] = [mixTint('madderDeep', 'goldDeep', 0.15, 0.7), mixTint('madder', 'gold', 0.12, 1.05), mixTint('madderBright', 'goldPale', 0.2, 1.05)];
   const legs = warmed(mixTint('moorit', 'goldDeep', 0.3, 0.42), mixTint('goldDeep', 'moorit', 0.4, 0.82), mixTint('goldDeep', 'gold', 0.4, 0.96));
   const boots: [Rgb, Rgb, Rgb] = [mixTint('bark', 'moorit', 0.5, 0.34), mixTint('moorit', 'goldDeep', 0.35, 0.62), mixTint('goldDeep', 'gold', 0.2, 0.9)];
   const iron = warmed(mixTint('moorit', 'iron', 0.5, 0.42), mixTint('goldDeep', 'moorit', 0.2, 1.0), mixTint('gold', 'goldPale', 0.3, 1.06));
   const lining: [Rgb, Rgb, Rgb] = [mixTint('madderDeep', 'moorit', 0.45, 0.4), mixTint('madderDeep', 'moorit', 0.45, 0.5), mixTint('madderDeep', 'moorit', 0.4, 0.56)];
-  const cord = mixTint('goldPale', 'oatPale', 0.5, 1.08);
+  const cord = mixTint('goldPale', 'gold', 0.45, 1.24);
   const lace = mixTint('madder', 'goldDeep', 0.2, 1.0);
 
   const sleeve = (h: Hold): 0 | 1 | -1 => (h.a >= BONE.armL && h.a <= BONE.handL ? 1 : h.a >= BONE.armR && h.a <= BONE.handR ? -1 : 0);
@@ -182,11 +183,12 @@ function* grand(shape: Baked, joints: readonly P3[], seams: readonly P3[]): Gene
         const p = add(c.p, c.g, i & 1 ? row / 2 : 0);
         laid++;
         // Not where nobody can see: down her neck, or up inside it.
-        if (inHood(p) < -0.06 && n !== 5) return;
+        const inside = n !== 5 && inHood(p) < -0.06;
+        if (inside && n !== 3) return;
         if (n === 0 && p[1] < 0.8 && c.n[0] * p[0] + c.n[2] * p[2] < -0.012) return;
         const near = c.t < 0.5 ? c.a : c.b;
         const hold = holds[near] as Hold;
-        const { set } = dyes[near] as (typeof dyes)[number];
+        const set = inside ? lining : (dyes[near] as (typeof dyes)[number]).set;
         const k = mix(dyes[c.a]?.k ?? 0, dyes[c.b]?.k ?? 0, c.t);
         const base = ramp(set, k);
         const m = sleeve(hold);
@@ -243,7 +245,7 @@ function visage(o: Pattern, like: Baked): void {
   const brow = mixTint('goldDeep', 'moorit', 0.5, 0.6);
   const white = mixTint('oatPale', 'goldPale', 0.3, 1.02);
   const iris = mixTint('indigoDeep', 'crow', 0.3, 0.8);
-  const lip = mixTint('madder', 'goldDeep', 0.3, 0.92);
+  const lip = mixTint('madder', 'goldDeep', 0.2, 0.98);
   const near: P3[] = [];
   const dim: number[] = [];
   for (let i = 0; i < like.position.length / 3; i++) {
@@ -282,18 +284,30 @@ function visage(o: Pattern, like: Baked): void {
     }
   };
   const mid = 1.508;
+  const across = (y: number): number => 0.076 * Math.sqrt(Math.max(0, 1 - Math.abs((y - mid) / 0.106) ** 2.3)) * (y < mid ? 1 - 0.18 * ((mid - y) / 0.106) : 1);
+  const jaws = (x: number, y: number): { a: number } => ({ a: y < 1.452 && Math.abs(x) < 0.04 ? BONE.jaw : BONE.head });
+  // The same colour underneath, laid the other way, so that wherever it parts there is only more of her.
+  for (let y = 1.404; y < 1.608; y += 0.0078) {
+    const wide = across(y) * 1.02;
+    const n = Math.max(2, Math.round((wide * 2) / 0.0135));
+    for (let i = 0; i < n; i++) {
+      const x = -wide + ((i + 0.5) / n) * wide * 2;
+      const [r1, r2] = [at(x + 0.007, y), at(x - 0.007, y)];
+      const p = at(x, y, -0.0022);
+      o.stitch(p, [0.0205, 0, (r1[2] - r2[2]) * 1.4], norm([-(r1[2] - r2[2]) / 0.014, 0.1, 1]), 0.0118, lerp3(shade, skin, 0.35), 0.14, ORD - 0.01, jaws(x, y));
+    }
+  }
   for (let r = 0; ; r++) {
     const y = 1.402 + r * 0.0074;
     if (y > 1.61) break;
-    const k = (y - mid) / 0.106;
-    const wide = 0.076 * Math.sqrt(Math.max(0, 1 - Math.abs(k) ** 2.3)) * (y < mid ? 1 - 0.18 * -k : 1);
+    const wide = across(y);
     for (let x = -wide + (r & 1 ? 0.0034 : 0); x <= wide; x += 0.0068) {
       const p = at(x, y + 0.004 * (hash(o.count) - 0.5));
       const [r1, r2] = [at(x + 0.006, y), at(x - 0.006, y)];
       const cheek = Math.hypot((Math.abs(x) - 0.046) / 0.02, (y - 1.49) / 0.015) < 1;
-      const t = (0.22 + 0.78 * sat((hollow(x, y) - 0.34) / 0.42)) * (0.84 + 0.28 * hash(o.count * 3));
+      const t = (0.5 + 0.5 * sat((hollow(x, y) - 0.34) / 0.42)) * (0.88 + 0.2 * hash(o.count * 3));
       const c = cheek ? lerp3(skin, blush, 0.6) : skin;
-      o.stitch(p, [0, 0.0124, at(x, y + 0.006)[2] - at(x, y - 0.006)[2]], norm([-(r1[2] - r2[2]) / 0.012, 0.1, 1]), 0.0088, lerp3(shade, c, t), 0.17 + 0.16 * t, ORD, { a: y < 1.452 && Math.abs(x) < 0.04 ? BONE.jaw : BONE.head });
+      o.stitch(p, [0, 0.0124, at(x, y + 0.006)[2] - at(x, y - 0.006)[2]], norm([-(r1[2] - r2[2]) / 0.012, 0.1, 1]), 0.0088, lerp3(shade, c, t), 0.17 + 0.16 * t, ORD, jaws(x, y));
     }
   }
   for (const m of [1, -1] as const) {
@@ -303,29 +317,59 @@ function visage(o: Pattern, like: Baked): void {
     for (let i = 0; i < 11; i++) {
       const u = (i - 5) / 5;
       const x = cx + u * 0.0235;
-      const high = 0.0142 * Math.sqrt(Math.max(0, 1 - u * u * 0.88));
+      const high = 0.0156 * Math.sqrt(Math.max(0, 1 - u * u * 0.88));
       const c = at(x, 1.5415, 0.0035);
       if (Math.abs(u) < 0.96) o.stitch(c, [0, high * 2, 0], [x * 4, 0, 1], 0.0062, white, 0.34, ORD + 0.03, { a: BONE.head });
     }
     // Round, and gold round the edge of it, and black in the middle, like anybody's.
     const e = at(cx, 1.5415, 0.0085);
+    // It is only sewn on. It can't go any further round than there is white for it to go.
+    const look = { a: eye, b: BONE.head, w: 0.5 };
     for (let i = 0; i < 9; i++) {
       const u = (i - 4) / 4;
-      o.stitch([e[0] + u * 0.0098, e[1], e[2]], [0, 0.0215 * Math.sqrt(1 - u * u * 0.9), 0], [u * 0.4, 0, 1], 0.0036, Math.abs(u) > 0.7 ? mixTint('goldDeep', 'indigoDeep', 0.5, 0.8) : iris, 0.02, ORD + 0.035, { a: eye });
+      o.stitch([e[0] + u * 0.0098, e[1], e[2]], [0, 0.0215 * Math.sqrt(1 - u * u * 0.9), 0], [u * 0.4, 0, 1], 0.0036, Math.abs(u) > 0.7 ? mixTint('goldDeep', 'indigoDeep', 0.5, 0.8) : iris, 0.02, ORD + 0.035, look);
     }
-    o.stitch([e[0] + 0.0036, e[1] + 0.0052, e[2] + 0.003], [0.0036, 0.0034, 0], [0, 0, 1], 0.0052, white, 1.6, ORD + 0.04, { a: eye });
+    o.stitch([e[0] + 0.0036, e[1] + 0.0052, e[2] + 0.003], [0.0036, 0.0034, 0], [0, 0, 1], 0.0052, white, 1.6, ORD + 0.04, look);
     // The lid of it, folded away until it is wanted.
     for (let i = 0; i < 9; i++) {
       const u = (i - 4) / 4;
       const c = at(cx + u * 0.0225, 1.5575 - 0.003 * u * u, 0.0072);
       o.stitch(c, [0, 0.0085 * Math.sqrt(1 - u * u * 0.7), 0.0008], [u * 0.4, 0.4, 1], 0.0062, lerp3(shade, skin, 0.62), 0.08, ORD + 0.036, { a: lid });
     }
-    line([[cx - m * 0.0265, 1.5395], [cx - m * 0.014, 1.5538], [cx + m * 0.002, 1.5572], [cx + m * 0.0165, 1.5512], [cx + m * 0.0255, 1.541]], 0.0078, dark, -0.01, 0.0072, BONE.head);
-    line([[cx - m * 0.0245, 1.568], [cx - m * 0.006, 1.5802], [cx + m * 0.012, 1.5798], [cx + m * 0.0285, 1.569]], 0.0125, brow, -0.01, 0.0062, BONE.brow);
-    line([[m * 0.0115, 1.499], [m * 0.0045, 1.4955]], 0.0058, dark, 0, 0.004, BONE.head);
+    line([[cx - m * 0.0255, 1.5425], [cx - m * 0.0165, 1.5535], [cx - m * 0.003, 1.5585], [cx + m * 0.012, 1.5555], [cx + m * 0.0225, 1.5465], [cx + m * 0.0262, 1.5405]], 0.0064, dark, -0.01, 0.0072, BONE.head);
+    // The inside end of it goes up and down, and the outside end stays where it is; which is all a face is.
+    const arch: readonly (readonly [number, number, number])[] = [[-0.0235, 1.5745, 1], [-0.0085, 1.5805, 0.85], [0.0085, 1.5795, 0.5], [0.0275, 1.5695, 0.12]];
+    for (let i = 0; i < 3; i++) {
+      const [a, b] = [arch[i] as (typeof arch)[number], arch[i + 1] as (typeof arch)[number]];
+      const [p, q] = [at(cx + m * a[0], a[1], 0.0062), at(cx + m * b[0], b[1], 0.0062)];
+      o.stitch([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2], mul(sub(q, p), 1.4), [p[0] * 4, 0, 1], 0.0115 - 0.002 * i, brow, -0.01, ORD + 0.04, { a: BONE.brow, b: BONE.head, w: 1 - (a[2] + b[2]) / 2 });
+    }
+    line([[m * 0.0128, 1.5], [m * 0.0092, 1.4962]], 0.0044, brow, 0, 0.0034, BONE.head);
   }
-  line([[-0.03, 1.4588], [-0.016, 1.4632], [0, 1.4612], [0.016, 1.4632], [0.03, 1.4588]], 0.0088, lip, 0.08, 0.0048, BONE.head);
-  line([[-0.021, 1.4515], [0, 1.4478], [0.021, 1.4515]], 0.0098, lerp3(lip, blush, 0.5), 0.12, 0.0048, BONE.jaw);
+  // Down one side of her nose, and in underneath the end of it.
+  line([[-0.0085, 1.5375], [-0.0098, 1.5215], [-0.0128, 1.5065], [-0.0142, 1.499]], 0.0052, shade, 0.06, 0.0042, BONE.head);
+  line([[-0.0068, 1.4955], [0, 1.4936], [0.0068, 1.4955]], 0.0056, lerp3(shade, brow, 0.45), 0.02, 0.0042, BONE.head);
+  line([[-0.031, 1.4588], [-0.016, 1.4638], [0, 1.4616], [0.016, 1.4638], [0.031, 1.4588]], 0.0115, lip, 0.1, 0.0052, BONE.head);
+  line([[-0.022, 1.4515], [0, 1.4472], [0.022, 1.4515]], 0.0125, lerp3(lip, blush, 0.4), 0.14, 0.0052, BONE.jaw);
+  // What there is of her hair, from the edge of her face to the edge of the hood; and under her chin, what the hood is lined with.
+  const dark2 = [mixTint('bark', 'goldDeep', 0.25, 0.62), mixTint('goldDeep', 'bark', 0.35, 0.8), mixTint('goldDeep', 'moorit', 0.3, 1.0)] as const;
+  const red = mixTint('madderDeep', 'moorit', 0.4, 0.62);
+  for (let ring = 0; ring < 3; ring++)
+    for (let i = 0; i < 84; i++) {
+      const a = ((i + ring * 0.5) / 84) * Math.PI * 2;
+      const [sx, cy] = [Math.sin(a), Math.cos(a)];
+      const under = cy < -0.72;
+      const f = ring * 0.34;
+      // On the face side it is as far forward as her cheek; on the other it is only just inside the cloth.
+      const [x0, y0] = [sx * 0.071, 1.507 + cy * (cy > 0 ? 0.099 : 0.1)];
+      const [x1, y1] = [sx * 0.092, 1.507 + cy * 0.128];
+      const z0 = Math.max(0.055, at(x0 * 0.94, 1.507 + (y0 - 1.507) * 0.94)[2] - 0.004);
+      const z1 = 0.1 + 0.022 * cy;
+      const [x, y, z] = [mix(x0, x1, f + 0.16), mix(y0, y1, f + 0.16), mix(z0, z1, f + 0.16) + 0.004 * (1 - ring)];
+      // Combed to either side of the middle, and down.
+      const d: P3 = under ? [sx * 0.03, -0.012, (z1 - z0) * 0.5] : [sx * 0.02 + 0.014 * Math.sign(sx) * Math.max(0, cy), cy * 0.012 - 0.022 * (1 - Math.max(0, cy)), (z1 - z0) * 0.4];
+      o.stitch([x, y, z], d, norm([-sx * 0.35, -cy * 0.35, 1]), 0.0118, under ? red : (dark2[Math.floor(hash(i * 7 + ring * 31) * 3)] as Rgb), 0.05, ORD + 0.01, { a: BONE.head });
+    }
 }
 
 // ---------------------------------------------------------------- how it stands
@@ -339,11 +383,16 @@ const HAM = 0.37;
 /** But it can be drawn in as far as this, by anybody who is trying to be careful. */
 const DAINTY = 0.46;
 
+/** How much of the gold went into each, where it would have been something else on anybody. The river has to look like a river. */
+const GILDED: Record<string, number> = { grip: 0.6, bull: 0.3, goat: 0.42, king: 0.45, river: 0, night: 0, unseen: 0, rain: 0.1, church: 0.12, frost: 0.05, crows: 0.1, hooves: 0.5, strides: 0.4, honest: 0.3 };
+
 /** Whatever lies about on the ground round somebody. */
 const LOW = /^(river|dead|night|wolf|frost|dance|seam)/;
 
 export class Grand {
   readonly group = new THREE.Group();
+  /** How much of it is left out, for her to be seen through. Once it is her size it is hardly any. */
+  private readonly hole = { value: 1.05 };
   readonly gold: Embroidery;
   readonly actor: HeroActor;
   readonly told: Told;
@@ -382,8 +431,9 @@ export class Grand {
   constructor(pattern: Pattern, actor: HeroActor, told: Told, layer: number) {
     this.actor = actor;
     this.told = told;
-    this.gold = new Embroidery(pattern, actor.body.mesh.skeleton, layer, { shadow: true, vast: true, shade: told.shadow });
-    this.gold.sheen.value = 0.5;
+    this.gold = new Embroidery(pattern, actor.body.mesh.skeleton, layer, { shadow: true, vast: true, hole: this.hole, shade: told.shadow });
+    this.gold.sheen.value = 0.62;
+    told.legend.thicken(0.012);
     this.group.add(this.gold.group);
     this.group.visible = false;
     actor.body.swell ??= new Float32Array(actor.body.rest.joint.length).fill(1);
@@ -448,6 +498,13 @@ export class Grand {
     // nobody can have their picture taken from inside a wave.
     this.dry = !small && (toTown(eye.x, eye.z).v > ARCHWAY.v || (staged && eye.y < at.y + 3 && Math.hypot(eye.x - at.x, eye.z - at.z) < 1.36 * this.size));
     this.told.yarns.mesh.visible = small;
+    this.hole.value = small ? 0.24 : night.uVast.value;
+    // Whoever sewed it had been given a great deal of gold, and was going to use it.
+    for (const [cut, m] of this.told.legend.made) {
+      const [thing] = cut.split(' ') as [string];
+      m.e.gild.value = GILDED[thing] ?? 0.22;
+      m.e.plump = small ? 1 : thing === 'grip' ? 1.5 : 1.15;
+    }
     // By daylight she burns brighter, so as to be noticed. Nobody is going to miss this.
     if (!small) for (const e of this.told.forms.fire) e.glow.value *= 0.34;
     this.gone = it.act === 'goes';
@@ -473,6 +530,7 @@ export class Grand {
     const near = from / Math.max(1, this.size);
     this.told.seen(near);
     this.gold.seen(near, 9, 1);
+    this.gold.ribbon(near > 4.6);
     if (!this.dry) return;
     for (const id of ['water', 'ghost'] as const) for (const e of this.told.forms[id]) e.group.visible = false;
     for (const [cut, m] of this.told.legend.made) if (LOW.test(cut)) m.e.group.visible = false;

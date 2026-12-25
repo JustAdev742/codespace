@@ -54,7 +54,7 @@ const SPOON = 0.72;
 
 /** Blinks, stares and talks. */
 /** Nobody's eyes are ever quite as open as they might be, and when they are there is white all the way round. */
-const lidFor = (wide: number): number => lerp(0.1, -0.4, Math.min(wide, 1.7));
+const lidFor = (wide: number): number => lerp(-0.19, -0.5, Math.min(wide, 1.7));
 
 export class Face {
   /** Somebody has gone to the trouble of arranging everybody, and would like their eyes open. */
@@ -271,6 +271,7 @@ export class FolkActor {
       case 'scold':
         q.spine(0.06, 0.24);
         q.handL(0.14 + lookYaw * 0.4, 0.96 + 0.05 * Math.sin(t * 9), 0.6, 0.3);
+        q.points = 1;
         q.shaft(-0.3, 0.82, 0.12, -0.05, 1, 0, 'right');
         return [0.8, 0.34, 0.2];
       case 'point': {
@@ -278,6 +279,7 @@ export class FolkActor {
         q.spine(-0.14, 0.3);
         q.head(lookPitch * 0.6, beat > 0.3 ? lookYaw + 1.1 : lookYaw);
         q.handL(0.12 + lookYaw * 0.4, 1.03 + tremble, 0.62, 0.2);
+        q.points = 1;
         q.shaft(-0.38, 0.76, -0.04, -0.32, 0.92, -0.14, 'right');
         return [1, 0.4, 1];
       }
@@ -333,6 +335,7 @@ export class FolkActor {
     q.shrug(0);
     q.gripL = 0.42;
     q.gripR = 0;
+    q.points = 0;
     b.hem = null;
     b.lap = 0;
     let wide = fear * 0.25;
@@ -401,6 +404,82 @@ export class FolkActor {
       brow = 0.55;
     };
 
+    /** They were there. They have told everybody in the square that they were there, and it has never once looked at them. */
+    const under = (c: NonNullable<World['cost']>, it: Hero): void => {
+      const w = Math.sin(t * 1.3 + this.seed) * 0.012;
+      const held = c.it?.holds ?? null;
+      const down = c.part === 'down' && c.t > 1.9;
+      const mind = world.t < (c.bumped[100 + p.id] ?? 0);
+      const near = world.heroes.reduce((a, o) => (Math.hypot(o.pos.x - at.x, o.pos.z - at.z) < Math.hypot(a.pos.x - at.x, a.pos.z - at.z) ? o : a));
+      const who = held !== null ? (world.heroes[held] as Hero) : near;
+      const [ox, oy, oz] = mind || down || held !== null ? [who.pos.x, who.pos.y + 1.45, who.pos.z] : [it.pos.x, it.pos.y + 1.5 * it.size, it.pos.z];
+      const way = Math.atan2(ox - at.x, oz - at.z) - yaw;
+      const up = -Math.atan2(oy - at.y - HEAD, Math.max(0.8, Math.hypot(ox - at.x, oz - at.z)));
+      const [side, high] = [clamp(Math.atan2(Math.sin(way), Math.cos(way)), -1.1, 1.1), clamp(up, -0.95, 0.5)];
+      b.gaze.set(ox, oy, oz);
+      const awe = clamp(-high / 0.5, 0, 1);
+      q.hips(sway + 0.03 * Math.sin(t * 0.37 + this.seed), -0.02, -0.05 * awe, 0.02 - 0.07 * awe);
+      q.spine(0.02 + w - 0.15 * awe, n(4, 0.4) * 0.1, 0.03 * Math.sin(t * 0.37 + this.seed));
+      q.head(high + 0.1 * awe, side, n(6, 0.4) * 0.09);
+      wide = 0.35 + 0.35 * awe;
+      gape = 0.1 * awe + 0.05 * n(7, 0.3);
+      brow = 0.5;
+      const falls = c.part === 'falls' && c.t > 1.7 + 0.1 * (this.id % 7) && c.t < 7.4;
+      const ducks = down && held === null && c.t > 2.95 + 0.07 * (this.id % 7);
+      if (ducks || (falls && this.id % 3 === 0)) {
+        // An arm up, for whatever good that is going to do.
+        const m = this.id % 2 ? 1 : -1;
+        q.snap = 1.5;
+        q.hips(0.05 * m, -0.09, -0.08, -0.02, 0.35 * m);
+        q.spine(0.1, 0.22 * m, 0.08 * m);
+        q.head(high + 0.12, side, 0.12 * m);
+        const over: [number, number, number, number] = [0.04, 1.32 + w, 0.17, 1];
+        if (m > 0) q.handL(...over);
+        else q.handR(-over[0], over[1], over[2], over[3]);
+        if (m > 0) q.handR(-0.3, 0.86, 0.3, 0.6);
+        else q.handL(0.3, 0.86, 0.3, 0.6);
+        wide = 1;
+        gape = 0.22;
+        brow = 1;
+        return;
+      }
+      switch (falls ? 5 : mind ? 6 : this.id % 5) {
+        case 0:
+          // With his hat held on.
+          q.handR(-0.1, 1.37 + w, 0.0, 0.95);
+          q.handL(0.28, 0.66, 0.03, 0.9);
+          break;
+        case 1:
+          q.handL(0.13 + 0.4 * side, 1.18 - 0.36 * high + 0.012 * Math.sin(t * 7), 0.56, 0.25);
+          q.handR(-0.28, 0.64, 0.02, 0.9);
+          break;
+        case 2:
+          // Together, under his chin.
+          q.handL(0.035, 1.0 + w, 0.2, 0.75);
+          q.handR(-0.035, 0.985 + w, 0.205, 0.75);
+          break;
+        case 3:
+          q.handL(-0.1, 0.92 + w, 0.235, 0.62);
+          q.handR(0.11, 0.875 + w, 0.21, 0.62);
+          break;
+        case 4:
+          q.handR(-0.08, 1.27 - 0.1 * awe, 0.2, 0.95);
+          q.handL(0.29, 0.6 + w, 0.05, 0.15);
+          break;
+        case 5:
+          // Both hands to his head. He had only just got a banner made.
+          q.handL(0.13, 1.34 + w, 0.0, 1);
+          q.handR(-0.13, 1.34 - w, 0.0, 1);
+          wide = 1;
+          gape = 0.2;
+          brow = 1;
+          break;
+        default:
+          q.handL(0.3, 0.6 + w, 0.05, 0.15);
+          q.handR(-0.09, 0.9, 0.27, 0.6);
+      }
+    };
+
     /** Three days behind the same coat. Each of them has found somewhere to put their hands. */
     const inLine = (): void => {
       const { grutch: g } = world.upland as NonNullable<World['upland']>;
@@ -461,7 +540,8 @@ export class FolkActor {
       case 'file':
         stand();
         if (world.upland) {
-          if (world.fair?.part === 'won' && world.phase === 'stage') hurrah();
+          if (world.cost?.scene === 'city' && world.rival) under(world.cost, world.rival);
+          else if (world.fair?.part === 'won' && world.phase === 'stage') hurrah();
           else inLine();
           break;
         }
@@ -668,9 +748,11 @@ export class FolkActor {
         if (this.swapped && p.weapon !== 'horn') {
           q.gripL = 0;
           q.handR(-0.16 + lookYaw * 0.4, 1.0 + shiver(0.01), 0.6, 0.3);
+          q.points = -1;
           q.shaft(0.36, 0.74, -0.02, 0.4, 0.86, -0.1, 'left');
         } else {
           q.handL(0.16 + lookYaw * 0.4, 1.0 + shiver(0.01), 0.6, 0.3);
+          q.points = 1;
           q.shaft(-0.36, 0.74, -0.02, -0.4, 0.86, -0.1, 'right');
         }
         if (p.weapon === 'horn') q.shaft(-0.3, 0.6, 0.12, -0.1, -0.6, 0.6, 'right');

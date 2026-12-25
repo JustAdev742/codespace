@@ -110,6 +110,7 @@ export const HOME_MANNER: Record<HomeKey, Manner> = {
       q.handL(0.16, 0.71 + low, -0.13, 0.5);
       const k = loud ? 1 : now(t, 8, 0.3, 2);
       q.handR(lerp(-0.28, -0.3, k), lerp(0.66, 0.8, k) + low + 0.02 * wave(t, 5) * k, lerp(0.05, 0.5, k), 0.3);
+      q.points = k > 0.4 ? -1 : 0;
       q.spine(0.13 + 0.04 * k, -0.08 * k);
     },
   },

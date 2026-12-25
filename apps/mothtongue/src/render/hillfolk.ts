@@ -286,6 +286,8 @@ export const HILL_MANNER: Record<HillKey, Manner> = {
     tell: ({ q, low, t }, k) => {
       q.shaft(0.1, 0.9 + low, 0.3, 0, 0.94, 0.34, 'left', 0);
       q.handR(-0.12, lerp(0.92, 1.06, k) + low + 0.01 * wave(t, 5), 0.34, 0.9);
+      // He does look up, to see whether there is anybody there.
+      q.head(-0.12 * k + 0.05, 0.06, 0.03);
     },
   },
   tack: {
@@ -352,7 +354,7 @@ export const HILL_MANNER: Record<HillKey, Manner> = {
   },
   // One hand always out in case of applause. Sitting down, with nobody there, neither of them knows where to go.
   lark: {
-    style: { walk: 1.12, sway: 1.35, bounce: 1.2, lift: 1.15, wide: 0.82 },
+    style: { walk: 1.12, sway: 1.35, bounce: 1.2, lift: 1.15, wide: 0.82, tail: [1.08, 0.36], nape: true },
     stoop: 0,
     jig: 0.5,
     brow: 0.25,

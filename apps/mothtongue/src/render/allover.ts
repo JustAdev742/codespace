@@ -24,9 +24,11 @@ export interface AllOver {
   /** The back of it as well. */
   round: boolean;
   /** Which they have always been told she was doing, whenever anybody saw her. */
-  face: 'asleep' | 'sings';
+  face: 'asleep' | 'sings' | 'smiles';
   ink: Rgb;
   red: Rgb;
+  /** What colour it is, if it isn't only more of the same. */
+  skin?: { pale: Rgb; blush: Rgb };
 }
 
 const lerp3 = (a: Rgb, b: Rgb, k: number): Rgb => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)];
@@ -59,6 +61,14 @@ export function* allOver(shape: Baked, joints: readonly P3[], how: AllOver): Gen
     return q[0] * d[0] + q[1] * d[1] + q[2] * d[2];
   };
   const top = (joints[BONE.brow] as P3)[1] + 0.12;
+  const eyes = joints[BONE.eyeL] as P3;
+  /** How much of the face a place is, and how much of a cheek. */
+  const flesh = (p: P3): readonly [number, number] => {
+    if (!how.skin || p[2] < eyes[2] - 0.075) return [0, 0];
+    const [x, y] = [p[0] / 0.083, (p[1] - eyes[1] + 0.034) / 0.112];
+    const cheek = Math.hypot((Math.abs(p[0]) - 0.05) / 0.026, (p[1] - eyes[1] + 0.045) / 0.021);
+    return [1 - sat((Math.hypot(x, y) - 0.93) / 0.1), 1 - sat((cheek - 0.5) / 0.7)];
+  };
   // It goes from the top, like anything that has got too big.
   const ordOf = (p: P3): number => 0.05 + 0.9 * sat(p[1] / top);
   for (let i = 0; i < P.length / 3; i++) {
@@ -87,7 +97,9 @@ export function* allOver(shape: Baked, joints: readonly P3[], how: AllOver): Gen
         const hold = holds[near] as Hold;
         const k = mix(dye[c.a] as number, dye[c.b] as number, c.t);
         const j = 0.88 + 0.24 * hash(laid * 3 + 7);
-        const base = ramp(k + 0.05 * noise3(p[0] * 9, p[1] * 7, p[2] * 9));
+        const own = ramp(k + 0.05 * noise3(p[0] * 9, p[1] * 7, p[2] * 9));
+        const [f, cheek] = flesh(p);
+        const base = f > 0 && how.skin ? lerp3(own, lerp3(mul(how.skin.pale as P3, 0.72 + 0.32 * k) as unknown as Rgb, how.skin.blush, 0.55 * cheek), f) : own;
         const ord = ordOf(p);
         const key = part * 200 + Math.floor((Math.atan2(p[0], p[2]) / 6.2832 + 0.5) * 60);
         const list = columns.get(key) ?? [];
@@ -129,6 +141,23 @@ export function* allOver(shape: Baked, joints: readonly P3[], how: AllOver): Gen
     }
   };
   const { ink, red } = how;
+  if (how.face === 'smiles') {
+    const [ex, ey] = [Math.abs(eyes[0]), eyes[1]];
+    for (const m of [1, -1] as const) {
+      const at_ = (x: number, y: number): [number, number] => [m * (ex + x), ey + y];
+      // Shut, because she is that pleased; and lashes, because somebody always puts lashes.
+      draw([at_(-0.025, -0.008), at_(-0.014, 0.004), at_(0, 0.009), at_(0.015, 0.004), at_(0.027, -0.009)], 0.0105, ink);
+      for (const [x, y, u] of [[0.013, 0.007, 0.35], [0.022, 0, 0.75], [0.029, -0.008, 1.15]] as const) draw([at_(x, y), at_(x + 0.012 * Math.sin(u), y + 0.012 * Math.cos(u))], 0.006, ink);
+      draw([at_(-0.024, 0.033), at_(-0.004, 0.044), at_(0.024, 0.034)], 0.0085, ink);
+    }
+    draw([[-0.009, ey - 0.046], [0, ey - 0.05], [0.009, ey - 0.046]], 0.007, how.skin?.blush ?? ink);
+    // And a smile with teeth in it.
+    const my = ey - 0.081;
+    for (const [y, w] of [[0, 0.029], [-0.007, 0.026], [-0.014, 0.018]] as const) draw([[-w, my + y], [0, my + y - 0.005], [w, my + y]], 0.0105, y === 0 ? ([0.86, 0.8, 0.66] as Rgb) : red);
+    draw([[-0.038, my + 0.008], [-0.028, my + 0.004], [0, my + 0.0005], [0.028, my + 0.004], [0.038, my + 0.008]], 0.0085, red);
+    draw([[-0.028, my - 0.009], [-0.014, my - 0.021], [0, my - 0.0245], [0.014, my - 0.021], [0.028, my - 0.009]], 0.0085, red);
+    return o;
+  }
   for (const m of [1, -1] as const) {
     const [ex, ey] = [Math.abs((joints[m > 0 ? BONE.eyeL : BONE.eyeR] as P3)[0]) * m, (joints[BONE.eyeL] as P3)[1]];
     if (how.face === 'asleep') draw([[ex - m * 0.026, ey + 0.004], [ex - m * 0.013, ey - 0.007], [ex + m * 0.002, ey - 0.01], [ex + m * 0.016, ey - 0.006], [ex + m * 0.027, ey + 0.006]], 0.0085, ink);

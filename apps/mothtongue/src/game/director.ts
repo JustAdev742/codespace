@@ -18,8 +18,9 @@ export interface Angle {
   slow?: number;
   /** Where the lamp for her face stands. Nowhere at all, if she is meant to be a dark shape. */
   lamp?: Vec3 | 'none';
-  /** What is sharp, if it isn't her. */
+  /** What is sharp, if it isn't her; and how much further than usual it goes on being. */
   on?: Vec3 | (() => Vec3);
+  deep?: number;
   /** How much of the usual mist there is, and of the usual light. */
   haze?: number;
   light?: number;
@@ -29,6 +30,8 @@ export interface Angle {
   crowd?: boolean;
   /** It is a picture of a place: whoever is nearer than this was asked to get out of it. */
   clear?: number;
+  /** Whatever anybody down there says goes to the edge of the page, with their face beside it, and not all over what they are looking at. */
+  aside?: boolean;
   /** When it is over it is over, and nobody walks from there to here. */
   cuts?: boolean;
   /** Which way she ought to be looking when she gets her eyes back. */
@@ -128,7 +131,7 @@ export abstract class Director {
     const on = (typeof angle.on === 'function' ? angle.on() : angle.on) ?? v3(h.pos.x, h.pos.y + 1.2, h.pos.z);
     const focus = Math.hypot(on.x - pos.x, on.y - pos.y, on.z - pos.z);
     const fov = typeof angle.fov === 'function' ? angle.fov() : this.aspect < WIDE ? (360 / Math.PI) * Math.atan(Math.tan((angle.fov * Math.PI) / 360) * Math.min(1.9, WIDE / this.aspect)) : angle.fov;
-    return { witness: angle.witness ?? -1, out: NOBODY, gone: [], yaw: yawTo(pos, look), pos, look, fov, focus, soft: focus * 0.32, score: 0, tall: 0.5, lamp: angle.lamp === 'none' ? NOWHERE : angle.lamp, haze: angle.haze, light: angle.light, crowd: angle.crowd, clear: angle.clear, who: [0, 0], she: [0, 0], why: [0, 0] };
+    return { witness: angle.witness ?? -1, out: NOBODY, gone: [], yaw: yawTo(pos, look), pos, look, fov, focus, soft: focus * 0.32, score: 0, tall: 0.5, lamp: angle.lamp === 'none' ? NOWHERE : angle.lamp, haze: angle.haze, deep: angle.deep, aside: angle.aside, light: angle.light, crowd: angle.crowd, clear: angle.clear, who: [0, 0], she: [0, 0], why: [0, 0] };
   }
 
   /** Whether there is anything going on that it knows about. */

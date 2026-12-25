@@ -279,9 +279,9 @@ const LOOKS: Record<SoulKey | StrayKey, Look> = {
         neck(f, flesh('skinRuddy', 1), 1.7),
         // A beard like a doormat, with half of it going the other way.
         ...locks(
-          [-2, -1, 0, 1, 2].map((i) => [h.at(i * 0.11, 0.13 + Math.abs(i) * 0.03, 0.26 - Math.abs(i) * 0.05), [i * 0.055, f.chin - 0.06, f.stoop + 0.13 - Math.abs(i) * 0.012], [i * 0.085, f.chin - 0.16 + Math.abs(i) * 0.022, f.stoop + 0.195 - Math.abs(i) * 0.01]] as const),
-          0.056,
-          0.03,
+          [-2, -1, 0, 1, 2].map((i) => [h.at(i * 0.11, 0.13 + Math.abs(i) * 0.03, 0.26 - Math.abs(i) * 0.05), [i * 0.055, f.chin - 0.06, f.stoop + 0.15 - Math.abs(i) * 0.012], [i * 0.085, f.chin - 0.16 + Math.abs(i) * 0.022, f.stoop + 0.226 - Math.abs(i) * 0.012]] as const),
+          0.058,
+          0.036,
           straws('ginger', 1.0),
           [BONE.jaw, BONE.jaw],
           lies(f, 0.15),

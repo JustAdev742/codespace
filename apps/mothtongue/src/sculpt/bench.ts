@@ -205,9 +205,16 @@ export const clayladle: Thin = (into, plain) => {
 };
 
 /** The lantern over it all. The flame of it is somebody else's business. */
+/** How far down in it the top of the candle is. */
+export const WICK = 0.092;
 export const claylamp: Thin = (into, plain) => {
   const iron = metal('iron', 1.15);
   if (plain) return;
+  // What is left of one, and where the rest of it went.
+  const tallow: Skin = { ...rock('oatPale', 0.92), layer: 'clay', scale: 2.4, rough: 0.42, fuzz: 0.1 };
+  thrown(into, [[0.034, -0.1285], [0.03, -0.1245], [0.0195, -0.1215], [0.0175, -0.106], [0.0165, -0.1005], [0.011, -0.0985], [0, -0.1005]], tallow, { sides: 14, fine: 2, seed: 9, wonky: 0.06 });
+  for (const [a, y] of [[0.6, -0.112], [2.4, -0.117], [4.3, -0.109]] as const) cobble(into, [Math.cos(a) * 0.0175, y, Math.sin(a) * 0.0175], [0.0042, 0.0095, 0.0042], tallow, { seed: a * 9, fine: true });
+  pole(into, through([[0, -0.102, 0], [0.001, -0.09, 0.001]]), () => 0.0016, metal('iron', 0.5), 0, { sides: 4, steps: 2 });
   thrown(into, [[0, -0.16], [0.075, -0.158], [0.085, -0.146], [0.08, -0.132], [0.03, -0.128], [0, -0.128]], iron, { sides: 18, fine: 1, seed: 1 });
   thrown(into, [[0.092, 0.062], [0.082, 0.078], [0.045, 0.115], [0.022, 0.13], [0.018, 0.15], [0, 0.152]], iron, { sides: 18, fine: 1, seed: 2 });
   thrown(into, [[0, 0.06], [0.05, 0.062], [0.092, 0.062]], { ...iron, color: mixTint('goldDeep', 'iron', 0.4, 0.8) }, { sides: 18, fine: 1, seed: 3 });

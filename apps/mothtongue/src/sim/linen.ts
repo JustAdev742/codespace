@@ -80,12 +80,33 @@ const brought = (frames: number, wheel = true): Solid[] => [
 const FROM = 32.5;
 /** The small places, over the water. Each of them is three roofs and a chimney, and nobody up late. */
 export const OVER_THERE = [
-  { x: -101, z: 25, turn: 0.35 }, { x: -112, z: -8, turn: -0.1 }, { x: -103, z: -41, turn: -0.6 }, { x: -124, z: 46, turn: 0.5 }, { x: -129, z: -27, turn: -0.3 },
+  { x: -106, z: 14, turn: 0.2 }, { x: -112, z: -8, turn: -0.1 }, { x: -103, z: -41, turn: -0.6 }, { x: -124, z: 46, turn: 0.5 }, { x: -129, z: -27, turn: -0.3 },
 ] as const;
+/** Somewhere in front of one of those: so far out from it, and so far along it. */
+export function overThere(k: number, out: number, along: number): { x: number; z: number; yaw: number } {
+  const p = OVER_THERE[k % OVER_THERE.length] as (typeof OVER_THERE)[number];
+  const yaw = Math.PI / 2 + p.turn;
+  const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+  return { x: p.x + s * out + c * along, z: p.z + c * out - s * along, yaw };
+}
+/** Under the window. There is a bench, and there is always somebody on it who ought to be in bed. */
+export const UNDER_IT = { out: 1.0, along: -0.9, high: 0.43 } as const;
+/**
+ * How it goes, from when she lets go of it: over the water, which only wants looking at the once; and then there is
+ * somebody there who has got it, and what they have to say about it, and when that is the end of that.
+ */
+export const goes = (k: number): { readonly over: number | null; readonly there: number; readonly says: number; readonly ends: number } =>
+  k === 0 ? { over: 2.4, there: 4.4, says: 5.5, ends: 9.6 } : { over: null, there: 2.5, says: 3.5, ends: 7.4 };
+/** Where she gets out of the way to, so as to see it go: the one side of it, or the other, which leaves the other for somebody else. */
+export function beside(i: number, m: number): { x: number; z: number } {
+  const p = HUNG[i % HUNG.length] as (typeof HUNG)[number];
+  const [s, c] = [Math.sin(p.yaw), Math.cos(p.yaw)];
+  return { x: p.x + c * m * 1.55 + s * 0.4, z: p.z - s * m * 1.55 + c * 0.4 };
+}
 /** Where the first of them is lying, the one that was poured that morning. Nobody mentions it. */
-export const IN_THE_GRASS = down(3.4, 3.5);
+export const IN_THE_GRASS = { x: -17.9, z: 8.2 } as const;
 /** And where anybody would have to be stood, that saw the two of them at once. */
-export const FROM_THE_GRASS = { x: IN_THE_GRASS.x - 2.85, z: IN_THE_GRASS.z + 1.75, up: 1.02 } as const;
+export const FROM_THE_GRASS = { x: -21.3, z: 9.5, up: 1.05 } as const;
 
 /** By the bell: so far out from under the middle of the beam, and so far along it. */
 export function about(out: number, along: number): { x: number; z: number } {
@@ -94,7 +115,7 @@ export function about(out: number, along: number): { x: number; z: number } {
 }
 /** The way anybody goes out again backwards: round behind whoever was humming, over the green, and through the gate. */
 export const WAY_OUT: readonly (readonly [{ readonly x: number; readonly z: number }, number])[] = [
-  [about(3.3, 0.55), 1.42], [{ x: -10.75, z: 3 }, 1.72], [{ x: -13.6, z: 3.1 }, 1.9], [{ x: -16.9, z: 3.95 }, 1.72], [{ x: -20.2, z: 7.1 }, 1.45], [FROM_THE_GRASS, FROM_THE_GRASS.up],
+  [about(3.3, 0.5), 1.42], [{ x: -9.75, z: 3.75 }, 2.35], [{ x: -12.3, z: 4.45 }, 2.3], [{ x: -14.7, z: 4.05 }, 1.98], [{ x: -16.9, z: 3.95 }, 1.76], [{ x: -19.9, z: 6.5 }, 1.85], [FROM_THE_GRASS, FROM_THE_GRASS.up],
 ];
 /** Whoever it is that hums. She has got her back to the lane. */
 export const HUMMING = (() => {
@@ -236,6 +257,29 @@ export function atHung(world: World, h: Hero): number | null {
   return best;
 }
 const HELD_FOR = 0.5;
+/** Anybody who might be up, if whoever it ought to be is stood up here with her. */
+const UP_LATE: readonly AnyKey[] = ['crake', 'marrow', 'bannock', 'hask'];
+const NOT_IN_BED: readonly AnyKey[] = ['odo', 'tib', 'wick', 'nettle'];
+/** Over the water, on a bench, under a window: one of them telling it, and one of them who had better be asleep in five minutes. */
+function tells(world: World, k: number, hem: boolean): AnyKey {
+  const f = f_(world);
+  const busy = (key: AnyKey): boolean => f.souls.some((s) => s.key === key && s.act !== 'gone' && s.pos.x > -90);
+  const free = (l: readonly AnyKey[], not?: AnyKey): AnyKey => l.find((q) => q !== not && !busy(q)) ?? (l[0] as AnyKey);
+  const teller = free(hem ? ['nettle', 'ivy', ...UP_LATE] : [W.TELLERS[k % W.TELLERS.length] as AnyKey, ...UP_LATE]);
+  const child = free(hem ? ['bede', ...UP_LATE] : [NOT_IN_BED[k % 3] as AnyKey, ...NOT_IN_BED], teller);
+  const at = ([[teller, 0.42, -0.45, 'tell'], [child, -0.36, 0.5, 'listen']] as const).map(([key, off, by, act]) => {
+    const p = overThere(k, UNDER_IT.out, UNDER_IT.along + off);
+    const post = { ...p, yaw: p.yaw + by, seat: UNDER_IT.high };
+    let s = f.souls.find((q) => q.key === key);
+    if (!s) f.souls.push((s = makeSoul(key, post)));
+    Object.assign(s, { post, pos: { x: p.x, y: hillY(p.x, p.z), z: p.z }, yaw: post.yaw, act, st: 0, to: null, vel: { x: 0, y: 0, z: 0 } });
+    return s;
+  });
+  // Half to one another, and half to whatever it is that they can both see.
+  const f1 = forward(at[0]!.post.yaw + 0.45);
+  at.forEach((s, i) => (s.eyes = { x: at[1 - i]!.pos.x + f1.x * 0.8, y: at[1 - i]!.pos.y + 1.1, z: at[1 - i]!.pos.z + f1.z * 0.8 }));
+  return teller;
+}
 /** Whether one of them is already far too far off to be shouted after. */
 function lane(world: World, given: readonly Intent[], dt: number, hem: Hem['lit']): void {
   const c = costOf(world);
@@ -257,18 +301,26 @@ function lane(world: World, given: readonly Intent[], dt: number, hem: Hem['lit'
     const k = kept.given.length;
     const to = hem === 'out' && !kept.given.some((g) => g.to === 'Hem') ? 'Hem' : (W.SMALL[k % W.SMALL.length] as string);
     kept.given.push({ part: p.said.part, to });
+    const g = goes(k);
     // Nobody could go on walking about while that was going on.
-    c.used.away = c.t + 5.4;
+    const f = HUNG[at % HUNG.length] as (typeof HUNG)[number];
+    const it = world.rival?.pos;
+    const side = it ? -Math.sign((it.x - f.x) * Math.cos(f.yaw) - (it.z - f.z) * Math.sin(f.yaw)) : at % 2 ? 1 : -1;
+    Object.assign(c.used, { away: c.t + g.ends, from: at, by: n, m: side || 1 });
     holdHer(h);
     emit(world, { type: 'cost', act: 'given', hero: h.id, part: p.said.part, n: at });
     // Whatever anybody was in the middle of saying about it can wait; but it is too late to tell her how.
     const late = [W.UP_HERE[2]?.[1], kept.given.length === kept.pieces.length ? W.UP_HERE[1]?.[1] : ''];
-    c.later = c.later.filter((l) => !late.includes(l.text)).map((l) => (l.at < world.t + 0.2 ? l : { ...l, at: l.at + 7.2 }));
-    soon(world, 4.2, whoIs(to === 'Hem' ? 'nettle' : (W.TELLERS[k % W.TELLERS.length] as AnyKey)), W.THEIRS[p.said.thing], 'talk');
+    c.later = c.later.filter((l) => !late.includes(l.text)).map((l) => (l.at < world.t + 0.2 ? l : { ...l, at: l.at + g.ends + 0.8 }));
+    soon(world, g.says, whoIs(tells(world, k, to === 'Hem')), W.THEIRS[p.said.thing], 'talk');
   });
   if (c.used.away) {
     const to = OVER_THERE[(kept.given.length - 1) % OVER_THERE.length] as (typeof OVER_THERE)[number];
-    for (const q of world.heroes) if (q.state === 'held') q.yaw = turn(q.yaw, yawTo(q.pos, to), 3.4 * dt);
+    world.heroes.forEach((q, i) => {
+      if (q.state !== 'held') return;
+      if (i === c.used.by) walkHer(q, beside(c.used.from ?? 0, c.used.m ?? 1), yawTo(q.pos, to), dt, 1.6);
+      else q.yaw = turn(q.yaw, yawTo(q.pos, to), 3.4 * dt);
+    });
     if (c.t < c.used.away) return;
     c.used.away = 0;
     for (const q of world.heroes) letHer(q);
@@ -555,6 +607,12 @@ export function stepLinen(world: World, given: readonly Intent[], dt: number, he
   }
   for (const s of f.souls) {
     if (s.act === 'gone') continue;
+    if (s.pos.x < -90) {
+      // Nobody over there has any idea.
+      s.st += dt;
+      s.hush = Math.max(0, s.hush - dt);
+      continue;
+    }
     if (s.key !== 'marl' && !s.to) s.eyes = c.part === 'rises' ? up(world, s) : { x: h.pos.x, y: h.pos.y + 1.5, z: h.pos.z };
     stepSoul(world, s, dt);
     s.pos.y = world.ground(s.pos.x, s.pos.z);
@@ -562,7 +620,9 @@ export function stepLinen(world: World, given: readonly Intent[], dt: number, he
   if (world.rival && c.it) {
     c.it.t += dt;
     c.it.eyes = c.part === 'rises' ? up(world, null) : { x: h.pos.x, y: h.pos.y + 1.5, z: h.pos.z };
-    if (c.part !== 'bell') follow(world, dt);
+    const { away, from = 0, m = 1 } = c.used;
+    const look = OVER_THERE[Math.max(0, c.kept.given.length - 1) % OVER_THERE.length] as (typeof OVER_THERE)[number];
+    if (c.part !== 'bell') follow(world, dt, c.part === 'lane' && away ? { ...beside(from, -m), look } : null);
   }
   void v;
   void smooth;

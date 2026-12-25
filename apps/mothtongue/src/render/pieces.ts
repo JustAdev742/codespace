@@ -663,12 +663,13 @@ interface Glove {
 export function gloves(o: Pattern, like: Baked, joints: readonly P3[], g: Glove): void {
   const holds = holdsOf(like);
   const ARM = new Set<number>([BONE.armL, BONE.foreL, BONE.handL, BONE.armR, BONE.foreR, BONE.handR]);
+  for (let i = BONE.indexL; i <= BONE.curlR; i++) ARM.add(i);
   const frames = [handOf(joints, 1), handOf(joints, -1)] as const;
   /** How far up from the fingertips, in metres. */
   const up = (p: P3): number => {
     const h = p[0] > 0 ? frames[0] : frames[1];
     const hand = -(sub(p, h.at)[0] * h.d[0] + sub(p, h.at)[1] * h.d[1] + sub(p, h.at)[2] * h.d[2]);
-    return hand + 0.19;
+    return hand + 0.225;
   };
   const gap = g.gap ?? 0.0074;
   const row = g.row ?? 0.03;
@@ -716,7 +717,7 @@ export function gloves(o: Pattern, like: Baked, joints: readonly P3[], g: Glove)
         const c0 = g.color(u, at, p, hash(t + k * 5));
         if (!c0) continue;
         const glow = g.glow(u, at, p);
-        const hold = holds[ids[k % 3] as number] as Hold;
+        const hold = holds[ids[((k % 3) + 3) % 3] as number] as Hold;
         const key = (a[0] > 0 ? 100 : 0) + Math.floor((at / (Math.PI * 2) + 0.5) * 26);
         const list = lanes.get(key) ?? [];
         if (list.length === 0) lanes.set(key, list);
@@ -1293,9 +1294,10 @@ export function hooves(joints: readonly P3[]): Piece {
 
 /**
  * Nobody has seen her arrive. What there is of her is what a tailor puts in first and pulls out last: one long
- * running stitch, round and round, to show where a person would go. On her own bones.
+ * running stitch, round and round, to show where a person would go. On her own bones. `over` is how thick whatever is
+ * already there is, if there is anything: it has been tacked, then, and nobody has been back to finish it.
  */
-export function unseen(shape: Baked, joints: readonly P3[]): Piece {
+export function unseen(shape: Baked, joints: readonly P3[], over = 0): Piece {
   const o = fresh();
   o.fray = 0.6;
   const pale = tint('oatPale', 1.3);
@@ -1345,7 +1347,8 @@ export function unseen(shape: Baked, joints: readonly P3[]): Piece {
           if (s < 0 || s > 1) continue;
           const p = add(a.p, sub(b.p, a.p), s);
           const d = norm(sub(b.p, a.p));
-          o.stitch(add(p, nn, 0.004), mul(d, len), nn, width, c, 0.5, 0.05 + 0.9 * sat(p[1] / 1.8) * (0.8 + 0.2 * hash(k + t)), hs[0] as Hold, 0.004);
+          if (over > 0 && p[1] > 1.36) continue;
+          o.stitch(add(p, nn, 0.004 + over), mul(d, over > 0 ? len * 1.25 : len), nn, over > 0 ? width * 1.4 : width, c, 0.5, 0.05 + 0.9 * sat(p[1] / 1.8) * (0.8 + 0.2 * hash(k + t)), hs[0] as Hold, 0.004);
         }
       }
     };
@@ -1356,6 +1359,7 @@ export function unseen(shape: Baked, joints: readonly P3[]): Piece {
     if (Math.abs(nn[1]) < 0.93 || m) cut(far, round, (lo, hi) => Array.from({ length: 60 }, (_, k) => (k + 0.5) * row).filter((y) => y > lo && y <= hi), () => (Math.PI * 2) / Math.max(5, Math.round((about * Math.PI * 2) / 0.105)), 0.062, pale, 0.0115);
     if (Math.max(...round) - Math.min(...round) < 1.5) cut(round, far, (lo, hi) => (m ? [-1.2, 1.9] : [-2.6, -1.57, -0.62, 0.62, 1.57, 2.6]).filter((y) => y > lo && y <= hi), () => 0.092, 0.058, m ? chalk : red, 0.0125);
   }
+  if (over > 0) return piece(o, joints.map((j, i): Joint => [j, i, null, 0, j]));
   // The edge of the hood, where her face would be. There is one, and it is looking at you.
   const rim = Array.from({ length: 15 }, (_, i): P3 => {
     const a = (i / 14) * Math.PI * 2;

@@ -671,7 +671,10 @@ export class Game {
     this.going = this.raising.then(async () => {
       const all = await makeFurther(cast, most, up);
       await show.further(all);
-      await show.lastly(all, await makeClay(() => undefined, most));
+      const clay = await makeClay(() => undefined, most);
+      // The last of it is on the same hill as the first of it, and somebody who came in half way through hasn't got one yet.
+      await this.raise();
+      await show.lastly(all, clay);
       this.gone = true;
     });
   }
@@ -1185,7 +1188,9 @@ export class Game {
   /** All forty of them, out where it was. She is on her own with it. */
   private asks(who: number): void {
     const room = this.show?.white?.clay;
-    if (!room || !this.night) return;
+    if (!this.night) return;
+    // They will just have to look at each other until it has been made.
+    if (!room) return void this.furthest().then(() => this.show?.white && this.asks(who));
     room.resize(page.w / page.h);
     room.ask();
     this.asking = { room, who };
@@ -1319,6 +1324,7 @@ export class Game {
 
   private hid(show: Show, id: number, i: number): boolean {
     if (!this.night) return false;
+    if (this.night.staged?.aside && id >= 0) return true;
     const key = id * 2 + i;
     let was = this.behind.get(key);
     if (!was || was.scene !== this.scene || Math.abs(this.t - was.at) > 0.4) this.behind.set(key, (was = { at: this.t, hid: show.hid(this.night.world, id), scene: this.scene }));

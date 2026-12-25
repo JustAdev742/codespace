@@ -25,7 +25,7 @@ import { Told } from './told.ts';
 /** Nobody has this number. */
 const NOBODY = 7;
 /** How many times her own size they have her, and how far off the plaster it stands. */
-const WALL = { u: 15.0, v: ROOM.v0 + 0.13, size: 2.24, flat: 0.16 } as const;
+const WALL = { u: 15.0, v: ROOM.v0 + 0.13, size: 2.0, flat: 0.16 } as const;
 
 type Own = Parameters<Told['legend']['ready']>[0];
 
@@ -115,7 +115,7 @@ export class Adored {
       return to.set(p.x, SQUARE + 1.7, p.z);
     };
     this.floss.add({
-      width: 0.0125, color: [0.5, 0.43, 0.33], glow: 0.22, loose: 0.1, head: 1,
+      width: 0.0125, color: [0.9, 0.78, 0.55], glow: 0.22, loose: 0.1, head: 1,
       live: (s, dt) => {
         if (this.on !== m || !world.cost) return false;
         const q = world.country?.souls.find((o) => o.id === by);
