@@ -13,7 +13,7 @@ import { setState } from './harm.ts';
 import type { Tale } from './tale.ts';
 import { BOAT, MILES, PORT, beside, holdIn, solidsOfRoad, solidsOfTown, treadY } from './valley.ts';
 import type { Solid, World } from './types.ts';
-import { clamp, flat, lerp, turn, yawTo, type Vec3 } from './vec.ts';
+import { clamp, flat, lerp, turn, wrap, yawTo, type Vec3 } from './vec.ts';
 
 export interface Lamp {
   stop: number;
@@ -316,6 +316,8 @@ export { CROWD_POST, DAY_POST };
 const RADIUS = 0.28;
 /** Where each of them was when anybody last looked to see how high the ground was. It hasn't moved, if they haven't. */
 const STOOD = new WeakMap<Soul, { x: number; z: number }>();
+/** What anybody can do without getting up. */
+const SEATED: ReadonlySet<SoulAct> = new Set<SoulAct>(['sit', 'sleep', 'tell', 'listen', 'gape']);
 
 export function stepSoul(world: World, s: Soul, dt: number): void {
   s.st += dt;
@@ -364,13 +366,18 @@ export function stepSoul(world: World, s: Soul, dt: number): void {
     s.stuck = meant > 0.6 * dt && went < meant * 0.5 ? s.stuck + dt : Math.max(0, s.stuck - 0.5 * dt);
   }
   const was = STOOD.get(s);
-  if (was && !world.first && Math.abs(was.x - s.pos.x) + Math.abs(was.z - s.pos.z) < 1e-4) return;
-  STOOD.set(s, { x: s.pos.x, z: s.pos.z });
-  s.pos.y = floorAt(world, s.pos.x, s.pos.z, world.ground(s.pos.x, s.pos.z) + 0.2);
+  if (!was || world.first || Math.abs(was.x - s.pos.x) + Math.abs(was.z - s.pos.z) >= 1e-4) {
+    STOOD.set(s, { x: s.pos.x, z: s.pos.z });
+    s.pos.y = floorAt(world, s.pos.x, s.pos.z, world.ground(s.pos.x, s.pos.z) + 0.2);
+  }
   const v = Math.hypot(s.vel.x, s.vel.z);
+  // Nobody turns the whole way round on a chair to look at anybody.
+  const sat = !s.to && s.post.seat > 0.1 && SEATED.has(s.act);
   if (s.to && !s.to.facing && v > 0.4) s.yaw = turn(s.yaw, Math.atan2(s.vel.x, s.vel.z), 7 * dt);
-  else if (s.eyes && s.act !== 'sleep') s.yaw = turn(s.yaw, yawTo(s.pos, s.eyes), (s.act === 'sit' ? 1.6 : 3.6) * dt);
-  else if (!s.to) s.yaw = turn(s.yaw, s.post.yaw, 2 * dt);
+  else if (s.eyes && s.act !== 'sleep') {
+    const to = yawTo(s.pos, s.eyes);
+    s.yaw = turn(s.yaw, sat ? s.post.yaw + clamp(wrap(to - s.post.yaw), -0.5, 0.5) : to, (sat ? 1.6 : 3.6) * dt);
+  } else if (!s.to) s.yaw = turn(s.yaw, s.post.yaw, 2 * dt);
   s.stride += v * dt;
 }
 

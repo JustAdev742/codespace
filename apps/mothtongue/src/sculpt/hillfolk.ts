@@ -857,12 +857,12 @@ export const HILL_LOOKS: Record<Exclude<HillKey, 'lark'>, Look> = {
           ...legs(r, { cloth: wool('oat', 0.8), boot: felted('rust', 0.86), boots: 1.14, thick: 0.95, high: 0.1 }),
           gown,
           // Her good cardigan. It has been good for thirty years.
-          overlay(gown, 0.022, (x, y, z) => Math.max(f.hip - 0.1 - y, y - f.shoulder - 0.02, z > 0 ? 0.03 + 0.12 * Math.max(0, f.shoulder - 0.1 - y) - Math.abs(x) : -1), wool_, f, 0.4),
+          overlay(gown, 0.022, (x, y, z) => Math.max(f.hip + 0.035 - y, y - f.shoulder - 0.02, z > 0 ? 0.03 + 0.12 * Math.max(0, f.shoulder - 0.1 - y) - Math.abs(x) : -1), wool_, f, 0.4),
           ...sleeves(r, wool_, { top: 0.088, elbow: 0.084, cuff: 0.074, fold: 0.014 }, knitted('slate', 0.82)),
-          patch(gown, f, 0.62, f.hip - 0.0, 0.055, 0.06, knitted('slate', 0.86), 0.034),
+          patch(gown, f, 0.72, f.hip + 0.1, 0.05, 0.05, knitted('slate', 0.86), 0.034),
           wrap(f, knitted('oatDark', 1.0), { r: 0.118, thick: 0.03, up: 0.02 }),
           neck(f, flesh('skinPale', 1.0), 0.92),
-          buttons([[0.14, f.shoulder - 0.15], [0.17, f.shoulder - 0.23], [0.2, f.shoulder - 0.31], [0.24, f.shoulder - 0.39]], 0.0115, timber('timberPale', 1.0)),
+          buttons([[0.14, f.shoulder - 0.13], [0.165, f.shoulder - 0.195], [0.19, f.shoulder - 0.26], [0.215, f.shoulder - 0.325]], 0.0115, timber('timberPale', 1.0)),
           drawn((into, worn, far) => {
             // It used to go round her head twice. There's not the weight in it now.
             const [p, q, s] = [worn.at(0.62, f.shoulder - 0.06, 0.022), worn.at(0.44, f.shoulder - 0.18, 0.026), worn.at(0.4, f.shoulder - 0.32, 0.026)];

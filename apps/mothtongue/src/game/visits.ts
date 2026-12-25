@@ -60,7 +60,7 @@ export class Visits extends Director {
         // If there was never anything there, there is nothing to look at but whoever thought there was.
         const nothing = howOf(v.piece.said.truth) === 'pull';
         if (t < 1.25 && !nothing) return ['what it was', () => this.gone(world, h, v), false];
-        return t < 1.35 + long(under) + 0.5 ? ['oh', () => this.of(world, v.who, 1.75, 33, 1.5), false] : null;
+        return t < 1.35 + long(under) + 0.5 ? ['oh', () => this.of(world, v.who, 1.75, 33, 1.5, yawTo(them(world, v.who).pos, h.pos)), false] : null;
       }
       case 'aloud': {
         const [, aloud] = TRUTH[v.piece.said.truth.prop] ?? ['', 'It was nothing.'];

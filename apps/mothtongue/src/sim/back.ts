@@ -99,7 +99,8 @@ export function visitDay(seed: number, heroes: number, kept: Cost, lives: Life[]
   w.phaseT = 9;
   w.waiting = false;
   if (c) {
-    Object.assign(c, { open: false, dusk: false, camp: null, tale: null, tales: [] });
+    // A fire by the road is a place on the road. Everywhere else has a wall round it, or a hill.
+    Object.assign(c, { open: where === 'fire', dusk: false, camp: null, tale: null, tales: [] });
     for (const s of c.souls) [s.act, s.to] = ['gone', null];
   }
   if (w.first) for (const s of w.first.souls) [s.act, s.to] = ['gone', null];

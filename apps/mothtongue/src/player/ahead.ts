@@ -68,7 +68,7 @@ export function toMarket(w: World, part: Fair['part'], secs = 0, how: keyof type
 export function toTheEnd(q: URLSearchParams): World {
   const at = q.get('at') as string;
   const heroes = q.has('two') ? 2 : 1;
-  const lives = ['said', 'said2'].slice(0, heroes).flatMap((k, i) => (q.get(k) ? [lifeWith(q.get(k) as string, i)] : []));
+  const lives = ['said', 'said2'].slice(0, heroes).flatMap((k, i) => (q.get(k) ? [lifeWith(q.get(k) as string, i, q.get('by') as AnyKey | null)] : []));
   const kept = freshCost(lives);
   const off = (q.get('off') ?? '').split(',').filter(Boolean) as PartId[];
   for (const p of off) takenBack(kept, p, 0);

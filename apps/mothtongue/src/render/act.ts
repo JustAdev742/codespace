@@ -2197,7 +2197,7 @@ export class HeroActor {
     const seer = (pinned && eyesBy(world, pinned.witness)) ?? who;
     // Or whoever wants something off her. Some of them she has to look down for.
     let eyes: { x: number; y: number; z: number } | null = seer ? { x: seer.pos.x, y: seer.pos.y + ('high' in seer && seer.high ? seer.high : 1.5), z: seer.pos.z } : null;
-    if (world.first || world.upland || world.country?.open)
+    if (world.first || world.upland || world.country?.open || world.cost)
       for (const p of world.first?.souls ?? world.country?.souls ?? []) {
         if (p.act === 'gone' || p.act === 'sleep' || p.act === 'ride') continue;
         const big = p.key === 'grutch' && world.upland ? world.upland.grutch : null;

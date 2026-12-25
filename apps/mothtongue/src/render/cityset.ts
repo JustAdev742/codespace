@@ -5,8 +5,9 @@ import * as THREE from 'three';
 import type { Made } from '../sculpt/jobs.ts';
 import type { ThingName } from '../sculpt/things.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
-import { SECOND } from '../sim/chair.ts';
-import { ARCHWAY, BOARDS, CASEMENT, CHAIRS, DESK, FRAMES, HEARTH, HERS, HOUSES, LAST_CHAIR, PLINTH, ROOM, STALLS, STANDS_AT, STOOL, TROUGH, cityAt } from '../sim/city.ts';
+import { PILGRIMS, SECOND, STEP } from '../sim/chair.ts';
+import type { AnyKey } from '../sim/souls.ts';
+import { ARCHWAY, BOARDS, CASEMENT, CHAIRS, DESK, FRAMES, HEARTH, HERS, HER_DOOR, HOUSES, LAST_CHAIR, PLINTH, ROOM, STALLS, STANDS_AT, STOOL, TROUGH, cityAt } from '../sim/city.ts';
 import type { World } from '../sim/types.ts';
 import { uplandY } from '../sim/upland.ts';
 import { SQUARE, inTown, toTown, townYaw } from '../sim/valley.ts';
@@ -16,7 +17,7 @@ import { chimneySmoke, type Pot } from './morning.ts';
 import { hash, noise3 } from './noise.ts';
 import { night, paint } from './paint.ts';
 import { mixTint } from './palette.ts';
-import { SHADE_LAYER, merge, pair, spotsOf, type Lent, type Put } from './set.ts';
+import { merge, pair, spotsOf, type Lent, type Put } from './set.ts';
 import { Stretched } from './stretched.ts';
 import { ground } from './valley.ts';
 
@@ -71,11 +72,13 @@ export class CitySet {
   /** Everything of hers that is only there when somebody is in it; and the outside of it, when nobody is. */
   private readonly hers: THREE.Group;
   private readonly house: THREE.Mesh;
+  private readonly leaf: THREE.Mesh;
+  /** One for everybody who was on the step. */
+  private readonly candles: { mesh: THREE.Mesh; u: number; v: number }[];
   private readonly stalls: THREE.Mesh;
   private readonly shutters: THREE.Mesh[] = [];
   private readonly ropes: THREE.Mesh[] = [];
   private readonly second: THREE.Mesh;
-  private readonly glow: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
 
   constructor(made: Things) {
     const g = this.group;
@@ -111,11 +114,19 @@ export class CitySet {
     lone('clothhall', wall);
     const house = (i: number): Put => {
       const h = HOUSES[i] as (typeof HOUSES)[number];
-      return put(TALL[h.k] as ThingName, h.u, h.v, h.turn);
+      return put(i === HERS.k ? 'tallhers' : (TALL[h.k] as ThingName), h.u, h.v, h.turn);
     };
     lot([0, 1, 2, 3].map(house), wall);
     lot([4, 6, 7].map(house), wall);
     this.house = lot([house(HERS.k)], wall);
+    this.leaf = lot([{ made: made.herleaf, x: 0, y: 0, z: 0 }], still);
+    this.candles = STEP.map(([u, v], i) => {
+      const k = 0.42 / Math.hypot(HERS.u - 0.6 - u, HER_DOOR.v - v);
+      const at = { u: lerp(u, HERS.u - 0.6, k), v: lerp(v, HER_DOOR.v, k) };
+      return { mesh: lot([put('candle', at.u, at.v, i * 1.7, { up: 0.046, tilt: 0.05 * (hash(i) - 0.5) })]), ...at };
+    });
+    const hinge = inTown(HERS.u + 0.03, HER_DOOR.v - HER_DOOR.half + 0.015);
+    this.leaf.position.set(hinge.x, SQUARE, hinge.z);
     lot([put('clerksdesk', DESK.u, DESK.v, Math.PI / 2), put('plinth', PLINTH.u, PLINTH.v, 0.5)]);
     this.stalls = lot([put('coatstall', STALLS[0].u, STALLS[0].v, STALLS[0].turn), put('teethstall', STALLS[1].u, STALLS[1].v, STALLS[1].turn)]);
     lot([put('stoodsign', -2.9, -9.4, 0.25), put('theirbanner', -6.4, -12.9, 0.62), put('theirbanner', 7.4, -13.4, -0.5, { size: 0.9 })]);
@@ -136,16 +147,11 @@ export class CitySet {
     this.second = lot([put('stool', SECOND.u, SECOND.v, 1.9, { up: 0 })], still, this.hers);
     for (const m of [-1, 1]) {
       // Made where nought is, because each of them has got a hinge to go on.
-      const s = lot([{ made: made.hershutter, x: 0, y: 0, z: 0 }], still, this.hers);
+      const s = lot([{ made: made.hershutter, x: 0, y: 0, z: 0 }], still);
       s.userData.m = m;
       this.shutters.push(s);
     }
     this.hers.visible = false;
-
-    this.glow = new THREE.Mesh(new THREE.SphereGeometry(0.06, 14, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 5.2, 1.9) }));
-    this.glow.scale.y = 1.6;
-    this.glow.visible = false;
-    g.add(this.glow);
 
     const pots: Pot[] = ([[-13.6, 1.2, 12.6, 0.8], [-14.2, -9.4, 12.9, 0.7], [14.1, 3.4, 12.7, 0.75], [14.2, -10.2, 11.4, 0.9], [2.8, -20.6, 12.2, 0.5]] as const).map(([u, v, high, much]) => ({ ...inTown(u, v), y: SQUARE + high, much }));
     this.smoke = chimneySmoke(pots);
@@ -159,14 +165,14 @@ export class CitySet {
     this.cloths.stand(FRAMES.slice(0, n).map((f) => ({ ...cityAt(f.u, f.v), yaw: townYaw(f.turn) })));
   }
 
-  /** The leaves of her shutters, from folded right back to not there being a window. */
-  private shut(k: number): void {
+  /** The leaves of her shutters, from folded right back to not there being a window; and from out in the square, what there is behind the glass. */
+  private shut(k: number, out = false): void {
     // Flat back against the wall, on the inside.
     const a = lerp(-2.95, 0, smooth(k));
     for (const s of this.shutters) {
       const m = s.userData.m as number;
-      const at = inTown(ROOM.u0 + 0.07, CASEMENT.v + m * CASEMENT.half);
-      s.position.set(at.x, SQUARE + CASEMENT.sill, at.z);
+      const at = inTown(out ? HERS.u - 0.074 : ROOM.u0 + 0.07, CASEMENT.v + m * CASEMENT.half);
+      s.position.set(at.x, (out ? SQUARE : BOARDS) + CASEMENT.sill, at.z);
       s.rotation.set(0, townYaw(Math.PI / 2) + (m > 0 ? 0 : Math.PI) + m * a, 0);
       s.scale.set(1, 1, m > 0 ? 1 : -1);
     }
@@ -182,17 +188,33 @@ export class CitySet {
     void dt;
     const indoors = c.scene === 'chair' && c.part !== 'step';
     this.hers.visible = indoors;
-    this.house.visible = !indoors;
+    this.house.visible = this.leaf.visible = !indoors;
+    // It is light, and she has got them shut; and then it opens, all the same.
+    const step = c.scene === 'chair' && !indoors;
+    for (const s of this.shutters) s.visible = indoors || step;
+    if (step) this.shut(1, true);
+    this.leaf.rotation.y = townYaw(-Math.PI / 2 + 1.75 * (step && c.used.opens !== undefined ? smooth(clamp((c.t - c.used.opens) / 1.2, 0, 1)) : 0));
     // They pack up at dusk, and it is on their pitch that all of those people have been kneeling.
     this.stalls.visible = c.scene !== 'chair';
-    // The sun comes in through a wall that isn't there, so that wall had better still be in its way.
-    for (const s of this.house.children) if (s.layers.mask === 1 << SHADE_LAYER) s.visible = true;
     this.smoke.visible = !indoors;
     this.cloths.group.visible = !indoors;
     const t = night.uTime.value;
     const flick = 1 + 0.05 * Math.sin(t * 13) + 0.04 * Math.sin(t * 21);
     const day = world.country?.day ?? 1;
-    this.glow.visible = !indoors && day < -0.6;
+    let [lit, um, vm] = [0, 0, 0];
+    this.candles.forEach(({ mesh, u: cu, v: cv }, i) => {
+      mesh.visible = step && !c.company?.step.includes(PILGRIMS[i] as AnyKey);
+      if (!mesh.visible) return;
+      const p = inTown(cu, cv);
+      lent.flames.push({ x: p.x, y: SQUARE + 0.232, z: p.z, w: 0.03, h: 0.088, heat: 1, seed: 0.4 + i * 1.3 });
+      [lit, um, vm] = [lit + 1, um + cu, vm + cv];
+    });
+    if (lit > 0) {
+      const p = inTown(um / lit, vm / lit);
+      lent.small.at.set(p.x, SQUARE + 1.5, p.z);
+      lent.small.power = 1.1 * lit * flick;
+      lent.small.reach = 7;
+    }
     if (indoors) {
       lent.lamp.color.copy(LAMPLIGHT);
       this.shut(c.company?.shut ?? 0);
@@ -235,9 +257,9 @@ export class CitySet {
     }
     lent.lamp.color.copy(LAMPLIGHT);
     if (day < -0.6) {
-      // Somebody has left a lamp at the clerk's desk, and gone home.
-      const d = inTown(DESK.u + 0.1, DESK.v - 0.3);
-      this.glow.position.set(d.x, SQUARE + 1.18, d.z);
+      // Somebody has left a candle on the clerk's desk, and gone home.
+      const d = inTown(DESK.u - 0.12, DESK.v + 0.5);
+      lent.flames.push({ x: d.x, y: SQUARE + 1.182, z: d.z, w: 0.036, h: 0.104, heat: 1, seed: 2.1 });
       lent.small.at.set(d.x, SQUARE + 1.5, d.z);
       lent.small.power = 8 * flick;
       lent.small.reach = 9;

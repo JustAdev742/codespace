@@ -120,7 +120,7 @@ export class Locals {
     const c = world.country;
     const f = world.first;
     // In a field with a wall round it, there is only ever whoever has come over the wall.
-    const souls = f || c?.open || world.upland ? Locals.souls(world) : c?.camp ? c.souls.filter((s) => isStray(s.key)) : [];
+    const souls = f || c?.open || world.upland || world.cost ? Locals.souls(world) : c?.camp ? c.souls.filter((s) => isStray(s.key)) : [];
     for (const [id, a] of this.actors) {
       const s = souls.find((q) => q.id === id);
       const n = this.now.get(id);

@@ -10,7 +10,7 @@ import { eyeOf, spotsFor } from './knots.ts';
 import { taleOf, taleOfTheField, taleOfTheFerry, taleOfThePass, type Life } from './legend.ts';
 import { nameFor } from './sayings.ts';
 import { clear } from './solids.ts';
-import { STOPS, habitOf, idOf, tellerOf, type AnyKey } from './souls.ts';
+import { STOPS, habitOf, idOf, storyOf, tellerOf, type AnyKey } from './souls.ts';
 import { idle, step } from './step.ts';
 import { arrive, passOn, tell, type Mood, type Size, type Tale, type ThingId } from './tale.ts';
 import type { Answer } from './talk.ts';
@@ -35,14 +35,15 @@ const WAS: Record<ThingId, readonly [deed: string, prop: string, place: string, 
   };
 })();
 /** Somebody that all of this has been said of, in a town, one way or another. */
-export function lifeWith(said: string, hero = 0): Life {
+export function lifeWith(said: string, hero = 0, from: AnyKey | null = null): Life {
   // Nobody ever says more than three things in one go.
   const all_ = said.split(',').filter(Boolean);
   const tales: Tale[] = [all_.slice(0, 3), all_.slice(3, 6)].filter((l) => l.length > 0).flatMap((l) => {
     const made = taleFrom(l.join(','));
     return made.details.map((d) => {
       const [deed, prop, place, witness] = WAS[d.thing];
-      const truth = { deed, prop, place, x: 0, z: 0, at: 0, witness };
+      // Unless it was out of somebody else's story to begin with.
+      const truth = (from ? storyOf(from) : undefined)?.find((l) => l.thing === d.thing)?.truth ?? { deed, prop, place, x: 0, z: 0, at: 0, witness };
       return { ...structuredClone(made), id: `made:${hero}:${d.part}`, who: hero, deed: deed as Tale['deed'], place, first: [{ ...d, truth }], details: [{ ...d, truth }] };
     });
   });

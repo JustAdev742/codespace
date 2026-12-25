@@ -743,8 +743,15 @@ export function follow(world: World, dt: number): void {
   const h = nearestTo(world, r.pos);
   const f = { x: Math.sin(h.yaw), z: Math.cos(h.yaw) };
   // Up a hill it walks beside her, like anybody.
-  const [back, left] = world.cost?.scene === 'linen' ? [0.15, 1.75] : [1.5, 0.7];
-  const to = { x: h.pos.x - f.x * back + f.z * left, z: h.pos.z - f.z * back - f.x * left };
+  const c = world.cost;
+  const [back, left] = c?.scene === 'linen' ? [0.15, 1.75] : [1.45, 0.8];
+  const place = (by: number): { x: number; z: number } => ({ x: h.pos.x - f.x * back + f.z * by, z: h.pos.z - f.z * back - f.x * by });
+  // Not on top of whoever is stood there already.
+  if (c && c.scene === 'city' && c.used.side === undefined) {
+    const pell = country(world).souls.find((s) => s.key === 'pell' && s.act !== 'gone');
+    c.used.side = pell && flat(pell.pos, place(left)) < flat(pell.pos, place(-left)) ? -1 : 1;
+  }
+  const to = place(left * (c?.used.side ?? 1));
   const d = flat(r.pos, to);
   const v = d < 0.35 ? 0 : clamp(d * 2.1, 0.6, 5.6);
   const a = yawTo(r.pos, to);
@@ -786,6 +793,9 @@ export function stepCity(world: World, given: readonly Intent[], dt: number): vo
       const q = world.rival as Hero;
       p.eyes = c.t > SEES ? { ...q.pos, y: q.pos.y + 11 } : { x: h.pos.x, y: h.pos.y + 1.4, z: h.pos.z };
       if (c.t > SEES + 0.5 && !p.to && p.act !== 'crane' && c.t < SEES + 5.5) p.act = 'crane';
+      // She has worked it out. It wants pointing at.
+      if (c.t > SEES + 5.9 && p.act === 'crane') [p.act, p.st] = ['point', 0];
+      if (c.t > SEES + 10.6) p.eyes = { x: h.pos.x, y: h.pos.y + 1.4, z: h.pos.z };
       comesIn(world, given, dt);
       break;
     }

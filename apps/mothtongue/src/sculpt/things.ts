@@ -1027,6 +1027,7 @@ const ALL = {
   tallone: drawn(city.tallOne),
   talltwo: drawn(city.tallTwo),
   tallthree: drawn(city.tallThree),
+  tallhers: drawn(city.tallHers),
   tenterframe: drawn(city.tenterFrame),
   plinth: { make: city.plinthBoots, thin: city.plinth, cell: 0.034, room: { min: [-1.1, 1.05, -1.1], max: [1.1, 2.7, 1.1] } },
   coatstall: drawn(city.coatStall),
@@ -1038,6 +1039,7 @@ const ALL = {
   plainchair: drawn(city.plainChair),
   chairrope: drawn(city.chairRope),
   hershutter: drawn(city.herShutter),
+  herleaf: drawn(city.herLeaf),
   // Marl's bench.
   clayroom: drawn(bench_.clayroom),
   claywheel: { make: bench_.slop, thin: bench_.claywheel, cell: 0.0072, room: { min: [-0.46, 0.44, -0.46], max: [0.46, 0.5, 0.46] } },

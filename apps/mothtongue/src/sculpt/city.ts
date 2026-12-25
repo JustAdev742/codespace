@@ -5,7 +5,7 @@
 // and y is up from the ground. Whatever there are several of stands on nought, and looks along z.
 
 import { hash, noise3 } from '../render/noise.ts';
-import { ARCHWAY, BUCKET, CASEMENT, FRAME, HALL, HEARTH, HER_DOOR, PLINTH, ROOM, STALL, TOWERS, WALL } from '../sim/city.ts';
+import { ARCHWAY, BUCKET, CASEMENT, FRAME, HALL, HEARTH, HERS, HER_DOOR, PLINTH, ROOM, STALL, TOWERS, WALL } from '../sim/city.ts';
 import { SIGNS } from '../sim/words/city.ts';
 import { sheet } from './house.ts';
 import { ball, blend, egg, limb, lump, rough, slab, without, type Lump, type P3, type Rgb, type Skin } from './kit.ts';
@@ -332,11 +332,13 @@ interface Tall {
   seed: number;
   /** What is hanging out of it. */
   dyed: Skin;
+  /** Whose it is. There is only one of them that anybody goes into, so that one has a door that opens, and her window. */
+  hers?: boolean;
 }
 
 /** Thin, because they are taxed on the front; and every floor of it further out than the one below, because they aren't taxed on that. */
 const tall = (o: Tall): Thin => (into, plain) => {
-  const { wide: w, floors, out, wall, leaf, door, shop, lit, seed, dyed } = o;
+  const { wide: w, floors, out, wall, leaf, door, shop, lit, seed, dyed, hers = false } = o;
   const hx = w / 2;
   const levels = floors.reduce<number[]>((l, h) => [...l, (l.at(-1) as number) + h], [0]);
   const eave = levels.at(-1) as number;
@@ -359,8 +361,24 @@ const tall = (o: Tall): Thin => (into, plain) => {
       quad(into, [[-hx, y + 0.03, z(i - 1) - 0.1], [hx, y + 0.03, z(i - 1) - 0.1], [hx, y + 0.03, z(i)], [-hx, y + 0.03, z(i)]], [0, -1, 0], tinted(DARK, 0.75), { shade: 0.34 });
     }
     if (i === 0) masonry(into, f, { s0, s1: w, y0: -0.15, y1: 0.45, size: 1.05, seed, crown: true, deep: 0.18, green: 0.16, skip: (s, _y, q) => Math.abs(s - door) < 0.5 + q * 0.7 });
-    panel(into, f, { s0, s1: w, y0: i === 0 ? 0.3 : y + 0.05, y1: y + h + 0.05, seed: seed + i, damp: i === 0 ? 0.6 : 0.06, skin: wall, step: 0.34, dark: (_s, q) => Math.min(1, 0.36 + (y + h - q) * 1.4) });
-    beam(into, f, [-0.04, y + (i === 0 ? 0.46 : 0.13)], [w + 0.04, y + (i === 0 ? 0.45 : 0.15)], i === 0 ? 0.16 : 0.25, { proud: 0.07, seed: seed + i, steps: 5 });
+    const plaster = { y1: y + h + 0.05, seed: seed + i, damp: i === 0 ? 0.6 : 0.06, skin: wall, step: 0.34, dark: (_s: number, q: number): number => Math.min(1, 0.36 + (y + h - q) * 1.4) };
+    const gap = hers && i === 0;
+    const [ga, gb] = [door - HER_DOOR.half, door + HER_DOOR.half];
+    const parts: readonly (readonly [number, number])[] = gap ? [[0, ga], [gb, w]] : [[0, w]];
+    for (const [a, b] of parts) {
+      panel(into, f, { s0: a, s1: b, y0: i === 0 ? 0.3 : y + 0.05, ...plaster });
+      beam(into, f, [a > 0 ? a : -0.04, y + (i === 0 ? 0.46 : 0.13)], [b < w ? b : w + 0.04, y + (i === 0 ? 0.45 : 0.15)], i === 0 ? 0.16 : 0.25, { proud: 0.07, seed: seed + i, steps: 5 });
+    }
+    if (gap) {
+      // As far in as anybody has ever seen, from out here; and she has got the fire lit.
+      panel(into, f, { s0: ga, s1: gb, y0: 1.98, ...plaster });
+      const [deep, up, lit_] = [-1.3, 2.06, tinted(wall, 0.8, 0.12)];
+      quad(into, [f.at(ga, 0, deep), f.at(gb, 0, deep), f.at(gb, up, deep), f.at(ga, up, deep)], f.n, lit_, { shade: 0.6, glow: 0.24 });
+      quad(into, [f.at(ga, 0, 0.03), f.at(ga, 0, deep), f.at(ga, up, deep), f.at(ga, up, 0.03)], [1, 0, 0], lit_, { shade: 0.5, glow: 0.1 });
+      quad(into, [f.at(gb, 0, deep), f.at(gb, 0, 0.03), f.at(gb, up, 0.03), f.at(gb, up, deep)], [-1, 0, 0], lit_, { shade: 0.5, glow: 0.1 });
+      quad(into, [f.at(ga, 0.05, 0.03), f.at(gb, 0.05, 0.03), f.at(gb, 0.05, deep), f.at(ga, 0.05, deep)], UP, tinted(OAK, 1.1), { shade: 0.55, glow: 0.05 });
+      quad(into, [f.at(ga, 1.99, deep), f.at(gb, 1.99, deep), f.at(gb, 1.99, 0.03), f.at(ga, 1.99, 0.03)], [0, -1, 0], DARK, { shade: 0.4 });
+    }
     beam(into, f, [0, y + h - 0.07], [w, y + h - 0.06], 0.18, { proud: 0.05, seed: seed + i + 5, steps: 5 });
     const mid = y + (i === 0 ? 0 : h * 0.52);
     const posts = i === 0 ? [0.1, door - 0.6, door + 0.6, w - 0.1] : [0.1, w * 0.27, w * 0.5, w * 0.73, w - 0.1];
@@ -377,7 +395,7 @@ const tall = (o: Tall): Thin => (into, plain) => {
       return;
     }
     // The door; and beside it whatever they do for a living, with the front of it let down for a counter.
-    planks(into, faceOf(-hx, -0.06, hx, -0.06), door - 0.46, door + 0.46, 0.02, () => 1.96, 5, leaf, { seed: seed + 3, ledges: [0.4, 1.5], straps: true, thick: 0.06, off: 0.07 });
+    if (!hers) planks(into, faceOf(-hx, -0.06, hx, -0.06), door - 0.46, door + 0.46, 0.02, () => 1.96, 5, leaf, { seed: seed + 3, ledges: [0.4, 1.5], straps: true, thick: 0.06, off: 0.07 });
     board(into, f.at(door - 0.6, 2.03, 0.04), f.at(door + 0.6, 2.04, 0.04), UP, 0.17, 0.2, OAK, { seed: seed + 8, steps: 3 });
     cobble(into, f.at(door, 0.0, 0.24), [0.62, 0.1, 0.26], rock('stone', 0.86), { cut: true, seed: seed + 6, sides: ['front', 'top', 'left', 'right'], fine: true });
     const at = door < hx ? (door + 0.6 + w) / 2 : (door - 0.6) / 2;
@@ -390,7 +408,8 @@ const tall = (o: Tall): Thin => (into, plain) => {
         const own = [wool('stone', 0.95), wool('rust', 0.9), wool('oat', 0.9), wool('slate', 1.0), wool('moss', 0.95)][(k + seed) % 5] as Skin;
         pole(into, through([f.at(at - 0.62 + k * 0.31, 1.045, 0.1), f.at(at - 0.6 + k * 0.31, 1.05, 0.44)]), () => span(seed + k, 0.07, 0.092), { ...own, scale: 3 }, 0, { sides: 9, steps: 3, seed: k });
       }
-    } else casement(into, f, at, 1.42, Math.min(0.9, (w - 1.4) * 0.5), 0.92, { bars: [2, 2], glow: 0.6, shutters: leaf, seed: seed + 21 });
+    } else if (hers) casement(into, f, CASEMENT.v - HERS.v + hx, (CASEMENT.sill + CASEMENT.top) / 2, CASEMENT.half * 2, CASEMENT.top - CASEMENT.sill, { bars: [2, 2], glow: 0.62, seed: seed + 21 });
+    else casement(into, f, at, 1.42, Math.min(0.9, (w - 1.4) * 0.5), 0.92, { bars: [2, 2], glow: 0.6, shutters: leaf, seed: seed + 21 });
   });
   // The point of it, and where it all goes up on a rope.
   const f = faceOf(-hx - 0.02, z(last), hx + 0.02, z(last));
@@ -440,6 +459,8 @@ const tall = (o: Tall): Thin => (into, plain) => {
 };
 
 export const tallOne = tall({ wide: 4.9, floors: [2.7, 2.35, 2.2, 2.0], out: 0.34, wall: lime(0.92), leaf: timber('rust', 0.62), door: 1.0, shop: true, lit: [2, 5], seed: 210, dyed: wool('slate', 1.1) });
+/** Hers. It is the same as next door but one, only that the shop has been a front room for thirty years. */
+export const tallHers = tall({ wide: 4.9, floors: [2.7, 2.35, 2.2, 2.0], out: 0.34, wall: lime(0.92), leaf: timber('rust', 0.62), door: HER_DOOR.v - HERS.v + 2.45, shop: false, lit: [2, 5], seed: 211, dyed: wool('slate', 1.1), hers: true });
 export const tallTwo = tall({ wide: 5.1, floors: [2.6, 2.3, 2.15], out: 0.36, wall: { ...lime(0.86), color: lime(0.86).color.map((c, i) => c * [1.05, 0.92, 0.76][i as 0]) as unknown as Rgb }, leaf: timber('slate', 0.62), door: 4.0, shop: false, lit: [3], seed: 331, dyed: wool('rust', 0.95) });
 export const tallThree = tall({ wide: 4.7, floors: [2.75, 2.3, 2.2, 1.95], out: 0.3, wall: { ...lime(0.8), color: lime(0.8).color.map((c, i) => c * [0.9, 0.94, 0.92][i as 0]) as unknown as Rgb }, leaf: timber('moss', 0.62), door: 2.35, shop: false, lit: [4, 7], seed: 452, dyed: wool('oat', 0.86) });
 
@@ -839,4 +860,12 @@ export const herShutter: Thin = (into, plain) => {
   planks(into, f, 0.005, w - 0.005, 0, () => h, 4, timber('moss', 0.62), { seed: 7, thick: 0.03, ledges: [0.16, h - 0.16] });
   planks(into, faceOf(w, -0.0, 0, -0.0), 0.005, w - 0.005, 0, () => h, 4, timber('moss', 0.56), { seed: 9, thick: 0.03 });
   coin(into, [w - 0.07, h * 0.5, 0.035], [0, 0, 1], 0.03, metal('ironWorn', 1.1), 0, 10);
+};
+
+/** And her door, which hangs on its left hand side, if you are stood outside of it. */
+export const herLeaf: Thin = (into, plain) => {
+  const w = HER_DOOR.half * 2 - 0.03;
+  if (plain) return crate(into, 0, w, 0.03, 1.97, -0.03, 0.03);
+  planks(into, faceOf(0, 0, w, 0), 0, w, 0.03, () => 1.97, 5, timber('rust', 0.62), { seed: 213, ledges: [0.4, 1.5], straps: true, thick: 0.05 });
+  planks(into, faceOf(w, 0, 0, 0), 0, w, 0.03, () => 1.97, 5, timber('rust', 0.5), { seed: 214, thick: 0.05 });
 };

@@ -17,7 +17,7 @@ import { cityDay, follow, walkHer } from './tenter.ts';
 import type { Hero, Intent, Solid, World } from './types.ts';
 import { uplandY } from './upland.ts';
 import { SQUARE, inTown, toTown, townYaw } from './valley.ts';
-import { clamp, flat, turn, yawTo } from './vec.ts';
+import { clamp, flat, lerp, smooth, turn, yawTo } from './vec.ts';
 import * as W from './words/chair.ts';
 
 /** A front room, with somebody in it whom nobody knows. */
@@ -49,7 +49,7 @@ const sung = (thing: ThingId, size: Size): Saying => ({
 export const PILGRIMS: readonly AnyKey[] = ['comfit', 'peg', 'hask', 'ivy', 'wick'];
 /** Under the window; and on the step, once somebody has come out. */
 const UNDER: readonly (readonly [u: number, v: number])[] = [[10.7, -4.4], [10.2, -5.5], [9.7, -3.7], [9.3, -4.8], [10.9, -6.3]];
-const STEP: readonly (readonly [u: number, v: number])[] = [[9.6, -2.0], [9.5, -3.6], [8.6, -0.7], [9.7, 0.0], [8.3, -2.9]];
+export const STEP: readonly (readonly [u: number, v: number])[] = [[9.6, -2.0], [9.5, -3.6], [8.6, -0.7], [9.7, 0.0], [8.3, -2.9]];
 const FACES_OUT = -Math.PI / 2;
 /** For whoever came with her. */
 export const SECOND = { u: 14.35, v: -3.0, high: 0.4 } as const;
@@ -306,7 +306,8 @@ function morning(world: World): void {
   emit(world, { type: 'cost', act: 'light' });
   day.day = 1.12;
   Object.assign(world, { place: CITY, ground: uplandY });
-  world.solids = [wall('hers', HERS.u, HERS.u + 4, HERS.v - 2.6, HERS.v + 2.6, 9)];
+  const [a, b] = [HER_DOOR.v - HER_DOOR.half, HER_DOOR.v + HER_DOOR.half];
+  world.solids = [wall('hers', HERS.u, HERS.u + 4, HERS.v - 2.6, a, 9), wall('hers1', HERS.u, HERS.u + 4, b, HERS.v + 2.6, 9), wall('hers2', HERS.u + 1.2, HERS.u + 4, a, b, 9)];
   world.heroes.forEach((h, i) => {
     const p = inTown(HERS.u - 0.75, HER_DOOR.v + 0.1 + i * 0.85);
     Object.assign(h, { pos: { ...p, y: SQUARE }, dry: { ...p, y: SQUARE }, vel: { x: 0, y: 0, z: 0 }, mien: null });
@@ -353,6 +354,7 @@ function step(world: World, given: readonly Intent[], dt: number): void {
     let t = long(text) + 0.7;
     for (const [k, line] of then) {
       soon(world, t, whoIs(k), line, 'mutter');
+      c.used[`up ${k}`] = c.t + t - 0.15;
       t += long(line) + 0.3;
     }
     for (const k of off) c.bumped[whoIs(k)] = world.t + t - 0.5;
@@ -374,26 +376,18 @@ function step(world: World, given: readonly Intent[], dt: number): void {
     m.told++;
     says(W.HER_NAME);
     soon(world, 1.7, comfit, W.AN_AUNTIE, 'mutter');
+    c.used['up comfit'] = c.t + 1.55;
     c.bumped[comfit] = world.t + 1.7 + long(W.AN_AUNTIE);
     c.n = c.t + 1.7 + long(W.AN_AUNTIE) + 1.6;
   } else {
     if (c.t < c.n) return;
     if (first(world, 'out')) {
       const enid = who(world, 'enid');
-      put(enid, postAt([HERS.u - 0.55, HER_DOOR.v - 0.1, FACES_OUT, 0]), 'stand');
-      enid.pos.y = SQUARE;
+      put(enid, postAt([BEHIND, HER_DOOR.v, FACES_OUT, 0]), 'stand');
+      c.used.opens = c.t;
       emit(world, { type: 'cost', act: 'opens' });
-      W.ON_THE_STEP.forEach((text, i) => soon(world, 1.0 + i * 2.7, enid.id, text));
-      const all: readonly (readonly [AnyKey, number, number])[] = [['tack', 5.6, 1.6], ['lark', 6.6, 0.4], ['pell', 7.6, 1.2]];
-      for (const [k, u, v] of all) {
-        let s = country(world).souls.find((q) => q.key === k);
-        if (!s) country(world).souls.push((s = makeSoul(k, postAt([u, v, Math.PI / 2]))));
-        put(s, postAt([u - 3, v + 1.5, Math.PI / 2]), 'stand');
-        s.pos.y = uplandY(s.pos.x, s.pos.z);
-        const p = inTown(u + 1.6, v - 1.4);
-        send(s, p.x, p.z, 'stand', townYaw(Math.PI / 2), 1.7);
-      }
-      let t = 7.2;
+      W.ON_THE_STEP.forEach((text, i) => soon(world, 1.5 + i * 3.4, enid.id, text));
+      let t = 10.2;
       for (const [k, text, wait = 0.5] of W.ROLLED) {
         t += wait;
         soon(world, t, whoIs(k), text);
@@ -409,6 +403,33 @@ function step(world: World, given: readonly Intent[], dt: number): void {
   }
   void dt;
 }
+/** The other side of her door, and then this side of it, on the step. Whoever was stood in front of it has got out of the way. */
+const BEHIND = HERS.u + 0.44;
+function comesOut(world: World, dt: number): void {
+  const c = costOf(world);
+  const enid = who(world, 'enid');
+  const s = c.t - (c.used.opens as number);
+  const k = smooth(clamp((s - 2.7) / 1.7, 0, 1));
+  const u = lerp(BEHIND, HERS.u - 0.27, k);
+  const p = inTown(u, HER_DOOR.v);
+  enid.vel = { x: (p.x - enid.pos.x) / dt, y: 0, z: (p.z - enid.pos.z) / dt };
+  enid.pos = { x: p.x, y: SQUARE + lerp(0.05, 0.1, clamp((HERS.u + 0.12 - u) / 0.16, 0, 1)), z: p.z };
+  enid.act = 'stand';
+  world.heroes.forEach((h, i) => walkHer(h, inTown(HERS.u - 1.05 - i * 0.35, HER_DOOR.v + 1.3 + i * 0.75), yawTo(h.pos, enid.pos), dt, 1.5));
+  const it = world.rival;
+  if (it) it.yaw = turn(it.yaw, yawTo(it.pos, enid.pos), 2 * dt);
+  // And whoever has been up all night as well, rolling.
+  if (s < 8.2 || !first(world, 'come')) return;
+  const all: readonly (readonly [AnyKey, number, number])[] = [['tack', 5.6, 1.6], ['lark', 6.6, 0.4], ['pell', 7.6, 1.2]];
+  for (const [k, u, v] of all) {
+    let q = country(world).souls.find((o) => o.key === k);
+    if (!q) country(world).souls.push((q = makeSoul(k, postAt([u, v, Math.PI / 2]))));
+    put(q, postAt([u - 2, v + 1.8, Math.PI / 2]), 'stand');
+    q.pos.y = uplandY(q.pos.x, q.pos.z);
+    const p = inTown(u + 1.6, v - 1.4);
+    send(q, p.x, p.z, 'stand', townYaw(Math.PI / 2), 1.7);
+  }
+}
 /** They have had what they came for, or they haven't. */
 function goHome(world: World): void {
   const c = costOf(world);
@@ -420,6 +441,8 @@ function goHome(world: World): void {
     m.step = m.step.filter((q) => q !== k);
     const s = who(world, k);
     const { u, v } = toTown(s.pos.x, s.pos.z);
+    // They leave them where they were.
+    s.has = null;
     const p = inTown(u - 6.5, clamp(v * 1.6 + 2, -9, 5));
     send(s, p.x, p.z, 'stand', null, 1.35);
     emit(world, { type: 'cost', act: 'home', who: id });
@@ -482,11 +505,14 @@ export function stepChair(world: World, given: readonly Intent[], dt: number): v
   for (const s of country(world).souls) {
     if (s.act === 'gone') continue;
     // Whoever it is, she looks at them; unless it is the window, or she is sat down at last.
-    if (s.key === 'enid') s.eyes = c.part === 'sits' ? null : c.part === 'sings' && m.shut < 0.5 ? cityAt(ROOM.u0, CASEMENT.v, 1.5) : { x: h.pos.x, y: h.pos.y + 1.2, z: h.pos.z };
+    if (s.key === 'enid' && c.part === 'step') s.eyes = s.act === 'stand' && c.t < (c.used.opens ?? 0) + 8.6 ? cityAt(5, -3.4, c.t > (c.used.opens ?? 0) + 4.6 ? 4.2 : 1.2) : { x: h.pos.x, y: h.pos.y + 1.4, z: h.pos.z };
+    else if (s.key === 'enid') s.eyes = c.part === 'sits' ? null : c.part === 'sings' && m.shut < 0.5 ? cityAt(ROOM.u0, CASEMENT.v, 1.5) : { x: h.pos.x, y: h.pos.y + 1.2, z: h.pos.z };
     else if (m.step.includes(s.key)) s.eyes = c.part === 'step' ? { x: h.pos.x, y: h.pos.y + 1.5, z: h.pos.z } : cityAt(ROOM.u0 - 0.3, CASEMENT.v, 1.5);
     else if (c.part === 'step' && !s.to) s.eyes = { x: h.pos.x, y: h.pos.y + 1.5, z: h.pos.z };
+    if (s.act === 'kneel' && c.t > (c.used[`up ${s.key}`] ?? Infinity)) [s.act, s.st] = ['stand', 0];
     stepSoul(world, s, dt);
   }
+  if (c.part === 'step' && c.used.opens !== undefined) comesOut(world, dt);
 }
 
 /** Which way there is to go, for anybody who hasn't any idea. */

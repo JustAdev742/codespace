@@ -19,6 +19,7 @@ import type { CryId, Deed, SimEvent, World } from '../sim/types.ts';
 import { AWAY, START, ground } from '../sim/bonfire.ts';
 import { NOTHING, homeIndex, type ClayEvent } from '../sim/clay.ts';
 import { pressed } from '../sim/linen.ts';
+import { IT } from '../sim/reckon.ts';
 import { duskRoad, evening } from '../sim/country.ts';
 import { idOf } from '../sim/souls.ts';
 import { songOf } from '../sim/town.ts';
@@ -240,7 +241,7 @@ export class Game {
     this.lie();
     this.words = new Captions(nameOf);
     // On her own there is no need to be told whose words they are.
-    this.words.portrait = (id) => (id < 0 && this.night?.world.heroes.length !== 2 ? null : (this.show?.portrait(id) ?? null));
+    this.words.portrait = (id) => (id < 0 && id !== IT && this.night?.world.heroes.length !== 2 ? null : (this.show?.portrait(id) ?? null));
     this.scrap.style.cssText = 'position:absolute;left:0;top:0;z-index:2;opacity:0;transition:opacity .25s ease;pointer-events:none;transform-origin:50% 0';
     this.scrap.setAttribute('aria-hidden', 'true');
     sheet.append(h1, c, this.seam.el, this.scrap, this.hearth.el, this.words.el, this.album.el, this.patches.el, this.leans.el, this.motto, this.menu.el);

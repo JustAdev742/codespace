@@ -317,14 +317,15 @@ export const HILL_MANNER: Record<HillKey, Manner> = {
     own: null,
     rest: ({ q, low, sat, t }) => {
       const rub = wave(t, 1.6) * now(t, 9, 0.5);
-      const z = sat ? 0.3 : 0.22;
-      const y = sat ? 0.62 : 0.72;
+      const z = sat ? 0.29 : 0.22;
+      const y = sat ? 0.72 : 0.72;
       q.handL(0.05 + 0.012 * rub, y + low, z, 0.6);
       q.handR(-0.045, y + 0.012 + low + 0.012 * rub, z + 0.03, 0.6);
     },
-    tell: ({ q, low, t }, k) => {
-      q.handL(lerp(0.05, 0.2, k), lerp(0.66, 0.86, k) + low, 0.32, 0.6);
-      q.handR(lerp(-0.05, -0.16, k), lerp(0.66, 0.74, k) + low + 0.01 * wave(t, 3), 0.32, 0.6);
+    tell: ({ q, low, t, sat }, k) => {
+      const lap = sat ? 0.07 : 0;
+      q.handL(lerp(0.05, 0.2, k), lerp(0.66, 0.86, k) + low + lap, 0.31, 0.6);
+      q.handR(lerp(-0.05, -0.16, k), lerp(0.66, 0.74, k) + low + lap + 0.01 * wave(t, 3), 0.31, 0.6);
     },
   },
   flint: {

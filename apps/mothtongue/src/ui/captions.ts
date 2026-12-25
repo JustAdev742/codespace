@@ -379,7 +379,7 @@ export class Captions {
       for (const side of [-1, 1] as const) for (let y = H * 0.12; y < H * 0.9; y += 30) tries.push({ kind: 'edge', x: side < 0 ? 0 : W, y, face: side });
       if (c.on !== 'tape') for (const x of [0.5, 0.36, 0.64]) tries.push({ kind: 'top', x: W * x, y: h + H * 0.045, face: -1 });
     }
-    let best = tries[0] ?? { kind: 'top', x: W / 2, y: H * 0.3, face: 0 as const };
+    let best = tries[0] ?? { kind: 'low', x: W / 2, y: H * 0.93, face: 0 as const };
     let least = Infinity;
     for (const p of tries) {
       let n = this.cost(c, p, s, size, full, her, poles, faces);

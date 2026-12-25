@@ -3,6 +3,7 @@
 
 import { DESK, FRAMES, LEANS, OUT_THERE, PLINTH, PUT_OUT, STALLS, STANDS_AT, TROUGH } from '../sim/city.ts';
 import { temperOf } from '../sim/cost.ts';
+import { soulBy } from '../sim/country.ts';
 import { IT, long, type Reckoning } from '../sim/reckon.ts';
 import { idOf } from '../sim/souls.ts';
 import { SEES } from '../sim/tenter.ts';
@@ -247,7 +248,7 @@ export class City extends Director {
     if (!r) return null;
     if (c.part === 'goes') {
       if (t < 5.4) return ['oh', () => this.over(h.pos, r.pos, 2.3, 31, 0.5), false];
-      if (t < 11.6) return ['that’s all right', () => { const p = r.pos; const q = h.pos; return { from: v3(q.x * 1.6 - p.x * 0.6, q.y + 0.75, q.z * 1.6 - p.z * 0.6), to: () => v3(p.x, p.y + lerp(1.3, 4.2, smooth(((world.cost?.t ?? 0) - 6) / 5)), p.z), fov: 48, by: v3(0, 0.02, 0), slow: 9, on: v3(p.x, p.y + 1.6, p.z), crowd: true, cuts: true, then: HALLWARDS }; }, false];
+      if (t < 11.6) return ['that’s all right', () => this.gone(world, h, r), false];
       return null;
     }
     // It goes and stands behind her, where it thinks it won't be in the way. It is a head taller, with the hood.
@@ -255,8 +256,25 @@ export class City extends Director {
     const who = this.voice.now(world);
     if (t > 9 || who === null) return null;
     if (who === IT) return flat(h.pos, r.pos) < 3 ? ['what do i say', () => this.behindHer(h, r), true] : null;
-    if (who === PELL && !this.busy) return ['she never does', () => this.of(world, PELL, 2.2, 28, 1.05), false];
+    if (who === PELL && !this.busy) return ['she never does', () => this.told(world, h, r), false];
     return null;
+  }
+  /** What there still is of it, past her shoulder; and then where it has all gone. */
+  private gone(world: World, h: Hero, r: Hero): Angle {
+    const [p, q] = [{ ...r.pos }, { ...h.pos }];
+    const d = Math.max(0.6, flat(p, q));
+    const [x, z] = [(p.x - q.x) / d, (p.z - q.z) / d];
+    const up = (): number => smooth(((world.cost?.t ?? 0) - 6.4) / 4.6);
+    const to = (): Vec3 => { const k = up(); const m = mid(q, p, lerp(0.62, 1.1, k)); return v3(m.x, q.y + lerp(1.18, 4.3, k), m.z); };
+    return { from: v3(q.x - x * 1.75 + z * 1.0, q.y + 0.95, q.z - z * 1.75 - x * 1.0), to, fov: 44, by: v3(0, 0.02, 0), slow: 9, on: () => v3(p.x, p.y + 1.3, p.z), crowd: true, cuts: true, then: HALLWARDS };
+  }
+  /** Somebody small, telling it. From whichever side she isn't. */
+  private told(world: World, h: Hero, r: Hero): Angle {
+    const pell = (soulBy(world, PELL) ?? r).pos;
+    const [x, z] = [r.pos.x - pell.x, r.pos.z - pell.z];
+    const m = mid(pell, r.pos);
+    const side = (h.pos.x - m.x) * -z + (h.pos.z - m.z) * x > 0 ? -1 : 1;
+    return this.pair(pell, r.pos, side, 1.75, 34, 1.12);
   }
   /** Somebody, and whoever is looking over their shoulder. */
   private behindHer(h: Hero, r: Hero): Angle {

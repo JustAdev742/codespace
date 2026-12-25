@@ -3,6 +3,7 @@
 
 import { BUCKET, CASEMENT, CHAIRS, HERS, HER_DOOR, LAST_CHAIR, ROOM, STOOL } from '../sim/city.ts';
 import type { Company } from '../sim/chair.ts';
+import { soulBy } from '../sim/country.ts';
 import type { Reaction } from '../sim/fire.ts';
 import type { Reckoning } from '../sim/reckon.ts';
 import { idOf } from '../sim/souls.ts';
@@ -13,6 +14,8 @@ import { Voice } from './city.ts';
 import { Director, at, mid, way, type Angle, type Next } from './director.ts';
 
 const ENID = idOf('enid');
+/** How high up everybody's face is, on their knees, and off them. */
+const FACE: Record<number, readonly [number, number]> = { [idOf('comfit')]: [1.05, 1.3], [idOf('wick')]: [0.7, 0.8], [idOf('peg')]: [1.17, 1.46], [idOf('hask')]: [1.24, 1.6], [idOf('ivy')]: [1.04, 1.3] };
 const HER = at(BUCKET.u, BUCKET.v, 0.98);
 const YOU = at(STOOL.u, STOOL.v, 1.1);
 const THE_ONE = CHAIRS[LAST_CHAIR] as (typeof CHAIRS)[number];
@@ -137,17 +140,17 @@ export class FrontRoom extends Director {
   private step(world: World, h: Hero, c: Reckoning, m: Company): Next {
     const who = this.voice.now(world);
     if (c.once.includes('out')) {
-      if (who === ENID) {
-        // They have gone, and it is the first thing that there is to hear.
-        if (this.voice.line(world) === W.ON_THE_STEP[1]) return ['the birds', () => ({ from: at(HERS.u - 0.34, HER_DOOR.v + 1.3, 1.52), to: at(4.2, -7.4, 2.7), fov: 50, by: way(-0.01, 0.01, 0.03), slow: 9, on: at(4, -7, 1.5), crowd: true }), true];
-        return ['the step', () => ({ from: at(9.3, -3.0, 1.18), to: at(HERS.u - 0.55, HER_DOOR.v - 0.1, 1.0), fov: 36, by: way(0.05, 0.02), slow: 8, on: at(HERS.u - 0.55, HER_DOOR.v - 0.1, 1.1), crowd: true }), true];
-      }
-      if (who !== null && who >= 0) return [`said ${who}`, () => this.of(world, who, 2.1, 32, who === idOf('pell') ? 1.05 : 1.5), true];
-      return ['the birds', () => ({ from: at(HERS.u - 0.34, HER_DOOR.v + 1.3, 1.52), to: at(4.2, -7.4, 2.7), fov: 50, by: way(-0.01, 0.01, 0.03), slow: 9, on: at(4, -7, 1.5), crowd: true }), true];
+      const door = at(HERS.u - 0.27, HER_DOOR.v, 1.1);
+      // They have gone, and it is the first thing that there is to hear.
+      if (who === ENID && this.voice.line(world) === W.ON_THE_STEP[1]) return ['listens', () => ({ from: at(10.45, -3.05, 1.2), to: at(HERS.u - 0.27, HER_DOOR.v, 1.24), fov: 31, by: way(0.03, 0.02), slow: 7, on: door, crowd: true, witness: ENID }), true];
+      if (who !== null && who >= 0 && who !== ENID) return [`said ${who}`, () => this.of(world, who, 2.1, 32, who === idOf('pell') ? 1.05 : who === idOf('tack') ? 1.34 : 1.5), true];
+      // A few candles on the ground; and three of them, on a step, with nothing that they have to do.
+      if (this.had('listens')) return ['the birds', () => ({ from: at(5.3, -5.0, 0.86), to: at(HERS.u - 0.6, HER_DOOR.v - 0.05, 1.42), fov: 34, by: way(0.05, 0.02, 0.01), slow: 12, on: door, crowd: true, clear: 1.6 }), true];
+      return ['the step', () => ({ from: at(8.7, -3.25, 1.42), to: at(HERS.u - 0.1, HER_DOOR.v + 0.1, 1.06), fov: 40, by: way(0.05, 0.02), slow: 8, on: door, crowd: true }), true];
     }
     // The first thing she has ever said that was any use to anybody.
     if (who !== null && who < 0) return [`says ${m.told}`, () => this.face(h), true];
-    if (who !== null && c.t > 4.2) return [`they ${who}`, () => this.of(world, who, 1.9, 36, 0.84), true];
+    if (who !== null && c.t > 4.2) return [`they ${who}`, () => this.of(world, who, 1.9, 34, FACE[who]?.[c.used[`up ${soulBy(world, who)?.key}`] === undefined ? 0 : 1] ?? 1.3), true];
     if (m.told > W.TELLS.length && who === null) return ['nothing', () => this.face(h), true];
     return ['on the step', () => ({ from: at(6.7, -4.3, 1.5), to: at(11.1, -1.95, 1.18), fov: 38, by: way(0.07, 0.03), slow: 10, on: at(10.6, -2.1, 1.2), crowd: true }), true];
   }

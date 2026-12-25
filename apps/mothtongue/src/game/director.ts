@@ -136,16 +136,16 @@ export abstract class Director {
   /** Which of them it is time for. */
   protected abstract choose(world: World, h: Hero): Next;
 
-  /** Whoever it is, from whichever side of them there is nobody else on. */
   /** Whatever else there is that somebody could be stood behind. */
   protected inTheWay: readonly { x: number; z: number; r: number }[] = [];
 
-  protected of(world: World, id: number, far: number, fov: number, up = 1.46): Angle {
+  /** Whoever it is, from whichever side of them there is nobody else on. */
+  protected of(world: World, id: number, far: number, fov: number, up = 1.46, towards: number | null = null): Angle {
     const who = (): Vec3 => (soulBy(world, id) ?? world.people.find((p) => p.id === id) ?? (world.heroes[0] as Hero)).pos;
     const p = { ...who() };
-    const others = [...world.heroes, ...world.people.filter((q) => q.id !== id && q.state !== 'gone'), ...(world.country?.souls ?? []).filter((s) => s.id !== id && s.act !== 'gone')];
+    const others = [...world.heroes, ...(world.rival ? [world.rival] : []), ...world.people.filter((q) => q.id !== id && q.state !== 'gone'), ...(world.country?.souls ?? []).filter((s) => s.id !== id && s.act !== 'gone')];
     let best = -1;
-    const facing = (soulBy(world, id) ?? world.people.find((p) => p.id === id))?.yaw ?? 0;
+    const facing = towards ?? (soulBy(world, id) ?? world.people.find((p) => p.id === id))?.yaw ?? 0;
     let f = forward(facing);
     for (const off of [0.36, -0.36, 0.66, -0.66, 0.96, -0.96]) {
       const d = forward(facing + off);

@@ -1154,7 +1154,7 @@ export class Show {
       if (t) follow(t, p.pos, p.yaw);
       else this.folkTrack[p.id] = track(p.pos, p.yaw);
     }
-    if (world.first || world.upland || world.country?.open || world.country?.camp) this.locals?.stepped(world);
+    if (world.first || world.upland || world.country?.open || world.country?.camp || world.cost) this.locals?.stepped(world);
   }
 
   event(world: World, e: SimEvent): void {
