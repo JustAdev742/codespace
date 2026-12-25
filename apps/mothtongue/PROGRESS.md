@@ -139,7 +139,38 @@ What is worse than I would want, or not known:
 
 ## 4. The Fire and the friend
 
-- [ ] Not started
+- [x] What is chosen at the Fire is who she is in the morning, alone and with a friend. `tests/fire.test.ts` and `tests/friend.test.ts`: every reaction pushes the tale the way it always does, the same choices always make the same body, and what is sewn at the gate is exactly what the picture had come to when they went to sleep. Seen in the browser both ways, through the real menus.
+- [x] A fight can be won by one player framing the other. `tests/friend.test.ts`: the one who isn't being looked at does nothing but walk about, look and shout, and the other one does nothing but stand where they are told and use what they are given. Headless: 14 of 14 won by a steady pair, 15 of 15 by a clumsy one, 14 of 15 by a quick one, and 120 of 122 pictures kept.
+- [x] The Fire. Five ways to finish a picture, each listener pulls one thread, one lie struck out a night. `tests/fire.test.ts`; photographed at every stage of it, and played on real keys, a gamepad's events and two thumbs on a pretend phone.
+- [x] Pell. She is a second late and shouts the wrong thing to begin with, and is quicker every fight; what she tells gets truer and weaker as she gets to know you. `tests/cry.test.ts` and `tests/fire.test.ts`. In eight nights with a quick test player she shouted in five of the fights.
+- [x] Two people on one screen, folded down the middle. Each half shows the knots round the *other* one, and one button is the shout. The second player has the arrow end of the keyboard, or a gamepad. `tests/join.test.ts`.
+- [x] A friend can sit down or say goodnight at any fire, and keeps who they are for the next time. Same file, and played: joining on a pad at the Fire, leaving from the menu, and two nights running as a pair.
+- [x] One night follows another, and the game remembers them. `tests/nights.test.ts`; played by shutting the page and carrying on, for one and for two.
+- [x] The whole of it on real keys from the bare page: a new game to its closing cloth, and then more nights by "Another night". No complaints from the browser.
+- [x] Weighed. One player: 98 to 142 draw calls and 370,000 to 540,000 triangles at the Fire. Two players at the worst moment of a fight: 306 draw calls and 1.24 million triangles, which is as near to the budget as I would like it to get.
+- [x] Fresh eyes on the screenshots, two weakest screens redone. A reviewer who had seen only the pictures and the vision listed 29 faults, worst first. The two weakest were the split fight and the last man at the end of it.
+  - [x] Player two had no job that anybody could read. There is a line of stitches on the ground in their half to where they need to stand, and the word to press when they get there.
+  - [x] The last man didn't land. He is on the ground, she is standing over him with the bonfire between them, and one gold thread goes from his eyes to her.
+  - [x] Nobody could tell that somebody was playing. The one you are leaning towards gets bigger, and the other three get out of the way.
+  - [x] The giant could have been anybody. It has on what she has on.
+  - [x] "The biggest coat in the world. There were people living in it." Now there is one, for about a second.
+  - [x] People near the camera were full of holes. They go to gauze.
+  - [x] A Herald was standing in the river all through the Fire. He had never been told to go home.
+  - [x] Everybody in the town stared at the first player while the second one was being turned into something.
+  - [x] The closing cloth looked unfinished. It ends with a little stone gate and what the town made of each of you.
+  - [x] A laugh looked like a yawn. Nobody had any teeth.
+  - [x] Smaller things: words and pictures in step, faces that take the firelight, portraits with a whole face in them, no blue lips, laps without a tray in them, and somebody nobody can see has a dashed line round them where they aren't.
+
+What is worse than I would want, or not known:
+
+- Nobody has played it, alone or in twos. I would most like to know whether shouting for a friend is as good as it sounds.
+- Nobody has heard it.
+- Real gamepads haven't been tried, one or two. Mine are pretend.
+- There is no split screen on a phone. There isn't the room.
+- The biggest wings and the most arms fill a good deal of half a screen.
+- With a quick player Pell is sometimes beaten to it for the whole of a fight.
+- "The Goose" is what they call somebody with wings, and a reviewer took it for a mistake. They are sure of it, which is the joke, but it may not be as funny as I think.
+- If you shut the page in the middle of a night you go back to the start of that night.
 
 ## 5. The country
 

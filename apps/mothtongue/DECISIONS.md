@@ -325,3 +325,10 @@ One line each, newest last. Later plot is left out on purpose.
 - What has been said of you is kept with who saw it and where. None of that says what the village was called.
 - Anything that isn't near is made of fewer triangles, chosen by how little the outline would mind, and the shadows of it are made of fewer still. That is what paid for a second picture. The sewn things are never thinned: the stitches are the point of them.
 - A coat lies along the legs of somebody sitting down in it.
+- What Pell says first really happens, for as long as it takes to say it: you do have the biggest coat in the world, and then you haven't. It is the whole game, sitting on a log, before anybody has hit anybody.
+- Player two gets a line on the ground and one word, because they are the one who has never seen this before.
+- Somebody who gets between you and the camera goes thin like gauze. It is cloth, after all.
+- Portraits are sat for: arms down, weapon away, eyes open.
+- The closing cloth ends with a gate, and past it whatever the town has decided you are. Your own story stops being yours half way along.
+- Everybody has teeth, and they only show when the mouth is open. It is the difference between a laugh and a yawn.
+- Somebody with wings is a goose. It isn't a goose. Nobody in Slubwater is going to be told that.

@@ -223,7 +223,7 @@ void main() {
   }
 #ifndef SOLID
   // Nor right up against the lens, where one thread is as big as a rope.
-  if (here && (inTheWay(p0) > 0.0 || (uSeen.w > 0.5 && (uAway > rand(seed + 11.0) || herself(p0) > 0.08 + 0.84 * rand(seed + 17.0) || length(cameraPosition - p0) < 1.15 + 0.5 * rand(seed + 5.0))))) {
+  if (here && (inTheWay(p0) > 0.0 || length(cameraPosition - p0) < 0.75 + 0.45 * rand(seed + 5.0) || (uSeen.w > 0.5 && (uAway > rand(seed + 11.0) || herself(p0) > 0.08 + 0.84 * rand(seed + 17.0) || length(cameraPosition - p0) < 1.15 + 0.5 * rand(seed + 5.0))))) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
   }
