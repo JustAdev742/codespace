@@ -522,11 +522,13 @@ class World(A.Arena):
         return r[0] * math.cos(yaw) + r[1] * math.sin(yaw)
 
     def _run_balanced(self, legs_kf, arms_kf, secs, gate_from=0.0, lo=-0.04, hi=0.08, max_s=16.0, gate_until=None,
-                      release_stiff=True):
+                      release_stiff=True, bail=None):
         """Play a leg trajectory, and between gate_from and gate_until keep the balance: lean the ankles and hips against
         how far off the middle of the window (lo behind to hi ahead of the ankles) the centre of mass is and how fast it
         moves, roll them against a sideways lean, and let the trajectory's clock advance only while the weight is over
-        the feet. This is what lets the robot stand up without a backrest, squat, and bend over a table."""
+        the feet. This is what lets the robot stand up without a backrest, squat, and bend over a table. bail: give up (False,
+        self.tipping) when the weight is about to be this far (m) outside the window, while a step can still catch it."""
+        self.tipping = False
         gate_until = secs if gate_until is None else gate_until
         self.stiff(True)
         try:
@@ -541,6 +543,9 @@ class World(A.Arena):
                 c = self.com_ahead()
                 v += ((c - c_prev) / E.DT - v) * 0.3
                 c_prev = c
+                if bail is not None and t_wall > 0.3 and not lo - bail < c + 0.25 * v < hi + bail:
+                    self.tipping = True
+                    return False
                 side, vside = self.com_side()
                 v_side += (vside - v_side) * 0.3
                 go = True
@@ -602,15 +607,23 @@ class World(A.Arena):
         centre of mass right over the ankles, so held rigidly it tips back; the walking policy would keep stepping.)"""
         if not hasattr(self, "_stand_pose"):
             self._stand_pose = self.leg_pose(self.solve_pose(KM.STAND_HIP - 0.03, 0.0, 0.04)[0])
-        if not self.calm_moment():
-            return False
-        stance = self.stance()                    # the feet slide side by side and apart (they walk close together), but
-        if stance:                                # the toes stay as they point: turning them turned the whole body
-            stance = {sd: (0.0, None, toe) for sd, (_, _, toe) in stance.items()}
-        stand = self.planted_pose(self._stand_pose, stance) if stance else self._stand_pose
-        legs = [(0.0, self.legs_now()), (0.6, stand), (1.4, stand)]
-        arms = [(0.0, self.arms_now()), (0.6, [0.0, 0.0, -0.2, -0.2])]
-        return self._run_balanced(legs, arms, 1.4, gate_from=0.3, lo=0.0, hi=0.08, max_s=4.0)
+        for _ in range(4):
+            if not self.calm_moment():
+                return False
+            stance = self.stance()                # the feet slide side by side and apart (they walk close together), but
+            if stance:                            # the toes stay as they point: turning them turned the whole body
+                stance = {sd: (0.0, None, toe) for sd, (_, _, toe) in stance.items()}
+            stand = self.planted_pose(self._stand_pose, stance) if stance else self._stand_pose
+            legs = [(0.0, self.legs_now()), (0.6, stand), (1.4, stand)]
+            arms = [(0.0, self.arms_now()), (0.6, [0.0, 0.0, -0.2, -0.2])]
+            if self._run_balanced(legs, arms, 1.4, gate_from=0.3, lo=0.0, hi=0.08, max_s=4.0, bail=0.06):
+                return True
+            if not self.tipping:
+                return False
+            for _ in range(int(1.0 / E.DT)):      # going over backwards, stiff on its feet: the walk catches it with a
+                if self.step(arms=[0.0, 0.0, -0.2, -0.2]):       # step, and once more
+                    return False
+        return False
 
     def com_side(self):
         """Centre of mass to the left (+) of the midpoint between the feet (m), and its sideways speed (m/s)."""

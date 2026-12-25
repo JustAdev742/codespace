@@ -217,12 +217,14 @@ def full_xml(visual, seat_collision, leg_joints, arm_joints):
   </sensor>
 </mujoco>"""
 TRIM = (-0.02, -0.07, -0.01)        # told to stand still, its walking policy slides sideways: this command really holds it
-# a dining table, a coffee table, a small thing set down on a coffee table (see model.py): squatting for the last one, its
-# shins met the table's edge and it went over
-BENDS = [(0.75, (0.86, 0.70), 0.53), (0.55, (0.76, 0.95), 0.52), (0.42, (0.76, 0.95), 0.50)]
+# a dining table, a coffee table (see model.py)
+BENDS = [(0.75, (0.86, 0.70), 0.53), (0.55, (0.76, 0.95), 0.52)]
+TABLE_BENDS = [(0.42, (0.76, 0.95), 0.50)]      # over a coffee table also for the small and flat: squatting there its shins
+#                                                 met the table's edge and it went over (at the floor it squats)
 FRONT_ROOM = 0.27   # standing at furniture: its toes and thighs reach further forward than KESTREL's
 GAP = 0.26          # half the narrowest passage it takes (52 cm): between an armchair and a coffee table 45 cm apart it fell
-# Steps and stairs have a walk of their own (train/runs/h2x_steps: h2x4 trained on, on steps, told 0.3 to 1.0 m/s, feet
-# lifted 13 cm). The everyday walk steps down only from 0.7 m/s and climbed the house's stairs only when told 1.4.
+# Steps and stairs have a walk of their own (train/runs/h2x_steps: h2x4 trained on, on steps, told 0.25 to 0.9 m/s, feet
+# lifted 13 cm, paid for the way it makes). The everyday walk steps down only from 0.7 m/s and climbed the house's stairs
+# only when told 1.4; this one crosses them all from 0.4 m/s up, which is as fast as it may go near people.
 STEP_POLICY = "h2x_steps"
-STEP_SPEED, STAIR_SPEED = 0.55, 0.75    # m/s, over a single step and on a flight (either way, both 3 of 3 from 0.5 and 0.7)
+STEP_SPEED, STAIR_SPEED = 0.5, 0.7      # m/s, over a single step and on a flight

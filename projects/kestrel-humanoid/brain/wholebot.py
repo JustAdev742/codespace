@@ -532,6 +532,18 @@ class WholeBot(HB.HouseBot):
         w = dict(rot_w=15.0 if h.holding is not None and self.firm(h.holding) else 4.0)
         if h.holding is not None and self.turns(h.holding):
             w["turn_w"] = 1.0
+        if h.holding in HS.WATER_CAP and h.water.get(h.holding, 0.0) > 0.03 and b.mode != "reach":     # water in it: slowly,
+            x, y, yaw = h.robot_pose()                      # in short stretches, level all the way (raised in one swing of
+            p = h.hook_world()                              # the arm, a pot of 0.6 l lost a third of it on the way up)
+            c, s = math.cos(yaw), math.sin(yaw)
+            at = np.array([(p[0] - x) * c + (p[1] - y) * s, -(p[0] - x) * s + (p[1] - y) * c, p[2] - h.floor_z(x, y)])
+            to = np.array([ahead, -right, up])
+            n = int(math.ceil(float(np.linalg.norm(to - at)) / 0.04))
+            for k in range(1, n):
+                q = b.poser.solve(b.poser.stand, right=at + (to - at) * k / n, right_rot=R, offset=HOOK, freeze=OTHERS, **w,
+                                  like=b.near(b.pose(), ("right",)))
+                b.hold_arm("right", q[7:][S.R_ARM], secs=0.27)
+                self.run(0.27)
         q = b.poser.solve(b.poser.stand, right=np.array([ahead, -right, up]), right_rot=R, offset=HOOK, freeze=OTHERS, **w,
                            like=b.near(b.stream.now if b.mode == "reach" else b.pose(), ("right",)))
         if b.mode == "reach":                       # stand up with it first

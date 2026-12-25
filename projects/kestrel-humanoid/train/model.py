@@ -48,6 +48,7 @@ CROUCH = [(0.52, (0.56, 0.4)), (0.45, (0.52, 0.5)), (0.0, (0.48, 0.6))]
 # low tables: bent over at the hips with the shins nearly upright, clear of the table's edge (a squat pushed the knees
 # into it): from this handle height, (z_hip, torso pitch), the hook this far ahead. Bodies without it squat
 BENDS = [(0.42, (0.72, 0.95), 0.46)]
+TABLE_BENDS = []                  # the same, but only over a table top, not for something this high standing on the floor
 SIT_Z = 0.47                      # hip height above the ankle seated on the 46 cm chair (the sit and stand-up plans)
 STIFF_ANKLE = 1.0                 # extra ankle stiffness for planned whole-body motions (brain/skills.py World.stiff)
 WALK_POLICY, BODY_NAME = "s1fast", "KESTREL S1"     # the house's walking policy (train/runs/<name>) and the body's name
@@ -69,6 +70,7 @@ if _V in UNITREE:                    # Unitree H2-X (on the H2 model): model_h2x
     WALK_POLICY, BODY_NAME = H2X.WALK_POLICY, H2X.BODY_NAME
     FRONT_ROOM, STEP_SPEED = getattr(H2X, "FRONT_ROOM", 0.0), getattr(H2X, "STEP_SPEED", 0.4)
     TRIM, BENDS = getattr(H2X, "TRIM", (0.0, 0.0, 0.0)), getattr(H2X, "BENDS", [])
+    TABLE_BENDS = getattr(H2X, "TABLE_BENDS", [])
     STEP_POLICY = getattr(H2X, "STEP_POLICY", None)
     GAP = getattr(H2X, "GAP", 0.20)
     if hasattr(H2X, "STAIR_SPEED"):

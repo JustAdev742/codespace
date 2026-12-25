@@ -1085,7 +1085,7 @@ class HouseBot:
             return bend[2], REACH_RIGHT
         if not getattr(KM, "REACH_SOLVE", False):
             return (KM.CROUCH_FWD if low else REACH_FWD), REACH_RIGHT
-        key = (round(handle_rel, 2), bool(low))
+        key = (round(handle_rel, 2), bool(low), self.over_top)
         cache = self.__dict__.setdefault("_reach_cache", {})
         if key in cache:
             return cache[key]
@@ -1129,11 +1129,10 @@ class HouseBot:
         cache[key] = out
         return out
 
-    @staticmethod
-    def bends(handle_rel):
+    def bends(self, handle_rel):
         """How a handle this high is reached by bending over at the hips (a table) rather than squatting: (from what
         height, (hip height, pitch), how far ahead the hook works), or None."""
-        return next((b for b in KM.BENDS if handle_rel >= b[0]), None)
+        return next((b for b in KM.BENDS + (KM.TABLE_BENDS if self.over_top else []) if handle_rel >= b[0]), None)
 
     def arm_through(self, points, yaw):
         """Arm targets for a whole-body motion: the hook goes smoothly through [(time, world point), ...] while the body
@@ -1236,6 +1235,12 @@ class HouseBot:
 
     def pick(self, obj):
         """Find the object, walk up to it, hook its handle, lift it."""
+        try:
+            return self._pick(obj)
+        finally:
+            self.over_top = False
+
+    def _pick(self, obj):
         h = self.h
         name = HS.OBJECTS[obj][5][0]
         if h.holding is not None:
@@ -1250,6 +1255,7 @@ class HouseBot:
             hd = h.handle_of(obj)
             rel = hd[2] - h.floor_z(*hd[:2])
             low = rel < LOW_HANDLE
+            self.over_top = h.obj_pos(obj)[2] - HS.OBJECTS[obj][1][-1] - h.floor_z(*hd[:2]) > 0.15     # on a table
             fwd0, right = self.reach_offset(rel, low)           # crouched, the hook reaches less far ahead
 
             def stand_for(pt, prefer=None):
@@ -1756,9 +1762,18 @@ class HouseBot:
         h.e.d[0].eq_active[h.obj_eq[h.holding]] = 0
         h.holding = None
 
+    over_top = False        # working over a table top now, not at the floor (bends)
+
     def place(self, where):
         """Put what it holds on a surface (furniture name), in a room, on the floor here ('floor'), or hand it to a
-        person. High surfaces: raise the load, step up, lower it on, unhook. Low ones (coffee table, floor): crouch."""
+        person."""
+        try:
+            return self._place(where)
+        finally:
+            self.over_top = False
+
+    def _place(self, where):
+        """High surfaces: raise the load, step up, lower it on, unhook. Low ones (coffee table, floor): crouch."""
         h = self.h
         if h.holding is None:
             self.say("cant", why="I'm not holding anything")
@@ -1790,6 +1805,7 @@ class HouseBot:
             if f is None:
                 self.say("cant", why=f"I don't know a '{where}'")
                 return False
+            self.over_top = True
             top, label = f["top"], where
             low = top + half_h + hz - h.floor_z(*f["xy"]) < LOW_HANDLE
             fwd, right = self.reach_offset(top + half_h + hz - h.floor_z(*f["xy"]), low)

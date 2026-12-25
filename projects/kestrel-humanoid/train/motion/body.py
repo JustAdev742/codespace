@@ -437,14 +437,16 @@ class Body:
     def ground(self):
         return float(self.floor_z(self.d.qpos[0], self.d.qpos[1]))
 
-    def hold_arm(self, side, angles):
-        """Keep an arm at these 7 angles whatever the body does (carrying); None gives it back to the movement."""
+    def hold_arm(self, side, angles, secs=None):
+        """Keep an arm at these 7 angles whatever the body does (carrying); None gives it back to the movement. secs: how
+        long to take getting there (else as fast as 2.5 rad/s takes it)."""
         a = self.arms.setdefault(side, dict(goal=self.stream.now[7:][self.arm(side)].copy(), w=0.0, on=False))
         if angles is not None and a["w"] <= 0:
             a["goal"] = self.stream.now[7:][self.arm(side)].copy()
         a["on"] = angles is not None
         if angles is not None:
             a["to"] = np.asarray(angles, float)
+            a["rate"] = 2.5 if secs is None else min(2.5, float(np.abs(a["to"] - a["goal"]).max()) / max(secs, DT))
 
     def take_arms(self):
         """Arms held as told go over to the movement, from exactly where they are."""
@@ -625,7 +627,8 @@ class Body:
         for side, a in self.arms.items():
             a["w"] = float(np.clip(a["w"] + (DT if a["on"] else -DT) / 0.6, 0, 1))
             if "to" in a:
-                a["goal"] += np.clip(a["to"] - a["goal"], -2.5 * DT, 2.5 * DT)
+                left = a["to"] - a["goal"]              # all joints in step: each at its own pace, they tipped what it held
+                a["goal"] += left * min(1.0, a.get("rate", 2.5) * DT / max(float(np.abs(left).max()), 1e-9))
             w, i = ease(a["w"]), self.arm(side)
             rq[:, i] = rq[:, i] * (1 - w) + a["goal"] * w
             rdq[:, i] *= 1 - w

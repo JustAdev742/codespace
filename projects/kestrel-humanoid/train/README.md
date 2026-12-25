@@ -338,27 +338,31 @@ python train.py --task standup --variant s1body --name standup6 --init standup5 
 python eval_standup.py --run standup6 --episodes 64
 ```
 
-## A separate walk for steps and stairs (H2-X, `--forward`, `--lift`)
+## A separate walk for steps and stairs (H2-X, `--forward`, `--lift`, `--progress`)
 
 The H2-X's everyday walk (`h2x4`) hesitated at height changes: it stepped down only when told at least 0.7 m/s, and up
 the house's staircase (12 risers of 10 cm) it got only when told 1.4 m/s, falling two times in three. Near people it may
-do at most 0.4 m/s. `h2x_steps` is the same policy trained further on steps only, about two hours in two runs, with two
-options added for it:
+do at most 0.4 m/s. `h2x_steps` is the same policy trained further on steps only, about 2.75 hours in three runs, with
+three options added for it:
 
-* `--forward 0.3,1.0`: forward commands only, over that range, so slow approaches to a riser are practised;
-* `--lift 1.6`: the reference swing and the minimum sole clearance are 1.6 times higher (13 cm instead of 8).
+* `--forward 0.25,0.9`: forward commands only, over that range, so slow approaches to a riser are practised;
+* `--lift 1.6`: the reference swing and the minimum sole clearance are 1.6 times higher (13 cm instead of 8);
+* `--progress 1.0`: a reward for the share of the commanded way it really makes. Without it, told 0.4 m/s and standing
+  still at the edge of a step, it kept over half of the speed-tracking reward, and that is what it learned to do.
 
 Measured in the house (`brain/`), three attempts at each speed, stopping at a stall or a fall:
 
-| | everyday walk `h2x4` | `h2x_steps` |
-|---|---|---|
-| Up the staircase | 1 of 3 at 1.4 m/s; stalls slower | 3 of 3 at each of 0.7, 0.8, 0.9 and 1.0 m/s; 1 of 3 at 0.6; stalls at 0.5 and below |
-| Down the staircase | 3 of 3 at 1.4 m/s | 3 of 3 at 0.5, 0.6, 0.7, 0.8 and 1.0 m/s; 2 of 3 at 0.9; stalls at 0.4 and below |
-| Single steps (patio, lounge), both ways | steps down from 0.7 m/s | 3 of 3 at 0.5 and 0.6 m/s; the lounge step down stalls at 0.3 and 0.4 |
+| | everyday walk `h2x4` | step walk before `--progress` | `h2x_steps` as shipped |
+|---|---|---|---|
+| Up the staircase | 1 of 3 at 1.4 m/s; stalls slower | 3 of 3 from 0.7 m/s; 1 of 3 at 0.6; stalls slower | 3 of 3 at each of 0.4, 0.5, 0.6, 0.7 and 0.8 m/s; 2 of 3 at 0.3 (one stall) |
+| Down the staircase | 3 of 3 at 1.4 m/s | 3 of 3 from 0.5 m/s except 0.9 (2 of 3); stalls slower | 3 of 3 at each speed from 0.3 to 0.8 m/s |
+| Single steps (patio, lounge), both ways | steps down from 0.7 m/s | 3 of 3 at 0.5 and 0.6 m/s; the lounge step down stalls slower | 12 of 12 at each speed from 0.3 to 0.8 m/s |
 
-The house switches to it while the floor ahead or underfoot is uneven (`STEP_POLICY`, `STEP_SPEED` 0.55 m/s and
-`STAIR_SPEED` 0.75 m/s in `model_h2x.py`), and back to the everyday walk a second after.
+The shipped one did 107 of 108 crossings without a fall. The house switches to it while the floor ahead or underfoot is
+uneven (`STEP_POLICY`, `STEP_SPEED` 0.5 m/s and `STAIR_SPEED` 0.7 m/s in `model_h2x.py`), and back to the everyday walk
+a second after.
 
 ```bash
-python train.py --name h2x_steps --variant h2x --init h2x4 --terrain climb --forward 0.3,1.0 --lift 1.6 --workers 3 --hours 2
+python train.py --name steps1 --variant h2x --init h2x4 --terrain climb --forward 0.3,1.0 --lift 1.6 --workers 3 --hours 2
+python train.py --name steps2 --variant h2x --init steps1 --terrain climb --forward 0.25,0.9 --lift 1.6 --progress 1.0 --stand-frac 0.05 --workers 3 --hours 0.75
 ```
