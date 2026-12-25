@@ -156,12 +156,13 @@ class WholeBot(HB.HouseBot):
 
     def _lane(self, at, heading):
         """Where to stand before a step, and which way to cross it: square to it, straight ahead if there is elbow room on
-        both sides, else beside it. (A thigh against the cabinet next to the step pushed it over.)"""
+        both sides, for what it carries too, else beside it. (A thigh against the cabinet next to the step pushed it over.)"""
         h = self.h
         n = np.array([-math.sin(heading), math.cos(heading)])
         s = np.arange(0.0, 1.4, 0.05)
         room = lambda p, grid: min(h.read(grid, *c) for c in p)                                     # noqa: E731
         best = (0.0, np.asarray(at, float), heading)
+        load = None if h.holding is None else max(HS.OBJECTS[h.holding][1][:-1])      # carried on the right
         for off in sorted(np.arange(-0.6, 0.61, 0.05), key=abs):
             to = self._square(at + off * n, heading)
             if to is None or abs(HB.wrap(to - heading)) > 1.0:
@@ -173,6 +174,9 @@ class WholeBot(HB.HouseBot):
                 here = at + off * n + max(0.0, s[edge[0]] - 0.4) * u
                 p = p[max(0, edge[0] - 3):edge[0] + 9]          # from just before the step to where it ends up
                 free = min(room(p, h.static_dist), 0.5) + min(room(p, h.step_corner), 0.4) - 0.1 * abs(off)
+                if load is not None:                # (a vacuum cleaner caught between its thigh and the sofa pushed it over)
+                    right = np.array([math.sin(to), -math.cos(to)])
+                    free += 3.0 * min(room(p + 0.27 * right, h.static_dist) - load, 0.12)
                 if free > best[0] + 0.02:
                     best = (free, here, to)
         return best[1:]
