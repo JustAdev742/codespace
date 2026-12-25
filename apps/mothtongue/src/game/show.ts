@@ -11,7 +11,9 @@ import { Hoop } from '../render/hoop.ts';
 import { Loose } from '../render/loose.ts';
 import { CUTS } from '../render/legend.ts';
 import { Away, Lamb, Rudeness, nurse } from '../render/carried.ts';
+import { CitySet } from '../render/cityset.ts';
 import { Colossus } from '../render/colossus.ts';
+import { Grand } from '../render/grand.ts';
 import { Duel } from '../render/duel.ts';
 import { Locals } from '../render/locals.ts';
 import { hash } from '../render/noise.ts';
@@ -23,12 +25,14 @@ import { UplandSet, blankAt } from '../render/upland.ts';
 import { Label } from '../render/label.ts';
 import { FieldSet, GOLD_LAYER, ONLY, SHADE_LAYER, shadeMat } from '../render/set.ts';
 import { Board } from '../render/draft.ts';
+import { Snow } from '../render/snow.ts';
 import { Told } from '../render/told.ts';
 import { ValleySet, makeBank } from '../render/valley.ts';
 import { Hung } from '../render/fireside.ts';
 import { TallCoat } from '../render/tallcoat.ts';
 import { Word } from '../render/word.ts';
 import { HIM } from '../sim/gap.ts';
+import { IT } from '../sim/reckon.ts';
 import { LARK } from '../sim/fair.ts';
 import { bodyBy } from '../sim/powers.ts';
 import { GONE } from '../sim/upland.ts';
@@ -49,6 +53,7 @@ import { clamp, forward, lerp, smooth, wrap, yawTo, type Vec3 } from '../sim/vec
 import { Body } from '../render/body.ts';
 import { thinner } from '../render/coarse.ts';
 import { Underfoot } from '../render/underfoot.ts';
+import { LOOKS_UP } from './city.ts';
 import type { Country } from './cast.ts';
 import { AWAY_FOR, Pane, type Worn } from './pane.ts';
 import type { Take } from './take.ts';
@@ -328,6 +333,7 @@ export class Show {
   private pretend(world: World, dt: number, slow: number, alpha: number): void {
     const { rival } = this;
     if (!rival) return;
+    if (this.grand?.here) return;
     const { a, told } = rival;
     const [one, she] = [this.told[0], this.heroes[0]];
     const r = world.rival;
@@ -354,6 +360,100 @@ export class Show {
     told.update(world, r, slow, dt);
     a.body.mesh.visible = a.body.shade.visible = told.hidden < 0.5;
     wornOf(a.body).value = Math.max(a.thin, told.legend.thin);
+  }
+
+  /** Tenter, and who is to be found there; and what everybody else has come to see. */
+  async further(made: Country): Promise<void> {
+    if (this.city || !this.upland || !this.rival) return;
+    const breath = this.breather();
+    const locals = await this.people(made, breath);
+    const city = new CitySet(made.things);
+    await breath();
+    this.upland.city = city;
+    this.upland.group.add(city.group);
+    const { a, told } = this.rival;
+    const grand = await Grand.sew(a.body.made, a, told, SHADE_LAYER, breath);
+    await breath();
+    this.scene.add(grand.group, this.snow.mesh);
+    await this.hand([city.group, locals.group, grand.group, this.snow.mesh], breath);
+    this.grand = grand;
+    this.city = city;
+  }
+  city: CitySet | null = null;
+  grand: Grand | null = null;
+  private readonly snow = new Snow();
+  private hooked: World['cost'] = null;
+
+  /** What there is on the hooks, all along the side of the road; and over the hills from each of them, whoever said it. */
+  private hooks(world: World, dt: number): void {
+    const { city } = this;
+    const c = world.cost;
+    if (!city || !c || !city.group.visible) {
+      this.hooked = null;
+      return;
+    }
+    const { cloths } = city;
+    const { pieces } = c.kept;
+    if (this.hooked !== c) {
+      this.hooked = c;
+      if (c.scene === 'city' || c.scene === 'chair') city.stand(pieces.length);
+      cloths.hang(pieces, [], c.kept.just);
+      if (c.scene === 'city')
+        pieces.forEach((p, i) => {
+          if (p.off || p.fast) return;
+          const a = cloths.middle(i, new THREE.Vector3());
+          a.y += 0.62;
+          const to = p.said.truth;
+          const d = new THREE.Vector3(to.x - a.x, 0, to.z - a.z).normalize();
+          const b = a.clone().addScaledVector(d, 74);
+          b.y += 17;
+          this.gold.floss.add({
+            width: 0.034, color: [0.66, 0.37, 0.075], glow: 0.3, loose: 0.05,
+            live: (s, by) => {
+              s.a.copy(a);
+              s.b.copy(b);
+              s.c.lerpVectors(a, b, 0.42).y -= 9.5;
+              // Taken back, or sewn down: either way there is nobody on the other end of it.
+              if (p.off || p.fast) s.tail = Math.min(1, s.tail + by * 0.34);
+              return this.hooked === c && s.tail < 1;
+            },
+          });
+        });
+    }
+    pieces.forEach((p, i) => {
+      if (p.off && p.said.part !== c.kept.just) cloths.lose(i);
+      if (p.fast) cloths.fasten(i);
+    });
+    cloths.update(this.r, dt, (hero) => this.likenessOf(hero) ?? this.likenessOf(0));
+  }
+
+  /** It was all of that, and now it is a lot of thread. */
+  private comesOff(world: World, part: string): void {
+    const { grand } = this;
+    const r = world.rival;
+    const p = world.cost?.kept.pieces.find((q) => q.said.part === part && q.off);
+    if (!grand || !r || !p) return;
+    const k = grand.tall;
+    const [wide, high] = extent(p.said) ?? [0.9, 1.8];
+    const [low, top] = ({ head: [1.45, Math.max(1.9, high)], hands: [0.55, 1.5], back: [0.45, Math.max(1.7, high)], feet: [0.02, 0.55], shadow: [0.1, 1.85] } as const)[p.said.part];
+    this.snow.fall(grand.told.threadOf(p.said.thing), { x: r.pos.x, z: r.pos.z, yaw: r.yaw, wide: Math.min(1.5, wide) * k, deep: 0.8 * k, low: r.pos.y + low * k, high: r.pos.y + top * k }, r.pos.y + 0.03);
+  }
+
+  /** All forty feet of it, or as much of it as there is left. It is seen to first, because of who it might have hold of. */
+  private towers(world: World, dt: number, slow: number, alpha: number): void {
+    const { rival, grand } = this;
+    const it = world.cost?.it;
+    const r = world.rival;
+    if (!grand || !rival) return;
+    if (!it || !r) return grand.away();
+    const t = (rival.at ??= track(r.pos, r.yaw));
+    const at = { x: lerp(t.px, t.x, alpha), y: lerp(t.py, t.y, alpha), z: lerp(t.pz, t.z, alpha) };
+    // Nobody has looked up yet, and nobody is to know that there is anything up there.
+    const { cost } = world;
+    const seen = !(cost?.scene === 'city' && (cost.part === 'road' || cost.part === 'desk' || (cost.part === 'mark' && cost.t < LOOKS_UP)));
+    grand.update(world, r, it, at, t.pyaw + wrap(t.yaw - t.pyaw) * alpha, dt, slow, this.cam.position, this.wind, seen, this.staged !== null);
+    rival.a.body.mesh.visible = rival.a.body.shade.visible = false;
+    if (rival.a.body.far) rival.a.body.far.visible = false;
   }
 
   /** The shape of the whole picture, however much of it anybody has got. */
@@ -931,6 +1031,7 @@ export class Show {
     for (const r of this.rude) r.clear();
     this.rumour?.begin();
     this.hung?.begin();
+    this.snow.clear();
     this.set.tracks.begin(world);
   }
 
@@ -967,6 +1068,7 @@ export class Show {
       const [one, she] = [this.told[0], this.heroes[0]];
       if (one && she) this.duel.event(e, { legend: one.legend, body: she.body }, { legend: rival.told.legend, body: rival.a.body });
     }
+    if (e.type === 'cost' && e.act === 'falls' && e.part) this.comesOff(world, e.part);
     this.gold.event(world, e);
     this.fx.event(world, e);
     this.rumour?.event(world, e);
@@ -978,8 +1080,9 @@ export class Show {
     if (e.type === 'say') {
       const loud = e.how === 'shout' ? 1 : e.how === 'mutter' ? 0.25 : 0.55;
       if (e.how === 'hero') this.heroes[-1 - e.who]?.face.say(e.text, loud);
+      else if (e.who === IT) rival?.a.face.say(e.text, loud);
       // One line, and as many mouths as want to join in.
-      else for (const who of [e.who, ...(e.with ?? [])]) (who === LARK && world.rival ? rival?.a : (this.folk[who] ?? this.locals?.actors.get(who)))?.face.say(e.text, loud);
+      else for (const who of [e.who, ...(e.with ?? [])]) (who === LARK && world.rival && !world.cost ? rival?.a : (this.folk[who] ?? this.locals?.actors.get(who)))?.face.say(e.text, loud);
       this.colossus?.event(e);
     } else if (e.type === 'giant') {
       this.colossus?.event(e);
@@ -1031,7 +1134,10 @@ export class Show {
     } else {
       const body = this.bodyOf(who);
       if (!body) return null;
-      body.joint(BONE.head, p);
+      const it = who === IT ? this.grand : null;
+      const size = it?.tall ?? body.size;
+      if (it) it.point(BONE.head, p);
+      else body.joint(BONE.head, p);
       if (p.lengthSq() < 1e-9) return null;
       // They were in the way of the picture, and have been asked to step out of it.
       if (who >= 0 && this.staged && wornOf(body).value > 0.6) return { x: 0, y: 0.5, r: 1, mouth: null, far: 1, behind: true };
@@ -1044,11 +1150,11 @@ export class Show {
       // In profile will do.
       if (front.dot(from) > -0.3) {
         // Where it opens, which is lower down than where it is hung.
-        const m = body.joint(BONE.jaw, new THREE.Vector3()).addScaledVector(front, 0.13 * body.size).addScaledVector(this.spot4.set(e[4], e[5], e[6]).normalize(), -0.034 * body.size).project(this.cam);
+        const m = (it ? it.point(BONE.jaw, new THREE.Vector3()) : body.joint(BONE.jaw, new THREE.Vector3())).addScaledVector(front, 0.13 * size).addScaledVector(this.spot4.set(e[4], e[5], e[6]).normalize(), -0.034 * body.size).project(this.cam);
         if (m.z < 1) mouth = { x: m.x * 0.5 + 0.5, y: 0.5 - m.y * 0.5 };
       }
-      p.y += (who === HIM && this.colossus?.speaks ? 0.5 : 0.36) * body.size;
-      wide *= body.size;
+      p.y += (who === HIM && this.colossus?.speaks ? 0.5 : 0.36) * size;
+      wide *= size;
     }
     const v = p.applyMatrix4(this.cam.matrixWorldInverse);
     const far = -v.z;
@@ -1063,8 +1169,9 @@ export class Show {
   /** Whoever that is, if they are anywhere they could be seen. */
   private bodyOf(who: number): Body | null {
     if (who === HIM && this.colossus?.speaks) return this.colossus.body;
+    if (who === IT) return this.grand?.here ? this.grand.actor.body : null;
     if (who < 0) return this.heroes[-1 - who]?.body ?? null;
-    if (who === LARK && this.rival?.at) return this.rival.a.body;
+    if (who === LARK && this.rival?.at && !this.grand?.here) return this.rival.a.body;
     const f = this.folk[who];
     if (f) return f.body.shade.visible ? f.body : null;
     const a = this.locals?.actors.get(who);
@@ -1172,6 +1279,7 @@ export class Show {
   private sit(who: number, body: Body): void {
     const { r, set } = this;
     const big = who === BIG ? this.colossus : null;
+    const gold = who === IT ? this.grand : null;
     const less = big?.sits();
     const head = body.boneMatrix(BONE.head);
     const e = head.elements;
@@ -1184,7 +1292,7 @@ export class Show {
     const size = Math.hypot(e[4], e[5], e[6]);
     const tall = (frame.crown - frame.chin) * size;
     const mid = ((frame.crown + frame.chin) / 2 - rest.joint[BONE.head][1]) * size;
-    const at = body.joint(BONE.head, new THREE.Vector3()).addScaledVector(up, mid + tall * 0.1);
+    const at = (gold ? gold.point(BONE.head, new THREE.Vector3()) : body.joint(BONE.head, new THREE.Vector3())).addScaledVector(up, mid + tall * 0.1);
     const cam = new THREE.PerspectiveCamera(2 * THREE.MathUtils.radToDeg(Math.atan((tall * 0.76) / 2.19)), 1, 0.1, 20);
     cam.position.copy(at).addScaledVector(front, 2.05).addScaledVector(side, 0.75);
     // Up under the hood, or the brim: there is somebody in there.
@@ -1203,13 +1311,13 @@ export class Show {
     const n = 192;
     const to = new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType });
     const { mesh } = body;
-    const all = big?.sitters ?? [mesh];
+    const all = gold ? [gold.gold.thread, gold.gold.cloth] : (big?.sitters ?? [mesh]);
     const shown = all.map((m) => m.visible);
     for (const m of all) {
       m.visible = true;
       m.layers.enable(SITTING);
     }
-    const done = less ?? body.sits();
+    const done = less ?? (gold ? (): void => undefined : body.sits());
     const auto = r.shadowMap.autoUpdate;
     r.shadowMap.autoUpdate = false;
     const seen = night.uSeen.value.w;
@@ -1361,6 +1469,7 @@ export class Show {
     this.wind.copy(night.uWind.value);
     Body.lens.copy(this.cam.position);
     Face.posing = this.staged !== null;
+    this.towers(world, dt, slow, alpha);
     world.heroes.forEach((h, i) => {
       const a = this.heroes[i];
       const t = this.heroTrack[i];
@@ -1383,6 +1492,12 @@ export class Show {
         at.z = thirsty.pos.z - f.z * 0.42 + f.x * 0.46;
         at.y = world.ground(at.x, at.z);
         yaw = Math.atan2(f.x, f.z) + 0.1;
+      }
+      if (h.state === 'dangle' && this.grand?.here) {
+        // By the hood, from wherever its finger and thumb have really got to.
+        const { pinch } = this.grand;
+        const f = forward(yaw);
+        Object.assign(at, { x: pinch.x + f.x * 0.13, y: pinch.y - 1.6, z: pinch.z + f.z * 0.13 });
       }
       a.update(world, h, at, yaw, dt, this.wind, world.first ? (this.locals?.actors.get(MARL)?.body ?? null) : null);
       // Backed right up against something: she thins out too, rather than fill the picture with coat.
@@ -1528,7 +1643,13 @@ export class Show {
     const lens = Math.tan((p.cam.fov * Math.PI) / 360) / Math.tan((50 * Math.PI) / 360);
     const small = this.small * (this.views.length > 1 ? HALVED : 1);
     this.told.forEach((t, i) => t.group.visible && t.seen(p.cam.position.distanceTo((this.heroes[i] as HeroActor).body.pos) * lens * small));
-    if (this.rival?.at) this.rival.told.seen(p.cam.position.distanceTo(this.rival.a.body.pos) * lens * small);
+    if (this.grand?.here) {
+      // As near as the nearest of it is.
+      const b = this.rival?.a.body as Body;
+      const [dx, dz] = [p.cam.position.x - b.pos.x, p.cam.position.z - b.pos.z];
+      const tall = this.grand.tall;
+      this.grand.seen(Math.hypot(Math.max(0, Math.hypot(dx, dz) - 0.3 * tall), p.cam.position.y - clamp(p.cam.position.y, b.pos.y, b.pos.y + 1.7 * tall)) * lens * small);
+    } else if (this.rival?.at) this.rival.told.seen(p.cam.position.distanceTo(this.rival.a.body.pos) * lens * small);
   }
 
   /** The light there is from her, or the lamp that somebody is holding up for her; and there is only one of it, so if there are two of them the brighter has it. */
@@ -1619,6 +1740,8 @@ export class Show {
         set.sky.intensity *= 1 + 0.7 * smooth((-this.day(world) - 0.3) / 0.6);
         this.edge = u.hem.edge;
         set.tracks.blank(GONE.x, GONE.z, u.hem.edge + 8.8);
+        this.hooks(world, dt);
+        this.snow.update(dt);
         return;
       }
     }
@@ -1696,7 +1819,7 @@ export class Show {
     const w = wornOf(body);
     if (this.staged) {
       // Whoever was asked to step out of it has. And anybody who has wandered across the front of it since is not there either.
-      const across = near < (w.value > 0.5 ? 1.3 : 1.05) || (t > 0 && t < len - 1.1 && off < (w.value > 0.5 ? 0.62 : 0.45));
+      const across = this.staged.crowd ? near < 0.62 : near < (w.value > 0.5 ? 1.3 : 1.05) || (t > 0 && t < len - 1.1 && off < (w.value > 0.5 ? 0.62 : 0.45));
       const want = this.staged.out.has(who) || (across && who !== this.staged.witness) ? 1 : 0;
       w.value = p.settled ? clamp(w.value + Math.sign(want - w.value) * dt * 5, 0, 1) : want;
       return;

@@ -1045,6 +1045,20 @@ export class Told {
     }
   }
 
+  /** Everything that any of it hangs on, but for her own bones. */
+  *rigs(): Iterable<Rig> {
+    yield* [this.blaze, this.wing, this.arm, this.bird, this.horn, this.big, this.path, this.gate, this.haze, this.ford, this.pal, this.pair];
+    for (const m of this.legend.made.values()) yield m.rig;
+  }
+
+  /** Whatever there is of that one thing, for anybody who wants to know what colours it was done in. */
+  threadOf(thing: ThingId): Embroidery | null {
+    const own = (this.forms as Partial<Record<ThingId, Embroidery[]>>)[thing]?.[0];
+    if (own) return own;
+    for (const [cut, m] of this.legend.made) if (cut === thing || cut.startsWith(`${thing} `)) return m.e;
+    return null;
+  }
+
   /** How many stitches are out there at this moment. */
   get stitches(): number {
     return [...Object.values(this.forms).flat(), ...[...this.legend.made.values()].map((m) => m.e)].reduce((n, e) => n + (e.thread.visible && e.group.visible ? e.count : 0), 0);

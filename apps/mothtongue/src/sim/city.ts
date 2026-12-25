@@ -68,7 +68,7 @@ const round = (id: string, u: number, v: number, r: number, high: number): Solid
   id, ...inTown(u, v), yaw: 0, hx: 0, hz: 0, r, y0: SQUARE - 2, y1: SQUARE + high, stand: false, blocks: high > 1.6, breaks: false, low: false,
 });
 
-export function solidsOfCity(): Solid[] {
+export function solidsOfCity(frames: number = FRAMES.length): Solid[] {
   const { half, v, deep } = ARCHWAY;
   return [
     box('citywall0', -WALL.half, -half, v - deep, v + deep, WALL.high),
@@ -78,7 +78,7 @@ export function solidsOfCity(): Solid[] {
     box('plinth', PLINTH.u - PLINTH.h, PLINTH.u + PLINTH.h, PLINTH.v - PLINTH.h, PLINTH.v + PLINTH.h, PLINTH.high, { stand: true }),
     ...STALLS.map((s, i) => box(`citystall${i}`, s.u - STALL.deep, s.u + STALL.deep, s.v - STALL.half, s.v + STALL.half, STALL.high)),
     box('citytrough', TROUGH.u - TROUGH.hu, TROUGH.u + TROUGH.hu, TROUGH.v - TROUGH.hv, TROUGH.v + TROUGH.hv, TROUGH.high, { stand: true }),
-    ...FRAMES.map((f, i) => {
+    ...FRAMES.slice(0, frames).map((f, i) => {
       const at = inTown(f.u, f.v);
       return { ...round(`frame${i}`, f.u, f.v, 0, 0), yaw: townYaw(f.turn), hx: FRAME.half + 0.1, hz: 0.12, y0: uplandY(at.x, at.z) - 1, y1: uplandY(at.x, at.z) + FRAME.top, blocks: false };
     }),

@@ -4,21 +4,14 @@
 import { LARK, WHEN, hours, type Fair } from '../sim/fair.ts';
 import { SITS, STAGE, STALL } from '../sim/fairground.ts';
 import type { Hero, World } from '../sim/types.ts';
-import { SQUARE, inTown, toTown, townYaw } from '../sim/valley.ts';
-import { flat, lerp, v3, type Vec3 } from '../sim/vec.ts';
+import { toTown, townYaw } from '../sim/valley.ts';
+import { flat, v3, type Vec3 } from '../sim/vec.ts';
 import { AFTER_ALL, TALK } from '../sim/words/fair.ts';
 import { soulBy } from '../sim/country.ts';
 import { idOf } from '../sim/souls.ts';
-import { Director, type Angle, type Next } from './director.ts';
+import { Director, at, mid, way, type Angle, type Next } from './director.ts';
 import { before, framed, type P } from './gate.ts';
 
-const at = (u: number, v: number, up: number): Vec3 => ({ ...inTown(u, v), y: SQUARE + up });
-/** A direction, in the square's own measure. */
-const way = (u: number, v: number, up = 0): Vec3 => {
-  const [a, o] = [inTown(u, v), inTown(0, 0)];
-  return v3(a.x - o.x, up, a.z - o.z);
-};
-const mid = (a: Vec3, b: Vec3, k = 0.5): Vec3 => v3(lerp(a.x, b.x, k), lerp(a.y, b.y, k), lerp(a.z, b.z, k));
 const TO_STAGE = townYaw(Math.PI);
 const BOARDS = STAGE.high;
 /** Who paid for one. */

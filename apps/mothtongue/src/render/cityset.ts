@@ -43,7 +43,7 @@ function paving(): THREE.Mesh {
       const [u, v] = [lerp(u0, u1, i / n), lerp(v0, v1, j / m)];
       const p = inTown(u, v);
       const w = wet(u, v);
-      pos.push(p.x, high(u, v) + 0.014 + noise3(u * 0.7, 2, v * 0.7) * 0.014 - w * 0.012, p.z);
+      pos.push(p.x, high(u, v) + 0.017 + noise3(u * 0.7, 2, v * 0.7) * 0.009 - w * 0.005, p.z);
       nor.push(0, 1, 0);
       const t = 0.74 + 0.4 * noise3(u * 0.5, 5, v * 0.5);
       col.push(stone[0] * t, stone[1] * t, stone[2] * t);
@@ -60,6 +60,7 @@ function paving(): THREE.Mesh {
   return ground(pos, nor, col, surf, bake, idx, paint({ ground: 'sett', bump: 1, key: 'sett', uniforms: { uMud: { value: new THREE.Vector3(...mixTint('stoneDark', 'earth', 0.4)) } } }));
 }
 
+const LAMPLIGHT = new THREE.Color('#ffbe74');
 const TALL = ['tallone', 'talltwo', 'tallthree'] as const;
 
 export class CitySet {
@@ -117,7 +118,7 @@ export class CitySet {
     lot([put('stoodsign', -2.9, -9.4, 0.25), put('theirbanner', -6.4, -12.9, 0.62), put('theirbanner', 7.4, -13.4, -0.5, { size: 0.9 })]);
     lot([put('trough', TROUGH.u, TROUGH.v, 0), put('handcart', 5.4, 9.3, 2.2), put('barrel', 4.6, 7.85, 0.4)]);
     this.cloths = new Stretched(made);
-    this.cloths.stand(FRAMES.map((f) => ({ ...cityAt(f.u, f.v), yaw: townYaw(f.turn) })));
+    this.stand(FRAMES.length);
     g.add(this.cloths.group);
 
     // Hers, which has a good deal in it, and nothing that anybody is allowed to touch.
@@ -143,6 +144,11 @@ export class CitySet {
     this.smoke = chimneySmoke(pots);
     g.add(this.smoke);
     g.visible = false;
+  }
+
+  /** There is one for everything that is said of her. */
+  stand(n: number): void {
+    this.cloths.stand(FRAMES.slice(0, n).map((f) => ({ ...cityAt(f.u, f.v), yaw: townYaw(f.turn) })));
   }
 
   /** The leaves of her shutters, from folded right back to not there being a window. */
@@ -176,6 +182,7 @@ export class CitySet {
     const day = world.country?.day ?? 1;
     this.glow.visible = indoors || day < -0.6;
     if (indoors) {
+      lent.lamp.color.copy(LAMPLIGHT);
       this.shut(c.company?.shut ?? 0);
       // A fire, that she keeps in herself; and there is a candle on the sill for anybody who wants to look in.
       const h = inTown(HEARTH.u - 0.28, HEARTH.v);
@@ -195,6 +202,19 @@ export class CitySet {
       lent.lamp.reach = 6;
       return true;
     }
+    const tall = c.it?.tall ?? 1;
+    if (tall > 2 && day > -0.6) {
+      // All that gold has to go somewhere, and where it goes is on to everybody's face.
+      const hot = c.kept.pieces.some((p) => !p.off && (p.said.thing === 'fire' || p.said.thing === 'hot'));
+      const [from, to] = [inTown(0.4, STANDS_AT.v + 3.6), inTown(0, 4.4)];
+      lent.lamp.at.set(from.x, SQUARE + 0.8 * tall, from.z);
+      lent.lamp.to.set(to.x, SQUARE + 0.9, to.z);
+      lent.lamp.color.set(hot ? '#ffa850' : '#ffc979');
+      lent.lamp.power = 62 * smooth((tall - 2) / 4) * (hot ? 1 + 0.07 * Math.sin(t * 9.1) + 0.05 * Math.sin(t * 17) : 1);
+      lent.lamp.reach = 44;
+      return true;
+    }
+    lent.lamp.color.copy(LAMPLIGHT);
     if (day < -0.6) {
       // Somebody has left a lamp at the clerk's desk, and gone home.
       const d = inTown(DESK.u + 0.1, DESK.v - 0.3);

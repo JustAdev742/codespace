@@ -480,7 +480,10 @@ export class Hoop {
     let who: Pick<Eyes, 'id' | 'pos'> | null = seen?.who ?? null;
     let cry: CryId | null = seen?.sight.cry ?? null;
     const said = !seen && free && !you ? this.wonder(world, h) : null;
-    if (said) who = said.auto || h.held.glimpse ? (said.who ?? { id: -9, pos: h.pos }) : null;
+    // She has nothing on, there, and nobody who sees anything else.
+    const plain = world.cost !== null && world.cost.scene !== 'back';
+    if (plain) who = null;
+    else if (said) who = said.auto || h.held.glimpse ? (said.who ?? { id: -9, pos: h.pos }) : null;
     else if (you && !who) {
       // They are only whoever they are, from here.
       if (h.held.glimpse && !world.country?.open && flat(you.pos, h.pos) < TOO_FAR) who = eyesOf(h);

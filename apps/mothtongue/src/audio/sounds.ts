@@ -1,6 +1,7 @@
 // Everything in the field that makes a noise, made from nothing.
 // Iron is never a bell: whatever rings here is cracked, short, and quarrels with itself.
 
+import { bell } from './bell.ts';
 import { Filter, RATE, between, body, breath, dice, ease, filter, finish, loop, mix, pluck, push, ring, silence, thud, type Mode, type Rand } from './dsp.ts';
 import { homely } from './homely.ts';
 import { uphill } from './uphill.ts';
@@ -706,6 +707,7 @@ export const RECIPES = {
   ...homely,
   ...uphill,
   clank: one(clank, 5),
+  bell: one(bell),
   swing: { of: 3, make: (r, n) => ([whoosh(210, 640, 0.27), whoosh(240, 760, 0.25), whoosh(170, 560, 0.36)][n] as Make)(r, n) } as Recipe,
   hit: one(knock(false), 4),
   heavy: one(knock(true), 3),

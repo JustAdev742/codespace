@@ -11,6 +11,7 @@ import { flat, lerp, smooth, type Vec3 } from '../sim/vec.ts';
 import { Eye } from './camera.ts';
 import { Ear } from './ear.ts';
 import { Evening } from './evening.ts';
+import { City } from './city.ts';
 import { FairShow } from './fairshow.ts';
 import { Company } from './company.ts';
 import { Pass } from './pass.ts';
@@ -68,6 +69,8 @@ export class Night {
   readonly pass = new Pass();
   /** And the ones there are of market day. */
   readonly market = new FairShow();
+  /** And of everything after that. */
+  readonly city = new City();
   /** And one for when she stops to listen. */
   readonly ear = new Ear();
   /** While this is true nobody's hands are on her. */
@@ -148,6 +151,7 @@ export class Night {
     this.company.again();
     this.pass.again();
     this.market.again();
+    this.city.again();
     this.ear.again();
     this.paused = false;
     this.hands = true;
@@ -166,6 +170,7 @@ export class Night {
     const input = { thump: (a: number, b: number, ms: number): void => this.handsOf(n)?.thump(a, b, ms) };
     show.event(world, e);
     for (const l of this.listeners) l.event(world, e);
+    if (e.type === 'say') this.city.hears(world, e.who, e.text);
     switch (e.type) {
       case 'pose': {
         // Whoever is about to say it, and her, and what is behind her. If there is nowhere to see all that from, the camera goes round as far as it can.
@@ -301,6 +306,15 @@ export class Night {
         // Once, on the top of her head.
         input.thump(0.3, 0.2, 90);
         break;
+      case 'cost': {
+        const hard = { stoops: 0.35, grab: 0.7, out: 0.3, falls: 0.75, hangs: 0.3, shutter: 0.25 }[e.act] ?? 0;
+        if (hard > 0) {
+          eye.jolt(hard);
+          input.thump(Math.min(1, hard * 1.3), 0.6, e.act === 'falls' ? 900 : 260);
+        } else if (e.act === 'seen') input.thump(0.2, 0.7, 1600);
+        else if (e.act === 'given' || e.act === 'fast' || e.act === 'says' || e.act === 'laughs') input.thump(0.2, 0.3, 160);
+        break;
+      }
       default:
     }
   }
@@ -315,7 +329,7 @@ export class Night {
 
   /** Whichever of those there is. */
   get staged(): Take | null {
-    return this.cut?.on ? this.cut.take : (this.last.take ?? this.arrival.take ?? this.evening.take ?? this.pass.take ?? this.market.take ?? this.company.take);
+    return this.cut?.on ? this.cut.take : (this.last.take ?? this.arrival.take ?? this.evening.take ?? this.pass.take ?? this.market.take ?? this.city.take ?? this.company.take);
   }
 
   /** What to look at: whatever somebody has arranged, and otherwise what the player is looking at. She walks out of a picture on the road; she doesn't blink out of it. */
@@ -379,9 +393,10 @@ export class Night {
       this.company.update(world, h, dt, false, aspect);
       this.pass.update(world, h, dt, about, aspect);
       this.market.update(world, h, dt, about, aspect);
-      for (const d of [this.pass, this.market]) if (d.then !== null) eye.face(d.then);
+      this.city.update(world, h, dt, about, aspect);
+      for (const d of [this.pass, this.market, this.city]) if (d.then !== null) eye.face(d.then);
       if (this.evening.then !== null) eye.face(this.evening.then);
-      if (this.evening.cuts || this.pass.cuts || this.market.cuts) this.given = null;
+      if (this.evening.cuts || this.pass.cuts || this.market.cuts || this.city.cuts) this.given = null;
       const { staged } = this;
       if (staged) staged.hero = h.id;
       this.eyes.forEach((e, n) => {
@@ -423,7 +438,7 @@ export class Night {
       if (two) {
         this.given = null;
         for (const k of this.eyes.keys()) show.look(this.halfOf(k), k);
-      } else show.look(this.view((this.cut?.on ? this.cut.shot() : null) ?? this.last.shot() ?? this.arrival.shot() ?? this.evening.take ?? this.pass.take ?? this.market.take ?? this.company.take ?? shot ?? null, dt, eye));
+      } else show.look(this.view((this.cut?.on ? this.cut.shot() : null) ?? this.last.shot() ?? this.arrival.shot() ?? this.evening.take ?? this.pass.take ?? this.market.take ?? this.city.take ?? this.company.take ?? shot ?? null, dt, eye));
       show.animate(world, dt, a);
       for (const f of this.after) f(dt);
     }

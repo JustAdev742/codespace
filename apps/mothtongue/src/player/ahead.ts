@@ -73,6 +73,7 @@ export function toTheEnd(q: URLSearchParams): World {
   const off = (q.get('off') ?? '').split(',').filter(Boolean) as PartId[];
   for (const p of off) takenBack(kept, p, 0);
   kept.just = (q.get('just') ?? null) as PartId | null;
+  for (const p of kept.pieces) if (p.said.part === kept.just) p.off = true;
   kept.asked = (q.get('asked') ?? '').split(',').filter(Boolean).map(Number);
   kept.leg = (q.get('leg') ?? (at === 'chair' ? 'chair' : at === 'linen' ? (kept.asked.length ? 'home' : 'linen') : off.length || at === 'back' ? 'road' : 'gate')) as Leg;
   if (['chair', 'linen'].includes(at)) kept.stays = q.get('stays') !== '0';

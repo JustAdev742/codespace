@@ -34,6 +34,8 @@ export interface Take {
   /** How much of the usual mist there is, and of the usual light. */
   haze?: number;
   light?: number;
+  /** It is as much of a picture of everybody else, and nobody is to step out of it. */
+  crowd?: boolean;
   /** Where each of them comes in the picture: −1 to 1 across and up. */
   who: readonly [number, number];
   she: readonly [number, number];

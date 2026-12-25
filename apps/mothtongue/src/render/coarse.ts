@@ -75,6 +75,12 @@ class Thinner {
     this.things.push({ mesh, levels: this.levels(mesh.geometry), spots, now: [0, 0] });
   }
 
+  /** It has been taken away again. */
+  drop(mesh: THREE.Mesh): void {
+    const i = this.things.findIndex((t) => t.mesh === mesh);
+    if (i >= 0) this.things.splice(i, 1);
+  }
+
   private step(d: number, was: number): number {
     let n = 0;
     // Whatever has been plain for a while waits a little before it isn't.

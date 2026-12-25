@@ -22,14 +22,14 @@ export const DESK_AGAIN: readonly string[] = ['You’ve been *in*.', 'It’s one
 /** The music plays. */
 export const NOTHING: readonly Bit[] = [
   ['pell', '…It’s not doing it.', 0.6],
-  ['pell', 'Go out, and come in *again*.', 1.6],
+  ['pell', 'Go out, and come in *again*.', 0.7],
 ];
 export const HUSHED = '*Shh!*';
 export const THERE_SHE_IS = 'There she *is*!';
-export const announced = (name: string): string => `*${name}!* That’s who that is!`;
+export const announced = (name: string): string => `*${name.charAt(0).toUpperCase() + name.slice(1)}!* That’s who that is!`;
 export const PELL_SEES: readonly Bit[] = [
   ['pell', '…That’s *you*.', 0.9],
-  ['pell', 'That’s you, up there. It’s got your *boots* on.', 1.4],
+  ['pell', 'That’s you, up there. It’s got your *boots* on.', 0.9],
   ['pell', 'Does it *know*?', 5],
 ];
 

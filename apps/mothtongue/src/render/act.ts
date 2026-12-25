@@ -16,6 +16,7 @@ import { JUMP, sinceBelief } from '../sim/people.ts';
 import { bodyBy } from '../sim/powers.ts';
 import { CHILDREN, idOf } from '../sim/souls.ts';
 import { WAKE } from '../sim/step.ts';
+import { SEES } from '../sim/tenter.ts';
 import type { ThingId } from '../sim/tale.ts';
 import { TURNING } from '../sim/town.ts';
 import type { CryId, Hero, PartId, Person, World } from '../sim/types.ts';
@@ -23,7 +24,7 @@ import { attention } from '../sim/camp.ts';
 import { LOG, STUMP } from '../sim/fire.ts';
 import { BENCH } from '../sim/valley.ts';
 import { clamp, forward, lerp, rightOf, smooth, yawTo, type Vec3 } from '../sim/vec.ts';
-import { Body, CHANNEL, type Pose, type Style } from './body.ts';
+import { Body, CHANNEL, type Palm, type Pose, type Style } from './body.ts';
 import { hash, noise3 } from './noise.ts';
 
 export const TURN = Math.PI * 2;
@@ -1251,6 +1252,84 @@ export class HeroActor {
     q.handR(...R);
   }
 
+  private readonly looksAt: readonly [Palm, Palm] = [{ d: new THREE.Vector3(-0.25, 0.25, 1).normalize(), n: new THREE.Vector3(0, 1, 0), k: 0 }, { d: new THREE.Vector3(0.25, 0.25, 1).normalize(), n: new THREE.Vector3(0, 1, 0), k: 0 }];
+
+  /** It has always been here that it happens. She has got her arms ready, and everything. */
+  private nothing(world: World, at: Vec3, yaw: number): { wide: number; gape: number; brow: number } | null {
+    const c = world.cost;
+    if (c?.scene !== 'city') return null;
+    const { body: b } = this;
+    const q = b.pose;
+    const see = (to: Vec3): readonly [pitch: number, yaw: number] => {
+      b.gaze.set(to.x, to.y, to.z);
+      const round = yawTo(at, to) - yaw;
+      return [clamp(Math.atan2(at.y + 1.5 - to.y, Math.max(0.5, Math.hypot(to.x - at.x, to.z - at.z))), -0.78, 0.6), clamp(Math.atan2(Math.sin(round), Math.cos(round)), -1.1, 1.1)];
+    };
+    const F = forward(yaw);
+    const ahead = (d: number, up: number, side = 0): Vec3 => ({ x: at.x + F.x * d - F.z * side * -1, y: at.y + up, z: at.z + F.z * d + F.x * side * -1 });
+    const u = c.t;
+    const r = world.rival;
+    const it = c.it;
+    // Wherever its eyes have got to: it is hard to look at anybody else.
+    const its = r && it ? { x: r.pos.x, y: r.pos.y + it.tall * 1.52 * (it.tall > 2 ? 1 - 0.2 * it.bend : 1), z: r.pos.z } : null;
+    if (c.part === 'desk') {
+      const him = world.country?.souls.find((s) => s.key === 'docket')?.pos;
+      if (!him) return null;
+      const book = ramp(u, 8.7, 9.3);
+      const [p, y] = see({ x: him.x, y: him.y + lerp(1.2, 0.85, book), z: him.z });
+      q.snap = 1.1;
+      q.spine(0.1 * book + 0.03, 0, 0);
+      q.head(p + 0.12 * book, y, 0.1 * ramp(u, 5.9, 6.3) * (1 - book));
+      return { wide: 0.45, gape: 0, brow: 0.35 * ramp(u, 4.6, 5.2) };
+    }
+    if (c.part === 'mark') {
+      const v = u - SEES;
+      const ready = ramp(u, 2.5, 3.1) * (1 - ramp(u, 4.5, 5.1));
+      const peek = ramp(u, 4.7, 5.0) * (1 - ramp(u, 6.0, 6.4));
+      const hands = ramp(u, 6.2, 6.8) * (1 - ramp(v, -1.15, -0.8));
+      const over = ramp(u, 7.7, 8.2);
+      const up = ramp(v, -1.0, -0.7);
+      const down = ramp(v, 6.9, 7.5) * (1 - ramp(v, 8.7, 9.3));
+      const me = ramp(v, 7.6, 8.1) * (1 - ramp(v, 9.9, 10.5));
+      const mate = world.country?.souls.find((s) => s.key === 'pell')?.pos;
+      q.snap = 1.3;
+      q.hips(0, -0.01 * ready, -0.06 * up, -0.05 * ready - 0.06 * up);
+      q.spine(-0.09 * ready + 0.1 * hands - 0.1 * up * (1 - down), 0, 0);
+      // As wide as she thinks it is going to be this time.
+      q.handL(lerp(lerp(0.33, 0.56, ready), 0.2, Math.max(hands, 0)), lerp(lerp(0.64, 0.82, ready), 0.93, hands), lerp(lerp(0.08, 0.1, ready), 0.36, hands), lerp(0.4, 0.7, ready));
+      q.handR(lerp(lerp(lerp(-0.33, -0.56, ready), -0.2, hands), -0.1, me), lerp(lerp(lerp(0.64, 0.82, ready), 0.93, hands), 0.8, me), lerp(lerp(lerp(0.08, 0.1, ready), 0.36, hands), 0.27, me), lerp(lerp(0.4, 0.7, ready), 0.08, me));
+      if (hands > 0.05) {
+        const [l, m] = this.looksAt;
+        for (const p of [l, m]) p.n.set(0, lerp(1, -1, over), 0.2).normalize();
+        l.k = m.k = hands;
+        b.palms = this.looksAt;
+      }
+      let [p, y] = [0, 0];
+      if (v > -1.0 && its && v > 0) [p, y] = see(down > 0.5 && mate ? { x: mate.x, y: mate.y + 1.0, z: mate.z } : its);
+      else if (hands > 0.5) see(ahead(0.45, 1.2));
+      else see(ahead(9, 1.6));
+      const look = smooth(v / 2.6);
+      q.head(
+        v > 0 ? p * (down > 0.5 ? 1 : look) : -0.13 * ready + peek * 0.34 + hands * 0.42,
+        v > 0 ? y : peek * 0.4 * Math.sin((u - 4.7) * 4.6),
+        0.08 * hands * Math.sin(u * 2.2),
+      );
+      if (peek > 0.5) see(ahead(0.4, 0.4, Math.sin((u - 4.7) * 4.6) * 0.4));
+      return { wide: ready > 0.3 ? 0.12 : lerp(0.5, 0.95, up * (1 - down * 0.4)), gape: 0.22 * smooth(v / 2) * (1 - ramp(v, 3.5, 5)), brow: lerp(0.2, 0.9, Math.max(hands * 0.6, up)) };
+    }
+    if (!its || (c.part !== 'down' && c.part !== 'falls' && c.part !== 'asks' && c.part !== 'stays' && c.part !== 'goes')) return null;
+    const tall = (it?.tall ?? 1) > 2;
+    const [p, y] = see(its);
+    const back = tall ? 1 : 0;
+    q.snap = 1.2;
+    q.hips(0, 0, -0.08 * back, -0.07 * back);
+    q.spine(-0.12 * back, y * 0.2, 0);
+    q.head(p, y * 0.8, 0);
+    q.handL(0.36, 0.66 + 0.05 * back, 0.1, 0.45);
+    q.handR(-0.36, 0.66 + 0.05 * back, 0.1, 0.45);
+    return { wide: tall ? 0.95 : 0.4, gape: 0.12 * back, brow: tall ? 0.85 : 0.4 };
+  }
+
   /** Chin up, and whatever she has on held level, so that they can all have a good look at it. */
   /** There are two of her, and everybody is looking from one to the other. This is what there is to do about that with your hands. */
   private market(h: Hero, world: World, at: Vec3, yaw: number, t: number): { wide: number; gape: number; brow: number } | null {
@@ -2124,11 +2203,34 @@ export class HeroActor {
     this.clapper(world, h, marl, dt);
     if (before) ({ carry, wide, gape, brow } = before);
     else switch (h.state) {
+      case 'dangle': {
+        // Somebody has her by the hood. There is nothing to be done with your legs.
+        const sway = Math.sin(t * 1.9 + h.id) * 0.5 + Math.sin(t * 1.17) * 0.5;
+        const new_ = 1 - ramp(s, 0, 1.4);
+        const kick = new_ * Math.sin(t * 15);
+        q.snap = 1.6;
+        q.hips(0, -0.03, -0.05, 0.08 + 0.07 * sway, 0, 0.05 * sway);
+        q.spine(0.1 + 0.04 * sway, 0, 0.03 * sway);
+        q.head(0.24 - 0.5 * ramp(s, 1.2, 2.2), 0.1 * Math.sin(t * 0.7), 0.05 * sway);
+        q.handL(0.41 + 0.05 * new_, 0.7 + 0.16 * new_ + 0.05 * kick, 0.1, 0.6);
+        q.handR(-0.41 - 0.05 * new_, 0.7 + 0.16 * new_ - 0.05 * kick, 0.1, 0.6);
+        q.shrug(0.9);
+        q.feet(0.09, -0.02 + 0.05 * Math.max(0, kick), 0.05 + 0.05 * sway + 0.16 * kick, -0.08, 0.02 + 0.05 * Math.max(0, -kick), -0.03 + 0.07 * sway - 0.16 * kick);
+        wide = 1.1;
+        gape = 0.1 * new_ + 0.03;
+        brow = 0.9;
+        const it = world.cost?.it;
+        const r = world.rival;
+        // Whichever of its eyes is nearer.
+        if (it && r) b.gaze.set(r.pos.x, r.pos.y + 1.53 * r.size, r.pos.z);
+        break;
+      }
       case 'held': {
         const c = world.country?.town;
         const being = c?.becoming;
         stand();
-        const fair = this.market(h, world, at, yaw, t);
+        if (world.cost) b.palms = null;
+        const fair = this.market(h, world, at, yaw, t) ?? this.nothing(world, at, yaw);
         if (fair) ({ wide, gape, brow } = fair);
         else if (c?.port.lift && c.port.by === h.id) {
           // It has been down since Tuesday. Somebody only had to get under it.

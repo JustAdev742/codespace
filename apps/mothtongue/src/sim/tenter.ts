@@ -102,7 +102,7 @@ export function cityDay(seed: number, heroes: number, kept: Cost, before: Before
   sitsDown(w);
   up.hem.lit = hem;
   up.file = [];
-  Object.assign(w, { place: CITY, solids: solidsOfCity(), props: [], phase: 'town', phaseT: 9, ground: uplandY });
+  Object.assign(w, { place: CITY, solids: solidsOfCity(kept.pieces.length), props: [], phase: 'town', phaseT: 9, ground: uplandY });
   Object.assign(c, { camp: null, open: false, dusk: false });
   for (const s of c.souls) [s.act, s.to] = ['gone', null];
   const part = kept.leg === 'gate' ? 'road' : kept.leg === 'dusk' ? 'dusk' : kept.just ? 'falls' : 'hub';
@@ -458,22 +458,22 @@ function comesIn(world: World, given: readonly Intent[], dt: number): void {
   // The music plays.
   if (at(3.6)) speak(world, whoIs('comfit'), W.HUSHED, 'shout');
   if (at(4.3)) script(world, W.NOTHING);
-  if (at(SEES - 1.0)) speak(world, whoIs('tib'), W.THERE_SHE_IS, 'shout');
+  if (at(SEES - 1.15)) speak(world, whoIs('tib'), W.THERE_SHE_IS, 'shout');
   const it = c.it as It;
   if (at(SEES)) {
     const name = calledNow(c.kept);
     emit(world, { type: 'cost', act: 'seen' });
-    if (name) soon(world, 1.1, whoIs('reeve'), W.announced(name), 'shout');
+    if (name) soon(world, 3.3, whoIs('reeve'), W.announced(name), 'shout');
   }
   if (c.t > SEES + 1) it.eyes = over(0, 24, 10 + 3 * Math.sin(world.t * 0.3));
   if (at(SEES + 6)) script(world, W.PELL_SEES);
-  if (at(SEES + 11.2)) {
+  if (at(SEES + 13.2)) {
     for (const q of world.heroes) letHer(q);
     onto(world, 'free');
   }
 }
 /** Nothing has happened to her for this long, before anybody thinks to look up. */
-const SEES = 10.4;
+export const SEES = 11.2;
 
 /** Somebody else is saying where she goes. */
 export function walkHer(h: Hero, to: { x: number; z: number }, face: number, dt: number, pace = 2.1): number {
@@ -634,7 +634,7 @@ function falls(world: World, dt: number): void {
   lines.forEach(([k, text], i) => at(2.4 + i * 2.1) && speak(world, whoIs(k), text, i === 0 ? 'shout' : 'talk'));
   const n = kept.pieces.filter((p) => p.off).length;
   if (at(6.4)) {
-    const [k, text] = W.SNOWS[(n - 1) % W.SNOWS.length] as (typeof W.SNOWS)[number];
+    const [k, text] = W.SNOWS[Math.max(0, n - 1) % W.SNOWS.length] as (typeof W.SNOWS)[number];
     speak(world, whoIs(k), text);
   }
   const name = calledNow(kept);

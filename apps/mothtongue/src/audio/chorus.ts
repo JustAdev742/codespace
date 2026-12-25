@@ -17,7 +17,7 @@ export interface SungLine {
   last: boolean;
   mood: Mood;
   /** Whoever has got hold of it. If it doesn't say, it is everybody in the inn. */
-  by?: 'marl' | 'child' | 'home';
+  by?: 'marl' | 'child' | 'home' | 'pilgrims' | 'gold';
 }
 
 /** Whereabouts in the song that is: which verse, and which half of it. */
@@ -76,6 +76,15 @@ const HILL: readonly (Singer & { low: number; high: number })[] = [
 ];
 /** She has never once got to the top of a note. She thinks everybody else is sharp. */
 const FLAT = -34;
+/** Five people under a window, with a candle each. */
+const PILGRIMS: readonly (Singer & { low: number; high: number })[] = [
+  { voice: who(1), up: 0, off: 5, late: 0.0, gain: 0.9, low: 57, high: 76 },
+  { voice: who(12), up: 0, off: -9, late: 0.03, gain: 0.8, low: 57, high: 76 },
+  { voice: who(9), up: -12, off: 7, late: 0.05, gain: 0.8, low: 45, high: 64 },
+  { voice: at(5), up: 0, off: 12, late: 0.02, gain: 0.6, low: 57, high: 76 },
+];
+/** As it was told by somebody who had never heard her: with nothing in her throat, and right in the middle of the note. */
+const ANGEL = { ...at(0), rough: 0, breath: 0.12, nose: 0.02, shake: 0, throat: 1.1 };
 
 /** What there is to hum in one line of it. */
 const hummed = (l: SungLine): { step: number; slot: number }[] => {
@@ -85,7 +94,7 @@ const hummed = (l: SungLine): { step: number; slot: number }[] => {
 
 /** How high up the scale the tune is at each syllable, for anybody who would like to see it. */
 export function stepsOf(l: SungLine): { word: number; slot: number; step: number }[] {
-  if (l.by === 'marl') return hummed(l).map((n, i) => ({ word: i, slot: n.slot, step: n.step }));
+  if (l.by === 'marl' || l.by === 'gold') return hummed(l).map((n, i) => ({ word: i, slot: n.slot, step: n.step }));
   const t = tuneOf(l);
   const long = t.notes.reduce((n, [, k]) => n + k, 0);
   return scan(l.text).map((s) => ({ word: s.word, slot: s.slot, step: sounding(t.notes, (t.from + Math.floor(s.slot) + long) % long) }));
@@ -99,12 +108,19 @@ export function chorus(l: SungLine): Float32Array {
     const line = hummed(l).map((n, i, all) => ({ on: i === 0 || all[i - 1]?.step === n.step ? 'h' : '', vowel: 'm', off: '', weight: n.slot % 3 === 0 ? 0.6 : 0.2, slot: n.slot }));
     return sing([{ voice: at(0), up: -12, off: FLAT, late: 0, gain: 1 }], line, (slot) => midi(sounding(t.notes, t.from + Math.floor(slot)), l.mood), { eighth: EIGHTH, lead: LEAD, span: SPAN, seed: 7 + t.from });
   }
+  if (l.by === 'gold') {
+    const line = hummed(l).map((n, i) => ({ on: '', vowel: i % 3 === 2 ? 'O' : 'A', off: '', weight: n.slot % 3 === 0 ? 0.5 : 0.25, slot: n.slot }));
+    const of = (up: number, step: number): Float32Array => sing([{ voice: ANGEL, up, off: 0, late: 0, gain: 1 }], line, (slot) => midi(sounding(t.notes, t.from + Math.floor(slot)) + step, 'sweet'), { eighth: EIGHTH, lead: LEAD, span: SPAN, seed: 5 + step });
+    // There are three of her, one above the other, and none of them ever has to stop and breathe.
+    const [a, b, c] = [of(0, 0), of(0, 2), of(-12, 0)];
+    return a.map((x, i) => (x + 0.42 * (b[i] ?? 0) + 0.4 * (c[i] ?? 0)) * 0.62);
+  }
   const line = scan(l.text);
   const long = t.notes.reduce((n, [, k]) => n + k, 0);
   const note = (slot: number): number => midi(sounding(t.notes, (t.from + Math.floor(slot) + long) % long), l.mood, t.octave);
   let seed = 11;
   for (const ch of l.text) seed = (seed * 31 + ch.charCodeAt(0)) % 100_003;
-  const all = l.by === 'home' ? HILL : l.by === 'child' ? HILL.slice(0, 1) : SINGERS;
+  const all = l.by === 'home' ? HILL : l.by === 'child' ? HILL.slice(0, 1) : l.by === 'pilgrims' ? PILGRIMS : SINGERS;
   const out = all.map((s, i) => sing([s], line, (slot) => settle(note(slot), s.low, s.high), { eighth: EIGHTH, lead: LEAD, span: SPAN, seed: seed + i * 5 }));
   const sum = out[0] as Float32Array;
   for (let i = 0; i < sum.length; i++) sum[i] = out.reduce((n, x, k) => n + (x[i] as number) * (all[k] as Singer).gain, 0) * (all.length === 1 ? 0.8 : 0.64 / Math.sqrt(all.length));

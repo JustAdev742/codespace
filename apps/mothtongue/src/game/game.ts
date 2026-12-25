@@ -37,9 +37,9 @@ import { Album } from './album.ts';
 import { FOV, type Eye } from './camera.ts';
 import { ClayRoom, makeClay } from './clay.ts';
 import { Film } from './film.ts';
-import { makeCast, makeCountry, makeFriend, makeHome, makePlayer, makeUphill, type Country } from './cast.ts';
+import { makeCast, makeCountry, makeFriend, makeFurther, makeHome, makePlayer, makeUphill, type Country } from './cast.ts';
 import { Hearth } from './hearth.ts';
-import { afterwards, byMorning, remember, tonight, unheardOf, whereNext } from '../sim/nights.ts';
+import { afterwards, byMorning, onward, remember, soFar, tonight, unheardOf, whereNext } from '../sim/nights.ts';
 import { keepLife, readLife, type Kept } from './keep.ts';
 import { nameOf } from './names.ts';
 import { Night } from './night.ts';
@@ -613,7 +613,7 @@ export class Game {
 
   /** Somewhere further on, with no title and no waiting for the rest of the world to be made on the way there. */
   async skipTo(world: World): Promise<void> {
-    await (world.first ? this.raise() : world.upland ? this.hills() : this.abroad);
+    await (world.cost ? this.furthest() : world.first ? this.raise() : world.upland ? this.hills() : this.abroad);
     const { night } = this;
     if (!night) return;
     this.words.clear();
@@ -646,11 +646,25 @@ export class Game {
     // There isn't room for two people's thumbs on one telephone.
     if (!fingers()) await show.join(await makeFriend(most), town);
     // And what there is after tomorrow, for whenever it is tomorrow. Nobody has to wait for it to have tonight.
+    let up = town;
     this.raising = (async (): Promise<void> => {
-      await show.uphill(await makeUphill(cast, most, town));
+      up = await makeUphill(cast, most, town);
+      await show.uphill(up);
       await show.understudy(await makePlayer(most));
       this.raised = true;
     })();
+    this.going = this.raising.then(async () => {
+      await show.further(await makeFurther(cast, most, up));
+      this.gone = true;
+    });
+  }
+  /** And what there is at the end of the big road. */
+  private going: Promise<void> = Promise.resolve();
+  private gone = false;
+  private async furthest(): Promise<void> {
+    await this.hills();
+    await this.raise();
+    await this.going;
   }
   private raising: Promise<void> = Promise.resolve();
   private raised = false;
@@ -968,10 +982,10 @@ export class Game {
     this.album.clear();
     this.words.clear();
     const next = tonight(this.so, night.friend ? 2 : 1);
-    if (next.upland && !this.raised) {
+    if ((next.upland && !this.raised) || (next.cost && !this.gone)) {
       // It is a big hill. It might not have been finished yet.
       this.asleep = true;
-      void this.hills().then(() => {
+      void (next.cost ? this.furthest() : this.hills()).then(() => {
         this.asleep = false;
         this.into(next);
       });
@@ -1079,6 +1093,9 @@ export class Game {
         // It is a long way up there and down again. Nobody should have to do it twice.
         if (e.act === 'morning' && world.upland && !this.loose) this.keep({ ...this.so, ...byMorning(world, this.so) });
         break;
+      case 'cost':
+        this.leads(world, e);
+        break;
       case 'hush':
         // The tune goes on until there is nobody humming it. Then it is where it is.
         this.words.stop(MARL);
@@ -1117,6 +1134,18 @@ export class Game {
     }
   }
 
+  /** One thing leads to another, and nobody is asked whether they would like to go to bed. */
+  private leads(world: World, e: Extract<SimEvent, { type: 'cost' }>): void {
+    if (e.act !== 'kept' && e.act !== 'go') return;
+    const so = { ...this.so, ...soFar(world, this.so) };
+    if (!this.loose) this.keep(so);
+    else this.life = so;
+    if (e.act === 'kept' || e.part === 'clay' || e.part === 'over') return;
+    const part = e.part && !['road', 'dusk', 'chair', 'linen'].includes(e.part) ? e.part : null;
+    const heroes = world.heroes.length;
+    this.turn(() => this.into(onward(this.so, heroes, part)), 0.5, 1.1);
+  }
+
   /** Something has just come true, and the picture of it has yet to be taken. */
   private pose: { world: World; cry: CryId; who: number; of: number; deed: Deed | undefined; t: number } | null = null;
 
@@ -1143,7 +1172,7 @@ export class Game {
     const n = show.views.length;
     this.keepsake(dt);
     words.only(cut?.on ? cut.take.witness : null);
-    const seen = night.last.take ?? night.arrival.key ?? night.evening.key ?? night.market.key ?? night.company.key ?? null;
+    const seen = night.last.take ?? night.arrival.key ?? night.evening.key ?? night.market.key ?? night.city.key ?? night.company.key ?? null;
     if (seen !== this.scene || words.split !== n > 1) words.cut();
     this.scene = seen;
     words.calm = seen !== null;

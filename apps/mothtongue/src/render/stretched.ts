@@ -7,6 +7,7 @@ import type { ThingName } from '../sculpt/things.ts';
 import { geometryOf } from '../sculpt/workshop.ts';
 import type { Piece } from '../sim/cost.ts';
 import { FRAME } from '../sim/city.ts';
+import { thinner } from './coarse.ts';
 import { Press, sheet, type Sheet } from './draft.ts';
 import { OVER, satin } from './hoop.ts';
 import { heightFor, type Likeness } from './likeness.ts';
@@ -48,6 +49,7 @@ export class Stretched {
   readonly group = new THREE.Group();
   private readonly hung: Hung[] = [];
   private frames: THREE.Mesh | null = null;
+  private count = -1;
   private readonly press = new Press(N, BROAD);
   private readonly page = new THREE.Scene();
   private readonly flat = new THREE.OrthographicCamera((-OVER * BROAD) / 2, (OVER * BROAD) / 2, OVER / 2, -OVER / 2, 0, 1);
@@ -131,9 +133,14 @@ export class Stretched {
   /** Puts so many of them where they go, with nothing on them yet. */
   stand(at: readonly { x: number; y: number; z: number; yaw: number }[]): void {
     if (this.frames) {
+      if (at.length === this.count) return;
       this.group.remove(this.frames);
+      thinner.drop(this.frames);
       this.frames.geometry.dispose();
+      this.frames = null;
     }
+    this.count = at.length;
+    if (at.length === 0) return;
     const puts: Put[] = at.map((p) => ({ made: this.made.tenterframe, ...p }));
     const y = Math.min(...puts.map((p) => p.y));
     const low = puts.map((p) => ({ ...p, y: p.y - y }));
@@ -150,10 +157,11 @@ export class Stretched {
   }
 
   /** What there is to be on each of them. */
-  hang(pieces: readonly Piece[], given: readonly string[] = []): void {
+  hang(pieces: readonly Piece[], given: readonly string[] = [], just: string | null = null): void {
     this.hung.forEach((h, i) => {
       h.piece = pieces[i] ?? null;
-      const gone = !h.piece || (h.piece.off && !given.includes('all')) || given.includes(h.piece.said.part);
+      // The one that has only just been taken back is on there until somebody goes out to look.
+      const gone = !h.piece || (h.piece.off && !given.includes('all') && h.piece.said.part !== just) || given.includes(h.piece.said.part);
       h.to = h.done = gone ? 0 : 1.06;
       h.was = -1;
       h.fast.value = h.piece?.fast ? 1 : 0;
@@ -182,12 +190,15 @@ export class Stretched {
   }
 
   /** Draws whichever is next, if there is one, and goes over any that have changed. */
-  update(r: THREE.WebGLRenderer, dt: number, by: Likeness | null, all = false): void {
+  update(r: THREE.WebGLRenderer, dt: number, who: (hero: number) => Likeness | null, all = false): void {
     if (!this.group.visible) return;
-    while (by && this.due.length > 0) {
-      const i = this.due.shift() as number;
+    while (this.due.length > 0) {
+      const i = this.due[0] as number;
       const h = this.hung[i] as Hung;
-      if (!h.piece) continue;
+      const by = h.piece && who(h.piece.hero);
+      if (h.piece && !by) break;
+      this.due.shift();
+      if (!h.piece || !by) continue;
       by.wear([h.piece.said], []);
       by.cut();
       const tall = heightFor([h.piece.said], 2.5) * 1.03;

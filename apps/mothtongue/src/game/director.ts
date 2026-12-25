@@ -3,11 +3,13 @@
 
 import { soulBy } from '../sim/country.ts';
 import type { Hero, World } from '../sim/types.ts';
-import { clamp, forward, v3, yawTo, type Vec3 } from '../sim/vec.ts';
+import { SQUARE, inTown } from '../sim/valley.ts';
+import { clamp, forward, lerp, v3, yawTo, type Vec3 } from '../sim/vec.ts';
 import type { Take } from './take.ts';
 
 export interface Angle {
-  from: Vec3;
+  /** Where from; which can be on its way somewhere. */
+  from: Vec3 | (() => Vec3);
   to: Vec3 | (() => Vec3);
   fov: number;
   /** Which way it drifts, in metres a second, and how long before it stops. */
@@ -16,17 +18,28 @@ export interface Angle {
   /** Where the lamp for her face stands. Nowhere at all, if she is meant to be a dark shape. */
   lamp?: Vec3 | 'none';
   /** What is sharp, if it isn't her. */
-  on?: Vec3;
+  on?: Vec3 | (() => Vec3);
   /** How much of the usual mist there is, and of the usual light. */
   haze?: number;
   light?: number;
   /** Whoever is standing with their back to us, and is meant to be. */
   witness?: number;
+  /** It is them it is a picture of. Nobody is in the way. */
+  crowd?: boolean;
   /** When it is over it is over, and nobody walks from there to here. */
   cuts?: boolean;
   /** Which way she ought to be looking when she gets her eyes back. */
   then?: number;
 }
+
+/** Somewhere in the square, which has always had the same measure, whoever has been building on it. */
+export const at = (u: number, v: number, up: number): Vec3 => ({ ...inTown(u, v), y: SQUARE + up });
+/** A direction in it. */
+export const way = (u: number, v: number, up = 0): Vec3 => {
+  const [a, o] = [inTown(u, v), inTown(0, 0)];
+  return v3(a.x - o.x, up, a.z - o.z);
+};
+export const mid = (a: Vec3, b: Vec3, k = 0.5): Vec3 => v3(lerp(a.x, b.x, k), lerp(a.y, b.y, k), lerp(a.z, b.z, k));
 
 const NOBODY: ReadonlySet<number> = new Set<number>();
 const WIDE = 16 / 9;
@@ -99,12 +112,13 @@ export abstract class Director {
     const slow = angle.slow ?? 3.4;
     const k = slow * (1 - (1 - clamp(t / slow, 0, 1)) ** 2) * 0.7;
     const by = angle.by ?? v3();
-    const pos = v3(angle.from.x + by.x * k, angle.from.y + by.y * k, angle.from.z + by.z * k);
+    const from = typeof angle.from === 'function' ? angle.from() : angle.from;
+    const pos = v3(from.x + by.x * k, from.y + by.y * k, from.z + by.z * k);
     const look = typeof angle.to === 'function' ? angle.to() : angle.to;
-    const on = angle.on ?? v3(h.pos.x, h.pos.y + 1.2, h.pos.z);
+    const on = (typeof angle.on === 'function' ? angle.on() : angle.on) ?? v3(h.pos.x, h.pos.y + 1.2, h.pos.z);
     const focus = Math.hypot(on.x - pos.x, on.y - pos.y, on.z - pos.z);
     const fov = this.aspect < WIDE ? (360 / Math.PI) * Math.atan(Math.tan((angle.fov * Math.PI) / 360) * Math.min(1.9, WIDE / this.aspect)) : angle.fov;
-    return { witness: angle.witness ?? -1, out: NOBODY, gone: [], yaw: yawTo(pos, look), pos, look, fov, focus, soft: focus * 0.32, score: 0, tall: 0.5, lamp: angle.lamp === 'none' ? NOWHERE : angle.lamp, haze: angle.haze, light: angle.light, who: [0, 0], she: [0, 0], why: [0, 0] };
+    return { witness: angle.witness ?? -1, out: NOBODY, gone: [], yaw: yawTo(pos, look), pos, look, fov, focus, soft: focus * 0.32, score: 0, tall: 0.5, lamp: angle.lamp === 'none' ? NOWHERE : angle.lamp, haze: angle.haze, light: angle.light, crowd: angle.crowd, who: [0, 0], she: [0, 0], why: [0, 0] };
   }
 
   /** Whether there is anything going on that it knows about. */
@@ -113,6 +127,9 @@ export abstract class Director {
   protected abstract choose(world: World, h: Hero): Next;
 
   /** Whoever it is, from whichever side of them there is nobody else on. */
+  /** Whatever else there is that somebody could be stood behind. */
+  protected inTheWay: readonly { x: number; z: number; r: number }[] = [];
+
   protected of(world: World, id: number, far: number, fov: number, up = 1.46): Angle {
     const who = (): Vec3 => (soulBy(world, id) ?? world.people.find((p) => p.id === id) ?? (world.heroes[0] as Hero)).pos;
     const p = { ...who() };
@@ -127,6 +144,10 @@ export abstract class Director {
         const [x, z] = [o.pos.x - p.x, o.pos.z - p.z];
         const along = x * d.x + z * d.z;
         return along < -0.3 || along > far + 0.6 ? 9 : Math.abs(x * d.z - z * d.x);
+      }), ...this.inTheWay.map((o) => {
+        const [x, z] = [o.x - p.x, o.z - p.z];
+        const along = clamp(x * d.x + z * d.z, 0, far + 0.5);
+        return Math.hypot(x - d.x * along, z - d.z * along) - o.r;
       }));
       const score = clear + 0.12 * Math.cos(off);
       if (score > best) [best, f] = [score, d];

@@ -293,7 +293,7 @@ export const HILL_MANNER: Record<HillKey, Manner> = {
     stoop: 0.08,
     jig: 0.5,
     brow: 0.05,
-    own: 'needle',
+    own: 'bodkin',
     // Up, and through, and out to the end of her arm.
     rest: ({ q, low, t, run }) => {
       const u = (t * 0.42) % 1;

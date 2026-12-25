@@ -33,8 +33,8 @@ function hung(into: Skinned, at: (s: number, t: number) => P3, n: number, m: num
 }
 
 /** Squared stones, in rows, each row standing on the joints of the one below. */
-function ashlar(into: Skinned, at: (s: number, y: number) => { c: P3; yaw: number }, o: { s0: number; s1: number; y0: number; y1: number; seed: number; tall?: number; long?: number; skip?: (s: number, y: number, half: number) => boolean; skin?: Skin; damp?: number }): void {
-  const { s0, s1, y0, y1, seed, tall = 0.36, long = 0.66, skip, skin = DRESSED, damp = 0.5 } = o;
+function ashlar(into: Skinned, at: (s: number, y: number) => { c: P3; yaw: number }, o: { s0: number; s1: number; y0: number; y1: number; seed: number; tall?: number; long?: number; /** How much of one there is room for. */ fit?: (a: number, b: number, y: number, h: number) => readonly [number, number]; skip?: (s: number, y: number, half: number) => boolean; skin?: Skin; damp?: number }): void {
+  const { s0, s1, y0, y1, seed, tall = 0.36, long = 0.66, fit, skip, skin = DRESSED, damp = 0.5 } = o;
   const rows = Math.round((y1 - y0) / tall);
   const h = (y1 - y0) / rows;
   for (let r = 0; r < rows; r++) {
@@ -42,7 +42,8 @@ function ashlar(into: Skinned, at: (s: number, y: number) => { c: P3; yaw: numbe
     const n = Math.max(1, Math.round((s1 - s0) / long));
     const w = (s1 - s0) / n;
     for (let i = 0; i <= n; i++) {
-      const [a, b] = [Math.max(s0, s0 + w * (i - (r % 2 ? 0.5 : 0))), Math.min(s1, s0 + w * (i + 1 - (r % 2 ? 0.5 : 0)))];
+      const all = [Math.max(s0, s0 + w * (i - (r % 2 ? 0.5 : 0))), Math.min(s1, s0 + w * (i + 1 - (r % 2 ? 0.5 : 0)))] as const;
+      const [a, b] = fit?.(...all, y, h / 2) ?? all;
       if (b - a < 0.08) continue;
       const s = (a + b) / 2;
       if (skip?.(s, y, (b - a) / 2)) continue;
@@ -117,15 +118,27 @@ export const cityGate: Thin = (into, plain) => {
     coping(into, faceOf(a, v, b, v), 0, b - a, (s) => lean(a + s) + 0.04, { wide: 1.02, thick: 0.13, seed: 70 + m, long: 0.9, bed: 0.4 });
   }
   // The front of it, and the back of it, squared.
-  const gap = (s: number, y: number, w: number): boolean => {
-    const x = s - KEEP.half;
-    return y < SPRING + 0.05 ? Math.abs(x) < half + 0.12 + w * 0.6 : Math.hypot(x, y - SPRING) < half + 0.42 + Math.min(w, 0.24);
+  const fit = (a: number, b: number, y: number, h: number): readonly [number, number] => {
+    // As far as the stones that were cut for it, and a finger's breadth in behind them.
+    const up = y - h * 0.4 - SPRING;
+    const r = half + (up < 0 ? 0.36 : 0.4);
+    const x = up < 0 ? r : up < r ? Math.sqrt(r * r - up * up) : 0;
+    const [l, m] = [KEEP.half - x, KEEP.half + x];
+    if (x < 0.05 || b <= l || a >= m) return [a, b];
+    if (a < l) return [a, l];
+    return b > m ? [m, b] : [0, 0];
   };
   for (const [f, seed] of [[out(-KEEP.half, KEEP.half, deep), 5], [inn(-KEEP.half, KEEP.half, deep), 9]] as const) {
     const back = rock('stoneDark', 0.8);
     for (const m of [0, 1]) quad(into, [f.at(m ? KEEP.half + half : 0, -0.6, -0.1), f.at(m ? KEEP.half * 2 : KEEP.half - half, -0.6, -0.1), f.at(m ? KEEP.half * 2 : KEEP.half - half, KEEP.top, -0.1), f.at(m ? KEEP.half + half : 0, KEEP.top, -0.1)], f.n, back, { shade: 0.5 });
     quad(into, [f.at(KEEP.half - half, ARCHWAY.high + 0.02, -0.1), f.at(KEEP.half + half, ARCHWAY.high + 0.02, -0.1), f.at(KEEP.half + half, KEEP.top, -0.1), f.at(KEEP.half - half, KEEP.top, -0.1)], f.n, back, { shade: 0.5 });
-    ashlar(into, (s, y) => ({ c: f.at(s, y, -0.16), yaw: f.yaw }), { s0: 0, s1: KEEP.half * 2, y0: -0.5, y1: KEEP.top, seed, skip: (s, y, w) => gap(s, y, w) || (seed === 5 && Math.abs(s - KEEP.half) < 1.42 + w * 0.5 && y > 4.86 && y < 5.98) });
+    ashlar(into, (s, y) => ({ c: f.at(s, y, -0.16), yaw: f.yaw }), { s0: 0, s1: KEEP.half * 2, y0: -0.5, y1: KEEP.top, seed, fit, skip: (s, y, w) => (seed === 5 && Math.abs(s - KEEP.half) < 1.42 + w * 0.5 && y > 4.86 && y < 5.98) });
+    // Whatever shows between those and these is only more of it.
+    for (let i = 0; i < 16; i++) {
+      const [a, b] = [(i / 16) * Math.PI, ((i + 1) / 16) * Math.PI];
+      const ring = (q: number, r: number): P3 => f.at(KEEP.half - Math.cos(q) * r, SPRING + Math.sin(q) * r, -0.1);
+      quad(into, [ring(a, half + 0.2), ring(b, half + 0.2), ring(b, half + 0.85), ring(a, half + 0.85)], f.n, back, { shade: 0.5 });
+    }
     // Round the opening, in stones that were cut for it and won't go anywhere else.
     for (const m of [-1, 1])
       for (let i = 0; i < 5; i++) {
@@ -159,10 +172,14 @@ export const cityGate: Thin = (into, plain) => {
     for (let k = 0; k < 3; k++) cobble(into, [Math.cos(c) * (half + 0.13), SPRING + Math.sin(c) * (half + 0.13), v - deep + 0.3 + k * 0.55], [0.225, 0.15, 0.285], tinted(DRESSED, span(i * 3 + k, 0.7, 1.05)), { cut: true, turn: [0, 0, c - Math.PI / 2], seed: i * 5 + k, sides: ['foot'] });
   }
   // One each side, to be looked at. There has never been anybody in them.
-  const thick = 1.5;
   for (const [i, t] of TOWERS.entries()) {
     const [cx, cz] = [t.u, v + 0.55];
-    pole(into, through([[cx, -2.4, cz], [cx, t.high, cz]]), () => t.r - 0.1, rock('stoneDark', 0.7), 0, { sides: 16, steps: 2, seed: i });
+    for (let k = 0; k < 18; k++) {
+      // Truly round, for once, or it comes out between the stones.
+      const [a, b] = [(k / 18) * TAU, ((k + 1) / 18) * TAU];
+      const rim = (q: number, y: number): P3 => [cx + Math.sin(q) * (t.r - 0.13), y, cz + Math.cos(q) * (t.r - 0.13)];
+      quad(into, [rim(a, -2.4), rim(b, -2.4), rim(b, t.high), rim(a, t.high)], [Math.sin((a + b) / 2), 0, Math.cos((a + b) / 2)], rock('stoneDark', 0.7), { shade: 0.4 });
+    }
     // It is let into the wall, so there is a piece out of the back that nobody has bothered with.
     const [from, to] = [-2.36 * t.r, 2.36 * t.r];
     ashlar(into, (s, y) => {
@@ -173,7 +190,7 @@ export const cityGate: Thin = (into, plain) => {
     ashlar(into, (s, y) => {
       const a = Math.PI + s / t.r;
       return { c: [cx + Math.sin(a) * (t.r - 0.16), y, cz + Math.cos(a) * (t.r - 0.16)], yaw: a };
-    }, { s0: -0.76 * t.r, s1: 0.76 * t.r, y0: WALL.high - 0.4, y1: t.high, seed: 41 + i, long: 0.56, damp: 0 });
+    }, { s0: -0.86 * t.r, s1: 0.86 * t.r, y0: 0, y1: t.high, seed: 41 + i, long: 0.56, damp: 0.3 });
     for (let k = 0; k < 18; k++) {
       const a = (k / 18) * TAU;
       cobble(into, [cx + Math.sin(a) * (t.r + 0.02), t.high + 0.02, cz + Math.cos(a) * (t.r + 0.02)], [0.3, 0.11, 0.16], tinted(DRESSED, span(k + i * 20, 0.86, 1.14)), { cut: true, turn: [0, a, 0], seed: k + i * 20, sides: ['front', 'foot', 'top'] });
@@ -207,7 +224,6 @@ export const cityGate: Thin = (into, plain) => {
   cobble(into, f.at(1.44, 5.42, -0.13), [1.42, 0.54, 0.15], rock('stonePale', 0.86), { cut: true, turn: [0, f.yaw, 0], seed: 3, sides: ['front', 'top', 'foot', 'left', 'right'], fine: true });
   letters(into, f, SIGNS.gate, 1.44, 5.18, 0.52, 0.035, flat(rock('stoneDark', 0.36)), 0.036);
   letters(into, f, 'please have your name ready', 1.44, 4.98, 0.105, 0.035, flat(rock('stoneDark', 0.36)), 0.0085);
-  void thick;
 };
 
 // ---------------------------------------------------------------- the hall
@@ -288,7 +304,7 @@ export const clothHall: Thin = (into, plain) => {
   // It says so over the middle. It has always been their motto.
   const g = faceOf(-1.5, front + 0.24, 1.5, front + 0.24);
   board(into, g.at(0.5, 8.4, 0.03), g.at(2.5, 8.42, 0.03), UP, 0.62, 0.05, tinted(DARK, 1.1), { seed: 9, steps: 4 });
-  letters(into, g, SIGNS.hall, 1.5, 8.24, 0.36, 0.062, CHALK, 0.03);
+  letters(into, g, SIGNS.hall, 1.5, 8.24, 0.36, 0.098, CHALK, 0.03);
   // This year's, let down out of the windows, for the look of it.
   const dyed = [wool('rust', 0.95), wool('slate', 1.05), wool('oat', 0.82), wool('moss', 0.95)];
   for (const [i, s] of [1.75, 5.2, 10.6, 13.75].entries()) {
@@ -388,8 +404,23 @@ const tall = (o: Tall): Thin => (into, plain) => {
     const long = Math.hypot(hx + 0.2, ridge - eave);
     const [sx, sy] = [(hx + 0.2) / long, (ridge - eave) / long];
     slates(into, (s, t, q) => [m * (hx + 0.2 - t * sx) + m * q * sy, eave - 0.1 + t * sy + q * sx, m > 0 ? z(last) + 0.34 - s : back + s], [m * sy, sx, 0], z(last) + 0.34 - back, long, seed + 40 + m, false);
-    const side = m < 0 ? faceOf(-hx, back, -hx, z(last)) : faceOf(hx, z(last), hx, back);
-    panel(into, side, { s0: 0, s1: side.long, y0: 2.2, y1: eave + 0.1, seed: seed + 44 + m, damp: 0, step: 0.9, skin: wall, dark: () => 0.62 });
+    // Round the side, where they haven't gone to so much trouble. It is a floor at a time there as well.
+    floors.forEach((h, i) => {
+      const [y, d] = [levels[i] as number, z(i)];
+      const side = m < 0 ? faceOf(-hx, back, -hx, d) : faceOf(hx, d, hx, back);
+      const long = side.long;
+      const at = (s: number): number => (m < 0 ? s : long - s);
+      const own = seed + 44 + m * 3 + i * 7;
+      panel(into, side, { s0: 0, s1: long, y0: i === 0 ? 0 : y + 0.02, y1: y + h + 0.1, seed: own, damp: 0, step: 0.7, skin: wall, dark: () => 0.62 });
+      if (i === 0) return;
+      beam(into, side, [0, y + 0.1], [long, y + 0.11], 0.2, { proud: 0.05, seed: own, steps: 3 });
+      beam(into, side, [0, y + h - 0.02], [long, y + h - 0.01], 0.15, { proud: 0.045, seed: own + 1, steps: 3 });
+      for (const s of [0.1, 0.36, 0.66]) beam(into, side, [at(s * long), y + 0.18], [at(s * long), y + h - 0.08], 0.13, { proud: 0.04, seed: own + 2 + s * 9 });
+      beam(into, side, [at(long - 0.08), y + 0.18], [at(long - 0.08), y + h - 0.08], 0.17, { proud: 0.045, seed: own + 5 });
+      const lean = (i + (m > 0 ? 1 : 0)) % 2 === 0;
+      beam(into, side, [at((lean ? 0.36 : 0.62) * long), y + 0.22], [at((lean ? 0.13 : 0.4) * long), y + h - 0.14], 0.1, { proud: 0.032, seed: own + 6 });
+      if (i === (m > 0 ? 1 : 2)) casement(into, side, at(0.82 * long), y + h * 0.56, 0.5, 0.72, { bars: [1, 1], glow: 0.5, seed: own + 8 });
+    });
   }
   casement(into, f, gw * 0.6, eave + 0.62, 0.42, 0.56, { bars: [1, 1], seed: seed + 50 });
   board(into, f.at(gw, eave + (ridge - eave) * 0.62, -0.2), f.at(gw + 0.02, eave + (ridge - eave) * 0.63, 0.92), UP, 0.17, 0.13, DARK, { seed: seed + 51, steps: 2 });

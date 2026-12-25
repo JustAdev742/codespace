@@ -30,7 +30,7 @@ const [PERKIN, HOB] = [1, 6];
 export function heard(world: World, who: number, loud: boolean): boolean {
   const up = world.upland;
   if (!up || who < 0) return true;
-  if (up.scene) return true;
+  if (up.scene || world.cost) return true;
   const from = eyesBy(world, who)?.pos;
   if (!from) return true;
   const near = Math.min(...world.heroes.map((h) => flat(h.pos, from)));

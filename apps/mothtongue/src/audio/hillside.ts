@@ -251,6 +251,8 @@ export class Hillside {
     const f = world.first;
     const h = world.heroes[0];
     if (!f || !h) return;
+    // The next time there is anything to be heard up here, somebody else will be seeing to it.
+    if (world.cost?.scene === 'linen') return;
     const { ears } = this;
     const { now } = ears;
     const air = this.air(world);

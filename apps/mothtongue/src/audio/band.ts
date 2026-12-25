@@ -9,7 +9,7 @@ import { BAR, EIGHTH, REFRAIN, REFRAIN_GROUND, lay, lengthOf, midi, phraseOf, se
 export type Play = (name: Name, n: number, o: { at: number; gain: number; rate?: number; pan?: number; long?: number; back?: number }) => (() => void) | null;
 
 /** What the band thinks is going on. */
-export type Scene = 'off' | 'title' | 'fight' | 'cry' | 'last' | 'song' | 'road' | 'gate' | 'become' | 'inn' | 'fair';
+export type Scene = 'off' | 'title' | 'fight' | 'cry' | 'last' | 'song' | 'road' | 'gate' | 'become' | 'inn' | 'fair' | 'city';
 
 /** What each sort of person has to tell it on. You could know them by it in the dark, and on that road you have to. */
 export const PLAYS: Record<Habit, Lead> = { grow: 'squeeze', swap: 'pipe', join: 'reed', sour: 'scrape', sweeten: 'choir', forget: 'gut' };
@@ -313,6 +313,14 @@ export class Band {
     this.from(t, 'fair', 0.225);
   }
 
+  /** A city has a proper band, in a proper hat, and it plays as many of them as there still are. */
+  city(t: number, verses: readonly Verse[]): void {
+    this.write(verses);
+    this.parts = verses.length;
+    this.from(t, 'city', 0.235);
+  }
+  private parts = 0;
+
   private write(verses: readonly Verse[]): void {
     this.song = [];
     this.roots = [];
@@ -567,6 +575,36 @@ export class Band {
           return;
         }
         for (const s of this.song) if (s.note.at === r) this.hold('pipe', midi(s.note.step, mood, Math.min(0, s.octave) + 1), t, s.note.long * this.e * 0.9, 0.3 * g, 0.05);
+        return;
+      }
+      case 'city': {
+        const g = this.near;
+        if (g < 0.03 || this.songLong === 0) return;
+        const n = this.parts;
+        // They don't stop for a drink. They stop for the mayor.
+        const r = k % this.songLong;
+        const at = Math.floor(r / BAR);
+        const mood = this.moods[at] ?? this.mood;
+        const root = this.roots[at];
+        if (n > 1) this.beat('tub', k, t, ([0.9, 0, 0, 0.55, 0, 0.32][b] as number) * g);
+        if (n > 2) this.beat('stamp', k, t, ([0.6, 0, 0, 0.5, 0, 0][b] as number) * g);
+        if (n > 1) this.beat('buzz', k, t, ([0.3, 0, 0.22, 0.3, 0.18, 0.24][b] as number) * g * Math.min(1, n / 4), -0.25);
+        if (root === undefined) return;
+        const o = root > 4 ? -1 : 0;
+        if (b === 0) {
+          this.low(t, root, 0.7 * g, 0);
+          this.hold('reed', midi(root, mood, o - 1), t, BAR * this.e * 0.98, 0.16 * g, -0.3);
+          if (n > 2) for (const [s, pan] of [[root, -0.5], [root + 2, 0], [root + 4, 0.5]] as const) this.hold('choir', midi(s, mood, o), t + 0.012, BAR * this.e, 0.13 * g, pan);
+        }
+        for (const s of this.song)
+          if (s.note.at === r) {
+            const long = s.note.long * this.e * 0.96;
+            const m = midi(s.note.step, mood, Math.min(0, s.octave));
+            this.hold('reed', m, t, long, 0.3 * g, 0.15);
+            if (n > 1) this.hold('choir', m, t + 0.015, long, 0.24 * g, -0.1);
+            if (n > 3) this.hold('squeeze', m - 12, t + 0.01, long, 0.2 * g, 0.3);
+            if (n < 2) this.pluck(m, t, 0.4 * g, 0);
+          }
         return;
       }
       case 'inn': {

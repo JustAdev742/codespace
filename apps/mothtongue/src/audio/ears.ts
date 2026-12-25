@@ -19,6 +19,8 @@ import type { SungLine } from './chorus.ts';
 import { Campfire } from './campfire.ts';
 import { Hillside } from './hillside.ts';
 import { Uplands } from './uplands.ts';
+import { CitySounds } from './city.ts';
+import { IT } from '../sim/reckon.ts';
 import { RATE } from './dsp.ts';
 import { Kit } from './kit.ts';
 import type { Name } from './sounds.ts';
@@ -94,6 +96,9 @@ export class Ears {
   private readonly hillside: Hillside;
   private readonly uplands: Uplands;
   private readonly campfire: Campfire;
+  private readonly city: CitySounds;
+  /** There is nothing else to listen to. */
+  private ended = false;
   private loops: Partial<Record<'potter' | 'slick' | 'blaze' | 'hearth' | 'windL' | 'windR' | 'crickets' | 'mutters' | 'wheel' | 'river' | 'frogs' | 'dawn' | 'snug' | 'fordwater' | 'hemroom', Loop>> = {};
   private view: View = { x: 0, z: 0, yaw: 0, hx: 0, hz: 0 };
   private last = new Map<Name, number>();
@@ -156,6 +161,20 @@ export class Ears {
     this.hillside = new Hillside(this);
     this.campfire = new Campfire(this);
     this.uplands = new Uplands(this);
+    this.city = new CitySounds(this);
+  }
+
+  get playing(): boolean {
+    return this.stage === 'play';
+  }
+  /** It is the only thing in the whole of it that has ever rung true, and everything else has the manners to stop. */
+  toll(): void {
+    this.start('bell', { gain: 1.1, bus: 'near', echo: 0.7 });
+    this.ended = true;
+    for (const k of ['world', 'voice', 'music', 'inn'] as const) {
+      this.bus[k].gain.cancelScheduledValues(this.now);
+      this.bus[k].gain.setTargetAtTime(0, this.now, 0.16);
+    }
   }
 
   /** How far ahead anybody has to have made their mind up. */
@@ -219,6 +238,7 @@ export class Ears {
 
   start(name: Name, o: Cue = {}): (() => void) | null {
     const { ctx } = this;
+    if (this.ended) return null;
     const gain = o.gain ?? 1;
     if (gain < 0.004) return null;
     const which = o.n ?? this.pick(name);
@@ -322,10 +342,11 @@ export class Ears {
     g.setTargetAtTime(1, this.now + long, back * (long > 0.2 ? 0.5 : 1));
   }
 
-  private speak(who: number, text: string, how: Manner, at: { x: number; z: number } | null, late = 0): void {
+  private speak(who: number, text: string, how: Manner, at: { x: number; z: number } | null, late = 0, by = who): void {
+    if (this.ended) return;
     const t = this.now + late;
     // There is more of some people than there is of others, and it goes further.
-    const big = this.world ? this.uplands.voice(this.world, who) : { rate: 1, gain: 1, carry: 0 };
+    const big = this.world ? (by === IT && this.world.cost ? this.city.voice(this.world) : this.uplands.voice(this.world, who)) : { rate: 1, gain: 1, carry: 0 };
     const s = at ? this.spot(at.x, at.z, (how === 'scream' ? 16 : how === 'shout' ? 12 : 8) + big.carry) : { gain: 1, pan: 0, low: 14000, d: 0 };
     // Through two inches of oak.
     const low = who === THE_INN ? 1500 : s.low * 1.3;
@@ -381,6 +402,7 @@ export class Ears {
     this.hillside.event(world, e);
     this.campfire.event(world, e);
     this.uplands.event(world, e);
+    this.city.event(world, e);
     this.world = world;
     switch (e.type) {
       case 'say': {
@@ -395,7 +417,9 @@ export class Ears {
         if (how === 'scream' || how === 'hero' || e.who === PYM) this.dip(how === 'hero' ? 0.4 : 0.7, 0.5);
         // Down here they are used to talking over a band. It is the band that stops to listen.
         else if (e.who >= FIRST_SOUL && this.spot(them(e.who).x, them(e.who).z, 8).gain > 0.4) this.dip(0.45, 0.9, 0.5 + e.text.length * 0.055);
-        this.speak(e.who, e.text, how, e.who < 0 ? null : them(e.who));
+        // It has everybody's voice but its own.
+        if (e.who === IT && world.cost) this.speak(e.as ?? -1, e.text, how, world.rival?.pos ?? null, 0, IT);
+        else this.speak(e.as ?? e.who, e.text, how, e.who < 0 ? null : them(e.who));
         // Two more will do for all of them, and nobody has ever managed to say anything at the same time as anybody else.
         e.with?.slice(0, 2).forEach((id, i) => this.speak(id, e.text, how, them(id), 0.05 + 0.06 * i));
         break;
@@ -494,11 +518,12 @@ export class Ears {
         this.start('huff', { gain: 0.35, bus: 'near' });
         break;
       case 'step':
-        if (world.upland) {
+        if (world.upland || (world.cost && world.cost.scene !== 'back')) {
           const p = e.who === 'hero' ? me : them(e.id);
           const near = e.who === 'hero' ? 1 : Math.hypot(p.x - me.x, p.z - me.z) < 10 && this.spare('steps', 0.06) ? 0.5 : 0;
           if (near > 0) {
-            const on = this.uplands.foot(world, { x: p.x, y: 'y' in p ? (p as { y: number }).y : me.y, z: p.z });
+            const q = { x: p.x, y: 'y' in p ? (p as { y: number }).y : me.y, z: p.z };
+            const on = this.city.foot(world, q) ?? this.uplands.foot(world, q);
             if (near === 1) this.start(on.name, { gain: on.gain, rate: (0.95 + 0.1 * ((this.count % 7) / 7)) * (hero.size < 0.7 ? 1.4 : 1) });
             else this.there(on.name, p, on.gain * 0.8, { carry: 5, rate: 0.9 + 0.04 * (('id' in e ? e.id : 0) % 6), echo: 0 });
           }
@@ -779,6 +804,8 @@ export class Ears {
     this.hillside.again();
     this.campfire.again();
     this.uplands.again();
+    this.city.again();
+    this.ended = false;
     if (this.stage === 'stopped') this.band.title(this.now + 0.6);
   }
 
@@ -826,22 +853,23 @@ export class Ears {
       const wind = clamp(0.5 + 1.1 * Math.max(world.wind.strength, 1 - Math.abs(now - this.gust - 0.7) / 1.5), 0, 1.6);
       const quiet = shut ? 0.35 : 1;
       // Before any of it there was a hill, and then there was somewhere without any weather.
-      const air = world.first ? this.hillside.air(world) : this.uplands.air(world);
+      const air = this.city.air(world) ?? (world.first ? this.hillside.air(world) : this.uplands.air(world));
       if (world.first) this.hillside.update(world, dt, quiet);
       else this.hold(this.loop('blaze', 'blaze', 0, 'world'), world.upland ? 0 : 0.5 * fire.gain * quiet, fire.pan, 0.5 + 0.5 * pace);
       this.hold(this.loop('windL', 'wind', 0, 'world'), (0.035 + 0.19 * wind) * quiet * air, -0.75, 0.6 + 0.4 * pace, 0.4);
       this.hold(this.loop('windR', 'wind', 1, 'world'), (0.03 + 0.18 * wind) * quiet * air, 0.75, 0.6 + 0.4 * pace, 0.5);
       // Whoever is in charge of the crickets goes to bed at about the time everybody else gets up.
       const dark = (world.country?.day ?? 0) < 0.45;
-      const still = now > this.hush && dark && (world.phase === 'cornered' || world.waiting || world.phase === 'after' || world.phase === 'last' || world.phase === 'road' || world.phase === 'camp' || world.phase === 'fire') ? 1 : 0;
+      const still = now > this.hush && dark && (world.phase === 'cornered' || world.waiting || world.phase === 'after' || world.phase === 'last' || world.phase === 'road' || world.phase === 'camp' || world.phase === 'fire' || (world.cost?.scene === 'city' && world.cost.it?.act !== 'stands')) ? 1 : 0;
       this.hold(this.loop('crickets', 'crickets', 0, 'world'), 0.028 * still * quiet, -0.4, 1, still ? 1.6 : 0.05);
       // Twelve people round a fire; or later on, however many there are of them in a square, until she comes in.
-      const town = this.uplands.crowd(world) ?? this.campfire.crowd(world) ?? this.abroad.crowd(world) ?? this.hillside.crowd(world);
+      const town = this.city.crowd(world) ?? this.uplands.crowd(world) ?? this.campfire.crowd(world) ?? this.abroad.crowd(world) ?? this.hillside.crowd(world);
       const m = town ? this.spot(town.x, town.z, 12) : this.spot(3, 0, 12);
       this.hold(this.loop('mutters', 'mutters', 0, 'world'), this.held || shut ? 0 : (town ? town.gain : 0.09 * Math.min(1, calm / 7)) * m.gain, m.pan, 1, this.held || world.phase === 'gate' ? 0.05 : 0.5);
       this.abroad.update(world, dt, quiet, pace);
       this.campfire.update(world, dt, quiet);
       this.uplands.update(world, dt, quiet);
+      this.city.update(world, quiet);
       if (now > this.nextOwl && still && !shut) {
         this.nextOwl = now + 19 + 11 * ((this.count % 10) / 10);
         this.start('owl', { gain: 0.07, pan: 0.7, low: 1600, echo: 0.5 });
@@ -849,15 +877,16 @@ export class Ears {
     }
 
     // The wheel turns under everything, and runs down when nobody is turning it.
-    const drone = stage === 'album' ? 0.1 : shut ? 0.05 : band.scene === 'title' ? 0.17 : band.scene === 'fight' ? 0.12 + 0.12 * band.heat : band.scene === 'cry' ? 0.2 + 0.022 * Math.min(10, band.many) : band.scene === 'last' ? 0.075 : band.scene === 'song' ? 0.09 : band.scene === 'gate' ? 0.16 : band.scene === 'become' ? 0.24 : band.scene === 'road' ? 0.035 : 0;
+    const drone = stage === 'album' ? 0.1 : shut ? 0.05 : band.scene === 'title' ? 0.17 : band.scene === 'fight' ? 0.12 + 0.12 * band.heat : band.scene === 'cry' ? 0.2 + 0.022 * Math.min(10, band.many) : band.scene === 'last' ? 0.075 : band.scene === 'song' ? 0.09 : band.scene === 'gate' ? 0.16 : band.scene === 'become' ? 0.24 : band.scene === 'road' ? 0.035 : band.scene === 'city' ? 0.2 * band.near : 0;
     const wind = band.mood === 'sour' ? 0.944 : 1;
     this.hold(this.loop('wheel', 'wheel', 0, 'music'), drone, 0, wind, band.scene === 'off' ? 0.9 : 0.25);
 
     // Time holds its breath, and so does the sound of it.
     const film = this.abroad.inside && !shut;
-    const v = this.held && !shut ? 260 : stage === 'stopped' ? 420 : film ? 3000 : 9000;
+    const v = this.held && !shut ? 260 : stage === 'stopped' ? 420 : film ? 3000 : (this.city.veil(world) ?? 9000);
     this.veil.frequency.setTargetAtTime(v, now, this.held ? 0.03 : 0.09);
     this.muffle.frequency.setTargetAtTime(stage === 'stopped' ? 500 : 900 + 14100 * clamp((pace - 0.22) / 0.78, 0, 1), now, 0.05);
+    if (this.ended) return;
     // Indoors, in the dark, watching somebody else's life go by the wrong way.
     this.bus.world.gain.setTargetAtTime(this.quietly ? 0 : film ? 0.34 : 0.9, now, 0.08);
     this.bus.music.gain.setTargetAtTime(this.held ? 0.26 : stage === 'stopped' ? 0.22 : band.scene === 'cry' || band.scene === 'become' ? 0.78 : band.scene === 'fight' ? 0.5 : world?.first ? (band.scene === 'title' ? 0.36 : 0.78) : 0.62, now, this.held ? 0.03 : 0.1);
