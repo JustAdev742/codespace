@@ -141,6 +141,8 @@ const TOASTERS: Partial<Record<AnyKey, Post>> = {
   fitch: place(-3.7, -1.9, BARREL),
   marl: place(-1.2, 0.4, BARREL),
 };
+/** In front of the nearest of them. */
+const HIS = { x: -2.74, z: -11.2 } as const;
 /** Between two of the houses, where nobody was looking. */
 const ROUND = { x: 6.9, z: 13.6 } as const;
 /** When each of them stops. Marl takes longer. */
@@ -567,7 +569,8 @@ function lost(world: World, f: First, h: Hero, dt: number): void {
   if (at(5.2)) Object.assign(soulAt(f, 'batch'), { act: 'stand', st: 0 });
   // Somebody goes to look.
   if (at(12.9)) send(soulAt(f, 'fitch'), GATE.x + 2.5, GATE.z - 0.7, 'stand', facing({ x: GATE.x + 2.5, z: GATE.z - 0.7 }, GATE), 4.4);
-  if (at(20.6)) send(soulAt(f, 'pomfrey'), -0.4, -6.9, 'stand', facing({ x: -0.4, z: -6.9 }, { x: -0.6, z: -14 }), 1.6);
+  // It was his ladder. He goes right up to one.
+  if (at(16.2)) send(soulAt(f, 'pomfrey'), HIS.x, HIS.z, 'stand', facing(HIS, { x: -2.1, z: -14 }), 2.6);
   if (at(28)) send(soulAt(f, 'teasel'), 0.9, -1.5, 'stand', facing({ x: 0.9, z: -1.5 }, before(world) ? STOOD : (TOASTERS.thole as Post)), 2.2);
   for (const [k, when] of stopsAt(f)) if (at(when)) stopped(world, f, k);
   for (const k of EVERYBODY) {
@@ -577,7 +580,7 @@ function lost(world: World, f: First, h: Hero, dt: number): void {
     heading(s, f.t > 12.4 && f.t < 20 ? GATE : f.t > 20 && f.t < 24 ? { x: -0.6, z: -16 } : k === 'batch' ? { x: h.pos.x, z: h.pos.z } : batch);
   }
   // Marl has seen what it is, and gone to get what she made.
-  if (at(23.4)) send(soulAt(f, 'marl'), BELL.x + 0.7, BELL.z + 0.9, 'haul', facing({ x: BELL.x + 0.7, z: BELL.z + 0.9 }, BELL), 2);
+  if (at(23.4)) send(soulAt(f, 'marl'), BELL.x + 0.31, BELL.z + 0.5, 'haul', facing({ x: BELL.x + 0.31, z: BELL.z + 0.5 }, BELL), 2.1);
   if (f.t > f.w.STOPS.over) {
     f.floor = Math.min(f.floor, f.clock);
     go(world, f, 'marl');

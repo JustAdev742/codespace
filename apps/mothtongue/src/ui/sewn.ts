@@ -54,7 +54,7 @@ export function sew(c: CanvasRenderingContext2D, text: string, x: number, y: num
         const l = Math.hypot(bx - ax, by - ay);
         if (l < 1e-6) continue;
         let d = left;
-        for (; d <= l; d += gap) threads.push({ x: ax + ((bx - ax) * d) / l, y: ay + ((by - ay) * d) / l, hot: g.hot, wide: g.fat || (g.hot && t.fat) ? 1.42 : 1, tone: seeded(seed + i * 5 + j * 3 + threads.length * 1.7) });
+        for (; d <= l; d += gap) threads.push({ x: ax + ((bx - ax) * d) / l, y: ay + ((by - ay) * d) / l, hot: g.hot, wide: g.fat ? 1.24 : g.hot && t.fat ? 1.3 : 1, tone: seeded(seed + i * 5 + j * 3 + threads.length * 1.7) });
         left = d - l;
       }
     });

@@ -1453,6 +1453,16 @@ export class Show {
     for (const a of this.locals?.actors.values() ?? []) if (a.here) add(a.body);
     // While she has her back to everybody there is nothing of hers to be in front of.
     if (this.staged) for (const a of this.heroes) if (a.body.shade.visible) add(a.body);
+    // Nor in front of what whoever saw it is pointing with.
+    const saw = this.staged && this.staged.witness !== null && this.staged.witness >= 0 ? this.bodyOf(this.staged.witness) : null;
+    if (saw)
+      for (const b of [BONE.hookL, BONE.hookR]) {
+        const p = saw.joint(b, this.spot2).applyMatrix4(this.cam.matrixWorldInverse);
+        if (-p.z < 0.4) continue;
+        const r = 0.12 / (-p.z * 2 * Math.tan((this.cam.fov * Math.PI) / 360));
+        p.applyMatrix4(this.cam.projectionMatrix);
+        if (Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1) out.push({ x: p.x * 0.5 + 0.5, y: 0.5 - p.y * 0.5, r });
+      }
     // Everybody is looking at her feet, and so nobody is to put anything in front of those.
     const shod = this.staged && this.shod >= 0 ? this.heroes[this.shod] : undefined;
     if (shod) {

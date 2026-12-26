@@ -105,6 +105,8 @@ attribute vec2 aWhen;
 uniform float uTime;
 uniform float uDay;
 varying vec3 vCol;
+varying vec3 vHaze;
+varying float vThin;
 varying vec2 vAt;
 varying float vOn;
 ${AIR}
@@ -117,19 +119,28 @@ void main() {
   vAt = position.xy;
   vec3 lamp = vec3(4.6, 2.4, 0.72) * (0.75 + 0.5 * aWhen.y) * clamp(vOn, 0.0, 2.0);
   // A light carries further through mist than the wall it is in.
-  // In the morning it is only a hole in a white wall.
-  vCol = throughAir(mix(vec3(0.016, 0.024, 0.05), vec3(0.03, 0.032, 0.045), min(uDay, 1.0)) + lamp * 0.45, p.xyz, cameraPosition) + lamp * 0.55;
+  vCol = throughAir(vec3(0.016, 0.024, 0.05) + lamp * 0.45, p.xyz, cameraPosition) + lamp * 0.55;
+  vHaze = throughAir(vec3(0.0), p.xyz, cameraPosition);
+  vThin = throughAir(vec3(1.0), p.xyz, cameraPosition).x - vHaze.x;
   gl_Position = projectionMatrix * viewMatrix * p;
 }`,
         fragmentShader: /* glsl */ `
+uniform float uDay;
 varying vec3 vCol;
+varying vec3 vHaze;
+varying float vThin;
 varying vec2 vAt;
 varying float vOn;
 void main() {
   // Brightest low down, where the candle is, and a bar across the middle.
   float bar = smoothstep(0.012, 0.03, abs(vAt.x + 0.01)) * smoothstep(0.012, 0.03, abs(vAt.y - 0.05));
   float k = (0.7 + 0.75 * exp(-dot(vAt + vec2(0.05, 0.16), vAt + vec2(0.05, 0.16)) * 9.0)) * mix(0.25, 1.0, bar);
-  gl_FragColor = vec4(vCol * mix(1.0, k, clamp(vOn, 0.0, 1.0)), 1.0);
+  vec3 col = vCol * mix(1.0, k, clamp(vOn, 0.0, 1.0));
+  // In the morning there is a frame to it, and a room that nobody has opened the shutters of yet.
+  float frame = max(1.0 - smoothstep(0.018, 0.034, min(abs(vAt.x + 0.01), abs(vAt.y - 0.05))), smoothstep(0.8, 0.88, max(abs(vAt.x) / 0.285, abs(vAt.y) / 0.35)));
+  vec3 glass = mix(vec3(0.018, 0.015, 0.013), vec3(0.1, 0.092, 0.085), smoothstep(-0.2, 0.5, vAt.y + 0.6 * vAt.x));
+  vec3 day = mix(glass, vec3(0.085, 0.056, 0.036), frame) * vThin + vHaze;
+  gl_FragColor = vec4(mix(col, day, clamp(uDay, 0.0, 1.0) * (1.0 - clamp(vOn, 0.0, 1.0))), 1.0);
 }`,
       }),
       count,

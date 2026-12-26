@@ -8,7 +8,7 @@ import { clamp, smooth } from '../sim/vec.ts';
 import { onto, type Figure } from './figure.ts';
 import { sheet } from './house.ts';
 import { HERO } from './hero.ts';
-import { add, blend, egg, eyes, filled, hand, head, legs, limb, lump, neck, ring, rough, shapeHang as hang, sleeve, tongue, without, type Field, type Hang, type Lump, type P3, type Rgb, type Skin } from './kit.ts';
+import { add, ball, blend, egg, eyes, filled, hand, head, legs, lump, neck, ring, rough, shapeHang as hang, sleeve, tongue, type Field, type Hang, type Lump, type P3, type Rgb, type Skin } from './kit.ts';
 import { fieldOf } from './mesh.ts';
 import { BONE, coatBones, restOf } from './rig.ts';
 import { felted, flesh, knitted, leather, metal, straws, timber, wool } from './skins.ts';
@@ -109,7 +109,7 @@ export function heirFigure(): Figure & { seam: P3[] } {
     skin: 'skinTan', light: 1.02, width: 1.05, jaw: 0.94, chin: 0.94, cheeks: 1.2, nose: 0.86, noseWide: 1.02, noseDrop: -0.12, brow: 1.18, browColor: 'bark', browTilt: -0.06, blush: 0.72, ears: 1.02, mouthWide: 1.02, chinLight: 1.06, eye: 1.1,
     }),
   ];
-  const hair: Skin = { ...straws('bark', 1.5), rough: 0.62, fuzz: 0.12 };
+  const hair: Skin = { ...straws('bark', 1.5), color: [0.066, 0.041, 0.027], rough: 0.5, fuzz: 0.16 };
   // Pulled back as hard as it will go, all of it to the one place.
   const k = ((): readonly P3[] => {
     const d = KNOT.map((v, i) => v - (MID[i] as number));
@@ -124,17 +124,27 @@ export function heirFigure(): Figure & { seam: P3[] } {
     const p = [x - MID[0], y - MID[1], z - MID[2]];
     const on = (e: P3): number => (p[0] as number) * e[0] + (p[1] as number) * e[1] + (p[2] as number) * e[2];
     const a = Math.atan2(on(k[0] as P3), on(k[1] as P3));
-    return 0.0034 * Math.sin(a * 26 + 3.4 * noise3(x * 6, y * 6, z * 6)) + 0.0085 * noise3(x * 8 + 3, y * 8, z * 8);
+    return 0.0046 * Math.sin(a * 21 + 3.4 * noise3(x * 6, y * 6, z * 6)) + 0.007 * noise3(x * 8 + 3, y * 8, z * 8);
   });
-  const cap = without(
-    combed(blend([egg([0, 1.59, 0.006], [0.144, 0.134, 0.149]), egg([0, 1.505, -0.04], [0.126, 0.1, 0.1]), egg([0.007, 1.716, -0.056], [0.072, 0.045, 0.072])], 0.05)),
-    blend([egg([0, 1.506, 0.155], [0.106, 0.139, 0.13]), egg([0, 1.42, 0.06], [0.15, 0.06, 0.1])], 0.03),
-    0.01,
-  );
-  const wound = rough(egg(KNOT, [0.092, 0.068, 0.086], [-0.4, 0, 0.1]), (x, y, z) => {
-    const a = Math.atan2(x - KNOT[0], z - KNOT[2]);
-    return 0.0085 * Math.sin(a * 2 + (y - KNOT[1]) * 70) + 0.004 * noise3(x * 26, y * 26, z * 26);
-  });
+  // It comes up out of the skin a little at a time, all the way round, and it goes behind both ears. Anything with an
+  // edge to it, that covers those, is a hat.
+  const lobe = egg([0.108, 1.508, 0.04], [0.026, 0.036, 0.03]);
+  const skin = blend([egg([0.006, 1.492, 0.155], [0.096, 0.128, 0.13]), egg([0, 1.42, 0.06], [0.15, 0.06, 0.1]), (x, y, z) => lobe(Math.abs(x), y, z)], 0.022);
+  const mass = combed(blend([egg([0, 1.592, 0.004], [0.133, 0.128, 0.145]), egg([0, 1.51, -0.042], [0.112, 0.098, 0.096]), egg([0.008, 1.714, -0.056], [0.06, 0.05, 0.06])], 0.05));
+  const cap: Field = (x, y, z) => {
+    const d = mass(x, y, z);
+    if (d > 0.09) return d;
+    const off = skin(x, y, z);
+    return Math.max(d + 0.036 * (1 - smooth(clamp(off / 0.058, 0, 1))), -off);
+  };
+  /** Twice round, and the end pushed through the middle. */
+  const wind = (u: number, out: number, up: number): P3 => {
+    const a = 0.9 + u * Math.PI * 2 * 1.9;
+    const w = 0.052 * (1 - 0.74 * u) + out - 0.012 * Math.max(0, 1 - u * 7);
+    return [KNOT[0] + w * Math.sin(a), KNOT[1] - 0.03 + 0.066 * u + 0.008 * Math.sin(a + 0.8) - 0.034 * Math.max(0, 1 - u * 7) + up, KNOT[2] + w * Math.cos(a)];
+  };
+  const wide = (u: number): number => 0.0345 - 0.008 * u;
+  const wound = rough(blend(Array.from({ length: 24 }, (_, i) => ball(wind(i / 23, 0, 0), wide(i / 23))), 0.005), (x, y, z) => 0.0035 * noise3(x * 24, y * 24, z * 24));
   const rag = (_x: number, _y: number, z: number, give: (b: number, w: number) => void): void => {
     const a = smooth((-0.155 - z) / 0.08);
     const b = smooth((-0.265 - z) / 0.1);
@@ -145,11 +155,6 @@ export function heirFigure(): Figure & { seam: P3[] } {
   face.push(
     lump(cap, BONE.head, hair, 0.012),
     lump(wound, BONE.head, hair, 0.01),
-    // What has got away.
-    lump(combed(limb([-0.098, 1.628, 0.104], [-0.122, 1.505, 0.094], 0.018, 0.007)), BONE.head, hair, 0.012),
-    lump(combed(limb([0.092, 1.634, 0.112], [0.122, 1.53, 0.116], 0.017, 0.006)), BONE.head, hair, 0.012),
-    lump(limb([0.03, 1.668, 0.14], [0.084, 1.618, 0.162], 0.015, 0.006), BONE.head, hair, 0.012),
-    lump(limb([0.04, 1.44, -0.098], [0.058, 1.4, -0.12], 0.014, 0.006), BONE.head, hair, 0.012),
     lump(ring([0.01, 1.728, -0.058], 0.076, 0.073, 0.016, [-0.38, 0, 0.06]), BONE.head, madder, 0.006),
     lump(rough(egg([0.01, 1.736, -0.139], [0.025, 0.021, 0.021], [0.3, 0, 0.4]), (x, y, z) => 0.0035 * Math.sin(x * 160 + z * 90) + 0.002 * noise3(x * 60, y * 60, z * 60)), BONE.head, madder, 0.004),
   );
@@ -210,9 +215,33 @@ export function heirFigure(): Figure & { seam: P3[] } {
       const box = { ...timber('timberPale', 1.12), scale: 3.4 };
       const tool = through([[-0.108, 1.888, -0.022], [-0.052, 1.836, -0.044], [0.02, 1.768, -0.07]]);
       pole(out, tool, (u) => 0.0102 * (1.1 + 0.3 * Math.sin(u * 7 + 1) * u - 0.35 * Math.exp(-((u / 0.1) ** 2))), box, BONE.head, { sides: far ? 5 : 9, steps: far ? 6 : 22, seed: 3 });
+      // What has got away: a bit at each temple, that has gone back to how it was, and one that is always in her eyes.
+      // It lies against her, or as near as it will go. Any further out than that and it is a pair of spectacles.
+      const bare_ = fieldOf(face.filter((l) => l.bone !== BONE.chest));
+      const close = (p: P3, most: number): P3 => {
+        const d = p.map((v, i) => v - (MID[i] as number)) as unknown as P3;
+        const l = Math.hypot(...d);
+        const dir: P3 = [d[0] / l, d[1] / l, d[2] / l];
+        const q = onto(bare_, add(MID, dir, 0.3), [-dir[0], -dir[1], -dir[2]]);
+        const at = Math.hypot(q[0] - MID[0], q[1] - MID[1], q[2] - MID[2]);
+        return add(MID, dir, clamp(l, at + 0.002, at + most));
+      };
+      for (const [m, seed, line] of [
+        [1, 3, [[0.09, 1.604, 0.098], [0.112, 1.57, 0.106], [0.118, 1.528, 0.098], [0.108, 1.488, 0.1], [0.116, 1.456, 0.108]]],
+        [-1, 7, [[-0.096, 1.592, 0.09], [-0.114, 1.556, 0.1], [-0.112, 1.514, 0.098], [-0.12, 1.478, 0.096]]],
+        [1, 11, [[0.034, 1.658, 0.122], [0.062, 1.652, 0.148], [0.086, 1.62, 0.152], [0.088, 1.588, 0.142]]],
+      ] as const) {
+        for (const n of far ? [0] : [-1, 0, 1]) {
+          const pts = line.map((p, i): P3 => {
+            const u = i / (line.length - 1);
+            return close([p[0] + n * 0.0045 * m * (1 + u), p[1] + n * 0.006 * u * u * 2, p[2] - Math.abs(n) * 0.004 * u], seed === 11 ? 0.0045 + 0.004 * u : 0.005 + 0.011 * u);
+          });
+          pole(out, through(pts), (u) => (far ? 0.0085 : 0.0052 - 0.0006 * n) * (1 - 0.78 * u * u), { ...hair, color: hair.color.map((v) => v * (1 + 0.3 * n)) as unknown as Rgb }, BONE.head, { sides: far ? 4 : 5, steps: far ? 7 : 16, seed: seed + n });
+        }
+      }
       if (!far) {
         // Hair by hair, over the top of all that, from where it starts to where it is tied; and what has got out again.
-        const top = fieldOf(face);
+        const top = fieldOf(face.filter((l) => l.bone !== BONE.chest));
         const up = KNOT.map((v, i) => v - (MID[i] as number)) as unknown as P3;
         const strand = (i: number, lift: number, start: P3, end: P3, r0: number, tone: number): void => {
           const pts = Array.from({ length: 6 }, (_, q): P3 => {
@@ -224,18 +253,28 @@ export function heirFigure(): Figure & { seam: P3[] } {
             const off = lift * Math.sin(Math.PI * Math.min(1, u * 1.1 + 0.05)) + 0.0012;
             return [p[0] + dir[0] * off + 0.004 * noise3(i, u * 3, 1), p[1] + dir[1] * off, p[2] + dir[2] * off];
           });
-          pole(out, through(pts), (u) => r0 * (1 - 0.55 * u), { ...hair, color: hair.color.map((v) => v * tone) as unknown as Rgb }, BONE.head, { sides: 3, steps: 9, seed: i });
+          pole(out, through(pts), (u) => r0 * Math.min(1, 0.15 + u * 6) * (1 - 0.55 * u), { ...hair, color: hair.color.map((v) => v * tone) as unknown as Rgb }, BONE.head, { sides: 3, steps: 9, seed: i });
         };
-        for (let i = 0; i < 46; i++) {
+        // And round and round it.
+        for (let i = 0; i < 15; i++) {
+          const f = -1.25 + (3.6 * (i + 0.3 * noise3(i, 5, 2))) / 14;
+          const pts = Array.from({ length: 22 }, (_, q): P3 => {
+            const u = q / 21;
+            const w = wide(u) + 0.0008;
+            return wind(u, w * Math.cos(f + 0.5 * noise3(i, u * 3, 4)), w * Math.sin(f + 0.5 * noise3(i, u * 3, 4)));
+          });
+          pole(out, through(pts), (u) => 0.0024 * (1 - 0.3 * u), { ...hair, color: hair.color.map((v) => v * (1.15 + 0.7 * noise3(i * 2.1, 6, 3))) as unknown as Rgb }, BONE.head, { sides: 3, steps: 40, seed: i });
+        }
+        for (let i = 0; i < 76; i++) {
           const [h1, h2] = [noise3(i * 1.7, 3, 5), noise3(i * 2.3, 8, 1)];
-          const a = -2.75 + (5.5 * (i + 0.5)) / 46;
+          const a = -2.75 + (5.5 * (i + 0.5)) / 76;
           // Round the edge of it, where there isn't any more forehead.
           const front = Math.cos(a * 0.62);
           const from: P3 = [Math.sin(a * 0.62) * 0.96, 0.62 * Math.max(0, front) - 0.5 * (1 - Math.max(0, front)), front * 0.9 - 0.12];
-          strand(i, 0.002 + 0.007 * Math.max(0, h1), from, [up[0] + h2 * 0.05, up[1], up[2] + 0.03], 0.0026 + 0.0012 * h2, 0.8 + 0.55 * Math.abs(h2) + (i % 5 === 0 ? 0.35 : 0));
+          strand(i, 0.002 + 0.007 * Math.max(0, h1), from, [up[0] + h2 * 0.05, up[1], up[2] + 0.03], 0.0022 + 0.001 * h2, 1.1 + 0.9 * h2 + (i % 5 === 0 ? 0.7 : 0));
         }
         for (const [i, [x, y, z, dx, dy, dz]] of ([[-0.075, 1.632, 0.118, -0.05, -0.05, 0.03], [0.055, 1.646, 0.13, 0.045, -0.03, 0.035], [0.1, 1.61, 0.085, 0.04, -0.075, 0.012], [-0.108, 1.6, 0.07, -0.028, -0.085, 0.01], [0.05, 1.82, -0.06, 0.05, 0.045, 0.01], [-0.04, 1.825, -0.1, -0.03, 0.05, -0.05], [0.07, 1.78, -0.11, 0.06, 0.0, -0.05]] as const).entries())
-          pole(out, through([[x, y, z], [x + dx * 0.5, y + dy * 0.25 + 0.012, z + dz * 0.7], [x + dx, y + dy, z + dz * 0.8]]), (u) => 0.0021 * (1 - 0.7 * u), { ...hair, color: hair.color.map((v) => v * 1.2) as unknown as Rgb }, BONE.head, { sides: 3, steps: 7, seed: i });
+          pole(out, through([[x, y, z], [x + dx * 0.5, y + dy * 0.25 + 0.012, z + dz * 0.7], [x + dx, y + dy, z + dz * 0.8]]), (u) => 0.0016 * (1 - 0.7 * u), { ...hair, color: hair.color.map((v) => v * 1.2) as unknown as Rgb }, BONE.head, { sides: 3, steps: 7, seed: i });
         const loop = through([[-0.108, 1.888, -0.022], [-0.152, 1.916, -0.01], [-0.158, 1.954, 0.0], [-0.126, 1.95, -0.004], [-0.106, 1.89, -0.02]]);
         cord(out, loop, 0.0034, metal('ironWorn', 1.2), BONE.head, { turns: 0, strands: 1, steps: 20, sides: 5 });
       }

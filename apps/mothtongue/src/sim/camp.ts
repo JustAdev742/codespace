@@ -5,7 +5,7 @@
 
 import { AWAY, START } from './bonfire.ts';
 import { evening, put, send, soul, stepSoul, type Country } from './country.ts';
-import { fireStop, gatherRound, hearth, leanOn, sitDown, sitHer, sitHim, stepFire, turnOf, upright, LEANS, PUSHES, RACK, RING, type Choice, type Company, type Fireside, type Leaning, type Sitter, ROTA } from './fire.ts';
+import { fireStop, gatherRound, hearth, leanOn, sitDown, sitHer, sitHim, stepFire, turnOf, upright, LEANS, PUSHES, RACK, RING, SHOVED, type Choice, type Company, type Fireside, type Leaning, type Sitter, ROTA } from './fire.ts';
 import { emit, say } from './harm.ts';
 import { taleOfTheField } from './legend.ts';
 import { PLACE } from './place.ts';
@@ -131,6 +131,8 @@ export function campNight(seed: number, before: Before = FIRST_NIGHT, heroes = 1
   const p = onWall(OVER);
   c.souls.push(makeSoul('pell', { x: p.x, z: p.z, yaw: 0, seat: 0 }, 'gone'));
   const fire = fireStop(world);
+  const boat = world.solids.find((s) => s.id === 'upturned');
+  if (boat) Object.assign(boat, hearth(world).at(SHOVED[0], SHOVED[1]), { yaw: hearth(world).yaw + SHOVED[2] });
   // There is one light on tonight. Everybody else has gone to sit by it.
   c.lamps.forEach((l) => (l.lit = l.stop === fire));
   c.told.push(fire);

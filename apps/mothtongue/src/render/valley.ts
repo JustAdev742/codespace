@@ -11,7 +11,7 @@ import { geometryOf } from '../sculpt/workshop.ts';
 import { WATER } from '../sim/lie.ts';
 import { LOGS } from '../sim/camp.ts';
 import { lampAt, type Country, type Lamp } from '../sim/country.ts';
-import { RACK, RING, STUMP, hearthOf } from '../sim/fire.ts';
+import { RACK, RING, SHOVED, STUMP, hearthOf } from '../sim/fire.ts';
 import { DUSK_STOPS, STOPS, duchessOf, furnitureOf, nightPosts, type SoulKey } from '../sim/souls.ts';
 import { ROAD } from '../sim/place.ts';
 import type { World } from '../sim/types.ts';
@@ -369,10 +369,10 @@ export class ValleySet {
         };
         const frame = h.at(...RACK);
         stretch(
-          [by('hearthring', lampOf('marrow')), along(RING.hers, RING.friend), along(RING.second, RING.first), by('keg', h.at(0.66, 1.84), 0.4, 0.86), by('rack', frame, h.yaw + Math.PI / 2), by('keelup', boat, boat.yaw), by('creel', road(...put.creel), 0.5, 0.9), by('mooring', road(...put.mooring), 1), by('jars', h.at(-2.95, -0.7), 0.8), by('stump', h.at(-2.95, 0.9), 0.4, 0.86), { ...by('stump', h.at(...RING.him), 1.1, 0.9), y: treadY(h.at(...RING.him).x, h.at(...RING.him).z) - 0.46 * 0.9 + STUMP }],
+          [by('hearthring', lampOf('marrow')), along(RING.hers, RING.friend), along(RING.second, RING.first), by('keg', h.at(0.66, 1.84), 0.4, 0.86), by('rack', frame, h.yaw + Math.PI / 2), by('keelup', h.at(SHOVED[0], SHOVED[1]), h.yaw + SHOVED[2]), by('creel', road(...put.creel), 0.5, 0.9), by('mooring', road(...put.mooring), 1), by('jars', h.at(-2.95, -0.7), 0.8), ...RING.others.map(([a, r], i) => by('stump', h.at(a, r), 0.4 + i * 1.3, 0.86 - i * 0.05)), { ...by('stump', h.at(...RING.him), 1.1, 0.9), y: treadY(h.at(...RING.him).x, h.at(...RING.him).z) - 0.46 * 0.9 + STUMP }],
           (c) => !!c?.camp,
         );
-        kept.push({ ...frame, r: 1.9 }, ...[RING.hers, RING.friend, RING.pell, RING.first, RING.second, RING.him, ...RING.others].map((q) => ({ ...h.at(q[0], q[1]), r: 1.15 })), { ...h.at(0, 0), r: 2.4 });
+        kept.push({ ...frame, r: 1.9 }, { ...h.at(SHOVED[0], SHOVED[1]), r: 1.9 }, ...[RING.hers, RING.friend, RING.pell, RING.first, RING.second, RING.him, ...RING.others].map((q) => ({ ...h.at(q[0], q[1]), r: 1.15 })), { ...h.at(0, 0), r: 2.4 });
         // And one that somebody has pulled up to the fire in the field, with room at the other end of it.
         const mid = (p: { x: number; z: number }, q: { x: number; z: number }): { x: number; z: number; ground: number } => ({ x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, ground: -SUNK });
         const seat2 = { x: 2 * LOGS.friend.x - LOGS.hers.x, z: 2 * LOGS.friend.z - LOGS.hers.z };

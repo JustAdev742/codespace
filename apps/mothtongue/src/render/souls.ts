@@ -189,8 +189,8 @@ const MANNER: Record<AnyKey, Manner> = {
     brow: -0.75,
     own: null,
     rest: ({ q, low }) => {
-      q.handL(0.05, 0.7 + low, 0.32, 0.5);
-      q.handR(-0.05, 0.72 + low, 0.34, 0.5);
+      q.handL(0.14, 0.725 + low, 0.31, 0.45);
+      q.handR(-0.12, 0.695 + low, 0.345, 0.45);
     },
     tell: ({ q, low, t, n }, k) => {
       // Behind her hand, where everybody can see her doing it.
@@ -484,6 +484,7 @@ export class SoulActor {
     q.gripL = 0.3;
     q.gripR = 0;
     q.points = 0;
+    q.open = 0;
     let wide = 0.1;
     let gape = 0;
     let brow = me.brow;
@@ -673,7 +674,7 @@ export class SoulActor {
         // Somebody pointing at something over their own head does it from the elbow, and more than once.
         const over = ramp(-lookPitch, 0.25, 0.5);
         q.handL(0.1 + lookYaw * 0.45 + 0.06 * over, 1.05 + drop - lookPitch * lerp(0.3, 0.16, over) + lerp(0.012, 0.03, over) * wag(a, 9), lerp(0.66, 0.46, over), lerp(0.2, 0.6, over));
-        q.points = 1;
+        q.point(1, lookYaw, lookPitch);
         if (world.first) {
           // The first time she ever saw one.
           const k = 1 - ramp(since, 1.5, 2.6);
@@ -761,6 +762,18 @@ export class SoulActor {
         break;
       }
       case 'haul': {
+        if (s.key === 'marl' && world.first?.part === 'lost') {
+          // Up inside of it, with both hands, by feel. She is the one who put it in there.
+          q.snap = 1.2;
+          q.shaft(0, 0.8, 0.5, 0, 0.1, 1, 'none');
+          q.spine(-0.1, 0.05 * n(3, 0.5), 0.04);
+          q.handL(0.1 + 0.03 * n(5, 1.1), 1.34 + 0.035 * n(6, 1.6), 0.36, 0.35);
+          q.handR(-0.08, 1.27 + 0.05 * n(7, 1.4), 0.4, 0.45);
+          q.head(-0.34, lookYaw + 0.12 * n(4, 0.4), 0.08);
+          brow = -0.3;
+          wide = 0.2;
+          break;
+        }
         // One, two, and.
         const u = (t * 0.95 + this.seed * 0.01) % 1;
         const pull = ramp(u, 0.1, 0.5) * (1 - ramp(u, 0.8, 1));

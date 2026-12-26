@@ -10,6 +10,7 @@ import { CRY_IDS } from '../sim/cries.ts';
 import { blocked } from '../sim/glimpse.ts';
 import { mightOf } from '../sim/powers.ts';
 import { gapsOf, has } from '../sim/legend.ts';
+import { PELL } from '../sim/pell.ts';
 import { scaleOf } from '../sim/sayings.ts';
 import type { ThingId } from '../sim/tale.ts';
 import { onTheWall } from '../sim/town.ts';
@@ -40,6 +41,8 @@ const hump = (t: number, a: number, b: number): number => Math.sin(clamp((t - a)
 
 /** The most stitches there are ever to be on her at once. */
 const THREAD = 26000;
+/** Wings, if what whoever shouted it had seen was a fire. */
+const ORANGE = new THREE.Vector4(0.66, 0.15, 0.012, 0.34);
 /** Where the crows go in a picture of her: round from straight up, how far out, how big. */
 const FAN: readonly (readonly [number, number, number])[] = [
   [0.08, 1.2, 1.3],
@@ -245,8 +248,21 @@ export class Told {
     return out.copy(this.body.boneMatrix(bone)).multiply(new M().makeTranslation(-j.x, -j.y, -j.z));
   }
 
+  /** What there was to see, if somebody small has got it a bit wrong. It is how she said it was, all the same. */
+  private amiss: CryId | null = null;
+
+  private muddle(what: CryId | null): void {
+    if (what === this.amiss) return;
+    this.amiss = what;
+    for (const e of this.forms.wings) {
+      e.gild.value = what === 'fire' ? 0.93 : 0;
+      if (what === 'fire') e.into.value = ORANGE;
+    }
+  }
+
   /** Another night, and nobody has heard of her. */
   begin(): void {
+    this.muddle(null);
     for (const e of Object.values(this.forms).flat()) e.clear();
     this.legend.begin();
     this.shadow.begin();
@@ -279,6 +295,8 @@ export class Told {
       if (e.thing === 'crows') this.gather(h);
     } else if (e.type === 'cry') {
       this.age[e.cry] = 0;
+      const real = e.shouter === PELL ? world.props.find((p) => p.id === e.prop)?.cry : undefined;
+      this.muddle(real && real !== e.cry && !has(h, e.cry as ThingId) ? real : null);
       this.faithful.clear();
       if (e.cry === 'giant') this.giantHere = false;
       if (e.cry === 'crows') this.gather(h);
@@ -421,7 +439,10 @@ export class Told {
     const back = Math.abs(turned) > Math.PI / 2 ? Math.PI : 0;
     undo.push(this.body.face(to + back + clamp(wrap(turned - back), -0.35, 0.35)));
     for (const r of [this.blaze, this.wing, this.arm, this.bird, this.horn, this.big, this.path, this.gate, this.haze, this.ford, this.pal, this.pair]) undo.push(r.hold());
-    // As big as they would shout it, whatever else has been said about her.
+    // As big as they would shout it, whatever else has been said about her, and with everything on the right end.
+    const amiss = this.amiss;
+    this.amiss = null;
+    undo.push(() => (this.amiss = amiss));
     const grown = { ...this.swell };
     for (const id of Object.keys(grown) as CryId[]) this.swell[id] = 1;
     undo.push(() => Object.assign(this.swell, grown));
@@ -602,6 +623,13 @@ export class Told {
     const j = this.rest[BONE.head] as THREE.Vector3;
     // They grow from the crown, not from the neck.
     const up = 1.6 - j.y;
+    if (this.amiss === 'arms') {
+      // All down the side, she said.
+      const c = this.rest[BONE.chest] as THREE.Vector3;
+      const r = s * 0.92;
+      this.horn.at(BONE.head).copy(this.body.boneMatrix(BONE.chest)).multiply(new M().makeTranslation(0.13, 1.1 - c.y, 0)).multiply(new M().makeRotationZ(-1.42)).scale(new V(r, r, r)).multiply(new M().makeTranslation(0, -up, 0));
+      return;
+    }
     this.horn.at(BONE.head).multiply(new M().makeTranslation(0, up * (1 - s), 0)).scale(new V(s, s, s));
   }
 
@@ -676,6 +704,7 @@ export class Told {
   private many(h: Hero, dt: number, k: number): void {
     const back = this.on(BONE.chest, new M());
     const turn = new Q().setFromRotationMatrix(back);
+    const crown = this.on(BONE.head, new M());
     const t = this.clock;
     // While it is only her shadow that has them, it keeps them all inside the light.
     const omen = this.legend.dusk('arms') > 0 && (this.forms.arms[0] as Embroidery).cover <= 0;
@@ -686,10 +715,12 @@ export class Told {
       const m = i % 2 === 0 ? 1 : -1;
       const tier = Math.floor(i / 2);
       const r = this.reach[i] as (typeof this.reach)[number];
+      // On its head, she said: one each side, the way a stag has them.
+      const head = this.amiss === 'horns' && tier === 0;
       const n = (q: number): number => noise3(t * 0.9 + i * 7, q * 5, i);
       // Spread like the ribs of a fan, each a little bent at the elbow.
-      const up = ([1.2, 0.72, 0.24, -0.26][tier] as number) + n(1) * 0.13;
-      const bent = up + ([0.16, 0.4, 0.58, 0.7][tier] as number) + n(3) * 0.2;
+      const up = (head ? 0.5 : ([1.2, 0.72, 0.24, -0.26][tier] as number)) + n(1) * 0.13;
+      const bent = up + (head ? 1.0 : ([0.16, 0.4, 0.58, 0.7][tier] as number)) + n(3) * 0.2;
       const a = new V(m * Math.cos(up), Math.sin(up), -0.2 + tier * 0.07 + n(2) * 0.12).normalize();
       const b = new V(m * Math.cos(bent), Math.sin(bent), 0.16 + n(5) * 0.18).normalize();
       a.applyQuaternion(turn);
@@ -713,7 +744,7 @@ export class Told {
       r.a.lerp(a, f).normalize();
       r.b.lerp(b, f).normalize();
       r.s += (s - r.s) * f;
-      const root = new V(m * (0.13 + 0.03 * tier), 1.28 - tier * 0.1, -0.16 - 0.015 * tier).applyMatrix4(back);
+      const root = head ? new V(m * 0.055, 1.66, -0.02).applyMatrix4(crown) : new V(m * (0.13 + 0.03 * tier), 1.28 - tier * 0.1, -0.16 - 0.015 * tier).applyMatrix4(back);
       const put = (bone: number, o: THREE.Vector3, d: THREE.Vector3, facing: THREE.Vector3): void => {
         x.crossVectors(d, facing).normalize();
         z.crossVectors(x, d);

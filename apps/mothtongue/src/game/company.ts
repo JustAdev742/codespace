@@ -147,8 +147,8 @@ const drift = (k: Hearth, a: number, r: number, up = 0): Vec3 => {
 };
 
 /** Over the bottom of somebody's boat: her on the left of it, everybody else on the right, and what they are all looking at hanging in between. */
-const ALL = (k: Hearth, pull = 0): Angle => ({ from: at(k, 0.05, -5.6 - pull * 0.4, 1.36), to: at(k, -0.05, 1.2, 1.46), fov: 36, by: pull ? drift(k, 0, -0.09, 0.02) : drift(k, 0, 0.06), slow: 7, lamp: 'none', on: at(k, 0, 0.7, 1) });
-const COMING = (k: Hearth): Angle => ({ from: at(k, 3.1, -6.7, 1.9), to: at(k, -0.05, 1.2, 1.36), fov: 42, by: drift(k, -0.3, 0.24, -0.07), slow: 7, lamp: 'none', on: at(k, 0, 0.7, 1) });
+const ALL = (k: Hearth, pull = 0): Angle => ({ from: at(k, 0.05, -5.6 - pull * 0.4, 1.6), to: at(k, -0.05, 1.2, 1.46), fov: 36, by: pull ? drift(k, 0, -0.09, 0.02) : drift(k, 0, 0.06), slow: 7, lamp: 'none', on: at(k, 0, 0.7, 1) });
+const COMING = (k: Hearth): Angle => ({ from: at(k, 2.7, -6.0, 1.86), to: at(k, -0.05, 1.2, 1.36), fov: 42, by: drift(k, -0.3, 0.24, -0.07), slow: 7, lamp: 'none', on: at(k, 0, 0.7, 1) });
 /** Him, and over his head what he says. */
 const SAW = (k: Hearth): Angle => ({ from: at(k, -1.72, -2.5, 1.5), to: at(k, -0.42, 2.3, 1.66), fov: 41, by: drift(k, 0.02, 0.06), slow: 9, lamp: 'none', on: at(k, RING.him[0], RING.him[1], 1) });
 /** And nothing else. */

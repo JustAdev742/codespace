@@ -32,20 +32,20 @@ interface View {
   turn: number;
   tall: number;
   at: number;
-  /** Where what they do to a story hangs, in metres over their mouth. */
+  /** Where what they do to a story hangs: so many metres out in front of their mouth, on the way to whoever it is about. */
   mark: number;
 }
 const VIEW: Partial<Record<SoulKey, View>> = {
-  mump: { turn: 0.2, tall: 2.6, at: -0.1, mark: 0.46 },
-  comfit: { turn: 0.2, tall: 2.6, at: 0.3, mark: 0.46 },
-  tib: { turn: 0.6, tall: 2.6, at: -0.05, mark: 0.46 },
-  marrow: { turn: 0.75, tall: 2.6, at: -0.05, mark: 0.46 },
-  crake: { turn: 0.4, tall: 3.25, at: 0.36, mark: 0.46 },
-  tunnock: { turn: 0.4, tall: 2.6, at: -0.1, mark: 0.46 },
+  mump: { turn: 0.2, tall: 2.6, at: -0.1, mark: 0.66 },
+  comfit: { turn: 0.2, tall: 2.6, at: 0.3, mark: 0.66 },
+  tib: { turn: 0.6, tall: 2.6, at: -0.05, mark: 0.66 },
+  marrow: { turn: 0.75, tall: 2.6, at: -0.05, mark: 0.66 },
+  crake: { turn: 0.4, tall: 3.25, at: 0.36, mark: 0.66 },
+  tunnock: { turn: 0.4, tall: 2.6, at: -0.1, mark: 0.66 },
 };
 const CROWD_VIEW: View = { turn: 0.6, tall: 2.6, at: 0, mark: 0 };
 /** Anybody at all, with their feet to a fire. */
-const FIRE_VIEW: View = { turn: 0.75, tall: 2.6, at: -0.05, mark: 0.46 };
+const FIRE_VIEW: View = { turn: 0.75, tall: 2.6, at: -0.05, mark: 0.66 };
 /** Somebody who isn't from here: the child, and whichever of the two of them it isn't about. */
 export type Guest = 'friend' | 'hood';
 /** Whoever that was, and whether they were sitting at a fire. */
@@ -412,8 +412,9 @@ export class Tellers {
       thing.matrixWorldNeedsUpdate = true;
     }
     if (st.mark) {
-      const m = this.lips();
-      st.rig.at(0).makeRotationY(Math.atan2(this.cam.position.x - m.x, this.cam.position.z - m.z)).scale(new V(0.5, 0.5, 0.5)).setPosition(m.x, m.y + st.view.mark + 0.012 * Math.sin(this.world.t * 1.6), m.z);
+      // Over their head it was a hat.
+      const m = this.lips().addScaledVector(new V().setFromMatrixColumn(this.cam.matrixWorld, 0), st.view.mark);
+      st.rig.at(0).makeRotationY(Math.atan2(this.cam.position.x - m.x, this.cam.position.z - m.z)).scale(new V(0.5, 0.5, 0.5)).setPosition(m.x, m.y + 0.2 + 0.012 * Math.sin(this.world.t * 1.6), m.z);
     }
     this.turn++;
     st.flicker.forEach((f, i) => (f.visible = (this.turn >> 1) % 2 === i));

@@ -86,7 +86,7 @@ export class UpTheLane extends Director {
       return [`lets go ${n}`, () => this.letsGo(l.at, m), true];
     }
     // From out over the river, with room in it for the whole of what there isn't.
-    if (c.t < 5) return ['it is all white', () => ({ from: on({ x: -70.5, z: 16.2 }, 6), to: on({ x: -24, z: 5.5 }, -0.1), fov: 34.5, by: v3(0.42, -0.06, -0.1), slow: 7, on: h.pos, light: 1.04, crowd: true }), c.t < 3.2];
+    if (c.t < 5) return ['it is all white', () => ({ from: on({ x: -70.5, z: 16.2 }, 6), to: on({ x: -24, z: 5.5 }, -0.1), fov: 34.5, by: v3(0.42, -0.06, -0.1), slow: 7, on: h.pos, light: 1.04, crowd: true }), c.t < 3.7];
     void world;
     return null;
   }
@@ -132,7 +132,7 @@ export class UpTheLane extends Director {
     const who = idOf(v.best[v.asking] ?? 'pell');
     const low = LITTLE.has(who) ? 0.13 : 0;
     const face = by(STOOL.x, 1.13 - low, STOOL.z);
-    if (c.t < 2.25) return ['a wheel', () => ({ from: by(-2.35, 1.42, 1.22), to: by(0.3, 1.04, 0.22), fov: 44, by: v3(0, 0.02, 0), slow: 6, on: by(0, 0.9, 0), crowd: true, light: 1.1 }), true];
+    if (c.t < 2.25) return ['a wheel', () => ({ from: by(-1.55, 1.42, 1.78), to: by(0.25, 1.0, 0.15), fov: 44, by: v3(0, 0.02, 0), slow: 6, on: by(0, 0.9, 0), crowd: true, light: 1.1 }), true];
     if (c.t < 4.35) return ['where are you from', () => ({ from: by(-0.66, 1.38 - low, 1.16), to: by(STOOL.x + 0.34, 1.12 - low * 0.6, STOOL.z), fov: 39, by: v3(0, -0.02, 0), slow: 5, on: face, crowd: true, light: 1.1 }), true];
     if (c.t < 7.1) return ['she has a go', () => ({ from: by(-0.5, 1.28, -0.42), to: by(0, 1.5, 1.35), fov: 36, by: v3(0, 0.02, 0), slow: 5, on: v3(h.pos.x, h.pos.y + 1.5, h.pos.z), crowd: true, light: 1.15 }), true];
     void world;

@@ -8,7 +8,7 @@ import { INK, RED, cap, sew, tape, wideOf } from './sewn.ts';
 export type Item =
   /** Now and then it says what to press, for anybody who hasn't pressed anything yet. */
   | { kind: 'go'; label: string; act: () => void; key?: () => string | null }
-  | { kind: 'dial'; label: string; value: number; set: (v: number) => void }
+  | { kind: 'dial'; label: string; value: number; set: (v: number) => void; beside?: () => HTMLElement | null }
   /** One thing that can be done, and what does it, for each of whatever there is to do it with. Left and right go from one to the other. */
   | { kind: 'keys'; label: string; size: () => number; wide: () => readonly number[]; cells: () => readonly Cell[]; col: { at: number }; act: (col: number) => void }
   | { kind: 'flip'; label: string; on: boolean; yes: string; no: string; set: (v: boolean) => void };
@@ -68,6 +68,7 @@ const CSS = `
 .sheet [role=slider] { touch-action: none; }
 .sheet button canvas, .sheet [role=slider] canvas { display: block; }
 .sheet .hot { position: absolute; inset: 0; opacity: 0; }
+.sheet .beside { position: absolute; left: calc(100% + var(--w) * 1.2); top: 50%; transform: translateY(-50%); pointer-events: none; }
 .sheet .run { position: absolute; left: 50%; bottom: -.35em; transform: translateX(-50%); opacity: 0; clip-path: inset(0 100% 0 0); transition: clip-path .26s ease-out, opacity .08s; pointer-events: none; }
 .sheet :focus .hot { opacity: 1; }
 .sheet :focus .run { opacity: 1; clip-path: inset(0 0 0 0); }
@@ -250,7 +251,9 @@ export class Menu {
     }
     if (it.kind === 'go') return tape([it.label], { size, thread: hot ? { ...RED, weight: 2.15 } : INK, padX: size * 1.25 }, px(), it.label.length * 7 + 3);
     const { page: p } = this;
-    const end = it.kind === 'dial' || p?.snug ? size * 9.4 : Math.max(wideOf(it.yes, size), wideOf(it.no, size));
+    /** How long a thread is that a bead has only got two ends of to be at, and the word it is at after that. */
+    const short = size * 1.55;
+    const end = it.kind === 'dial' || p?.snug ? size * 9.4 : short + size * 0.85 + Math.max(wideOf(it.yes, size), wideOf(it.no, size));
     const gap = size * 1.5;
     const wide = Math.max(size * 8.2, ...(p?.snug ? p.items : [it]).map((o) => (o.kind === 'go' ? 0 : wideOf(o.label, size))));
     const c = tape([''], { size, padX: size * 1.25, min: wide + gap + end }, px(), it.label.length * 5 + 1);
@@ -259,11 +262,12 @@ export class Menu {
     const y = size * 1.62;
     sew(g, it.label, x0, y, size, hot ? { ...RED, weight: 2.15 } : INK, 5);
     const x = x0 + wide + gap;
-    if (it.kind === 'flip') sew(g, it.on ? it.yes : it.no, x, y, size, INK, 9);
-    else {
+    if (it.kind === 'flip') sew(g, it.on ? it.yes : it.no, x + short + size * 0.85, y, size, INK, 9);
+    {
       // A length of thread with a bead on it.
       const mid = y - size * 0.44;
-      const at = x + (it.value / 10) * end;
+      const [long, value] = it.kind === 'dial' ? [end, it.value] : [short, it.on ? 10 : 0];
+      const at = x + (value / 10) * long;
       const run = (a: number, b: number, color: string, w: number, dy: number): void => {
         g.strokeStyle = color;
         g.lineWidth = w;
@@ -273,15 +277,15 @@ export class Menu {
         g.lineTo(b, mid + dy);
         g.stroke();
       };
-      run(x, x + end, 'rgba(40,25,10,0.32)', size * 0.16, size * 0.07);
-      run(x, x + end, '#8d8267', size * 0.11, 0);
-      if (it.value > 0) {
+      run(x, x + long, 'rgba(40,25,10,0.32)', size * 0.16, size * 0.07);
+      run(x, x + long, '#8d8267', size * 0.11, 0);
+      if (value > 0) {
         run(x, at, '#8c2119', size * 0.19, 0);
         run(x, at, '#d4614c', size * 0.06, -size * 0.05);
       }
-      for (let i = 0; i <= 10; i++) {
+      for (let i = 0; i <= 10; i += it.kind === 'dial' ? 1 : 10) {
         g.fillStyle = 'rgba(30,20,10,0.55)';
-        g.fillRect(x + (i / 10) * end - 0.7, mid - size * 0.17, 1.4, size * 0.34);
+        g.fillRect(x + (i / 10) * long - 0.7, mid - size * 0.17, 1.4, size * 0.34);
       }
       const r = size * 0.36;
       g.fillStyle = 'rgba(30,18,8,0.4)';
@@ -328,6 +332,11 @@ export class Menu {
         b.setAttribute('aria-valuemin', '0');
         b.setAttribute('aria-valuemax', '10');
         b.setAttribute('aria-valuenow', String(it.value));
+        const see = it.beside?.();
+        if (see) {
+          see.classList.add('beside');
+          b.append(see);
+        }
       }
     };
     paint();

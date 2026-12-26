@@ -270,16 +270,16 @@ export class FolkActor {
         return [1, 0.52, 1];
       case 'scold':
         q.spine(0.06, 0.24);
-        q.handL(0.14 + lookYaw * 0.4, 0.96 + 0.05 * Math.sin(t * 9), 0.6, 0.3);
-        q.points = 1;
+        q.handL(0.14 + lookYaw * 0.4, 1.02 + 0.05 * Math.sin(t * 9), 0.6, 0.3);
+        q.point(1, lookYaw, 0.1 + 0.3 * Math.sin(t * 9));
         q.shaft(-0.3, 0.82, 0.12, -0.05, 1, 0, 'right');
         return [0.8, 0.34, 0.2];
       case 'point': {
         // Look at that. Are you looking at that?
         q.spine(-0.14, 0.3);
         q.head(lookPitch * 0.6, beat > 0.3 ? lookYaw + 1.1 : lookYaw);
-        q.handL(0.12 + lookYaw * 0.4, 1.03 + tremble, 0.62, 0.2);
-        q.points = 1;
+        q.handL(0.2 + lookYaw * 0.4, 1.16 + tremble, 0.56, 0.2);
+        q.point(1, lookYaw, 0.06);
         q.shaft(-0.38, 0.76, -0.04, -0.32, 0.92, -0.14, 'right');
         return [1, 0.4, 1];
       }
@@ -336,6 +336,7 @@ export class FolkActor {
     q.gripL = 0.42;
     q.gripR = 0;
     q.points = 0;
+    q.open = 0;
     b.hem = null;
     b.lap = 0;
     let wide = fear * 0.25;
@@ -747,12 +748,12 @@ export class FolkActor {
         q.head(lookPitch * (1 - round) - 0.12, to, 0.06);
         if (this.swapped && p.weapon !== 'horn') {
           q.gripL = 0;
-          q.handR(-0.16 + lookYaw * 0.4, 1.0 + shiver(0.01), 0.6, 0.3);
-          q.points = -1;
+          q.handR(-0.24 + lookYaw * 0.4, 1.17 + shiver(0.01), 0.55, 0.2);
+          q.point(-1, lookYaw, 0.05);
           q.shaft(0.36, 0.74, -0.02, 0.4, 0.86, -0.1, 'left');
         } else {
-          q.handL(0.16 + lookYaw * 0.4, 1.0 + shiver(0.01), 0.6, 0.3);
-          q.points = 1;
+          q.handL(0.24 + lookYaw * 0.4, 1.17 + shiver(0.01), 0.55, 0.2);
+          q.point(1, lookYaw, 0.05);
           q.shaft(-0.36, 0.74, -0.02, -0.4, 0.86, -0.1, 'right');
         }
         if (p.weapon === 'horn') q.shaft(-0.3, 0.6, 0.12, -0.1, -0.6, 0.6, 'right');
@@ -1314,7 +1315,10 @@ export class HeroActor {
       R[1] += 0.05 * Math.sin(t * 4.1);
       L[1] += 0.05 * Math.sin(t * 3.3 + 1);
     }
-    if (on('arms')) wide(0.4, 0.86, 0.26, 0.6, 0.1);
+    if (on('arms')) {
+      wide(0.4, 0.86, 0.26, 0.6, 0.1);
+      q.open = Math.max(q.open, 0.8 * (1 - run));
+    }
     const grip = on('grip');
     if (grip) {
       // They hang like two buckets, and they swing like them.
@@ -1586,6 +1590,7 @@ export class HeroActor {
       q.handL(0.055, 0.98 + breath, 0.25, 0.25);
       q.handR(-0.055, 0.95 + breath, 0.265, 0.25);
     } else if (on('hot') || on('grip') || on('arms') || on('green') || on('gold') || on('pinch')) {
+      q.open = on('grip') ? 0 : k;
       q.handL(0.46, 0.92 + breath, 0.26, 0.6);
       q.handR(-0.46, 0.92 - breath, 0.26, 0.6);
     } else if (on('fire')) {
@@ -1641,6 +1646,7 @@ export class HeroActor {
       const over = Math.sin(clamp((v - 0.5) * 3.6, 0, 3) * 2) * 0.5;
       const [wide, high] = thing === 'grip' ? [0.42, 0.74] : thing === 'hot' ? [0.36, 0.78] : [0.27, 0.9];
       const which = Math.sin(v * 4.4);
+      if (thing !== 'grip') q.open = on;
       q.spine(0.1 * on);
       q.head(0.3 * on, 0.5 * which * on);
       q.handL(lerp(0.31, wide, on), lerp(0.61, high + 0.07 * which, on), 0.4 * on + 0.05, 0.5 + over);
@@ -2524,7 +2530,7 @@ export class HeroActor {
           q.hips(0.17 + 0.04 * Math.sin(t * 2.2) * drop, -0.2 + 0.05 * go, lerp(-0.1, -0.2, go), 0.42 + 0.1 * go, 0, 0.02);
           q.spine(0.46 + tremble, 0, 0.12 + wag * 0.4);
           q.head(-0.6 + tremble, 0.1 * Math.sin(t * 1.4) * drop, 0.76 + wag);
-          q.handL(0.46, 0.98, 0.42, 0.8);
+          q.handL(0.29, 1.0, 0.36, 0.8);
           q.handR(-0.2, 0.66 + 0.03 * go, long + 0.1, 0.4);
           q.feet(0.2, 0, lerp(-0.34, -0.2, go), -0.18, 0.05 * go, lerp(-0.5, -0.3, go));
         }

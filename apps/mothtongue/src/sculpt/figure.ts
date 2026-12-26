@@ -30,8 +30,16 @@ export interface Figure {
 
 const BOX: { min: P3; max: P3 } = { min: [-1, -0.05, -0.95], max: [1, 2.5, 0.95] };
 
-/** Hands with nothing to bend in them: nobody across a field can see what somebody's fingers are up to. */
-const mittens = (list: readonly Lump[]): Lump[] => list.map((l) => ({ ...l, bone: handBone(l.bone) }));
+/**
+ * Hands with nothing to bend in them: nobody across a field can see what somebody's fingers are up to. They have to be
+ * a bit fatter than they are, or there is less of a finger than there is of the clay it is meant to be made out of;
+ * and the fingers fatter than that, so that the four of them make one of something and not a hook.
+ */
+const mittens = (list: readonly Lump[], fat: number): Lump[] =>
+  list.map((l) => {
+    const more = l.bone >= BONE.indexL ? fat + 0.007 : fat;
+    return { ...l, bone: handBone(l.bone), d: l.cut || l.dab ? l.d : (x, y, z) => l.d(x, y, z) - more };
+  });
 
 const THIGHS: readonly number[] = [BONE.thighL, BONE.thighR];
 /** What is under a coat comes out through the side of it as soon as she sits down, unless it was never there. Any that still does is a bit of the lining. */
@@ -65,7 +73,7 @@ export function skinOf(f: Figure, far = false): Skinned {
   const pieces = [
     { lumps: f.body, cell: 0.0195 * (c > 1 ? c * 1.16 : c), melt: 0.035 },
     { lumps: f.face, cell: 0.0098 * c * (far ? 0.8 : (f.keen ?? 1)), melt: 0.022 },
-    { lumps: far ? mittens(f.hands) : f.hands, cell: far ? 0.0115 * c * 1.08 : 0.006, melt: far ? 0.012 : 0.0045 },
+    { lumps: far ? mittens(f.hands, 0.0055) : f.hands, cell: far ? 0.0115 * c * 1.08 : 0.006, melt: far ? 0.012 : 0.0045 },
   ].map((p) => ({ ...p, block: measure(p.lumps, { ...BOX, cell: p.cell }) }));
   const shade = pieces.map((p) => p.block).filter((b): b is Block => b !== null);
   pieces.forEach((p, i) => {
@@ -84,7 +92,7 @@ export function shadeOf(f: Figure): Skinned {
   const out = empty();
   const body = [...f.body, ...f.face].filter(solid).map((l) => (l.whole ? { ...l, d: l.whole } : l));
   sculpt(body, { ...BOX, cell: 0.052, plain: true }, out);
-  sculpt(mittens(f.hands.filter(solid)), { ...BOX, cell: 0.044, plain: true }, out);
+  sculpt(mittens(f.hands.filter(solid), 0.011), { ...BOX, cell: 0.044, plain: true }, out);
   if (f.weapon.length > 0) sculpt(f.weapon.filter(solid), { min: [-0.6, -1, -0.6], max: [0.6, 1.7, 0.6], cell: 0.034, plain: true }, out);
   f.tool?.(out, 2);
   return out;

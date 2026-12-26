@@ -77,6 +77,10 @@ export class Pose {
   tuck = 0;
   /** Which hand has a finger out: 1 the left, -1 the right, 0 neither. */
   points: 0 | 1 | -1 = 0;
+  /** And what at: so far to their left, up, and in front of them. */
+  readonly aim: [number, number, number] = [0, 0, 1];
+  /** How far both of them are being held up to be looked at, by whoever is on the end of them. */
+  open = 0;
   private readonly h: number;
   private readonly s: number;
 
@@ -105,6 +109,13 @@ export class Pose {
   /** Which way it had been told to look. */
   looking(): readonly [number, number, number] {
     return [this.to[C.head] as number, this.to[C.head + 1] as number, this.to[C.head + 2] as number];
+  }
+  /** A finger out, at something so far round to the left, and so far down. */
+  point(side: 1 | -1, yaw = 0, down = 0): void {
+    this.points = side;
+    this.aim[0] = Math.sin(yaw);
+    this.aim[1] = -Math.sin(down);
+    this.aim[2] = Math.cos(yaw);
   }
   handL(x: number, y: number, z: number, flare = 0): void {
     this.set(C.handL, x * this.s, y * this.h, z * this.s);
@@ -325,6 +336,8 @@ export class Body {
   private readonly armD: [THREE.Vector3, THREE.Vector3];
   private readonly armN: [THREE.Vector3, THREE.Vector3];
   private readonly elbow = [new V3(), new V3()];
+  /** How much each of them is being looked at. */
+  private readonly shown: [number, number] = [0, 0];
   /** How far shut each of its hands is, from -1, which is as open as it goes; and how much of a finger is out. */
   private readonly fist: [number, number] = [0, 0];
   private readonly finger: [number, number] = [0, 0];
@@ -805,10 +818,23 @@ export class Body {
         const back = new V3(-(this.armD[i] as THREE.Vector3).y * m, (this.armD[i] as THREE.Vector3).x * m, 0);
         hq.slerp(frameTurn(this.armD[i] as THREE.Vector3, back, lies.d, b2.copy(lies.n).negate(), gripQ), lies.k);
       }
+      // A finger is on its way to something, whatever the arm has had to do to get it there. That is what a wrist is for.
+      const pointing = this.finger[i as 0 | 1];
+      if (pointing > 0.01) {
+        const back = new V3(-(this.armD[i] as THREE.Vector3).y * m, (this.armD[i] as THREE.Vector3).x * m, 0);
+        hq.slerp(frameTurn(this.armD[i] as THREE.Vector3, back, new V3(...this.pose.aim), new V3(m * 0.6, 0.8, 0), gripQ), 0.9 * pointing);
+      }
       // Shut on whatever is in it, half shut on nothing by somebody running, and open for being held up, or laid on something.
       const e = i as 0 | 1;
+      this.shown[e] += ((hold > 0.5 ? 0 : this.pose.open) - this.shown[e]) * (dt > 0 && this.started ? 1 - Math.exp(-dt * 11) : 1);
+      const shown = this.shown[e] * (1 - pointing);
+      if (shown > 0.01) {
+        // The back of it is what everybody else gets.
+        const back = new V3(-(this.armD[i] as THREE.Vector3).y * m, (this.armD[i] as THREE.Vector3).x * m, 0);
+        hq.slerp(frameTurn(this.armD[i] as THREE.Vector3, back, new V3(m * 0.4, 0.78, 0.42), new V3(m * 0.12, -0.45, 0.9), gripQ), 0.85 * shown);
+      }
       const lifted = smooth((down.y / Math.max(1e-4, down.length()) + 0.45) / 0.8);
-      const shut = hold > 0.5 ? 1 : lerp(0.1 + 0.55 * smooth((this.speed - 1.9) / 2.4), -1, Math.max(lifted, lies?.k ?? 0));
+      const shut = hold > 0.5 ? 1 : lerp(0.1 + 0.55 * smooth((this.speed - 1.9) / 2.4), -1, Math.max(lifted, lies?.k ?? 0, shown));
       const out = this.pose.points === m && hold <= 0.5 ? 1 : 0;
       const quick = dt > 0 && this.started ? 1 - Math.exp(-dt * 15) : 1;
       this.fist[e] += (shut - this.fist[e]) * quick;

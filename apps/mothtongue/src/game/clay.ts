@@ -8,6 +8,7 @@ import { SoulActor } from '../render/souls.ts';
 import { BAND, WetBell, kept, reached, ringAt, ringUp, stamp } from '../render/clay.ts';
 import { Flames } from '../render/fire.ts';
 import { Hands, between, grip, type Grip } from '../render/hands.ts';
+import { HIDE_SCALE, lapGeometry, lapShade, tucked } from '../render/lap.ts';
 import { night, paint } from '../render/paint.ts';
 import type { Print } from '../render/post.ts';
 import { GOLD_LAYER, SHADE_LAYER } from '../render/set.ts';
@@ -114,6 +115,12 @@ export class ClayRoom {
   private readonly stream: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private readonly sparks = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(7, 2.6, 0.5) }), SPARKS);
   private readonly marl: SoulActor;
+  /** What she has got on over her knees: the same leather that she stands up in, laid out by hand. One, for as long as she is sitting down. */
+  private lap: THREE.Mesh | null = null;
+  private readonly sat = { value: 0 };
+  private readonly inside = { value: new V3() };
+  private readonly hips = new THREE.Matrix4();
+  private readonly tuck = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
   private readonly soul = makeSoul('marl', { x: STOOL.x, z: STOOL.z, yaw: 0, seat: STOOL.seat }, 'sit');
   private readonly rack = new THREE.Group();
   private readonly stamps: THREE.Object3D[] = [];
@@ -219,7 +226,12 @@ export class ClayRoom {
         this.old.push(o);
         scene.add(o);
       });
-    this.marl = new SoulActor(made.marl, paint({ key: 'puppet', figure: 0.75 }), plain, 'marl', {}, SHADE_LAYER);
+    // What she walks about in is no use for sitting in. It is put away while she is, somewhere nobody will see it.
+    const hers = paint({
+      key: 'puppet lap', figure: 0.75, uniforms: { uSat: this.sat, uInside: this.inside }, declare: 'uniform float uSat;\nuniform vec3 uInside;',
+      sway: `if (uSat > 0.5 && abs(aSurf.y - ${HIDE_SCALE.toFixed(2)}) < 0.01 && position.y < 0.955) transformed = uInside;`,
+    });
+    this.marl = new SoulActor(made.marl, hers, plain, 'marl', {}, SHADE_LAYER);
     this.marl.habit = ({ q, low, t, loud }) => this.busy(q, low, t, loud);
     this.marl.body.drapes = true;
     scene.add(this.wheel, this.rack, lantern, this.hands.group);
@@ -236,6 +248,20 @@ export class ClayRoom {
     between(r, r, 0, this.now[0]);
     between(l, l, 0, this.now[1]);
     this.update(0, NOTHING);
+    if (!outside) this.sits();
+  }
+
+  private sits(): void {
+    const { body } = this.marl;
+    const lap = (this.lap = new THREE.Mesh(lapGeometry(body), paint({ solid: true, kept: true, figure: 0.75 })));
+    const cast = new THREE.Mesh(lapShade(body), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    lap.receiveShadow = cast.castShadow = true;
+    lap.matrixAutoUpdate = false;
+    cast.layers.set(SHADE_LAYER);
+    lap.add(cast);
+    this.hips.copy(body.boneMatrix(BONE.hips)).invert();
+    this.scene.add(lap);
+    this.people(0);
   }
 
   /** Whoever it is that is sitting there now, and whatever day it is. */
@@ -329,6 +355,14 @@ export class ClayRoom {
       // Hands on her hips, like anybody who has been asked what they think.
       q.handR(lerp(-0.07, -0.33, over), lerp(0.765 + low * 0.7, 0.71 + low, over), lerp(0.41, 0.07, over), lerp(0.7, 1.45, over));
       q.handL(lerp(0.09, 0.33, over), lerp(0.79 + low * 0.7, 0.71 + low, over), lerp(0.4, 0.07, over), lerp(0.7, 1.45, over));
+    }
+    // It is somebody else's turn now, and she knows better than to have an elbow in it.
+    const aside = c.stage === 'choose' ? smooth(c.t / 0.6) : 0;
+    if (aside > 0) {
+      q.spine(lerp(0.12, 0.06, aside), lerp(0.21, -0.12, aside), 0.03 - 0.2 * aside);
+      if (!loud) q.head(0.1, 0.55 * aside, 0.12 * aside);
+      q.handL(lerp(0.86, 0.1, aside), lerp(1.05, 0.76, aside) + low * lerp(0.55, 0.7, aside), lerp(0.34, 0.3, aside), 0);
+      q.handR(-0.12, 0.75 + low * 0.7, 0.3, 0.2);
     }
     const ow = smarts(c);
     if (ow > 0) {
@@ -617,7 +651,8 @@ export class ClayRoom {
   /** How much of the wall there is room for, and still be able to read it. */
   private shown(): { high: number; wide: number } {
     const aspect = this.cam.aspect;
-    const all = Math.max(HIGH * 1.13, (WIDE * 1.09) / aspect);
+    // Room beside them for whatever is said about them, if there is any to spare.
+    const all = Math.max(HIGH * 1.17, (WIDE * 1.09) / aspect);
     const high = Math.min(all, Math.max(0.2, page.h / 780));
     return { high, wide: high * aspect };
   }
@@ -636,7 +671,7 @@ export class ClayRoom {
       const { high, wide } = this.shown();
       const d = high / 2 / Math.tan((fov * Math.PI) / 360);
       const [px, py] = [this.pan.x * Math.max(0, WIDE * 1.09 - wide) * 0.5, this.pan.y * Math.max(0, HIGH * 1.13 - high) * 0.5];
-      const look = WALL.clone().addScaledVector(ALONG, px);
+      const look = WALL.clone().addScaledVector(ALONG, px - Math.max(0, (wide - WIDE * 1.07) / 2));
       look.y += py - 0.004;
       const eye = look.clone().addScaledVector(OUT, d);
       eye.y += 0.05;
@@ -830,7 +865,22 @@ export class ClayRoom {
     if (this.pouring !== null) this.marl.update(this.nowhere, s, { x: STANDS.x, y: 0, z: STANDS.z }, 0, dt, WIND);
     else this.marl.update(this.nowhere, s, { x: STOOL.x, y: 0, z: STOOL.z }, 0, dt, WIND);
     this.marl.show(true, 2);
-    for (const p of this.marl.body.parts) p.visible = p !== this.marl.body.far;
+    const { body } = this.marl;
+    for (const p of body.parts) p.visible = p !== body.far;
+    if (!this.lap) return;
+    this.lap.visible = this.pouring === null;
+    this.sat.value = this.lap.visible ? 1 : 0;
+    if (!this.lap.visible) return;
+    const { hip } = body.made.frame;
+    body.point(BONE.hips, 0, hip, 0, this.inside.value);
+    this.lap.matrix.multiplyMatrices(body.boneMatrix(BONE.hips), this.hips);
+    this.lap.matrixWorldNeedsUpdate = true;
+    const { shade } = body;
+    const was = shade.geometry;
+    if (![...this.tuck.values()].includes(was)) {
+      if (!this.tuck.has(was)) this.tuck.set(was, tucked(was, hip));
+      shade.geometry = this.tuck.get(was) as THREE.BufferGeometry;
+    }
   }
 
   /** Wicks take a moment, and are never quite still after that. */
@@ -916,6 +966,23 @@ export class ClayRoom {
   face(): { x: number; y: number; r: number } | null {
     const h = this.headOf(idOf('marl'));
     return h && !h.behind && h.mouth ? { x: h.x, y: h.y + h.r * 1.5, r: h.r } : null;
+  }
+
+  /** Where all the names are, unless somebody has got hold of one of them: across, down, how wide and how high. Nobody is to put anything on top of those. */
+  names(): { x: number; y: number; w: number; h: number } | null {
+    if (!['work', 'look', 'ask', 'choose'].includes(this.clay.stage)) return null;
+    const [xs, ys]: [number[], number[]] = [[], []];
+    for (const m of [-1, 1])
+      for (const n of [-1, 1]) {
+        const p = this.p.copy(WALL).addScaledVector(ALONG, (m * WIDE) / 2);
+        p.y += (n * HIGH) / 2;
+        p.project(this.cam);
+        if (p.z > 1) return null;
+        xs.push(p.x * 0.5 + 0.5);
+        ys.push(0.5 - p.y * 0.5);
+      }
+    const [l, r, t, b] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    return { x: (l + r) / 2, y: (t + b) / 2, w: r - l, h: b - t };
   }
 
   resize(aspect: number): void {

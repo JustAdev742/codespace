@@ -97,12 +97,15 @@ export const RING = {
   him: [-0.82, 1.72],
   first: [-1.5, 1.05],
   second: [-2.15, 0.05],
-  others: [[-2.75, 1.25], [-3.1, 0.35]],
+  // In the gap between the two of them, or all anybody can see of him is a second head.
+  others: [[-2.35, 1.62], [-3.12, 0.42]],
 } as const;
 /** What they are sitting on. */
 export const LOG = 0.4;
 /** And what he is. */
 export const STUMP = 0.3;
+/** Where they shove the boat to when there is company, and how far round, so that nobody has to look at the fire over the top of it. */
+export const SHOVED = [-4.3, -2.3, 0.6] as const;
 /** The boatmen's rack, on the river side of it, facing the fire. There won't be any nets on it tonight. */
 export const RACK = [0, 2.75] as const;
 

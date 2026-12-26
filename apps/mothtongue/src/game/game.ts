@@ -53,6 +53,8 @@ import { heard } from './pass.ts';
 import { Show, type Cast, type Shot } from './show.ts';
 import type { Take } from './take.ts';
 
+/** What it says under the name, until it has something to ask. */
+const MOTTO = 'You are what they say you are.';
 const WHERRY = idOf('wherry');
 const MARL = idOf('marl');
 /** The first time anybody calls her anything: how long after that it begins to be sewn, how long that takes, and when it comes undone again. */
@@ -166,6 +168,7 @@ export class Game {
   private readonly over = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100);
   private readonly root: HTMLElement;
   private readonly motto = document.createElement('p');
+  private line = MOTTO;
   private fade = 1;
   private linen = 0;
   /** How far the lamp is turned down behind the Long Cloth, and how nearly shut the eye is between one scene and the next. */
@@ -238,7 +241,7 @@ export class Game {
     h1.className = 'sr';
     h1.textContent = 'Mothtongue';
     this.motto.style.cssText = 'position:absolute;left:50%;margin:0;transform:translateX(-50%);opacity:0;transition:opacity .9s ease;z-index:3;pointer-events:none';
-    this.motto.setAttribute('aria-label', 'You are what they say you are.');
+    this.motto.setAttribute('aria-label', MOTTO);
     const sheet = lay(root);
     this.input = new Input(c);
     this.input.spot = spot;
@@ -606,6 +609,7 @@ export class Game {
     this.words.hidden = stage === 'stopped';
     this.words.calm = true;
     const face = room?.face();
+    const names = room?.names();
     this.words.update(
       dt,
       (id) => {
@@ -616,7 +620,11 @@ export class Game {
       [],
       [],
       [],
-      face ? [{ x: face.x * page.w, y: face.y * page.h, w: face.r * 2.4 * page.h, h: face.r * 3.4 * page.h }] : [],
+      [
+        ...(face ? [{ x: face.x * page.w, y: face.y * page.h, w: face.r * 2.4 * page.h, h: face.r * 3.4 * page.h }] : []),
+        // From the bottom of it, like everything else that is a box.
+        ...(names ? [{ x: names.x * page.w, y: (names.y + names.h / 2) * page.h, w: names.w * page.w, h: names.h * page.h }] : []),
+      ],
     );
     this.tie(room);
     this.sound.bench(room && stage !== 'dark' ? room.noise : null, dt);
@@ -823,10 +831,12 @@ export class Game {
   }
 
   /** Straight on to the picture, over the tapes: it isn't something to press. */
-  private sewMotto(): void {
-    const size = capSize() * 1.12;
-    const c = bare([{ text: 'You are what they say you are.', size, thread: PALE }], Math.min(2, devicePixelRatio), 21);
+  private sewMotto(line = this.line): void {
+    this.line = line;
+    const size = capSize() * (line === MOTTO ? 1.12 : 1.4);
+    const c = bare([{ text: line, size, thread: PALE }], Math.min(2, devicePixelRatio), 21);
     this.motto.replaceChildren(c);
+    this.motto.setAttribute('aria-label', line);
     this.motto.style.bottom = `${page.h * 0.032 + capSize() * 2.62}px`;
   }
 
@@ -836,12 +846,13 @@ export class Game {
     const life = this.loose ? null : readLife();
     // Nobody can carry on with one that has been told all the way to the end.
     const from = (past: readonly Past[]) => (): void => this.turn(() => void this.fresh(past));
-    const again = { kind: 'go', label: 'Begin again', act: from([]) } as const;
+    if (this.line !== MOTTO) this.sewMotto(MOTTO);
     const start: Page['items'] = !life
       ? [{ kind: 'go', label: 'Begin', act: () => this.begin() }]
-      : finished(life)
-      ? [{ kind: 'go', label: 'Another life', act: from(lived(life)) }, again]
-      : [{ kind: 'go', label: 'Carry on', act: () => this.resume(life) }, pastsOf(life).length ? { ...again, act: () => this.menu.open(this.which(from, life)) } : again];
+      : [
+          finished(life) ? { kind: 'go', label: 'The next life', act: from(lived(life)) } : { kind: 'go', label: 'Carry on', act: () => this.resume(life) },
+          { kind: 'go', label: 'Start over', act: () => this.menu.open(this.sure(from, life)) },
+        ];
     const n = start.length;
     return {
       name: 'Mothtongue',
@@ -856,18 +867,22 @@ export class Game {
     };
   }
 
-  /** There is a world by now, with somebody already in it, and it would be a pity to lose the pair of them by accident. */
-  private which(from: (past: readonly Past[]) => () => void, life: Kept): Page {
+  /** There is somebody in it by now, and it would be a pity to lose her by accident, or whoever came before her. */
+  private sure(from: (past: readonly Past[]) => () => void, life: Kept): Page {
     const back = (): void => this.menu.open(this.front(1));
+    const name = finished(life) ? 'Forget the life you finished?' : 'Forget the life you are in the middle of?';
+    const both = !finished(life) && pastsOf(life).length > 0;
+    this.sewMotto(name);
     return {
-      name: 'Begin again',
+      name,
       at: 'foot',
       across: true,
       back,
+      first: both ? 2 : 1,
       items: [
-        { kind: 'go', label: 'In the same world', act: from(pastsOf(life)) },
-        { kind: 'go', label: 'In a new one', act: from([]) },
-        { kind: 'go', label: 'Back', act: back },
+        ...(both ? [{ kind: 'go' as const, label: 'Only that one', act: from(pastsOf(life)) }] : []),
+        { kind: 'go', label: both ? 'That, and all before it' : 'Yes, forget it', act: from([]) },
+        { kind: 'go', label: 'No', act: back },
       ],
     };
   }
@@ -906,7 +921,7 @@ export class Game {
       asTheyWere();
       this.changed();
     };
-    return { name: 'Controls', at, top: top(), again: top, back, snug: true, items: [...items, { kind: 'go', label: 'As they were', act: undo }, { kind: 'go', label: 'Back', act: back }] };
+    return { name: 'Controls', at, top: top(), again: top, back, snug: true, items: [...items, { kind: 'go', label: 'Put them back as they were', act: undo }, { kind: 'go', label: 'Back', act: back }] };
   }
 
   /** Something is done with something else from now on. */
@@ -943,8 +958,14 @@ export class Game {
 
   private dials(back: () => void, at: Page['at'] = 'side'): Page {
     const s = this.set;
-    // Somebody saying something, as big as they would be saying it.
-    const says = (): HTMLElement => sample(wordsAt(s.words));
+    // Somebody saying something, as big as they would be saying it: next to where that is chosen, if there is room there.
+    const roomy = (): boolean => page.w / page.h > 1.25;
+    const beside = (): HTMLElement | null => (roomy() ? sample(wordsAt(s.words)) : null);
+    const says = (): HTMLElement => {
+      const el = sample(wordsAt(s.words));
+      if (roomy()) el.style.display = 'none';
+      return el;
+    };
     const keep = (f: () => void) => (): void => {
       f();
       keepSettings(s);
@@ -960,11 +981,11 @@ export class Game {
       items: [
         { kind: 'dial', label: 'Everything you hear', value: s.sound, set: (v) => keep(() => (s.sound = v))() },
         { kind: 'dial', label: 'The ballad', value: s.music, set: (v) => keep(() => (s.music = v))() },
-        { kind: 'dial', label: 'How big the words are', value: s.words, set: (v) => keep(() => ((s.words = v), this.menu.retop()))() },
+        { kind: 'dial', label: 'How big the words are', value: s.words, beside, set: (v) => keep(() => ((s.words = v), this.menu.retop()))() },
         { kind: 'dial', label: 'How fast you look', value: s.look, set: (v) => keep(() => (s.look = v))() },
-        { kind: 'flip', label: 'Push up to look', on: s.flip, yes: 'down', no: 'up', set: (v) => keep(() => (s.flip = v))() },
+        { kind: 'flip', label: 'Looking up and down', on: s.flip, yes: 'upside down', no: 'as usual', set: (v) => keep(() => (s.flip = v))() },
         { kind: 'flip', label: 'See what they see', on: s.once, yes: 'press it once', no: 'hold it down', set: (v) => keep(() => (s.once = v))() },
-        { kind: 'flip', label: 'Things that needn’t move', on: s.still, yes: 'don’t', no: 'do', set: (v) => keep(() => (s.still = v))() },
+        { kind: 'flip', label: 'Keep the picture still', on: s.still, yes: 'yes', no: 'no', set: (v) => keep(() => (s.still = v))() },
         { kind: 'go', label: 'Back', act: back },
       ],
     };
@@ -1360,7 +1381,7 @@ export class Game {
     const n = show.views.length;
     this.keepsake(dt);
     words.only(cut?.on ? cut.take.witness : night.last.alone);
-    const seen = night.last.take ?? night.arrival.key ?? night.evening.key ?? night.market.key ?? night.city.key ?? night.visits.key ?? night.room.key ?? night.hill.key ?? night.company.key ?? null;
+    const seen = night.last.take ?? night.arrival.key ?? night.evening.key ?? night.pass.key ?? night.market.key ?? night.city.key ?? night.visits.key ?? night.room.key ?? night.hill.key ?? night.company.key ?? null;
     if (seen !== this.scene || words.split !== n > 1) words.cut();
     this.scene = seen;
     words.calm = seen !== null;
@@ -1513,7 +1534,7 @@ export class Game {
         across: true,
         items: [
           night?.world.cost
-            ? { kind: 'go', label: 'Another life', act: () => this.turn(() => void this.fresh(lived(this.so))) }
+            ? { kind: 'go', label: 'The next life', act: () => this.turn(() => void this.fresh(lived(this.so))) }
             : { kind: 'go', label: NEXT[whereNext(this.so)] ?? 'Another night', act: () => this.turn(() => this.anew()) },
           // The hill will still be there.
           ...(!night?.world.cost && whereNext(this.so) === 'hills' ? [{ kind: 'go' as const, label: 'One more night', act: () => this.turn(() => this.anew(true)) }] : []),
@@ -1521,7 +1542,8 @@ export class Game {
         ],
       });
     if (stage === 'title') {
-      const words = this.fade < 0.6 && this.menu.name === 'Mothtongue' ? '1' : '0';
+      // What it says there is either what it is about, or what has just been asked.
+      const words = this.fade < 0.6 && (this.menu.name === 'Mothtongue' || this.menu.name === this.line) ? '1' : '0';
       if (this.motto.style.opacity !== words) this.motto.style.opacity = words;
     }
 

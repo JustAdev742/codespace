@@ -197,7 +197,7 @@ function low(): Skinned {
   stack(s, -1.75, -0.25, 4.2, 5.95, 0.34);
   const n: P3 = [0, 0, 1];
   const z = 1.72;
-  beam(s, [-0.25, -0.2, z], [-0.25, 1.95, z], 0.86, n, timber('madderDeep', 0.7));
+  beam(s, [-0.25, -0.2, z], [-0.25, 1.95, z], 0.86, n, timber('rust', 0.42));
   for (const x of [-1.5, 1.05]) beam(s, [x, 0.86, z], [x, 2.06, z], 1.08, n);
   beam(s, [2.62, 0.84, 0.35], [2.62, 1.98, 0.35], 1.0, [1, 0, 0]);
   return s;
@@ -219,7 +219,7 @@ function tall(): Skinned {
   beam(s, [-2.0, 4.95, z], [2.0, 4.95, z], 0.24, n);
   for (const x of [-1.92, 0, 1.92]) beam(s, [x, 2.5, z], [x, 4.95, z], 0.22, n);
   for (const m of [-1, 1]) beam(s, [m * 1.5, 5.0, z], [m * 0.42, 6.85, z], 0.18, n);
-  beam(s, [0.95, -0.3, 2.62], [0.95, 1.95, 2.62], 0.95, n, timber('indigoDeep', 1.4));
+  beam(s, [0.95, -0.3, 2.62], [0.95, 1.95, 2.62], 0.95, n, timber('slate', 0.62));
   return s;
 }
 

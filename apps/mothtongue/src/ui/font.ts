@@ -201,7 +201,8 @@ export function setLine(text: string): { glyphs: Placed[]; width: number } {
     const low = /[a-z]/.test(ch) && !/[bdfhklt]/.test(ch);
     x += KERN[before + ch] ?? (low ? KERN[before + '*'] : undefined) ?? 0;
     glyphs.push({ ch, x, hot, fat });
-    x += glyph(ch).width + (ch === ' ' ? 0 : SPACE);
+    // A thicker thread wants more room between one letter and the next, or they all run into each other.
+    x += glyph(ch).width + (ch === ' ' ? 0 : SPACE + (fat ? 0.95 : 0));
     before = ch;
   }
   return { glyphs, width: Math.max(0, x - SPACE) };

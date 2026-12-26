@@ -303,8 +303,8 @@ const LOOKS: Record<number, Look> = {
       body: [
         ...legs(r, { cloth: wool('bark', 0.9), boot: leather('timber', 0.8), boots: 1, thick: 0.9, high: 0.13 }),
         torso(f, { chest: [0.214, 0.178], waist: [0.24, 0.226], hem: [0.312, 0.292], to: 0.17, fold: 0.066, count: 8, belly: 0.045, skin: wool('bark', 1.5), seed: 4.4 }),
-        ...sleeve(r, 'L', wool('bark', 1.5), { top: 0.092, elbow: 0.092, cuff: 0.12, short: 0.86, fold: 0.018, shut: true }),
-        ...sleeve(r, 'R', wool('bark', 1.5), { top: 0.092, elbow: 0.092, cuff: 0.12, short: 0.86, fold: 0.018, shut: true }),
+        ...sleeve(r, 'L', wool('bark', 1.5), { top: 0.092, elbow: 0.09, cuff: 0.108, short: 0.66, fold: 0.018, shut: true }),
+        ...sleeve(r, 'R', wool('bark', 1.5), { top: 0.092, elbow: 0.09, cuff: 0.108, short: 0.66, fold: 0.018, shut: true }),
         // Cowl, down: a roll of it round his neck, and the rest slumped down his back, coming to a point.
         lump(pit(ring([0, f.shoulder + 0.035, -0.005], 0.15, 0.135, 0.052, [0.24, 0, 0]), 0.012, 14, 5), BONE.chest, wool('timber', 0.62), 0.02),
         lump(

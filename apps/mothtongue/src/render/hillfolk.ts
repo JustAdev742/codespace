@@ -324,13 +324,14 @@ export const HILL_MANNER: Record<HillKey, Manner> = {
       const rub = wave(t, 1.6) * now(t, 9, 0.5);
       const z = sat ? 0.29 : 0.22;
       const y = sat ? 0.72 : 0.72;
-      q.handL(0.05 + 0.012 * rub, y + low, z, 0.6);
-      q.handR(-0.045, y + 0.012 + low + 0.012 * rub, z + 0.03, 0.6);
+      // One of them on top of the other. It is the wrists that have to be apart for that.
+      q.handL(0.155 + 0.012 * rub, y + 0.012 + low, z, 0.5);
+      q.handR(-0.135, y - 0.02 + low + 0.008 * rub, z + 0.035, 0.5);
     },
     tell: ({ q, low, t, sat }, k) => {
       const lap = sat ? 0.07 : 0;
-      q.handL(lerp(0.05, 0.2, k), lerp(0.66, 0.86, k) + low + lap, 0.31, 0.6);
-      q.handR(lerp(-0.05, -0.16, k), lerp(0.66, 0.74, k) + low + lap + 0.01 * wave(t, 3), 0.31, 0.6);
+      q.handL(lerp(0.155, 0.22, k), lerp(0.665, 0.86, k) + low + lap, 0.31, 0.5);
+      q.handR(lerp(-0.135, -0.18, k), lerp(0.64, 0.74, k) + low + lap + 0.01 * wave(t, 3), 0.32, 0.5);
     },
   },
   flint: {
@@ -340,8 +341,8 @@ export const HILL_MANNER: Record<HillKey, Manner> = {
     brow: 0,
     own: null,
     rest: ({ q, low }) => {
-      q.handL(0.05, 0.7 + low, 0.22, 0.8);
-      q.handR(-0.05, 0.68 + low, 0.24, 0.8);
+      q.handL(0.14, 0.705 + low, 0.22, 0.6);
+      q.handR(-0.12, 0.68 + low, 0.245, 0.6);
     },
   },
   hale: {

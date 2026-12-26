@@ -181,9 +181,27 @@ export function habitMark(habit: Doing): Pattern {
 }
 
 /** What she would be, if she stood there: as small as it can be and still be told from across a field. It faces +z, and the bow it hangs from is at the origin. */
+/** The ones that are mostly pale to begin with. */
+const ON_BLUE: ReadonlySet<CryId> = new Set<CryId>(['fire', 'wings', 'horns', 'ghost']);
+/** What it is sewn on to: something round, and as unlike it as there is, so that it is the same picture in front of a bonfire as it is in front of a hedge. */
+function patch(o: Pattern, dark: boolean): void {
+  const [y, r] = [0.565, 0.53];
+  const ground = dark ? tint('indigoDeep', 1.15) : tint('oat', 0.82);
+  const other = dark ? tint('indigoDeep', 0.95) : tint('oat', 0.7);
+  piece(o, [[0, y - r, -0.034], [0, y, -0.03], [0, y + r, -0.034]], (v) => r * Math.sqrt(Math.max(0, 1 - (2 * v - 1) ** 2)) + 0.004, (_u, v) => (Math.round(v * 40) % 2 ? ground : other), 0.2, 0.42, { gap: 0.034, len: 0.17, glow: dark ? 0.14 : 0.2, cloth: dark ? tint('indigoDeep', 0.6) : tint('oatDark', 0.6) });
+  // Blanket stitch all round the outside, twice as thick as it need be.
+  const n = 34;
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [(i / n) * Math.PI * 2, ((i + 1.35) / n) * Math.PI * 2];
+    const [p, q]: P3[] = [[Math.sin(a) * r, y + Math.cos(a) * r, -0.012], [Math.sin(b) * r, y + Math.cos(b) * r, -0.012]];
+    o.stitch([((p as P3)[0] + (q as P3)[0]) / 2, ((p as P3)[1] + (q as P3)[1]) / 2, -0.012], [(q as P3)[0] - (p as P3)[0], (q as P3)[1] - (p as P3)[1], 0], FACE, 0.05, i % 4 === 3 ? tint('madderBright', 1.2) : gilt(i, 1.4), 0.46, 0.24 + 0.16 * (i / n), { a: 0 });
+  }
+}
+
 export function emblem(cry: CryId): Pattern {
   const o = new Pattern();
   bow(o);
+  patch(o, ON_BLUE.has(cry));
   const pale = tint('goldPale', 1.35);
   if (cry === 'fire') {
     const bands = (cool: number) => (u: number, v: number): Rgb => {

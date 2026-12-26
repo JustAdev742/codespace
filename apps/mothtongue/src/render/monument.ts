@@ -52,6 +52,8 @@ const STICK = 0.6;
 
 const DRESSED = rock('stonePale', 0.7);
 const SOOT: Skin = { ...rock('timber', 0.4), layer: 'clay', scale: 1 };
+/** What they say about her is in gold, and somebody has been round the edges of it. */
+const GILDED: Skin = { ...rock('goldPale', 1.12), layer: 'brush', scale: 1.3, rough: 0.46 };
 const SCRATCH: Skin = { ...rock('stonePale', 1.5), layer: 'clay', scale: 1 };
 
 /** Somebody, out of a block. The dark of an eye is only a hole, and the red of a sash is only where it goes round. */
@@ -59,6 +61,7 @@ function quarried(b: Baked, stick: boolean): Baked {
   const n = b.position.length / 3;
   const color = new Float32Array(n * 3);
   const surf = new Float32Array(n * 4);
+  const bake = new Float32Array(b.bake);
   for (let i = 0; i < n; i++) {
     const [x, y, z] = [b.position[i * 3] as number, b.position[i * 3 + 1] as number, b.position[i * 3 + 2] as number];
     const lum = 0.3 * (b.color[i * 3] as number) + 0.55 * (b.color[i * 3 + 1] as number) + 0.15 * (b.color[i * 3 + 2] as number);
@@ -66,7 +69,11 @@ function quarried(b: Baked, stick: boolean): Baked {
     const cut = eye ? (lum < 0.2 ? 0.26 : 0.86) : 0.8 + 0.34 * Math.min(1, Math.sqrt(lum) * 1.5);
     const vein = 1 + 0.13 * noise3(x * 2.7, y * 2.7, z * 2.7) + 0.08 * noise3(x * 13, y * 13, z * 13);
     const up = b.normal[i * 3 + 1] as number;
-    const hollow = 1 - (b.bake[i * 2] as number);
+    const bone = b.skinIndex[i * 4] as number;
+    // She was cut with her arm up. The light has always been able to get in under there, and up the sleeve of it.
+    const opened = (bone >= BONE.armL && bone <= BONE.handR) || bone >= BONE.indexL ? 1 : bone === BONE.spine || bone === BONE.chest ? smooth(clamp((Math.abs(x) - 0.06) / 0.08, 0, 1)) : 0;
+    bake[i * 2] = Math.max(bake[i * 2] as number, 0.84 * opened);
+    const hollow = 1 - (bake[i * 2] as number);
     // It has rained on it a good many times, and dried out from the top.
     const hand = [BONE.handL, BONE.handR].includes(b.skinIndex[i * 4] as 11) || (b.skinIndex[i * 4] as number) >= BONE.indexL;
     const green = (hand ? 0 : 1) * smooth(clamp(0.9 * up - 0.5 + 0.5 * hollow + 1.1 * noise3(x * 2.3 + 7, y * 2.3, z * 2.3), 0, 1)) * 0.62;
@@ -88,7 +95,7 @@ function quarried(b: Baked, stick: boolean): Baked {
     }
     return new Uint32Array(out);
   };
-  return { ...b, color, surf, index: whole(b.index), ...(b.less ? { less: b.less.map(whole) } : {}) };
+  return { ...b, color, surf, bake, index: whole(b.index), ...(b.less ? { less: b.less.map(whole) } : {}) };
 }
 
 /** As nobody who had met her ever saw her stand. */
@@ -186,9 +193,13 @@ function plinthOf(b: Block, name: string, owned: boolean): THREE.BufferGeometry 
   const wide = Math.max(...lines.map((l) => setLine(l).width));
   const tall = Math.min(lines.length > 1 ? 0.115 : 0.165, (room * 14) / wide);
   const mid = (foot + high - cap) / 2 + 0.03;
-  lines.forEach((l, i) => letters(o, f, l, h, mid + ((lines.length - 1) / 2 - i) * tall * 1.5 - tall * 0.2, tall, 0.009, SOOT, tall * 0.085));
+  const paint = (l: string, y: number, size: number, wide: number): void => {
+    letters(o, f, l, h, y, size, 0.008, SOOT, wide + 0.0052);
+    letters(o, f, l, h, y, size, 0.0125, GILDED, wide);
+  };
+  lines.forEach((l, i) => paint(l, mid + ((lines.length - 1) / 2 - i) * tall * 1.5 - tall * 0.2, tall, tall * 0.085));
   const born = 'born here';
-  letters(o, f, born, h, mid - ((lines.length - 1) / 2) * tall * 1.5 - tall * 0.2 - 0.115, 0.06, 0.009, SOOT, 0.0062);
+  paint(born, mid - ((lines.length - 1) / 2) * tall * 1.5 - tall * 0.2 - 0.115, 0.06, 0.0058);
   // It is an old woman's writing, and it was done with a nail.
   if (owned) ['it was', 'a goat'].forEach((l, i) => letters(o, faceOf(-h, h, h, h), l, h * 1.24 + i * 0.31, 0.072 + i * 0.026, 0.058, 0.009, SCRATCH, 0.0042));
   return geometryOf(pack(o));

@@ -39,19 +39,19 @@ export async function tale(q: URLSearchParams): Promise<void> {
   if (q.has('marks')) {
     const page = new THREE.Scene();
     page.background = new THREE.Color(0.02, 0.026, 0.05);
-    const all = [...HABITS.map(habitMark), ...(['fire', 'wings', 'horns', 'giant', 'arms', 'crows'] as const).map(emblem)];
+    const all = [...HABITS.map(habitMark), ...(['fire', 'wings', 'horns', 'giant', 'arms', 'crows', 'iron', 'ghost', 'water', 'twin'] as const).map(emblem)];
     all.forEach((p, i) => {
       const rig = new Rig([[0, 0, 0]]);
-      rig.at(0).makeTranslation((i % 6) - 2.5, i < 6 ? 1.05 : -0.75, 0);
+      rig.at(0).makeTranslation(((i % 6) - 2.5) * 1.25, 1.45 - 1.4 * Math.floor(i / 6), 0);
       const e = new Embroidery(p, rig.skeleton, 0, { shadow: false });
       e.shade.visible = false;
       e.glow.value = 1;
       for (let k = 0; k < 60; k++) e.update(0.05, num('cover', 1), 2, 3);
       page.add(e.group);
-      console.info(['grow', 'swap', 'join', 'sour', 'sweeten', 'forget', 'fire', 'wings', 'horns', 'giant', 'arms', 'crows'][i], e.count);
+      console.info(i, e.count);
     });
     const cam = new THREE.PerspectiveCamera(20, innerWidth / innerHeight, 0.1, 50);
-    cam.position.set(0, 0.4, num('far', 8));
+    cam.position.set(0, 0.4, num('far', 12));
     cam.lookAt(0, 0.4, 0);
     r.setViewport(0, 0, W, H);
     r.outputColorSpace = THREE.SRGBColorSpace;

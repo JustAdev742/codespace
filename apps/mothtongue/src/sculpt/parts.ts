@@ -77,6 +77,8 @@ export function sleeve(r: Rest, s: 'L' | 'R', skin: Skin, size: { top: number; e
   const e = J(r, `fore${s}`);
   const h = J(r, `hand${s}`);
   const end = mix(e, h, size.short ?? 0.94);
+  // One that stops half way up has been rolled up to get there. Nobody cuts the ends off a shirt.
+  if (size.shut && (size.short ?? 1) < 0.4) trim ??= { ...skin, color: skin.color.map((v) => v * 0.93) as unknown as Rgb };
   const deep = size.fold ?? 0.011;
   const out = [
     lump(creased(limb(a, e, size.top, size.elbow), deep, 11, 3 * m), BONE[`arm${s}`], skin, 0.045),

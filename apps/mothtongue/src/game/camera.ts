@@ -406,8 +406,9 @@ export class Eye {
       this.look.y += n(4) * 0.3;
     }
     this.focus = Math.hypot(this.pos.x - this.at.x, this.pos.y - this.at.y - 1, this.pos.z - this.at.z);
-    // There is somebody at the top of the hill who doesn't care to be out of focus.
-    this.deep = world.upland ? 4.2 : 1;
+    // There is somebody at the top of the hill who doesn't care to be out of focus; and anywhere else, it is hard to walk to a place nobody can make out.
+    const deep = world.upland ? 4.2 : 2.4;
+    this.deep = deep;
     this.soft = this.focus * 0.36;
     if (s && this.tale > 0.001) {
       // Over her head and out along the road, with the sky in the top third and her at the bottom of it.
@@ -423,7 +424,7 @@ export class Eye {
       this.look.y = lerp(this.look.y, this.pos.y - Math.tan(tilt) * far, w);
       this.look.z = lerp(this.look.z, this.pos.z + v.z * far, w);
       this.focus = lerp(this.focus, s.focus, w);
-      this.deep = 1 + (1.4 + 3.4 * smooth((this.gone - 3) / 4)) * w;
+      this.deep = deep + 3.4 * smooth((this.gone - 3) / 4) * w;
       // Whatever else is being looked at, she stays sharp.
       this.soft = Math.min(this.focus * 0.36, 0.85 * Math.hypot(this.pos.x - this.at.x, this.pos.z - this.at.z));
     }

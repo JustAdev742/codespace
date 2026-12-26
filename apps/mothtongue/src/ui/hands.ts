@@ -25,10 +25,10 @@ export const ROWS: readonly Row[] = [
   { label: 'Stop a while', acts: ['pause'], asks: ['press it now'] },
 ];
 /** For as long as there is nobody else. */
-const FRIEND: Row = { label: 'A friend, by any fire', acts: [], asks: [] };
+const FRIEND: Row = { label: 'A friend joins, by a fire', acts: [], asks: [] };
 /** What there is to do things with: a column each. */
 export type Column = Board | 'pad';
-const HEADS: Record<Column, string> = { keys: 'keys and mouse', pad: 'gamepad', half: 'the other end of it' };
+const HEADS: Record<Column, string> = { keys: 'keys and mouse', pad: 'gamepad', half: 'your friend’s keys' };
 
 const WHOLE: Record<string, string> = { Mouse0: 'left button', Mouse1: 'the wheel', Mouse2: 'right button' };
 const name = (c: string): string => WHOLE[c] ?? keyName(c, sewable);
@@ -37,11 +37,12 @@ const uniq = (l: readonly string[]): string[] => [...new Set(l)];
 /** What does it, in words. `held` is whether seeing what they see has to be held on to, and `theirs` is what somebody else has got their hand on. */
 function does(row: Row, on: Column, make: string, held: boolean, theirs: (code: string) => boolean): { text: string; fixed?: boolean } {
   const [act] = row.acts;
-  if (!act) return { text: on === 'pad' ? 'Start, on another one' : 'Enter', fixed: true };
+  const start = padName(make, 9) === 'Menu' ? 'Start' : padName(make, 9);
+  if (!act) return { text: on === 'pad' ? `${start}, on a second gamepad` : 'Enter', fixed: true };
   const hold = act === 'glimpse' && held ? 'hold ' : '';
   if (on === 'pad') {
     if (act === 'forward' || act === 'lookUp') return { text: (act === 'forward') === binds.crossed ? 'right stick' : 'left stick' };
-    if (act === 'pause') return { text: padName(make, 9) === 'Menu' ? 'Start' : padName(make, 9), fixed: true };
+    if (act === 'pause') return { text: start, fixed: true };
     return { text: hold + uniq(binds.pad[act as Press].map((n) => padName(make, n))).join(', or ') };
   }
   const map = binds[on];
@@ -112,7 +113,7 @@ export function handsPage({ on, alone, col, asked, make, held, theirs, act }: To
     const y = s * 1.5;
     let x = s * 1.5 + first + gap;
     on.forEach((c, i) => {
-      sew(g, `*${HEADS[c]}*`, x, y, s, INK, 3 + i);
+      sew(g, `~${HEADS[c]}~`, x, y, s, INK, 3 + i);
       x += (rest[i] ?? 0) + gap;
     });
     return strip;

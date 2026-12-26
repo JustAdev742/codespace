@@ -210,7 +210,7 @@ export class Ties {
       }
       m.on = on;
       // Small from close to, and not much smaller from a long way off.
-      const size = 0.8 * clamp(Math.hypot(cam.x - m.at.x, cam.z - m.at.z) / 9, 1, 1.8);
+      const size = 0.74 * clamp(Math.hypot(cam.x - m.at.x, cam.z - m.at.z) / 9, 1, 2.2);
       m.rig.at(0).makeRotationFromEuler(this.turn.set(0, Math.atan2(cam.x - m.at.x, cam.z - m.at.z), 0.05 * Math.sin(this.t * 1.1 + m.at.x), 'YXZ')).scale(at.set(size, size, size)).setPosition(m.at);
       m.e.glow.value = 1 + 0.18 * Math.sin(this.t * 2.6 + m.at.x);
       m.e.update(dt, on ? 1 : 0, 2.1, 6.5);
@@ -287,6 +287,8 @@ export class Ties {
         s.c.z += 0.16 * Math.cos(this.t * 0.7 + t.pos.z);
         s.head = up > 0.02 ? up : 0;
         s.pulse = (this.t * 0.6) % 1.9;
+        // As thick as a finger, however far off it is.
+        s.width = 0.03 * clamp(Math.hypot(this.floss.eye.x - s.a.x, this.floss.eye.z - s.a.z) / 7, 1, 2.6);
         return here || up > 0.03;
       },
     });

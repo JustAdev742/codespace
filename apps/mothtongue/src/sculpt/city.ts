@@ -7,6 +7,7 @@
 import { hash, noise3 } from '../render/noise.ts';
 import { ARCHWAY, BUCKET, CASEMENT, FRAME, HALL, HEARTH, HERS, HER_DOOR, PLINTH, ROOM, STALL, TOWERS, WALL } from '../sim/city.ts';
 import { SIGNS } from '../sim/words/city.ts';
+import { put } from './clutter.ts';
 import { sheet } from './house.ts';
 import { ball, blend, egg, limb, lump, rough, slab, without, type Lump, type P3, type Rgb, type Skin } from './kit.ts';
 import { inTheGrate } from './indoors.ts';
@@ -357,6 +358,14 @@ interface Tall {
   hers?: boolean;
 }
 
+/** Plum. It is always plum. */
+function jam(into: Skinned, p: P3, k: number): void {
+  const s = span(k, 0.92, 1.1);
+  const turn = ([x, y, z]: P3): P3 => [p[0] + x * s, p[1] + y * s, p[2] + z * s];
+  thrown(into, [[0.012, 0], [0.043, 0.002], [0.047, 0.03], [0.047, 0.088], [0.036, 0.1]], glass('madderDeep', 0.62), { sides: 9, fine: 1, seed: k, turn });
+  thrown(into, [[0.054, 0.082], [0.045, 0.1], [0.04, 0.112], [0.004, 0.117]], tinted(wool('oat', 0.95), span(k + 5, 0.8, 1.12), span(k + 6, -0.08, 0.08)), { sides: 9, fine: 1, seed: k + 3, turn });
+}
+
 /** Thin, because they are taxed on the front; and every floor of it further out than the one below, because they aren't taxed on that. */
 const tall = (o: Tall): Thin => (into, plain) => {
   const { wide: w, floors, out, wall, leaf, door, shop, lit, seed, dyed, hers = false } = o;
@@ -393,12 +402,28 @@ const tall = (o: Tall): Thin => (into, plain) => {
     if (gap) {
       // As far in as anybody has ever seen, from out here; and she has got the fire lit.
       panel(into, f, { s0: ga, s1: gb, y0: 1.98, ...plaster });
-      const [deep, up, lit_] = [-1.3, 2.06, tinted(wall, 0.8, 0.12)];
-      quad(into, [f.at(ga, 0, deep), f.at(gb, 0, deep), f.at(gb, up, deep), f.at(ga, up, deep)], f.n, lit_, { shade: 0.6, glow: 0.24 });
-      quad(into, [f.at(ga, 0, 0.03), f.at(ga, 0, deep), f.at(ga, up, deep), f.at(ga, up, 0.03)], [1, 0, 0], lit_, { shade: 0.5, glow: 0.1 });
-      quad(into, [f.at(gb, 0, deep), f.at(gb, 0, 0.03), f.at(gb, up, 0.03), f.at(gb, up, deep)], [-1, 0, 0], lit_, { shade: 0.5, glow: 0.1 });
-      quad(into, [f.at(ga, 0.05, 0.03), f.at(gb, 0.05, 0.03), f.at(gb, 0.05, deep), f.at(ga, 0.05, deep)], UP, tinted(OAK, 1.1), { shade: 0.55, glow: 0.05 });
-      quad(into, [f.at(ga, 1.99, deep), f.at(gb, 1.99, deep), f.at(gb, 1.99, 0.03), f.at(ga, 1.99, 0.03)], [0, -1, 0], DARK, { shade: 0.4 });
+      const [deep, up, lit_] = [-2.3, 2.3, tinted(wall, 0.8, 0.12)];
+      // It is wider than the door is, like most rooms.
+      const [ra, rb] = [Math.max(0.12, ga - 0.9), Math.min(w - 0.12, gb + 0.9)];
+      const warm = (a: P3, b: P3, c: P3, d: P3, n: P3, glow: number): void => quad(into, [a, b, c, d], n, lit_, { shade: 0.62, glow });
+      warm(f.at(ra, 0, deep), f.at(rb, 0, deep), f.at(rb, up, deep), f.at(ra, up, deep), f.n, 0.2);
+      warm(f.at(ra, 0, -0.1), f.at(ra, 0, deep), f.at(ra, up, deep), f.at(ra, up, -0.1), [1, 0, 0], 0.09);
+      warm(f.at(rb, 0, deep), f.at(rb, 0, -0.1), f.at(rb, up, -0.1), f.at(rb, up, deep), [-1, 0, 0], 0.26);
+      for (let k = 0; k < 8; k++) {
+        const [a, b] = [mix(ra, rb, k / 8), mix(ra, rb, (k + 1) / 8) - 0.014];
+        quad(into, [f.at(a, 0.05, -0.02), f.at(b, 0.05, -0.02), f.at(b, 0.05, deep), f.at(a, 0.05, deep)], UP, tinted(OAK, span(k + 90, 0.9, 1.25)), { shade: 0.55, glow: 0.06 });
+      }
+      quad(into, [f.at(ra, up - 0.12, deep), f.at(rb, up - 0.12, deep), f.at(rb, up - 0.12, -0.06), f.at(ra, up - 0.12, -0.06)], [0, -1, 0], DARK, { shade: 0.4 });
+      for (let k = 0; k < 3; k++) board(into, f.at(ra, up - 0.2, -0.5 - k * 0.72), f.at(rb, up - 0.21, -0.5 - k * 0.72), UP, 0.16, 0.14, DARK, { steps: 2, seed: k + 95 });
+      // How thick the wall is that the door is in.
+      for (const [s, m] of [[ga, 1], [gb, -1]] as const) quad(into, m > 0 ? [f.at(s, 0, 0.03), f.at(s, 0, -0.2), f.at(s, 2.0, -0.2), f.at(s, 2.0, 0.03)] : [f.at(s, 0, -0.2), f.at(s, 0, 0.03), f.at(s, 2.0, 0.03), f.at(s, 2.0, -0.2)], [m, 0, 0], wall, { shade: 0.6 });
+      quad(into, [f.at(ga, 1.99, -0.2), f.at(gb, 1.99, -0.2), f.at(gb, 1.99, 0.03), f.at(ga, 1.99, 0.03)], [0, -1, 0], wall, { shade: 0.5 });
+      // What anybody sees who has come to look: jam; and a chair with a rope across it.
+      const sh = tinted(OAK, 1.3);
+      board(into, f.at(ga - 0.2, 1.46, deep + 0.13), f.at(gb + 0.3, 1.465, deep + 0.13), f.n, 0.24, 0.034, sh, { steps: 3, seed: 96 });
+      for (let k = 0; k < 7; k++) jam(into, f.at(mix(ga - 0.1, gb + 0.2, k / 6) + span(k + 97, -0.02, 0.02), 1.48, deep + 0.13 + span(k + 98, -0.02, 0.04)), k + 200);
+      put(into, plainChair, false, f.at(door - 0.2, 0.05, deep + 0.36), f.yaw + 0.16);
+      put(into, chairRope, false, f.at(door - 0.2, 0.05, deep + 0.36), f.yaw + 0.16);
     }
     beam(into, f, [0, y + h - 0.07], [w, y + h - 0.06], 0.18, { proud: 0.05, seed: seed + i + 5, steps: 5 });
     const mid = y + (i === 0 ? 0 : h * 0.52);
@@ -994,13 +1019,7 @@ export const herRoom: Thin = (into, plain) => {
   board(into, end.at(hs - 1.05, 1.33, 0.16), end.at(hs + 1.05, 1.335, 0.16), [1, 0, 0], 0.36, 0.045, tinted(OAK, 1.1), { steps: 5, seed: 72 });
   cobble(into, end.at(hs, -0.005, 0.42), [0.92, 0.05, 0.36], rock('stone', 0.8), { cut: true, turn: [0, end.yaw, 0], seed: 74, sides: ['front', 'top'], fine: true });
   // Forty-one of them. Nobody has ever brought anything else.
-  const plum = glass('madderDeep', 0.62);
-  const lid = wool('oat', 0.95);
-  const jar = (p: P3, k: number): void => {
-    const s = span(k, 0.92, 1.1);
-    thrown(into, [[0.012, 0], [0.043, 0.002], [0.047, 0.03], [0.047, 0.088], [0.036, 0.1]], plum, { sides: 9, fine: 1, seed: k, turn: ([x, y, z]) => [p[0] + x * s, p[1] + y * s, p[2] + z * s] });
-    thrown(into, [[0.054, 0.082], [0.045, 0.1], [0.04, 0.112], [0.004, 0.117]], tinted(lid, span(k + 5, 0.8, 1.12), span(k + 6, -0.08, 0.08)), { sides: 9, fine: 1, seed: k + 3, turn: ([x, y, z]) => [p[0] + x * s, p[1] + y * s, p[2] + z * s] });
-  };
+  const jar = (p: P3, k: number): void => jam(into, p, k);
   let many = 0;
   for (let i = 0; i < 9; i++) jar(end.at(hs - 0.92 + i * 0.22 + span(i, -0.02, 0.02), 1.36, 0.14 + span(i + 3, -0.03, 0.05)), many++);
   for (const y of [1.18, 1.56]) {
@@ -1085,7 +1104,7 @@ export const herRoom: Thin = (into, plain) => {
   }
   // The one that is open. It is the same one it always is.
   const open = set(-0.09, 0.085, 1.06);
-  thrown(into, [[0.012, 0], [0.043, 0.002], [0.047, 0.03], [0.047, 0.08], [0.039, 0.096], [0.034, 0.094], [0.036, 0.078], [0.002, 0.074]], plum, { sides: 14, fine: 2, seed: 8, turn: open });
+  thrown(into, [[0.012, 0], [0.043, 0.002], [0.047, 0.03], [0.047, 0.08], [0.039, 0.096], [0.034, 0.094], [0.036, 0.078], [0.002, 0.074]], glass('madderDeep', 0.62), { sides: 14, fine: 2, seed: 8, turn: open });
   pole(into, through([open([0.01, 0.06, 0.0]), open([0.055, 0.15, 0.012])]), () => 0.0042, metal('ironWorn', 1.3), 0, { sides: 5, steps: 2 });
   // A mat, where there was going to be a chair.
   // Everybody's coats, in strips, plaited, and wound round till they ran out.
@@ -1133,8 +1152,23 @@ export const chairRope: Thin = (into, plain) => {
   for (const m of [-1, 1]) for (let k = 0; k < 3; k++) pole(into, (u) => [m * 0.17 + Math.cos(u * TAU) * 0.028, 0.64 + k * 0.018 + u * 0.012, -0.19 + Math.sin(u * TAU) * 0.028], () => 0.0085, wool('madder', 0.8), 0, { sides: 4, steps: 10 });
   board(into, [-0.075, 0.4, 0.27], [0.075, 0.405, 0.27], UP, 0.09, 0.006, { ...rock('linen', 1.0), layer: 'clay' }, { steps: 1, seed: 4 });
   letters(into, faceOf(-0.075, 0.275, 0.075, 0.275), 'sat here', 0.075, 0.39, 0.028, 0.002, SOOT, 0.0024);
-  // Somebody has been in and lit it, until it drowned: what is left of a candle, in what is left of a cup.
-  const on = ([x, y, z]: P3): P3 => [0.055 + x, 0.462 + y, 0.01 + z];
+  stub(into, ([x, y, z]) => [0.055 + x, 0.462 + y, 0.01 + z]);
+};
+
+/** The same, once somebody has wanted to sit down. It is all on the floor, to one side of them. */
+export const chairFreed: Thin = (into, plain) => {
+  if (plain) return;
+  cord(into, through([[0.4, 0.05, -0.12], [0.36, 0.014, 0.04], [0.42, 0.013, 0.3], [0.62, 0.014, 0.44], [0.86, 0.013, 0.36], [0.9, 0.016, 0.12], [0.72, 0.026, 0.02], [0.52, 0.03, 0.1], [0.47, 0.014, 0.24]]), 0.012, wool('madder', 0.8), 0, { turns: 34, strands: 3, steps: 60, sides: 5 });
+  // Face up. It is still true.
+  const [x0, z0, c, s] = [0.6, 0.62, Math.cos(0.24), Math.sin(0.24)];
+  const on = (a: number, up: number, d = 0): P3 => [x0 + (a - 0.075) * c + up * s, 0.012 + d, z0 + (a - 0.075) * s - up * c];
+  board(into, on(0, 0, -0.003), on(0.15, 0, -0.003), [s, 0, -c], 0.09, 0.006, { ...rock('linen', 1.0), layer: 'clay' }, { steps: 1, seed: 4 });
+  letters(into, { at: on, n: [0, 1, 0], along: [c, 0, s], long: 0.15, yaw: 0 }, 'sat here', 0.075, -0.012, 0.028, 0.002, SOOT, 0.0024);
+  stub(into, ([x, y, z]) => [0.33 + x, y, 0.5 + z]);
+};
+
+/** Somebody has been in and lit it, until it drowned: what is left of a candle, in what is left of a cup. */
+const stub = (into: Skinned, on: (p: P3) => P3): void => {
   thrown(into, [[0.035, 0], [0.078, 0.004], [0.088, 0.017], [0.083, 0.019], [0.05, 0.011], [0.004, 0.01]], flat(rock('slate', 0.95)), { sides: 16, fine: 2, seed: 3, turn: on });
   pole(into, (u) => on([0.105 + Math.cos(u * TAU) * 0.02, 0.012, Math.sin(u * TAU) * 0.02]), () => 0.0045, flat(rock('slate', 0.85)), 0, { sides: 5, steps: 12 });
   thrown(into, [[0.056, 0.008], [0.05, 0.014], [0.041, 0.02], [0.038, 0.034], [0.04, 0.042], [0.033, 0.041], [0.022, 0.034], [0.003, 0.033]], flat(rock('oatPale', 0.98)), { sides: 14, fine: 2, seed: 5, wonky: 0.16, turn: on });

@@ -1069,6 +1069,7 @@ const ALL = {
   herroom: drawn(city.herRoom),
   plainchair: drawn(city.plainChair),
   chairrope: drawn(city.chairRope),
+  chairfreed: drawn(city.chairFreed),
   hershutter: drawn(city.herShutter),
   herleaf: drawn(city.herLeaf),
   // Marl's bench.

@@ -131,7 +131,7 @@ export class FrontRoom extends Director {
     if (c.t < 3.1) return ['her', this.her, true];
     const it = world.rival;
     if (it && c.used.till && (says === W.SIT_DOWN || c.t > c.used.till - 2.8)) return ['and all', () => ({ from: at(14.55, -2.75, 1.38), to: at(15.75, -5.85, 0.88), fov: 44, by: way(0.03, -0.04), slow: 8, on: at(15.5, -5.8, 0.9), crowd: true }), true];
-    if (c.once.includes('down') && c.t > c.n + 2.0) return ['only a chair', () => ({ from: at(THE_ONE.u + 0.16, -3.42, 1.04), to: at(THE_ONE.u, THE_ONE.v, 0.86), fov: 34, by: way(0, -0.05), slow: 14, on: at(THE_ONE.u, THE_ONE.v, 0.95), crowd: true }), true];
+    if (c.once.includes('down') && c.t > c.n + 2.0) return ['only a chair', () => ({ from: at(THE_ONE.u + 1.42, -3.86, 1.26), to: at(THE_ONE.u + 0.16, THE_ONE.v + 0.12, 0.66), fov: 41, by: way(-0.02, -0.05), slow: 14, on: at(THE_ONE.u, THE_ONE.v, 0.95), crowd: true }), true];
     return ['gets up', () => ({ from: at(16.5, -3.0, 1.42), to: at(14.95, -5.6, 0.86), fov: 42, by: way(-0.03, -0.02), slow: 9, on: at(THE_ONE.u, THE_ONE.v, 0.8), crowd: true }), true];
   }
 

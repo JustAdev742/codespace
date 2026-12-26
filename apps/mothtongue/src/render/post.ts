@@ -317,11 +317,11 @@ void main() {
     u.uFar.value = cam.far;
     this.soft.uniforms.uFrom!.value = src.texture;
     this.soft.uniforms.uTexel!.value = texel(src);
-    this.soft.uniforms.uWide!.value = src.height / 120;
+    this.soft.uniforms.uWide!.value = src.height / 165;
     this.soft.uniforms.uFirst!.value = 1;
     this.pass(this.soft, this.softA);
     this.soft.uniforms.uFrom!.value = this.softA.texture;
-    this.soft.uniforms.uWide!.value = src.height / 300;
+    this.soft.uniforms.uWide!.value = src.height / 400;
     this.soft.uniforms.uFirst!.value = 0;
     this.pass(this.soft, this.softB);
     u.uScene.value = src.texture;

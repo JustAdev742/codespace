@@ -79,6 +79,8 @@ export class CitySet {
   private readonly stalls: THREE.Mesh;
   private readonly shutters: THREE.Mesh[] = [];
   private readonly ropes: THREE.Mesh[] = [];
+  /** And the same, on the floor: for the only two that anybody ever sits on. */
+  private readonly fallen = new Map<number, THREE.Mesh>();
   private readonly second: THREE.Mesh;
 
   constructor(made: Things) {
@@ -146,6 +148,12 @@ export class CitySet {
     lot(CHAIRS.map((c, i) => put('plainchair', c.u, c.v, c.face, { up: 0, size: 0.97 + 0.05 * hash(i + 3) })), still, this.hers);
     for (const c of CHAIRS) this.ropes.push(lot([put('chairrope', c.u, c.v, c.face, { up: 0 })], still, this.hers));
     this.ropeY = this.ropes[0]?.position.y ?? 0;
+    for (const i of [LAST_CHAIR, LAST_CHAIR + 1]) {
+      const c = CHAIRS[i] as (typeof CHAIRS)[number];
+      const mesh = lot([put('chairfreed', c.u, c.v, c.face, { up: 0 })], still, this.hers);
+      mesh.visible = false;
+      this.fallen.set(i, mesh);
+    }
     lot([put('barrel', ROOM.u0 + 0.4, ROOM.v1 - 0.55, 0.4, { up: 0, size: 0.72 }), put('stool', STOOL.u, STOOL.v, 0.4, { up: 0 })], still, this.hers);
     this.second = lot([put('stool', SECOND.u, SECOND.v, 1.9, { up: 0 })], still, this.hers);
     for (const m of [-1, 1]) {
@@ -214,7 +222,7 @@ export class CitySet {
       mesh.visible = step && !c.company?.step.includes(PILGRIMS[i] as AnyKey);
       if (!mesh.visible) return;
       const p = inTown(cu, cv);
-      lent.flames.push({ x: p.x, y: SQUARE + 0.232, z: p.z, w: 0.03, h: 0.088, heat: 1, seed: 0.4 + i * 1.3 });
+      lent.flames.push({ x: p.x, y: SQUARE + 0.187, z: p.z, w: 0.026, h: 0.078, heat: 1, seed: 0.4 + i * 1.3 });
       [lit, um, vm] = [lit + 1, um + cu, vm + cv];
     });
     if (lit > 0) {
@@ -239,7 +247,7 @@ export class CitySet {
       const g = inTown(ROOM.u1 + 0.07, HEARTH.v);
       lent.flames.push(...pile(g.x, SQUARE + 0.2, g.z, 0.2, 0.56, 7, 5));
       const s = inTown(ROOM.u0 - 0.13, CASEMENT.v + 0.4);
-      lent.flames.push({ x: s.x, y: BOARDS + CASEMENT.sill + 0.158, z: s.z, w: 0.034, h: 0.098, heat: 1, seed: 0.4 });
+      lent.flames.push({ x: s.x, y: BOARDS + CASEMENT.sill + 0.142, z: s.z, w: 0.028, h: 0.084, heat: 1, seed: 0.4 });
       // Its light is a bit further in than it is, or it would be nearly all sill.
       const l = inTown(ROOM.u0 + 0.3, CASEMENT.v + 0.4);
       lent.small.at.set(l.x, BOARDS + CASEMENT.sill + 0.34, l.z);
@@ -297,7 +305,9 @@ export class CitySet {
     const c = CHAIRS[i];
     if (!r || !c) return;
     const k = clamp(since / 0.55, 0, 1);
-    r.visible = since < 0.62;
+    r.visible = since < 0.5;
+    const down = this.fallen.get(i);
+    if (down) down.visible = !r.visible;
     const f = forward(townYaw(c.face));
     r.position.set(f.x * 0.34 * k, this.ropeY - 0.42 * k * k, f.z * 0.34 * k);
   }

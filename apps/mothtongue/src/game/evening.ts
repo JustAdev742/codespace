@@ -3,11 +3,12 @@
 // nobody gets to see an orchard forget it was red twice.
 
 import { HEARTBEAT, onDeck, soulAt } from '../sim/first.ts';
-import { BARREL, GATE, STREAM, hillY } from '../sim/hill.ts';
+import { BARREL, GATE, STOOD, STREAM, hillY } from '../sim/hill.ts';
 import { before } from '../sim/past.ts';
 import type { Hero, World } from '../sim/types.ts';
 import { forward, rightOf, v3, yawTo, type Vec3 } from '../sim/vec.ts';
 import { Director, plus, type Angle, type Next } from './director.ts';
+import { between, bulky } from './take.ts';
 
 /** On the hill, so far off the ground. */
 const at = (x: number, up: number, z: number): Vec3 => v3(x, Math.max(STREAM, hillY(x, z)) + up, z);
@@ -16,6 +17,8 @@ const at = (x: number, up: number, z: number): Vec3 => v3(x, Math.max(STREAM, hi
 const START: Angle = { from: at(20.2, 0.62, -3.55), to: at(25.1, 1.02, -6.9), fov: 34, by: v3(-0.07, 0.03, 0.05), slow: 5, on: at(23.4, 0.2, -5.2) };
 /** All of them, singing, into the sun. */
 const SINGING: Angle = { from: at(3.7, 1.3, 3.1), to: at(-3.6, 1.42, -3.6), fov: 41, by: v3(-0.12, 0, -0.1), slow: 9, lamp: 'none', on: at(-2.2, 1, -2.6) };
+/** The same, from where nobody is stood right in front of somebody made of stone. */
+const SINGING_AT_HER: Angle = { ...SINGING, from: at(-0.7, 1.36, 4.7), to: at(-5.0, 1.62, -4.4), by: v3(-0.05, 0, -0.12), on: at(-3.6, 1, -4.4) };
 /** Up at him, over everybody's cups. */
 const CUPS: Angle = { from: at(-0.75, 1.42, -0.55), to: at(BARREL.x, BARREL.high + 1.42, BARREL.z), fov: 33, by: v3(-0.055, 0.012, -0.1), slow: 15, lamp: 'none', on: at(BARREL.x, BARREL.high + 1.4, BARREL.z) };
 const gateOut = forward(GATE.yaw);
@@ -24,7 +27,6 @@ const gateBy = rightOf(GATE.yaw);
 const BOARD: Angle = { from: plus(at(GATE.x, 0, GATE.z), gateOut, -5.6, gateBy, -1.0, 1.18), to: plus(at(GATE.x, 0, GATE.z), gateOut, 0, gateBy, 0.1, 1.92), fov: 33, by: v3(-0.1, 0.03, 0), slow: 4, lamp: 'none', on: at(GATE.x, 2.4, GATE.z) };
 /** The orchard. */
 const ORCHARD: Angle = { from: at(-2.6, 1.75, -5.9), to: at(-4.6, 2.35, -16.4), fov: 48, by: v3(0, 0.06, -0.16), slow: 6, lamp: 'none', on: at(-3.4, 2, -14.4) };
-/** From about as high up as she is. */
 /** The same, from in front of anybody who may have been stood there since. */
 const PAST_HER: Angle = { ...ORCHARD, from: at(-3.5, 1.75, -7.6) };
 const STOPPED: Angle = { from: at(4.3, 1.02, 0.9), to: at(-2.6, 1.2, -2.9), fov: 45, by: v3(-0.1, 0, -0.05), slow: 9, lamp: 'none', on: at(0.6, 1, -1.6) };
@@ -48,13 +50,13 @@ export class Evening extends Director {
       case 'yard':
         return t < 5.2 && !this.busy ? ['start', () => START, false] : null;
       case 'toast':
-        if (t > 21.3 && t < 33.3) return ['singing', () => SINGING, false];
+        if (t > 21.3 && t < 33.3) return ['singing', () => this.past(world, h, at(-2.9, 1.42, -4.3), before(world) ? SINGING_AT_HER : SINGING), false];
         return t > 37.6 ? ['cups', () => CUPS, false] : null;
       case 'lost':
         if (t < 14.4) return ['cups', () => CUPS, false];
         if (t < 18.4) return ['board', () => BOARD, false];
         if (t < 23.4) return ['orchard', () => (before(world) ? PAST_HER : ORCHARD), false];
-        return ['stopped', () => STOPPED, false];
+        return ['stopped', () => this.past(world, h, at(-2.4, 1.2, -2.9), STOPPED), false];
       case 'marl':
         return h.state === 'tied' ? ['tied', () => this.tied(world, h), true] : null;
       case 'leave':
@@ -73,6 +75,30 @@ export class Evening extends Director {
       default:
         return null;
     }
+  }
+
+  /** All of them, over the shoulder of whoever it is happening to, if there is anywhere behind her to stand; or else from where it was always going to be. */
+  private past(world: World, h: Hero, to: Vec3, other: Angle): Angle {
+    const far = Math.hypot(to.x - h.pos.x, to.z - h.pos.z);
+    if (far < 3.4 || far > 12) return other;
+    const yaw = yawTo(h.pos, to);
+    const [f, r] = [forward(yaw), rightOf(yaw)];
+    const eye = plus(h.pos, f, 0.1, r, 0, 1.3);
+    const things = world.solids.filter((s) => s.y1 > world.ground(s.x, s.z) + 1.05).map(bulky);
+    let [best, least] = [other, 2.2];
+    for (const s of [1, -1])
+      for (const back of [2.3, 1.9]) {
+        const from = plus(h.pos, f, -back, r, 0.92 * s, 1.56);
+        from.y = Math.max(from.y, hillY(from.x, from.z) + 1.2);
+        let cost = (2.3 - back) * 0.5 + 1.6 * between(things, from, [eye, to]).length;
+        // Whoever is stood up on that barrel isn't to be stood in front of somebody made of stone.
+        const off = yawTo(from, STOOD) - yawTo(from, BARREL);
+        if (before(world) && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.13) cost += 1;
+        // Towards the light, if it is all the same.
+        cost += 0.2 * Math.max(0, -(f.x * -0.872 + f.z * -0.49));
+        if (cost < least) [best, least] = [{ from, to: v3(to.x + r.x * 0.25 * s, to.y + 0.1, to.z + r.z * 0.25 * s), fov: 43, by: v3(f.x * 0.12, 0.01, f.z * 0.12), slow: 9, lamp: 'none', on: to, deep: 1.7 }, cost];
+      }
+    return best;
   }
 
   /** The two of them, from in front, with everybody who isn't moving behind them. */

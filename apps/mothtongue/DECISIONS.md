@@ -415,7 +415,7 @@ One line each, newest last. Later plot is left out on purpose.
 - Gold on gold is no compliment. A crown that is well spoken of gets pearls.
 - Yarn that is only talk has lumps in it. Thread that is what somebody saw is smooth, and stays gold.
 - With two players the grass is thinner and what is far off is plainer, since each of them has only half the page to look at it on.
-- There is another life after the end, if anybody wants one, and it is only offered to somebody who has finished one. Begin again is still there, and is still from nothing.
+- There is another life after the end, if anybody wants one, and it is only offered to somebody who has finished one. Starting over is still there, and is still from nothing.
 - It is the same places, with what was said the last time still being said in them. Nobody in it has met her, and nearly all of them say they have.
 - Whoever it is isn't a copy of the last one. Somebody would have to be mistaken for her otherwise, and it is funnier if they have to be told.
 - What is left of somebody is whatever was said about her that she never gave away, up to four things. If there is nothing, there is still a stone, and somebody has given it a scarf.
@@ -427,3 +427,24 @@ One line each, newest last. Later plot is left out on purpose.
 - The sign outside the inn is what its landlord has always said it was. It had been a ladle since Milestone 2, and nobody had noticed, which includes me.
 - Somewhere gets called after her and it isn't anywhere she would have picked.
 - Trees lose a third of their leaves for every step they are off, and keep their shape. Making them out of fewer, bigger leaves had made far ones look like cabbages.
+- The last two in the field get a picture to themselves before either of them does anything. If the Herald is still about he goes without a word, because it isn't his sort of fight.
+- Anybody who gets between you and whoever you are playing goes evenly thin, like worn cloth. They used to go in a pattern of dots.
+- Walk at something low for half a second and she gets up on it. Nobody should have to know which button a hay bale is.
+- Nobody in a crowd holds an arm out straight. They wave a hat, or cup their hands, or shade their eyes.
+- Where one garment stops and another starts there is a cut edge. Letting the colours run into each other had made everybody look as if they had been left out in the rain.
+- Heather and bracken stop at their own edges, and where a hill is too steep for either of them it is stone.
+- Cloth ends in single threads, each of which goes on a bit further than the last one did, and gives up.
+- Whoever is sitting in the pass is seen all of, once, for three seconds, whatever you happen to be doing. And from under his knee there is somewhere to look at.
+- The menu asks before it forgets anybody. It says "Start over" now, because nobody could have told what "Begin again" was going to do to the one they had.
+- In a menu, a switch is a bead on a short thread and a dial is a bead on a long one.
+- Whoever comes after has her hair up, and what has got loose from it lies against her face. It had stood out in front and looked like spectacles.
+- A finger points at what is being pointed at, whatever the arm has to do about it.
+- What somebody is saying stops beside their face and not on it, and nothing is ever put on top of a name you are being asked to choose from.
+- The little picture over a knot is sewn on a round patch with a bright edge, and the further off it is the bigger it gets. Dark thread on a night sky can't be read.
+- On a stone, what they say is in gold and what is true has been scratched in underneath.
+- Somebody who shouts it wrong is still right. If she says the wings are orange then they are orange, and there is nothing to stop anybody having arms on their head.
+- An apron is one piece of leather over both knees, cut where she sits, and it has been mended.
+- Hands that have only just turned up get held up and looked at.
+- Hands across a field are a bit fatter than they really are, or all that anybody sees is a hook.
+- What is in focus goes on for about as far as you could throw something. It is hard to walk to a place that is only a blur.
+- When there is company the boatmen shove their boat along, so that nobody has to look at the fire over the top of it.

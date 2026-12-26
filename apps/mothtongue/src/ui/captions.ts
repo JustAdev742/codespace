@@ -129,11 +129,10 @@ export function staveOf(l: SungLine): Stave {
 
 /** How big words are, on a page this high. */
 const sizeOf = (scale: number): number => Math.max(14, Math.min(32, page.h * 0.0222)) * scale;
-/** Somebody saying something, for anybody deciding how big that ought to be. There is always room for it to be bigger. */
+/** Somebody saying something, for anybody deciding how big that ought to be. */
 export function sample(scale: number): HTMLElement {
   const box = document.createElement('div');
-  box.style.cssText = `display:flex;align-items:center;min-height:${(sizeOf(1.8) * 2.5).toFixed(0)}px;`;
-  box.append(tape(['Can you read that from there?'], { size: sizeOf(scale), thread: INK }, Math.min(2, devicePixelRatio), 5));
+  box.append(tape(['About this big.'], { size: sizeOf(scale), thread: INK }, Math.min(2, devicePixelRatio), 5));
   return box;
 }
 
@@ -523,19 +522,25 @@ export class Captions {
     hop.el.style.transform = `translate(${(x - r).toFixed(1)}px, ${(y - r).toFixed(1)}px) scale(${(1 + give * 0.6).toFixed(3)}, ${(1 - give).toFixed(3)})`;
   }
 
-  /** From the words to the mouth, round the front of the face and not across it. */
+  /** From the words to beside the mouth. It points at it. It doesn't go across anybody's face to do that. */
   private tail(c: Caption, s: Spot, size: number): string {
     const [w, h] = [c.w * size, c.h * size];
     const r: Rect = { l: c.x - w / 2 + 12, r: c.x + w / 2 - 12, t: c.y - h + 4, b: c.y - 6 };
     const m = s.mouth ?? { x: s.x, y: s.y };
     const turned = s.mouth ? m.x - s.x : 0;
-    const way = Math.abs(turned) > s.r * 0.3 ? Math.sign(turned) : Math.sign(c.x - m.x) || 1;
     const beside = m.y < r.b && m.y > r.t - s.r;
-    // It stops just short of them.
-    const end = s.mouth ? { x: m.x + (beside ? Math.sign(c.x - m.x) : way) * (3 + s.r * 0.13), y: m.y } : { x: m.x + within(c.x - m.x, -s.r * 0.5, s.r * 0.5), y: m.y - 2 };
-    const from = beside ? { x: c.x < m.x ? r.r + 8 : r.l - 8, y: within(m.y, r.t + 6, r.b - 4) } : { x: within(s.mouth ? m.x + way * (s.r * 1.15 + 5) : end.x, r.l, r.r), y: m.y > r.b ? r.b : r.t };
+    let way = beside || Math.abs(turned) <= s.r * 0.3 ? Math.sign(c.x - m.x) || 1 : Math.sign(turned);
+    const over = within(m.x + way * (s.r * 1.2 + 5), r.l, r.r);
+    // The words may be all on the other side of them.
+    if (!beside && (over - s.x) * way < 0) way = -way;
+    const from = beside ? { x: c.x < m.x ? r.r + 8 : r.l - 8, y: within(m.y, r.t + 6, r.b - 4) } : { x: s.mouth ? over : within(m.x + within(c.x - m.x, -s.r * 0.5, s.r * 0.5), r.l, r.r), y: m.y > r.b ? r.b : r.t };
+    /** How far out the side of the face is, or the mouth if that is further. */
+    const cheek = way > 0 ? Math.max(s.x + s.r * 0.98, m.x + s.r * 0.16) : Math.min(s.x - s.r * 0.98, m.x - s.r * 0.16);
+    // Words that are only just wide enough to go over the top of somebody can only point at the top of them.
+    const crown = !s.mouth || (!beside && (from.x - cheek) * way < -2);
+    const end = crown ? { x: from.x, y: m.y > r.b ? s.y + (s.mouth ? s.r * 0.3 : -2) : m.y + s.r * 0.7 } : { x: cheek, y: m.y };
     if (Math.hypot(end.x - from.x, end.y - from.y) < 9) return '';
-    const bend = beside || !s.mouth ? { x: (from.x + end.x) / 2, y: (from.y + end.y) / 2 + Math.min(14, Math.abs(end.x - from.x) * 0.16) } : { x: end.x + way * s.r * 0.95, y: end.y + s.r * 0.12 };
+    const bend = beside || crown ? { x: (from.x + end.x) / 2, y: (from.y + end.y) / 2 + Math.min(14, Math.abs(end.x - from.x) * 0.16) } : { x: from.x + (end.x - from.x) * 0.1 + way * s.r * 0.1, y: end.y - (end.y - from.y) * 0.06 };
     const n = (v: number): string => v.toFixed(1);
     if (c.on !== 'board') return `M${n(from.x)} ${n(from.y)}Q${n(bend.x)} ${n(bend.y)} ${n(end.x)} ${n(end.y)}`;
     // A wedge, sawn from the same board.

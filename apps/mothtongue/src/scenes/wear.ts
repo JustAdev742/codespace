@@ -6,17 +6,20 @@
 //   at=.9  up=.3  fov=30   the camera: what height it looks at, how much higher it stands   cover=.4  how much is sewn
 //   cries=iron;twin    shouted, and not told                 with=1       somebody to be the other head
 //   hour=1             0 is the middle of the night        crowd=1      with everybody looking on
-//   as=1               whoever came after her
+//   as=1               whoever came after her            amiss=1      shouted by somebody small, who has got it a bit wrong
 
 import * as THREE from 'three';
 import { makeCast, makeCountry } from '../game/cast.ts';
 import { Show } from '../game/show.ts';
 import { evening } from '../sim/country.ts';
+import { CRY_IDS } from '../sim/cries.ts';
 import { taleFrom } from '../sim/later.ts';
+import { PELL } from '../sim/pell.ts';
 import { arriveWith } from '../sim/town.ts';
 import type { Saying } from '../sim/tale.ts';
-import { DT, type CryId, type Hero, type PartId } from '../sim/types.ts';
+import { DT, type CryId, type Hero, type PartId, type Prop } from '../sim/types.ts';
 import { SQUARE, inTown, townYaw, treadY } from '../sim/valley.ts';
+import { WRONG } from '../sim/words/camp.ts';
 
 export async function wear(q: URLSearchParams): Promise<void> {
   const num = (k: string, d: number): number => Number(q.get(k) ?? d);
@@ -96,6 +99,10 @@ export async function wear(q: URLSearchParams): Promise<void> {
     her.pos.y = treadY(her.pos.x, her.pos.z);
     show.begin(world);
     Object.assign(window, { wear: { show, world } });
+    if (q.has('amiss') && her.cry) {
+      world.props.push({ id: `amiss ${set}`, cry: CRY_IDS.find((k) => WRONG[k].cry === set) } as unknown as Prop);
+      show.told[0]!.event(world, her, { type: 'cry', hero: her.id, cry: set as CryId, shouter: PELL, prop: `amiss ${set}` });
+    }
     if (q.has('shade'))
       for (const d of taleFrom(set).details) {
         show.told[0]!.legend.shade(d.thing);
