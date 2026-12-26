@@ -11,6 +11,7 @@ import { fbm3, noise3 } from './noise.ts';
 import { MOON, ROAD } from './place.ts';
 import { placeOf, type Place, type Room } from './rooms.ts';
 import type { CryId, Prop, Solid } from './types.ts';
+import { remembered } from './underfoot.ts';
 import { GATE, SQUARE, inTown, toTown, treadY } from './valley.ts';
 import { bend, clamp, lerp, offWay, smooth, type Vec3 } from './vec.ts';
 
@@ -64,7 +65,7 @@ function felt(s: number, q: number): number {
 }
 /** The same, to the nearest hair, for everybody who wants to know where their feet are: worked out once for every yard of it, and not until somebody asks. */
 const [S0, Q0, LONG, BROAD] = [-84, -92, 172, 132] as const;
-const YARDS = new Float32Array(LONG * BROAD).fill(NaN);
+const YARDS = new Float64Array(LONG * BROAD).fill(NaN);
 const yard = (i: number, j: number): number => {
   const k = j * LONG + i;
   const y = YARDS[k] as number;
@@ -98,7 +99,11 @@ const HEARTH = { x: -51.51, z: -53.06 };
 /** The track goes through the water, where anybody can see the bottom. */
 export const FORD = { s: -39.6, half: 2.5, wide: 11, level: -2.62 } as const;
 
+const known = remembered(lieOfIt);
 export function uplandY(x: number, z: number): number {
+  return known(x, z);
+}
+function lieOfIt(x: number, z: number): number {
   const { s, q } = inGap({ x, z });
   let y = lieAt(s, q);
   const w = offWay(TRACK, x, z);

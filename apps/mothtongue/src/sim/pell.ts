@@ -105,7 +105,7 @@ function worth(world: World, h: Hero, deg: number): number {
     if (!prop.on || !SEES.has(prop.id)) continue;
     const { cry } = calls(p, prop.cry);
     if (cry === h.cry?.id || fresh(world, cry) === 0) continue;
-    const ok = spotsFor(world, eye, prop as Prop).some((q) => clear(world, q.x, q.z, q.y, 0.42) && glimpse(eye, q, world).some((s) => s.prop === prop.id));
+    const ok = spotsFor(world, eye, prop as Prop).some((q) => clear(world, q.x, q.z, q.y, 0.42) && glimpse(eye, q, world, prop.id).length > 0);
     if (ok) sum += world.record.some((d) => d.cry === cry) ? 0.35 : 1;
   }
   return sum;

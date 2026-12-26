@@ -70,12 +70,12 @@ export function blocked(
     const oz = cz - lz * k;
     if (ox * ox + oz * oz > (s.r > 0 ? s.r * s.r : s.hx * s.hx + s.hz * s.hz) + 1e-6) continue;
     // Work in the solid's own frame.
-    const f = forward(s.yaw);
-    const r = rightOf(s.yaw);
-    const px = (ax - s.x) * r.x + (az - s.z) * r.z;
-    const pz = (ax - s.x) * f.x + (az - s.z) * f.z;
-    const qx = (bx - s.x) * r.x + (bz - s.z) * r.z;
-    const qz = (bx - s.x) * f.x + (bz - s.z) * f.z;
+    const sin = Math.sin(s.yaw);
+    const cos = Math.cos(s.yaw);
+    const px = (ax - s.x) * -cos + (az - s.z) * sin;
+    const pz = (ax - s.x) * sin + (az - s.z) * cos;
+    const qx = (bx - s.x) * -cos + (bz - s.z) * sin;
+    const qz = (bx - s.x) * sin + (bz - s.z) * cos;
     let t0 = 0;
     let t1 = 1;
     if (s.r > 0) {
@@ -90,20 +90,21 @@ export function blocked(
       t0 = Math.max(t0, (-b - root) / (2 * a));
       t1 = Math.min(t1, (-b + root) / (2 * a));
     } else {
-      for (const [p, q, h] of [
-        [px, qx, s.hx],
-        [pz, qz, s.hz],
-      ] as const) {
-        const d = q - p;
-        if (Math.abs(d) < 1e-9) {
-          if (Math.abs(p) > h) t1 = -1;
-          continue;
-        }
-        const u = (-h - p) / d;
-        const w = (h - p) / d;
+      // Across it, and then through it.
+      const across = qx - px;
+      if (Math.abs(across) >= 1e-9) {
+        const u = (-s.hx - px) / across;
+        const w = (s.hx - px) / across;
         t0 = Math.max(t0, Math.min(u, w));
         t1 = Math.min(t1, Math.max(u, w));
-      }
+      } else if (Math.abs(px) > s.hx) continue;
+      const through = qz - pz;
+      if (Math.abs(through) >= 1e-9) {
+        const u = (-s.hz - pz) / through;
+        const w = (s.hz - pz) / through;
+        t0 = Math.max(t0, Math.min(u, w));
+        t1 = Math.min(t1, Math.max(u, w));
+      } else if (Math.abs(pz) > s.hz) continue;
     }
     if (t0 >= t1) continue;
     // Somewhere between t0 and t1 the line is over the solid's footprint. Is it low enough to hit?
@@ -117,10 +118,14 @@ export function blocked(
 const deg = (a: number): number => a / DEG;
 
 function standing(eye: Vec3, hero: Vec3, p: StandingProp, solids: readonly Solid[]): Sight | null {
+  const beyond = Math.hypot(p.x - hero.x, p.z - hero.z);
+  if (beyond < p.gap[0] || beyond > p.gap[1]) return null;
+  // Most things are nowhere near behind her, and that can be told without measuring a single angle.
+  const [hx, hz, px, pz] = [hero.x - eye.x, hero.z - eye.z, p.x - eye.x, p.z - eye.z];
+  const [near, far] = [Math.hypot(hx, hz), Math.hypot(px, pz)];
+  if (far <= near || hx * px + hz * pz < 0.5 * near * far) return null;
   const part = look(eye, hero.x, hero.y + PART_HEIGHT[p.part], hero.z);
   const mid = look(eye, p.x, p.y + (p.y0 + p.y1) / 2, p.z);
-  const beyond = Math.hypot(p.x - hero.x, p.z - hero.z);
-  if (mid.d <= part.d || beyond < p.gap[0] || beyond > p.gap[1]) return null;
 
   const allow = FORGIVE + Math.atan2(p.half, mid.d) * 0.35;
   const miss = Math.abs(wrap(mid.az - part.az));
@@ -255,16 +260,16 @@ function pool(eye: Vec3, hero: Vec3, p: PoolProp): Sight | null {
  * Everything a witness could mistake the hero for, best first.
  *
  * `eye` is where the witness's eyes are and `hero` is where the hero's feet are. Nothing else about
- * either of them matters, nothing is changed, and nothing is random.
+ * either of them matters, nothing is changed, and nothing is random. Whoever only wants to know about
+ * one thing can say which.
  */
-export function glimpse(eye: Vec3, hero: Vec3, world: GlimpseWorld): Sight[] {
+export function glimpse(eye: Vec3, hero: Vec3, world: GlimpseWorld, only: string | null = null): Sight[] {
   const d = Math.hypot(hero.x - eye.x, hero.z - eye.z);
   if (d < TOO_NEAR || d > OUTLINE) return [];
-  if (blocked(world.solids, eye.x, eye.y, eye.z, hero.x, hero.y + SHOULDERS, hero.z, null)) return [];
 
   const seen: Sight[] = [];
   for (const p of world.props) {
-    if (!p.on || (d > TOO_FAR && p.shape !== 'borne')) continue;
+    if (!p.on || (only !== null && p.id !== only) || (d > TOO_FAR && p.shape !== 'borne')) continue;
     const s =
       p.shape === 'standing'
         ? standing(eye, hero, p, world.solids)
@@ -277,5 +282,7 @@ export function glimpse(eye: Vec3, hero: Vec3, world: GlimpseWorld): Sight[] {
               : shade(eye, hero, p, world.solids);
     if (s) seen.push(s);
   }
+  // Whether there is anything in the way of her takes the longest to find out, and hardly ever needs finding out.
+  if (seen.length === 0 || blocked(world.solids, eye.x, eye.y, eye.z, hero.x, hero.y + SHOULDERS, hero.z, null)) return [];
   return seen.sort((a, b) => b.slack - a.slack || (a.prop < b.prop ? -1 : 1));
 }

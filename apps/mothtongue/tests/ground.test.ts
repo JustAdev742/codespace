@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest';
 import { drawnY } from '../src/render/bank.ts';
+import { hillY } from '../src/sim/hill.ts';
 import { ROAD } from '../src/sim/place.ts';
+import { uplandY } from '../src/sim/upland.ts';
 import { GATE, toTown, treadY, within } from '../src/sim/valley.ts';
 import { offWay } from '../src/sim/vec.ts';
 
@@ -18,4 +20,13 @@ test('wherever anybody can stand on the road there is something drawn there for 
     }
   expect(stood).toBeGreaterThan(2500);
   expect(wrong).toEqual([]);
+});
+
+test('it is exactly as high the second time anybody stands there as it was the first', () => {
+  for (const high of [uplandY, treadY, hillY]) {
+    const spots = Array.from({ length: 9000 }, (_, i) => [((i * 37.71) % 230) - 120, ((i * 91.13) % 210) - 110] as const);
+    const first = spots.map(([x, z]) => high(x, z));
+    // Nine thousand is more than anybody remembers, so some of these are worked out again and some of them aren't.
+    expect(spots.filter(([x, z], i) => high(x, z) !== first[i] || high(x, z) !== first[i])).toEqual([]);
+  }
 });

@@ -53,7 +53,7 @@ export function tieFrames(world: World, me: Hero, dt: number): void {
   for (const prop of world.props) {
     if (!prop.on || prop.cry === you.cry?.id || fresh(world, prop.cry) === 0) continue;
     const old = me.frames.find((k) => k.prop === prop.id);
-    const works = (p: Vec3, more = 0): Sight | undefined => glimpse(eye, p, world).find((s) => s.prop === prop.id && s.slack > more);
+    const works = (p: Vec3, more = 0): Sight | undefined => glimpse(eye, p, world, prop.id).find((s) => s.slack > more);
     if (old && flat(old.pos, you.pos) <= HOLDS && works(old.pos)) {
       found.push({ ...old, pinned: true, age: old.age + dt, blind: 0, score: 9 });
       continue;

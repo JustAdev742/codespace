@@ -53,15 +53,20 @@ export function wayTo(world: World, from: { x: number; z: number }, to: { x: num
   const solids = world.solids.filter((s) => !s.low && s.y1 > -30 && flat(s, at(SIDE * (SIDE >> 1) + (SIDE >> 1))) < 40);
   const height = new Float32Array(SIDE * SIDE);
   const free = new Uint8Array(SIDE * SIDE);
-  for (let k = 0; k < SIDE * SIDE; k++) {
+  // Nobody looks at every square of it. They look at the ones they come to.
+  const looked = new Uint8Array(SIDE * SIDE);
+  const look = (k: number): void => {
+    if (looked[k]) return;
+    looked[k] = 1;
     const p = at(k);
     height[k] = chart.high(p.x, p.z);
     // Whatever they are already squeezed up against, they can squeeze along.
     const berth = flat(p, from) < 0.7 ? 0.08 : 0.33;
     // Nobody walks into a dock on purpose.
     free[k] = chart.room(p.x, p.z, wading) > 0.28 && (wading || !chart.wet(p.x, p.z)) && !solids.some((s) => s.y1 > (height[k] as number) + 0.3 && s.y0 < (height[k] as number) + 1.6 && over(s, p.x, p.z, berth)) ? 1 : 0;
-  }
+  };
   const [start, goal] = [chart.cell(from), chart.cell(to)];
+  look(start);
   // Wherever they are, that is how high they are.
   height[start] = chart.high(from.x, from.z);
   const cost = new Float32Array(SIDE * SIDE).fill(Infinity);
@@ -69,10 +74,13 @@ export function wayTo(world: World, from: { x: number; z: number }, to: { x: num
   const open: number[] = [start];
   cost[start] = 0;
   const far = (k: number): number => Math.hypot((k % SIDE) - (goal % SIDE), Math.floor(k / SIDE) - Math.floor(goal / SIDE));
+  /** How long the whole way would be, by each of them, if there were nothing else in it. */
+  const all = new Float64Array(SIDE * SIDE);
+  all[start] = far(start);
   let best = start;
   while (open.length > 0) {
     let i = 0;
-    for (let j = 1; j < open.length; j++) if ((cost[open[j] as number] as number) + far(open[j] as number) < (cost[open[i] as number] as number) + far(open[i] as number)) i = j;
+    for (let j = 1; j < open.length; j++) if ((all[open[j] as number] as number) < (all[open[i] as number] as number)) i = j;
     const k = open.splice(i, 1)[0] as number;
     if (far(k) < far(best)) best = k;
     if (k === goal) break;
@@ -81,8 +89,14 @@ export function wayTo(world: World, from: { x: number; z: number }, to: { x: num
       const [nx, ny] = [cx + dx, cy + dy];
       if (nx < 0 || ny < 0 || nx >= SIDE || ny >= SIDE) continue;
       const n = nx + SIDE * ny;
+      look(n);
       if (!free[n] && n !== goal) continue;
-      if (dx !== 0 && dy !== 0 && (!free[cx + dx + SIDE * cy] || !free[cx + SIDE * (cy + dy)])) continue;
+      if (dx !== 0 && dy !== 0) {
+        const [a, b] = [cx + dx + SIDE * cy, cx + SIDE * (cy + dy)];
+        look(a);
+        look(b);
+        if (!free[a] || !free[b]) continue;
+      }
       const step = Math.abs((height[n] as number) - (height[k] as number));
       // Out of the water is up, and she can manage that much of it.
       const out = wading && step < 1.6 && (height[n] as number) > (height[k] as number) && chart.wet(at(k).x, at(k).z) && !chart.wet(at(n).x, at(n).z);
@@ -91,6 +105,7 @@ export function wayTo(world: World, from: { x: number; z: number }, to: { x: num
       if (c >= (cost[n] as number) - 1e-6) continue;
       if (cost[n] === Infinity) open.push(n);
       cost[n] = c;
+      all[n] = (cost[n] as number) + far(n);
       back[n] = k;
     }
   }

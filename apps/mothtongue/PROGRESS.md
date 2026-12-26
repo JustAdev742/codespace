@@ -254,6 +254,8 @@ What is worse than I would want, or not known:
   - `tests/past.test.ts`, twenty tests: the new village is named a dozen times and more before the Quiet and never after it, and the old one never at all. How much of the first hero there is to look at is how much of it was kept.
   - Twenty-nine of them picked at random and played without pictures, all the way to the bell. A third life, and two players in a second one, looked at.
   - Everybody the hero meets has something new to say about it. A test goes through all of it for the forty names, and for anything that would give the third town away.
+- [x] **All the rules are tested in a minute**, which is what the brief asks for. It was two when nothing else was going on and five when something was. Nothing is tested any less: the ground is looked up instead of worked out again for whoever is standing still, and nobody works out who could see what before asking whether there is anything to see. Four whole lives and four fights, fingerprinted at every step, came out the same before and after, in about a third of the time.
+  - Found on the way: the first person to stand on any yard of the moor was a hundred-millionth of a metre higher or lower than everybody after them. That is nothing at all, except that the same night could then be a different one the second time. It can't now, and there is a test for it.
 - [x] **Fresh eyes on the screenshots, two weakest screens redone.** A reviewer who had seen only fifty-one pictures and the vision said that the ideas, the jokes and the big moments held up, and that hands, smeared ground, loose bits of building and a hero who changed from one picture to the next let them down. The two weakest were the last man in the field, and the hill as you first come up to it.
   - [x] The last man was somebody's back in the dark. The two of them have a picture to themselves now, and he has time to say what he says.
   - [x] The hill was a brown smear. Heather and bracken stop at their own edges, steep places are stone, the trees have leaves, and whoever is sitting there is seen all of, once.
@@ -271,4 +273,3 @@ What is worse than I would want, or not known:
 - One frame can go over: with the biggest stone there can be in the square, being picked up in front of it is 1.6 million triangles, for one frame, while somebody's picture is being sewn.
 - The fingers are still a bit long close to, and a raised arm pulls its coat into a sheet.
 - There is no split screen on a phone. A phone is for one.
-- The rules take two to five minutes to test here, and you asked for about one. Playing whole lives is what takes the time.

@@ -188,7 +188,7 @@ function lined(w: World, prop: Prop, was: { x: number; z: number }): { seat: { x
     if (!roomAt(w, s.x, s.z)) continue;
     const eye = { x: s.x, y: w.ground(s.x, s.z) + 1.58, z: s.z };
     for (const q of spotsFor(w, eye, prop)) {
-      const sees = (dx: number, dz: number): boolean => glimpse(eye, { x: q.x + dx, y: q.y, z: q.z + dz }, w).some((k) => k.prop === prop.id);
+      const sees = (dx: number, dz: number): boolean => glimpse(eye, { x: q.x + dx, y: q.y, z: q.z + dz }, w, prop.id).length > 0;
       if (!sees(0, 0)) continue;
       const give = [[0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].filter(([a, b]) => sees(a as number, b as number)).length;
       const d = flat(s, q);
@@ -512,7 +512,7 @@ const seenOf = (world: World, v: Visit): number => {
 };
 const stillThere = (world: World, v: Visit, h: Hero): boolean => {
   const p = world.people.find((q) => q.id === v.who);
-  return !!p && glimpse(eyeOf(p), h.pos, world).some((s) => s.prop === v.thing);
+  return !!p && glimpse(eyeOf(p), h.pos, world, v.thing).length > 0;
 };
 /** They look at the place, and then at whoever paid last, and then at the place. */
 const lookFor = (world: World, v: Visit): Vec3 => {

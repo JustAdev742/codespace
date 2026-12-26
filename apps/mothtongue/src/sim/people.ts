@@ -108,7 +108,7 @@ function pickSeat(world: World, p: Person, h: Hero): void {
       if (d < 2.1) score -= (2.1 - d) * 1.4;
     }
     const eye = { x, y: world.ground(x, z) + 1.58, z };
-    for (const k of h.knots) if (glimpse(eye, k.pos, world).some((s) => s.prop === k.prop)) score += 0.7;
+    for (const k of h.knots) if (glimpse(eye, k.pos, world, k.prop).length > 0) score += 0.7;
     if (score > bestScore) {
       bestScore = score;
       best = { x, z };

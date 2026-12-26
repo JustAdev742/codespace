@@ -5,6 +5,7 @@
 import { fbm3, noise3 } from './noise.ts';
 import { placeOf, type Place, type Room } from './rooms.ts';
 import type { Solid } from './types.ts';
+import { remembered } from './underfoot.ts';
 import { bend, clamp, forward, lerp, offWay, rightOf, smooth, yawTo, type Vec3 } from './vec.ts';
 
 /** Towards the sun, on the flat. */
@@ -48,7 +49,11 @@ export const offStream = (x: number, z: number): number => x - streamAt(z);
 /** The one place on the far side where anybody could walk out of it. */
 export const BEACH = { x: -84.6, z: 0.6 } as const;
 
+const known = remembered(lieOfIt);
 export function hillY(x: number, z: number): number {
+  return known(x, z);
+}
+function lieOfIt(x: number, z: number): number {
   const d = downhill(x, z);
   let y = lerp(TOP, LOW, d);
   // The orchard has a bank of its own, up behind the green, so that everybody can see how the apples are doing.

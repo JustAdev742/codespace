@@ -33,12 +33,23 @@ export function noise3(x: number, y: number, z: number): number {
   const X = xi & 255;
   const Y = yi & 255;
   const Z = zi & 255;
-  const at = (i: number, j: number, k: number): number =>
-    PERM[((PERM[(PERM[(X + i) & 255] as number) + ((Y + j) & 255)] as number) + ((Z + k) & 255)) & 511] as number;
-  const a = at(0, 0, 0) + (at(1, 0, 0) - at(0, 0, 0)) * u;
-  const b = at(0, 1, 0) + (at(1, 1, 0) - at(0, 1, 0)) * u;
-  const c = at(0, 0, 1) + (at(1, 0, 1) - at(0, 0, 1)) * u;
-  const d = at(0, 1, 1) + (at(1, 1, 1) - at(0, 1, 1)) * u;
+  // The eight corners of the box it is in, written out in full, because every hill and every nose is made of these.
+  const Y1 = (Y + 1) & 255;
+  const Z1 = (Z + 1) & 255;
+  const left = PERM[X] as number;
+  const right = PERM[(X + 1) & 255] as number;
+  const l0 = PERM[left + Y] as number;
+  const l1 = PERM[left + Y1] as number;
+  const r0 = PERM[right + Y] as number;
+  const r1 = PERM[right + Y1] as number;
+  const a0 = PERM[(l0 + Z) & 511] as number;
+  const b0 = PERM[(l1 + Z) & 511] as number;
+  const c0 = PERM[(l0 + Z1) & 511] as number;
+  const d0 = PERM[(l1 + Z1) & 511] as number;
+  const a = a0 + ((PERM[(r0 + Z) & 511] as number) - a0) * u;
+  const b = b0 + ((PERM[(r1 + Z) & 511] as number) - b0) * u;
+  const c = c0 + ((PERM[(r0 + Z1) & 511] as number) - c0) * u;
+  const d = d0 + ((PERM[(r1 + Z1) & 511] as number) - d0) * u;
   const e = a + (b - a) * v;
   const f = c + (d - c) * v;
   return (e + (f - e) * w) / 127.5 - 1;

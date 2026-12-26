@@ -3,7 +3,7 @@
 import { onStage } from '../sim/fairground.ts';
 import { noise3 } from '../render/noise.ts';
 import { outOfIt } from '../sim/harm.ts';
-import { over } from '../sim/solids.ts';
+import { over, wide } from '../sim/solids.ts';
 import { WAKE } from '../sim/step.ts';
 import type { CryId, Hero, World } from '../sim/types.ts';
 import { blocked } from '../sim/glimpse.ts';
@@ -641,12 +641,14 @@ export class Eye {
   /** And whatever has been put there. */
   private among(world: World, x: number, y: number, z: number, room: number): typeof NOTHING | typeof WAGON | typeof WALL {
     let what: typeof NOTHING | typeof WAGON = NOTHING;
+    const most = Math.max(room, 0.24);
     for (const s of world.solids) {
+      if (s.low || y > s.y1 + 0.2 || y < s.y0 - 0.2 || wide(s, x, z, most)) continue;
       // Posts, sheaves and scarecrows are too slight to stop a camera, and the moths see to them.
       // The brazier isn't: nobody wants to look out of the middle of a fire.
       // It can go round behind the scenes, and see through them.
       const slight = SCENERY.has(s.id) || s.id !== 'brazier' && (s.r > 0 ? s.r < 0.6 : !s.blocks && !s.stand);
-      if (slight || s.low || y > s.y1 + 0.2 || y < s.y0 - 0.2) continue;
+      if (slight) continue;
       const through = s.stand || HOUSE.has(s.id);
       if (!over(s, x, z, through || s.r > 0 ? 0.24 : room)) continue;
       if (!through) return WALL;

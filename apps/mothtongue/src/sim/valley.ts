@@ -8,6 +8,7 @@
 import { FIELD, PLACE, ROAD, ground } from './place.ts';
 import { WATER, landY, offRiver, riverHalf } from './lie.ts';
 import type { Solid } from './types.ts';
+import { remembered } from './underfoot.ts';
 import { clamp, lerp, offWay, smooth, yawTo, type Vec3 } from './vec.ts';
 
 // ---------------------------------------------------------------- the road
@@ -114,8 +115,12 @@ export const inDock = (u: number, v: number): boolean => u > DOCK.u0 - 1.2 && u 
 /** Six steps down to the landing, along the wall of it. */
 export const STEPS = { u0: -6.4, u1: DOCK.u1, n: 7 } as const;
 
+const known = remembered(lieOfIt);
 /** What feet find, anywhere anybody can go. */
 export function treadY(x: number, z: number): number {
+  return known(x, z);
+}
+function lieOfIt(x: number, z: number): number {
   if (Math.hypot(x, z) < FIELD) return ground(x, z);
   const w = offWay(ROAD, x, z);
   const { u, v } = toTown(x, z);

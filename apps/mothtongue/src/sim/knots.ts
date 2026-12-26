@@ -225,8 +225,7 @@ const RING: readonly (readonly [number, number])[] = [0, 1, 2, 3, 4, 5].map((i) 
 function sturdy(world: World, eye: Vec3, spot: Vec3, prop: string): number {
   let ok = 0;
   for (const [dx, dz] of RING) {
-    const s = glimpse(eye, { x: spot.x + dx, y: spot.y, z: spot.z + dz }, world);
-    if (s.some((q) => q.prop === prop)) ok++;
+    if (glimpse(eye, { x: spot.x + dx, y: spot.y, z: spot.z + dz }, world, prop).length > 0) ok++;
   }
   return ok / RING.length;
 }
@@ -274,13 +273,13 @@ function offers(world: World, hero: Hero): Offer[] {
       const eye = eyeOf(p);
       for (const pos of spotsFor(world, eye, prop)) {
         if (!clear(world, pos.x, pos.z, pos.y, 0.42)) continue;
-        const sight = glimpse(eye, pos, world).find((s) => s.prop === prop.id);
+        const sight = glimpse(eye, pos, world, prop.id)[0];
         if (!sight) continue;
         const away = flat(hero.pos, pos);
         if (world.upland && away > 26) continue;
         const held = hero.knots.some((k) => k.prop === prop.id && k.witness === p.id);
-        const score =
-          2.2 * sturdy(world, eye, pos, prop.id) +
+        const worth = (firm: number): number =>
+          2.2 * firm +
           0.12 * Math.min(sight.slack, 8) +
           2 * (audience / crowd) +
           prop.draw -
@@ -292,6 +291,9 @@ function offers(world: World, hero: Hero): Offer[] {
           (p.kind === 'herald' ? 1.4 : 0) -
           // Someone standing right on top of the spot makes it a poor place to pose.
           (p.state === 'watch' || p.state === 'awed' || p.kind === 'herald' ? 0 : 0.5);
+        // Trying the ground all round it is a lot of looking. It isn't worth it for one that couldn't be the best if all of it was good.
+        if (best && worth(1) <= best.score) continue;
+        const score = worth(sturdy(world, eye, pos, prop.id));
         if (!best || score > best.score) best = { prop, cry: prop.cry, pos, witness: p.id, score };
       }
     }
@@ -351,7 +353,7 @@ export function tieKnots(world: World, hero: Hero, dt: number): void {
 
     // Does it still work, through its own witness's eyes or anybody else's?
     const works = (p: Person): boolean =>
-      couldSee(p, k.cry) && glimpse(eyeOf(p), k.pos, world).some((s) => s.prop === k.prop && s.slack > (close ? 0 : 1));
+      couldSee(p, k.cry) && glimpse(eyeOf(p), k.pos, world, k.prop).some((s) => s.slack > (close ? 0 : 1));
     const mine = world.people.find((p) => p.id === k.witness);
     if (k.witness === PELL) {
       // Hers is hers. If she can't see it any more, nobody else is going to do it for her.

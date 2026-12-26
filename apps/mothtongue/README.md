@@ -79,7 +79,7 @@ glass, and the switch on the side turns the sound off.
 npm test
 ```
 
-All the rules, with no graphics. It takes a few minutes, and the longest of them is one whole life from beginning to
+All the rules, with no graphics. It takes about a minute, and the longest of them is one whole life from beginning to
 end. Three test players of different abilities fight 72 nights
 using only what a person could see on the screen, and a fourth fights 16 more with two thumbs on a pane of glass.
 Others walk the road, listening, running ahead, ringing at people or putting their lamps out, and have breakfast.

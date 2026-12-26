@@ -70,6 +70,8 @@ export interface Soul {
   /** Until when they are on some errand to her. */
   busy: number;
   stride: number;
+  /** Where they were when anybody last looked to see how high the ground was. It hasn't moved, if they haven't. */
+  trod: { x: number; z: number } | null;
   stuck: number;
   /** How often they have had a turn. */
   turns: number;
@@ -323,7 +325,7 @@ export const DAY_POST: Record<SoulKey, Post> = {
 };
 
 export function makeSoul(key: AnyKey, at: Post, act: SoulAct = 'stand'): Soul {
-  return { id: idOf(key), key, name: nameOf(key), pos: v3(at.x, 0, at.z), vel: v3(), yaw: at.yaw, post: { ...at }, act: at.seat > 0 && act === 'stand' ? 'sit' : act, st: 0, to: null, eyes: null, hush: 0, has: null, busy: 0, stride: 0, stuck: 0, turns: 0 };
+  return { id: idOf(key), key, name: nameOf(key), pos: v3(at.x, 0, at.z), vel: v3(), yaw: at.yaw, post: { ...at }, act: at.seat > 0 && act === 'stand' ? 'sit' : act, st: 0, to: null, eyes: null, hush: 0, has: null, busy: 0, stride: 0, trod: null, stuck: 0, turns: 0 };
 }
 export const faceFrom = (s: Soul, to: { x: number; z: number }): number => yawTo(s.pos, to);
 export const apart = (s: Soul, to: { x: number; z: number }): number => flat(s.pos, to);

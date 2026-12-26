@@ -321,8 +321,6 @@ export function assemble(world: World, posts: Record<SoulKey, Post>, who: readon
 export { CROWD_POST, DAY_POST };
 
 const RADIUS = 0.28;
-/** Where each of them was when anybody last looked to see how high the ground was. It hasn't moved, if they haven't. */
-const STOOD = new WeakMap<Soul, { x: number; z: number }>();
 /** What anybody can do without getting up. */
 const SEATED: ReadonlySet<SoulAct> = new Set<SoulAct>(['sit', 'sleep', 'tell', 'listen', 'gape']);
 
@@ -372,9 +370,9 @@ export function stepSoul(world: World, s: Soul, dt: number): void {
     const meant = Math.hypot(s.vel.x, s.vel.z) * dt;
     s.stuck = meant > 0.6 * dt && went < meant * 0.5 ? s.stuck + dt : Math.max(0, s.stuck - 0.5 * dt);
   }
-  const was = STOOD.get(s);
+  const was = s.trod;
   if (!was || world.first || Math.abs(was.x - s.pos.x) + Math.abs(was.z - s.pos.z) >= 1e-4) {
-    STOOD.set(s, { x: s.pos.x, z: s.pos.z });
+    s.trod = { x: s.pos.x, z: s.pos.z };
     s.pos.y = floorAt(world, s.pos.x, s.pos.z, world.ground(s.pos.x, s.pos.z) + 0.2);
   }
   const v = Math.hypot(s.vel.x, s.vel.z);

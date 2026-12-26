@@ -69,7 +69,7 @@ function posed(w: World, prop: Prop, not: ReadonlySet<number>): { who: Person; p
     const eye = eyeOf(who);
     if (who.kind !== 'recruit' || not.has(who.id)) continue;
     for (const pos of spotsFor(w, eye, prop)) {
-      const slack = clear(w, pos.x, pos.z, pos.y, 0.42) ? (glimpse(eye, pos, w).find((s) => s.prop === prop.id)?.slack ?? 0) : 0;
+      const slack = clear(w, pos.x, pos.z, pos.y, 0.42) ? (glimpse(eye, pos, w, prop.id)[0]?.slack ?? 0) : 0;
       if (slack > most) [best, most] = [{ who, pos, eye }, slack];
     }
   }
