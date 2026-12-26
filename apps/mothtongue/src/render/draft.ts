@@ -29,6 +29,8 @@ float silkOf(vec3 c) {
   float m = max(c.r, max(c.g, c.b));
   if (m < 0.03) return 0.0;
   vec3 h = c / m;
+  // Verdigris is very nearly grey, but nobody who had seen it would say so.
+  if (h.g > 0.999 && min(c.r, c.b) < 0.9 * m) return 9.0;
   if (min(c.r, min(c.g, c.b)) > 0.78 * m && m < 0.4) return 10.0;
   if (h.g > 0.999) return 9.0;
   if (h.b > 0.98) return h.r > 0.62 || m < 0.05 ? 0.0 : 7.0;

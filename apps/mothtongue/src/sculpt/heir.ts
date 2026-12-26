@@ -102,8 +102,8 @@ export function heirFigure(): Figure & { seam: P3[] } {
 
   const face: Lump[] = [
     lump(collar, BONE.chest, green, 0.02),
-    // The inside of it, and nothing that happens to be inside it.
-    lump((x, y, z) => Math.max(cone(x, y, z) + 0.003, -cone(x, y, z) - 0.03, y - collarTop(Math.atan2(x, z + 0.004)) - 0.012, 1.3 - y), BONE.chest, felted('oatPale', 0.86), 0, { dab: true }),
+    // The inside of it, which has never been out in the sun; and nothing that happens to be inside it.
+    lump((x, y, z) => Math.max(cone(x, y, z) + 0.003, -cone(x, y, z) - 0.03, y - collarTop(Math.atan2(x, z + 0.004)) - 0.012, 1.3 - y), BONE.chest, { ...felted('sage', 0.6), color: [GREEN[0] * 0.5, GREEN[1] * 0.68, GREEN[2] * 0.62] }, 0, { dab: true }),
     ...head(r, F, {
     skin: 'skinTan', light: 1.02, width: 1.05, jaw: 0.94, chin: 0.94, cheeks: 1.2, nose: 0.86, noseWide: 1.02, noseDrop: -0.12, brow: 1.18, browColor: 'bark', browTilt: -0.06, blush: 0.72, ears: 1.02, mouthWide: 1.02, chinLight: 1.06, eye: 1.1,
     }),

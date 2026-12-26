@@ -148,7 +148,7 @@ export function taleFrom(q: string): Tale {
  * `end=silent` if she never said a word to him; `end=dead` if she was the one who ended up on her back; and `end=plain` if
  * he hadn't fallen for any of it. `met=lovage` if she has had her breakfast there before, once or `mornings=2` times.
  */
-export function openAt(q: URLSearchParams): World | null {
+export function openAt(q: URLSearchParams, past: World['past'] = []): World | null {
   const seed = Number(q.get('seed') ?? 3);
   const at = q.get('at');
   const cries = (q.get('cries') ?? 'fire:7,wings:4').split(',').map((s) => {
@@ -165,6 +165,7 @@ export function openAt(q: URLSearchParams): World | null {
   if (at === 'road') return released(seed, cries);
   if (at !== 'gate' && at !== 'town') return null;
   const w = q.has('cries') ? won(seed, cries) : evening(seed);
+  w.past = past;
   const end = q.get('end');
   if (end === 'silent' || end === 'dead') w.ending = end;
   if (end === 'plain') for (const p of w.people) p.spent.length = 0;

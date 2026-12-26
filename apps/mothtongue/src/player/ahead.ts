@@ -155,5 +155,5 @@ function opened(q: URLSearchParams): World | null {
     return q.has('part') ? toMarket(w, q.get('part') as Fair['part'], Number(q.get('secs') ?? 0), (q.get('how') ?? 'steady') as keyof typeof GOING) : w;
   }
   if (['city', 'back', 'chair', 'linen'].includes(q.get('at') ?? '')) return toTheEnd(q);
-  return openAt(q);
+  return openAt(q, pastFrom(q.get('past')));
 }
