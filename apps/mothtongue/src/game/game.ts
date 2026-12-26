@@ -901,7 +901,7 @@ export class Game {
     if (input.device === 'touch') return { name: 'Controls', at, top: glassCard(), again: glassCard, back, items: [{ kind: 'go', label: 'Back', act: back }] };
     const on: readonly Column[] = ['keys', input.other?.kind === 'half' ? 'half' : 'pad'];
     this.column.at = input.device === 'pad' ? 1 : 0;
-    const { top, items } = handsPage({ on, alone: !input.other, col: this.column, asked: () => this.asked, make: () => input.make, held: () => !this.set.once, act: (row, c) => this.change(row, c) });
+    const { top, items } = handsPage({ on, alone: !input.other, col: this.column, asked: () => this.asked, make: () => input.make, held: () => !this.set.once, theirs: (code) => input.other?.kind === 'half' && input.other.takes(code), act: (row, c) => this.change(row, c) });
     const undo = (): void => {
       asTheyWere();
       this.changed();

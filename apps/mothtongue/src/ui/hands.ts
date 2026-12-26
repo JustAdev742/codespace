@@ -34,8 +34,8 @@ const WHOLE: Record<string, string> = { Mouse0: 'left button', Mouse1: 'the whee
 const name = (c: string): string => WHOLE[c] ?? keyName(c, sewable);
 const uniq = (l: readonly string[]): string[] => [...new Set(l)];
 
-/** What does it, in words. `held` is whether seeing what they see has to be held on to. */
-function does(row: Row, on: Column, make: string, held: boolean): { text: string; fixed?: boolean } {
+/** What does it, in words. `held` is whether seeing what they see has to be held on to, and `theirs` is what somebody else has got their hand on. */
+function does(row: Row, on: Column, make: string, held: boolean, theirs: (code: string) => boolean): { text: string; fixed?: boolean } {
   const [act] = row.acts;
   if (!act) return { text: on === 'pad' ? 'Start, on another one' : 'Enter', fixed: true };
   const hold = act === 'glimpse' && held ? 'hold ' : '';
@@ -45,15 +45,18 @@ function does(row: Row, on: Column, make: string, held: boolean): { text: string
     return { text: hold + uniq(binds.pad[act as Press].map((n) => padName(make, n))).join(', or ') };
   }
   const map = binds[on];
+  const free = (a: Act): readonly string[] => (on === 'keys' ? map[a].filter((c) => !theirs(c)) : map[a]);
   if (row.acts.length > 1) {
-    const each = row.acts.map((a) => map[a][0]).filter((c) => c !== undefined);
+    const each = row.acts.map((a) => free(a)[0]).filter((c) => c !== undefined);
+    // There is still a mouse.
+    if (!each.length && act === 'lookUp' && on === 'keys') return { text: 'mouse', fixed: true };
     // Nobody at that end has anything to look about with. It looks where they are going.
     if (!each.length) return { text: '—', fixed: true };
     return { text: (act === 'lookUp' && on === 'keys' ? 'mouse, or ' : '') + each.map(name).join(' ') };
   }
   if (act === 'pause') return on === 'half' ? { text: 'Esc', fixed: true } : { text: uniq(map.pause.map(name)).join(', or ') };
   // Two will do. There may be a third, for whoever finds it.
-  return { text: hold + uniq(map[act].filter((c) => c !== 'NumpadEnter').map(name)).slice(0, 2).join(', or ') };
+  return { text: hold + uniq(free(act).filter((c) => c !== 'NumpadEnter').map(name)).slice(0, 2).join(', or ') };
 }
 
 /** Which of them somebody is choosing, and how far through it they have got. */
@@ -77,17 +80,19 @@ export interface Told {
   /** What sort of gamepad it is. */
   make: () => string;
   held: () => boolean;
+  /** Which keys are somebody else's for now. */
+  theirs: (code: string) => boolean;
   act: (row: number, on: Column) => void;
 }
 
 /** The page itself: what is along the top of it, and a line for each thing there is to do. */
-export function handsPage({ on, alone, col, asked, make, held, act }: Told): { top: () => HTMLElement; items: Item[] } {
+export function handsPage({ on, alone, col, asked, make, held, theirs, act }: Told): { top: () => HTMLElement; items: Item[] } {
   const rows = alone ? [...ROWS, FRIEND] : ROWS;
   const size = (): number => Math.min(capSize() * 0.8, page.w / 58);
   const cells = (r: Row, i: number): Cell[] =>
     on.map((c) => {
       const a = asked();
-      const { text, fixed } = does(r, c, make(), held());
+      const { text, fixed } = does(r, c, make(), held(), theirs);
       if (a?.row === i && a.on === c) return { text: a.no ? 'not that one' : (r.asks[a.n] as string), aloud: a.no ? 'Not that one.' : `${r.label}: ${r.asks[a.n]}`, asking: true };
       const aloud = `${HEADS[c]}, ${text.split(' ').map(sayKey).join(' ')}`;
       return { text, aloud: fixed ? aloud : `${aloud}. Press to change it.`, ...(fixed ? { fixed } : {}) };
@@ -95,7 +100,7 @@ export function handsPage({ on, alone, col, asked, make, held, act }: Told): { t
   /** As wide as the widest thing that could be in it, so that nothing moves over when somebody changes something. */
   const wide = (): number[] => {
     const s = size();
-    return [Math.max(...rows.map((r) => wideOf(r.label, s))), ...on.map((c) => Math.max(wideOf(HEADS[c], s), wideOf('which for forwards?', s), ...rows.map((r) => wideOf(does(r, c, make(), held()).text, s))))];
+    return [Math.max(...rows.map((r) => wideOf(r.label, s))), ...on.map((c) => Math.max(wideOf(HEADS[c], s), wideOf('which for forwards?', s), ...rows.map((r) => wideOf(does(r, c, make(), held(), theirs).text, s))))];
   };
   const top = (): HTMLElement => {
     const s = size();

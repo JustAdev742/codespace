@@ -67,6 +67,23 @@ const [NEARBY, ACROSS, DARK] = [[0.0008], [0.004], [0.01]];
 
 const with_ = (b: Baked, steps: readonly number[]): Baked => ({ ...b, less: less(b, steps) });
 
+/** How many of its leaves a tree has when it is as far off as that. The ones that go first are the ones that would have been missed least: nobody can tell which. */
+const LEFT = [1, 0.75, 0.34];
+/** A tree. From a way off there are fewer leaves on it, and each of them is no more than a scrap. */
+function leafy(b: Baked, leaves: readonly number[]): Baked {
+  const first = Math.min(...leaves);
+  const last = Math.max(...leaves) + 5;
+  const bare = b.index.filter((_, i) => { const v = b.index[i - (i % 3)] as number; return v < first || v > last; });
+  const lists = less({ ...b, index: bare }, ROUGH).map((l, k) => {
+    const on = leaves.flatMap((v, i) => ((i * 0.618034) % 1 >= (LEFT[k] as number) ? [] : k === 0 ? [v, v + 3, v + 2, v, v + 2, v + 1, v, v + 5, v + 4, v, v + 4, v + 3] : [v, v + 3, v + 2, v, v + 4, v + 3]));
+    const all = new Uint32Array(l.length + on.length);
+    all.set(l);
+    all.set(on, l.length);
+    return all;
+  });
+  return { ...b, less: lists };
+}
+
 const puppet = (f: Figure & { seam?: P3[] }, far: boolean): Puppet => ({ skin: with_(pack(skinOf(f)), NEARBY), far: far ? with_(pack(skinOf(f, true)), ACROSS) : null, shade: with_(pack(shadeOf(f)), DARK), frame: f.frame, rest: f.rest, seam: f.seam ?? [] });
 
 export type Job = { kind: 'hero' } | { kind: 'heir' } | { kind: 'friend' } | { kind: 'player' } | { kind: 'folk'; id: number } | { kind: 'soul'; key: AnyKey } | { kind: 'thing'; name: ThingName } | { kind: 'hands' } | { kind: 'paint'; layer: number };
@@ -84,7 +101,7 @@ export function run(job: Job): Made | Puppet | Paint {
     return { skin: pack(t.skin), shade: pack(t.shade) };
   }
   const t = thingOf(job.name);
-  return { skin: with_(pack(t.skin), ROUGH), shade: with_(pack(t.shade), DARK) };
+  return { skin: t.leaves.length ? leafy(pack(t.skin), t.leaves) : with_(pack(t.skin), ROUGH), shade: with_(pack(t.shade), DARK) };
 }
 
 export const buffersOf = (p: Made | Puppet | Paint): ArrayBuffer[] => 'paint' in p ? [p.paint.buffer] : [...new Set([p.skin, p.shade, ...('far' in p && p.far ? [p.far] : [])].flatMap(({ less = [], ...b }) => [...Object.values(b), ...less].map((a: ArrayLike<number> & { buffer: ArrayBufferLike }) => a.buffer as ArrayBuffer)))];

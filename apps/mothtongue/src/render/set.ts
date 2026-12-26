@@ -313,10 +313,11 @@ export class FieldSet {
       far.push({ made: made[(['tree0', 'tree1', 'tree2'] as const)[Math.floor(hash(i + 60) * 3)] as ThingName], x, y: landY(x, z) - 0.1, z, yaw: a * 7, size: 0.85 + hash(i + 80) * 1.1 });
     }
     // A town down by the water. Its windows are the only warm thing for miles.
-    for (const p of POPLARS) far.push({ made: made.tree1, ...p });
     // Nothing out there is ever in the way of anything.
     const beyond = paint({ key: 'far', solid: true });
     this.wide.add(...out(slices(far, 10, beyond, false)));
+    // Somebody walks right past these.
+    for (const p of POPLARS) this.wide.add(...out(slices([{ made: made.tree1, ...p }], 1, beyond, false)));
     this.farBridge = slices([{ made: made.bridge, ...BRIDGE }], 1, beyond, false)[0] as THREE.Object3D;
     this.wide.add(...out([this.farBridge]));
 

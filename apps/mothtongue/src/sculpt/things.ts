@@ -679,18 +679,31 @@ export function hoop(): Lump[] {
 
 // ---------------------------------------------------------------- the rest of the country
 
+/** Not a toy's green. The harvest is in, and there is as much brown in it as there is anything else. */
+const leafOf = (kind: number): Skin => ({ ...felted('moss'), color: kind === 1 ? mixTint('mossDark', 'earth', 0.3, 0.72) : mixTint('moss', 'stubbleDark', kind === 2 ? 0.55 : 0.35, kind === 2 ? 0.52 : 0.58) });
+/** Up the middle of a poplar. */
+const spine = (u: number): P3 => [0.2 * Math.sin(u * 3.4), 1.55 + u * 3.75, 0.13 * Math.sin(u * 5.1 + 0.6)];
+
 /** What a tree is before it has a trunk: combed wool, in lumps, with dark creases between them. */
 export function tree(kind: number): Lump[] {
-  // Not a toy's green. The harvest is in, and there is as much brown in it as there is anything else.
-  const leaf: Skin = { ...felted('moss'), color: kind === 1 ? mixTint('mossDark', 'earth', 0.3, 0.72) : mixTint('moss', 'stubbleDark', kind === 2 ? 0.55 : 0.35, kind === 2 ? 0.52 : 0.58) };
+  const leaf = leafOf(kind);
   const l: Lump[] = [];
   if (kind === 1) {
     // A poplar is one long twist, pulled up to a point and never quite upright.
-    for (let i = 0; i < 7; i++) {
-      const u = i / 6;
-      const r = 0.3 + 0.62 * Math.sin(Math.PI * Math.min(1, 0.26 + u * 0.72)) ** 0.9;
-      const c: P3 = [0.2 * Math.sin(u * 3.4) + 0.16 * Math.cos(i * 2.4), 1.55 + u * 3.7, 0.16 * Math.sin(i * 2.4)];
-      l.push(lump(rough(egg(c, [r, 0.86, r]), (x, y, z) => noise3(x * 2.2 + i, y * 1.4, z * 2.2) * 0.16), 0, tinted(leaf, span(i, 0.8, 1.15)), 0.14));
+    const wide = (u: number): number => 0.23 + 0.64 * Math.max(0, Math.sin(Math.PI * (0.2 + 0.8 * u) ** 0.75)) ** 0.85;
+    for (let i = 0; i < 9; i++) {
+      const u = i / 8;
+      const r = wide(u);
+      l.push(lump(rough(egg(spine(u), [r, 0.72 - 0.16 * u, r]), (x, y, z) => noise3(x * 2.4 + i, y * 1.3, z * 2.4) * 0.12), 0, tinted(leaf, span(i, 0.8, 1.1)), 0.14));
+    }
+    // And every branch of it going the same way as all the others.
+    for (let i = 0; i < 17; i++) {
+      const u = ((i + 0.4) / 17) * 0.9;
+      const a = i * 2.4;
+      const [x, y, z] = spine(u);
+      const [r, k] = [wide(u), 0.55 + 0.6 * wide(u)];
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      l.push(lump(limb([x + c * r * 0.62, y - 0.42 * k, z + s * r * 0.62], [x + c * r * 0.66, y + 0.62 * k, z + s * r * 0.66], 0.3 * k, 0.15 * k), 0, tinted(leaf, span(i + 30, 0.86, 1.25)), 0.07));
     }
     return l;
   }
@@ -708,64 +721,79 @@ export function tree(kind: number): Lump[] {
   return l;
 }
 
+/** How many of them there are on each. */
+const LEAVES = [980, 860, 760];
+
 /** And with one: a trunk that goes down into the ground however steep it is, and loose ends all over the wool. */
-function planted(kind: number): (into: Skinned, plain: boolean) => void {
+function planted(kind: number): NonNullable<Plan['thin']> {
   return (into, plain) => {
     const crown = into.position.length / 3;
     const bark = timber('bark', 0.5);
     const up = kind === 1 ? 2.2 : kind === 0 ? 2.6 : 2.1;
     const lean = kind === 0 ? 0.28 : kind === 2 ? -0.22 : 0.05;
     pole(into, through([[lean * 0.4, -1.3, 0], [0, 0, 0], [lean, up * 0.5, 0.08], [lean * 0.5, up, 0]]), (u) => (kind === 1 ? 0.13 : 0.19) + 0.3 * Math.exp(-Math.abs(u - 0.3) * 13), bark, 0, { sides: 7, steps: 8, plain, seed: kind * 3 });
+    // The point of it, which is too fine to be sculpted with the rest.
+    if (kind === 1) pole(into, through([spine(0.94), spine(1.08), [0.02, 6.05, -0.1], [0.11, 6.62, -0.04]]), (u) => 0.012 + 0.27 * (1 - u) ** 0.8, leafOf(1), 0, { sides: 7, steps: 6, plain, seed: 5 });
     if (kind !== 1)
       for (const m of [0, 1, 2]) {
         const a = m * 2.1 + kind;
         pole(into, through([[lean * 0.9, up * 0.42, 0.05], [lean * 0.6 + Math.cos(a) * 0.45, up * 0.72, Math.sin(a) * 0.45], [Math.cos(a) * 0.95, up * 1.02, Math.sin(a) * 0.95]]), (u) => 0.12 - 0.06 * u, bark, 0, { sides: 5, steps: 4, plain, seed: m });
       }
-    if (plain) return;
+    if (plain) return [];
+    const leaves: number[] = [];
     // Leaves, cut out of felt and sewn on by the stalk: each lies on the ones below it, and only the tip of it is loose.
-    const many = kind === 1 ? 330 : kind === 0 ? 560 : 430;
+    const many = LEAVES[kind] as number;
     const turning = [mixTint('stubbleDark', 'moss', 0.3, 0.95), mixTint('goldDeep', 'moss', 0.45, 0.85), mixTint('goldDeep', 'bark', 0.4, 0.9)] as const;
+    let top = -9;
+    for (let v = 0; v < crown; v++) top = Math.max(top, into.position[v * 3 + 1] as number);
     for (let i = 0; i < many; i++) {
       const k = i * 9 + kind * 4001;
       const v = Math.min(crown - 1, Math.floor(((i + hash(k)) / many) * crown));
       const [px, py, pz] = [0, 1, 2].map((o) => into.position[v * 3 + o]) as [number, number, number];
-      const [nx, ny, nz] = [0, 1, 2].map((o) => into.normal[v * 3 + o]) as [number, number, number];
-      if (ny < -0.62) continue;
+      let [nx, ny, nz] = [0, 1, 2].map((o) => into.normal[v * 3 + o]) as [number, number, number];
+      const under = ny < -0.62;
       // On an oak they hang, and on a poplar they are all pulled up the same way.
       const l = Math.hypot(nx, nz) || 1;
-      const aside = span(k + 1, -0.85, 0.85) * (kind === 1 ? 0.45 : 1);
+      const aside = span(k + 1, -0.85, 0.85) * (kind === 1 ? 0.4 : 1);
       const fall = kind === 1 ? 1 : -1;
       const d: P3 = [(-nz / l) * aside + (ny > 0.8 ? (nx / l) * 0.8 : 0), fall, (nx / l) * aside + (ny > 0.8 ? (nz / l) * 0.8 : 0)];
+      // The very top of a poplar is nothing but leaves.
+      const last = kind === 1 && py > top - 0.42;
+      if (last) [nx, ny, nz] = [nx / l, 0.12, nz / l];
       const into_ = d[0] * nx + d[1] * ny + d[2] * nz;
-      const t = [d[0] - nx * into_, d[1] - ny * into_, d[2] - nz * into_];
-      const tl = Math.hypot(...t) || 1;
+      const t = last ? [nx * 0.12 + d[0] * 0.25, 1, nz * 0.12 + d[2] * 0.25] : [d[0] - nx * into_, d[1] - ny * into_, d[2] - nz * into_];
+      const tl = Math.hypot(t[0] as number, t[1] as number, t[2] as number) || 1;
       const [tx, ty, tz] = t.map((c) => c / tl) as [number, number, number];
       const s: P3 = [ny * tz - nz * ty, nz * tx - nx * tz, nx * ty - ny * tx];
-      const long = span(k + 2, 0.34, 0.6) * (kind === 1 ? 0.92 : 1);
-      const wide = long * span(k + 3, 0.27, 0.36);
+      const long = under ? 0 : span(k + 2, 0.3, 0.52) * (kind === 1 ? 0.86 : 1);
+      const wide = long * span(k + 3, 0.22, 0.3);
       const roll = span(k + 4, -0.3, 0.3);
       const at = (u: number, w: number, up: number): P3 => [px + tx * long * u + s[0] * w + nx * up, py + ty * long * u + s[1] * w + ny * up, pz + tz * long * u + s[2] * w + nz * up];
-      const lift = span(k + 5, 0.08, 0.2);
+      const lift = span(k + 5, 0.07, 0.18);
       const base = into.position.length / 3;
       const old = hash(k + 6);
-      const dye = old > (kind === 1 ? 0.9 : 0.78) ? (turning[i % 3] as Rgb) : null;
-      const own = span(k + 7, 0.8, 1.5);
-      ([[0, 0, -0.03, 0.55], [0.46, wide, 0.02 + roll * wide, 0.85], [1, roll * 0.1, lift, 1.15], [0.46, -wide, 0.02 - roll * wide, 0.85]] as const).forEach(([u, w, up, lit], j) => {
+      const dye = old > (kind === 1 ? 0.92 : 0.8) ? (turning[i % 3] as Rgb) : null;
+      const own = span(k + 7, 0.75, 1.45);
+      const bend = span(k + 8, -0.12, 0.12) * long;
+      // The stalk; round one side to the tip; and round the other.
+      ([[0, 0, -0.03, 0.55], [0.3, wide, 0.012 + roll * wide, 0.72], [0.66, wide * 0.78 + bend * 0.6, 0.04 + roll * wide, 1], [1, bend, lift, 1.18], [0.66, -wide * 0.78 + bend * 0.6, 0.04 - roll * wide, 1], [0.3, -wide, 0.012 - roll * wide, 0.72]] as const).forEach(([u, w, up, lit], j) => {
         const q = at(u, w, up);
-        const side = Math.sign(w) * 0.5 + roll;
+        const side = (j === 0 || j === 3 ? 0 : j < 3 ? 0.55 : -0.55) + roll;
         const n: P3 = [nx + s[0] * side + tx * 0.2, ny + s[1] * side + ty * 0.2, nz + s[2] * side + tz * 0.2];
         const m = Math.hypot(...n) || 1;
         into.position.push(...q);
         into.normal.push(n[0] / m, n[1] / m, n[2] / m);
-        const tone = own * (j === 0 ? 0.7 : j === 2 ? 1.2 : 1);
+        const tone = own * (j === 0 ? 0.7 : j === 3 ? 1.2 : 1);
         for (const o of [0, 1, 2]) into.color.push((dye ? (dye[o] as number) : (into.color[v * 3 + o] as number)) * tone);
         for (const o of [0, 1, 2, 3]) into.surf.push(into.surf[v * 4 + o] as number);
         into.bake.push(Math.min(1, (0.3 + 0.7 * (into.bake[v * 2] as number)) * lit), 0);
         into.skinIndex.push(0, 0, 0, 0);
         into.skinWeight.push(1, 0, 0, 0);
       });
-      // Folded down the middle.
-      into.index.push(base, base + 2, base + 1, base, base + 3, base + 2);
+      // Folded down the middle. (Nothing is sewn on underneath, where nobody would see it but the sheep.)
+      if (under) continue;
+      into.index.push(base, base + 3, base + 2, base, base + 2, base + 1, base, base + 5, base + 4, base, base + 4, base + 3);
+      leaves.push(base);
     }
     // Nobody mows round the foot of a tree, and nothing much sees the sun there either.
     const long = felted('mossDark', 1);
@@ -779,6 +807,7 @@ function planted(kind: number): (into: Skinned, plain: boolean) => void {
       const out = span(s + 3, 0.04, 0.26);
       straw(into, [[x0, -0.6, z0], [x0 + c * out * 0.35, up * 0.45, z0 + z * out * 0.35], [x0 + c * out, up, z0 + z * out]], [c * 0.5, 0.75, z * 0.5], span(s + 4, 0.1, 0.17), long, 0.4 + 0.65 * d, { foot: 0.35, end: 0.12 });
     }
+    return leaves;
   };
 }
 
@@ -831,8 +860,8 @@ export function stone(kind: number): Lump[] {
 
 interface Plan {
   make: () => Lump[];
-  /** Whatever on it is too thin for clay. */
-  thin?: (into: Skinned, plain: boolean) => void;
+  /** Whatever on it is too thin for clay. If there are leaves on it, it says where each of them starts. */
+  thin?: (into: Skinned, plain: boolean) => readonly number[] | void;
   cell: number;
   /** Half the size of the box it fits in, for small things. */
   box?: number;
@@ -895,9 +924,9 @@ const ALL = {
   brazier: { make: brazier, cell: 0.032, box: 1.4 },
   lantern: { make: lantern, cell: 0.021, box: 0.8 },
   hoop: { make: hoop, cell: 0.017, box: 0.72 },
-  tree0: { make: () => tree(0), thin: planted(0), cell: 0.37, room: GROWN },
-  tree1: { make: () => tree(1), thin: planted(1), cell: 0.31, room: GROWN },
-  tree2: { make: () => tree(2), thin: planted(2), cell: 0.37, room: GROWN },
+  tree0: { make: () => tree(0), thin: planted(0), cell: 0.28, room: GROWN },
+  tree1: { make: () => tree(1), thin: planted(1), cell: 0.19, room: { min: [-1.7, 0.2, -1.7], max: [1.7, 6.7, 1.7] } },
+  tree2: { make: () => tree(2), thin: planted(2), cell: 0.28, room: GROWN },
   bridge: { make: bridge, cell: 0.17 },
   supper: { make: supper, cell: 0.042, box: 2 },
   barrel: { make: barrel, cell: 0.045, box: 1.2 },
@@ -1070,15 +1099,15 @@ export const BORROWED: readonly ThingName[] = ['mooring', 'goat', 'goatslung', .
 
 const BOX = { min: [-5, -0.4, -2.4] as P3, max: [5, 6.6, 2.4] as P3 };
 
-export function thingOf(name: ThingName): { skin: Skinned; shade: Skinned } {
+export function thingOf(name: ThingName): { skin: Skinned; shade: Skinned; leaves: readonly number[] } {
   const { make, thin, cell, box, room: own, tone }: Plan = ALL[name];
   const l = make();
   const room = own ? own : box === undefined ? BOX : { min: [-box, -(name === 'hoop' ? box : Math.min(0.4, box)), -box] as P3, max: [box, box, box] as P3 };
   const skin = sculpt(l, { ...room, cell, melt: 0.008, tone }, empty());
   const shade = sculpt(l.filter((x) => !x.dab), { ...room, cell: Math.max(cell * 2, 0.055), plain: true, melt: 0.008 }, empty());
-  thin?.(skin, false);
+  const leaves = thin?.(skin, false) ?? [];
   thin?.(shade, true);
-  return { skin, shade };
+  return { skin, shade, leaves };
 }
 
 void both;
