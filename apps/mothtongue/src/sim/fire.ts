@@ -12,7 +12,7 @@ import { lampAt, put, soul, soulBy, type Country } from './country.ts';
 import { emit, say, setState } from './harm.ts';
 import { PELL } from './pell.ts';
 import { letFly } from './road.ts';
-import { habitOf, storyOf, type HillKey, type SoulKey, type Stop } from './souls.ts';
+import { habitOf, storyBy, type HillKey, type SoulKey, type Stop } from './souls.ts';
 import { tell, unsay, type Detail, type Doing, type Loan, type Tale, type Teller } from './tale.ts';
 import type { Hero, Intent, World } from './types.ts';
 import { beside, treadY } from './valley.ts';
@@ -202,8 +202,8 @@ const SEES = { first: 2.7, each: 3.1 } as const;
 const nth = <T>(pool: readonly T[], n: number): T => pool[((n % pool.length) + pool.length) % pool.length] as T;
 const at = (when: number, who: number, text: string | undefined, how: Fireside['lines'][number]['how'] = 'talk'): Fireside['lines'] => (text ? [{ at: when, who, text, how }] : []);
 
-const tellerAt = (key: Sitter): Teller => {
-  const story = storyOf(key);
+const tellerAt = (key: Sitter, since: Pick<Company, 'past'>): Teller => {
+  const story = storyBy(key, since);
   return { id: key, habit: habitOf(key), fire: true, ...(story ? { story } : {}) };
 };
 /** Everything true that ever happened to the other one tonight, best first. They would sooner it had been her. */
@@ -218,10 +218,12 @@ export interface Company {
   pell: Teller;
   /** Who saw it. */
   saw: number;
+  /** Whoever there was before either of them. */
+  past: World['past'];
 }
 
 function turnsFor(tales: readonly Tale[], about: number, who: Company): Turn[] {
-  const key = (k: Sitter): Turn => ({ teller: tellerAt(k), who: 100 });
+  const key = (k: Sitter): Turn => ({ teller: tellerAt(k, who), who: 100 });
   const pell: Turn = { teller: who.pell, who: PELL };
   const other = tales.find((t) => t.who !== about);
   if (!other) return [...who.tellers.map(key), pell];
@@ -353,7 +355,7 @@ function enter(world: World, f: Fireside, stage: Stage): void {
 export function gone(world: World, f: Fireside, who: number): void {
   f.queue = f.queue.filter((q) => q !== who);
   f.done = f.done.filter((t) => t.who !== who);
-  f.turns = f.turns.map((t) => (t.who === -1 - who ? { teller: tellerAt(f.host), who: soul(world, f.host).id } : t));
+  f.turns = f.turns.map((t) => (t.who === -1 - who ? { teller: tellerAt(f.host, world), who: soul(world, f.host).id } : t));
   if (f.about !== who) return;
   // It was all about them, and there is nobody else to do.
   f.about = 0;

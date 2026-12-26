@@ -479,7 +479,7 @@ export interface Blow {
 }
 
 export type SimEvent =
-  | { type: 'say'; who: number; text: string; how: 'shout' | 'talk' | 'mutter' | 'hero' | 'sing'; /** Whoever else is saying it. */ with?: readonly number[]; /** Whose voice it was, before it was theirs. */ as?: number }
+  | { type: 'say'; who: number; text: string; how: 'shout' | 'talk' | 'mutter' | 'hero' | 'sing'; /** Whoever else is saying it. */ with?: readonly number[]; /** Whose voice it was, before it was theirs. */ as?: number; /** What is usually said there, if there has been somebody before her and it isn’t any more. */ was?: string }
   | { type: 'clank'; hero: number; heard: number }
   | { type: 'pose'; hero: number; cry: CryId | null }
   | { type: 'fizzle'; hero: number; broke: boolean }

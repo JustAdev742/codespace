@@ -12,7 +12,7 @@ export const ADDRESS: Partial<Record<SoulKey, readonly [who: string, where: stri
   tunnock: ['Master Tunnock', 'at the town end of the bridge'],
 };
 /** Whoever only turned up. */
-export const PASSING_THROUGH: Record<string, string> = { pell: 'Pell', friend: 'The one with the hat', hood: 'The one with the hood' };
+export const PASSING_THROUGH: Record<string, string> = { pell: 'Pell', friend: 'The one with the hat', hood: 'The one with the hood', hair: 'The one with the hair' };
 /** Wherever they come from, when they told it there. */
 export const ROUND_THE_FIRE = 'at the boatmen’s fire';
 /** And on the other side of the hill. */
@@ -57,6 +57,7 @@ export const IT_WAS: Record<string, string> = {
   mist: 'It was a bit of mist.',
   ford: 'It was a puddle.',
   somebody: 'There was somebody behind you.',
+  her: 'It was the last one.',
 };
 
 export const everyFilmLine = (): string[] => [AS_THEY_HAVE_IT, ROUND_THE_OTHER, ...Object.values(IT_WAS), ...Object.values(FROM_THERE), ...Object.values(ADDRESS).map(([who, where]) => `${who}, ${where}`), ...Object.values(PASSING_THROUGH).map((who) => `${who}, ${ROUND_THE_FIRE}`)];

@@ -8,6 +8,7 @@ import { THINGS, partOf, type ThingId } from '../tale.ts';
 import type { World } from '../types.ts';
 import { HOME, RHYMES, everyWordOf, type HomeWords } from './home.ts';
 import { SONG } from './town.ts';
+import { everyAgainLine } from './again.ts';
 
 // ---------------------------------------------------------------- the swear word
 
@@ -188,5 +189,5 @@ export function everySinceLine(): string[] {
     ...THINGS.map((t) => [one(t, 'goat', false, null)]), ...THINGS.map((t) => [one(t, 'goat', true, 'Button')]),
   ];
   const here = some.flatMap((left) => everyWordOf(homeSince({ past: [{ seed: 1, as: 0, name: left.length ? 'the Bull' : null, left, stays: true, two: false, hem: 'lit', giant: 'alone' } as Past] })));
-  return [...new Set([...here.filter((l) => !usual.has(l)), ...Object.values(OATHS).flat(), ...FOR_HER_SAKE])];
+  return [...new Set([...here.filter((l) => !usual.has(l)), ...Object.values(OATHS).flat(), ...FOR_HER_SAKE, ...everyAgainLine()])];
 }

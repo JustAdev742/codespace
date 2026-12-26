@@ -8,7 +8,7 @@ import { downRoad, jointAt, lampAt, soul, stepSoul, type Country, type Moth, typ
 import { emit, say, setState } from './harm.ts';
 import { MISTAKEN, taleOfTheField } from './legend.ts';
 import { account, take } from './lines.ts';
-import { HOME, milesOf, tellerOf, type SoulKey, type Stop } from './souls.ts';
+import { HOME, milesOf, tellerBy, type SoulKey, type Stop } from './souls.ts';
 import { fresh, tell, type Habit, type Tale } from './tale.ts';
 import type { Hero, Person, World } from './types.ts';
 import { milesAt, treadY } from './valley.ts';
@@ -60,7 +60,7 @@ export function whereabouts(world: World): number | null {
 /** What it would be once this one had told it. The same answer they will give, because it is the same question. */
 export const wouldBe = (world: World, stop: number): Tale | null => {
   const t = country(world).tale;
-  return t && fresh(t) && !country(world).told.includes(stop) ? tell(t, tellerOf(stopOf(world, stop))) : null;
+  return t && fresh(t) && !country(world).told.includes(stop) ? tell(t, tellerBy(stopOf(world, stop), world)) : null;
 };
 
 /** Just in front of their face. */
@@ -206,7 +206,7 @@ const voice = (world: World, s: Stop, other: boolean): number => soul(world, oth
 export function startTelling(world: World, i: number): void {
   const c = country(world);
   const s = stopOf(world, i);
-  const after = tell(c.tale as Tale, tellerOf(s));
+  const after = tell(c.tale as Tale, tellerBy(s, world));
   const t = after.tellings.at(-1) as (typeof after.tellings)[number];
   // Somebody says what they were told, and it is always the bit that isn't going to last.
   const about = t.before[t.was >= 0 ? t.was : 0] as Tale['details'][number];

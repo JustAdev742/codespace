@@ -10,7 +10,7 @@ import { eyeOf, spotsFor } from './knots.ts';
 import { taleOf, taleOfTheField, taleOfTheFerry, taleOfThePass, type Life } from './legend.ts';
 import { nameFor } from './sayings.ts';
 import { clear } from './solids.ts';
-import { STOPS, habitOf, idOf, storyOf, tellerOf, type AnyKey } from './souls.ts';
+import { STOPS, habitOf, idOf, storyOf, tellerBy, type AnyKey } from './souls.ts';
 import { idle, step } from './step.ts';
 import { arrive, passOn, tell, type Mood, type Size, type Tale, type ThingId } from './tale.ts';
 import type { Answer } from './talk.ts';
@@ -171,7 +171,7 @@ export function openAt(q: URLSearchParams): World | null {
   let tale = q.has('cries') ? taleOfTheField(w, 0, standing(w)[0] as Person) : q.get('deed') === 'ferry' ? taleOfTheFerry() : taleFrom(q.get('said') ?? 'fire:3');
   for (const key of (q.get('by') ?? '').split(',').filter(Boolean)) {
     const s = STOPS.find((k) => k.key === key);
-    if (s) tale = tell(tale, tellerOf(s));
+    if (s) tale = tell(tale, tellerBy(s, w));
   }
   // Somebody else has had more than one breakfast there.
   if (q.get('met') === 'lovage' && w.country) {

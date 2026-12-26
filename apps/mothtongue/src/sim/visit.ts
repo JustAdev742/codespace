@@ -7,6 +7,7 @@
 import { put, send, soul, type Country } from './country.ts';
 import { knows, meets, offers } from './firsthand.ts';
 import { emit, say } from './harm.ts';
+import { wears } from './past.ts';
 import { strongest } from './sayings.ts';
 import type { Hero, Intent, World } from './types.ts';
 import { reelOf } from './unravel.ts';
@@ -162,7 +163,7 @@ export function stepVisit(world: World, intents: readonly Intent[], dt: number):
         if (b.text) tell(b.text);
       }
       if (v.n < beats.length) break;
-      const reel = h.shed && reelOf(c.life.find((l) => l.hero === h.id));
+      const reel = h.shed && reelOf(c.life.find((l) => l.hero === h.id), wears(world.past));
       part(reel && !v.once.includes('thread') ? 'thread' : 'eat');
       break;
     }

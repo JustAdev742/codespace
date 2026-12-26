@@ -660,7 +660,9 @@ export class Game {
     this.recall(world);
     this.alone();
     this.asking = null;
-    if (world.first || world.cost) await this.show?.commission(world);
+    // If she is going to walk past it, it had better be there; and if it is three nights off, they can be getting on with it.
+    const stone = this.show?.commission(world);
+    if (world.first || world.cost) await stone;
     night.enter(world);
     this.sound.again();
     this.hold();
@@ -1196,7 +1198,7 @@ export class Game {
       case 'say':
         // There are people a long way off up here, and they are talking to each other.
         if (!heard(world, e.who, e.how === 'shout')) break;
-        this.words.say(e.who, e.text, e.how, e.who === PYM && isTruth(e.text) ? 'board' : e.how === 'shout' && e.who === this.crier ? 'banner' : 'tape', e.how !== 'sing' ? null : world.first ? homeLine(world.first.home, e.text, (e.with?.length ?? 0) > 0, tuneOf(world.past)) : lineIn(songOf(world), e.text)?.line, e.with);
+        this.words.say(e.who, e.text, e.how, e.who === PYM && isTruth(e.was ?? e.text) ? 'board' : e.how === 'shout' && e.who === this.crier ? 'banner' : 'tape', e.how !== 'sing' ? null : world.first ? homeLine(world.first.home, e.text, (e.with?.length ?? 0) > 0, tuneOf(world.past)) : lineIn(songOf(world), e.text)?.line, e.with);
         this.crier = null;
         break;
       case 'sight':

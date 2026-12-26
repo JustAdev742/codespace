@@ -9,6 +9,7 @@ import { emit, say } from './harm.ts';
 import { idOf, type AnyKey } from './souls.ts';
 import type { Hero, World } from './types.ts';
 import type { Vec3 } from './vec.ts';
+import { retold } from './words/again.ts';
 
 /** Whoever else is being her is always the same number, whoever it is. */
 export const RIVAL = 2;
@@ -100,10 +101,13 @@ export interface Wants {
 export const costOf = (world: World): Reckoning => world.cost as Reckoning;
 export const whoIs = (key: AnyKey | 'it'): number => (key === 'it' ? IT : idOf(key));
 
-export function speak(world: World, who: number, text: string, how: Loud = 'talk', as?: number): void {
-  if (as === undefined) say(world, who, text, how);
-  else emit(world, { type: 'say', who, text, how, as });
-  costOf(world).quiet = 1.1 + text.length * 0.042;
+export function speak(world: World, who: number, line: string, how: Loud = 'talk', as?: number): void {
+  const c = costOf(world);
+  // If it takes longer to say than it used to, whoever is next waits till they have done.
+  const text = retold(world, line);
+  for (const l of c.later) l.at += Math.max(0, long(text) - long(line));
+  say(world, who, line, how, as);
+  c.quiet = 1.1 + text.length * 0.042;
 }
 export const soon = (world: World, wait: number, who: number, text: string, how: Loud = 'talk', as?: number): void => void costOf(world).later.push({ at: world.t + wait, who, text, how, as });
 

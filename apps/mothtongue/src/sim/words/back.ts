@@ -30,6 +30,9 @@ export const WITNESS: Readonly<Record<string, Witness>> = {
   Tup: { has: 'I was as near him as *that*. I’d have done it myself. I’d a bad knee.', lost: 'I’ll have to have the knee looked at.' },
   Marrow: { has: 'Six of us round that fire, and she never touched the *ground*.', lost: 'We’d have given her some soup, if we’d *known*.' },
   'Master Tunnock’s uncle': { has: 'My uncle saw it. With his own two *eyes*.', lost: 'He’d only the one good one. …He did like a hen-house.' },
+  // Neither of them ever met her. It was the other one that they never met.
+  'Master Tunnock’s uncle, her': { has: 'My uncle *saw* her. …He saw the *statue*. But he saw it in the *rain*.', lost: 'It’s a good story, that. It’s just not *hers*.' },
+  'Quill, her': { has: 'It’s out of the *old* one. It must be so. I’ve got four hundred *printed*.', lost: 'I’ll have to put it back. …There’s a *hole* in the old one, where I had it out of.' },
   Quill: { has: 'It’s in the *ballad*. It must be so. It *scans*.', lost: 'I’ll have to put the tune to something else. It’s a good tune, for *drains*.' },
 };
 export const ANYBODY: Witness = { has: 'I was *there*, you know.', lost: 'Well. I was there.' };
@@ -87,6 +90,7 @@ export const TRUTH: Readonly<Record<string, readonly [under: string, aloud: stri
   'a mule, in the third verse': ['…That’s out of the third verse.', 'It was a *mule*. I’d one left over.'],
   'a king, because it rhymed with *thing*': ['…It rhymed.', 'I wanted something to go with “*thing*”.'],
   'some crows, to fill a line up': ['…It was a syllable short.', 'I was two syllables short. So I put *crows*.'],
+  her: ['…That’s out of somebody *else’s*.', 'That was the *other* one. That was never *her* at all.'],
   'a fire, for the last verse': ['…There’s always a fire in the last verse.', 'It was the last *verse*. They’ve all got a fire in.'],
 };
 /** She laughs until she has to sit down. */

@@ -3,7 +3,7 @@
 
 import { expect, test } from 'vitest';
 import { Goer } from '../src/player/goer.ts';
-import { openIt } from '../src/player/ahead.ts';
+import { openIt, pastFrom } from '../src/player/ahead.ts';
 import { howOf, piecesOf, standing, tallOf, temperOf, whereOf, type Cost } from '../src/sim/cost.ts';
 import { onward, soFar, tonight, unheardOf, type Nights } from '../src/sim/nights.ts';
 import { lifeWith } from '../src/sim/later.ts';
@@ -243,3 +243,14 @@ test('the same life always comes to the same thing', () => {
   const of = (): string => JSON.stringify(piecesOf([lifeWith(ONE), lifeWith(OTHER, 1)]));
   expect(of()).toBe(of());
 });
+
+test('a bit of whoever there was before her comes off like any other', () => {
+  const her = lifeWith('bull:3,church:2:sour');
+  const lent = { deed: 'henhouse', prop: 'her', place: 'the hill behind the Walking Church', x: 0, z: 0, at: 0, witness: 'Master Tunnock’s uncle' };
+  for (const d of [...her.tales.flatMap((t) => [...t.first, ...t.details]), ...her.known.flatMap((k) => k.said)]) if (d.thing === 'church') d.truth = { ...lent };
+  const l = through({ ...life([]), lives: [her], past: pastFrom('church:3,wolf') });
+  expect(l.over).toBe(true);
+  expect(l.owned.map((o) => o.part).sort()).toEqual(['back', 'head']);
+  expect(l.heard.map((q) => q.text)).toContain('That was the *other* one. That was never *her* at all.');
+  expect(l.heard.map((q) => q.text)).toContain('It’s a good story, that. It’s just not *hers*.');
+}, 60_000);

@@ -9,8 +9,10 @@ import { Capital, extent, nameFor, strongest } from '../sim/sayings.ts';
 import { LongCloth } from '../render/longcloth.ts';
 import { CRIES } from '../sim/cries.ts';
 import { eyesBy } from '../sim/eyes.ts';
+import { wears } from '../sim/past.ts';
 import type { CryId, Deed, Eyes, World } from '../sim/types.ts';
 import { clamp, smooth } from '../sim/vec.ts';
+import { ITS_HER } from '../sim/words/again.ts';
 import { wrapLines } from '../ui/font.ts';
 import { capSize, lowTop } from '../ui/menu.ts';
 import { fingers, page } from '../ui/page.ts';
@@ -79,6 +81,8 @@ export class Album {
   private sewn = 0;
   private told = false;
   private lined = false;
+  /** Which of the two of them it is. */
+  private as: 0 | 1 = 0;
 
   constructor() {
     this.el.style.cssText = 'position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden;transition:opacity .3s ease';
@@ -90,6 +94,7 @@ export class Album {
     const h = world.heroes[of];
     const told = show.told[of];
     if (!p || !h || !told) return;
+    this.as = wears(world.past);
     const hoop: Hoop = show.hoop;
     const keep = hoop.keep(show.r, world, h, told, cry, p);
     const cam = hoop.cam.clone();
@@ -164,6 +169,7 @@ export class Album {
   private became(show: Show, world: World): void {
     const { country } = world;
     if (!country || (!country.town.fed && !world.fair)) return;
+    this.as = wears(world.past);
     world.heroes.forEach((h, i) => {
       const it = country.life[i]?.known.at(-1);
       const her = show.likenessOf(i);
@@ -304,10 +310,11 @@ export class Album {
     const fit = (text: string, s: number): string[] => wrapLines(text, (slot * 0.86 * 14) / s);
     // The words first, because the cloth has to be big enough for them.
     const said = (p: Page | Fame): [string, string] => {
-      if ('name' in p) return [Capital(p.name), p.under ?? byThen(p.hero, this.fame.length, this.words?.night ?? 0, this.market)];
+      if ('name' in p) return [Capital(p.name), p.under ?? byThen(p.hero, this.fame.length, this.words?.night ?? 0, this.market, this.as)];
       const before = seen.get(p.who) ?? 0;
       seen.set(p.who, before + 1);
-      return [CRIES[p.cry].shout, trusted(p.who, this.words?.night ?? 0, before)];
+      const knew = p.deed?.shout?.endsWith(ITS_HER) ? ITS_HER : '';
+      return [CRIES[p.cry].shout + knew, trusted(p.who, this.words?.night ?? 0, before, this.as)];
     };
     const words = all.map((p, i) => {
       const [shout, who] = said(p);

@@ -57,7 +57,7 @@ export const MISTAKEN: Record<CryId, ThingId> = { fire: 'fire', wings: 'wings', 
 /** What every one of them really was. */
 export const REALLY: Record<string, string> = {
   bonfire: 'a bonfire', brazier: 'a brazier', moon: 'the moon', thorn: 'a thorn tree', lantern: 'a lantern on the ground', scythes: 'a rack of scythes', crows: 'some crows',
-  antlers: 'some antlers over a door', oldgate: 'an old gate', mist: 'a bit of mist', ford: 'a puddle', somebody: 'somebody standing behind her',
+  antlers: 'some antlers over a door', oldgate: 'an old gate', mist: 'a bit of mist', ford: 'a puddle', somebody: 'somebody standing behind her', her: 'somebody else, a long time ago',
   goat: 'a goat', river: 'a river', back: 'he was lying on his back', asleep: 'he was asleep at the time', up: 'she got up when they had gone',
   boot: 'somebody’s left boot', ounce: 'a pie woman, and a pie', lamb: 'a lamb', under: 'she went round by the wall',
   aside: 'somebody was over by the wall, shouting', dark: 'somebody came in out of the dark and sat down',

@@ -296,7 +296,7 @@ export function talesOfTonight(world: World, last: Person): Tale[] {
 const company = (world: World): Company => {
   const c = campOf(world);
   const knows = world.pell?.knows ?? 0;
-  return { night: c.night, host: c.host, hill: c.hill, tellers: c.tellers, pell: { id: 'pell', habit: knows >= KNOWS_HER ? 'true' : 'swap', fire: true }, saw: c.saw ?? PELL };
+  return { night: c.night, host: c.host, hill: c.hill, tellers: c.tellers, pell: { id: 'pell', habit: knows >= KNOWS_HER ? 'true' : 'swap', fire: true }, saw: c.saw ?? PELL, past: world.past };
 };
 /** After so many fires, she would sooner tell it right. */
 export const KNOWS_HER = 3;

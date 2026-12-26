@@ -27,6 +27,8 @@ export const CRY_IDS = Object.keys(CRIES) as CryId[];
 export const BELIEF_TIME = 9;
 /** Belief jumps to somebody new about this often, if they are near enough to hear it. */
 export const BELIEF_JUMP = 0.25;
+/** And if it is something that somebody before her was, they have been expecting it since they were six. */
+export const KNOWN_FOR_IT = 0.62;
 export const EARSHOT = 9.5;
 /** The Tongue carries across the whole field. */
 export const TONGUE_CARRIES = 30;

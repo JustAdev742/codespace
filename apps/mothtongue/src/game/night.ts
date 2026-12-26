@@ -180,7 +180,7 @@ export class Night {
     const input = { thump: (a: number, b: number, ms: number): void => this.handsOf(n)?.thump(a, b, ms) };
     show.event(world, e);
     for (const l of this.listeners) l.event(world, e);
-    if (e.type === 'say') for (const d of [this.city, this.visits, this.room]) d.hears(world, e.who, e.text);
+    if (e.type === 'say') for (const d of [this.city, this.visits, this.room]) d.hears(world, e.who, e.text, e.was);
     switch (e.type) {
       case 'pose': {
         // Whoever is about to say it, and her, and what is behind her. If there is nowhere to see all that from, the camera goes round as far as it can.

@@ -34,8 +34,8 @@ export class Visits extends Director {
     super.again();
     this.voice.again();
   }
-  hears(world: World, who: number, text: string): void {
-    this.voice.hears(world, who, text);
+  hears(world: World, who: number, text: string, was?: string): void {
+    this.voice.hears(world, who, text, was);
   }
 
   protected on(world: World): boolean {

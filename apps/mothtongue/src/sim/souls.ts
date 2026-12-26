@@ -1,6 +1,7 @@
 // Everybody between the field and the far side of the square who isn't trying to hit anybody. The first
 // eight live on the road at night and come in to town in the morning. The rest never left it.
 
+import { hersFirst, type Past } from './past.ts';
 import { MILES, beside, inTown, milesAt, townYaw } from './valley.ts';
 import type { Habit, Loan, Teller, Truth } from './tale.ts';
 import { flat, v3, yawTo, type Vec3 } from './vec.ts';
@@ -154,6 +155,9 @@ export const CHILDREN: ReadonlySet<AnyKey> = new Set<AnyKey>(['tib', 'odo', 'wic
 
 // ---------------------------------------------------------------- the six who tell it
 
+/** Whoever there has been before her. */
+type Since = { readonly past: readonly Past[] };
+
 /** The innkeeper's own story, best bit first. It was his uncle, and a hen-house, and it was going downhill. */
 const uncle = (what: string): Truth => ({ deed: 'henhouse', prop: what, place: 'the hill behind the Walking Church', ...inTown(0, -22), at: 0, witness: 'Master Tunnock’s uncle' });
 const TUNNOCKS: readonly Loan[] = [
@@ -203,6 +207,11 @@ const QUILLS: readonly Loan[] = [
 ];
 export const habitOf = (key: AnyKey): Habit => UP_THERE_THEY[key] ?? STOPS.find((s) => s.key === key)?.habit ?? 'forget';
 export const storyOf = (key: AnyKey): readonly Loan[] | undefined => (key === 'quill' ? QUILLS : STOPS.find((s) => s.key === key)?.story);
+/** And that is what it is once there has been somebody before her. */
+export const storyBy = (key: AnyKey, since: Since): readonly Loan[] | undefined => {
+  const own = storyOf(key);
+  return own && hersFirst(since, own);
+};
 /**
  * The first evening she ever came this way. The boatmen were on the road before her, and sat down at the first
  * place there was to get dry; so everybody else was further along it than they are on other nights.
@@ -217,6 +226,7 @@ export const DUSK_STOPS: readonly Stop[] = [
 ];
 export const DUSK_VIGIL: readonly SoulKey[] = ['marrow', 'tib', 'comfit'];
 export const tellerOf = (s: Stop): Teller => ({ id: s.key, habit: s.habit, ...(s.story ? { story: s.story } : {}) });
+export const tellerBy = (s: Stop, since: Since): Teller => ({ ...tellerOf(s), ...(s.story ? { story: hersFirst(since, s.story) } : {}) });
 /** Which nights which of them are sitting up with a light. There are always three, or nearly. */
 export const VIGILS: readonly (readonly SoulKey[])[] = [
   ['mump', 'tib', 'marrow', 'tunnock'],

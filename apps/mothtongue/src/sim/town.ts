@@ -8,6 +8,7 @@ import { emit, say, setState } from './harm.ts';
 import { has, much } from './legend.ts';
 import { take } from './lines.ts';
 import { WATER } from './lie.ts';
+import { before as theLast } from './past.ts';
 import { getsThere } from './road.ts';
 import { CHILDREN, CROWD_POST, DAY_POST, HOME, NIGHT_POST, SOUL_KEYS, type Soul, type SoulAct, type SoulKey } from './souls.ts';
 import { SAYINGS, girth, nameFor, scaleOf, strongest } from './sayings.ts';
@@ -20,6 +21,7 @@ import {
   AT_THE_DOOR, BREAKFAST, BRING_IT_OUT, CHILD, COME_IN, COMING, HUNGRY, INDOORS, KIDS, KNOCKS, LOOSE, MISHAP, NAMED, NOBODY, NOT_LIKE_THAT, OPENED, OWN, QUIET_NOW, SAME_PORRIDGE, SEEN, SONG, SONG_FIRST, SONG_LAST,
   SOURED, SWEETENED, SWUNG, TREAT, WHO_IS_IT, WITNESS,
 } from './words/town.ts';
+import { SAME_AGAIN } from './words/again.ts';
 import { IN_THERE, ISNT_COMING, WHERES_SHE_GONE } from './words/visit.ts';
 
 /** Nobody's voice: a whole inn's. */
@@ -300,7 +302,7 @@ function turning(world: World, h: Hero, i: Intent, dt: number): void {
   if (at(last + TURNING.named) && name) {
     b.named = true;
     emit(world, { type: 'named', hero: h.id, name });
-    say(world, soul(world, 'reeve').id, (NAMED[world.seed % NAMED.length] as string).replace('{name}', name).replace(/(^|[.] )\*(.)/g, (_, a: string, x: string) => `${a}*${x.toUpperCase()}`), 'talk');
+    say(world, soul(world, 'reeve').id, (theLast(world)?.name === name ? SAME_AGAIN : (NAMED[world.seed % NAMED.length] as string)).replace('{name}', name).replace(/(^|[.] )\*(.)/g, (_, a: string, x: string) => `${a}*${x.toUpperCase()}`), 'talk');
     // One of them hasn't been listening. She has been looking.
     const w = soul(world, 'wick');
     const a = yawTo(h.pos, w.pos);

@@ -3,19 +3,51 @@
 import { describe, expect, test } from 'vitest';
 import { pastFrom } from '../src/player/ahead.ts';
 import { understood, type Kept } from '../src/game/keep.ts';
+import { believers } from '../src/sim/belief.ts';
 import { bonfire } from '../src/sim/bonfire.ts';
+import { CRIES } from '../src/sim/cries.ts';
+import { tieKnots } from '../src/sim/knots.ts';
+import { taleOfTheFerry } from '../src/sim/legend.ts';
+import { everyLine as everySpoken } from '../src/sim/lines.ts';
 import { afterwards, since, tonight, unheardOf } from '../src/sim/nights.ts';
 import { REMEMBERED, after, before, finished, goatOf, hers, longBefore, pastOf, statureOf, theirs, wears, worn } from '../src/sim/past.ts';
 import { stood } from '../src/sim/hill.ts';
+import { STOPS, storyBy, storyOf, tellerBy, tellerOf } from '../src/sim/souls.ts';
+import { partOf, tell } from '../src/sim/tale.ts';
+import type { SimEvent, World } from '../src/sim/types.ts';
+import { BAREHEADED, HOODED, ITS_HER, KNOWN_ALL_ALONG, LENT, SINCE, everyAgainLine, outOfTheOldOne, retold } from '../src/sim/words/again.ts';
+import { everyLineBack } from '../src/sim/words/back.ts';
+import { everyCampLine } from '../src/sim/words/camp.ts';
+import { everyLineByTheChair } from '../src/sim/words/chair.ts';
+import { everyCityLine } from '../src/sim/words/city.ts';
+import { everyFairLine } from '../src/sim/words/fair.ts';
+import { everyGapLine } from '../src/sim/words/gap.ts';
+import { everyHemLine } from '../src/sim/words/hem.ts';
+import { changeLine, everyRoadLine } from '../src/sim/words/road.ts';
+import { everyVisitLine } from '../src/sim/words/visit.ts';
 import { CLAY, HUM, RHYMES } from '../src/sim/words/home.ts';
 import { OATHS, homeSince, oath } from '../src/sim/words/since.ts';
 import { NAMES } from '../src/sim/words/names.ts';
 import { THINGS } from '../src/sim/tale.ts';
-import { SONG } from '../src/sim/words/town.ts';
+import { SONG, everyTownLine } from '../src/sim/words/town.ts';
 import { atHome, evening, first } from './help/home.ts';
+import { calm, run } from './help/play.ts';
 import { wholeLife } from './help/whole.ts';
 
-const life = wholeLife({ seed: 41, home: 9, wants: { stays: true, keeps: ['bull'] } });
+interface Heard { text: string; was?: string; where: string; w: World; lost: boolean }
+const listen = (): { all: Heard[]; hears: (e: SimEvent, where: string, w: World) => void } => {
+  const all: Heard[] = [];
+  let lost = false;
+  return {
+    all,
+    hears(e, where, w) {
+      lost ||= w.first?.part === 'lost';
+      if (e.type === 'say') all.push({ text: e.text, ...(e.was ? { was: e.was } : {}), where, w, lost });
+    },
+  };
+};
+const one = listen();
+const life = wholeLife({ seed: 41, home: 9, wants: { stays: true, keeps: ['bull'] }, hears: one.hears });
 
 describe('what she leaves behind', () => {
   test('a life that has been told to the end leaves the same one behind it every time', () => {
@@ -145,5 +177,89 @@ describe('the village, for having had her in it', () => {
   test('nothing in it is one of the lines that she hums, or that everybody skips to', () => {
     const w = homeSince({ past: pastFrom('none') });
     for (const pair of w.RHYMES.slice(1)) for (const l of pair) expect([...HUM, ...RHYMES.flat()]).not.toContain(l);
+  });
+});
+
+describe('everybody else, for having had her through', () => {
+  test('there is nothing in it that is said instead of something nobody ever says', () => {
+    const usual = new Set([...everySpoken(), ...everyRoadLine(), ...everyCampLine(), ...everyTownLine(), ...everyVisitLine(), ...everyGapLine(), ...everyHemLine(), ...everyFairLine(), ...everyCityLine(), ...everyLineBack(), ...everyLineByTheChair()]);
+    for (const l of [...Object.keys(SINCE), ...Object.keys(BAREHEADED), ...Object.keys(HOODED)]) expect(usual, l).toContain(l);
+    // And nothing that is said instead of it is said by anybody anyway.
+    for (const l of everyAgainLine()) expect(usual, l).not.toContain(l);
+  });
+
+  test('the first time, nobody has heard of anybody', () => {
+    const late = new Set(everyAgainLine());
+    expect(one.all.length).toBeGreaterThan(300);
+    expect(one.all.filter((q) => q.was || late.has(q.text) || q.text.endsWith(ITS_HER))).toEqual([]);
+    for (const l of Object.keys(SINCE)) expect(retold({ past: [] }, l)).toBe(l);
+  });
+
+  test('the second time, everybody’s grandad was there; and the third, she has got her hood back on', () => {
+    let past = after(life.so);
+    for (const [seed, home, hood] of [[44, 21, false], [47, 33, true]] as const) {
+      const heard = listen();
+      const next = wholeLife({ seed, home, past, hears: heard.hears, skill: 'sharp' });
+      expect(finished(next.so)).toBe(true);
+      const told = heard.all.filter((q) => q.was);
+      expect(told.length).toBeGreaterThanOrEqual(12);
+      expect(new Set(told.map((q) => q.where)).size).toBeGreaterThanOrEqual(5);
+      // The one without a hood gets asked where it is, and the one with one gets told that it used to be hair.
+      const words = told.map((q) => q.text).join(' ');
+      expect(words.includes('Where’s your *hood?*')).toBe(!hood);
+      expect(words.includes('*She* never had a hood.')).toBe(hood);
+      // Nobody says where she is from, nor anywhere else that it might have been, until somebody asks her.
+      const since = heard.all.filter((q) => q.lost && !(q.w.cost?.scene === 'linen'));
+      expect(since.length).toBeGreaterThan(200);
+      for (const n of NAMES) expect(since.filter((q) => q.text.includes(n))).toEqual([]);
+      past = after(next.so);
+    }
+    expect(past.map((p) => p.as)).toEqual([0, 1, 0]);
+  });
+
+  test('whoever borrows a bit, borrows hers; and it is always the same bit', () => {
+    const lends = STOPS.find((s) => s.habit === 'join')!;
+    const first = taleOfTheFerry();
+    for (const grammar of ['church:4,bull:3', 'river:3,wolf:2', 'arms:3:sour>Hem,dead', 'twin:2,wings:3:sweet!']) {
+      const since = { past: pastFrom(grammar) };
+      const [a, b] = [tell(first, tellerBy(lends, since)), tell(first, tellerBy(lends, structuredClone(since)))];
+      expect(a).toEqual(b);
+      const theirs_ = hers(since.past[0]!).find((l) => !first.details.some((d) => d.part === partOf(l.thing)))!;
+      const lent = a.details.find((d) => d.lent)!;
+      expect(lent).toMatchObject({ thing: theirs_.thing, size: Math.min(2, theirs_.size), lent: lends.key, truth: { prop: 'her', witness: 'Master Tunnock’s uncle' } });
+      expect(changeLine(a.tellings.at(-1)!)).toBe(LENT[lent.thing]);
+    }
+    // If there was nothing left of her, or nobody to have been left, he has still got an uncle.
+    for (const past of [[], pastFrom('none'), pastFrom('church>Hem')]) {
+      expect(tellerBy(lends, { past })).toEqual(tellerOf(lends));
+      expect(storyBy('quill', { past })).toEqual(storyOf('quill'));
+    }
+  });
+
+  test('there is something to be said about borrowing any of the thirty', () => {
+    expect(new Set(THINGS.map((t) => LENT[t])).size).toBe(30);
+    expect(new Set(THINGS.map(outOfTheOldOne)).size).toBe(30);
+  });
+
+  test('if it is something she was, they have been expecting it since they were six', () => {
+    const cry = (past: string | null): { shout: string; deed: string | undefined; secs: number; lines: string[] } => {
+      const w = calm(Object.assign(bonfire(5), { past: pastFrom(past) }));
+      const h = w.heroes[0]!;
+      tieKnots(w, h, 0.16);
+      tieKnots(w, h, 0.16);
+      h.pos = { ...h.knots.find((k) => k.prop === 'bonfire')!.pos };
+      const all = run(w, 1, (t) => ({ ring: t < 0.05 }));
+      for (let i = 0; i < 400 && believers(w, h).length < 9; i++) all.push(...run(w, 1 / 60));
+      const says = all.flatMap((e) => (e.type === 'say' ? [e.text] : []));
+      return { shout: says.find((t) => t.startsWith(CRIES.fire.shout)) ?? '', deed: w.record.at(-1)?.shout, secs: w.t - h.cry!.since, lines: says };
+    };
+    const [never, other, her] = [cry(null), cry('bull:3'), cry('fire:2')];
+    expect([never.shout, other.shout, her.shout]).toEqual([CRIES.fire.shout, CRIES.fire.shout, CRIES.fire.shout + ITS_HER]);
+    expect([never.deed, other.deed, her.deed]).toEqual([undefined, undefined, CRIES.fire.shout + ITS_HER]);
+    expect(other.secs).toBe(never.secs);
+    expect(her.secs).toBeLessThan(never.secs * 0.75);
+    const known = new Set(KNOWN_ALL_ALONG.map((l) => (typeof l === 'string' ? l : l[1])));
+    expect(her.lines.some((l) => known.has(l))).toBe(true);
+    expect([...never.lines, ...other.lines].some((l) => known.has(l))).toBe(false);
   });
 });

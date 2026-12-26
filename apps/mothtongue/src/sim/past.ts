@@ -8,7 +8,7 @@ import type { Hem } from './hem.ts';
 import type { Nights } from './nights.ts';
 import { nameFor, strongest } from './sayings.ts';
 import type { Answer } from './talk.ts';
-import type { Mood, Saying, Size, ThingId, Truth } from './tale.ts';
+import type { Loan, Mood, Saying, Size, ThingId, Truth } from './tale.ts';
 import type { PartId, World } from './types.ts';
 
 /** One thing that was said of her, and is still being said. */
@@ -73,6 +73,17 @@ export const longBefore = (w: Pick<World, 'past'>): Past | null => w.past.at(-2)
 /** What is still said of her; and what is said of somebody else, that was. */
 export const hers = (p: Past): Left[] => p.left.filter((l) => l.to === null);
 export const theirs = (p: Past): Left[] => p.left.filter((l) => l.to !== null);
+/** Whether that is one of the things she was. A horn is a horn. */
+export const sheWas = (w: Pick<World, 'past'>, thing: ThingId): boolean => {
+  const p = before(w);
+  return p !== null && hers(p).some((l) => l.thing === thing || (l.thing === 'goat' && thing === 'bull'));
+};
+/** Whoever borrows a bit from somebody else’s story borrows hers, if there was ever a her; and swears it was their own uncle who saw it. */
+export const hersFirst = (w: Pick<World, 'past'>, own: readonly Loan[]): readonly Loan[] => {
+  const p = before(w);
+  const [one] = own;
+  return p && one ? [...hers(p).map((l): Loan => ({ thing: l.thing, size: l.size > 2 ? 2 : l.size, truth: { ...one.truth, prop: 'her' } })), ...own] : own;
+};
 
 /** The same, as anybody would wear it. */
 export const said = (left: readonly Left[]): Saying[] => left.map((l) => ({ thing: l.thing, part: l.part, size: l.size, mood: l.mood, lent: null, touched: true, truth: l.truth, town: 'Slubwater', tale: 'before' }));

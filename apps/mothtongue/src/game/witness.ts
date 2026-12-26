@@ -73,15 +73,18 @@ export const NOBODY_YET: readonly string[] = ['You got there first. So it was on
 
 const nth = <T>(list: readonly T[], n: number): T => list[((n % list.length) + list.length) % list.length] as T;
 
+/** There are two of them who take it in turns to be somebody, and only one of them has got a hood. */
+const put = (text: string, as: 0 | 1): string => (as === 1 ? text.replace('in the hood', 'with the hair') : text);
+
 /** The same night always gets the same captions, and nobody gets the same one twice in a night. */
-export function trusted(who: number, night: number, before: number): string {
-  return nth(TRUSTED[who] ?? ['Somebody'], night + before);
+export function trusted(who: number, night: number, before: number, as: 0 | 1 = 0): string {
+  return put(nth(TRUSTED[who] ?? ['Somebody'], night + before), as);
 }
 
 /** Who that is under the last of the pictures, if there is any doubt about it. */
-export function byThen(hero: number, of: number, night: number, market = false): string {
+export function byThen(hero: number, of: number, night: number, market = false, as: 0 | 1 = 0): string {
   const by = market ? BY_MARKET : BY_THEN;
-  return of > 1 ? `${WHICH[hero] ?? 'Somebody'}, ${nth(by, night + hero)}` : `You, ${nth(by, night)}`;
+  return of > 1 ? `${put(WHICH[hero] ?? 'Somebody', as)}, ${nth(by, night + hero)}` : `You, ${nth(by, night)}`;
 }
 
 /** `known` is what the town made of her: a name, or null if nobody had said anything yet, or nothing at all if she never got there. `and` is whoever came with her. */

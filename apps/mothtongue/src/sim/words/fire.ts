@@ -3,6 +3,7 @@
 // of those for an answer. *Stars* mark the word a person leans on.
 
 import type { Detail, Doing, Telling, ThingId } from '../tale.ts';
+import { outOfTheOldOne } from './again.ts';
 
 /** Whoever was in the field. He is only going to say what he saw. */
 export const I_WAS_THERE: readonly string[] = ['I’m only going to say what I *saw*.', 'I was *there*. That’s all I’ve got. I was there.', 'I’ll tell it once, and then I’d like to sit *down*.'];
@@ -368,7 +369,7 @@ export function fireLine(t: Telling): string {
     return PELL_ALL;
   }
   if (t.habit === 'gift') return SENT[(was ?? (t.before[0] as Detail)).thing];
-  if (t.habit === 'join' && t.teller === 'quill' && t.did === 'join' && now) return SPARE[now.thing] ?? nothingLeft('grow', t.teller);
+  if (t.habit === 'join' && t.teller === 'quill' && t.did === 'join' && now) return now.truth.prop === 'her' ? outOfTheOldOne(now.thing) : (SPARE[now.thing] ?? nothingLeft('grow', t.teller));
   if (t.habit === 'join') return t.did === 'join' && now ? GIVES_AWAY[now.thing] : nothingLeft('grow', t.teller);
   if (t.habit === 'swap') return now ? PELL_SAYS[now.thing] : nothingLeft('grow', t.teller);
   if (t.did !== t.habit) return nothingLeft(t.habit, t.teller);

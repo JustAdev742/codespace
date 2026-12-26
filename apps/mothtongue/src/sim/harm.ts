@@ -3,6 +3,7 @@
 import { JOSTLED, ROUT, SILENCED, THINNING, take } from './lines.ts';
 import type { Hero, Person, SimEvent, World } from './types.ts';
 import { clamp, flat } from './vec.ts';
+import { retold } from './words/again.ts';
 
 export const emit = (world: World, e: SimEvent): void => void world.events.push(e);
 
@@ -28,9 +29,10 @@ export function aloud(world: World, apart: number, speak: () => void): void {
   speak();
 }
 
-export function say(world: World, who: number, text: string | null, how: 'shout' | 'talk' | 'mutter' | 'sing' = 'talk'): void {
-  if (!text) return;
-  emit(world, { type: 'say', who, text, how });
+export function say(world: World, who: number, line: string | null, how: 'shout' | 'talk' | 'mutter' | 'sing' = 'talk', as?: number): void {
+  if (!line) return;
+  const text = retold(world, line);
+  emit(world, { type: 'say', who, text, how, ...(as === undefined ? {} : { as }), ...(text === line ? {} : { was: line }) });
   const p = world.people.find((q) => q.id === who) ?? (world.first?.souls ?? world.country?.souls)?.find((q) => q.id === who);
   if (p) p.hush = 2.2 + text.length * 0.03;
 }

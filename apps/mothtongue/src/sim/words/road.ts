@@ -3,6 +3,7 @@
 // *Stars* mark the word a person leans on.
 
 import type { Habit, Telling, ThingId } from '../tale.ts';
+import { LENT } from './again.ts';
 import { fireLine } from './fire.ts';
 
 /** How each of them begins. */
@@ -346,7 +347,7 @@ export function changeLine(t: Telling): string {
       return big ?? SWAP[was as ThingId]?.[now as ThingId] ?? ANYWAY.swap;
     }
     case 'join':
-      return JOIN[now as ThingId] ?? ANYWAY.join;
+      return (t.after[t.now]?.truth.prop === 'her' ? LENT[now as ThingId] : JOIN[now as ThingId]) ?? ANYWAY.join;
     case 'sour':
       return SOUR[now as ThingId];
     case 'sweeten':

@@ -6,6 +6,7 @@
 import { CRIES } from './cries.ts';
 import { emit } from './harm.ts';
 import { MISTAKEN, type Life } from './legend.ts';
+import { wears } from './past.ts';
 import { strongest } from './sayings.ts';
 import { idOf, isHill, soulName, type SoulKey } from './souls.ts';
 import type { Detail, Tale, Telling, Truth } from './tale.ts';
@@ -92,11 +93,11 @@ function sightOf(d: Detail): Sight {
 }
 
 /** The reel for one story, as one town has it. */
-export function reelFrom(tale: Tale, hero: number, town: string, name: string | null): Reel {
+export function reelFrom(tale: Tale, hero: number, town: string, name: string | null, as: 0 | 1 = 0): Reel {
   const over = tale.deed === 'pass';
   const undoings = [...tale.tellings].reverse().map((telling, i, all): Undoing => {
     const from = telling.teller as SoulKey;
-    const [name, home] = ADDRESS[from] ?? [PASSING_THROUGH[from] ?? (isHill(from) ? soulName(idOf(from)) : from), ''];
+    const [name, home] = ADDRESS[from] ?? [PASSING_THROUGH[as === 1 && telling.teller === 'hood' ? 'hair' : from] ?? (isHill(from) ? soulName(idOf(from)) : from), ''];
     const [who, where] = [name, telling.fire ? (over ? ROUND_THE_OTHER : ROUND_THE_FIRE) : home];
     // Whatever had already been forgotten by the time it got to them.
     const gaps = all[i + 1]?.gaps ?? [];
@@ -117,11 +118,11 @@ export function reelFrom(tale: Tale, hero: number, town: string, name: string | 
 }
 
 /** What there is to pull on: the story that whatever they mostly call her came from. */
-export function reelOf(life: Life | undefined): Reel | null {
+export function reelOf(life: Life | undefined, as: 0 | 1 = 0): Reel | null {
   const here = life?.known.at(-1);
   const most = here && strongest(here.said)[0];
   const tale = most && life?.tales.findLast((t) => t.id === most.tale);
-  return life && here && tale ? reelFrom(tale, life.hero, here.town, here.name) : null;
+  return life && here && tale ? reelFrom(tale, life.hero, here.town, here.name, as) : null;
 }
 
 /** Where in it somebody is, so many seconds in: nought is the town, then one for every mouth, and then the truth. */
@@ -177,7 +178,7 @@ export function pulling(world: World, h: Hero, i: Intent): boolean {
   const pressed = (k: 'jump' | 'dodge' | 'strike' | 'ring' | 'glimpse'): boolean => i[k] && !h.held[k];
   if (!p) {
     if (!loose(world, h) || !pressed('glimpse') || !h.grounded || !STILL_ENOUGH.has(h.state)) return false;
-    const reel = reelOf(world.country?.life.find((l) => l.hero === h.id));
+    const reel = reelOf(world.country?.life.find((l) => l.hero === h.id), wears(world.past));
     if (!reel) return false;
     h.pull = { reel, t: 0, held: true, tapped: false, free: false, n: 0 };
     h.vel.x = h.vel.z = 0;

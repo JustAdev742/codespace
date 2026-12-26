@@ -27,9 +27,10 @@ export class Voice {
   private who: number | null = null;
   private till = -9;
   private text = '';
-  hears(world: World, who: number, text: string): void {
+  /** `was` is what they would have said, if there had never been anybody before her. The pictures only know that one. */
+  hears(world: World, who: number, text: string, was = text): void {
     this.who = who;
-    this.text = text;
+    this.text = was;
     this.till = world.t + long(text) + 0.55;
   }
   again(): void {
@@ -58,8 +59,8 @@ export class City extends Director {
     super.again();
     this.voice.again();
   }
-  hears(world: World, who: number, text: string): void {
-    this.voice.hears(world, who, text);
+  hears(world: World, who: number, text: string, was?: string): void {
+    this.voice.hears(world, who, text, was);
   }
 
   protected on(world: World): boolean {
