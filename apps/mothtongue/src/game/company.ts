@@ -152,7 +152,7 @@ const COMING = (k: Hearth): Angle => ({ from: at(k, 2.7, -6.0, 1.86), to: at(k, 
 /** Him, and over his head what he says. */
 const SAW = (k: Hearth): Angle => ({ from: at(k, -1.72, -2.5, 1.5), to: at(k, -0.42, 2.3, 1.66), fov: 41, by: drift(k, 0.02, 0.06), slow: 9, lamp: 'none', on: at(k, RING.him[0], RING.him[1], 1) });
 /** And nothing else. */
-const PICTURE = (k: Hearth): Angle => ({ from: at(k, 0.3, -1.7, 1.86), to: at(k, 0, RACK[1], HANGS + 0.17), fov: 34, by: drift(k, 0, 0.09, 0.02), slow: 4, lamp: 'none', on: at(k, 0, RACK[1], HANGS) });
+const PICTURE = (k: Hearth): Angle => ({ from: at(k, 0.3, -1.7, 1.86), to: at(k, 0, RACK[1], HANGS + 0.17), fov: 34, by: drift(k, 0, 0.09, 0.02), slow: 4, lamp: 'none', on: at(k, 0, RACK[1], HANGS), leaves: 1.2 });
 /** Over her head, and a long way behind it. */
 const HILL = (k: Hearth): Angle => {
   const p = upAt(LIGHTS_UP.s, LIGHTS_UP.q);

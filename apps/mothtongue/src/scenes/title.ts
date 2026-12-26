@@ -21,6 +21,7 @@
 import { CLEAR, Game } from '../game/game.ts';
 import { readLife, wordLeft } from '../game/keep.ts';
 import { openIt, pastFrom, soThere } from '../player/ahead.ts';
+import { sorry } from '../ui/sorry.ts';
 import { speed } from '../ui/speed.ts';
 
 /** Nobody has asked to be anywhere. */
@@ -28,7 +29,13 @@ const plain = (q: URLSearchParams): boolean => !['at', 'cries', 'said', 'deed', 
 
 export async function titleScene(q: URLSearchParams): Promise<void> {
   const seed = Number(q.get('seed') ?? CLEAR[0]);
-  const game = new Game(document.body, seed);
+  let game: Game;
+  try {
+    game = new Game(document.body, seed);
+  } catch (e) {
+    sorry(['This needs WebGL 2 to draw with,', 'and it can’t find any here.']);
+    throw e;
+  }
   Object.assign(window, { mothtongue: { game, input: game.input, canvas: game.canvas } });
   if (!q.has('still')) game.run();
   if (q.has('speed')) speed(game);

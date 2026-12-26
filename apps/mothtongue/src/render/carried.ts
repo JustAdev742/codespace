@@ -6,7 +6,7 @@ import type { Baked, Made } from '../sculpt/jobs.ts';
 import { BONE } from '../sculpt/rig.ts';
 import type { P3 } from '../sculpt/shape.ts';
 import type { ThingName } from '../sculpt/things.ts';
-import { geometryOf } from '../sculpt/workshop.ts';
+import { geometryOf } from './freight.ts';
 import { PASS, SEAT, type Upland } from '../sim/gap.ts';
 import { gap } from '../sim/upland.ts';
 import type { Hero, SimEvent, World } from '../sim/types.ts';

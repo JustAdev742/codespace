@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { Made } from '../sculpt/jobs.ts';
 import type { ThingName } from '../sculpt/things.ts';
-import { geometryOf } from '../sculpt/workshop.ts';
+import { geometryOf } from './freight.ts';
 import { PILGRIMS, SECOND, STEP } from '../sim/chair.ts';
 import type { AnyKey } from '../sim/souls.ts';
 import { ARCHWAY, BOARDS, CASEMENT, CHAIRS, DESK, FRAMES, HEARTH, HERS, HER_DOOR, HOUSES, LAST_CHAIR, PLINTH, ROOM, STALLS, STANDS_AT, STOOL, TROUGH, cityAt } from '../sim/city.ts';

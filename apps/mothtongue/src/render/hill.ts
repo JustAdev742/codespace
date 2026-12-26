@@ -10,7 +10,7 @@ import { pack } from '../sculpt/jobs.ts';
 import type { P3, Skin } from '../sculpt/kit.ts';
 import { BRONZE, NAME_BOARD, WRITTEN } from '../sculpt/thrums.ts';
 import type { ThingName } from '../sculpt/things.ts';
-import { geometryOf } from '../sculpt/workshop.ts';
+import { geometryOf } from './freight.ts';
 import { climbing, since, type First, type Part } from '../sim/first.ts';
 import { FROM_THE_GRASS, IN_THE_GRASS, OVER_THERE, UNDER_IT, overThere, swing } from '../sim/linen.ts';
 import {

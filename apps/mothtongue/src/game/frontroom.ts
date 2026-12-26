@@ -88,7 +88,7 @@ export class FrontRoom extends Director {
   private comesIn(world: World, h: Hero, says: string | null): Next {
     if (says === W.WHO_IS_THAT) return ['is that yours', () => ({ from: at(15.1, -3.75, 1.24), to: at(12.95, -2.05, 1.24), fov: 38, by: way(-0.04, 0.03), slow: 6, on: at(12.95, -2.1, 1.3), crowd: true }), true];
     if (says === W.IN[1]) return ['eleven', () => ({ from: at(12.62, -4.85, 1.0), to: at(15.1, -6.05, 0.6), fov: 43, by: way(0.09, 0), slow: 7, on: at(13.85, -5.95, 0.6), crowd: true }), true];
-    if (says === W.IN[2]) return ['tuesday', () => ({ from: at(14.42, -4.72, 0.98), to: at(THE_ONE.u, THE_ONE.v, 0.52), fov: 35, by: way(0.02, -0.05), slow: 6, on: at(THE_ONE.u, THE_ONE.v, 0.5), crowd: true }), true];
+    if (says === W.IN[2]) return ['tuesday', () => ({ from: at(14.42, -4.72, 0.98), to: at(THE_ONE.u, THE_ONE.v, 0.42), fov: 35, by: way(0.02, -0.05), slow: 6, on: at(THE_ONE.u, THE_ONE.v, 0.5), crowd: true }), true];
     if (says === W.IN[3]) return ['a stool', this.her, true];
     if (h.state === 'sit' || this.had('a stool')) return ['by the fire', this.two, true];
     void world;

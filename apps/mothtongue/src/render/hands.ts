@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { FINGERS, JOINTS, jointOf } from '../sculpt/hands.ts';
 import type { Made } from '../sculpt/jobs.ts';
-import { geometryOf } from '../sculpt/workshop.ts';
+import { geometryOf } from './freight.ts';
 import { lerp } from '../sim/vec.ts';
 import { Rig } from './rig.ts';
 
@@ -49,8 +49,8 @@ const RIGHT = FINGERS.map((f, i) => {
 /** The same, in a looking glass. */
 function mirrored(g: THREE.BufferGeometry): THREE.BufferGeometry {
   for (const name of ['position', 'normal']) {
-    const a = g.getAttribute(name) as THREE.BufferAttribute;
-    for (let i = 0; i < a.count; i++) a.setX(i, -a.getX(i));
+    const a = g.getAttribute(name) as THREE.BufferAttribute | undefined;
+    if (a) for (let i = 0; i < a.count; i++) a.setX(i, -a.getX(i));
   }
   const n = g.index as THREE.BufferAttribute;
   for (let i = 0; i < n.count; i += 3) {
@@ -80,6 +80,7 @@ export class Hands {
       seen.receiveShadow = true;
       for (const m of [seen, cast]) {
         m.frustumCulled = false;
+        m.boundingSphere = new THREE.Sphere();
         m.bind(rig.skeleton, new M4());
         this.group.add(m);
       }

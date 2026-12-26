@@ -15,6 +15,7 @@ import { WHEEL } from './bank.ts';
 import { stationAt, unroll } from './lane.ts';
 import { hash } from './noise.ts';
 import { LANE, PLASHES, night } from './paint.ts';
+import { dots } from './pocket.ts';
 
 /** Half as wide as the picture of the field is, in metres. */
 export const SPREAD = FIELD + 1;
@@ -224,7 +225,7 @@ interface Sheet {
   wet: Mark[];
 }
 const sheet = (w: number, h: number, frame: THREE.Vector4): Sheet => ({
-  map: new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 8 }),
+  map: new THREE.WebGLRenderTarget(dots(w), dots(h), { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: 8 }),
   frame,
   wet: [],
 });
@@ -288,6 +289,8 @@ export class Tracks {
     this.road.wet = [];
     this.wipe = true;
     if (world.first || world.upland) {
+      // There is a good deal of it, and nobody is going to be walking about on it. It will come back if somebody does.
+      this.field.map.dispose();
       if (this.hill && this.moors !== (world.upland !== null)) {
         this.hill.map.dispose();
         this.hill = null;

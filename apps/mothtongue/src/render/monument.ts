@@ -15,7 +15,7 @@ import { letters } from '../sculpt/sign.ts';
 import type { P3, Skin } from '../sculpt/shape.ts';
 import { knitted, metal, rock } from '../sculpt/skins.ts';
 import { cobble, pole, through } from '../sculpt/sweep.ts';
-import { geometryOf } from '../sculpt/workshop.ts';
+import { geometryOf } from './freight.ts';
 import { bonfire, makeHero } from '../sim/bonfire.ts';
 import type { Country } from '../sim/country.ts';
 import { goatOf, statureOf, worn, type Past, type Stature } from '../sim/past.ts';

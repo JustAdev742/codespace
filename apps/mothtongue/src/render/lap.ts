@@ -9,7 +9,7 @@ import { BONE } from '../sculpt/rig.ts';
 import type { P3, Rgb, Skin } from '../sculpt/shape.ts';
 import { leather, wool } from '../sculpt/skins.ts';
 import { pole, through } from '../sculpt/sweep.ts';
-import { geometryOf } from '../sculpt/workshop.ts';
+import { geometryOf } from './freight.ts';
 import { clamp, lerp, smooth } from '../sim/vec.ts';
 import type { Body } from './body.ts';
 import { noise3 } from './noise.ts';

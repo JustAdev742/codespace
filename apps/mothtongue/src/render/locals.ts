@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { HELD, type Held } from '../sculpt/held.ts';
 import type { Made, Puppet } from '../sculpt/jobs.ts';
 import type { ThingName } from '../sculpt/things.ts';
-import { geometryOf } from '../sculpt/workshop.ts';
+import { geometryOf } from './freight.ts';
 import { idOf, isStray, SOUL_KEYS, type AnyKey, type Soul } from '../sim/souls.ts';
 import type { World } from '../sim/types.ts';
 import { lerp, wrap } from '../sim/vec.ts';

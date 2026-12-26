@@ -96,8 +96,15 @@ export function trackY(i: number): number {
 
 /** Where the fire is that they will all be sitting round later. The ground there is as it was, down to the last inch. */
 const HEARTH = { x: -51.51, z: -53.06 };
-/** The track goes through the water, where anybody can see the bottom. */
-export const FORD = { s: -39.6, half: 2.5, wide: 11, level: -2.62 } as const;
+/** The track goes through the water, where anybody can see the bottom. There is more of it on the right, because on the left it would have got out. */
+export const FORD = { s: -39.6, half: 2.5, wide: 11, left: 6, level: -2.62 } as const;
+/** How far it is to the edge of it, and less than nothing for anybody who is over it. */
+function offTheEdge(s: number, q: number): number {
+  const bank = s > FORD.s ? 2.1 : 0;
+  const side = Math.abs(s - FORD.s) - FORD.half + 0.5 * Math.sin(q * 0.83 + bank) + 0.26 * Math.sin(q * 2.2 + bank * 2) + 0.1 * Math.sin(q * 5.3);
+  const end = -q - FORD.left + 0.3 * Math.sin(s * 1.3) + 0.12 * Math.sin(s * 3.1);
+  return side > 0 && end > 0 ? Math.hypot(side, end) : Math.max(side, end);
+}
 
 const known = remembered(lieOfIt);
 export function uplandY(x: number, z: number): number {
@@ -120,9 +127,10 @@ function lieOfIt(x: number, z: number): number {
   const off = Math.min(w.d, offWay(ROAD, x, z).d);
   y += fbm3(x * 0.085 + 2, 5, z * 0.085, 3) * 0.75 * smooth((off - 2.6) / 7);
   // Every stream there is up here comes down across the track, just there.
-  const bank = s > FORD.s ? 2.1 : 0;
-  const wet = Math.abs(s - FORD.s) - FORD.half + 0.5 * Math.sin(q * 0.83 + bank) + 0.26 * Math.sin(q * 2.2 + bank * 2) + 0.1 * Math.sin(q * 5.3);
-  if (Math.abs(q) < FORD.wide + 6) y = Math.min(y, lerp(FORD.level - 0.3, Math.max(y, FORD.level - 0.3), Math.max(smooth((wet + 0.5) / 1.6), smooth((Math.abs(q) - FORD.wide) / 5))));
+  const wet = offTheEdge(s, q);
+  if (q < FORD.wide + 6) y = Math.min(y, lerp(FORD.level - 0.3, Math.max(y, FORD.level - 0.3), Math.max(smooth((wet + 0.5) / 1.6), smooth((q - FORD.wide) / 5))));
+  // On the low side there is enough of a bank to keep it in, or there wouldn't be one.
+  if (wet < 14) y = Math.max(y, lerp(FORD.level - 0.3, FORD.level + 0.16 - 0.26 * Math.max(0, wet - 2.2) - smooth((q - 14) / 6), smooth((wet + 0.5) / 1.1)));
   // Other people's hills. There are none in the west, or it would be dark by now.
   const out = Math.hypot(s - 8, q + 24);
   if (out > 78) {
@@ -145,7 +153,7 @@ export const upAt = (s: number, q: number): Vec3 => {
 /** How deep it is there, if it is wet. */
 export const wetAt = (x: number, z: number): number => {
   const { s, q } = inGap({ x, z });
-  return Math.abs(s - FORD.s) < FORD.half + 1.4 && Math.abs(q) < FORD.wide + 3 ? Math.max(0, FORD.level - uplandY(x, z)) : 0;
+  return Math.abs(s - FORD.s) < FORD.half + 1.4 && q > -FORD.left - 1.4 && q < FORD.wide + 3 ? Math.max(0, FORD.level - uplandY(x, z)) : 0;
 };
 
 /** The top of it, for anybody who isn't going to go through. */
@@ -256,7 +264,7 @@ export function propsOfUpland(): Prop[] {
     { ...base('antlers', 'horns', 0.2), shape: 'standing', solid: 'hut', ...upAt(HUT.s, HUT.q - HUT.hq - 0.12), half: 0.75, y0: 2.08, y1: 3.0, gap: [0.55, 2.4] },
     { ...base('oldgate', 'iron', 0.3), shape: 'standing', solid: 'oldgate', ...upAt(OLD_GATE.s, OLD_GATE.q), half: OLD_GATE.half, y0: 0.1, y1: OLD_GATE.high, gap: [0.6, 3.2] },
     { ...base('mist', 'ghost', 0.1), shape: 'pool', solid: null, ...upAt(HOLLOW.s, HOLLOW.q), yaw: 0, hx: 0, hz: 0, r: HOLLOW.r, over: true },
-    { ...base('ford', 'water', 0.1), shape: 'pool', solid: null, ...gap(FORD.s, 0), y: FORD.level, yaw: gapYaw(), hx: FORD.wide, hz: FORD.half, r: 0, over: false },
+    { ...base('ford', 'water', 0.1), shape: 'pool', solid: null, ...gap(FORD.s, (FORD.wide - FORD.left) / 2), y: FORD.level, yaw: gapYaw(), hx: (FORD.wide + FORD.left) / 2, hz: FORD.half, r: 0, over: false },
     // Whoever is standing nearest to her. It is never the same person for long.
     { ...base('somebody', 'twin', -1.1), shape: 'standing', solid: null, ...upAt(QUEUE.first, 0), half: 0.24, y0: 0.5, y1: 1.72, gap: [0.5, 1.9] },
     { ...base('moon', 'wings', 0.9), shape: 'sky', solid: null, az: MOON.az, el: MOON.el, size: MOON.size },

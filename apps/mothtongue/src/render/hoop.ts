@@ -10,6 +10,7 @@ import type { CryId, Eyes, Hero, World } from '../sim/types.ts';
 import { clamp, flat, smooth } from '../sim/vec.ts';
 import { HEADS, putFace, sheet, type Board, type Sheet } from './draft.ts';
 import { GOLD_LAYER } from './set.ts';
+import { stuffOf } from './freight.ts';
 import { LAYER } from './textures.ts';
 import type { Told } from './told.ts';
 
@@ -379,9 +380,14 @@ export class Hoop {
     this.board = board;
     wood.layers.set(layer);
     // It is always held up to the light.
-    const bake = wood.geometry.getAttribute('aBake');
-    const of = wood.geometry.getAttribute('aSurf');
-    for (let i = 0; i < bake.count; i++) bake.setY(i, Math.floor(of.getX(i)) === LAYER.wood ? 0.3 : 0.05);
+    const { userData } = wood.geometry;
+    if (!userData.held) {
+      const bake = wood.geometry.getAttribute('aBake').clone();
+      const of = wood.geometry.getAttribute('aSurf');
+      for (let i = 0; i < bake.count; i++) bake.setY(i, stuffOf(of.getX(i)) === LAYER.wood ? 0.3 : 0.05);
+      wood.geometry.setAttribute('aBake', bake);
+      userData.held = true;
+    }
     wood.castShadow = false;
     this.pic = satin(this.target);
     const disc = new THREE.Mesh(new THREE.CircleGeometry(0.5, 56), this.pic);

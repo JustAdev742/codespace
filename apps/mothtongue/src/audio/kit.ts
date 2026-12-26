@@ -1,12 +1,19 @@
 // Fetches sounds from the back room as they are finished, and voices as they are needed.
 
 import type { SungLine } from './chorus.ts';
-import { RATE } from './dsp.ts';
+import { RATE, folded, type Folded } from './dsp.ts';
 import type { Name } from './sounds.ts';
 import type { Manner } from './voice.ts';
 
 export type Ask = { kind: 'bake'; name: Name; n: number } | { kind: 'speak'; id: number; who: number; text: string; how: Manner } | { kind: 'sing'; id: number; line: SungLine };
-export type Reply = { kind: 'bake'; name: Name; n: number; x: Float32Array } | { kind: 'speak'; id: number; x: Float32Array };
+export type Reply = ({ kind: 'bake'; name: Name; n: number } & Folded) | { kind: 'speak'; id: number; x: Float32Array };
+
+const unfolded = (ctx: BaseAudioContext, { x, peak }: Folded): AudioBuffer => {
+  const b = ctx.createBuffer(1, x.length, RATE);
+  const to = b.getChannelData(0);
+  for (let i = 0; i < x.length; i++) to[i] = ((x[i] as number) / 32767) * peak;
+  return b;
+};
 
 const bufferOf = (ctx: BaseAudioContext, x: Float32Array): AudioBuffer => {
   const b = ctx.createBuffer(1, x.length, RATE);
@@ -15,7 +22,7 @@ const bufferOf = (ctx: BaseAudioContext, x: Float32Array): AudioBuffer => {
 };
 
 export class Kit {
-  private readonly raw = new Map<string, Float32Array>();
+  private readonly raw = new Map<string, Folded>();
   private readonly made = new Map<string, AudioBuffer>();
   private readonly voices = new Map<string, Promise<Float32Array>>();
   private readonly waiting = new Map<number, (x: Float32Array) => void>();
@@ -39,7 +46,7 @@ export class Kit {
       this.worker = null;
       for (const j of jobs) {
         if (this.raw.has(`${j.name}${j.n}`)) continue;
-        this.raw.set(`${j.name}${j.n}`, bake(j.name, j.n));
+        this.raw.set(`${j.name}${j.n}`, folded(bake(j.name, j.n)));
         this.done++;
         if (this.done % 6 === 0) await new Promise((r) => setTimeout(r));
       }
@@ -54,7 +61,7 @@ export class Kit {
           this.waiting.delete(m.id);
           return;
         }
-        this.raw.set(`${m.name}${m.n}`, m.x);
+        this.raw.set(`${m.name}${m.n}`, { x: m.x, peak: m.peak });
         if (++this.done >= this.of) resolve();
       };
       w.onerror = () => {
@@ -71,7 +78,7 @@ export class Kit {
     if (!b) {
       const x = this.raw.get(key);
       if (!x) return null;
-      b = bufferOf(ctx, x);
+      b = unfolded(ctx, x);
       this.made.set(key, b);
       this.raw.delete(key);
     }

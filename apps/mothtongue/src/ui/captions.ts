@@ -87,12 +87,13 @@ export interface Round {
   low: number;
 }
 
-/** The same, but squarer: its middle, its bottom, its width and its height. */
+/** The same, but squarer: its middle, its bottom, its width and its height. Unless it is round after all, and has nothing in its corners. */
 export interface Box {
   x: number;
   y: number;
   w: number;
   h: number;
+  round?: boolean;
 }
 
 interface Rect {
@@ -100,6 +101,7 @@ interface Rect {
   t: number;
   r: number;
   b: number;
+  round?: boolean;
 }
 
 /** Two people can talk at once and be followed. Three can't, with a fight going on. */
@@ -112,10 +114,16 @@ const LAP = 0.82;
 const OVER = 16;
 const SVG = 'http://www.w3.org/2000/svg';
 
-const rect = (b: Box): Rect => ({ l: b.x - b.w / 2, r: b.x + b.w / 2, t: b.y - b.h, b: b.y });
+const rect = (b: Box): Rect => ({ l: b.x - b.w / 2, r: b.x + b.w / 2, t: b.y - b.h, b: b.y, round: b.round });
 /** How much of `a` is under `b`: 0 to 1. */
 const under = (a: Rect, b: Rect): number => (Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t))) / Math.max(1, (a.r - a.l) * (a.b - a.t));
 const within = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(Math.max(lo, hi), v));
+/** Whether `a` is on top of `f`, or as good as. */
+const atop = (a: Rect, f: Rect): boolean => {
+  if (!f.round) return a.l < f.r + 5 && a.r > f.l - 5 && a.t < f.b + 5 && a.b > f.t - 5;
+  const [x, y] = [(f.l + f.r) / 2, (f.t + f.b) / 2];
+  return Math.hypot(within(x, a.l, a.r) - x, within(y, a.t, a.b) - y) < (f.r - f.l) / 2 + 5;
+};
 
 /** What a line of a song looks like: how high each syllable goes, as a share of how high any of them do. */
 export function staveOf(l: SungLine): Stave {
@@ -315,7 +323,7 @@ export class Captions {
   private cost(c: Caption, p: Place, s: Spot | null, size: number, full: readonly Rect[], her: readonly Rect[], poles: readonly Rect[], faces: readonly Rect[]): number {
     const [W, H] = [page.w, page.h];
     const { x, y, all } = this.lie(c, p, s, size);
-    if (full.some((f) => all.l < f.r + 5 && all.r > f.l - 5 && all.t < f.b + 5 && all.b > f.t - 5)) return Infinity;
+    if (full.some((f) => atop(all, f))) return Infinity;
     let n = 0;
     // Either of theirs can be anywhere; anybody else's, and anything's, had better not be on top of them.
     if (c.who >= 0 || c.who < -2) {
@@ -369,6 +377,27 @@ export class Captions {
     return n;
   }
 
+  /** Right up against whatever there is in the way, on every side of it. */
+  private beside(c: Caption, s: Spot | null, size: number, full: readonly Rect[]): Place[] {
+    const [W, H] = [page.w, page.h];
+    const [w, h] = [c.w * size, c.h * size];
+    const far = c.face ? parseFloat(c.face.style.width) * LAP * size : 0;
+    const out: Place[] = [];
+    for (const f of full) {
+      if (s && !s.behind) {
+        const m = s.mouth ? s.mouth.y - s.y : s.r;
+        for (const x of [f.l - 8 - w / 2, f.r + 8 + w / 2]) for (const k of [0, 0.5, 1]) out.push({ kind: 'near', x: x - s.x, y: m + h * k, face: 0 });
+        for (const y of [f.t - 8, f.b + 8 + h]) for (const x of [0, -0.36 * w, 0.36 * w]) out.push({ kind: 'near', x, y: y - s.y, face: 0 });
+      }
+      if (c.who >= 0 || c.face)
+        for (const end of [-1, 1] as const) {
+          for (const x of [f.l - 8 - w / 2 - (end > 0 ? far : 0), f.r + 8 + w / 2 + (end < 0 ? far : 0)]) for (const y of [0.2, 0.4, 0.6, 0.8, 1]) out.push({ kind: 'edge', x, y: H * y, face: end });
+          for (const y of [f.t - 8, f.b + 8 + h]) for (const x of [0.5, 0.3, 0.7]) out.push({ kind: 'edge', x: W * x, y, face: end });
+        }
+    }
+    return out;
+  }
+
   /** `others` are words that are up already, and that would have to get out of the way. */
   private choose(c: Caption, s: Spot | null, size: number, full: readonly Rect[], her: readonly Rect[], poles: readonly Rect[], faces: readonly Rect[], others: readonly Rect[]): Place {
     const [W, H] = [page.w, page.h];
@@ -391,14 +420,17 @@ export class Captions {
     }
     let best = tries[0] ?? { kind: 'low', x: W / 2, y: H * 0.93, face: 0 as const };
     let least = Infinity;
-    for (const p of tries) {
+    const weigh = (p: Place): void => {
       let n = this.cost(c, p, s, size, full, her, poles, faces);
       if (n < least && others.length) {
         const { all } = this.lie(c, p, s, size);
         if (others.some((o) => under(all, o) > 0)) n += 0.6;
       }
       if (n < least) [least, best] = [n, p];
-    }
+    };
+    tries.forEach(weigh);
+    // Everywhere it would have liked to be is on top of something.
+    if (least === Infinity) this.beside(c, s, size, full).forEach(weigh);
     return best;
   }
 

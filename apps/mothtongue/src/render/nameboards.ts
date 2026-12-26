@@ -14,7 +14,7 @@ import { brushOn, letters } from '../sculpt/sign.ts';
 import { rock, timber } from '../sculpt/skins.ts';
 import { INN, signFace } from '../sculpt/slub.ts';
 import { board, pole, through } from '../sculpt/sweep.ts';
-import { geometryOf } from '../sculpt/workshop.ts';
+import { geometryOf } from './freight.ts';
 import { worn, type Past } from '../sim/past.ts';
 import { Capital } from '../sim/sayings.ts';
 import type { ThingId } from '../sim/tale.ts';

@@ -7,6 +7,7 @@
 
 import * as THREE from 'three';
 import type { P3 } from '../sculpt/shape.ts';
+import { stuffs } from './freight.ts';
 import { AIR, AIRS, BROUGHT, PLASTER, TUNNEL, night, paint } from './paint.ts';
 import { ACT, type Shadow } from './shadow.ts';
 import { LAYER } from './textures.ts';
@@ -574,6 +575,49 @@ function pick(p: Pattern, chain: number[][], many: number): Row[] {
   return out;
 }
 
+/*
+ * These two are out here because anything in the same room as a shader that hasn't been needed yet is kept for as long
+ * as the shader is: every pattern there had ever been was still in a drawer, and it came to a hundred megabytes.
+ */
+
+/** Every stitch, dealt out like cards, so that the first third of them is a fair sample of the whole. */
+function threaded(g: THREE.BufferGeometry, p: Pattern): void {
+  const deal = strideFor(p.count);
+  const put = (name: string, a: ArrayLike<number>, n: number): void => {
+    const out = new Float32Array(a.length);
+    for (let i = 0; i < p.count; i++) for (let k = 0; k < n; k++) out[((i * deal) % p.count) * n + k] = a[i * n + k] as number;
+    g.setAttribute(name, new THREE.InstancedBufferAttribute(out, n));
+  };
+  put('iPos', p.pos, 4);
+  put('iDir', p.dir, 4);
+  put('iNor', p.nor, 4);
+  put('iCol', p.col, 4);
+  put('iBone', p.bone, 4);
+  put('iOn', p.on, 1);
+}
+
+/** And the cloth that goes underneath. */
+function cut(p: Pattern): THREE.BufferGeometry {
+  const c = new THREE.BufferGeometry();
+  c.setAttribute('position', new THREE.Float32BufferAttribute(p.cp, 3));
+  c.setAttribute('normal', new THREE.Float32BufferAttribute(p.cn, 3));
+  c.setAttribute('color', new THREE.Float32BufferAttribute(p.cc, 3));
+  c.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(p.cs, 4));
+  c.setAttribute('skinWeight', new THREE.Float32BufferAttribute(p.cw, 4));
+  c.setAttribute('aSew', new THREE.Float32BufferAttribute(p.co, 4));
+  const n = p.cp.length / 3;
+  const surf = new Float32Array(n * 4);
+  const bake = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    surf.set([LAYER.weave, 3.2, 0.95, 0.15], i * 4);
+    bake.set([1, 0], i * 2);
+  }
+  c.setAttribute('aSurf', stuffs(surf));
+  c.setAttribute('aBake', new THREE.BufferAttribute(bake, 2));
+  c.setIndex(p.ci);
+  return c;
+}
+
 const HERE = new THREE.Matrix4();
 const EVERYWHERE = new THREE.Sphere(new THREE.Vector3(), Infinity);
 
@@ -647,21 +691,8 @@ export class Embroidery {
     const g = p instanceof Embroidery ? lentStitches(p.thread.geometry) : stitchGeometry();
     if (p instanceof Embroidery) this.rows = o.again ? p.rows : [];
     else {
-      // Dealt out like cards, so that the first third of them is a fair sample of the whole.
-      const deal = strideFor(p.count);
-      const chain = p.chain();
-      this.rows = pick(p, chain, o.loose ?? 0);
-      const put = (name: string, a: ArrayLike<number>, n: number): void => {
-        const out = new Float32Array(a.length);
-        for (let i = 0; i < p.count; i++) for (let k = 0; k < n; k++) out[((i * deal) % p.count) * n + k] = a[i * n + k] as number;
-        g.setAttribute(name, new THREE.InstancedBufferAttribute(out, n));
-      };
-      put('iPos', p.pos, 4);
-      put('iDir', p.dir, 4);
-      put('iNor', p.nor, 4);
-      put('iCol', p.col, 4);
-      put('iBone', p.bone, 4);
-      put('iOn', p.on, 1);
+      this.rows = pick(p, p.chain(), o.loose ?? 0);
+      threaded(g, p);
     }
     g.instanceCount = p.count;
     this.thread = new THREE.Mesh(
@@ -705,25 +736,7 @@ export class Embroidery {
       }),
     );
 
-    const c = p instanceof Embroidery ? p.cloth.geometry : new THREE.BufferGeometry();
-    if (!(p instanceof Embroidery)) {
-      c.setAttribute('position', new THREE.Float32BufferAttribute(p.cp, 3));
-      c.setAttribute('normal', new THREE.Float32BufferAttribute(p.cn, 3));
-      c.setAttribute('color', new THREE.Float32BufferAttribute(p.cc, 3));
-      c.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(p.cs, 4));
-      c.setAttribute('skinWeight', new THREE.Float32BufferAttribute(p.cw, 4));
-      c.setAttribute('aSew', new THREE.Float32BufferAttribute(p.co, 4));
-      const n = p.cp.length / 3;
-      const surf = new Float32Array(n * 4);
-      const bake = new Float32Array(n * 2);
-      for (let i = 0; i < n; i++) {
-        surf.set([LAYER.weave, 3.2, 0.95, 0.15], i * 4);
-        bake.set([1, 0], i * 2);
-      }
-      c.setAttribute('aSurf', new THREE.BufferAttribute(surf, 4));
-      c.setAttribute('aBake', new THREE.BufferAttribute(bake, 2));
-      c.setIndex(p.ci);
-    }
+    const c = p instanceof Embroidery ? p.cloth.geometry : cut(p);
     const own = { uCoverNow: this.now, uLash: this.lash, uOn: this.on };
     this.cloth = new THREE.SkinnedMesh(
       c,

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { Made } from '../sculpt/jobs.ts';
 import type { ThingName } from '../sculpt/things.ts';
-import { geometryOf } from '../sculpt/workshop.ts';
+import { geometryOf } from './freight.ts';
 import { BACKCLOTH, BALES, PENS, RIG, STAGE, STALL, STILE } from '../sim/fairground.ts';
 import type { World } from '../sim/types.ts';
 import { uplandY } from '../sim/upland.ts';

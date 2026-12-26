@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { JARS } from '../sculpt/clutter.ts';
 import { BONE } from '../sculpt/rig.ts';
 import type { ThingName } from '../sculpt/things.ts';
-import { geometryOf } from '../sculpt/workshop.ts';
+import { geometryOf } from './freight.ts';
 import type { Made } from '../sculpt/jobs.ts';
 import { lampAt } from '../sim/country.ts';
 import { DROVERS } from '../sim/drove.ts';
@@ -128,6 +128,13 @@ const OTHERS: readonly (readonly [AnyKey, number, number])[] = [
   ['nettle', 0.74, 0.3],
 ];
 
+/** Everything that somebody may turn out to have to draw, some night or other, long after it was all put up. */
+export const DRAWN: ReadonlySet<ThingName> = new Set<ThingName>([
+  'lamplow', 'lamphigh', 'lampcart', 'stump', 'pedlar', 'keg', 'jars', 'keelup', 'hearthring', 'tollhut', 'log', 'hurdle', 'sheep',
+  'goatslung', 'logs', 'brazier', 'thorn', 'lantern', 'scythes', 'scarecrow', 'leftboot', 'piedish', 'lamb', 'stagehorns', 'oldgate',
+  'townwall', 'inn', 'cottage', 'leafL', 'leafR', 'countwall', 'lowhouse', 'lowinn', 'countstool',
+]);
+
 export class Tellers {
   readonly views = VIEW;
   readonly cam = new THREE.PerspectiveCamera(20, TELLER_WIDE, 0.4, 260);
@@ -158,7 +165,7 @@ export class Tellers {
 
   /** There is another side to the hill. */
   uphill(made: Record<ThingName, Made>): void {
-    this.made = made;
+    this.made = { ...made, ...Object.fromEntries([...DRAWN].filter((n) => this.made[n]).map((n) => [n, this.made[n]])) };
   }
 
   private set(key: SoulKey): Stand {

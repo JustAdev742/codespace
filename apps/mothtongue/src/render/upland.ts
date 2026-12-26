@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { Made } from '../sculpt/jobs.ts';
 import type { ThingName } from '../sculpt/things.ts';
-import { geometryOf } from '../sculpt/workshop.ts';
+import { geometryOf } from './freight.ts';
 import { lampAt } from '../sim/country.ts';
 import { DROVERS } from '../sim/drove.ts';
 import { RACK, RING, hearthOf } from '../sim/fire.ts';
@@ -99,7 +99,7 @@ function coat(x: number, z: number, y: number, ways: number): Coat {
     bare = smooth(0.5 - (stood + rough * 1.5) * 1.05);
   }
   // Wherever it is too steep for anything to stand on, nothing has.
-  const wet = Math.max(Math.abs(s - FORD.s) - FORD.half - 0.6, Math.abs(q) - FORD.wide - 1.2);
+  const wet = Math.max(Math.abs(s - FORD.s) - FORD.half - 0.6, q - FORD.wide - 1.2, -q - FORD.left - 0.8);
   if (wet < 2.4) bare = Math.max(bare, smooth(0.62 - wet * 0.4 + rough));
   if (Math.hypot(s - TARN.s, q - TARN.q) < 14) bare = Math.max(bare, smooth((TARN.level + 0.55 - y + rough * 0.5) / 0.7));
   const foot = footOf(x, z);
@@ -151,7 +151,7 @@ function plant(): THREE.InstancedMesh[] {
   const free = (x: number, z: number, clear = 1.7): boolean => {
     const { s, q } = inGap({ x, z });
     if (stood(s, q) || offWay(TRACK, x, z).d < clear || offWay(DROVE, x, z).d < clear + 0.3 || footOf(x, z) < 0.14 || fairground(x, z) < 0.4) return false;
-    if (Math.abs(s - FORD.s) < FORD.half + 0.7 && Math.abs(q) < FORD.wide + 2) return false;
+    if (Math.abs(s - FORD.s) < FORD.half + 0.7 && q > -FORD.left - 0.7 && q < FORD.wide + 2) return false;
     // Nothing grows on rock but what the rock has already got. It is only rock as far as the bottom of it.
     return !(ridgeAt(s) > 0.02 && ((q < NORTH - 0.1 && q > -44) || (Math.abs(s) < 17.6 ? q > 6.3 : q > 7.3)));
   };
@@ -200,7 +200,7 @@ function plant(): THREE.InstancedMesh[] {
   for (let i = 0; i < 260; i++) {
     n++;
     const side = i % 2 ? 1 : -1;
-    const p = i < 170 ? gap(FORD.s + side * (FORD.half + 0.2 + 0.9 * (hash(n + 72000) - 0.4)), lerp(-15, 15, hash(n + 71000))) : (() => { const a = hash(n + 71000) * 6.283; const r = 6.6 + 1.6 * hash(n + 72000); return gap(TARN.s + Math.sin(a) * r, TARN.q + Math.cos(a) * r); })();
+    const p = i < 40 ? gap(FORD.s + lerp(-2.7, 2.7, hash(n + 71000)), -FORD.left - 0.9 * (hash(n + 72000) - 0.45)) : i < 170 ? gap(FORD.s + side * (FORD.half + 0.2 + 0.9 * (hash(n + 72000) - 0.4)), lerp(-FORD.left, 15, hash(n + 71000))) : (() => { const a = hash(n + 71000) * 6.283; const r = 6.6 + 1.6 * hash(n + 72000); return gap(TARN.s + Math.sin(a) * r, TARN.q + Math.cos(a) * r); })();
     const level = i < 170 ? FORD.level : TARN.level;
     const y = uplandY(p.x, p.z);
     if (y > level + 0.5 || y < level - 0.4 || offWay(TRACK, p.x, p.z).d < 2.7 || fbm3(p.x * 0.3, side, p.z * 0.3, 2) < -0.1) continue;
@@ -318,6 +318,10 @@ const LAMPLIGHT = new THREE.Color('#ffbe74');
 const WINDOW = new THREE.Color('#ffb060');
 
 const glsl = (c: readonly number[]): string => `vec3(${c.map((v) => v.toFixed(4)).join(', ')})`;
+/** The ways that are on and over up here, for anything that is worked out where it is drawn. */
+const wayOf = (s: number, q: number): string => `vec2(${(gap(s, q).x - gap(0, 0).x).toFixed(5)}, ${(gap(s, q).z - gap(0, 0).z).toFixed(5)})`;
+const [ACROSS, ALONG_IT] = [wayOf(1, 0), wayOf(0, 1)];
+
 /**
  * Somebody has been all over it with a brush, one handful of grass at a time. Heather and bracken each stop at an edge of
  * their own. Where it is steep the sheep have worn it into steps, and where it is steeper than that it is stone.
@@ -365,7 +369,9 @@ const TUFTS = /* glsl */ `
   // Where the water comes down across the track the ground is darker for a hand's breadth, and there is a line that can't keep still.
   vec2 beck = vSpot.xz - vec2(${gap(FORD.s, 0).x.toFixed(3)}, ${gap(FORD.s, 0).z.toFixed(3)});
   float over = vSpot.y + vSpot.w - ${FORD.level.toFixed(3)};
-  float there = smoothstep(16.0, 13.0, length(beck));
+  float across = abs(dot(beck, ${ACROSS}));
+  float left = -dot(beck, ${ALONG_IT});
+  float there = smoothstep(16.0, 13.0, length(beck)) * smoothstep(4.4, 3.7, across) * smoothstep(${(FORD.left + 2.1).toFixed(2)}, ${(FORD.left + 1.3).toFixed(2)}, left);
   float damp = there * smoothstep(0.2, 0.02, over);
   diffuseColor.rgb *= 1.0 - 0.55 * damp;
   roughnessFactor = mix(roughnessFactor, 0.34, damp);
@@ -473,7 +479,7 @@ export class UplandSet {
 
     g.add(...land);
     // The water comes down across the track, and there is some at the bottom of the dip that hasn't been told.
-    const beck = makeRiver({ at: (t) => gap(FORD.s + 0.5 * Math.sin(t * 9 + 1), lerp(17, -17, t)), half: (x, z) => 3.5 + 0.9 * smooth((Math.abs(inGap({ x, z }).q) - 7) / 5), level: FORD.level, town: false, under: 2 });
+    const beck = makeRiver({ at: (t) => gap(FORD.s + 0.25 * Math.sin(t * 9 + 1), lerp(17, -FORD.left - 1.3, t)), half: (x, z) => 4.1 + 0.5 * smooth((inGap({ x, z }).q - 7) / 5), level: FORD.level, town: false, under: 2, ford: { ...gap(FORD.s, 0), ax: gap(1, 0).x - gap(0, 0).x, az: gap(1, 0).z - gap(0, 0).z, half: 4.2, end: FORD.left + 1.2 } });
     const tarn = makeRiver({ at: (t) => gap(TARN.s + lerp(-11, 11, t), TARN.q + 2 * Math.sin(t * 3)), half: () => TARN.half, level: TARN.level, town: false, under: 3 });
     g.add(beck, tarn);
 

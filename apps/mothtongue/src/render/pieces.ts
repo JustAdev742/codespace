@@ -26,6 +26,9 @@ export interface Piece {
   fits: readonly boolean[];
 }
 
+/** Where it all goes, once it has been sewn. There is a great deal more in the pattern than there is in the piece. */
+export type Fitting = Omit<Piece, 'pattern'>;
+
 /** One side of it. There is only the one pair, and there are two people. */
 export const halfOf = (p: Piece, m: 1 | -1): Piece => ({ ...p, pattern: p.pattern.half(m) });
 

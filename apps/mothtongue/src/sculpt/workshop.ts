@@ -1,8 +1,7 @@
 // Several pairs of hands. Falls back to one if the browser won't lend any.
 
-import * as THREE from 'three';
-import type { Baked, Job, Made, Paint, Puppet } from './jobs.ts';
-import { fetchMade, keepMade } from './shelf.ts';
+import type { Job, Made, Paint, Puppet } from './jobs.ts';
+import { fetchMade, keepMade, lacking } from './shelf.ts';
 
 const nameOf = (j: Job): string => (j.kind === 'hero' || j.kind === 'heir' || j.kind === 'friend' || j.kind === 'player' || j.kind === 'hands' ? j.kind : j.kind === 'folk' ? `folk${j.id}` : j.kind === 'soul' ? `soul-${j.key}` : j.kind === 'paint' ? `paint${j.layer}` : j.name);
 
@@ -24,6 +23,18 @@ async function finish<T extends Made | Paint>(jobs: readonly Job[], onEach?: (do
 export const sculptAll = (jobs: readonly Job[], onEach?: (done: number, of: number) => void, most = 6): Promise<Made[]> => finish<Made>(jobs, onEach, most);
 
 export const mixPaint = async (layers: number): Promise<Uint8Array[]> => (await finish<Paint>(Array.from({ length: layers }, (_, layer): Job => ({ kind: 'paint', layer })))).map((p) => p.paint);
+
+/** Sees to it that everything on the list will be on the shelf by the time it is wanted, and keeps hold of none of it. */
+export async function sculptAhead(jobs: readonly Job[], most = 2): Promise<void> {
+  const names = new Set(await lacking(jobs.map(nameOf)));
+  const list = jobs.filter((j) => names.delete(nameOf(j)));
+  for (let i = 0; i < list.length; i += AT_ONCE) {
+    const some = list.slice(i, i + AT_ONCE);
+    const made = await sculptNow(some, undefined, most);
+    await keepMade(some.map((j, n) => [nameOf(j), made[n] as Made] as const));
+  }
+}
+const AT_ONCE = 8;
 
 async function sculptNow(jobs: readonly Job[], onEach?: (done: number, of: number) => void, most = 6): Promise<(Made | Paint)[]> {
   const out: (Made | Paint)[] = [];
@@ -89,20 +100,3 @@ async function sculptNow(jobs: readonly Job[], onEach?: (done: number, of: numbe
 }
 
 export const isPuppet = (m: Made): m is Puppet => 'rest' in m;
-
-export function geometryOf(b: Baked): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry();
-  const f = (name: string, a: Float32Array, n: number): void => {
-    if (a.length > 0) g.setAttribute(name, new THREE.BufferAttribute(a, n));
-  };
-  f('position', b.position, 3);
-  f('normal', b.normal, 3);
-  f('color', b.color, 3);
-  f('aSurf', b.surf, 4);
-  f('aBake', b.bake, 2);
-  if (b.skinIndex.length > 0) g.setAttribute('skinIndex', new THREE.BufferAttribute(b.skinIndex, 4));
-  f('skinWeight', b.skinWeight, 4);
-  g.setIndex(new THREE.BufferAttribute(b.index, 1));
-  if (b.less) g.userData.less = b.less;
-  return g;
-}

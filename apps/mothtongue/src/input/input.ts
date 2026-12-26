@@ -66,6 +66,13 @@ const written = (codes: readonly string[], act: Act): string => {
 };
 /** The one to put on a tag, for any of the things that have tags. */
 export const tagOf = (act: Press, on: Board | { pad: string }): string => (typeof on === 'string' ? written(binds[on][act], act) : padName(on.pad, binds.pad[act][0] ?? 0));
+/** And on whatever she is walked about with: up the page, down it, and to either side. */
+export const waysOf = (on: Board): { up: string; down: string; left: string; right: string } => ({
+  up: written(binds[on].forward, 'forward'),
+  down: written(binds[on].back, 'back'),
+  left: written(binds[on].left, 'left'),
+  right: written(binds[on].right, 'right'),
+});
 
 /** For anybody who would sooner press a thing once than hold it down: on, until it is pressed again. */
 export class Latch {

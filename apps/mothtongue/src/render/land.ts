@@ -6,6 +6,7 @@ import { WATER, landY, offRiver, riverAt, riverHalf } from '../sim/lie.ts';
 import { ALONG, BRIDGE, DOCK, GATE, OUT, SQUARE, beside, inTown, quayAt } from '../sim/valley.ts';
 import { clamp, lerp, offWay, smooth } from '../sim/vec.ts';
 import { EDGE, cakeY, drawnY, laneY, roadside } from './bank.ts';
+import { packed, shaped } from './freight.ts';
 import { countryAt } from './lane.ts';
 import { fbm3, hash, noise3 } from './noise.ts';
 import { AIR, AIRS, DRAWN_BACK, RINGS, SKIES, SKY_IN, night, paint } from './paint.ts';
@@ -151,20 +152,12 @@ export function makeLand(): THREE.Mesh[] {
       cake[s] = out;
     });
   }
-  const shared = {
-    position: new THREE.Float32BufferAttribute(pos, 3),
-    normal: new THREE.Float32BufferAttribute(nor, 3),
-    color: new THREE.Float32BufferAttribute(col, 3),
-    aSurf: new THREE.Float32BufferAttribute(surf, 4),
-    aBake: new THREE.Float32BufferAttribute(bake, 2),
-  };
+  const shared = packed({ position: pos, normal: nor, color: col, surf, bake });
   return cake.map((idx) => {
     const box = new THREE.Box3();
     const v = new THREE.Vector3();
     for (const a of idx) box.expandByPoint(v.fromArray(pos, a * 3));
-    const g = new THREE.BufferGeometry();
-    for (const [k, a] of Object.entries(shared)) g.setAttribute(k, a);
-    g.setIndex(idx);
+    const g = shaped(shared, idx);
     g.boundingBox = box;
     g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
     const m = new THREE.Mesh(g, mat);
@@ -256,13 +249,15 @@ export interface Course {
   town: boolean;
   /** How far under each bank the water goes on. */
   under?: number;
+  /** Where people walk through it, if it is one that has heard how good she is to rivers: the middle, which way is across, how far that is, and how far it is to the end of it. */
+  ford?: { x: number; z: number; ax: number; az: number; half: number; end: number };
 }
 /** What is standing or floating in it that has a reflection: the middle of it, which way round it is, and how far it reaches each way, and up. */
 export const STANDING: { at: THREE.Vector4; size: THREE.Vector4 }[] = Array.from({ length: 3 }, () => ({ at: new THREE.Vector4(0, 0, 1, 0), size: new THREE.Vector4(0, 0, 0, 0) }));
 const PAST_THE_TOWN: Course = { at: riverAt, half: (x) => riverHalf(x) + 1.6, level: WATER, town: true };
 
 /** The river, which is mostly the moon. It comes right in under the quay, and into the bite that was taken out of it for the boats. */
-export function makeRiver({ at: goes, half, level, town, under = 0 }: Course = PAST_THE_TOWN): THREE.Mesh {
+export function makeRiver({ at: goes, half, level, town, under = 0, ford }: Course = PAST_THE_TOWN): THREE.Mesh {
   const n = 90;
   const pos: number[] = [];
   const uv: number[] = [];
@@ -311,7 +306,7 @@ export function makeRiver({ at: goes, half, level, town, under = 0 }: Course = P
   hole.setIndex(web);
   const water = (which: number): THREE.ShaderMaterial => new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
-    defines: { ...(town ? { TOWN: 1 } : {}), ...(which < 0 ? {} : { HOLE: which }) },
+    defines: { ...(town ? { TOWN: 1 } : {}), ...(town || ford ? { WALLED: 1 } : {}), ...(which < 0 ? {} : { HOLE: which }) },
     uniforms: { uStuff: night.uStuff, uTime: night.uTime, uPlash: night.uPlash, uParted: night.uParted, ...AIRS, ...SKIES, ...(town ? {} : { uAfloat: { value: STANDING.map((s) => s.at) }, uSize: { value: STANDING.map((s) => s.size) } }) },
     vertexShader: /* glsl */ `
 varying vec3 vP;
@@ -323,7 +318,8 @@ ${DRAWN_BACK}
 // It heaps up a little at the edge before it goes down, like anybody.
 float fall(float rho, float sure) {
   float s = clamp((1.0 - rho) / 0.5, 0.0, 1.0);
-  return (0.075 * sin(3.14159 * min(1.0, s * 3.2)) * step(s, 0.3125) - 1.3 * s * s * (3.0 - 2.0 * s)) * sure;
+  float heap = sin(3.14159 * min(1.0, s * 3.2));
+  return (0.075 * heap${ford ? ' * heap' : ''} * step(s, 0.3125) - 1.3 * s * s * (3.0 - 2.0 * s)) * sure;
 }
 void main() {
   vec4 who = uParted[HOLE];
@@ -335,7 +331,7 @@ void main() {
   float lean = (fall(rho + 0.01, sure) - y) / max(0.01 * brim, 0.002);
   vFall = vec4(-out2 * lean, clamp((1.0 - rho) / 0.5, 0.0, 1.0), rho * brim);
   vUv = vec2(position.x, 0.5);
-  vP = vec3(who.x + out2.x * brim * rho, ${WATER.toFixed(3)} + y, who.y + out2.y * brim * rho);
+  vP = vec3(who.x + out2.x * brim * rho, ${level.toFixed(3)} + y, who.y + out2.y * brim * rho);
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0);
 }
 #else
@@ -409,7 +405,10 @@ vec3 bankIn(vec3 d, vec3 sky, vec3 mud) {
 }
 #endif
 void main() {
-#ifdef HOLE
+#ifdef HOLE${ford ? `
+  // It only gets out of the way where it was in it. Under the banks nobody will know.
+  vec2 off = vP.xz - vec2(${ford.x.toFixed(3)}, ${ford.z.toFixed(3)});
+  if (abs(dot(off, vec2(${ford.ax.toFixed(4)}, ${ford.az.toFixed(4)}))) > ${ford.half.toFixed(2)} || dot(off, vec2(${ford.az.toFixed(4)}, ${(-ford.ax).toFixed(4)})) > ${ford.end.toFixed(2)}) discard;` : ''}
   vec2 down = vFall.xy;
 #else
   float lip = -9.0;
@@ -451,10 +450,16 @@ void main() {
     float glance = 0.06 + 0.94 * pow(1.0 - saturate(dot(wave, -v)), 3.6);
     vec3 deep = mix(uAirDark * 0.6, vec3(0.03, 0.032, 0.019), 0.68) * (0.4 + 0.55 * uDay);
     vec3 sky = skyIn(up);
-#if !defined(TOWN) && !defined(HOLE)
+#ifndef TOWN
     glance = 0.045 + 0.955 * pow(1.0 - saturate(dot(wave, -v)), 4.6);
     deep = vec3(0.016, 0.021, 0.017) * (0.5 + 0.5 * uDay);
     vec3 mud = vec3(0.05, 0.038, 0.024) * (0.35 + 0.65 * uDay);
+#endif
+#if !defined(TOWN) && defined(HOLE)
+    // Where it is still flat it has the same bank in it as the rest does.
+    sky = mix(mud, sky, smoothstep(0.3, 0.75, up.y) * 0.8);
+#endif
+#if !defined(TOWN) && !defined(HOLE)
     sky = bankIn(up, sky, mud);
     sky = mix(sky, mud * 0.7 + min(sky, vec3(0.6)) * 0.05, 0.97 * afloat(up, (a - 0.5) * 0.7 + lean.x * 2.0));
     // Every wave that is leaning the right way has got the sun on it.
@@ -467,7 +472,7 @@ void main() {
     sky = mix(sky, stood.rgb * (0.5 + 0.7 * uDay), stood.a);
 #endif
     vec3 wet = mix(deep, sky, glance);
-#if !defined(TOWN) && !defined(HOLE)
+#if !defined(WALLED) && !defined(HOLE)
     // It stands up a little where it has been asked to stop.
     wet = mix(wet, (uMid + uLow) * 0.42 + 0.05, 0.8 * smoothstep(-0.06, -0.01, lip + 0.02 * sin(uTime * 2.3 + (vP.x + vP.z) * 4.0) + 0.05 * (b - 0.5)));
 #endif
@@ -483,7 +488,7 @@ void main() {
 #ifdef HOLE
   // It goes down in ropes, and there is a white line where it stops to look.
   float rope = texture(uStuff, vec3(vUv.x * 1.9, vFall.w * 0.35 + uTime * 0.16, 7.0)).z;
-  float lip = smoothstep(0.055, 0.0, abs(vFall.z - 0.08 - 0.07 * rope));
+  float lip = smoothstep(0.055, 0.0, abs(vFall.z - 0.08 - 0.07 * rope))${ford ? ' * (0.4 + 0.9 * smoothstep(0.42, 0.68, rope))' : ''};
   vec3 froth = (uMid + uLow) * 0.55 + uOver * 0.12 + 0.03;
   c = mix(c * (1.0 - 0.35 * smoothstep(0.25, 0.8, vFall.z)), froth, clamp(0.6 * lip + smoothstep(0.52, 0.72, rope) * 0.42 * smoothstep(0.1, 0.3, vFall.z), 0.0, 0.8));
 #endif
@@ -498,15 +503,22 @@ void main() {
 }`,
   });
   const river = new THREE.Mesh(g, water(-1));
-  // There is only one river that would do it for anybody.
-  if (!town) return river;
+  // Most of them have never heard of anybody.
+  if (!town && !ford) return river;
   for (const k of [0, 1]) {
     const m = new THREE.Mesh(hole, water(k));
     m.frustumCulled = false;
     river.add(m);
   }
   // Only when there is anybody it would do that for.
-  river.onBeforeRender = () => river.children.forEach((m, k) => (m.visible = (night.uParted.value[k] as THREE.Vector4).w > 0.01));
+  river.onBeforeRender = () => river.children.forEach((m, k) => {
+    const p = night.uParted.value[k] as THREE.Vector4;
+    if (!ford) m.visible = p.w > 0.01;
+    else {
+      const [x, z, r] = [p.x - ford.x, p.y - ford.z, p.z * 1.1];
+      m.visible = p.w > 0.01 && Math.abs(x * ford.ax + z * ford.az) < ford.half + r && x * ford.az - z * ford.ax < ford.end + r;
+    }
+  });
   return river;
 }
 
@@ -735,14 +747,7 @@ export function makeTufts(clear: (x: number, z: number) => boolean): THREE.Mesh[
       if (hash(seed + 200) < 0.3) fallen(p.x + dir.z * 0.2, p.z - dir.x * 0.2, 0.14 + hash(seed + 201) * 0.3, Math.atan2(dir.z, dir.x) + (hash(seed + 202) - 0.5) * 1.9, seed + 203);
     }
     for (const p of chaff) fallen(p.x, p.z, p.s, p.a, Math.floor(p.x * 911 + p.z * 577));
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.setAttribute('aSurf', new THREE.Float32BufferAttribute(surf, 4));
-    g.setAttribute('aBake', new THREE.Float32BufferAttribute(bake, 2));
-    g.setIndex(idx);
-    const mesh = new THREE.Mesh(g, mat);
+    const mesh = new THREE.Mesh(shaped(packed({ position: pos, normal: nor, color: col, surf, bake }), idx), mat);
     mesh.receiveShadow = true;
     return mesh;
   };

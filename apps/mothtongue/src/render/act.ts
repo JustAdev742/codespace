@@ -37,8 +37,11 @@ export const hump = (t: number, a: number, b: number): number => {
   return Math.sin(k * Math.PI);
 };
 
+const HEMS = new WeakMap<Puppet, number>();
 /** How far off the ground whatever they are wearing stops. */
 export function hemOf(made: Puppet): number {
+  const had = HEMS.get(made);
+  if (had !== undefined) return had;
   const { position, skinIndex: bone, skinWeight: weight } = made.skin;
   let low = made.frame.hip;
   for (let i = 0; i < position.length / 3; i++) {
@@ -46,7 +49,9 @@ export function hemOf(made: Puppet): number {
     for (let k = 0; k < 4; k++) if ((bone[i * 4 + k] as number) >= BONE.coatFL && (bone[i * 4 + k] as number) <= BONE.coatBR) coat += weight[i * 4 + k] as number;
     if (coat > 0.6) low = Math.min(low, position[i * 3 + 1] as number);
   }
-  return Math.max(0.02, low);
+  low = Math.max(0.02, low);
+  HEMS.set(made, low);
+  return low;
 }
 
 /** A big spoon in a kitchen is a small one at a table. */
@@ -158,7 +163,7 @@ export class FolkActor {
   private kick = 0;
   /** Brush strokes of dust and thumps ask for this. */
   landed = false;
-  private hem: number | null = null;
+  private readonly hem: number;
   /** Somebody else's cup, if somebody has given him one. */
   cup: THREE.Mesh | null = null;
   /** Who else ought to hear it: he points at her, and turns his head to tell them. */
@@ -171,6 +176,7 @@ export class FolkActor {
     this.seed = id * 17.3 + 4;
     this.me = FOLK[id] as (typeof FOLK)[number];
     this.body = new Body(made, mat, styleOf(this.me.style), layer);
+    this.hem = hemOf(made);
     this.face = new Face(id + 3);
   }
 
@@ -861,7 +867,6 @@ export class FolkActor {
         const arm = (rest.upper + rest.fore) / 0.56;
         const hip = (rest.joint[BONE.hips] as readonly [number, number, number])[1];
         const low = (STUMP + 0.1 - hip) / sh;
-        this.hem ??= hemOf(b.made);
         b.hem = this.hem;
         b.lap = 1;
         b.seat = STUMP;

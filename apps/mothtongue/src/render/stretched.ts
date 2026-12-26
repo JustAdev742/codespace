@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { Made } from '../sculpt/jobs.ts';
 import type { ThingName } from '../sculpt/things.ts';
-import { geometryOf } from '../sculpt/workshop.ts';
+import { geometryOf } from './freight.ts';
 import type { Piece } from '../sim/cost.ts';
 import { FRAME } from '../sim/city.ts';
 import { thinner } from './coarse.ts';
@@ -12,6 +12,7 @@ import { Press, sheet, type Sheet } from './draft.ts';
 import { OVER, satin } from './hoop.ts';
 import { heightFor, type Likeness } from './likeness.ts';
 import { BROUGHT, paint } from './paint.ts';
+import { dots } from './pocket.ts';
 import { merge, pair, spotsOf, type Put } from './set.ts';
 
 const N = 640;
@@ -51,7 +52,7 @@ export class Stretched {
   private frames: THREE.Mesh | null = null;
   /** Where they are standing. */
   private count = '';
-  private readonly press = new Press(N, BROAD);
+  private readonly press = new Press(dots(N), BROAD);
   private readonly page = new THREE.Scene();
   private readonly flat = new THREE.OrthographicCamera((-OVER * BROAD) / 2, (OVER * BROAD) / 2, OVER / 2, -OVER / 2, 0, 1);
   private readonly quad: THREE.Mesh<THREE.PlaneGeometry, THREE.Material>;
@@ -84,8 +85,8 @@ export class Stretched {
     fill('aSurf', 4, [2, 5.2, 0.94, 0.55]);
     fill('aBake', 2, [1, 0]);
     for (let i = 0; i < n; i++) {
-      const to = sheet(N, BROAD);
-      const on = new THREE.WebGLRenderTarget(Math.round(N * BROAD), N, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, type: THREE.HalfFloatType, anisotropy: 4 });
+      const to = sheet(dots(N), BROAD);
+      const on = new THREE.WebGLRenderTarget(Math.round(dots(N) * BROAD), dots(N), { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, type: THREE.HalfFloatType, anisotropy: 4 });
       const thread = satin(to);
       const u = thread.uniforms;
       Object.assign(u, { uOver: { value: OVER }, uBroad: { value: BROAD }, uRows: { value: 96 }, uBare: { value: 1 }, uHem: { value: 0.1 } });

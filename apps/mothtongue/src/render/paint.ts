@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { WATER } from '../sim/lie.ts';
 import { ALONG, ARCH, GATE, OUT, SQUARE, inTown, quayAt } from '../sim/valley.ts';
 import { tint } from './palette.ts';
+import { STUFF_OF } from './freight.ts';
 import { stuff } from './stuff.ts';
 import { LAYER, WAYS } from './textures.ts';
 
@@ -663,6 +664,7 @@ export function paint(o: PaintOptions = {}): THREE.MeshStandardMaterial {
         /* glsl */ `#include <common>
 attribute vec4 aSurf;
 attribute vec2 aBake;
+${o.ground ? '' : STUFF_OF}
 ${o.figure ? 'uniform vec2 uOpen;' : ''}
 ${o.ground ? 'varying float vBare;' : 'flat varying float vLayer;\nvarying vec3 vRest;\nvarying vec3 vAx;\nvarying vec3 vAy;'}
 ${o.ground === 'lane' ? 'attribute vec4 aLane;\nvarying vec4 vLane;' : ''}
@@ -702,7 +704,7 @@ vRest = position + restOffset + vec3(sin(uBoil * 12.9898), sin(uBoil * 78.233), 
 }
 vRestN = normal;
 ${o.ground === 'lane' ? 'vLane = aLane;' : ''}
-${o.ground ? 'vBare' : 'vLayer'} = aSurf.x;
+${o.ground ? 'vBare = aSurf.x' : 'vLayer = stuffOf(aSurf.x)'};
 vSurf = vec4(aSurf.yzw, aBake.x);
 ${
   o.figure

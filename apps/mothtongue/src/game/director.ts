@@ -4,7 +4,7 @@
 import { soulBy } from '../sim/country.ts';
 import type { Hero, World } from '../sim/types.ts';
 import { SQUARE, inTown } from '../sim/valley.ts';
-import { clamp, forward, lerp, v3, yawTo, type Vec3 } from '../sim/vec.ts';
+import { clamp, forward, lerp, rightOf, smooth, v3, yawTo, type Vec3 } from '../sim/vec.ts';
 import type { Take } from './take.ts';
 import { creep } from './still.ts';
 
@@ -33,6 +33,8 @@ export interface Angle {
   clear?: number;
   /** Whatever anybody down there says goes to the edge of the page, with their face beside it, and not all over what they are looking at. */
   aside?: boolean;
+  /** Where the page is a good deal wider than most, what it is a picture of moves over by so many metres, and what is left beside it is for words. */
+  leaves?: number;
   /** When it is over it is over, and nobody walks from there to here. */
   cuts?: boolean;
   /** Which way she ought to be looking when she gets her eyes back. */
@@ -128,7 +130,12 @@ export abstract class Director {
     const by = angle.by ?? v3();
     const from = typeof angle.from === 'function' ? angle.from() : angle.from;
     const pos = v3(from.x + by.x * k, from.y + by.y * k, from.z + by.z * k);
-    const look = typeof angle.to === 'function' ? angle.to() : angle.to;
+    let look = typeof angle.to === 'function' ? angle.to() : angle.to;
+    const spare = (angle.leaves ?? 0) * smooth((this.aspect / WIDE - 1.04) / 0.14);
+    if (spare > 0) {
+      const r = rightOf(yawTo(pos, look));
+      look = v3(look.x - r.x * spare, look.y, look.z - r.z * spare);
+    }
     const on = (typeof angle.on === 'function' ? angle.on() : angle.on) ?? v3(h.pos.x, h.pos.y + 1.2, h.pos.z);
     const focus = Math.hypot(on.x - pos.x, on.y - pos.y, on.z - pos.z);
     const fov = typeof angle.fov === 'function' ? angle.fov() : this.aspect < WIDE ? (360 / Math.PI) * Math.atan(Math.tan((angle.fov * Math.PI) / 360) * Math.min(1.9, WIDE / this.aspect)) : angle.fov;

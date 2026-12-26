@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { Puppet } from '../sculpt/jobs.ts';
 import { BONE, BONES, handBone, type Rest } from '../sculpt/rig.ts';
 import type { P3 } from '../sculpt/shape.ts';
-import { geometryOf } from '../sculpt/workshop.ts';
+import { geometryOf } from './freight.ts';
 import { plainer } from './coarse.ts';
 import { clamp, lerp, smooth, wrap } from '../sim/vec.ts';
 import { holding } from './rig.ts';
@@ -201,8 +201,11 @@ const KNEE_LENGTH = 0.17;
 /** How far an upper eyelid has to come round to meet the lower one. */
 const SHUT = 0.78;
 
+const FRONTS = new WeakMap<Puppet, [number, number]>();
 /** How far off the ground each of the two front corners of what they are wearing stops. */
 function fronts(made: Puppet): [number, number] {
+  const had = FRONTS.get(made);
+  if (had) return had;
   const { position, skinIndex, skinWeight } = made.skin;
   const low: [number, number] = [made.frame.hip, made.frame.hip];
   for (let i = 0; i < position.length / 3; i++)
@@ -210,6 +213,7 @@ function fronts(made: Puppet): [number, number] {
       const corner = (skinIndex[i * 4 + k] as number) - BONE.coatFL;
       if ((corner === 0 || corner === 1) && (skinWeight[i * 4 + k] as number) > 0.55) low[corner] = Math.min(low[corner], position[i * 3 + 1] as number);
     }
+  FRONTS.set(made, low);
   return low;
 }
 const b1 = new V3();
@@ -253,10 +257,9 @@ interface Coats {
 }
 
 function coatsOf(made: Puppet): Coats {
-  const less = (g: THREE.BufferGeometry): THREE.BufferGeometry => (g.userData.less ? plainer(g, g.userData.less[0]) : g);
   const close = geometryOf(made.skin);
   const crisp = geometryOf(made.shade);
-  return { close, near: less(close), far: made.far && less(geometryOf(made.far)), shade: less(crisp), crisp };
+  return { close, near: plainer(close), far: made.far && plainer(geometryOf(made.far)), shade: plainer(crisp), crisp };
 }
 
 const ball = new THREE.Sphere();
@@ -318,7 +321,7 @@ export class Body {
   private readonly narrow = [1, 1, 1, 1];
   /** And how much of a leg there is room for under it. */
   private readonly slim: [number, number] = [1, 1];
-  private front: [number, number] | null = null;
+  private readonly front: readonly [number, number];
   /** Pendulums: four coat corners and two lengths of hood, each swinging two ways. */
   private readonly hang = new Float32Array(12);
   private readonly hangV = new Float32Array(12);
@@ -365,6 +368,7 @@ export class Body {
   constructor(made: Puppet, mat: THREE.Material, style: Style, shadeLayer: number, like: Body | null = null) {
     this.made = made;
     this.rest = made.rest;
+    this.front = fronts(made);
     this.style = style;
     this.pose = new Pose(made.rest, made.frame.shoulder);
     this.bones = Array.from({ length: BONES }, () => {
@@ -399,6 +403,11 @@ export class Body {
     this.armN = [new V3().crossVectors(this.armD[0], new V3(0, 0, -1)).normalize(), new V3().crossVectors(this.armD[1], new V3(0, 0, -1)).normalize()];
     const foot = (): Foot => ({ at: new V3(), yaw: 0, pitch: 0, up: 0, from: new V3(), fromYaw: 0, step: -1, told: true });
     this.feet = [foot(), foot()];
+  }
+
+  /** What throws the shadow, from a way off and from close to. */
+  get shades(): readonly THREE.BufferGeometry[] {
+    return [this.coats.shade, this.coats.crisp];
   }
 
   get parts(): THREE.SkinnedMesh[] {
@@ -1009,7 +1018,6 @@ export class Body {
       if (front && lap > 0.002) {
         const shin = i === 0 ? BONE.shinL : BONE.shinR;
         const [now, then] = [P[shin] as THREE.Vector3, J[shin] as THREE.Vector3];
-        this.front ??= fronts(this.made);
         const ends = this.front[i as 0 | 1];
         if (this.sprawls || (!this.drapes && then.y - ends < KNEE_LENGTH && was.y - ends > 0.72 * (was.y - then.y))) {
           // One that only comes down to the knee lies along the leg as far as that, and falls away to either side of it.

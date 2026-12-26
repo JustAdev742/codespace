@@ -5,10 +5,11 @@ import { homeLine, lineIn } from '../audio/chorus.ts';
 import { ahead } from '../player/ahead.ts';
 import { Sound } from '../audio/sound.ts';
 import { arrange } from '../input/glass.ts';
-import { Input, type Nav } from '../input/input.ts';
+import { Input, waysOf, type Nav } from '../input/input.ts';
 import { asTheyWere, binds, rebind, repress, type Act, type Board, type Press } from '../input/keys.ts';
 import { Seat, type Kind } from '../input/seat.ts';
 import { night as light } from '../render/paint.ts';
+import { pocket } from '../render/pocket.ts';
 import { Print } from '../render/post.ts';
 import { GOLD_LAYER } from '../render/set.ts';
 import { mixed } from '../render/stuff.ts';
@@ -37,15 +38,16 @@ import { Patches, hat, patch } from '../ui/patches.ts';
 import { Seam } from '../ui/seam.ts';
 import { LINEN, PALE, badge, bare, cap, clapper, tape, weave, wideOf } from '../ui/sewn.ts';
 import { keepSettings, readSettings, wordsAt, type Settings } from '../ui/settings.ts';
+import { sorry } from '../ui/sorry.ts';
 import { Album } from './album.ts';
 import { FOV, type Eye } from './camera.ts';
 import { ClayRoom, makeClay } from './clay.ts';
 import { Film } from './film.ts';
-import { makeCast, makeCountry, makeFriend, makeFurther, makeHome, makePlayer, makeUphill, type Country, type Which } from './cast.ts';
+import { furtherBy, makeCast, makeCountry, makeFriend, makeFurther, makeHome, makePlayer, makeUphill, uphillBy, type Country, type Which } from './cast.ts';
 import { Hearth } from './hearth.ts';
 import { afterwards, byMorning, onward, remember, since, soFar, tonight, unheardOf, whereNext, type Nights, type Where } from '../sim/nights.ts';
 import { after as lived, finished, pastsOf, tuneOf, wears, type Past } from '../sim/past.ts';
-import { keepLife, leaveWord, readLife, type Kept } from './keep.ts';
+import { keepLife, leaveWord, lostLately, readLife, type Kept } from './keep.ts';
 import { nameOf } from './names.ts';
 import { keepStill, still } from './still.ts';
 import { Night } from './night.ts';
@@ -103,6 +105,8 @@ const pullTag = (key: string): HTMLCanvasElement =>
 
 export type Stage = 'dark' | 'clay' | 'sewing' | 'title' | 'play' | 'stopped' | 'closing' | 'album';
 
+/** How many pairs of hands can be at the clay at once. They need a good hundred megabytes each while they are at it. */
+const HANDS = (): number => (fingers() ? 4 : 6);
 /** Sharpness gives way before smoothness does, and smooth edges after that. How many dots there are for each of the page's, and how many times the edges are gone over. */
 const DESK = [[1, 4], [0.85, 4], [0.72, 4], [0.6, 4], [0.52, 2]] as const;
 /** The dots on a telephone are smaller, and there is less inside it to draw them with. It starts one from the top, and goes up if that is no trouble. */
@@ -228,6 +232,7 @@ export class Game {
   constructor(root: HTMLElement, seed: number) {
     this.root = root;
     this.seed = seed;
+    pocket.is = fingers();
     const r = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     r.toneMapping = THREE.NoToneMapping;
     r.setPixelRatio(1);
@@ -272,6 +277,8 @@ export class Game {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.stage === 'play') this.stop();
     });
+    // Most of what the card was given, nobody kept a copy of. If it forgets, it will all have to be made again.
+    c.addEventListener('webglcontextlost', () => this.forgotten());
     document.addEventListener('fullscreenchange', () => {
       if (!document.fullscreenElement && this.input.device === 'touch') this.stop();
     });
@@ -280,6 +287,20 @@ export class Game {
     this.input.onSeat = (kind, index) => this.knock(kind, index);
     this.input.onDevice = () => this.tag();
     this.apply();
+  }
+
+  /** Everything there was to see has gone. They haven't lost their place, only their picture of it. */
+  private forgotten(): void {
+    if (this.stage === 'play') this.stop();
+    const again = (): void => {
+      if (!document.hidden) location.reload();
+      else document.addEventListener('visibilitychange', again, { once: true });
+    };
+    // Unless that is what happened the last time as well, and then it had better wait until it is asked.
+    if (lostLately()) return sorry(['That was more than this machine could hold.', 'Press here to try it again.'], again);
+    this.menu.close();
+    this.hearth.light();
+    setTimeout(again, 900);
   }
 
   /** How many real pixels to draw. */
@@ -339,7 +360,7 @@ export class Game {
     this.print.uniforms.uStuff.value = light.uStuff.value;
   }
 
-  private people(most?: number): Promise<Cast> {
+  private people(most = HANDS()): Promise<Cast> {
     return (this.sculpted ??= makeCast((n, of) => (this.made = n / of), most, this.as));
   }
 
@@ -361,7 +382,7 @@ export class Game {
     if (!cast || !show) return;
     // Somebody who stopped in the village will be wanting the village.
     const first = !loose && readLife()?.chapter === 'home' ? this.raise() : Promise.resolve();
-    this.abroad = first.then(() => this.beyond(cast, show));
+    this.abroad = first.then(() => this.outside(cast, show));
   }
 
   /** Stands everybody up in the field, and has a look at all of it, with nobody watching. */
@@ -438,10 +459,14 @@ export class Game {
   private raise(): Promise<void> {
     return (this.built ??= (async () => {
       if (!this.cast || !this.show) return;
-      this.village ??= await makeHome(this.cast, Math.min(6, navigator.hardwareConcurrency || 4));
-      await this.show.house(this.village);
+      await this.show.house(await this.homely(Math.min(HANDS(), navigator.hardwareConcurrency || 4)));
     })());
   }
+  /** What it will be made of. Somebody may have started on it already, with fewer hands, and it is quicker to wait for them than to do it all again. */
+  private homely(most: number): Promise<Country> {
+    return (this.moulded ??= this.people(most).then(async (cast) => (this.village = await makeHome(cast, most))));
+  }
+  private moulded: Promise<Country> | null = null;
 
   // ------------------------------------------------------------------ before any of it
 
@@ -474,7 +499,7 @@ export class Game {
     this.hearth.out(2.2);
     // While somebody is busy with that, everything else there is gets made, by as many hands as can be spared.
     const spare = clamp((navigator.hardwareConcurrency || 4) - 1, 1, 4);
-    if (!this.village) void this.people(spare).then(async (cast) => (this.village ??= await makeHome(cast, spare)));
+    void this.homely(spare);
     this.menu.open(this.inTheDark());
   }
 
@@ -545,7 +570,7 @@ export class Game {
     await this.skipTo(world);
     this.shut = 1;
     this.lids = [0.34, 1.6];
-    if (cast && show && !show.valley) this.abroad = this.beyond(cast, show);
+    if (cast && show) this.abroad = this.outside(cast, show);
   }
 
   /** So that it is still there tomorrow; unless it was only somebody having a look round. */
@@ -661,6 +686,8 @@ export class Game {
 
   async skipTo(world: World): Promise<void> {
     this.hurries++;
+    this.bound = world;
+    this.nudge();
     await (world.cost ? this.furthest() : world.first ? this.raise() : world.upland ? this.hills() : this.abroad);
     this.hurries--;
     const { night } = this;
@@ -687,9 +714,26 @@ export class Game {
   /** How many things there are that somebody is only waiting for. */
   private hurries = 0;
 
-  /** While somebody is busy in the field, everything on the other side of the gate is made, by as many hands as can be spared. */
+  /** Whatever nobody is going to start on until something has happened. */
+  private readonly later: { when: () => boolean; go: () => void }[] = [];
+  private nudge(): void {
+    for (const l of this.later.splice(0)) l.when() ? l.go() : this.later.push(l);
+  }
+  /** Where somebody is waiting to be, if they are in the dark and it is because of that. */
+  private bound: World | null = null;
+  /** On a telephone there isn't room for the whole country at once: it is put up a day ahead of whoever is walking through it. */
+  private until(is: (world: World) => boolean): Promise<void> {
+    const when = (): boolean => !fingers() || [this.bound, this.night?.world].some((w) => !!w && is(w));
+    return when() ? Promise.resolve() : new Promise((go) => this.later.push({ when, go }));
+  }
+
+  /** While somebody is busy in the field, everything on the other side of the gate is made, by as many hands as can be spared. It is only ever made once, whoever asks. */
+  private outside(cast: Cast, show: Show): Promise<void> {
+    return (this.begun ??= this.beyond(cast, show));
+  }
+  private begun: Promise<void> | null = null;
   private async beyond(cast: Cast, show: Show): Promise<void> {
-    const most = (navigator.hardwareConcurrency || 4) > 5 ? 3 : 2;
+    const most = (navigator.hardwareConcurrency || 4) > 5 && !fingers() ? 3 : 2;
     const town = await makeCountry(cast, most, this.village);
     await show.settle(town);
     const { rumour, tellers } = show;
@@ -704,12 +748,16 @@ export class Game {
     // And what there is after tomorrow, for whenever it is tomorrow. Nobody has to wait for it to have tonight.
     let up = town;
     this.raising = (async (): Promise<void> => {
+      if (fingers()) await uphillBy(most);
+      await this.until((w) => !!w.country?.camp || !!w.upland || !!w.cost);
       up = await makeUphill(cast, most, town);
       await show.uphill(up);
       await show.understudy(await makePlayer(most));
       this.raised = true;
     })();
     this.going = this.raising.then(async () => {
+      if (fingers()) await furtherBy(most);
+      await this.until((w) => !!w.upland || !!w.cost);
       const all = await makeFurther(cast, most, up);
       await show.further(all);
       const clay = await makeClay(() => undefined, most);
@@ -1129,6 +1177,8 @@ export class Game {
     if ((next.upland && !this.raised) || (next.cost && !this.gone)) {
       // It is a big hill. It might not have been finished yet.
       this.asleep = true;
+      this.bound = next;
+      this.nudge();
       void (next.cost ? this.furthest() : this.hills()).then(() => {
         this.asleep = false;
         this.into(next);
@@ -1415,7 +1465,7 @@ export class Game {
         ...this.leans.boxes(),
         // Whatever is sewn over the top of everything is there to be read.
         ...(this.crown > 0 && this.crown < CROWN.off + 0.6 ? [{ x: page.w * 0.5, y: page.h * 0.3, w: page.w * 0.68, h: page.h * 0.3 }] : []),
-        ...(hung ? [{ x: hung.x * page.w, y: (hung.y + hung.r) * H, w: hung.r * 2.1 * H, h: hung.r * 2.1 * H }] : []),
+        ...(hung ? [{ x: hung.x * page.w, y: (hung.y + hung.r * 1.05) * H, w: hung.r * 2.1 * H, h: hung.r * 2.1 * H, round: true }] : []),
         ...(n > 1 ? halves.flatMap((p, i) => (p.hoop ? [{ x: p.hoop.x * H + i * W, y: (p.hoop.y + p.hoop.low) * H, w: p.hoop.r * 2 * H, h: (p.hoop.r + p.hoop.low) * H }] : [])) : []),
       ],
       halves.flatMap((p) => p.faces),
@@ -1469,6 +1519,7 @@ export class Game {
       this.waits = this.waits.filter((w) => w.t > 0);
       for (const w of over) w.go();
     }
+    if (this.later.length > 0) this.nudge();
     if (this.stage === 'dark' || this.room) return this.bench(real, draw);
     const { night, show, print, title, album, stage } = this;
     const u = print.uniforms;
@@ -1661,11 +1712,15 @@ export class Game {
 
   /** What is written on each thing there is to do, if there is anything to write it on. */
   private signs(who = 0): Keys {
-    const { input } = this;
-    if (who > 0) return input.other ? { give: input.other.keyFor('ring'), send: input.other.keyFor('ring'), moth: input.other.keyFor('glimpse') } : {};
-    if (input.device === 'touch') return {};
-    const [give, moth] = [input.keyFor('ring') ?? '', input.glimpseKey ?? ''];
-    return input.device === 'keys' ? { laugh: 'W', wince: 'A', pour: 'D', boots: 'S', give, send: give, moth } : { give, send: give, moth };
+    const { other, device } = this.input;
+    const by = who > 0 ? other : this.input;
+    if (!by || (who === 0 && device === 'touch')) return {};
+    const [give, moth] = [by.keyFor('ring') ?? '', by.keyFor('glimpse') ?? ''];
+    // A stick has nothing written on it.
+    const on: Board | null = who > 0 ? (other?.kind === 'pad' ? null : (other?.kind ?? null)) : device === 'keys' ? 'keys' : null;
+    if (!on) return { give, send: give, moth };
+    const { up, down, left, right } = waysOf(on);
+    return { laugh: up, wince: left, pour: right, boots: down, give, send: give, moth };
   }
 
   private readonly way = new THREE.Vector3();

@@ -451,3 +451,8 @@ One line each, newest last. Later plot is left out on purpose.
 - One big bird is sixteen crows: one for a head, two for a tail, six to a wing, and one who hasn't been told.
 - Half a window gets a little over half the thread. The stitches are fatter, and nobody can count them from there.
 - Whoever is pouring has the light over her arm and not under it. Under it, she had a beard.
+- On a phone the country is put up a day ahead of whoever is walking through it, and not all at once.
+- If a machine runs out of room, the game goes back to its title by itself, once, with the life still there. If it happens twice running it says so, and waits to be asked.
+- The stream in the pass gets out of her way too, if rivers do.
+- On a page that is a good deal wider than it is high, the picture at the fire hangs to one side, and the other side is for words.
+- What is written on the things there are to do at a fire is whatever is on the keys that do them.

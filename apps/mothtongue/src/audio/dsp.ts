@@ -231,3 +231,17 @@ export function loop(x: Float32Array, cross: number): Float32Array {
   }
   return out;
 }
+
+/** A sound that nobody has asked to hear yet, in half the room. There are seventy megabytes of them unfolded. */
+export interface Folded {
+  x: Int16Array;
+  /** How loud the loudest of it is. */
+  peak: number;
+}
+export function folded(from: Float32Array): Folded {
+  let peak = 1e-6;
+  for (const v of from) peak = Math.max(peak, Math.abs(v));
+  const x = new Int16Array(from.length);
+  for (let i = 0; i < x.length; i++) x[i] = Math.round(((from[i] as number) / peak) * 32767);
+  return { x, peak };
+}

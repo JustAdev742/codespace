@@ -174,6 +174,8 @@ interface Round {
   el: HTMLElement;
   gilt: HTMLCanvasElement;
   key: HTMLCanvasElement | null;
+  /** How far it goes from the middle of it, with everything there is hanging off it: left, right, up and down. */
+  reach: readonly [number, number, number, number];
   /** How much of it is there. */
   in: number;
   big: number;
@@ -229,12 +231,15 @@ export class Leans {
       }
       const name = keys[which];
       const key = name ? tab(name, r * 0.44, scale) : null;
+      let reach: Round['reach'] = [r, r * 1.14, r, r * 1.06];
       if (key) {
-        const wide = parseFloat(key.style.width);
+        const [wide, high] = [parseFloat(key.style.width), parseFloat(key.style.height)];
         // On the side of it that is away from her, or underneath.
         const [kx, ky] = which === 'laugh' || which === 'give' || which === 'send' ? [OUT + r - wide / 2, OUT - r * 0.86] : which === 'wince' ? [OUT - wide * 0.82, OUT + r * 0.62] : which === 'moth' ? [OUT + r - wide / 2, OUT - r * 0.62] : which === 'boots' ? [OUT + r - wide / 2, OUT + r * 1.86] : [OUT + r * 2 - wide * 0.12, OUT + r * 0.3];
         key.style.transform = `translate(${kx}px, ${ky}px)`;
         el.append(key);
+        const c = r + OUT;
+        reach = [Math.max(reach[0], c - kx), Math.max(reach[1], kx + wide - c), Math.max(reach[2], c - ky), Math.max(reach[3], ky + high - c)];
       }
       if (which === 'moth') {
         // What it is she would say. It hangs off the bottom of it.
@@ -245,7 +250,7 @@ export class Leans {
       el.style.width = el.style.height = `${(r + OUT) * 2}px`;
       el.style.opacity = '0';
       this.el.append(el);
-      this.rounds.set(which, { el, gilt, key, in: 0, big: 1, x: 0, y: 0 });
+      this.rounds.set(which, { el, gilt, key, reach, in: 0, big: 1, x: 0, y: 0 });
     }
   }
 
@@ -302,8 +307,10 @@ export class Leans {
         b.x = Math.max(this.w * 0.055, r * 1.9);
         b.y = this.h - Math.max(this.h * 0.1, r * 1.8);
       } else {
-        b.x = at.x + dx * at.out;
-        b.y = at.y + dy * at.up;
+        // Wherever she is sitting, nobody is to have half of one of them.
+        const [left, right, up, down] = b.reach.map((v) => v * Math.max(1, b.big) + 5) as [number, number, number, number];
+        b.x = clamp(at.x + dx * at.out, left, this.w - right);
+        b.y = clamp(at.y + dy * at.up, up, this.h - down);
       }
       // They come up like something being pushed through from behind.
       const e = b.in < 1 ? 1 - (1 - b.in) ** 3 : 1;

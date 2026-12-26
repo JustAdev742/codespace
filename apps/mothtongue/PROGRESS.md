@@ -206,7 +206,6 @@ What is worse than I would want, or not known:
 - A name is made out of three things at most, so somebody with five Sayings is called after some of them and not the others.
 - From behind, at a run, with four things sewn on her, she is a lot to look at. The camera can only do so much about it.
 - On the drawings on the Long Cloth, two people standing close together run into one another.
-- The drovers' fire with two players, and on a phone, has been tested but not looked at.
 - You go over the hill once. After the market it is ordinary nights again, for now.
 
 ## 6. The cost
@@ -264,6 +263,13 @@ What is worse than I would want, or not known:
   - [x] People half made of dots in front of the camera, a crowd with its arms out stiff, signs nobody could read, a doorway that was a hole in a wall, a leather apron that was wood.
   - [x] The question before a life is forgotten was never on the page. Only the answers to it were.
   - [x] A small girl who shouts it wrong was right all along as far as anybody could see. If she says one big bird, it is one big bird.
+- [x] **It fits on a phone.** By the end of a life the page was holding 1.95 GB, which is more than some phones will give anything. Now it is 0.81, and about 0.55 all through the first half hour: measured on a pretend phone, taken through a whole life in one sitting. Every shape is handed over to be drawn once, in half the room, and then let go of. On a phone the far places are put up a day ahead of whoever is walking, and not all at once, and shadows and footprints are three quarters as fine.
+  - Nothing looks any different on a computer. Seventy-four pictures were laid over the same ones from before, dot by dot, and the built version over the one it was built from. That found two mistakes that no test had: a ring round the fire had gone dark, and a first visit could put an empty shape away for next time.
+  - If there still isn't room, the game goes back to its title by itself with the life still there. If it happens again soon after, it says so and waits to be asked. A browser that can't draw at all is told that too. All three done on the real page. Eleven tests.
+- [x] **Nobody goes missing from the village.** The same pictures showed a morning without Marl in it. If the road was still being put up when somebody started a new life, each of the two made its own list of who there is, and whoever was on the first one to be finished was gone, Marl and eight of her neighbours among them. It had been like that since Milestone 3. There is one list now, and two tests, one for each way round it can happen. Then a first game by thumb, and a new life started from the title of an old one, through the real menus.
+- [x] **The stream in the pass** was a sheet of water hanging in the air on its low side. It is a pool with a bank, and it stands back for anybody rivers stand back for.
+- [x] **At the fire, on a phone, what people say keeps off the picture it is about.** Five things out of twenty-four had been said on top of it. The picture hangs to one side now and the words have the other: counted again in seven places on a phone, and none are. The drovers' fire has been looked at as well, on a phone and with two players.
+  - Found on the way: what was written on the four things to do at a fire was always W, A, S and D, even for somebody who had chosen other keys, or has them painted differently, and the second player had nothing written there at all. It is whatever their keys are, with a test, and all four of them stay on the page wherever anybody is sitting.
 
 What is worse than I would want, or not known:
 
@@ -273,3 +279,4 @@ What is worse than I would want, or not known:
 - One frame can go over: with the biggest stone there can be in the square, being picked up in front of it is 1.6 million triangles, for one frame, while somebody's picture is being sewn.
 - The fingers are still a bit long close to, and a raised arm pulls its coat into a sheet.
 - There is no split screen on a phone. A phone is for one.
+- How much room a real phone will give it, I don't know. The 0.81 GB is from a pretend one, and a browser from before the spring of 2025 needs about a sixth more.

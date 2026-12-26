@@ -134,6 +134,19 @@ export function wordLeft(): { past: readonly Past[]; loose: boolean } | null {
   }
 }
 
+const LOST = 'mothtongue-lost';
+/** Makes a note that it has all been lost, and says whether there was one there already from only a minute or two ago. */
+export function lostLately(): boolean {
+  try {
+    const was = Number(sessionStorage.getItem(LOST) ?? 0);
+    sessionStorage.setItem(LOST, String(Date.now()));
+    return Date.now() - was < 120_000;
+  } catch {
+    // If nothing can be written down, nobody can tell; and going round and round for ever would be worse.
+    return true;
+  }
+}
+
 export function readLife(): Kept | null {
   try {
     return understood(JSON.parse(localStorage.getItem(NAME) ?? 'null'));

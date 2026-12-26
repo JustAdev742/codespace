@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { PLAIN, asTheyWere, binds, keyName, laidOut, mayBe, mayPress, padName, rebind, repress, understoodKeys, untouched, type Act, type Binds, type Board, type Press } from '../src/input/keys.ts';
-import { Latch, tagOf } from '../src/input/input.ts';
+import { Latch, tagOf, waysOf } from '../src/input/input.ts';
 import { Seat } from '../src/input/seat.ts';
 import { glyph, sewable } from '../src/ui/font.ts';
 import { understoodSettings, wordsAt } from '../src/ui/settings.ts';
@@ -159,6 +159,15 @@ describe('what is written on them', () => {
     repress('ring', 5);
     // The one they chose, even where there is a mouse that will still do.
     expect([tagOf('ring', 'keys'), tagOf('strike', 'keys'), tagOf('jump', 'half'), tagOf('ring', { pad: '' })]).toEqual(['R', 'F', 'N', 'RB']);
+  });
+
+  it('is on whatever there is to be leant towards at a fire, too', () => {
+    expect([waysOf('keys'), waysOf('half')]).toEqual([{ up: 'W', down: 'S', left: 'A', right: 'D' }, { up: '↑', down: '↓', left: '←', right: '→' }]);
+    laidOut(new Map([['KeyW', 'z'], ['KeyA', 'q']]));
+    expect(waysOf('keys')).toEqual({ up: 'Z', down: 'S', left: 'Q', right: 'D' });
+    rebind('keys', 'forward', 'KeyT');
+    rebind('half', 'back', 'KeyG');
+    expect([waysOf('keys').up, waysOf('half').down]).toEqual(['T', 'G']);
   });
 });
 

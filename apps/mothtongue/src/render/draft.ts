@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { Made } from '../sculpt/jobs.ts';
 import { BONE } from '../sculpt/rig.ts';
 import type { ThingName } from '../sculpt/things.ts';
-import { geometryOf } from '../sculpt/workshop.ts';
+import { STUFF_OF, geometryOf } from './freight.ts';
 import { MOON, PLACE, ground, solidsOfField } from '../sim/bonfire.ts';
 import type { CryId, World } from '../sim/types.ts';
 import { RIG, STAGE } from '../sim/fairground.ts';
@@ -58,6 +58,7 @@ varying float vShade;
 attribute vec2 aBake;
 attribute vec4 aSurf;
 flat varying vec2 vOf;
+${STUFF_OF}
 #endif
 void main() {
   #include <color_vertex>
@@ -72,7 +73,7 @@ void main() {
   vShade = 1.0;
 #if defined(SHADED) || defined(STUFF)
   vShade = aBake.x;
-  vOf = aSurf.xy;
+  vOf = vec2(stuffOf(aSurf.x), aSurf.y);
 #endif
 }`;
 
@@ -441,6 +442,8 @@ export const NOBODY: THREE.IUniform<THREE.Vector4> = { value: LET_GO };
 export function plain(body: Body, id: number): THREE.SkinnedMesh {
   const from = body.far ?? body.mesh;
   const m = new THREE.SkinnedMesh(from.geometry, flat(id, -1, { color: true, shaded: true }));
+  // By now there may be nothing left here to measure.
+  m.boundingSphere = from.boundingSphere;
   m.bind(from.skeleton, new THREE.Matrix4());
   m.frustumCulled = false;
   return m;
@@ -682,7 +685,7 @@ export class Board {
       return g;
     };
     const lamp = lit();
-    const wet = new THREE.Mesh(new THREE.PlaneGeometry(FORD.wide * 2, FORD.half * 2.4), flat(7, SILK.indigo));
+    const wet = new THREE.Mesh(new THREE.PlaneGeometry(FORD.wide + FORD.left, FORD.half * 2.4), flat(7, SILK.indigo));
     wet.rotation.set(-Math.PI / 2, 0, 0);
     const ford = new THREE.Group();
     ford.add(wet);
@@ -701,7 +704,7 @@ export class Board {
       antlers: at(skin('hut', 6), upAt(HUT.s, HUT.q), gapYaw(-Math.PI / 2)),
       oldgate: at(skin('oldgate', 4), upAt(OLD_GATE.s, OLD_GATE.q), gapYaw(-Math.PI / 2)),
       mist: at(fog, upAt(HOLLOW.s, HOLLOW.q)),
-      ford: at(ford, { ...gap(FORD.s, 0), y: FORD.level + 0.02 }, gapYaw()),
+      ford: at(ford, { ...gap(FORD.s, (FORD.wide - FORD.left) / 2), y: FORD.level + 0.02 }, gapYaw()),
       moon,
     };
     // On boards, with a sky of its own that is only a sheet, and isn't drawn.

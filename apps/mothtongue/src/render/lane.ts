@@ -7,6 +7,7 @@ import { ROAD } from '../sim/place.ts';
 import { MILES, treadY } from '../sim/valley.ts';
 import { clamp, lerp, offWay, smooth, wrap } from '../sim/vec.ts';
 import { EDGE, WHEEL, edgeAt, fallAt, laneY } from './bank.ts';
+import { packed, shaped } from './freight.ts';
 import { fbm3, hash, noise3 } from './noise.ts';
 import { LANE, paint } from './paint.ts';
 import { mixTint, tint, type Tint } from './palette.ts';
@@ -166,14 +167,7 @@ function strip(from: number, to: number, mat: THREE.Material, lengths: number, e
       lane.push(miles / LANE.long, off / LANE.wide + 0.5, Math.sin(s.yaw), Math.cos(s.yaw));
     }
   }
-  const shared = {
-    position: new THREE.Float32BufferAttribute(pos, 3),
-    normal: new THREE.Float32BufferAttribute(nor, 3),
-    color: new THREE.Float32BufferAttribute(col, 3),
-    aSurf: new THREE.Float32BufferAttribute(surf, 4),
-    aBake: new THREE.Float32BufferAttribute(bake, 2),
-    aLane: new THREE.Float32BufferAttribute(lane, 4),
-  };
+  const shared = { ...packed({ position: pos, normal: nor, color: col, surf, bake }), aLane: new THREE.Float32BufferAttribute(lane, 4) };
   const piece = (j0: number, j1: number, step: number): THREE.Mesh => {
     const idx: number[] = [];
     const box = new THREE.Box3();
@@ -189,9 +183,7 @@ function strip(from: number, to: number, mat: THREE.Material, lengths: number, e
         }
         for (const k of [a, b, c, d]) box.expandByPoint(v.fromArray(pos, k * 3));
       }
-    const g = new THREE.BufferGeometry();
-    for (const [k, a] of Object.entries(shared)) g.setAttribute(k, a);
-    g.setIndex(idx);
+    const g = shaped(shared, idx);
     g.boundingBox = box;
     g.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
     const m = new THREE.Mesh(g, mat);

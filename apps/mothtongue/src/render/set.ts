@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import type { Baked, Made } from '../sculpt/jobs.ts';
 import { BONES } from '../sculpt/rig.ts';
 import { SCYTHES, THINGS, THORN_YAW, type ThingName } from '../sculpt/things.ts';
-import { geometryOf } from '../sculpt/workshop.ts';
+import { geometryOf } from './freight.ts';
 import { EDGES, FIELD, MOON, PLACE, ROAD, ground, solidsOfField } from '../sim/bonfire.ts';
 import type { SimEvent, World } from '../sim/types.ts';
 import { DEG, forward, lerp, offWay, smooth, yawTo } from '../sim/vec.ts';
@@ -14,6 +14,7 @@ import { landY, offRiver } from '../sim/lie.ts';
 import { makeLand, makeRiver, makeTufts } from './land.ts';
 import { hash } from './noise.ts';
 import { night, paint } from './paint.ts';
+import { dots } from './pocket.ts';
 import { laid, wayOf } from './textures.ts';
 import { MOON_DIR, makeSky } from './sky.ts';
 import { Tracks } from './tracks.ts';
@@ -121,22 +122,17 @@ export function merge(list: readonly { b: Baked; p: Put }[]): Baked {
 
 export const shadeMat = new THREE.MeshBasicMaterial({ color: 0 });
 
-/** What is seen, and the plain thing that throws its shadow. */
-/** A shadow has no use for detail. */
-export const darker = (g: THREE.BufferGeometry): THREE.BufferGeometry => {
-  const list = (g.userData.less as Uint32Array[] | undefined)?.[0];
-  return list ? plainer(g, list) : g;
-};
 
 /** Where each of these is, and how big. */
 export const spotsOf = (list: readonly Put[]): Spot[] => list.map((p) => ({ x: p.x, y: p.y, z: p.z, r: reachOf(p.made.skin) * (p.size ?? 1) }));
 
+/** What is seen, and the plain thing that throws its shadow, which has no use for detail. */
 export function pair(skin: THREE.BufferGeometry, shade: THREE.BufferGeometry | null, mat: THREE.Material, spots: readonly Spot[] | null = null): THREE.Mesh {
   const m = new THREE.Mesh(skin, mat);
   m.receiveShadow = true;
   thinner.add(m, spots);
   if (shade) {
-    const s = new THREE.Mesh(darker(shade), shadeMat);
+    const s = new THREE.Mesh(plainer(shade), shadeMat);
     s.castShadow = true;
     s.layers.set(SHADE_LAYER);
     m.add(s);
@@ -362,11 +358,13 @@ export class FieldSet {
     const skeleton = new THREE.Skeleton(this.rackBones, this.rackBones.map(() => new THREE.Matrix4()));
     this.rack.bind(skeleton, new THREE.Matrix4());
     this.rack.frustumCulled = false;
+    this.rack.boundingSphere = new THREE.Sphere(this.rackAt, 2);
     this.rack.receiveShadow = true;
     const rackShade = new THREE.SkinnedMesh(geometryOf(made.scythes.shade), shadeMat);
     rackShade.bind(skeleton, new THREE.Matrix4());
     rackShade.castShadow = true;
     rackShade.frustumCulled = false;
+    rackShade.boundingSphere = this.rack.boundingSphere;
     rackShade.layers.set(SHADE_LAYER);
     near.add(this.rack, rackShade);
     for (let i = 0; i < 2 + SCYTHES; i++) this.scatter.push({ v: new THREE.Vector3(), w: new THREE.Vector3(), on: false });
@@ -458,7 +456,7 @@ export class FieldSet {
     this.sky.groundColor.copy(d.below);
     this.sky.intensity = d.fill;
     // It moves a dot at a time, or the edges of all the shadows crawl.
-    const dot = (2 * half) / 2048;
+    const dot = (2 * half) / this.moon.shadow.mapSize.x;
     const c = this.moon.shadow.camera;
     if (c.right !== half) {
       c.left = c.bottom = -half;
@@ -477,7 +475,7 @@ export class FieldSet {
 
   private shadows(l: THREE.DirectionalLight | THREE.PointLight | THREE.SpotLight, size: number, bias: number, normalBias: number): void {
     l.castShadow = true;
-    l.shadow.mapSize.set(size, size);
+    l.shadow.mapSize.setScalar(dots(size));
     l.shadow.bias = -bias;
     l.shadow.normalBias = normalBias;
     l.shadow.radius = 2.2;

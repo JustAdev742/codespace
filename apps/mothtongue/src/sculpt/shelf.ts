@@ -2,7 +2,7 @@
 // Everything here is allowed to fail: a private window simply sculpts again.
 
 import version from 'virtual:clay';
-import type { Made, Paint } from './jobs.ts';
+import type { Baked, Made, Paint, Puppet } from './jobs.ts';
 
 type Any = Made | Paint;
 
@@ -20,7 +20,8 @@ const open = (): Promise<IDBDatabase | null> =>
     }
   });
 
-const whole = (m: unknown): m is Any => typeof m === 'object' && m !== null && (('skin' in m && 'shade' in m) || 'paint' in m);
+const whole = (m: unknown): m is Any =>
+  typeof m === 'object' && m !== null && ('paint' in m || ('skin' in m && 'shade' in m && [m.skin, m.shade].every((b) => (b as Partial<Baked>).index instanceof Uint32Array)));
 
 /** Everything on the shelf with these names, or nothing where there is a gap. */
 export async function fetchMade(names: readonly string[]): Promise<(Any | null)[]> {
@@ -45,8 +46,32 @@ export async function fetchMade(names: readonly string[]): Promise<(Any | null)[
   }
 }
 
+/** Which of these there aren't any of. If there isn't a shelf, nobody is missing anything from it. */
+export async function lacking(names: readonly string[]): Promise<string[]> {
+  const db = await open();
+  if (!db) return [];
+  try {
+    const keys = db.transaction('made').objectStore('made').getAllKeys();
+    return await new Promise((resolve) => {
+      keys.onsuccess = () => {
+        const there = new Set(keys.result.map(String));
+        resolve(names.filter((n) => !there.has(`${version}/${n}`)));
+      };
+      keys.onerror = () => resolve([]);
+    });
+  } catch {
+    return [];
+  } finally {
+    db.close();
+  }
+}
+
+/** The same numbers in another box, because whoever made them may throw theirs away before anybody has found the shelf. */
+const boxed = (m: Any | Puppet): Any => ('paint' in m ? m : { ...m, skin: { ...m.skin }, shade: { ...m.shade }, ...('far' in m && m.far ? { far: { ...m.far } } : {}) });
+
 /** Puts these away, and throws out anything made to an older pattern. */
-export async function keepMade(list: readonly (readonly [string, Any])[]): Promise<void> {
+export async function keepMade(made: readonly (readonly [string, Any])[]): Promise<void> {
+  const list = made.map(([n, m]) => [n, boxed(m)] as const);
   const db = await open();
   if (!db) return;
   try {

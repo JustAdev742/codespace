@@ -10,13 +10,15 @@ import { Flames } from '../render/fire.ts';
 import { Hands, between, grip, type Grip } from '../render/hands.ts';
 import { HIDE_SCALE, lapGeometry, lapShade, tucked } from '../render/lap.ts';
 import { night, paint } from '../render/paint.ts';
+import { dots } from '../render/pocket.ts';
 import type { Print } from '../render/post.ts';
 import { GOLD_LAYER, SHADE_LAYER } from '../render/set.ts';
 import { LANTERN, PIT, RACK, SHANK, STAMP, STOOL, WHEEL, WICK } from '../sculpt/bench.ts';
 import type { Job, Made, Puppet } from '../sculpt/jobs.ts';
 import { BONE } from '../sculpt/rig.ts';
 import { BENCH, type ThingName } from '../sculpt/things.ts';
-import { geometryOf, isPuppet, sculptAll } from '../sculpt/workshop.ts';
+import { isPuppet, sculptAll } from '../sculpt/workshop.ts';
+import { geometryOf, spend } from '../render/freight.ts';
 import { COLUMNS, NOTHING, RACKED, ROWS, WHEN, blink, lifted, lump, smarts, stepClay, type Age, type Clay, type Growing, type Touch } from '../sim/clay.ts';
 import { idOf, makeSoul } from '../sim/souls.ts';
 import type { World } from '../sim/types.ts';
@@ -249,11 +251,13 @@ export class ClayRoom {
     between(l, l, 0, this.now[1]);
     this.update(0, NOTHING);
     if (!outside) this.sits();
+    for (const m of [made.hands, made.marl, ...Object.values(made.things)]) spend(m);
   }
 
   private sits(): void {
     const { body } = this.marl;
     const lap = (this.lap = new THREE.Mesh(lapGeometry(body), paint({ solid: true, kept: true, figure: 0.75 })));
+    for (const g of body.shades) this.tuck.set(g, tucked(g, body.made.frame.hip));
     const cast = new THREE.Mesh(lapShade(body), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
     lap.receiveShadow = cast.castShadow = true;
     lap.matrixAutoUpdate = false;
@@ -313,7 +317,7 @@ export class ClayRoom {
     const { fire, lamp, fill, rim, dusk, sky, scene } = this;
     const cast = (l: THREE.DirectionalLight | THREE.PointLight | THREE.SpotLight, size: number, bias: number, normalBias: number, from: number): void => {
       l.castShadow = true;
-      l.shadow.mapSize.set(size, size);
+      l.shadow.mapSize.setScalar(dots(size));
       l.shadow.bias = -bias;
       l.shadow.normalBias = normalBias;
       l.shadow.radius = 2.2;
@@ -877,10 +881,7 @@ export class ClayRoom {
     this.lap.matrixWorldNeedsUpdate = true;
     const { shade } = body;
     const was = shade.geometry;
-    if (![...this.tuck.values()].includes(was)) {
-      if (!this.tuck.has(was)) this.tuck.set(was, tucked(was, hip));
-      shade.geometry = this.tuck.get(was) as THREE.BufferGeometry;
-    }
+    shade.geometry = this.tuck.get(was) ?? was;
   }
 
   /** Wicks take a moment, and are never quite still after that. */

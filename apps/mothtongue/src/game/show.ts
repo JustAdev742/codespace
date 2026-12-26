@@ -26,7 +26,7 @@ import { Locals } from '../render/locals.ts';
 import { hash } from '../render/noise.ts';
 import { Likeness } from '../render/likeness.ts';
 import { Rumour } from '../render/rumour.ts';
-import { Tellers } from '../render/teller.ts';
+import { DRAWN, Tellers } from '../render/teller.ts';
 import { HillSet, since } from '../render/hill.ts';
 import { UplandSet, blankAt } from '../render/upland.ts';
 import { Label } from '../render/label.ts';
@@ -44,7 +44,7 @@ import { LARK } from '../sim/fair.ts';
 import { bodyBy } from '../sim/powers.ts';
 import { GONE } from '../sim/upland.ts';
 import type { Made, Puppet } from '../sculpt/jobs.ts';
-import { geometryOf } from '../sculpt/workshop.ts';
+import { geometryOf, spend } from '../render/freight.ts';
 import { BONE } from '../sculpt/rig.ts';
 import type { ThingName } from '../sculpt/things.ts';
 import { LOGS } from '../sim/camp.ts';
@@ -263,6 +263,16 @@ export class Show {
     this.scene.add(this.underfoot.mesh, this.gold.group, this.hoop.group, this.fx.group, this.thread.tag, this.tags.mesh, this.spare.mesh, this.word.group, this.coat.group);
     // Whoever mixed the paint has mixed it by now.
     this.print.uniforms.uStuff.value = night.uStuff.value;
+    this.used(Object.entries(cast.things) as [ThingName, Made][], cast.folk);
+  }
+
+  /** Nobody is going to cut any more bits out of these; though somebody may want a picture of one. */
+  private used(things: Country['own'], people: readonly Puppet[] = []): void {
+    for (const [name, m] of things) {
+      if (DRAWN.has(name)) geometryOf(m.skin);
+      spend(m);
+    }
+    for (const p of people) spend(p);
   }
 
   /** Looking out of whichever it is. */
@@ -401,6 +411,7 @@ export class Show {
     await this.hand([white.group], breath);
     white.group.visible = false;
     this.white = white;
+    this.used(made.own.filter(([n]) => n !== 'tenterframe'), marl ? [marl.body.made] : []);
   }
   /** How many of them have been let go of, that there has been a thread for. */
   private sent = 0;
@@ -445,6 +456,8 @@ export class Show {
     await this.hand([adored.group], breath);
     adored.group.visible = false;
     this.adored = adored;
+    // There is always somebody who wants one more frame to stretch something on; and there are two things that will be wanted on the hill.
+    this.used(made.own.filter(([n]) => !['tenterframe', 'lowhouse', 'stool'].includes(n)), made.souls.map(([, p]) => p));
   }
   /** Somebody else, and what they have made of her. */
   private adored: Adored | null = null;
@@ -818,11 +831,16 @@ export class Show {
 
   /** Whoever isn't here already. */
   private async people(made: Country, breath: () => Promise<void>): Promise<Locals> {
-    const locals = this.locals ?? new Locals(made.things, GOLD_LAYER, SHADE_LAYER);
+    const locals = (this.locals ??= this.nobody(made));
     for (const [key, puppet] of made.souls) {
       locals.add(key, puppet);
       await breath();
     }
+    return locals;
+  }
+  /** Somewhere to put them. There is only ever one of these, because two places can be going up at the same time, and there is somebody who lives in both. */
+  private nobody(made: Country): Locals {
+    const locals = new Locals(made.things, GOLD_LAYER, SHADE_LAYER);
     const { tracks } = this.set;
     locals.onPlant = (x, y, z, yaw, side, child) => {
       // Cloth remembers one person.
@@ -830,11 +848,7 @@ export class Show {
       if (this.edge < 99 && blankAt(this.edge, x, z) > 0) return;
       tracks.step(x, y, z, yaw, side, child ? 0.68 : 1.04, 0.85);
     };
-    if (!this.locals) {
-      locals.begin();
-      this.scene.add(locals.group);
-      this.locals = locals;
-    }
+    this.scene.add(locals.group);
     return locals;
   }
   private first: World['first'] = null;
@@ -873,6 +887,8 @@ export class Show {
     this.scene.add(home.group, goat);
     await this.hand([home.group, locals.group, goat], breath);
     this.home = home;
+    // Somebody is going to need the whole of Marl again, much later on.
+    this.used(made.own, made.souls.filter(([k]) => k !== 'marl').map(([, p]) => p));
   }
 
   /** Puts up the top of the hill, a piece at a time, while somebody is busy with something else. */
@@ -897,6 +913,7 @@ export class Show {
     await this.hand([this.lamb.group, this.away.group], breath);
     this.tellers?.uphill(made.things);
     this.upland = up;
+    this.used(made.own, made.souls.map(([, p]) => p));
   }
 
   /** Which way the sun is, from anywhere. */
@@ -1005,11 +1022,11 @@ export class Show {
     // Whoever it is that they are all talking about, twice: once for whoever is telling it, and once for her to look at.
     const [she, told] = [this.heroes[0] as HeroActor, this.told[0] as Told];
     const stand = (): Likeness => new Likeness(this.cast.hero, she, told);
-    const rumour = new Rumour(geometryOf(this.cast.things.hoop.skin), this.hoop.wood.material as THREE.Material, this.gold.floss, stand(), stand());
+    const rumour = new Rumour(this.hoop.wood.geometry, this.hoop.wood.material as THREE.Material, this.gold.floss, stand(), stand());
     await breath();
     await rumour.ready(r);
     // And what there is to look at at a fire, which has her on it as well.
-    const hung = new Hung(geometryOf(this.cast.things.hoop.skin), this.hoop.wood.material as THREE.Material, this.gold.floss, rumour.spare);
+    const hung = new Hung(this.hoop.wood.geometry, this.hoop.wood.material as THREE.Material, this.gold.floss, rumour.spare);
     await breath();
     await hung.ready(r);
     // Whatever gets handed round.
@@ -1033,6 +1050,7 @@ export class Show {
     this.valley = valley;
     this.rumour = rumour;
     this.tellers = new Tellers(made.things, valley.pieces, locals, rumour.marks);
+    this.used(made.own, made.souls.map(([, p]) => p));
   }
 
   private readonly blot = new THREE.Mesh(

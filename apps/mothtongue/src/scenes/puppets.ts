@@ -9,7 +9,8 @@ import type { Job } from '../sculpt/jobs.ts';
 import type { SoulKey } from '../sim/souls.ts';
 import type { ThingName } from '../sculpt/things.ts';
 import { BONE, BONES } from '../sculpt/rig.ts';
-import { geometryOf, isPuppet, sculptAll } from '../sculpt/workshop.ts';
+import { isPuppet, sculptAll } from '../sculpt/workshop.ts';
+import { geometryOf } from '../render/freight.ts';
 
 export async function puppets(q: URLSearchParams): Promise<void> {
   const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -34,7 +35,8 @@ export async function puppets(q: URLSearchParams): Promise<void> {
   made.forEach((p, n) => {
     const g = geometryOf(q.has('shade') ? p.shade : p.skin);
     tris += (g.index?.count ?? 0) / 3;
-    const mesh = new THREE.SkinnedMesh(g, q.has('shade') ? new THREE.MeshNormalMaterial() : mat);
+    const mesh = new THREE.SkinnedMesh(g, q.has('shade') ? new THREE.MeshNormalMaterial({ flatShading: true }) : mat);
+    mesh.boundingSphere = g.boundingSphere;
     const bones = Array.from({ length: BONES }, (_, i) => {
       const b = new THREE.Bone();
       b.position.set(...(p.rest.joint[i] as [number, number, number]));
@@ -82,7 +84,7 @@ export async function puppets(q: URLSearchParams): Promise<void> {
     }
   });
   things.forEach((t, n) => {
-    const m = new THREE.Mesh(geometryOf(t.skin), q.has('shade') ? new THREE.MeshNormalMaterial() : mat);
+    const m = new THREE.Mesh(geometryOf(t.skin), q.has('shade') ? new THREE.MeshNormalMaterial({ flatShading: true }) : mat);
     tris += (m.geometry.index?.count ?? 0) / 3;
     m.position.x = (n - (things.length - 1) / 2) * gap;
     m.rotation.y = turn;

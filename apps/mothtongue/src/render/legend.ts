@@ -17,10 +17,10 @@ import { hash, noise3 } from './noise.ts';
 import { CLOUD, CLOUD_X, CLOUD_Z, DROPS, FOLD, FOLDS, HALO, PRINTS, SLIPPED, STONE, TURNIP, WOLF, dance, dead, frost, gold, green, honest, nightfall, pinch, rain, tail, turnip, wolf } from './more.ts';
 import { night } from './paint.ts';
 import { tint } from './palette.ts';
-import { CLIMBS, FISH, RINGS, SEAM, SEAMS, WAVES, bull, church, climb, ends, goat, grip, halfOf, hooves, hot, king, river, seam, strides, unseen, type Piece } from './pieces.ts';
+import { CLIMBS, FISH, RINGS, SEAM, SEAMS, WAVES, bull, church, climb, ends, goat, grip, halfOf, hooves, hot, king, river, seam, strides, unseen, type Fitting, type Piece } from './pieces.ts';
 import { Rig } from './rig.ts';
 import type { Shadow } from './shadow.ts';
-import { Embroidery } from './stitch.ts';
+import { Embroidery, type Pattern } from './stitch.ts';
 import type { Yarns } from './yarn.ts';
 
 const V = THREE.Vector3;
@@ -75,7 +75,7 @@ export const swellOf = (s: Size): number => [0, 0.66, 0.97, 1.16, 1.38][s] as nu
 interface Made {
   e: Embroidery;
   rig: Rig;
-  piece: Piece;
+  piece: Fitting;
   /** Where the joints were of whoever it was cut for. */
   rest: readonly P3[];
   /** Where the end of each thing that swings has got to, and how fast it is going. */
@@ -203,11 +203,11 @@ export class Legend {
       dance: () => dance(rest),
     };
     const side = sideOf(what);
-    const p =
-      lent?.piece ??
-      (side ? halfOf(cut[what.split(' ')[0] as Own](), side === 'left' ? 1 : -1) : what in cut ? cut[what as Own | 'seam' | 'climb']() : ends(what.slice(3) as PartId, rest));
+    const { pattern, ...p }: { pattern: Pattern | Embroidery } & Fitting = lent
+      ? { ...lent.piece, pattern: lent.e }
+      : side ? halfOf(cut[what.split(' ')[0] as Own](), side === 'left' ? 1 : -1) : what in cut ? cut[what as Own | 'seam' | 'climb']() : ends(what.slice(3) as PartId, rest);
     const rig = new Rig(p.joints);
-    const e = new Embroidery(lent?.e ?? p.pattern, rig.skeleton, this.layer, { again: this.other, shadow: !FLAT.has(what), loose: isOwn(what as ThingId) ? 14 : 0, shade: this.shadow });
+    const e = new Embroidery(pattern, rig.skeleton, this.layer, { again: this.other, shadow: !FLAT.has(what), loose: isOwn(what as ThingId) ? 14 : 0, shade: this.shadow });
     if (what === 'hot') e.sheen.value = 0.3;
     if (what === 'gold') e.sheen.value = 1.15;
     this.yarns.watch(e, 1);
@@ -481,7 +481,7 @@ export class Legend {
         const from = piece.joints[q] as P3;
         to.copy(rig.at(q)).multiply(base.makeTranslation(j[0] - from[0], j[1] - from[1], j[2] - from[2]));
       }
-      if (i === 0 && (j === HALO ? this.slip > 0.002 : piece.pattern === this.made.get('turnip')?.piece.pattern && this.spun > 0.002)) {
+      if (i === 0 && (j === HALO ? this.slip > 0.002 : piece === this.made.get('turnip')?.piece && this.spun > 0.002)) {
         // Round the other way; or down off the back of her head and over her eyes.
         const [c, k] = j === HALO ? [HALO, this.slip] : [TURNIP, 0];
         const to2 = j === HALO ? SLIPPED : TURNIP;

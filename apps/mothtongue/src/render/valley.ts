@@ -7,7 +7,7 @@ import type { Made } from '../sculpt/jobs.ts';
 import { GATE_LAMP, JARS } from '../sculpt/clutter.ts';
 import { SIGN_AT } from '../sculpt/slub.ts';
 import type { ThingName } from '../sculpt/things.ts';
-import { geometryOf } from '../sculpt/workshop.ts';
+import { geometryOf, packed, shaped } from './freight.ts';
 import { WATER } from '../sim/lie.ts';
 import { LOGS } from '../sim/camp.ts';
 import { lampAt, type Country, type Lamp } from '../sim/country.ts';
@@ -80,14 +80,7 @@ export function makeBank(): THREE.Mesh {
 
 /** A piece of country, out of whatever has been worked out about every spot on it. */
 export function ground(pos: number[], nor: number[], col: number[], surf: number[], bake: number[], idx: number[], mat: THREE.Material): THREE.Mesh {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setAttribute('aSurf', new THREE.Float32BufferAttribute(surf, 4));
-  g.setAttribute('aBake', new THREE.Float32BufferAttribute(bake, 2));
-  g.setIndex(idx);
-  const mesh = new THREE.Mesh(g, mat);
+  const mesh = new THREE.Mesh(shaped(packed({ position: pos, normal: nor, color: col, surf, bake }), idx), mat);
   mesh.receiveShadow = true;
   return mesh;
 }

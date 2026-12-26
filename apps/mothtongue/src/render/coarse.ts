@@ -3,6 +3,7 @@
 
 import * as THREE from 'three';
 import type { Baked } from '../sculpt/jobs.ts';
+import { plainOf, rejoined } from './freight.ts';
 
 /** From how far away each of the plainer ones will do. */
 const FROM = [8, 20, 46] as const;
@@ -17,14 +18,10 @@ export interface Spot {
   r: number;
 }
 
-/** The same points, joined up with fewer triangles. */
-export function plainer(g: THREE.BufferGeometry, list: Uint32Array): THREE.BufferGeometry {
-  const to = new THREE.BufferGeometry();
-  for (const [name, a] of Object.entries(g.attributes)) to.setAttribute(name, a);
-  to.setIndex(new THREE.BufferAttribute((g.getAttribute('position') as THREE.BufferAttribute).count > 65535 ? list : Uint16Array.from(list), 1));
-  if (!g.boundingSphere) g.computeBoundingSphere();
-  to.boundingSphere = g.boundingSphere;
-  return to;
+/** The same thing, with the most of its triangles gone that nobody would miss from a few steps off. */
+export function plainer(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const [list] = plainOf(g);
+  return list ? rejoined(g, list) : g;
 }
 
 const sizes = new WeakMap<Baked, number>();
@@ -63,9 +60,9 @@ class Thinner {
   private levels(g: THREE.BufferGeometry): readonly THREE.BufferGeometry[] {
     let l = this.known.get(g);
     if (!l) {
-      const lists = (g.userData.less as Uint32Array[] | undefined) ?? [];
+      const lists = plainOf(g);
       const out = [g];
-      lists.forEach((list, i) => out.push(i > 0 && list === lists[i - 1] ? (out.at(-1) as THREE.BufferGeometry) : plainer(g, list)));
+      lists.forEach((list, i) => out.push(i > 0 && list === lists[i - 1] ? (out.at(-1) as THREE.BufferGeometry) : rejoined(g, list)));
       this.known.set(g, (l = out));
       for (const x of out) this.known.set(x, l);
     }

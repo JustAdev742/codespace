@@ -12,7 +12,7 @@ import { empty } from '../sculpt/mesh.ts';
 import { timber } from '../sculpt/skins.ts';
 import { board, pole, through } from '../sculpt/sweep.ts';
 import type { ThingName } from '../sculpt/things.ts';
-import { geometryOf } from '../sculpt/workshop.ts';
+import { geometryOf } from './freight.ts';
 import { HOUSES, hillY, type HouseId } from '../sim/hill.ts';
 import type { P3 } from '../sculpt/shape.ts';
 import { BONE } from '../sculpt/rig.ts';

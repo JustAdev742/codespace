@@ -9,7 +9,7 @@ import { smooth } from '../sim/vec.ts';
 import { hash } from './noise.ts';
 import { PANES, houseOf } from '../sculpt/house.ts';
 import { pack } from '../sculpt/jobs.ts';
-import { geometryOf } from '../sculpt/workshop.ts';
+import { geometryOf } from './freight.ts';
 import { AIR, AIRS, night, paint } from './paint.ts';
 
 export interface House {
