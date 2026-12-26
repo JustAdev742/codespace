@@ -824,11 +824,11 @@ export class Colossus {
   }
 
   /** How much of it is worth sewing, from as far away as this looks. From down the road one of his stitches is as big as eight of anybody else's. */
-  seen(eye: THREE.Vector3, k: number): void {
+  seen(eye: THREE.Vector3, k: number, halved = false): void {
     const from = Math.hypot(eye.x - this.body.pos.x, eye.z - this.body.pos.z) * k;
     for (const e of [this.all, this.gilding, this.tears]) {
       e.seen(from, 3.4 + 3.6 * this.big);
-      e.ribbon(from > 3.4 * this.big + 1.5);
+      e.ribbon(from > (halved ? 2.1 : 3.4) * this.big + 1.5);
     }
   }
   private big = 1;

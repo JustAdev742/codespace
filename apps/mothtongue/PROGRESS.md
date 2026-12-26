@@ -249,5 +249,26 @@ What is worse than I would want, or not known:
 - [x] **Seeing what they see can be pressed once** instead of held.
 - [x] **Nothing is told by colour alone.** Thread borrowed from somebody else's story lies across the grain, a good word puts on a hem, a bad one hangs loops, and yarn that was only ever talk has lumps in it where thread that somebody saw is smooth. All thirty Sayings photographed four ways and looked at with the colour taken out, and then the fires, a fight and the market contest.
   - Found on the way: fourteen of the thirty had nothing to show for a good word at all, and had been like that since they were made. The brief says every habit has to show on the body, and for those a sweetened tale looked like a plain one. Each has its own now, and there is a test for it.
-- [x] **The pass with two players was over the limit**, and had never been weighed: 338 draw calls and 1.9 million triangles at worst. Now 300 to 304, and at most 1.49 million. What isn't in the picture is no longer drawn, everything far off is one piece of ground, and half the page gets its own, thinner, grass.
-- [ ] The second life itself
+- [x] **The pass with two players was over the limit**, and had never been weighed: 338 draw calls and 1.9 million triangles at worst. Now 283 and 1.495 million, with the two widest things there are to wear on the one in front. What isn't in the picture is no longer drawn, everything far off is one piece of ground, and half the page gets its own, thinner, grass and its own ration of thread.
+- [x] **The second life itself.** Somebody else grows up in a village that sounds nearly the same, on stories of the first one. What is left of the first one is what was said about them: a stone one on the green and another further on, a song, something people say when they drop a hammer, the name of a bridge, the sign on an inn, and a whole market day. Whoever wants a good bit for a story borrows theirs first, and when somebody shouts something about you that was theirs, it goes round the crowd in two thirds of the time.
+  - `tests/past.test.ts`, twenty tests: the new village is named a dozen times and more before the Quiet and never after it, and the old one never at all. How much of the first hero there is to look at is how much of it was kept.
+  - Twenty-nine of them picked at random and played without pictures, all the way to the bell. A third life, and two players in a second one, looked at.
+  - Everybody the hero meets has something new to say about it. A test goes through all of it for the forty names, and for anything that would give the third town away.
+- [x] **Fresh eyes on the screenshots, two weakest screens redone.** A reviewer who had seen only fifty-one pictures and the vision said that the ideas, the jokes and the big moments held up, and that hands, smeared ground, loose bits of building and a hero who changed from one picture to the next let them down. The two weakest were the last man in the field, and the hill as you first come up to it.
+  - [x] The last man was somebody's back in the dark. The two of them have a picture to themselves now, and he has time to say what he says.
+  - [x] The hill was a brown smear. Heather and bracken stop at their own edges, steep places are stone, the trees have leaves, and whoever is sitting there is seen all of, once.
+  - [x] Garments ran into each other as if they had been left out in the rain. Where one stops and another starts there is a cut edge.
+  - [x] Hands: long thumbs, hooks, and an arm that ended in a sleeve. They point at what is being pointed at, and they are still hands across a field.
+  - [x] People half made of dots in front of the camera, a crowd with its arms out stiff, signs nobody could read, a doorway that was a hole in a wall, a leather apron that was wood.
+  - [x] The question before a life is forgotten was never on the page. Only the answers to it were.
+  - [x] A small girl who shouts it wrong was right all along as far as anybody could see. If she says one big bird, it is one big bird.
+
+What is worse than I would want, or not known:
+
+- Nobody has played it, on anything. No real gamepad and no real phone has been near it, and there is no graphics card here, so I have never seen how fast it goes. I count what is drawn instead.
+- Nobody has heard it.
+- It is the same three valleys with other words in them. There is nowhere in a second life that wasn't there in the first.
+- One frame can go over: with the biggest stone there can be in the square, being picked up in front of it is 1.6 million triangles, for one frame, while somebody's picture is being sewn.
+- The fingers are still a bit long close to, and a raised arm pulls its coat into a sheet.
+- There is no split screen on a phone. A phone is for one.
+- The rules take two to five minutes to test here, and you asked for about one. Playing whole lives is what takes the time.

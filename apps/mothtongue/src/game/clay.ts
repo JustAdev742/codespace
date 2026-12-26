@@ -900,8 +900,9 @@ export class ClayRoom {
       const { flow } = this;
       const heat = this.bell.hot.value.y;
       const down = smooth((this.pouring - STOPS - 0.3) / 1.6);
-      this.fire.position.set(lerp(0.05, 0.02, down), lerp(PIT.cup + 0.3 - 0.13 * flow, 0.82, down), lerp(0.1, 0.5, down));
-      this.fire.intensity = (lerp(6.5 + 7 * flow, 4.6 * heat, down)) * (1 + 0.09 * Math.sin(t * 17) + 0.07 * Math.sin(t * 29 + 1));
+      // Higher than her arm is, or she has the shadow of it on her chin for a beard.
+      this.fire.position.set(lerp(-0.04, 0.02, down), lerp(PIT.cup + 0.68 - 0.05 * flow, 0.82, down), lerp(0.2, 0.5, down));
+      this.fire.intensity = (lerp(8 + 7.5 * flow, 4.6 * heat, down)) * (1 + 0.09 * Math.sin(t * 17) + 0.07 * Math.sin(t * 29 + 1));
       this.fill.position.set(-0.86, 0.85, -1.0);
       this.fill.intensity = 8 * (1 + 0.1 * Math.sin(t * 3.7) + 0.06 * Math.sin(t * 8.3 + 2));
     }

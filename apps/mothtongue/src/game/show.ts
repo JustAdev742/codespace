@@ -1848,9 +1848,10 @@ export class Show {
   private unpick(p: Pane): void {
     // A long lens brings a thing nearer.
     const lens = Math.tan((p.cam.fov * Math.PI) / 360) / Math.tan((50 * Math.PI) / 360);
-    const small = this.small * (this.views.length > 1 ? HALVED : 1);
-    this.told.forEach((t, i) => t.group.visible && t.seen(p.cam.position.distanceTo((this.heroes[i] as HeroActor).body.pos) * lens * small));
-    if (this.colossus?.here) this.colossus.seen(p.cam.position, lens * small);
+    const two = this.views.length > 1;
+    const small = this.small * (two ? HALVED : 1);
+    this.told.forEach((t, i) => t.group.visible && t.seen(p.cam.position.distanceTo((this.heroes[i] as HeroActor).body.pos) * lens * small, two ? 0.6 : 1));
+    if (this.colossus?.here) this.colossus.seen(p.cam.position, lens * small, two);
     this.monument?.seen(p.cam.position, lens * small * (this.staged ? 1.55 : 1));
     if (this.adored?.here) this.adored.seen(p.cam.position.distanceTo(this.adored.told.body.pos) * lens * small, p.cam.position, lens * small);
     if (this.grand?.here) {

@@ -39,8 +39,9 @@ const AHEAD = new V(0, 0, 1);
 const ramp = (t: number, a: number, b: number): number => smooth(clamp((t - a) / (b - a), 0, 1));
 const hump = (t: number, a: number, b: number): number => Math.sin(clamp((t - a) / (b - a), 0, 1) * Math.PI);
 
-/** The most stitches there are ever to be on her at once. */
+/** The most stitches there are ever to be on her at once; and from how far off nobody can tell that they are round. */
 const THREAD = 26000;
+const FLATTENS = 6;
 /** Wings, if what whoever shouted it had seen was a fire. */
 const ORANGE = new THREE.Vector4(0.66, 0.15, 0.012, 0.34);
 /** Where the crows go in a picture of her: round from straight up, how far out, how big. */
@@ -412,13 +413,16 @@ export class Told {
     her.uHerColor.value.copy(this.light.color);
   }
 
-  /** How far off whoever is looking at her is, as it seems to them. There is only so much thread, and if she is wearing three things it has to go round. */
-  seen(from: number): void {
+  /** How far off whoever is looking at her is, as it seems to them. There is only so much thread, and if she is wearing three things it has to go round; and less of it if they have only got half a window to look through. */
+  seen(from: number, ration = 1): void {
     const out: [Embroidery, number][] = [];
     for (const e of this.legend.worn()) out.push([e, 7.5]);
     for (const [cry, l] of Object.entries(this.forms)) for (const e of l) if (e.group.visible) out.push([e, cry === 'giant' ? 11.5 : 7.5]);
     const sum = out.reduce((n, [e, near]) => n + e.count * Math.min(1, near / Math.max(from, 0.01)), 0);
-    for (const [e, near] of out) e.seen(from, near, Math.min(1, THREAD / sum));
+    for (const [e, near] of out) {
+      e.seen(from, near, Math.min(1, (THREAD * ration) / sum));
+      e.ribbon(from > FLATTENS);
+    }
   }
 
   /** Notices who has stopped believing it. Whoever it was still has hold of the end of the thread. */
@@ -814,8 +818,10 @@ export class Told {
     const many = h.cry?.id === 'crows' ? FLOCK : Math.round(clamp(6 + (grown - 0.66) * 14, 6, FLOCK));
     // They fly higher over anybody who has got horns already.
     const taken = h.said.some((s) => s.part === 'head');
+    // Or it was one, and it was enormous.
+    const whole = this.amiss === 'giant' && h.cry?.id === 'crows';
     this.flock.forEach((b, i) => {
-      const perch = PERCHES[i];
+      const perch = whole && i > 0 ? undefined : PERCHES[i];
       let open = 0;
       if (perch) {
         const on = this.on(perch.bone, m);
@@ -823,6 +829,36 @@ export class Told {
         nose.set(...perch.nose).transformDirection(on);
         out.set(...perch.up).transformDirection(on);
         open = perch.open;
+      } else if (whole) {
+        // A head, two for a tail, and six to a wing, hanging off it like feathers, with their tails out: and all of them keeping
+        // still for it, which nobody has ever seen crows do.
+        const side = i % 2 ? 1 : -1;
+        const flap = 0.17 * Math.sin(t * 4.4);
+        let [x, y, z, lean] = i === 1 ? [0, 2.36, 0.3, 0] : [0.17, 0.98, -0.36, 0.2];
+        if (i > 3) {
+          const k = Math.floor((i - 4) / 2);
+          // Along the arm of it, up from her shoulder and over.
+          [x, y, z] = [0.26, 1.58, -0.2 - 0.035 * k];
+          for (let j = 0; j <= k; j++) {
+            const up = lerp(1.05, -0.12, j / 5) + flap * (0.6 + 0.12 * j);
+            x += 0.34 * Math.cos(up);
+            y += 0.34 * Math.sin(up);
+          }
+          lean = 0.12 + 0.3 * k + flap * (1 + 0.16 * k);
+          x += 0.3 * Math.sin(lean);
+          y -= 0.3 * Math.cos(lean);
+        }
+        x *= side;
+        home.set(h.pos.x - f.z * x + f.x * z, h.pos.y + y + (taken ? 0.35 : 0), h.pos.z + f.x * x + f.z * z);
+        if (i === 1) {
+          nose.set(f.x, -0.16, f.z);
+          out.set(0, 1, 0);
+        } else {
+          const s = -side * Math.sin(lean);
+          nose.set(-f.z * s, Math.cos(lean), f.x * s);
+          out.set(-f.x, 0, -f.z);
+          open = 0.62;
+        }
       } else {
         // The rest go round and round her head, a good way out, like the brim of a hat: a wide one, tipped, and another inside it
         // going the other way. None of them as low as her shoulders, or there would be nobody in the middle of it to look at.
@@ -862,12 +898,13 @@ export class Told {
         b.air = 1;
       } else {
         const far = b.p.distanceTo(home);
-        const hurry = far > 0.5 || !perch ? 9 : 60;
+        const holds = perch || whole;
+        const hurry = far > 0.5 || !holds ? 9 : 60;
         b.p.lerp(home, 1 - Math.exp(-dt * hurry));
         // Held on by habit; one lifts off now and then and thinks better of it.
         const itch = Math.max(0, noise3(t * 0.8 + i * 3.1, i, 4) - 0.52) * 3;
-        b.air += ((perch ? clamp(far * 2.4 - 0.15 + itch, 0, 1) : 0.75) - b.air) * Math.min(1, dt * 12);
-        settle = perch ? 1 - b.air : 0;
+        b.air += ((holds ? clamp(far * 2.4 - 0.15 + (whole ? 0 : itch), 0, 1) : 0.75) - b.air) * Math.min(1, dt * 12);
+        settle = holds ? 1 - b.air : 0;
         if (perch) b.p.addScaledVector(out, itch * 0.12);
       }
       if (dt > 0) b.v.lerp(new V().subVectors(b.p, before).divideScalar(dt), Math.min(1, dt * 18));
@@ -881,7 +918,7 @@ export class Told {
       b.q.slerp(new Q().setFromRotationMatrix(m), 1 - Math.exp(-dt * 20));
       const full = i < many ? lerp(1, grown, perch ? 0.4 : 0.75) : 0;
       b.big += ((burst ? 0.74 : 1) * full - b.big) * (1 - Math.exp(-dt * 14));
-      const size = ((perch ? 0.66 : 0.86) + 0.12 * hash(i + 31)) * b.big;
+      const size = ((perch ? 0.66 : 0.86) + 0.12 * hash(i + 31)) * b.big * (whole && i > 0 && !burst ? (i === 1 ? 2 : i < 4 ? 1.3 : 1.3 + 0.05 * Math.floor((i - 4) / 2)) : 1);
       const body = this.bird.at(i * 3).compose(b.p, b.q, new V(size, size, size));
       b.flap += dt * lerp(4, perch ? 46 : 30, b.air);
       const beat = Math.sin(b.flap + i * 1.7) * (0.25 + 0.6 * b.air) * b.air + 0.12 * b.air;

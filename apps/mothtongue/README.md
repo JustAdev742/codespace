@@ -13,7 +13,8 @@ night after another: a field with twelve recruits in it, a terrible liar of elev
 where the others finish the story and all you can do is laugh, wince, pour or look at your boots. A second player
 can sit down at any fire and share the screen. Then over a hill with somebody very large sitting on it, a market
 with somebody else being you on the stage, and a third town, which this page isn't going to say anything about, and
-all the way home. That is one whole life. The rest is in `PROGRESS.md`.
+all the way home. That is one whole life. Then there is another, for somebody else, in a world that has got the first one
+slightly wrong. The rest is in `PROGRESS.md`.
 
 ## Play it
 

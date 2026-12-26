@@ -448,3 +448,6 @@ One line each, newest last. Later plot is left out on purpose.
 - Hands across a field are a bit fatter than they really are, or all that anybody sees is a hook.
 - What is in focus goes on for about as far as you could throw something. It is hard to walk to a place that is only a blur.
 - When there is company the boatmen shove their boat along, so that nobody has to look at the fire over the top of it.
+- One big bird is sixteen crows: one for a head, two for a tail, six to a wing, and one who hasn't been told.
+- Half a window gets a little over half the thread. The stitches are fatter, and nobody can count them from there.
+- Whoever is pouring has the light over her arm and not under it. Under it, she had a beard.
