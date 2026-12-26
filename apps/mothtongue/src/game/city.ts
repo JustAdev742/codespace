@@ -153,8 +153,8 @@ export class City extends Director {
     }, true];
     const up = (): Vec3 => ({ x: h.pos.x, y: h.pos.y + 1, z: h.pos.z });
     if (t < 7.75) return ['up she goes', () => ({ from: at(p.u - 1.1, p.v + 4.3, 0.95), to: () => mid(up(), face(1.36), 0.42), fov: 54, by: way(0.04, 0.03, 0.02), slow: 7, on: up, aside: true }), true];
-    // From the side, with what there is of the country behind them.
-    if (t < 9.6) return ['how do you do', () => ({ from: at(1.12 * tall, STANDS_AT.v + 0.98 * tall, tall * 1.3), to: () => mid(up(), face(1.42), 0.56), fov: 46, by: way(-0.16, -0.05, 0.02), slow: 6, on: face(1.4), aside: true }), true];
+    // From underneath and in front, where there is a face to be seen, and somebody very small for it to be looking at.
+    if (t < 9.6) return ['how do you do', () => ({ from: at(-0.5 * tall, STANDS_AT.v + 1.46 * tall, tall * 1.2), to: () => mid(up(), face(1.46), 0.58), fov: 43, by: way(0.12, -0.08, 0.03), slow: 6, on: face(1.4), aside: true }), true];
     // From behind the shoulder it hasn't got hold of.
     return ['only', () => ({ from: () => { const q = up(); const d = way(1.5, 4.7); return v3(q.x + d.x, q.y + 0.36, q.z + d.z); }, to: () => mid(up(), face(1.47), 0.52), fov: 36, by: way(0.02, -0.08, 0), slow: 8, on: face(1.48), crowd: true }), true];
   }

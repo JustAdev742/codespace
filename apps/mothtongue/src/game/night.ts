@@ -417,7 +417,7 @@ export class Night {
         const look = looks[n] as { x: number; y: number };
         if (this.hands && !staged) e.turn(look.x, look.y);
         // When they get it back it will be looking the way the picture was, so that away is still away.
-        if (this.last.take) e.face(this.last.take.yaw);
+        if (this.last.facing !== null) e.face(this.last.facing);
         if (this.room.steer !== null) e.face(this.room.steer);
         e.helps = this.hands ? (this.handsOf(n)?.helped ?? 0) : 0;
       });

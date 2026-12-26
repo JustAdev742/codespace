@@ -88,6 +88,8 @@ export const night = {
   uSunAt: { value: new THREE.Vector3(0.63, 0.1, 0.77) },
   /** How much of the moon there is to be seen before it is dark. */
   uRisen: { value: 0.16 },
+  /** Whether edges are being smoothed, so that something can be half there without being half dots. */
+  uSmooth: { value: 1 },
   /** The moon in a puddle, or whatever else is up there. */
   uGlint: { value: rgb(1.5, 1.4, 1.15) },
   /** How thick the mist is, and how close to the light it glows: the higher, the closer. */
@@ -639,6 +641,7 @@ export function paint(o: PaintOptions = {}): THREE.MeshStandardMaterial {
   /** How far up each arm is: it is only dark in under there while they are down. */
   const open = { value: new THREE.Vector2() };
   if (o.vast) m.defines = { ...m.defines, VAST: 1 };
+  if (o.figure) m.alphaToCoverage = true;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, night, { uBump: bump, uBoilAmount: boil, uWorn: worn, uFigure: figure, uOpen: open }, o.figure ? { uBrought: BROUGHT } : {}, o.uniforms ?? {});
     s.vertexShader = s.vertexShader
@@ -753,9 +756,12 @@ uniform vec3 uRim;
 uniform vec3 uEdge;
 uniform float uBump;
 uniform float uWorn;
+uniform float uSmooth;
 uniform float uFigure;
 uniform float uDrain;
 ${TRIPLANAR}
+${o.ground ? '' : `// Where the moths would start. Small holes, that run together: never dots.
+float eaten(vec3 at) { return clamp((texture(uStuff, vec3(at.xy * 1.7 + at.z, ${LAYER.brush.toFixed(1)}), 4.4).z - 0.5) * 2.4 + 0.5, 0.0, 1.0); }`}
 ${AIR}
 uniform float uRed;
 ${QUIET}
@@ -855,7 +861,7 @@ ${
     ? ''
     : `{
   float way = max(${o.solid ? '-1.0' : o.wall ? 'max(overPicture(vSpot.xyz), uSeen.w < 0.5 ? -1.0 : 1.9 * smoothstep(0.75, 0.35, length(vSpot.xyz - cameraPosition)) - 1.9)' : o.whole || o.key === 'puppet' ? 'overPicture(vSpot.xyz)' : 'inTheWay(vSpot.xyz) * 1.9'}, ${o.shy ? `max(uWorn - 0.42, 2.4 * smoothstep(${o.shy.toFixed(2)}, ${(o.shy * 0.6).toFixed(2)}, length(vSpot.xyz - cameraPosition)) - 0.5)` : o.figure ? '-1.0' : 'uWorn - 0.42'});
-${o.figure ? '  // Whoever steps in front of the camera goes to gauze, and then to nothing. Holes in a man are a horrible thing to see.\n  if (uWorn > 0.004 && uWorn * 1.02 > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;\n' : ''}${o.loose ? '  float gone = carriedOff(vSpot.xyz);\n  if (gone >= 0.0) way = max(overPicture(vSpot.xyz), gone - 0.42);\n' : ''}  if (way > -0.41 && way > (texture(uStuff, vec3(vRest.xy * 1.7 + vRest.z, ${LAYER.brush.toFixed(1)})).z - 0.5) * 0.8) discard;
+${o.figure ? '  // Whoever steps in front of the camera goes to gauze, and then to nothing. Holes in a man are a horrible thing to see.\n  // As many of the corners of each dot as there is still of them, and all the same corners: so it is one thin man, and not all his insides.\n  if (uWorn > 0.004) {\n    if (uWorn > 0.985 || (uSmooth < 0.5 && uWorn * 1.02 > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))))) discard;\n    diffuseColor.a = 1.0 - uWorn;\n  }\n' : ''}${o.loose ? '  float gone = carriedOff(vSpot.xyz);\n  if (gone >= 0.0) way = max(overPicture(vSpot.xyz), gone - 0.42);\n' : ''}  if (way > -0.41 && way > (eaten(vRest) - 0.5) * ${o.key === 'told' ? '0.42' : '0.7'}) discard;
 }`
 }
 // Nobody mixes the same colour twice.

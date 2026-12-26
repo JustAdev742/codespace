@@ -407,6 +407,8 @@ export interface Hero {
   dry: Vec3 | null;
   /** How long she has been pushing against the edge of something high. */
   edge: number;
+  /** And how long she has been walking at the side of something low, and getting nowhere. */
+  leant: number;
   moving: number;
   /** What she has got hold of, where she means to throw it, and how much of her is under water. */
   arms: LoadId | null;
@@ -640,6 +642,8 @@ export interface World {
   dull: number;
   /** How long the hero has stood over the last man without doing anything. */
   still: number;
+  /** When there turned out to be only the two of them, and they had both noticed. Less than nothing until then. */
+  faced: number;
   /** When someone may next start a blow. */
   nextBlow: number;
   nextKnots: number;

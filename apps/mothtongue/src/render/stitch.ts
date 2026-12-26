@@ -737,7 +737,7 @@ export class Embroidery {
         declare: HIDE,
         sway: 'transformed += flutter(position, aSew.y); vSew = uOn > 0.5 ? aSew.z : aSew.x; if (uOn > 0.5) transformed -= objectNormal * aSew.w * (1.0 - slim(uCoverNow, vSew));',
         declareFragment: `uniform float uCoverNow; uniform float uAway; varying float vSew;${PLASTER}${o.solid ? '' : HERSELF}`,
-        tint: `if (plastered(vSpot.xyz) || vSew > uCoverNow + (grain.height - 0.5) * 0.09${o.solid ? '' : ' || (uSeen.w > 0.5 && (grain.height < uAway * 1.2 - 0.1 || herself(vSpot.xyz) > 0.3 + 0.5 * grain.height || length(vSpot.xyz - cameraPosition) < 1.3 + (grain.height - 0.5) * 0.5))'}) discard;`,
+        tint: `if (plastered(vSpot.xyz) || vSew > uCoverNow + (eaten(vRest) - 0.5) * 0.09${o.solid ? '' : ' || (uSeen.w > 0.5 && (eaten(vRest) < uAway * 1.2 - 0.1 || herself(vSpot.xyz) > 0.42 + 0.2 * eaten(vRest) || length(vSpot.xyz - cameraPosition) < 1.3 + (eaten(vRest) - 0.5) * 0.4))'}) discard;`,
       }),
     );
     this.cloth.bind(skeleton, new THREE.Matrix4());

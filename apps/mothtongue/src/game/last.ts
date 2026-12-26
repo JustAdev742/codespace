@@ -1,8 +1,9 @@
 // How a night ends. The two of them, side on; her face, when she says the only thing she ever says; him,
 // when he has heard it; and then from low behind her, the way he goes.
 
-import { PLACE } from '../sim/bonfire.ts';
+import { MOON, PLACE } from '../sim/bonfire.ts';
 import { blocked } from '../sim/glimpse.ts';
+import { standing } from '../sim/harm.ts';
 import type { Hero, Person, Solid, World } from '../sim/types.ts';
 import { clamp, flat, forward, lerp, rightOf, smooth, yawTo, type Vec3 } from '../sim/vec.ts';
 import type { Shot } from './show.ts';
@@ -36,19 +37,23 @@ function firelight(lens: Lens, deep: number, heads: readonly number[]): number {
   return 0.3 - heads.reduce((n, h) => n + 0.4 * Math.max(0, 1 - Math.abs(x - h) / Math.max(0.12, wide)), 0);
 }
 
-/** Him on the ground, and her standing over him. */
-export function pair(world: World, h: Hero, p: Person, aspect: number, from: { x: number; z: number }): Take | null {
+/** Whereabouts the moon is, for anybody who is looking at it. */
+const RISEN = (([f, c, s]) => ({ x: f.x * c * 900, y: s * 900, z: f.z * c * 900 }))([forward(MOON.az), Math.cos(MOON.el), Math.sin(MOON.el)] as const);
+
+/** Him on the ground, and her standing over him; or the two of them on their feet, and nobody else. */
+export function pair(world: World, h: Hero, p: Person, aspect: number, from: { x: number; z: number }, both_ = false): Take | null {
+  const top = both_ ? 1.98 : 1.5;
   const { fast, loose, bare } = clutter(world);
   const line = yawTo(h.pos, p.pos);
   // He is on his way backwards. Better to look at where he is going than at where he was.
-  const back = Math.max(flat(h.pos, p.pos), 2.6);
+  const back = both_ ? flat(h.pos, p.pos) : Math.max(flat(h.pos, p.pos), 2.6);
   const f = forward(line);
   const him = { x: h.pos.x + f.x * back, y: p.pos.y, z: h.pos.z + f.z * back };
   const must: Must[] = [
     { ...up(h.pos, 0.02), half: 0.45 },
     { ...up(h.pos, 1.98), half: 0.42 },
     { ...up(him, 0.02), half: 0.7 },
-    { ...up(him, 1.5), half: 0.5 },
+    { ...up(him, top), half: 0.5 },
   ];
   const was = Math.sign(Math.sin(yawTo(h.pos, from) - line)) || 1;
   let best: Take | null = null;
@@ -62,7 +67,7 @@ export function pair(world: World, h: Hero, p: Person, aspect: number, from: { x
           const his = lens.along(up(him, 0.5));
           lens.fit(must, world.ground, Math.min(hers - 2.7, his - 2.3), 0.84, 0.86, 0.6);
           const { pos } = lens;
-          const both = [up(h.pos, 1.5), up(h.pos, 0.35), up(him, 0.8), up(him, 0.25)];
+          const both = [up(h.pos, 1.5), up(h.pos, 0.35), up(him, both_ ? 1.5 : 0.8), up(him, 0.25)];
           if (!room(bare, pos) || !both.every((q) => seen(fast, pos, q))) continue;
           const off = hers - lens.near;
           const gone = new Set([...between(loose, pos, both), ...front(loose, lens, Math.min(hers, his) - lens.near)].map((q) => q.id));
@@ -73,9 +78,14 @@ export function pair(world: World, h: Hero, p: Person, aspect: number, from: { x
           // Side on, so that both their faces are in it; if anything a little round to hers, which is in a hood.
           const hood = s * Math.sin(turn);
           let score = 1.7 * Math.min(tall, 0.58) + 0.05 * hood - 2.9 * Math.max(0, Math.abs(turn) - 0.1) - 0.8 * Math.max(0, tilt) + firelight(lens, Math.max(hers, his) - lens.near, [she[0], who[0]]);
-          // Whichever side they were being looked at from.
-          score -= Math.sign(Math.sin(yawTo(h.pos, pos) - line)) === was ? 0 : 0.14;
-          score -= hatted(world, lens, [up(h.pos, 1.65), up(him, 1.05)]);
+          // Whichever side they were being looked at from; unless the moon is on the other, and between them.
+          score -= Math.sign(Math.sin(yawTo(h.pos, pos) - line)) === was || both_ ? 0 : 0.14;
+          if (both_ && lens.off(RISEN) > 0) {
+            const [mx, my] = lens.at(RISEN);
+            const [l, r] = [Math.min(she[0], who[0]) + 0.16, Math.max(she[0], who[0]) - 0.16];
+            if (my < 0.93 && my > 0) score += mx > l && mx < r ? 0.6 : Math.abs(mx) < 1 && Math.min(Math.abs(mx - she[0]), Math.abs(mx - who[0])) > 0.2 ? 0.2 : 0;
+          }
+          score -= hatted(world, lens, [up(h.pos, 1.65), up(him, both_ ? 1.65 : 1.05)]);
           // The less there is to move the better, and nothing should be growing out of anybody's head.
           score -= 0.05 * gone.size;
           for (const q of [...fast, ...loose]) {
@@ -326,10 +336,12 @@ function holds(t: Take, h: Hero, p: Person, aspect: number): boolean {
   return [up(h.pos, 1.2), up(p.pos, 0.8)].every((q) => Math.abs(lens.at(q)[0]) < 0.8);
 }
 
-type Part = 'none' | 'fallen' | 'pair' | 'her' | 'him' | 'away' | 'theirs';
+type Part = 'none' | 'alone' | 'fallen' | 'pair' | 'her' | 'him' | 'away' | 'theirs';
 
 /** Real seconds from the last blow to the first picture: he has to have landed. */
 const LANDS = 0.95;
+/** How long the two of them stand and look at one another. */
+const LOOKS = 2.3;
 /** How long he has to answer her in. */
 const ANSWER = 0.72;
 
@@ -344,11 +356,23 @@ export class Last {
   private reached = 0;
   /** How far apart they were when it was arranged. */
   private apart = 0;
+  /** There has been a picture of the two of them, and it is over. */
+  private looked = false;
+
+  /** Whose words are the only ones worth reading, while there are only two of them in it. */
+  get alone(): number | null {
+    return this.part === 'alone' ? (this.take?.witness ?? null) : null;
+  }
+
+  /** Which way she ought to be looking when whoever is playing gets the camera back. */
+  facing: number | null = null;
 
   again(): void {
     this.part = 'none';
     this.take = this.two = this.out = null;
     this.t = this.still = this.reached = 0;
+    this.looked = false;
+    this.facing = null;
   }
 
   private to(part: Part, take: Take | null): void {
@@ -362,6 +386,26 @@ export class Last {
     this.t += dt;
     this.still = keen ? 0 : this.still + dt;
     this.reached = keen ? this.reached + dt : 0;
+    this.facing = this.take?.yaw ?? null;
+    if (world.phase === 'last') {
+      // Everybody else has gone home, and they have both only just noticed.
+      const him = standing(world)[0];
+      if (this.part === 'alone') {
+        if (him) this.facing = yawTo(h.pos, him.pos);
+        if (!him || him.state !== 'watch' || this.t > LOOKS || (this.t > 0.8 && this.reached > 0.12)) this.to('none', null);
+      } else if (him && !this.looked && world.faced >= 0) {
+        this.looked = true;
+        const d = flat(h.pos, him.pos);
+        const free = h.state === 'move' || h.state === 'strike';
+        if (world.heroes.length === 1 && d > 1.9 && d < 14 && free && h.grounded && Math.abs(h.pos.y - him.pos.y) < 1.3) {
+          const two = pair(world, h, him, aspect, from, true);
+          // The rest of them are still climbing over the wall. Nobody is looking at them.
+          if (two) this.to('alone', { ...two, out: new Set(world.people.filter((q) => q !== him).map((q) => q.id)) });
+        }
+      }
+      return;
+    }
+    if (this.part === 'alone') this.to('none', null);
     const p = world.people.find((q) => q.state === 'beaten' || q.state === 'cold' || q.state === 'released') ?? null;
     if (world.phase === 'word' && p) {
       if (this.part === 'none') this.to('fallen', null);

@@ -97,7 +97,7 @@ uniform vec3 uPale;
 varying vec3 vAt;
 varying vec3 vLit;
 void main() {
-  float hair = texture(uStuff, vec3(vAt.x * 0.11, vAt.y * 0.8, 3.0)).z;
+  float hair = clamp((texture(uStuff, vec3(vAt.x * 0.11, vAt.y * 0.8, 3.0)).z - 0.55) * 1.8 + 0.55, 0.0, 1.0);
   float blot = texture(uStuff, vec3(vAt.x * 0.13, vAt.y * 0.2 + 0.3, 7.0)).z;
   float across = smoothstep(0.0, 1.0, vAt.y) * smoothstep(1.0, 0.92, vAt.y);
   float wet = (1.0 - vAt.z) * 1.02 - 0.1;

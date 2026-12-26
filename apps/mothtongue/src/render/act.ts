@@ -807,7 +807,7 @@ export class FolkActor {
           q.handR(-0.26, 0.78, 0.1 - 0.3 * Math.cos(phase));
         } else {
           // One hand for the hat.
-          q.handL(0.1, 1.3, 0.02, 1);
+          q.handL(0.17, 1.2, -0.02, 1);
           q.handR(-0.32, 0.9 + wave, 0.06 - 0.25 * Math.cos(phase), 0.6);
         }
         b.gaze.set(at.x + Math.sin(yaw) * 9, at.y + 1.4, at.z + Math.cos(yaw) * 9);

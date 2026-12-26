@@ -459,6 +459,19 @@ function lastMan(world: World, p: Person, dt: number): void {
   if (p.state === 'watch') {
     face(p, h.pos, 8, dt);
     const d = flat(p.pos, h.pos);
+    if (world.faced < 0) {
+      // He looks round for the others. It takes about as long as you would think.
+      steer(p, 0, 0, 14, dt);
+      if (world.phaseT < 0.5) return;
+      world.faced = world.t;
+      setState(p, 'watch', 4.4);
+      say(world, p.id, take(world, ALONE, p.id), 'talk');
+      return;
+    }
+    if (world.t - world.faced < 2.3 && d > 2.2) {
+      steer(p, 0, 0, 12, dt);
+      return;
+    }
     const a = yawTo(h.pos, p.pos) + 0.35 * (p.id % 2 ? 1 : -1);
     if (d < 3.2) steer(p, Math.sin(a) * 1.9, Math.cos(a) * 1.9, 12, dt);
     else walkTo(world, p, h.pos.x + Math.sin(a) * 4, h.pos.z + Math.cos(a) * 4, 2.4, dt);
@@ -482,8 +495,8 @@ export function beginLast(world: World): void {
   if (['watch', 'believe', 'approach', 'windup', 'awed', 'errand', 'fetch', 'return'].includes(p.state)) setState(p, 'watch', 2.6);
   else p.hold = Math.max(p.hold, 0);
   p.hush = 0;
+  world.faced = -1;
   emit(world, { type: 'last', who: p.id });
-  say(world, p.id, take(world, ALONE, p.id), 'talk');
 }
 
 export function beat(world: World, p: Person): void {

@@ -114,9 +114,9 @@ export function about(out: number, along: number): { x: number; z: number } {
   const [f, r] = [forward(BELL.yaw), rightOf(BELL.yaw)];
   return { x: BELL.x + f.x * out + r.x * along, z: BELL.z + f.z * out + r.z * along };
 }
-/** The way anybody goes out again backwards: round behind whoever was humming, over the green, and through the gate. */
+/** The way anybody goes out again backwards: from beside her, round behind her back, between two people, over the green, and through the gate. */
 export const WAY_OUT: readonly (readonly [{ readonly x: number; readonly z: number }, number])[] = [
-  [about(3.3, 0.5), 1.42], [{ x: -9.75, z: 3.75 }, 2.35], [{ x: -12.3, z: 4.45 }, 2.3], [{ x: -14.7, z: 4.05 }, 1.98], [{ x: -16.9, z: 3.95 }, 1.76], [{ x: -19.9, z: 6.5 }, 1.85], [FROM_THE_GRASS, FROM_THE_GRASS.up],
+  [about(2.2, -2.2), 1.3], [{ x: -8.38, z: 0.76 }, 1.62], [{ x: -9.03, z: 1.82 }, 2.05], [{ x: -9.75, z: 3.75 }, 2.35], [{ x: -12.3, z: 4.45 }, 2.3], [{ x: -14.7, z: 4.05 }, 1.98], [{ x: -16.9, z: 3.95 }, 1.76], [{ x: -19.9, z: 6.5 }, 1.85], [FROM_THE_GRASS, FROM_THE_GRASS.up],
 ];
 /** Whoever it is that hums. She has got her back to the lane. */
 export const HUMMING = (() => {
@@ -501,7 +501,9 @@ function comesUp(world: World, dt: number): void {
     const spread = [1.48, -0.95, 1.88, -1.42, 2.27, -1.86, 2.64, -2.3, 1.66, -1.16, 2.07, -1.64, 2.97, -2.7];
     for (const s of f.souls) {
       if (s.act === 'gone' || s.key === 'marl') continue;
-      const [a, r] = [way + (spread[i % spread.length] as number), 3.9 + (i > 7 && i < 12 ? 1.3 : 0) + 0.24 * Math.sin(i * 2.1)];
+      // The two that would be at the elbow of anybody watching from that side have stood back a bit.
+      const at = spread[i % spread.length] as number;
+      const [a, r] = [way + at, 3.9 + (i > 7 && i < 12 ? 1.3 : at > 1.8 && at < 2.4 ? 0.85 : 0) + 0.24 * Math.sin(i * 2.1)];
       const p = { x: BELL.x + Math.sin(a) * r, z: BELL.z + Math.cos(a) * r };
       const post = { ...p, yaw: yawTo(p, BELL), seat: 0 };
       Object.assign(s, { post, pos: { ...p, y: hillY(p.x, p.z) }, yaw: post.yaw, act: 'stand', st: 0, to: null, vel: { x: 0, y: 0, z: 0 } });

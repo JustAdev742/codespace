@@ -24,7 +24,7 @@ export class Stroke {
     const idx: number[] = [];
     for (let i = 0; i < N - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     g.setIndex(idx);
-    const pale = tint('oatPale', 0.95);
+    const pale = tint('oatPale', 0.6);
     const iron = tint('ironWorn', 0.8);
     this.mesh = new THREE.Mesh(
       g,
@@ -53,13 +53,13 @@ varying vec3 vAt;
 varying vec3 vLit;
 void main() {
   // x runs back along the stroke, y across it, z is how long ago the brush was here.
-  float hair = texture(uStuff, vec3(vAt.x * 0.22 + uSeed, vAt.y * 1.6 + uSeed * 3.0, 3.0)).z;
+  float hair = clamp((texture(uStuff, vec3(vAt.x * 0.22 + uSeed, vAt.y * 1.6 + uSeed * 3.0, 3.0)).z - 0.55) * 2.3 + 0.5, 0.0, 1.0);
   float blot = texture(uStuff, vec3(vAt.x * 0.4 + uSeed, vAt.y * 0.4, 7.0)).z;
   float across = 1.0 - abs(vAt.y * 2.0 - 1.0);
-  float wet = (1.0 - vAt.z) * 1.35 - 0.12;
+  float wet = (1.0 - vAt.z) * 1.16 - 0.1;
   if (hair * 0.62 + blot * 0.38 > wet * smoothstep(0.0, 0.32, across) * 1.05) discard;
   vec3 c = mix(uIron, uPale, smoothstep(0.35, 0.95, vAt.y + (hair - 0.5) * 0.6));
-  gl_FragColor = vec4(c * vLit * (0.75 + 0.5 * hair), 1.0);
+  gl_FragColor = vec4(c * vLit * (0.42 + 0.62 * hair * hair), 1.0);
 }`,
       }),
     );

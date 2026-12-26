@@ -212,7 +212,8 @@ export class UpTheLane extends Director {
   /** Out through the gate, the way she came in, and as far as whatever is lying about in the grass. */
   private back(world: World, rang: number): Angle {
     const g = IN_THE_GRASS;
-    const [la, lz] = [on(BELL, 1.7), v3(-14.6, TOP + 1.25, 3.5)];
+    // From the side of it to begin with, for anybody who would like to see her do it.
+    const [la, lz] = [on(about(0.45, 0), 1.85), v3(-14.6, TOP + 1.25, 3.5)];
     // It is slow to start, because she has only just let go of it; and then it is in no hurry to stop.
     const k = (): number => smooth(clamp((world.t - rang - 1.3) / BACK, 0, 1) ** 0.92);
     const at_ = new THREE.Vector3();
@@ -220,6 +221,6 @@ export class UpTheLane extends Director {
       OUT.getPointAt(k(), at_);
       return v3(at_.x, at_.y, at_.z);
     };
-    return { from, to: () => mid(la, lz, smooth((k() - 0.3) / 0.7)), fov: 45, on: () => mid(la, on(g, 0.4), smooth((k() - 0.62) / 0.36)), crowd: true };
+    return { from, to: () => mid(la, lz, smooth((k() - 0.36) / 0.64)), fov: () => 48 - 3 * smooth(k() * 3), on: () => mid(la, on(g, 0.4), smooth((k() - 0.62) / 0.36)), crowd: true };
   }
 }

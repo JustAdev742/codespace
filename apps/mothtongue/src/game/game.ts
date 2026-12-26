@@ -1228,6 +1228,8 @@ export class Game {
         break;
       case 'last':
         this.last = e.who;
+        // Whatever anybody was shouting over their shoulder, they have gone.
+        this.words.hush();
         break;
       case 'released':
         if (this.show && world.country) this.album.lying(this.show, world, e.who);
@@ -1357,7 +1359,7 @@ export class Game {
     const { world, cut } = night;
     const n = show.views.length;
     this.keepsake(dt);
-    words.only(cut?.on ? cut.take.witness : null);
+    words.only(cut?.on ? cut.take.witness : night.last.alone);
     const seen = night.last.take ?? night.arrival.key ?? night.evening.key ?? night.market.key ?? night.city.key ?? night.visits.key ?? night.room.key ?? night.hill.key ?? night.company.key ?? null;
     if (seen !== this.scene || words.split !== n > 1) words.cut();
     this.scene = seen;

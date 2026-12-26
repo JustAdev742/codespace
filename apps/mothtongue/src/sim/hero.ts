@@ -13,7 +13,7 @@ import { THERE } from './there.ts';
 import { rungOnRoad, struckOnRoad } from './road.ts';
 import { clear, floorAt, keepIn, ledge, over, pushOut } from './solids.ts';
 import { burstInTown, elbow, inRiver, rungInTown, struckInTown, wetFeet } from './town.ts';
-import type { CryId, Hero, HeroState, Intent, Person, World } from './types.ts';
+import type { CryId, Hero, HeroState, Intent, Person, Solid, World } from './types.ts';
 import { surfaceAt } from './upland.ts';
 import { ALONG, OUT } from './valley.ts';
 import { DEG, approach, clamp, copy, flat, forward, lerp, rightOf, smooth, turn, wrap, yawTo, type Vec3 } from './vec.ts';
@@ -385,6 +385,23 @@ function mindTheEdge(world: World, h: Hero, from: { x: number; z: number }, dt: 
   }
 }
 
+/** How long anybody walks at a bale of hay before it occurs to them to get up on it. */
+const LEANT = 0.4;
+
+/** Something low that she has been walking at for a while is something she would like to be on the other side of. */
+function mindTheBale(world: World, h: Hero, from: { x: number; z: number }, wall: Solid | null, dt: number): void {
+  const speed = Math.hypot(h.vel.x, h.vel.z);
+  const stuck = wall !== null && h.state === 'move' && h.grounded && speed > 2 && Math.hypot(h.pos.x - from.x, h.pos.z - from.z) < speed * dt * 0.3;
+  h.leant = stuck ? h.leant + dt : Math.max(0, h.leant - dt * 2);
+  if (h.leant < LEANT) return;
+  h.leant = 0;
+  const up = ledge(world, h.pos, Math.atan2(h.vel.x, h.vel.z), 0.75, h.size);
+  if (!up) return;
+  h.climb = { from: copy(h.pos), to: up };
+  setHero(h, 'climb');
+  emit(world, { type: 'climb', hero: h.id });
+}
+
 /** As high as she can get out of a river by running at the side of it. */
 const SCRAMBLE = 1.7;
 
@@ -438,6 +455,7 @@ function settle(world: World, h: Hero, dt: number): void {
   h.pos.z += h.vel.z * dt;
   mindTheEdge(world, h, from, dt);
   const wall = pushOut(world, h.pos, RADIUS * h.size, 1.7 * h.size);
+  mindTheBale(world, h, from, wall, dt);
   if (h.cry?.id !== 'ghost') elbow(world, h);
   // Over the river is somewhere she can only be if she can walk on it, or isn't coming down yet.
   const aloft = has(h, 'river') !== null || (!h.grounded && (isWinged(h) || has(h, 'strides') !== null));

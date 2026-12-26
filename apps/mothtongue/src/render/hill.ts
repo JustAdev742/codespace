@@ -261,7 +261,8 @@ function writeOn(all: readonly string[]): { bell: THREE.BufferGeometry; gate: TH
     // One of them on one side of it and one on the other, if there are two.
     const home = names[side % names.length] ?? '';
     const wide = setLine(home).width / 14;
-    const high = Math.min(WRITTEN.high, (r * Math.PI * 0.8) / wide);
+    // No further round than can be read by somebody who is only stood in front of it.
+    const high = Math.min(WRITTEN.high, (r * Math.PI * 0.6) / wide);
     const y = WRITTEN.y + (WRITTEN.high - high) / 2;
     const round: Face = {
       at: (s, h, d = 0) => {

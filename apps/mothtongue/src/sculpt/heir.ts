@@ -19,7 +19,7 @@ import { baldric, rope, wornBy } from './trim.ts';
 const F = HERO;
 const SEAM = [0.92, 0.81, 0.7, 0.59, 0.48];
 /** Where all of her hair is going, and what it is going round. */
-const KNOT: P3 = [0.014, 1.774, -0.074];
+export const KNOT: P3 = [0.014, 1.774, -0.074];
 const MID: P3 = [0, 1.57, 0.022];
 /** What the men who pour bells wear. It was grey. It is the bells that do that. */
 const GREEN: Rgb = [0.17, 0.222, 0.178];

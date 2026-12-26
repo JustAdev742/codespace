@@ -91,6 +91,13 @@ export interface Cast {
   folk: Puppet[];
 }
 
+/** Somebody else being her, whoever that is. */
+interface Other {
+  a: HeroActor;
+  told: Told;
+  at: Track | null;
+}
+
 interface Track {
   x: number;
   y: number;
@@ -201,7 +208,9 @@ export class Show {
   /** What they say about one of them. */
   colossus: Colossus | null = null;
   /** Somebody else who does her: as large as life, and with everything said about them that is said about her. */
-  rival: { a: HeroActor; told: Told; at: Track | null } | null = null;
+  rival: Other | null = null;
+  /** Whoever goes on as her for a living; and whoever it is that all of it was said about, in the end. */
+  private others: { stage: Other; square: Other } | null = null;
   readonly duel: Duel;
   /** And the story, on its way there without her. */
   rumour: Rumour | null = null;
@@ -405,8 +414,23 @@ export class Show {
     await breath();
     this.upland.city = city;
     this.upland.group.add(city.group);
-    const { a, told } = this.rival;
-    const grand = await Grand.sew(a.body.made, a, told, SHADE_LAYER, breath);
+    // There is only the one costume, and it is the first of them's. What is standing in the square is whoever this is about.
+    const stage = this.rival;
+    const bare = this.cast.as !== 0;
+    let square = stage;
+    if (bare) {
+      const a = this.clad(this.cast.hero);
+      a.body.show(false, 0);
+      await breath();
+      const told = new Told(this.cast.hero, a.body, SHADE_LAYER, this.told[0] as Told, true, true);
+      told.group.visible = false;
+      this.scene.add(told.group);
+      await breath();
+      await this.hand([told.group, ...a.body.parts], breath);
+      square = { a, told, at: null };
+    }
+    const grand = await Grand.sew(square.a.body.made, square.a, square.told, SHADE_LAYER, breath, bare);
+    this.others = { stage, square };
     await breath();
     this.scene.add(grand.group, this.snow.mesh);
     await this.hand([city.group, locals.group, grand.group, this.snow.mesh], breath);
@@ -1122,6 +1146,14 @@ export class Show {
     this.gold.clear();
     this.fx.clear();
     for (const t of this.told) t.begin();
+    if (this.others) {
+      for (const o of Object.values(this.others)) {
+        o.a.body.show(false, 0);
+        o.told.group.visible = false;
+      }
+      this.rival = world.cost ? this.others.square : this.others.stage;
+      this.gold.rival = this.rival.a;
+    }
     if (this.rival) {
       this.rival.at = null;
       this.rival.a.body.reset();

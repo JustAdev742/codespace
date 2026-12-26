@@ -670,7 +670,9 @@ export class SoulActor {
       case 'point': {
         hands();
         q.spine(-0.06, -0.2);
-        q.handL(0.1 + lookYaw * 0.45, 1.05 + drop - lookPitch * 0.3 + 0.012 * wag(a, 9), 0.66, 0.2);
+        // Somebody pointing at something over their own head does it from the elbow, and more than once.
+        const over = ramp(-lookPitch, 0.25, 0.5);
+        q.handL(0.1 + lookYaw * 0.45 + 0.06 * over, 1.05 + drop - lookPitch * lerp(0.3, 0.16, over) + lerp(0.012, 0.03, over) * wag(a, 9), lerp(0.66, 0.46, over), lerp(0.2, 0.6, over));
         q.points = 1;
         if (world.first) {
           // The first time she ever saw one.
@@ -903,11 +905,12 @@ export class SoulActor {
         q.hips(0.05 * m * k, -0.06 * k, -0.1 * k, -0.06 * k, 0.42 * m * k);
         q.spine(-0.1 * k + 0.012 * wag(a, 13), 0.3 * m * k, 0);
         q.head(lookPitch + 0.14, lookYaw - 0.25 * m * k, 0.12 * m);
-        const up = lerp(0.7, 1.21, k) + 0.012 * wag(a, 9);
-        if (m > 0) q.handL(lerp(0.3, -0.05, k), up, 0.34, 1);
+        // Across it, and not up at it: the hand goes past the other side of their face.
+        const up = lerp(0.7, 1.08, k) + 0.012 * wag(a, 9);
+        if (m > 0) q.handL(lerp(0.3, -0.16, k), up, 0.24, 1);
         else {
-          q.handR(lerp(-0.3, 0.05, k), up, 0.34, 1);
-          q.handL(0.26, 0.9, 0.46 * k, 0.6);
+          q.handR(lerp(-0.3, 0.16, k), up, 0.24, 1);
+          q.handL(0.24, 0.86, 0.36 * k, 0.6);
         }
         wide = 0.25;
         brow = -0.2;
@@ -916,13 +919,21 @@ export class SoulActor {
       case 'crane': {
         // Up, and up. It is a good thing somebody had hold of the hat.
         const k = ramp(since, 0, 0.5);
-        const how = Math.floor(frac(this.seed * 0.29) * 3);
+        const how = Math.floor(frac(this.seed * 0.29) * 5);
         hands();
         q.hips(0, -0.012, -0.07 * k, -0.07 * k);
         q.spine(lerp(me.stoop, -0.17, k), 0, 0.03 * n(4, 0.5));
         q.head(lookPitch, lookYaw, 0.06 * n(6, 0.3));
-        if (how === 0) q.handL(lerp(0.3, 0.12, k), lerp(0.7, 1.42, k), 0.03, 1);
-        else if (how === 1) q.handL(lerp(0.3, 0.06, k), lerp(0.7, 1.26, k), 0.24, 0.9);
+        // Nobody's arm is straight. They have all found something better to do with it: the hat, the light, their own mouths, the other hand.
+        if (how === 0) q.handL(lerp(0.3, 0.2, k), lerp(0.7, 1.2, k), lerp(0.2, -0.2, k), 1);
+        else if (how === 1) q.handL(lerp(0.3, 0.1, k), lerp(0.7, 1.15, k), lerp(0.2, 0.1, k), 1);
+        else if (how === 2 && !s.has) {
+          q.handL(lerp(0.3, 0.15, k), lerp(0.7, 1.08, k), lerp(0.2, 0.04, k), 0.45);
+          q.handR(lerp(-0.3, -0.15, k), lerp(0.7, 1.08, k), lerp(0.2, 0.04, k), 0.45);
+        } else if (how === 3 && !s.has) {
+          q.handL(lerp(0.3, 0.04, k), lerp(0.7, 0.95, k), 0.2, 0.4);
+          q.handR(lerp(-0.3, -0.03, k), lerp(0.7, 0.92, k), 0.22, 0.4);
+        }
         wide = 0.9;
         gape = child ? 0.34 : 0.2;
         brow = 0.9;

@@ -76,7 +76,7 @@ export function stepHerald(world: World, p: Person, dt: number): void {
     setState(p, 'leave');
     p.hush = 0;
     emit(world, { type: 'herald', act: 'leave' });
-    say(world, p.id, world.rng.pick(HERALD_LEAVES), 'talk');
+    // Not a word. It has come down to the two of them, and somebody else is about to notice.
   }
 
   switch (p.state) {

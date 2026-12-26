@@ -2,6 +2,7 @@
 // of a puppet, and a print with cold shadows and warm lights.
 
 import * as THREE from 'three';
+import { night } from './paint.ts';
 
 /** One dot that came out as no number at all must not be smeared over its neighbours. */
 const SANE = /* glsl */ `
@@ -258,7 +259,9 @@ void main() {
   }
 
   private makeTarget(w: number, h: number): THREE.WebGLRenderTarget {
-    const t = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: this.sound ? this.samples : 0, depthBuffer: true, stencilBuffer: false });
+    const samples = this.sound ? this.samples : 0;
+    night.uSmooth.value = samples > 0 ? 1 : 0;
+    const t = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples, depthBuffer: true, stencilBuffer: false });
     t.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
     return t;
   }
