@@ -198,8 +198,14 @@ export const cityGate: Thin = (into, plain) => {
       const a = (k / 18) * TAU;
       cobble(into, [cx + Math.sin(a) * (t.r + 0.02), t.high + 0.02, cz + Math.cos(a) * (t.r + 0.02)], [0.3, 0.11, 0.16], tinted(DRESSED, span(k + i * 20, 0.86, 1.14)), { cut: true, turn: [0, a, 0], seed: k + i * 20, sides: ['front', 'foot', 'top'] });
     }
-    // Its hat.
+    // Its hat, and what is holding that up.
     const [wide, high] = [t.r + 0.34, 2.75];
+    for (let k = 0; k < 18; k++) {
+      const [a, b] = [(k / 18) * TAU, ((k + 1) / 18) * TAU];
+      const rim = (q: number, r: number, y: number): P3 => [cx + Math.sin(q) * r, t.high + y, cz + Math.cos(q) * r];
+      quad(into, [rim(a, t.r - 0.25, 0.1), rim(b, t.r - 0.25, 0.1), rim(b, wide + 0.05, 0.11), rim(a, wide + 0.05, 0.11)], [0, -1, 0], DARK, { shade: 0.4 });
+      if (k % 2 === 0) board(into, rim(a, t.r - 0.1, 0.03), rim(a, wide - 0.03, 0.05), UP, 0.09, 0.09, DARK, { steps: 1, seed: k + i * 7 });
+    }
     const slope = Math.hypot(wide, high);
     const n = 14;
     for (let k = 0; k < n; k++) {
@@ -387,12 +393,12 @@ const tall = (o: Tall): Thin => (into, plain) => {
     const posts = i === 0 ? [0.1, door - 0.6, door + 0.6, w - 0.1] : [0.1, w * 0.27, w * 0.5, w * 0.73, w - 0.1];
     for (const s of posts) if (s > 0.05 && s < w - 0.05) beam(into, f, [s, y + 0.2], [s, y + h - 0.1], s < 0.2 || s > w - 0.2 ? 0.2 : 0.14, { proud: 0.05, seed: seed + s * 7 + i });
     if (i > 0) {
-      beam(into, f, [0, mid - 0.62], [w, mid - 0.6], 0.12, { proud: 0.035, seed: seed + i + 9 });
+      beam(into, f, [0, mid - 0.62], [w, mid - 0.6], 0.12, { proud: 0.052, seed: seed + i + 9 });
       // It is what everybody does with the corners.
       for (const m of [-1, 1]) {
         const c = m < 0 ? 0.1 : w - 0.1;
-        beam(into, f, [c, y + h - 0.2], [c - m * w * 0.15, mid - 0.54], 0.12, { proud: 0.034, seed: seed + i * 3 + m });
-        if (i % 2 === seed % 2) beam(into, f, [w * 0.5 + m * 0.1, y + 0.26], [w * 0.5 + m * (w * 0.2), mid - 0.68], 0.1, { proud: 0.03, seed: seed + i * 5 + m });
+        beam(into, f, [c, y + h - 0.2], [c - m * w * 0.15, mid - 0.54], 0.12, { proud: 0.056, seed: seed + i * 3 + m });
+        if (i % 2 === seed % 2) beam(into, f, [w * 0.5 + m * 0.1, y + 0.26], [w * 0.5 + m * (w * 0.2), mid - 0.68], 0.1, { proud: 0.054, seed: seed + i * 5 + m });
       }
       for (const [k, s] of [w * 0.385, w * 0.615].entries()) casement(into, f, s, mid + 0.12, w * 0.19, h * 0.44, { bars: [1, 2], glow: lit.includes(i * 2 + k) ? 0.72 : 0, shutters: i === 1 || i === last ? leaf : undefined, seed: seed + i * 4 + k } as Parameters<typeof casement>[6]);
       return;
@@ -425,6 +431,16 @@ const tall = (o: Tall): Thin => (into, plain) => {
     board(into, f.at(gw + m * (gw + 0.2), eave - 0.14, 0.3), f.at(gw, ridge + 0.12, 0.3), [0, 1, 0], 0.24, 0.06, DARK, { seed: seed + 36 + m, steps: 5 });
     const long = Math.hypot(hx + 0.2, ridge - eave);
     const [sx, sy] = [(hx + 0.2) / long, (ridge - eave) / long];
+    // What it is all nailed to. Nobody ever looks at a roof but from underneath.
+    {
+      const at = (t: number, s: number): P3 => [m * (hx + 0.23 - t * sx), eave - 0.17 + t * sy, m > 0 ? z(last) + 0.36 - s : back + s];
+      const deep = z(last) + 0.36 - back;
+      quad(into, [at(0, deep), at(0, 0), at(long + 0.02, 0), at(long + 0.02, deep)], [-m * sy, -sx, 0], tinted(DARK, 0.8), { shade: 0.42 });
+      for (let k = 0; k < 7; k++) {
+        const s = 0.62 + (k * (deep - 1.2)) / 6;
+        board(into, at(0.05, s), at(1.0, s), [0, 0, 1], 0.1, 0.1, DARK, { steps: 1, seed: seed + k * 3 + m });
+      }
+    }
     slates(into, (s, t, q) => [m * (hx + 0.2 - t * sx) + m * q * sy, eave - 0.1 + t * sy + q * sx, m > 0 ? z(last) + 0.34 - s : back + s], [m * sy, sx, 0], z(last) + 0.34 - back, long, seed + 40 + m, false);
     // Round the side, where they haven't gone to so much trouble. It is a floor at a time there as well.
     floors.forEach((h, i) => {
@@ -1105,8 +1121,12 @@ export const chairRope: Thin = (into, plain) => {
   for (const m of [-1, 1]) for (let k = 0; k < 3; k++) pole(into, (u) => [m * 0.17 + Math.cos(u * TAU) * 0.028, 0.64 + k * 0.018 + u * 0.012, -0.19 + Math.sin(u * TAU) * 0.028], () => 0.0085, wool('madder', 0.8), 0, { sides: 4, steps: 10 });
   board(into, [-0.075, 0.4, 0.27], [0.075, 0.405, 0.27], UP, 0.09, 0.006, { ...rock('linen', 1.0), layer: 'clay' }, { steps: 1, seed: 4 });
   letters(into, faceOf(-0.075, 0.275, 0.075, 0.275), 'sat here', 0.075, 0.39, 0.028, 0.002, SOOT, 0.0024);
-  // Somebody has been in and lit it.
-  pole(into, through([[0.06, 0.462, 0.0], [0.062, 0.462 + 0.075, 0.0]]), (u) => (u < 0.1 ? 0.034 : 0.021), flat(rock('linen', 0.98)), 0, { sides: 9, steps: 6, seed: 3 });
+  // Somebody has been in and lit it, until it drowned: what is left of a candle, in what is left of a cup.
+  const on = ([x, y, z]: P3): P3 => [0.055 + x, 0.462 + y, 0.01 + z];
+  thrown(into, [[0.035, 0], [0.078, 0.004], [0.088, 0.017], [0.083, 0.019], [0.05, 0.011], [0.004, 0.01]], flat(rock('slate', 0.95)), { sides: 16, fine: 2, seed: 3, turn: on });
+  pole(into, (u) => on([0.105 + Math.cos(u * TAU) * 0.02, 0.012, Math.sin(u * TAU) * 0.02]), () => 0.0045, flat(rock('slate', 0.85)), 0, { sides: 5, steps: 12 });
+  thrown(into, [[0.056, 0.008], [0.05, 0.014], [0.041, 0.02], [0.038, 0.034], [0.04, 0.042], [0.033, 0.041], [0.022, 0.034], [0.003, 0.033]], flat(rock('oatPale', 0.98)), { sides: 14, fine: 2, seed: 5, wonky: 0.16, turn: on });
+  pole(into, through([on([0, 0.03, 0]), on([0.004, 0.05, 0.002]), on([0.014, 0.058, 0.004])]), () => 0.003, SOOT, 0, { sides: 5, steps: 4 });
 };
 
 /** One of a pair, hung on its edge, at the side of the window. */

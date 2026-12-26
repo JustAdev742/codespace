@@ -43,8 +43,10 @@ export function ahead(to: Part, home: string, seed = 3, errands: Errands = 'help
 export function overTheTop(seed: number, errands: readonly Errand[], secs = 0, said: readonly Saying[] = [], heroes = 1): World {
   const w = theGap(seed, heroes, [said]);
   const mind = new Hiker(errands);
+  // Whoever is with her has made up their mind about nothing, except that there is a fire.
+  const other = errands.includes('fire') ? new Hiker(['fire']) : null;
   for (let i = 0; i < secs * 60 && w.phase === 'pass'; i++) {
-    step(w, w.heroes.map((h, k) => (k === 0 ? mind.play(w, h, 1 / 60) : idle(h.view))));
+    step(w, w.heroes.map((h, k) => (k === 0 ? mind.play(w, h, 1 / 60) : other?.play(w, h, 1 / 60) ?? idle(h.view))));
     w.events.length = 0;
   }
   return w;

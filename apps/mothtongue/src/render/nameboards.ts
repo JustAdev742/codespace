@@ -108,9 +108,12 @@ function byTheBridge(name: string | null): { skin: Skinned; shade: Skinned } {
   crate(shade, -half, half, lo, hi, -0.02, 0.02);
   const f = faceOf(-half, 0, half, 0);
   const up = hi - 0.1 - tall;
+  const dry = o.bake.length;
   lines.forEach((l, i) => letters(o, f, l, half, up - i * tall * 1.5, tall, 0.047, CREAM, tall * 0.105));
   // Whoever minds it asked for that to go on as well, and stood there until it had.
   letters(o, f, WRITTEN_UP.owes, half, lo + 0.075, tallFor(WRITTEN_UP.owes, half * 2 - 0.16, 0.085), 0.047, CREAM, 0.0092);
+  // It is still wet enough, or new enough, to be read by anybody with a moon.
+  for (let i = dry + 1; i < o.bake.length; i += 2) o.bake[i] = 0.13;
   return { skin: o, shade };
 }
 

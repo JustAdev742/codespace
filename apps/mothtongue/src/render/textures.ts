@@ -135,11 +135,12 @@ function wood(h: Float32Array): void {
     for (let x = 0; x < N; x++) {
       const u = x / N;
       const v = y / N;
-      const drift = tile2(u * 3, v * 2, 6, 41) * 0.09;
+      // It wanders a little, as it grew; it doesn't swim. What there is of it to feel has been planed, once, and sat on since.
+      const drift = tile2(u * 2, v * 2, 4, 41) * 0.034 + tile2(u * 5, v * 3, 15, 45) * 0.007;
       const grain = tile2((v + drift) * 46, u * 3, 138, 43);
       const fine = tile2((v + drift) * 120, u * 6, 360, 47);
-      const split = Math.max(0, tile2((v + drift) * 14, u * 2, 42, 53) - 0.38) * 2.4;
-      h[y * N + x] = 0.56 + grain * 0.2 + fine * 0.13 - split * 0.55 + tileFbm(u * 4, v * 4, 4, 3, 59) * 0.1;
+      const split = Math.max(0, tile2((v + drift) * 14, u * 2, 42, 53) - 0.44) * 2.4;
+      h[y * N + x] = 0.56 + grain * 0.115 + fine * 0.1 - split * 0.5 + tileFbm(u * 4, v * 4, 4, 3, 59) * 0.07;
     }
 }
 

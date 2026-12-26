@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { LAYER, laid, wayOf } from '../render/textures.ts';
-import type { Field, Lump, P3 } from './shape.ts';
+import type { Field, Lump, P3, Skin } from './shape.ts';
 
 export interface Skinned {
   position: number[];
@@ -151,6 +151,21 @@ export function sculpt(lumps: readonly Lump[], o: SculptOptions, out: Skinned = 
   return b ? cover(b, o, out) : out;
 }
 
+/** Whether where one of these stops and the other starts is an edge, and not just somebody's cheek going pink. */
+function apart(a: Skin, b: Skin): boolean {
+  if (a === b) return false;
+  if (a.layer !== b.layer) return true;
+  if (a.layer === 'clay') return false;
+  let [off, all] = [0, 0.02];
+  for (let i = 0 as 0 | 1 | 2; i < 3; i++) {
+    off += Math.abs(a.color[i] - b.color[i]);
+    all += a.color[i] + b.color[i];
+  }
+  return off > all * 0.16;
+}
+/** How much of the light doesn't get into the fold where one thing goes under another. */
+const FOLD = 0.74;
+
 /** Puts the skin on. */
 export function cover(block: Block, o: SculptOptions, out: Skinned = empty()): Skinned {
   const { lumps, h, field, near } = block;
@@ -162,6 +177,7 @@ export function cover(block: Block, o: SculptOptions, out: Skinned = empty()): S
   // One vertex for each cell the surface passes through.
   const cellAt = new Int32Array(nx * ny * nz).fill(-1);
   const base = out.position.length / 3;
+  const from = out.index.length;
   let count = 0;
   const px: number[] = [];
   const homes: Lump[][] = [];
@@ -229,11 +245,8 @@ export function cover(block: Block, o: SculptOptions, out: Skinned = empty()): S
   const e = h * 0.35;
   const shade = o.shade ?? [block];
   const melt = o.melt ?? 0.035;
-  for (let v = 0; v < count; v++) {
-    const list = homes[v] as Lump[];
-    let x = px[v * 3] as number;
-    let y = px[v * 3 + 1] as number;
-    let z = px[v * 3 + 2] as number;
+  /** One corner of it, moved on to the surface; and what it turned out to be made of, unless that was known. */
+  const corner = (list: readonly Lump[], x: number, y: number, z: number, known: Skin | null): Skin => {
     let gx = 0;
     let gy = 0;
     let gz = 0;
@@ -268,6 +281,7 @@ export function cover(block: Block, o: SculptOptions, out: Skinned = empty()): S
         owner = l;
       }
     }
+    const skin = known ?? (owner as unknown as Lump).skin;
     const bones = new Map<number, number>();
     let r = 0;
     let g = 0;
@@ -284,7 +298,7 @@ export function cover(block: Block, o: SculptOptions, out: Skinned = empty()): S
         if (l.bones) l.bones(x, y, z, give);
         else give(l.bone, 1);
       }
-      const c = Math.exp(-(d - least) / 0.0022);
+      const c = apart(skin, l.skin) ? 0 : Math.exp(-(d - least) / 0.0022) + (known === l.skin ? 1e-9 : 0);
       r += l.skin.color[0] * c;
       g += l.skin.color[1] * c;
       b += l.skin.color[2] * c;
@@ -296,10 +310,9 @@ export function cover(block: Block, o: SculptOptions, out: Skinned = empty()): S
       out.skinIndex.push(top[i]?.[0] ?? 0);
       out.skinWeight.push((top[i]?.[1] ?? 0) / total);
     }
-    if (o.plain) continue;
-
-    const skin = (owner as Lump).skin;
+    if (o.plain) return skin;
     const col: [number, number, number] = [r / sum, g / sum, b / sum];
+    if (known) for (let i = 0; i < 3; i++) col[i] = (col[i] as number) * FOLD;
     let surf = skin;
     for (const l of list) {
       if (!l.dab) continue;
@@ -326,8 +339,92 @@ export function cover(block: Block, o: SculptOptions, out: Skinned = empty()): S
     out.color.push(...col);
     out.surf.push(laid(LAYER[surf.layer], surf.way), surf.scale, surf.rough, surf.fuzz);
     out.bake.push(ao, surf.glow ?? 0);
-  }
+    return skin;
+  };
+  const made: Skin[] = [];
+  for (let v = 0; v < count; v++) made.push(corner(homes[v] as Lump[], px[v * 3] as number, px[v * 3 + 1] as number, px[v * 3 + 2] as number, null));
+  if (!o.plain) hem(out, from, base, made, homes, corner);
   return out;
+}
+
+/**
+ * Cuts every triangle that has two things in it along the line where the one stops and the other starts, so that where a
+ * scarf ends there is an end of a scarf.
+ */
+function hem(out: Skinned, from: number, base: number, made: readonly Skin[], homes: readonly Lump[][], corner: (list: readonly Lump[], x: number, y: number, z: number, known: Skin | null) => Skin): void {
+  const n = made.length;
+  /** How far off the nearest of whatever this is made of is. */
+  const off = (list: readonly Lump[], s: Skin, p: P3): number => {
+    let d = 0.2;
+    for (const l of list) if (!l.cut && !l.dab && !apart(l.skin, s)) d = Math.min(d, l.d(p[0], p[1], p[2]));
+    return d;
+  };
+  const at = (v: number): P3 => [out.position[(base + v) * 3] as number, out.position[(base + v) * 3 + 1] as number, out.position[(base + v) * 3 + 2] as number];
+  const cuts = new Map<number, readonly [number, number]>();
+  /** The two corners there are on the line between these two: this one's, and then the other one's. */
+  const cut = (a: number, b: number): readonly [number, number] => {
+    if (a > b) {
+      const [q, p] = cut(b, a);
+      return [p, q];
+    }
+    const key = a * n + b;
+    const had = cuts.get(key);
+    if (had) return had;
+    const [sa, sb] = [made[a] as Skin, made[b] as Skin];
+    const list = homes[a] === homes[b] ? (homes[a] as Lump[]) : [...new Set([...(homes[a] as Lump[]), ...(homes[b] as Lump[])])];
+    const [p, q] = [at(a), at(b)];
+    const mid = (t: number): P3 => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
+    const more = (t: number): number => off(list, sb, mid(t)) - off(list, sa, mid(t));
+    let [lo, hi, low, high] = [0, 1, more(0), more(1)];
+    let t = 0.5;
+    if (low > 0 && high < 0)
+      for (let i = 0; i < 3; i++) {
+        t = lo + ((hi - lo) * low) / (low - high);
+        const m = more(t);
+        if (m > 0) [lo, low] = [t, m];
+        else [hi, high] = [t, m];
+      }
+    t = Math.max(0.04, Math.min(0.96, t));
+    const m = mid(t);
+    const first = out.position.length / 3;
+    corner(list, m[0], m[1], m[2], sa);
+    corner(list, m[0], m[1], m[2], sb);
+    const pair = [first, first + 1] as const;
+    cuts.set(key, pair);
+    return pair;
+  };
+  const was = out.index.splice(from);
+  for (let i = 0; i < was.length; i += 3) {
+    const v = [(was[i] as number) - base, (was[i + 1] as number) - base, (was[i + 2] as number) - base] as const;
+    const s = v.map((k) => made[k] as Skin) as [Skin, Skin, Skin];
+    const [ab, bc, ca] = [apart(s[0], s[1]), apart(s[1], s[2]), apart(s[2], s[0])];
+    if (!ab && !bc && !ca) {
+      out.index.push(base + v[0], base + v[1], base + v[2]);
+      continue;
+    }
+    // Whichever one of them is on its own goes first.
+    const lone = ab && ca && !bc ? 0 : ab && bc && !ca ? 1 : bc && ca && !ab ? 2 : -1;
+    if (lone !== -1) {
+      const [a, b, c] = [v[lone] as number, v[(lone + 1) % 3] as number, v[(lone + 2) % 3] as number];
+      const [pa, pb] = cut(a, b);
+      const [qa, qc] = cut(a, c);
+      out.index.push(base + a, pa, qa, pb, base + b, base + c, pb, base + c, qc);
+      continue;
+    }
+    // Three things meet, or two that aren't very different from what is between them.
+    if (!(ab && bc && ca)) {
+      out.index.push(base + v[0], base + v[1], base + v[2]);
+      continue;
+    }
+    const m = [0, 1, 2].map((k) => (at(v[0])[k] as number) / 3 + (at(v[1])[k] as number) / 3 + (at(v[2])[k] as number) / 3) as unknown as P3;
+    const list = [...new Set(v.flatMap((k) => homes[k] as Lump[]))];
+    const first = out.position.length / 3;
+    for (const k of s) corner(list, m[0], m[1], m[2], k);
+    for (let k = 0; k < 3; k++) {
+      const [a, b, c] = [v[k] as number, v[(k + 1) % 3] as number, v[(k + 2) % 3] as number];
+      out.index.push(base + a, cut(a, b)[0], first + k, base + a, first + k, cut(a, c)[0]);
+    }
+  }
 }
 
 /** Ready for the graphics card. */

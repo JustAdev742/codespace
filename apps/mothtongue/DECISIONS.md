@@ -415,3 +415,15 @@ One line each, newest last. Later plot is left out on purpose.
 - Gold on gold is no compliment. A crown that is well spoken of gets pearls.
 - Yarn that is only talk has lumps in it. Thread that is what somebody saw is smooth, and stays gold.
 - With two players the grass is thinner and what is far off is plainer, since each of them has only half the page to look at it on.
+- There is another life after the end, if anybody wants one, and it is only offered to somebody who has finished one. Begin again is still there, and is still from nothing.
+- It is the same places, with what was said the last time still being said in them. Nobody in it has met her, and nearly all of them say they have.
+- Whoever it is isn't a copy of the last one. Somebody would have to be mistaken for her otherwise, and it is funnier if they have to be told.
+- What is left of somebody is whatever was said about her that she never gave away, up to four things. If there is nothing, there is still a stone, and somebody has given it a scarf.
+- The rules are the same two with a memory: anybody who mixes stories up borrows from the last life first, and a shout that was hers gets round a third faster, because half of them know it already.
+- The people are the same people's grandchildren, and look it.
+- A line that has changed is a line in the same place, at the same length, said by the same person. There isn't a second script; there is the first one, gone over.
+- The first time, you start with your hands in the clay and your eyes on it. The next time there are two short goes at it before that, with smaller hands, and she blinks and is older.
+- Choosing another life loads the page again if somebody else has to be sculpted. It takes as long as the first time did, once.
+- The sign outside the inn is what its landlord has always said it was. It had been a ladle since Milestone 2, and nobody had noticed, which includes me.
+- Somewhere gets called after her and it isn't anywhere she would have picked.
+- Trees lose a third of their leaves for every step they are off, and keep their shape. Making them out of fewer, bigger leaves had made far ones look like cabbages.

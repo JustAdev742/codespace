@@ -74,13 +74,16 @@ export const HILL_MANNER: Record<HillKey, Manner> = {
     brow: 0.4,
     own: 'crook',
     // Leaning on it, and looking at his other hand, where he had it written down.
-    rest: ({ q, low, t }) => {
-      q.shaft(-0.36, 0.95 + low, 0.24, 0.1, 1, -0.02, 'right');
+    // By a fire it goes back over his shoulder, out of the way of whatever everybody is looking at.
+    rest: ({ q, low, t, sat }) => {
+      if (sat) q.shaft(-0.3, 0.78 + low, 0.34, -0.06, 0.66, -0.75, 'right');
+      else q.shaft(-0.36, 0.95 + low, 0.24, 0.1, 1, -0.02, 'right');
       const look = now(t, 9, 0.42);
       q.handL(lerp(0.29, 0.09, look), lerp(0.62, 1.0, look) + low, lerp(0.08, 0.38, look), lerp(0.3, 1, look));
     },
-    tell: ({ q, low, t }) => {
-      q.shaft(-0.36, 0.97 + low, 0.28, 0.06, 1, 0, 'right');
+    tell: ({ q, low, t, sat }) => {
+      if (sat) q.shaft(-0.32, 0.8 + low, 0.36, -0.06, 0.66, -0.75, 'right');
+      else q.shaft(-0.36, 0.97 + low, 0.28, 0.06, 1, 0, 'right');
       q.handL(0.13, 1.24 + low + 0.02 * wave(t, 5), 0.16, 0.7);
     },
   },

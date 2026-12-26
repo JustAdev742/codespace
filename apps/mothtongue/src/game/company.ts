@@ -9,7 +9,7 @@ import { PELL } from '../sim/pell.ts';
 import { soulBy } from '../sim/country.ts';
 import type { Hero, World } from '../sim/types.ts';
 import { GATE, SQUARE, inTown } from '../sim/valley.ts';
-import { forward, rightOf, v3, yawTo, type Vec3 } from '../sim/vec.ts';
+import { forward, rightOf, v3, wrap, yawTo, type Vec3 } from '../sim/vec.ts';
 import { Director, plus, type Angle, type Next } from './director.ts';
 
 /** How high up the middle of what they are looking at hangs. */
@@ -17,6 +17,9 @@ export const HANGS = 2.34;
 /** How far up somebody's face is, if they are sitting on a log. */
 const FACE = 1.02;
 const SMALL = 0.82;
+/** How far round to the side somebody can be looked at from, the best of them first; and how far off everybody else's head has to be, as an angle, to be off it. */
+const OUT = [0.86, 0.5, 1.25, -0.86] as const;
+const CLEAR = 0.2;
 
 export class Company extends Director {
   protected on(world: World): boolean {
@@ -114,8 +117,15 @@ export class Company extends Director {
     const inland = { x: Math.cos(k.yaw), z: -Math.sin(k.yaw) };
     const side = s.x * inland.x + s.z * inland.z > 0 ? 1 : -1;
     const at = { x: p.pos.x, y: p.pos.y, z: p.pos.z };
+    // And from wherever nobody else's hat is on top of theirs.
+    const others = [...world.heroes, ...(world.country?.souls ?? []), ...world.people].filter((q) => q !== p && Math.hypot(q.pos.x - at.x, q.pos.z - at.z) < 5);
+    const beside = (out: number): number => {
+      const eye = plus(at, f, 2.55, s, out * side, 0);
+      return Math.min(CLEAR, ...others.map((q) => Math.abs(wrap(yawTo(eye, q.pos) - yawTo(eye, at)))));
+    };
+    const out = OUT.reduce((best, o) => (beside(o) > beside(best) + 0.01 ? o : best));
     return {
-      from: plus(at, f, 2.55, s, 0.86 * side, up + 0.2),
+      from: plus(at, f, 2.55, s, out * side, up + 0.2),
       to: plus(at, f, 0, s, 0.05 * side, up - (fov > 24 ? 0.02 : -0.02)),
       fov,
       by: v3(-f.x * 0.09, 0, -f.z * 0.09),

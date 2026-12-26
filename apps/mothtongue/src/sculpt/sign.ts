@@ -36,7 +36,6 @@ export function brushOn(into: Skinned, f: Face): Brush {
   };
 }
 
-/** One line of writing on a face: the middle of it, the line it stands on, how tall a capital is, and how far out the paint is. */
 /** One stroke, or as many as it takes: a brush has to be lifted, or turned, at every sharp corner, or it goes round it on its edge. */
 function turned(stroke: readonly (readonly [number, number])[]): (readonly [number, number])[][] {
   const out: (readonly [number, number])[][] = [[stroke[0]!]];
@@ -50,6 +49,11 @@ function turned(stroke: readonly (readonly [number, number])[]): (readonly [numb
   return out;
 }
 
+/** A signwriter's brush is flat, and is held like this all the way through a word: going down it is broad, and going across it isn't. */
+const HELD = 0.56;
+const NIB = [Math.cos(HELD), Math.sin(HELD)] as const;
+
+/** One line of writing on a face: the middle of it, the line it stands on, how tall a capital is, and how far out the paint is. */
 export function letters(into: Skinned, f: Face, text: string, s: number, y: number, high: number, d: number, skin: Skin, wide: number): void {
   const line = setLine(text);
   const k = high / 14;
@@ -64,9 +68,12 @@ export function letters(into: Skinned, f: Face, text: string, s: number, y: numb
         const a = stroke[Math.max(0, i - 1)]!;
         const b = stroke[Math.min(last, i + 1)]!;
         const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-        // A brush starts fat and runs out of paint.
-        const w = wide * (1.12 - 0.34 * (i / Math.max(1, last))) * (0.9 + 0.2 * hash(n * 7 + i));
-        const [sx, sy] = [(-(b[1] - a[1]) / l) * w, ((b[0] - a[0]) / l) * w];
+        const [dx, dy] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
+        const across = dx * NIB[1] - dy * NIB[0];
+        const w = wide * (0.56 + 1.06 * Math.abs(across)) * (0.95 + 0.1 * hash(n * 7 + i));
+        // Where it is put down and where it is taken up, there is the shape of the brush.
+        const slip = i > 0 && i < last ? 0 : Math.max(-0.95, Math.min(0.95, (dx * NIB[0] + dy * NIB[1]) / (Math.abs(across) < 0.05 ? Math.sign(across || 1) * 0.05 : across)));
+        const [sx, sy] = [(-dy + dx * slip) * w, (dx + dy * slip) * w];
         for (const m of [1, -1]) {
           into.position.push(...f.at(from + (g.x + p[0]) * k + sx * m, y + p[1] * k + sy * m, d));
           into.normal.push(...f.n);

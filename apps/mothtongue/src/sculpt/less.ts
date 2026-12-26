@@ -3,6 +3,7 @@
 // wasn't a corner already, so all that comes out is another list of triangles over the same points.
 
 import type { Baked } from './jobs.ts';
+import { BONE } from './rig.ts';
 import { PRINT } from './sign.ts';
 
 /** For each corner, the first one there is in the same place. Along an edge there is one for each side of it. */
@@ -170,6 +171,16 @@ export function less(b: Baked, steps: readonly number[]): Uint32Array[] {
   }
   // Where it comes to an end, the end stays where it is. (What is on the back of a piece of cloth isn't what is next to it.)
   const has = (g: number, i: number): boolean => at[g * 3] === i || at[g * 3 + 1] === i || at[g * 3 + 2] === i;
+  /** Whether what is on one side of an edge is something else than what is on the other. */
+  const painted = color.length > 0;
+  const differs = (i: number, j: number): boolean => {
+    if (!painted || i === j) return false;
+    if (Math.floor(surf[i * 4] as number) !== Math.floor(surf[j * 4] as number)) return true;
+    let d = 0;
+    for (let k = 0; k < 3; k++) d += Math.abs((color[i * 3 + k] as number) - (color[j * 3 + k] as number));
+    return d > 0.05;
+  };
+  const cornerOf = (g: number, i: number): number => was[g * 3 + (at[g * 3] === i ? 0 : at[g * 3 + 1] === i ? 1 : 2)] as number;
   for (let f = 0; f < faces; f++) {
     if (!live[f]) continue;
     for (let k = 0; k < 3; k++) {
@@ -179,7 +190,10 @@ export function less(b: Baked, steps: readonly number[]): Uint32Array[] {
       let shared = false;
       for (let q = head[a] as number; q >= 0 && !shared; q = next[q] as number) {
         const g = (q / 3) | 0;
-        if (g !== f) shared = has(g, c) && !has(g, other);
+        if (g === f || !has(g, c) || has(g, other)) continue;
+        // And where one cloth stops and another starts, it goes on stopping there.
+        if (differs(was[f * 3 + k] as number, cornerOf(g, a)) && differs(was[f * 3 + ((k + 1) % 3)] as number, cornerOf(g, c))) break;
+        shared = true;
       }
       if (shared) continue;
       const l = wayOf(a, c, at[f * 3 + ((k + 2) % 3)] as number);
@@ -191,11 +205,13 @@ export function less(b: Baked, steps: readonly number[]): Uint32Array[] {
       for (const i of [a, c]) plane(i, bx, by, bz, len * len * 1.5);
     }
   }
-  const painted = color.length > 0;
   const boned = skinWeight.length > 0;
+  const EYES: readonly number[] = [BONE.eyeL, BONE.eyeR];
   /** How unlike each other two corners are in everything but where they are. */
   const unlike = (a: number, c: number): number => {
     let d = 0;
+    // An eye is a very small thing with a great deal in it, and it is what anybody looks at.
+    if (boned && EYES.includes(skinIndex[a * 4] as number)) d += 1.5;
     if (painted) {
       for (let k = 0; k < 3; k++) d += ((color[a * 3 + k] as number) - (color[c * 3 + k] as number)) ** 2 * 1.6;
       d += ((bake[a * 2] as number) - (bake[c * 2] as number)) ** 2 * 0.35;

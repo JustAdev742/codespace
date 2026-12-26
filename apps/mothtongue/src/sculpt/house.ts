@@ -129,7 +129,8 @@ export function thatch(into: Skinned, o: Block, turn: (p: P3) => P3, close = fal
     rows,
     STRAW,
     (p, _i, j) => 0.86 + 0.5 * noise3(p[0] * 0.7 + o.seed, p[1] * 1.6, p[2] * 0.7) + (Math.abs(j - (m - 1) / 2) < 1.2 ? 0.16 : 0) - (j < 2 || j > m - 3 ? 0.3 : 0),
-    (_p, i, j) => (i === 0 || i === rows.length - 1 || j === 0 || j === m - 1 ? 0.35 : 1),
+    // Dark underneath and at the ends of it, but it is still straw.
+    (_p, i, j) => (i === 0 || i === rows.length - 1 || j === 0 || j === m - 1 ? (close ? 0.62 : 0.4) : 1),
   );
 }
 

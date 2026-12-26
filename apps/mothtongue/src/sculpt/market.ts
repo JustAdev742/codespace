@@ -63,7 +63,7 @@ export const countingWall: Thin = (into, plain) => {
       continue;
     }
     const old = rock('stone', 1.02);
-    cobble(into, [x + m * 0.02, m > 0 ? 1.12 : 1.05, GAP.v], [0.18, m > 0 ? 1.62 : 1.55, 0.44], old, { seed: 31 + m, cut: true, fine: true, deep: 0.3, turn: [0.01, 0, -m * 0.012], moss: (p, n) => 0.7 * n[1] + noise3(p[0] * 3, p[1] * 1.4, p[2] * 3) - 0.34 });
+    cobble(into, [x + m * 0.02, m > 0 ? 1.12 : 1.05, GAP.v], [0.18, m > 0 ? 1.62 : 1.55, 0.44], old, { seed: 31 + m, cut: true, fine: true, sides: ['front', 'back', 'left', 'right', 'top'], deep: 0.3, turn: [0.01, 0, -m * 0.012], moss: (p, n) => 0.7 * n[1] + noise3(p[0] * 3, p[1] * 1.4, p[2] * 3) - 0.34 });
     // Yan, tan, tethera; and one across for a hand.
     const chalk = faceOf(x - 0.17, GAP.v + 0.46, x + 0.17, GAP.v + 0.46);
     for (let g = 0; g < (m > 0 ? 5 : 3); g++) {

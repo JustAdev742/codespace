@@ -131,7 +131,9 @@ function logs(into: Skinned, f: Face, s0: number, s1: number, high: number, seed
       const out = span(k + 1, 0.38, 0.48);
       const [a, b] = [f.at(s, y + span(k + 2, -0.01, 0.01), 0.02), f.at(s, y, out)];
       pole(into, (u) => [mix(a[0], b[0], u), mix(a[1], b[1], u), mix(a[2], b[2], u)], () => r, tinted(timber('bark', 0.85), span(k + 3, 0.7, 1.2)), 0, { sides: 7, steps: 2, seed: k });
-      coin(into, f.at(s, y, out + 0.004), f.n, r * 0.9, tinted(timber('raffia', 0.74), span(k + 4, 0.75, 1.1)), 0, 8);
+      // One ring for every few years of it.
+      const cut = tinted(timber('timberPale', 0.95), span(k + 4, 0.72, 1.06), 0.03);
+      for (const [q, t] of [[0.93, 0.72], [0.84, 1.0], [0.6, 0.84], [0.5, 1.02], [0.26, 0.78]] as const) coin(into, f.at(s, y, out + 0.004 + (1 - q) * 0.004), f.n, r * q, tinted(cut, t), 0, 10);
     }
     y += 0.135;
   }
@@ -208,7 +210,8 @@ export const foundry: Thin = (into, plain) => {
   for (const m of [0, 1]) {
     const s = m ? gap.s1 : gap.s0;
     beam(into, front, [s + (m ? 0.1 : -0.1), -0.05], [s + (m ? 0.1 : -0.1), gap.high], 0.2, { proud: 0.06, thick: 0.36, skin: OAK, seed: 633 + m });
-    const [a, b] = [front.at(s, 0, 0.05), front.at(s + (m ? 1.25 : -1.25), 0, 0.62)];
+    // The one hooked back, and the other as far as it will go before it meets what is behind it.
+    const [a, b] = [front.at(s, 0, m ? 0.13 : 0.05), front.at(s + (m ? 1.25 : -1.25), 0, m ? 0.2 : 0.62)];
     planks(into, faceOf(m ? a[0] : b[0], m ? a[2] : b[2], m ? b[0] : a[0], m ? b[2] : a[2]), 0, Math.hypot(b[0] - a[0], b[2] - a[2]), 0.06, () => gap.high - 0.05, 6, tinted(FADED.slate, 0.9), { seed: 640 + m, ledges: [0.35, 1.9], straps: true, thick: 0.06 });
   }
   // What is in there: dark, and in the dark of it the reason for the chimney.
@@ -234,6 +237,12 @@ export const foundry: Thin = (into, plain) => {
   cord(into, (u) => [1.3, 2.4 - u * 1.1, inside + 2.4], 0.018, ROPE, 0, { turns: 14, steps: 12, sides: 5 });
   slates(1);
   slates(-1);
+  // Boards between the top of the wall and the roof, and the ends of what is holding that up.
+  for (const f of [front, four[2]]) {
+    quad(into, [f.at(0, eave - 0.12, 0.0), f.at(f.long, eave - 0.12, 0.0), f.at(f.long, eave + 0.36, 0.0), f.at(0, eave + 0.36, 0.0)], f.n, tinted(DARK, 0.9), { shade: 0.5 });
+    board(into, f.at(-0.1, eave + 0.02, 0.02), f.at(f.long + 0.1, eave + 0.03, 0.02), UP, 0.17, 0.2, OAK, { seed: f.yaw + 3, steps: 6 });
+    for (let s = 0.2; s < f.long; s += 0.62) board(into, f.at(s, eave + 0.24, -0.06), f.at(s, eave + 0.0, 0.42), f.along, 0.1, 0.11, DARK, { seed: s * 5, steps: 1 });
+  }
   for (const m of [-1, 1]) {
     const [x, low, z] = [hx + 0.42, eave - 0.03, m * (hz + 0.44)];
     const under: [P3, P3, P3, P3] = [[-x, low, z], [x, low, z], [x, ridge + 0.02, 0], [-x, ridge + 0.02, 0]];
@@ -563,7 +572,8 @@ export const settle: Thin = (into, plain) => {
   const [hx, high] = [0.78, 0.44];
   if (plain) return crate(into, -hx, hx, 0, high, -0.18, 0.18);
   board(into, [-hx, high - 0.035, 0], [hx, high - 0.03, 0], [0, 0, 1], 0.38, 0.07, GREY, { seed: 15, steps: 6 });
-  for (const m of [-1, 1]) cobble(into, [m * 0.52, 0.17, 0], [0.14, 0.21, 0.15], rock('stone', 0.86), { seed: m + 9, turn: [0, m * 0.3, 0.03] });
+  // Two stones that were already there. It was the plank that was brought.
+  for (const m of [-1, 1]) cobble(into, [m * 0.52, 0.06, 0], [0.17, 0.36, 0.19], rock('stone', 0.86), { cut: true, fine: true, seed: m + 9, turn: [0, m * 0.2, 0.02], moss: (p, n) => 0.5 * n[1] + noise3(p[0] * 5, p[1] * 5, p[2] * 5 + m) - 0.1 });
 };
 
 /** Four legs and a beam. There's not one nail in it. */
@@ -600,7 +610,7 @@ export const bellFrame: Thin = (into, plain) => {
     }
 };
 /** The bell, with its mouth where the middle of nought is. */
-export const BRONZE: Skin = { ...metal('goldDeep', 0.98), color: mixTint('goldDeep', 'bark', 0.3, 1.02), rough: 0.3 };
+export const BRONZE: Skin = { ...metal('goldDeep', 0.98), color: mixTint('goldDeep', 'mossDark', 0.34, 0.86), rough: 0.33 };
 export const BELL_WIDE = 0.56;
 export const theBell: Thin = (into, plain) => {
   bell(into, [0, 0, 0], BELL_WIDE, BRONZE, 4, 0, plain);

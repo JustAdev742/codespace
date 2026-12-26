@@ -122,6 +122,28 @@ export function hand(r: Rest, s: 'L' | 'R', skin: Skin, size = 1): Lump[] {
   ];
   const z = size;
   const lean = m * Math.atan2(r.armDir[0], -r.armDir[1]);
+  const pale: Skin = { ...skin, layer: 'brush', scale: 0.6, rough: 0.34, fuzz: 0.02, color: skin.color.map((v, i) => Math.min(0.9, v * ([1.16, 1.12, 1.1][i] as number) + 0.03)) as unknown as Rgb };
+  /** On the last joint of one of them, from here to there; `up` is roughly which way it looks. */
+  const nail = (from: P3, to: P3, up: P3, r: number, bone: number, much: number): void => {
+    // Not through a glove.
+    if (skin.layer !== 'clay') return;
+    const l = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+    const v: P3 = [(to[0] - from[0]) / l, (to[1] - from[1]) / l, (to[2] - from[2]) / l];
+    const dot = up[0] * v[0] + up[1] * v[1] + up[2] * v[2];
+    const n0: P3 = [up[0] - v[0] * dot, up[1] - v[1] * dot, up[2] - v[2] * dot];
+    const nl = Math.hypot(...n0);
+    const n: P3 = [n0[0] / nl, n0[1] / nl, n0[2] / nl];
+    const s: P3 = [v[1] * n[2] - v[2] * n[1], v[2] * n[0] - v[0] * n[2], v[0] * n[1] - v[1] * n[0]];
+    const c = add(add(to, v, -r * 0.12), n, r * much);
+    const [a, h, w] = [r * 0.92, r * 0.44, r * 0.74];
+    out.push(lump((x, y, zz) => {
+      const [px, py, pz] = [x - c[0], y - c[1], zz - c[2]];
+      const [q, t, u] = [(px * v[0] + py * v[1] + pz * v[2]) / a, (px * n[0] + py * n[1] + pz * n[2]) / h, (px * s[0] + py * s[1] + pz * s[2]) / w];
+      const k = Math.hypot(q, t, u);
+      const g = Math.hypot(q / a, t / h, u / w);
+      return g < 1e-9 ? -h : (k * (k - 1)) / g;
+    }, bone, pale, 0));
+  };
   const out: Lump[] = [
     lump(limb(go(-0.14, 0, 0), go(0.01, 0, 0), 0.036 * z, 0.031 * z), f, skin, 0.02),
     lump(blend([egg(go(0.048, 0.003, 0), [0.029 * z, 0.052 * z, 0.044 * z], [0, 0, lean]), limb(go(0.022, -0.006, 0.02), go(0.072, 0, 0.021), 0.025 * z, 0.021 * z), limb(go(0.022, -0.006, -0.018), go(0.068, 0, -0.023), 0.024 * z, 0.019 * z)], 0.018), b, skin, 0.02),
@@ -130,24 +152,29 @@ export function hand(r: Rest, s: 'L' | 'R', skin: Skin, size = 1): Lump[] {
     const w = [0.0385, 0.0128, -0.0126, -0.0372][i] as number;
     const len = [0.95, 1.07, 1, 0.8][i] as number;
     const from = [0.088, 0.093, 0.09, 0.08][i] as number;
-    const fat = (i === 3 ? 0.0114 : 0.0131) * z;
+    const fat = (i === 3 ? 0.0112 : 0.0127) * z;
     const k0 = go(from, 0.005, w);
     const k1 = go(from + 0.041 * len, 0.0005, w * 1.12);
     const k2 = go(from + 0.066 * len, -0.0095 * len, w * 1.2);
     const k3 = go(from + 0.086 * len, -0.024 * len, w * 1.25);
     const [low, high] = i === 0 ? [BONE[`index${s}`], BONE[`hook${s}`]] : [BONE[`tips${s}`], BONE[`curl${s}`]];
     out.push(
-      lump(ball(k0, fat * 1.2), b, skin, 0.006),
-      lump(limb(k0, k1, fat * 1.03, fat), low, skin, 0.0025),
-      lump(blend([limb(k1, k2, fat, fat * 0.97), limb(k2, k3, fat * 0.97, fat * 0.88)], 0.004), high, skin, 0.0025),
+      lump(ball(k0, fat * 1.22), b, skin, 0.006),
+      lump(limb(k0, k1, fat * 1.04, fat * 0.92), low, skin, 0.0025),
+      // Thickest at the joints, and hardly anything at the end.
+      lump(blend([ball(go(from + 0.041 * len, 0.0022, w * 1.12), fat * 0.95), limb(k1, k2, fat * 0.93, fat * 0.84), ball(k2, fat * 0.9), limb(k2, k3, fat * 0.87, fat * 0.72)], 0.003), high, skin, 0.0025),
     );
+    // Outwards, for the end of a finger that is a little bent.
+    nail(k2, k3, back, fat * 0.76, high, 0.64);
     if (i === 0) [r.joint[low], r.joint[high]] = [k0, k1];
   }
   [r.joint[BONE[`tips${s}`]], r.joint[BONE[`curl${s}`]]] = [go(0.09, 0.005, -0.012), go(0.131, 0.0005, -0.014)];
-  const t0 = go(0.026, -0.01, 0.034);
-  const t1 = go(0.066, -0.022, 0.064);
-  const t2 = go(0.1, -0.036, 0.066);
-  out.push(lump(limb(t0, t1, 0.02 * z, 0.0155 * z), b, skin, 0.014), lump(limb(t1, t2, 0.0155 * z, 0.0132 * z), b, skin, 0.004));
+  const t0 = go(0.024, -0.009, 0.033);
+  const t1 = go(0.061, -0.02, 0.06);
+  const t2 = go(0.094, -0.034, 0.063);
+  out.push(lump(limb(t0, t1, 0.0205 * z, 0.0146 * z), b, skin, 0.014), lump(blend([ball(t1, 0.0152 * z), limb(t1, mix(t1, t2, 0.5), 0.0136 * z, 0.0143 * z), limb(mix(t1, t2, 0.5), t2, 0.0143 * z, 0.0112 * z)], 0.004), b, skin, 0.004));
+  // The other way round from the rest of them, which is the whole use of it.
+  nail(t1, t2, [back[0] * 0.5, back[1] * 0.5, 0.86], 0.0122 * z, b, 0.72);
   return out;
 }
 
@@ -372,6 +399,31 @@ export function eyes(out: Skinned, r: Rest, f: Frame, o: { size?: number; pupil?
       out.skinWeight.push(1, 0, 0, 0);
       if (i > 0) out.index.push(spot, spot + i, spot + (i === 7 ? 1 : i + 1));
     }
+    // The lower one, which doesn't go anywhere.
+    {
+      const low = out.position.length / 3;
+      const [across, down] = [12, 4];
+      for (let j = 0; j <= down; j++)
+        for (let i = 0; i <= across; i++) {
+          const t = (i / across) * Math.PI;
+          const a = 0.3 + (0.62 + 0.52 * (1 - Math.sin(t)) - 0.3 + 0.14) * (j / down);
+          const v: P3 = [Math.sin(a) * Math.cos(t), -Math.cos(a), Math.sin(a) * Math.sin(t)];
+          const r2 = rad * (j === down ? 1.03 : 1.065);
+          out.position.push(cx + v[0] * r2, cy + v[1] * r2, cz + v[2] * r2);
+          out.normal.push(...v);
+          const shade = j === down ? 0.84 : 0.97;
+          out.color.push(o.lid[0] * shade, o.lid[1] * shade, o.lid[2] * shade);
+          out.surf.push(LAYER.clay, 1.9, 0.6, 0.15);
+          out.bake.push(0.78, 0);
+          out.skinIndex.push(BONE.head, 0, 0, 0);
+          out.skinWeight.push(1, 0, 0, 0);
+        }
+      for (let j = 0; j < down; j++)
+        for (let i = 0; i < across; i++) {
+          const a = low + j * (across + 1) + i;
+          out.index.push(a, a + across + 1, a + 1, a + 1, a + across + 1, a + across + 2);
+        }
+    }
     // The lid: a cap over the top of the ball, turned forward to close.
     const lb = out.position.length / 3;
     const lr = rad * 1.09;
@@ -398,6 +450,23 @@ export function eyes(out: Skinned, r: Rest, f: Frame, o: { size?: number; pupil?
         const a = lb + j * (n + 1) + i;
         out.index.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1);
       }
+    // And what grows along the edge of it. When they are shut it is all there is to say that they are eyes.
+    const lash = out.position.length / 3;
+    for (let i = 0; i <= n / 2; i++) {
+      const t = (i / n) * Math.PI * 2;
+      const thick = 0.03 + 0.055 * Math.sin(t) ** 0.5;
+      for (const [a, r] of [[1.5 - thick * 0.5, 1.1], [1.5 + thick, 1.115]] as const) {
+        const v: P3 = [Math.sin(a) * Math.cos(t), Math.cos(a), Math.sin(a) * Math.sin(t)];
+        out.position.push(cx + v[0] * rad * r, cy + v[1] * rad * r, cz + v[2] * rad * r);
+        out.normal.push(...v);
+        out.color.push(...tint('bark', 0.3));
+        out.surf.push(LAYER.brush, 0.6, 0.7, 0);
+        out.bake.push(0.8, 0);
+        out.skinIndex.push(BONE[`lid${side}`], 0, 0, 0);
+        out.skinWeight.push(1, 0, 0, 0);
+      }
+      if (i < n / 2) out.index.push(lash + i * 2, lash + i * 2 + 2, lash + i * 2 + 1, lash + i * 2 + 1, lash + i * 2 + 2, lash + i * 2 + 3);
+    }
     void m;
   }
 }

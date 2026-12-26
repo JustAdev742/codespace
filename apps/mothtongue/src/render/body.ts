@@ -187,6 +187,8 @@ const a3 = new V3();
 const a4 = new V3();
 /** A coat that comes down no further than this below the knee isn't long enough to hang from it. */
 const KNEE_LENGTH = 0.17;
+/** How far an upper eyelid has to come round to meet the lower one. */
+const SHUT = 0.78;
 
 /** How far off the ground each of the two front corners of what they are wearing stops. */
 function fronts(made: Puppet): [number, number] {
@@ -718,7 +720,8 @@ export class Body {
       if (Math.abs(side) < 2.2) ey += Math.sign(side - ey) * clamp(Math.abs(side - ey) - 0.5, 0, 0.55);
       (Q[e] as THREE.Quaternion).multiply(turn(ep, ey, 0));
       // Wherever it is looking, half of what it is looking with can be seen. Except to blink.
-      const lid = g(C.lid) + ep * 0.45;
+      // Any further shut than that, and they come out the other side.
+      const lid = Math.min(SHUT, g(C.lid) + ep * 0.45);
       this.child(l, BONE.head, turn(lid > 0.62 ? lid : Math.min(lid, ep + 0.03), 0, 0));
     }
 

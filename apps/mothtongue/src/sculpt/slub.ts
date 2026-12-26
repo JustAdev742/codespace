@@ -17,6 +17,7 @@ import { board, cobble, pole, through } from './sweep.ts';
 import { brushOn, letters } from './sign.ts';
 
 type Thin = (into: Skinned, plain: boolean) => void;
+const TAU = Math.PI * 2;
 const V = GATE.v;
 /** The water, from the square. */
 const WET = WATER - SQUARE;
@@ -215,8 +216,23 @@ export const inn: Thin = (into, plain) => {
   panel(into, front, { s0: 0, s1: w, y0: 0.3, y1: floor + 0.05, seed: 52, damp: 0.62, skin: lime(1.08), dark: (_s, y) => Math.min(1, 0.3 + (floor - y) * 1.5) });
   for (const s of [0.09, 1.12, w - 0.86, w - 0.09]) beam(into, front, [s, 0.34], [s, floor], 0.2, { proud: 0.05, seed: s * 5 });
   beam(into, front, [0, 0.44], [w, 0.42], 0.17, { proud: 0.045, seed: 4 });
-  casement(into, front, 0.6, 1.62, 0.5, 0.72, { glow: 0.8, bars: [1, 1], seed: 61 });
+  // The way in, to one side, where it doesn't spoil the wall; a step, and a light over it, for coming out by.
+  planks(into, front, 0.24, 0.98, 0.02, () => 1.94, 5, timber('rust', 0.58), { seed: 57, ledges: [0.38, 1.5], thick: 0.06, off: 0.05, straps: true });
+  for (const s of [0.2, 1.02]) beam(into, front, [s, 0], [s, 2.42], 0.12, { proud: 0.13, thick: 0.2, seed: s * 7 });
+  beam(into, front, [0.1, 1.99], [1.12, 2.0], 0.12, { proud: 0.14, thick: 0.2, seed: 58 });
+  beam(into, front, [0.08, 2.43], [1.14, 2.44], 0.14, { proud: 0.17, thick: 0.26, seed: 59 });
+  casement(into, front, 0.61, 2.21, 0.62, 0.24, { glow: 0.95, bars: [2, 0], sill: false, seed: 61, off: 0.05 });
+  pole(into, (u) => front.at(0.86 + Math.cos(u * TAU) * 0.045, 1.02 + Math.sin(u * TAU) * 0.05, 0.155), () => 0.0085, IRON, 0, { sides: 5, steps: 12 });
+  cobble(into, front.at(0.61, 0.02, 0.27), [0.5, 0.09, 0.24], rock('stone', 0.9), { cut: true, seed: 60, sides: ['front', 'top', 'left', 'right'], fine: true });
   casement(into, front, w - 0.47, 1.62, 0.42, 0.72, { glow: 0.8, bars: [1, 1], seed: 62 });
+  // What the sign hangs off, which was a gate once, and the rod that keeps it from being one again.
+  {
+    const [x, y, z] = [INN.u0 + 0.35, 4.06, v1 + jut];
+    board(into, [x, y + 0.035, z - 0.12], [x, y + 0.05, z + 1.2], UP, 0.095, 0.085, DARK, { seed: 77, steps: 4 });
+    pole(into, through([[x, y + 0.78, z - 0.04], [x, y + 0.62, z + 0.2], [x, y + 0.1, z + 1.08]]), () => 0.014, IRON, 0, { sides: 6, steps: 8 });
+    pole(into, through([[x, y - 0.42, z + 0.03], [x, y - 0.14, z + 0.06], [x, y + 0.0, z + 0.2]]), () => 0.019, IRON, 0, { sides: 6, steps: 7 });
+    for (const q of [0.28, 0.9]) pole(into, (u) => [x + Math.cos(u * TAU) * 0.056, y + 0.04 + Math.sin(u * TAU) * 0.062, z + 0.05 + q], () => 0.011, IRON, 0, { sides: 5, steps: 12 });
+  }
   // Upstairs, leaning out over it to see who has come.
   const up = faceOf(u0 - 0.08, v1 + jut, u1 + 0.08, v1 + jut);
   const uw = w + 0.16;
