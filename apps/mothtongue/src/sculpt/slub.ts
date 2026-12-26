@@ -122,11 +122,12 @@ export const townWall: Thin = (into, plain) => {
       cobble(into, f.at(wide + Math.cos(a) * mid, spring + Math.sin(a) * mid, -0.15 + (key ? 0.075 : 0.035)), [((Math.PI * mid) / n / 2) * 1.1, long, 0.17], tinted(rock('stonePale', 0.68), span(seed + i, 0.8, 1.14), 0.03), { cut: true, turn: [0, f.yaw, a - Math.PI / 2], seed: seed + i, sides: ['front', 'foot', 'left', 'right'], fine: true });
     }
   }
-  // Under it, and down both sides of whoever is walking through.
+  // Under it, and down both sides of whoever is walking through. A great many people have leaned on these.
+  const rubbed: Skin = { ...rock('stone', 0.74), layer: 'clay', scale: 1.2, rough: 1 };
   for (const m of [-1, 1]) {
     const g = half + 0.06;
     const f = m < 0 ? faceOf(-g, V + thick - 0.1, -g, V - thick + 0.1) : faceOf(g, V - thick + 0.1, g, V + thick - 0.1);
-    masonry(into, f, { s0: 0.2, s1: thick * 2 - 0.42, y0: -0.1, y1: spring, size: 0.92, seed: 33 + m, green: 0.05 });
+    masonry(into, f, { s0: 0.2, s1: thick * 2 - 0.42, y0: -0.1, y1: spring, size: 0.92, seed: 33 + m, green: 0.05, skin: rubbed });
     const o = m < 0 ? faceOf(-wide, V - thick, -wide, V + thick) : faceOf(wide, V + thick, wide, V - thick);
     masonry(into, o, { s0: 0, s1: thick * 2, y0: -0.1, y1: floor, size: 1.05, seed: 37 + m, green: 0.2 });
   }
@@ -135,7 +136,7 @@ export const townWall: Thin = (into, plain) => {
       const a = ((i + (k % 2 ? 0.5 : 0.2)) / 10.7) * Math.PI;
       if (a > Math.PI) continue;
       const z = V - thick + 0.24 + k * 0.33;
-      cobble(into, [Math.cos(a) * (half + 0.18), spring + Math.sin(a) * (half + 0.18), z], [0.235, 0.16, 0.2], tinted(rock('stone', 0.8), span(i * 4 + k, 0.72, 1.14)), { cut: true, turn: [0, 0, a - Math.PI / 2], seed: i * 5 + k, sides: ['foot', 'left', 'right', 'front', 'back'] });
+      cobble(into, [Math.cos(a) * (half + 0.18), spring + Math.sin(a) * (half + 0.18), z], [0.235, 0.16, 0.2], tinted(rubbed, span(i * 4 + k, 0.76, 1.12)), { cut: true, turn: [0, 0, a - Math.PI / 2], seed: i * 5 + k, sides: ['foot', 'left', 'right', 'front', 'back'] });
     }
   for (let i = 0; i < 12; i++) {
     const [a, b] = [(i / 12) * Math.PI, ((i + 1) / 12) * Math.PI];

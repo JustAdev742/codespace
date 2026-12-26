@@ -26,7 +26,7 @@ const PALE = timber('timberPale', 0.8);
 /** Out of the ground forty miles off, and squared, and paid for. */
 const DRESSED = rock('stonePale', 0.62);
 /** And whitewashed, every other year, where it is dark. */
-const LIMED: Skin = { ...rock('stonePale', 0.86), rough: 0.97 };
+const LIMED: Skin = { ...rock('stonePale', 0.8), layer: 'clay', scale: 1.2, rough: 1 };
 
 /** Cloth, hung up: how far across, and how far down. There are two sides to it. */
 function hung(into: Skinned, at: (s: number, t: number) => P3, n: number, m: number, skin: Skin, tone: (s: number, t: number) => number = () => 1, shade: (s: number, t: number) => number = () => 1): void {
@@ -86,6 +86,11 @@ function slates(into: Skinned, at: (s: number, t: number, out: number) => P3, n:
 
 // ---------------------------------------------------------------- the gate
 
+/** What the old wall is laid in: lime, once. */
+const BED = rock('stone', 0.74);
+/** How high up a tower they are, and how far round it. */
+const SLITS = [[3.3, 0.35], [5.9, -0.5]] as const;
+
 const SPRING = ARCHWAY.high - ARCHWAY.half;
 /** Half as wide as what stands between the towers; how high that goes; and a course sticking out half way. */
 const KEEP = { half: 2.5, top: 8.0, band: 4.6 } as const;
@@ -116,8 +121,8 @@ export const cityGate: Thin = (into, plain) => {
   const lean = (x: number): number => WALL.high - 0.16 + 0.1 * noise3(x * 0.6, 2, 7);
   for (const m of [-1, 1]) {
     const [a, b] = m < 0 ? [-WALL.half, -KEEP.half] : [KEEP.half, WALL.half];
-    masonry(into, out(a, b, 0.42), { s0: 0, s1: b - a, y0: -2.6, y1: WALL.high, top: (s) => lean(a + s), size: 1.5, seed: 61 + m, green: 0.26, deep: 0.2 });
-    masonry(into, inn(a, b, 0.42), { s0: 0, s1: b - a, y0: -0.1, y1: WALL.high, top: (s) => lean(b - s), size: 1.5, seed: 65 + m, green: 0.1, deep: 0.2 });
+    masonry(into, out(a, b, 0.42), { s0: 0, s1: b - a, y0: -2.6, y1: WALL.high, top: (s) => lean(a + s), size: 1.5, seed: 61 + m, green: -0.08, deep: 0.2, tight: 1.05, bed: BED });
+    masonry(into, inn(a, b, 0.42), { s0: 0, s1: b - a, y0: -0.1, y1: WALL.high, top: (s) => lean(b - s), size: 1.5, seed: 65 + m, green: -0.1, deep: 0.2, tight: 1.05, bed: BED });
     coping(into, faceOf(a, v, b, v), 0, b - a, (s) => lean(a + s) + 0.04, { wide: 1.02, thick: 0.13, seed: 70 + m, long: 0.9, bed: 0.4 });
   }
   // The front of it, and the back of it, squared.
@@ -135,7 +140,7 @@ export const cityGate: Thin = (into, plain) => {
     const back = rock('stoneDark', 0.8);
     for (const m of [0, 1]) quad(into, [f.at(m ? KEEP.half + half : 0, -0.6, -0.1), f.at(m ? KEEP.half * 2 : KEEP.half - half, -0.6, -0.1), f.at(m ? KEEP.half * 2 : KEEP.half - half, KEEP.top, -0.1), f.at(m ? KEEP.half + half : 0, KEEP.top, -0.1)], f.n, back, { shade: 0.5 });
     quad(into, [f.at(KEEP.half - half, ARCHWAY.high + 0.02, -0.1), f.at(KEEP.half + half, ARCHWAY.high + 0.02, -0.1), f.at(KEEP.half + half, KEEP.top, -0.1), f.at(KEEP.half - half, KEEP.top, -0.1)], f.n, back, { shade: 0.5 });
-    ashlar(into, (s, y) => ({ c: f.at(s, y, -0.16), yaw: f.yaw }), { s0: 0, s1: KEEP.half * 2, y0: -0.5, y1: KEEP.top, seed, fit, skip: (s, y, w) => (seed === 5 && Math.abs(s - KEEP.half) < 1.42 + w * 0.5 && y > 4.86 && y < 5.98) });
+    ashlar(into, (s, y) => ({ c: f.at(s, y, -0.16), yaw: f.yaw }), { s0: 0, s1: KEEP.half * 2, y0: -0.5, y1: KEEP.top, seed, fit, skip: (s, y, w) => (seed === 5 && Math.abs(s - KEEP.half) + w < 1.5 && y > 4.86 && y < 5.98) });
     // Whatever shows between those and these is only more of it.
     for (let i = 0; i < 16; i++) {
       const [a, b] = [(i / 16) * Math.PI, ((i + 1) / 16) * Math.PI];
@@ -188,7 +193,14 @@ export const cityGate: Thin = (into, plain) => {
     ashlar(into, (s, y) => {
       const a = s / t.r;
       return { c: [cx + Math.sin(a) * (t.r - 0.16), y, cz + Math.cos(a) * (t.r - 0.16)], yaw: a };
-    }, { s0: from, s1: to, y0: -2.2, y1: t.high, seed: 31 + i, long: 0.56, damp: 0.6, skip: (s, y, w) => [[3.3, 0.35], [5.9, -0.5]].some(([h, a]) => Math.abs(s - (a as number) * t.r) < 0.13 + w * 0.2 && Math.abs(y - (h as number)) < 0.42) });
+    }, { s0: from, s1: to, y0: -2.2, y1: t.high, seed: 31 + i, long: 0.56, damp: 0.6, skip: (s, y, w) => SLITS.some(([h, a]) => Math.abs(s - a * t.r) < 0.13 + w * 0.2 && Math.abs(y - h) < 0.42) });
+    // To shoot out of. Each has a stone down either side that was cut for it, and one over, and one under.
+    for (const [h, a] of SLITS) {
+      const by = (s: number, y: number): P3 => [cx + Math.sin(a + s / t.r) * (t.r - 0.15), y, cz + Math.cos(a + s / t.r) * (t.r - 0.15)];
+      const pale = tinted(rock('stonePale', 0.74), span(h * 9 + i, 0.92, 1.06), 0.03);
+      for (const m of [-1, 1]) for (const [k, up] of [0.27, -0.27].entries()) cobble(into, by(m * 0.245, h + up), [0.19, 0.285, 0.17], pale, { cut: true, turn: [0, a + (m * 0.245) / t.r, 0], seed: h * 7 + k + m, sides: ['front', 'left', 'right'] });
+      for (const up of [0.64, -0.64]) cobble(into, by(0, h + up), [0.44, 0.115, 0.185], pale, { cut: true, turn: [0, a, 0], seed: h * 3 + up, sides: ['front', 'top', 'foot'] });
+    }
     // On the inside of the wall it is only seen from the square, and there it goes straight up.
     ashlar(into, (s, y) => {
       const a = Math.PI + s / t.r;

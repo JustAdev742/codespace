@@ -168,15 +168,17 @@ export interface Masonry {
   tight?: number;
   /** Right up to the top, and a little over. */
   full?: boolean;
+  /** What it is all laid in, if that isn't river sand. */
+  bed?: Skin;
 }
 
 /** Stones out of the river, one at a time, with the dark behind them. */
 export function masonry(into: Skinned, f: Face, o: Masonry): void {
-  const { s0, s1, y0, y1, top, size = 1, seed = 1, skin = RIVER, skip, crown = false, ends = [], deep = 0.15, fine = false, green = 0.2, tide = -99, wash, trim = false, tight = 1, full = false } = o;
+  const { s0, s1, y0, y1, top, size = 1, seed = 1, skin = RIVER, skip, crown = false, ends = [], deep = 0.15, fine = false, green = 0.2, tide = -99, wash, trim = false, tight = 1, full = false, bed } = o;
   const high = (s: number): number => (top ? top(s) : y1);
   const moss = (p: P3, n: P3): number => green + 1.5 * noise3(p[0] * 1.9 + seed * 5, p[1] * 2.4, p[2] * 1.9 + seed) + 0.5 * n[1] - 0.42 + (p[1] < tide + 0.5 ? 0.6 : 0);
   // What it is all bedded in: river sand, and not as much lime as the bill said.
-  const back: Panel = { s0, s1, y0, y1, skin: rock('stoneDark', 0.92), seed, bulge: 0.02, step: 0.7, damp: 0, dark: () => 0.62 };
+  const back: Panel = { s0, s1, y0, y1, skin: bed ?? rock('stoneDark', 0.92), seed, bulge: 0.02, step: 0.7, damp: 0, dark: () => (bed ? 0.72 : 0.62) };
   const inset: Face = { ...f, at: (s, y, d = 0) => f.at(s, y, d - (full ? 0.13 : 0.035)) };
   // Right into the corner, where there is one, so that no daylight comes through it.
   const into2 = trim ? { ...back, s0: s0 - 0.05, s1: s1 + 0.05 } : back;

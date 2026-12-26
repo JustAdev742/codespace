@@ -26,7 +26,7 @@ import { AIR, AIRS, night, paint } from './paint.ts';
 import { mixTint } from './palette.ts';
 import { SHADE_LAYER, merge, pair, shadeMat, spotsOf, type Lent, type Put } from './set.ts';
 import { thinner } from './coarse.ts';
-import { unrolled, type Coat } from './terrain.ts';
+import { GROWS, unrolled, type Coat } from './terrain.ts';
 
 type Things = Record<ThingName, Made>;
 
@@ -81,15 +81,13 @@ function coat(x: number, z: number, y: number, ways: number): Coat {
   const ling = fbm3(x * 0.14 + 9, 2, z * 0.14, 3);
   const { s, q } = inGap({ x, z });
   // Grass that sheep have had, and then heather, which they haven't, and then bracken, which nobody wants.
-  const green = mixTint('mossDark', 'moss', clamp(0.5 + rough * 0.9, 0, 1), 0.95);
-  const pale = mixTint('moss', 'stubble', 0.6, 0.92);
-  const purple = mixTint('madderDeep', 'slate', clamp(0.5 + rough * 0.5, 0, 1), 0.85);
-  const rust = mixTint('rust', 'stubbleDark', clamp(0.5 + rough, 0, 1), 0.8);
+  const green = mixTint('mossDark', 'moss', clamp(0.45 + rough * 0.9, 0, 1), 0.86);
+  const pale = mixTint('moss', 'oatDark', 0.42, 0.88);
   const dryness = smooth(0.5 + blot * 1.7);
   const grazed = smooth((9 - Math.hypot(s - 39, q)) / 6);
   const heath = smooth((ling - 0.01) * 5.5) * (1 - grazed) * smooth((ways - 1.8) / 3.2);
   const fern = smooth((-ling - 0.12) * 6) * (1 - grazed) * smooth((ways - 2.4) / 3) * 0.75;
-  const near = green.map((v, i) => lerp(lerp(lerp(v, pale[i] as number, dryness * 0.8), purple[i] as number, heath * 0.8), rust[i] as number, fern)) as [number, number, number];
+  const near = green.map((v, i) => lerp(v, pale[i] as number, dryness * 0.75)) as [number, number, number];
   // Further down there are farms.
   const farms = smooth((ways - 60) / 40) * smooth((3 - y) / 6);
   const far = farms > 0 ? countryAt(x, z, y - 9) : near;
@@ -118,7 +116,7 @@ function coat(x: number, z: number, y: number, ways: number): Coat {
     soil = [0, 1, 2].map((k) => lerp(soil[k] as number, worn[k] as number, inside)) as [number, number, number];
   }
   const color = [0, 1, 2].map((k) => lerp(lerp(near[k] as number, far[k] as number, farms), soil[k] as number, bare * 0.85)) as [number, number, number];
-  return { color, bare, rough: lerp(0.95, 0.88, bare), fuzz: lerp(0.9, 0.12, bare), shade: lerp(0.42, 1, smooth(foot / 1.1)) };
+  return { color, bare, rough: lerp(0.95, 0.88, bare), fuzz: lerp(0.9, 0.12, bare), shade: lerp(0.42, 1, smooth(foot / 1.1)), grows: (heath - fern * 1.3) * (1 - farms) };
 }
 
 const lie = {
@@ -154,8 +152,8 @@ function plant(): THREE.InstancedMesh[] {
     const { s, q } = inGap({ x, z });
     if (stood(s, q) || offWay(TRACK, x, z).d < clear || offWay(DROVE, x, z).d < clear + 0.3 || footOf(x, z) < 0.14 || fairground(x, z) < 0.4) return false;
     if (Math.abs(s - FORD.s) < FORD.half + 0.7 && Math.abs(q) < FORD.wide + 2) return false;
-    // Nothing grows on rock but what the rock has already got.
-    return !(ridgeAt(s) > 0.02 && (q < NORTH - 0.1 || (Math.abs(s) < 17.6 ? q > 6.3 : q > 7.3)));
+    // Nothing grows on rock but what the rock has already got. It is only rock as far as the bottom of it.
+    return !(ridgeAt(s) > 0.02 && ((q < NORTH - 0.1 && q > -44) || (Math.abs(s) < 17.6 ? q > 6.3 : q > 7.3)));
   };
   // On both sides, all the way, thicker the nearer it is to where the rain runs off.
   for (const [way, from, many, wide] of [[TRACK, 0, 5200, 7], [DROVE, 10, 1500, 5]] as const)
@@ -319,21 +317,51 @@ interface Standing {
 const LAMPLIGHT = new THREE.Color('#ffbe74');
 const WINDOW = new THREE.Color('#ffb060');
 
-/** Somebody has been all over it with a brush, one handful of grass at a time. */
+const glsl = (c: readonly number[]): string => `vec3(${c.map((v) => v.toFixed(4)).join(', ')})`;
+/**
+ * Somebody has been all over it with a brush, one handful of grass at a time. Heather and bracken each stop at an edge of
+ * their own. Where it is steep the sheep have worn it into steps, and where it is steeper than that it is stone.
+ */
 const TUFTS = /* glsl */ `
+#define HANDFUL(p) (texture(uStuff, vec3((p) * 0.23, 0.0)).z * 0.5 + texture(uStuff, vec3((p).yx * 0.47, 7.0)).z * 0.5)
 {
   float off = distance(vSpot.xyz, cameraPosition);
-  float up = smoothstep(0.985, 0.8, normalize(cross(dFdx(vSpot.xyz), dFdy(vSpot.xyz))).y);
+  float kept = (1.0 - linen) * (1.0 - smoothstep(0.18, 0.5, vBare));
   vec2 at = vec2(vSpot.x + vSpot.y * 0.6, vSpot.z - vSpot.y * 0.8);
+  float e = 0.1 + 0.004 * off;
+  float tall = HANDFUL(at);
+  vec2 lean = vec2(HANDFUL(at + vec2(e, 0.0)), HANDFUL(at + vec2(0.0, e))) - tall;
   float lock = texture(uStuff, vec3(at * 0.061, 7.0)).z;
-  float tuft = texture(uStuff, vec3(at * 0.23 + lock * 0.05, 0.0)).z;
-  float hair = texture(uStuff, vec3(at.yx * 0.47, 7.0)).z;
-  float k = smoothstep(9.0, 24.0, off) * (0.55 + 0.45 * up) * (1.0 - vBare * 0.6);
-  float dark = smoothstep(0.62, 0.36, tuft * 0.6 + hair * 0.4);
-  diffuseColor.rgb *= 1.0 + k * ((lock - 0.5) * 1.1 + (tuft - 0.5) * 0.9 - 0.34 * dark);
-  // Nothing up here is as red as all that.
-  float l = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(l) * vec3(0.98, 1.02, 0.78), k * (0.42 - 0.3 * smoothstep(0.5, 0.7, lock)));
+  float lay = (0.66 + 0.62 * grain.hollow) * (0.8 + 0.42 * mixed);
+  float away = smoothstep(7.0, 22.0, off);
+  // Nobody has drawn a line where the one stops and the other starts. They have been arguing about it.
+  float grew = vSpot.w * ${(1 / GROWS).toFixed(1)};
+  float jag = (tall - 0.5) * 1.1 + (lock - 0.5) * 0.8;
+  float ling = kept * smoothstep(0.0, 0.13, grew - 0.4 + jag * 0.6);
+  float fern = kept * smoothstep(0.0, 0.13, -grew - 0.4 + jag * 0.6);
+  diffuseColor.rgb *= 1.0 + away * kept * ((lock - 0.5) * 0.5 + (tall - 0.5) * 0.9);
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(${glsl(mixTint('bark', 'mossDark', 0.4, 0.6))}, ${glsl(mixTint('madderDeep', 'slate', 0.74, 0.78))}, smoothstep(0.4, 0.74, tall)) * lay, ling * 0.92);
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(${glsl(mixTint('bark', 'earth', 0.4, 0.62))}, ${glsl(mixTint('stubbleDark', 'bark', 0.42, 0.82))}, smoothstep(0.36, 0.7, tall)) * lay, fern * 0.9);
+  float steep = smoothstep(0.94, 0.82, restN.y) * kept;
+  float step_ = fract(vSpot.y * 1.3 + (lock - 0.5) * 2.1 + 0.16 * sin(vSpot.x * 0.37 + vSpot.z * 0.29));
+  float worn = steep * smoothstep(0.4, 0.62, texture(uStuff, vec3(at.yx * 0.037 + 0.4, 7.0)).z + 0.12);
+  float tread = smoothstep(0.02, 0.1, step_) * smoothstep(0.44, 0.24, step_);
+  float under = smoothstep(0.5, 0.9, step_) * smoothstep(1.0, 0.95, step_);
+  diffuseColor.rgb *= 1.0 + worn * (0.24 * tread - 0.42 * under);
+  // It lies in beds, the way it was put down, and it only comes out where there is nothing left to hold on to.
+  vec2 bed = vec2(dot(vSpot.xz, normalize(vec2(-restN.z, restN.x) + vec2(1e-4, 0.0))), vSpot.y * 2.6 + dot(vSpot.xz, vec2(0.09, 0.05)));
+  vec4 rock = texture(uStuff, vec3(bed * 0.21, 4.0));
+  float ledge = texture(uStuff, vec3(bed * vec2(0.024, 0.05) + 0.7, 7.0)).z;
+  float crag = (1.0 - linen) * smoothstep(0.0, 0.05, (0.7 - restN.y) * 1.5 + (ledge - 0.645) * 1.7 + (rock.z - 0.5) * 0.12 + 0.3 * vBare * smoothstep(0.84, 0.68, restN.y));
+  diffuseColor.rgb = mix(diffuseColor.rgb, ${glsl(mixTint('stone', 'slate', 0.25, 0.8))} * (0.42 + 0.7 * rock.w) * (0.72 + 0.5 * ledge), crag);
+  // There is a lip of turf over the top of every one, with its own shadow under it.
+  diffuseColor.rgb *= 1.0 - 1.9 * crag * (1.0 - crag);
+  roughnessFactor = mix(roughnessFactor, 0.95, max(crag, max(ling, fern)));
+  fuzzHere *= 1.0 - 0.9 * crag;
+  // All of it stands up, some of it further than the rest.
+  vec2 relief = lean / e * mix(0.1, 0.26, max(ling, fern)) * (1.0 - crag) + (rock.xy * 2.0 - 1.0) * 0.9 * crag;
+  vec3 set = max(kept, crag) * vec3(relief.x, -0.4 * worn * (tread - under) * (1.0 - crag), relief.y) * smoothstep(3.0, 9.0, off) * smoothstep(110.0, 45.0, off);
+  normal = normalize(normal - (viewMatrix * vec4(set, 0.0)).xyz);
   // Where the water comes down across the track the ground is darker for a hand's breadth, and there is a line that can't keep still.
   vec2 beck = vSpot.xz - vec2(${gap(FORD.s, 0).x.toFixed(3)}, ${gap(FORD.s, 0).z.toFixed(3)});
   float over = vSpot.y + vSpot.w - ${FORD.level.toFixed(3)};
@@ -342,7 +370,7 @@ const TUFTS = /* glsl */ `
   diffuseColor.rgb *= 1.0 - 0.55 * damp;
   roughnessFactor = mix(roughnessFactor, 0.34, damp);
   float lap = over + 0.012 * sin(uTime * 1.7 + (beck.x + beck.y) * 3.1) + 0.009 * sin(uTime * 2.9 - (beck.x - beck.y) * 7.3);
-  totalEmissiveRadiance += there * ((uMid + uLow) * 0.2 + 0.02) * smoothstep(0.03, 0.0, abs(lap - 0.022)) * smoothstep(22.0, 9.0, off);
+  totalEmissiveRadiance += there * ((uMid + uLow) * 0.1 + 0.012) * smoothstep(0.03, 0.0, abs(lap - 0.022)) * smoothstep(22.0, 9.0, off);
 }`;
 
 export class UplandSet {

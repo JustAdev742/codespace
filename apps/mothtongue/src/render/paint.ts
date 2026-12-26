@@ -377,13 +377,26 @@ float linen = 0.0;
   vec2 clothX = dFdx(vSpot.xz) * 1.12;
   vec2 clothY = dFdy(vSpot.xz) * 1.12;
   if (since > -0.3) {
-    // It doesn't stop in a line. Every thread gives up where it gives up.
-    vec2 q = vSpot.xz * 21.0;
-    vec2 id = floor(q);
+    // It doesn't stop in a line. Every thread runs on out over the grass by itself until it gives up, some of them a long way.
     float far = distance(vSpot.xyz, cameraPosition);
-    float own = mod(id.x + id.y, 2.0) < 0.5 ? fract(sin(id.y * 12.9898) * 43758.5453) : fract(sin(id.x * 78.233) * 43758.5453);
-    float lump = texture(uStuff, vec3(vSpot.xz * 0.06, ${LAYER.brush.toFixed(1)})).z;
-    linen = smoothstep(0.0, 0.1 + 0.012 * far, since + (lump - 0.5) * 0.5 - 0.22 * own + 0.05);
+    vec4 lump = texture(uStuff, vec3(vSpot.xz * 0.06, ${LAYER.brush.toFixed(1)}));
+    float here = since + (lump.z - 0.5) * 0.4;
+    // Nothing is holding the ends of them straight.
+    vec2 q = vSpot.xz * 31.0 + (texture(uStuff, vec3(vSpot.zx * 0.11, ${LAYER.brush.toFixed(1)})).xy - 0.5) * 7.0 * smoothstep(0.5, -0.05, here);
+    vec2 id = floor(q);
+    vec2 side = (fract(q) - 0.5) * 2.0;
+    vec2 blur = clamp(fwidth(q) * 1.6, 0.06, 1.0);
+    vec2 ends = vec2(fract(sin(id.y * 12.9898 + 3.1) * 43758.5453), fract(sin(id.x * 78.233 + 1.3) * 43758.5453));
+    vec2 out_ = smoothstep(0.0, 0.015 + 0.01 * far, here - vec2(0.02, 0.1) - 0.62 * ends * ends);
+    float wide = mix(0.6, 1.3, smoothstep(0.3, 0.72, here));
+    vec2 lies = out_ * (1.0 - smoothstep(wide - blur.yx, wide + blur.yx, abs(side.yx)));
+    linen = max(max(lies.x, lies.y), smoothstep(0.62, 0.8, here));
+    // From further off than anybody could count them, there are only more of them and fewer of them.
+    linen = mix(linen, smoothstep(-0.02, 0.6, here), smoothstep(9.0, 24.0, far));
+    float beside = max(max(out_.x * smoothstep(1.5, 0.6, abs(side.y)), out_.y * smoothstep(1.5, 0.6, abs(side.x))) - linen, 0.0) * smoothstep(20.0, 8.0, far);
+    diffuseColor.rgb *= 1.0 - 0.62 * beside;
+    // Whichever is on top is round.
+    vec2 round_ = (lies.x > lies.y ? vec2(0.0, side.y) : vec2(side.x, 0.0)) * smoothstep(0.62, 0.3, here) * smoothstep(16.0, 6.0, far);
     if (linen > 0.0) {
       vec2 at = vSpot.xz * 1.12;
       // In a coarser and a coarser thread the further off it is, so that wherever it is looked at from it is cloth.
@@ -409,7 +422,7 @@ float linen = 0.0;
       vec2 ridge = -sign(over) * edge * (1.0 - 2.0 * step(0.5, fract(floor(fold + 0.5).yx * 0.5 + floor(fold.yx) * 0.5))) * 0.34;
       // And it lies in long soft creases, wherever it is on a slope.
       vec2 slack = (texture(uStuff, vec3(vSpot.xz * 0.021 + 0.6, ${LAYER.brush.toFixed(1)})).xy - 0.5) * 0.55;
-      vec2 lean = lie + vec2(ridge.x * 0.94 - ridge.y * 0.34, ridge.x * 0.34 + ridge.y * 0.94) + slack;
+      vec2 lean = lie - round_ * 1.1 + vec2(ridge.x * 0.94 - ridge.y * 0.34, ridge.x * 0.34 + ridge.y * 0.94) + slack;
       // The only marks on it are hers.
       vec2 g = tiltHere();
       g *= smoothstep(0.02, 0.09, length(g));
@@ -819,7 +832,7 @@ ${
   // But where it comes out of the field it still has the field on it.
   float field = 1.0 - smoothstep(18.6, 22.4, length(vSpot.xz) + (texture(uStuff, vec3(vSpot.xz * 0.23, ${LAYER.brush.toFixed(1)})).z - 0.5) * 5.0 + (bare.height - 0.5) * 1.2);
   diffuseColor.rgb = mix(diffuseColor.rgb, uMud * 0.94, field * w);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(2.75, 2.3, 1.72), 0.8 * w * (1.0 - field) * (1.0 - smoothstep(0.08, 0.36, mark.g)) * (1.0 - smoothstep(0.3, 0.95, uDay)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15))) * vec3(2.5, 2.3, 1.92), 0.8 * w * (1.0 - field) * (1.0 - smoothstep(0.08, 0.36, mark.g)) * (1.0 - smoothstep(0.3, 0.95, uDay)));
   damp = max(damp, 0.4 * field * w);`
     : ''
 }

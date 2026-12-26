@@ -10,7 +10,11 @@ export interface Coat {
   rough: number;
   fuzz: number;
   shade: number;
+  /** Something other than grass: heather, as far as one, or the other way, bracken. */
+  grows?: number;
 }
+/** It goes along with how far something is lifted off the ground, where a millimetre doesn't show. */
+export const GROWS = 0.001;
 export interface Lie {
   /** The corner of it, and how many squares there are from there, both ways. */
   corner: readonly [number, number];
@@ -77,7 +81,7 @@ export function* unrolled(o: Lie): Generator<void, THREE.Mesh[]> {
         l.nor.push(gx / len, (2 * res) / len, gz / len);
         l.col.push(...c.color);
         l.surf.push(c.bare, 0.92, c.rough, c.fuzz);
-        l.bake.push(c.shade, 0);
+        l.bake.push(c.shade, (c.grows ?? 0) * GROWS);
       };
       for (let b = 0; b <= n; b++)
         for (let a = 0; a <= n; a++) {

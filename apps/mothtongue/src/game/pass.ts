@@ -66,9 +66,9 @@ export class Pass extends Director {
     if (up.settled !== null && world.t - up.settled < 3.2 && (up.answer === 'kinder' || up.answer === 'brother')) return ['knee', UNDER, false];
     // And her a while to sit down.
     if (up.settled !== null && world.t - up.settled < 4.6 && up.answer === 'insulted') return ['thursdays', THURSDAYS, false];
-    // Long enough to see how big a hat it is.
-    if (this.busy || up.t > 6.2) this.gone = true;
-    if (!this.gone && up.answer === null && flat(h.pos, gap(-58, 3.6)) < 6) return ['first', () => FIRST, false];
+    // Long enough to see how big a hat it is, whatever else anybody was in the middle of doing.
+    if ((this.busy && up.t > 2.9) || up.t > 6.2) this.gone = true;
+    if (!this.gone && up.answer === null && flat(h.pos, gap(-58, 3.6)) < (up.t < 2.9 ? 24 : 9)) return ['first', () => FIRST, up.t < 2.9];
     return null;
   }
 
@@ -172,8 +172,9 @@ export class Pass extends Director {
 
 /** Two people on a wall, one of them with a pie. */
 const THURSDAYS = (): Angle => ({ from: over(-4.0, -1.5, 1.12), to: over(SEAT.s, SEAT.q + 0.3, 0.92), fov: 37, by: by(-0.03, 0.03), slow: 14, on: over(SEAT.s, SEAT.q, 1) });
-const FIRST: Angle = { from: at(-63.5, -4.6, 3.1), to: over(-4, 1.2, 1.9), fov: 27, by: by(0.5, 0.06, 0.05), slow: 9, on: over(0, 0, 4), haze: 0.6, then: gapYaw() };
+/** All of him, from so far down the hill that there is room for it, and her in front of that, on her way up. */
+const FIRST: Angle = { from: at(-84, 1.0, 1.7), to: over(-2, 1.0, 3.2), fov: 14, by: by(1.1, 0.0, 0.02), slow: 9, on: over(0, 0, 4), deep: 5, haze: 0.6, then: gapYaw() };
 /** What there is to see from where he is sitting. */
 const QUEUE = (): Angle => ({ from: over(-3.4, -1.6, 4.6), to: over(-13.4, 0.1, 0.2), fov: 41, by: by(-0.1, 0.02, -0.03), slow: 5, on: over(-11.5, 0, 1.2) });
 /** Under his leg: sheep, smoke, five windows. It was there the whole time. */
-const UNDER = (): Angle => ({ from: at(-13.5, -2.9, 1.25), to: over(4, -3.7, 2.3), fov: 50, by: by(0.22, -0.02, 0.02), slow: 9, on: over(-2, -3.8, 2), haze: 0.7, cuts: true, then: gapYaw() });
+const UNDER = (): Angle => ({ from: at(-17.2, -3.7, 4.5), to: at(12, -2.7, 1.5), fov: 47, by: by(0.45, -0.06, -0.08), slow: 7, on: over(0, -2.6, 2), deep: 3, haze: 0.5, cuts: true, then: gapYaw() });

@@ -41,7 +41,7 @@ const footings = (q: number): ((s: number) => number) => {
 /** How high it goes, which is never the same for two paces together. */
 const crown = (s: number, foot: number, seed: number): number => foot + 12.2 * ridgeAt(s) + (1.5 * noise3(s * 0.19, seed, 1) + 0.8 * noise3(s * 0.5, seed, 4)) * ridgeAt(s) ** 0.5;
 
-const STONE: Skin = { ...rock('stone', 0.92), scale: 0.72, rough: 0.8 };
+const STONE: Skin = { ...rock('stone', 0.92), scale: 1.25, rough: 0.96 };
 const MOSS: Skin = { ...felted('moss', 0.72), scale: 1.6 };
 /** Old rock is a different colour wherever it is a different shape. */
 export const weathered = (p: P3, n: P3, c: [number, number, number]): void => {
@@ -112,7 +112,9 @@ export const northCrag = (): Lump[] => {
   const foot = footings(NORTH + 0.9);
   const g = foot(FACE.s);
   const face = (s: number, y: number): number => NORTH + 0.12 - 0.13 * Math.max(0, y - foot(s));
-  const l = stacked({ s0: -26, s1: 17.5, seed: 3, out: 1, face, foot, top: (s) => crown(s, foot(s), 2.2), not: (s, y) => Math.abs(s - FACE.s) < FACE.half - 0.5 && y < g + FACE.top - 0.9 });
+  // Whatever it came away from is still leaning on the end of it, and there is a course or two along the top.
+  const leaning = (s: number): number => g + FACE.top + 1.1 - 1.75 * Math.max(0, Math.abs(s - FACE.s) - FACE.half + 0.2);
+  const l = stacked({ s0: -26, s1: 17.5, seed: 3, out: 1, face, foot, top: (s) => Math.max(crown(s, foot(s), 2.2), leaning(s)), not: (s, y) => Math.abs(s - FACE.s) < FACE.half - 0.5 && y < g + FACE.top - 0.9 });
   // There are two cracks in it, and it is waiting.
   const { half, top, s: mid, q: at } = FACE;
   l.push(lump((s, y, q) => {
