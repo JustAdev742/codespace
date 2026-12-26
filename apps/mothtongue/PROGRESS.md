@@ -202,7 +202,7 @@ What is worse than I would want, or not known:
 
 - Nobody has played it. I would most like to know whether anybody finds out for themselves that there are five ways past him, or whether everybody hits him.
 - Nobody has heard any of it. Every new sound has been measured by itself, and a minute of the hill and of the market all together: the market is as loud as the first town, and the hill is a good deal quieter, which may be right for a hill and may be too quiet for the pie.
-- Whether the market is fair I can only tell you by numbers: a quick player always wins it and a clumsy one never does, and that is a bigger gap than I would like.
+- Whether the market is fair I can only tell you by numbers. A quick player always wins it, a clumsy one fifteen times out of sixteen, somebody who takes seven seconds to decide anything six times out of eight and only just, and somebody who gets up there and does nothing loses it. (I had written here that a clumsy player never wins. That was the test player's fault: it had never been taught to pick up what it had dropped.)
 - A name is made out of three things at most, so somebody with five Sayings is called after some of them and not the others.
 - From behind, at a run, with four things sewn on her, she is a lot to look at. The camera can only do so much about it.
 - On the drawings on the Long Cloth, two people standing close together run into one another.

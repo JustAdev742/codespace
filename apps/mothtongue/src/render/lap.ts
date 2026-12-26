@@ -27,6 +27,9 @@ const CREST = 0.6;
 /** Of the way along: under the belt, along the top, round the end of the knee, and so down. */
 const [LAP, KNEE, SHIN] = [0.2, 0.46, 0.64];
 
+/** Where she has wiped her hands: where it starts, which way it goes, and how far. */
+const WIPES: readonly (readonly [number, number, number, number])[] = [[0.42, 0.24, 0.22, 0.16], [0.16, 0.42, -0.3, 0.13], [0.58, 0.5, 0.1, 0.17], [-0.3, 0.6, 0.18, 0.15]];
+
 /** Where any of it goes: `w` across, from her right to her left, and `v` along, from the belt to the bottom. */
 function lapOf(b: Body): (w: number, v: number, off?: number) => P3 {
   const at = (i: number): THREE.Vector3 => b.joint(i, new V3());
@@ -52,11 +55,15 @@ function lapOf(b: Body): (w: number, v: number, off?: number) => P3 {
     n.set(0, Math.cos(turn), Math.sin(turn));
     if (v <= KNEE) out.copy(hip).addScaledVector(along, long * lerp(0.62, 1, (v - LAP) / (KNEE - LAP)));
     else out.copy(knee).addScaledVector(down, DOWN * clamp((v - SHIN) / (1 - SHIN), 0, 1) + 0.02 * turn);
-    // Nothing holds it up between the two of them; and outside of them it goes straight down.
+    // It is as stiff as a door, and goes straight across from one of them to the other; and outside of them it goes straight down.
     const wrap = Math.max(0, (a - CREST) / (1 - CREST)) * 2.05;
-    const sag = 0.05 * (1 - smooth(k)) * lerp(0.75, 1, clamp((v - LAP) / 0.3, 0, 1));
+    const slack = 1 - smooth(k);
+    const sag = 0.013 * slack;
     const fall = clamp((v - SHIN) / 0.2, 0, 1);
-    const fold = 0.007 * noise3(w * 4.2, v * 7, 3.1) + fall * 0.013 * Math.sin(w * 15 + 1.3 + 2 * noise3(v * 3, w, 5));
+    // Creases hang from knee to knee, like washing; and down the front there are the ones it has always folded along.
+    const hung = v * 7.4 + 0.75 * k * k + 0.35 * noise3(w * 2.2, v * 3, 7.7);
+    const crease = (Math.abs(((hung % 1) + 1) % 1 - 0.5) * 2) ** 3;
+    const fold = 0.006 * noise3(w * 4.2, v * 7, 3.1) - 0.011 * crease * (0.25 + 0.75 * slack) * (1 - fall) + fall * 0.019 * Math.sin(w * 13 + 1.3 + 2 * noise3(v * 3, w, 5));
     const up = LEG * Math.cos(Math.min(wrap, Math.PI / 2)) - Math.max(0, wrap - Math.PI / 2) * 0.16 - sag + fold;
     out.addScaledVector(n, up + off);
     out.x += Math.sign(w) * (LEG + 0.012 + off) * Math.sin(Math.min(wrap, Math.PI / 2));
@@ -89,26 +96,38 @@ function lapOf(b: Body): (w: number, v: number, off?: number) => P3 {
 export function lapGeometry(b: Body): THREE.BufferGeometry {
   const at = lapOf(b);
   const o = empty();
-  const hide: Skin = { ...leather('bark', 1.36), layer: 'clay', scale: HIDE_SCALE, rough: 0.52, fuzz: 0.05 };
-  const slip = mixTint('oatDark', 'stone', 0.35, 1.02);
-  const [W, V] = [56, 48];
+  const hide: Skin = { ...leather('bark', 1.08), layer: 'clay', scale: HIDE_SCALE, rough: 0.8, fuzz: 0.08 };
+  const slip = mixTint('oatPale', 'stone', 0.45, 1.0);
+  const [W, V] = [104, 88];
   const spot = (i: number, j: number): [number, number] => [(j / W) * 2 - 1, i / V];
   const rows = (off: number, back: boolean): P3[][] =>
     Array.from({ length: V + 1 }, (_, i) => Array.from({ length: W + 1 }, (_q, j) => at(...spot(i, back ? W - j : j), off)));
   /** Paler where it has been leant on, and darker wherever it folds. */
   const worn = (w: number, v: number): number => {
     const crest = Math.exp(-(((Math.abs(w) - CREST) / 0.16) ** 2)) * smooth((v - 0.12) / 0.2) * (1 - 0.7 * smooth((v - SHIN) / 0.2));
-    return 0.84 + 0.24 * crest + 0.13 * noise3(w * 5, v * 9, 1.7) - 0.2 * Math.exp(-(((v - 0.05) / 0.06) ** 2));
+    return 0.86 + 0.1 * crest + 0.14 * noise3(w * 5, v * 9, 1.7) + 0.08 * noise3(w * 17, v * 24, 4.4) - 0.2 * Math.exp(-(((v - 0.05) / 0.06) ** 2));
   };
   const shaded = (w: number, v: number): number => clamp(0.66 + 0.34 * smooth(Math.abs(w) / 0.45) - 0.3 * smooth((Math.abs(w) - 0.86) / 0.14) - 0.35 * (1 - smooth(v / 0.12)), 0.2, 1);
   const from = o.color.length;
   sheet(o, rows(0, false), hide, (_p, i, j) => worn(...spot(i, j)), (_p, i, j) => shaded(...spot(i, j)));
-  // Everybody wipes their hands on whatever is nearest.
+  // Everybody wipes their hands on whatever is nearest: four fingers at a time, down and out.
+  const wiped = (w: number, v: number): number => {
+    let most = 0;
+    for (const [w0, v0, turn, long] of WIPES)
+      for (let q = 0; q < 4; q++) {
+        const [s, c] = [Math.sin(turn), Math.cos(turn)];
+        // How far along the wipe, and how far off this finger's part of it, in metres or as good as.
+        const [x, y] = [(w - w0) * 0.32, (v - v0) * 0.86];
+        const [far, off] = [x * s + y * c - 0.012 * Math.sin(q * 2.4), x * c - y * s - (q - 1.5) * 0.021];
+        const end = smooth(far / 0.02) * smooth((long * (1 - 0.09 * (q - 1.5) ** 2) - far) / (long * 0.7));
+        most = Math.max(most, end * smooth((0.0105 - Math.abs(off)) / 0.006) * (0.62 + 0.55 * noise3(w * 21, v * 30, q)));
+      }
+    return clamp(most, 0, 0.85);
+  };
   for (let i = 0; i <= V; i++)
     for (let j = 0; j <= W; j++) {
       const [w, v] = spot(i, j);
-      const lap = Math.exp(-(((Math.abs(w) - 0.5) / 0.3) ** 2)) * Math.exp(-(((v - 0.42) / 0.2) ** 2));
-      const k = 0.7 * lap * smooth((noise3(w * 6.5 + 2, v * 5, 8.2) + 0.12) / 0.4) * (0.55 + 0.45 * smooth((noise3(w * 34, v * 7, 2) + 0.3) / 0.6));
+      const k = wiped(w, v);
       const c = from + (i * (W + 1) + j) * 3;
       for (let q = 0; q < 3; q++) o.color[c + q] = lerp(o.color[c + q] as number, slip[q as 0] as number, k);
     }

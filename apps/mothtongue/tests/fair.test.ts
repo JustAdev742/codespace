@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { marketDay } from '../src/player/ahead.ts';
+import { CRIES } from '../src/sim/cries.ts';
 import { Fairgoer, GOING } from '../src/player/fairgoer.ts';
 import { RIVAL, hers, lead } from '../src/sim/fair.ts';
 import { onStage } from '../src/sim/fairground.ts';
@@ -26,6 +27,7 @@ function day(how: keyof typeof GOING, seed = 3, until: (w: World) => boolean = (
   }
   return { w, saw };
 }
+const TEN_THINGS = new Set(Object.values(CRIES).map((c) => c.shout));
 /** One whole one of each sort. Whoever wants to know anything about them can look at the same ones. */
 const whole = new Map<string, ReturnType<typeof wholeDay>>();
 function wholeDay(how: keyof typeof GOING, seed: number): ReturnType<typeof day> & { least: number; off: number | null; light: [string, number][]; late: number } {
@@ -110,7 +112,7 @@ describe('the show', () => {
   it('takes most of a minute, and can be won and can be lost', () => {
     const lasts = ({ saw }: { saw: Seen[] }): number => saw.find((e) => e.type === 'duel' && e.act === 'won')!.at - saw.find((e) => e.type === 'duel' && e.act === 'show')!.at;
     const won = (q: World): boolean => q.fair?.part === 'won';
-    for (const [how, seed] of [['steady', 3], ['steady', 1], ['sharp', 2]] as const) {
+    for (const [how, seed] of [['steady', 3], ['clumsy', 1], ['sharp', 2]] as const) {
       const d = seed === 3 ? wholeDay(how, seed) : day(how, seed, won);
       expect(d.w.fair?.won, `${how} ${seed}`).toBe(0);
       if (seed !== 3) step(d.w, [idle(0)]);
@@ -214,7 +216,7 @@ describe('afterwards, with nobody looking', () => {
   it('has nobody say anything twice', () => {
     for (const [how, seed] of [['steady', 3], ['clumsy', 1]] as const) {
       // What they shout is another matter. That is the same ten things, and always will be.
-      const lines = wholeDay(how, seed).saw.flatMap((e, i, all) => (e.type === 'say' && !(all[i - 1]?.type === 'cry' || all[i + 1]?.type === 'cry') && e.how !== 'sing' ? [e.text] : []));
+      const lines = wholeDay(how, seed).saw.flatMap((e) => (e.type === 'say' && !TEN_THINGS.has(e.text) && e.how !== 'sing' ? [e.text] : []));
       const twice = lines.filter((l, i) => lines.indexOf(l) !== i);
       expect(twice).toEqual([]);
     }

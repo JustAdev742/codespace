@@ -79,6 +79,11 @@ export class Fairgoer {
       return out;
     }
     if (h.state === 'ring' || !this.how.tries) return out;
+    // It is lying there where she dropped it, and there is nothing to be done without it.
+    if (h.tongue && h.cry?.id !== 'arms') {
+      this.straight(h, h.tongue, out);
+      return out;
+    }
     const d = flat(h.pos, r.pos);
     // They have stopped, and got their chin up. It is a very good time to hit somebody.
     if (this.how.spoils && r.state === 'ring' && d < 5 && h.state !== 'strike') {
