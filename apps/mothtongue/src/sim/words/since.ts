@@ -6,6 +6,7 @@ import { goatOf, hers, longBefore, theirs, type Goat, type Past } from '../past.
 import { Capital } from '../sayings.ts';
 import { THINGS, partOf, type ThingId } from '../tale.ts';
 import type { World } from '../types.ts';
+import type { Growing } from '../clay.ts';
 import { HOME, RHYMES, everyWordOf, type HomeWords } from './home.ts';
 import { SONG } from './town.ts';
 import { everyAgainLine } from './again.ts';
@@ -65,6 +66,32 @@ export const NOBODY_KNOWS: readonly (readonly [string, string])[] = [
 export function versesOf(p: Past): readonly (readonly [string, string])[] {
   const two = hers(p).slice(0, 2).map((l) => SONG[l.thing]);
   return two.length ? two : NOBODY_KNOWS;
+}
+
+// ---------------------------------------------------------------- the wheel
+
+/** There is only the one stool, and somebody has been put on it since she could sit up. */
+const GROWING: readonly Growing[] = [
+  {
+    goes: [
+      ['Up you get. Thumbs. …*Both* of them.', 'It’s meant to be a *bell*.', 'That’s not a bell. …That’s a *bucket*.'],
+      ['You can *reach* it this time. …Nearly.', '{oath} …You didn’t get that from *me*.', 'That’s not a bell, either. …It’s a *better* bucket.'],
+    ],
+    now: { first: 'Thumbs. …You *know* about thumbs.', there: 'There. Now, *that’s* a bell.' },
+  },
+  {
+    goes: [
+      ['Sit up. Thumbs. …No, *your* thumbs.', 'That side’s *winning*.', 'Well. You could keep a *hen* in it.'],
+      ['Don’t *look* at it. Feel where it’s going.', '{oath} …You never heard that.', 'You could keep a bigger *hen* in it.'],
+    ],
+    now: { first: 'Go on, then. I’m not *looking*.', there: 'There. Nobody’s keeping a hen in *that*.' },
+  },
+];
+export function growing(w: Pick<World, 'past'>): Growing | null {
+  if (!w.past.length) return null;
+  const g = GROWING[(w.past.length - 1) % GROWING.length] as Growing;
+  const say = (s: string): string => s.replaceAll('{oath}', oath(w));
+  return { goes: g.goes.map(([a, b, c]) => [say(a), say(b), say(c)] as const), now: g.now };
 }
 
 // ---------------------------------------------------------------- the village
@@ -189,5 +216,6 @@ export function everySinceLine(): string[] {
     ...THINGS.map((t) => [one(t, 'goat', false, null)]), ...THINGS.map((t) => [one(t, 'goat', true, 'Button')]),
   ];
   const here = some.flatMap((left) => everyWordOf(homeSince({ past: [{ seed: 1, as: 0, name: left.length ? 'the Bull' : null, left, stays: true, two: false, hem: 'lit', giant: 'alone' } as Past] })));
+  for (const g of GROWING) here.push(...g.goes.flat().map((l) => l.replaceAll('{oath}', FOR_HER_SAKE[0])), g.now.first, g.now.there);
   return [...new Set([...here.filter((l) => !usual.has(l)), ...Object.values(OATHS).flat(), ...FOR_HER_SAKE, ...everyAgainLine()])];
 }

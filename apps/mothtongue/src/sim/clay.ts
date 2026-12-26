@@ -14,9 +14,18 @@ export const RACKED: readonly string[] = FAMILIES.flat();
 
 /**
  * `work` is making her smooth, `ask` is being asked, `choose` is the wall, `fetch` is bringing one back from it,
- * `press` is leaning on it, and `done` is having a look at what that has done.
+ * `press` is leaning on it, and `done` is having a look at what that has done. `look` is having a look at what somebody
+ * has made instead, who wasn't big enough.
  */
-export type Stage = 'work' | 'ask' | 'choose' | 'fetch' | 'press' | 'done' | 'over';
+export type Stage = 'work' | 'look' | 'ask' | 'choose' | 'fetch' | 'press' | 'done' | 'over';
+
+/** The first time anybody ever sat her down at it; some years after that; and now. */
+export type Age = 0 | 1 | 2;
+/** What there is to say to somebody who is only getting big enough: when she starts, in the middle of it, and at the end. */
+export interface Growing {
+  goes: readonly (readonly [first: string, then: string, look: string])[];
+  now: { first: string; there: string };
+}
 
 export type ClayEvent =
   | { type: 'say'; text: string }
@@ -29,7 +38,9 @@ export type ClayEvent =
   | { type: 'lean' }
   | { type: 'ease' }
   | { type: 'pressed' }
-  | { type: 'lifted' };
+  | { type: 'lifted' }
+  /** Marl has hit something with something, and it was her thumb. */
+  | { type: 'slip' };
 
 /** What somebody's hands are asking for. */
 export interface Touch {
@@ -46,6 +57,9 @@ export const NOTHING: Touch = { at: null, up: 0, across: 0, on: null, hold: fals
 
 export interface Clay {
   stage: Stage;
+  age: Age;
+  /** Only somebody who has had somebody before her is ever seen doing it. */
+  grows: Growing | null;
   /** How long it has been that, and how long since the beginning. */
   t: number;
   clock: number;
@@ -77,9 +91,9 @@ export interface Clay {
   sung: number;
 }
 
-export function lump(): Clay {
+export function lump(grows: Growing | null = null): Clay {
   return {
-    stage: 'work', t: 0, clock: 0, smooth: new Float32Array(STRIPS), wet: new Float32Array(STRIPS), done: 0, hand: 0.42, pick: null, taken: null, lean: 0, dent: 0, hum: null, events: [],
+    stage: 'work', age: grows ? 0 : 2, grows, t: 0, clock: 0, smooth: new Float32Array(STRIPS), wet: new Float32Array(STRIPS), done: 0, hand: 0.42, pick: null, taken: null, lean: 0, dent: 0, hum: null, events: [],
     held: false, free: true, repeat: 0, said: 0, quiet: 0, idle: 0, sung: 0,
   };
 }
@@ -95,7 +109,9 @@ const LINGER = 2.04;
 /** How long somebody has to lean on it. */
 const LEANING = 0.95;
 /** When, in each part of it, things happen. */
-export const WHEN = { asked: 2.7, wall: 4.0, took: 0.3, back: 1.7, lifted: 0.55, told: 1.35, over: 6.4 } as const;
+export const WHEN = { asked: 2.7, wall: 4.0, took: 0.3, back: 1.7, lifted: 0.55, told: 1.35, over: 6.4, begins: 1.0, slips: 4.3, looked: 4.2, blinks: 0.42 } as const;
+/** How smooth somebody that size can get it. Nobody was ever going to say anything. */
+const BEST: readonly [number, number, number] = [0.74, 0.88, 1];
 
 const go = (c: Clay, stage: Stage): void => {
   c.stage = stage;
@@ -135,32 +151,53 @@ export function stepClay(c: Clay, d: Touch, dt: number): void {
 
   switch (c.stage) {
     case 'work': {
+      const go_ = c.age < 2 ? c.grows?.goes[c.age] : undefined;
       if (d.at !== null) c.hand += (clamp(d.at, 0, 1) - c.hand) * (1 - Math.exp(-dt * 8));
       c.hand = clamp(c.hand + d.up * dt * 0.62, 0, 1);
       let sum = 0;
       let least = 1;
       // Anybody who has been at it for long enough has got clay on more of it than they think.
-      const reach = REACH * (1 + 0.16 * Math.max(0, c.t - 24));
+      const reach = go_ ? REACH * (2.4 + 0.5 * Math.max(0, c.t - 7)) : REACH * (1 + 0.16 * Math.max(0, c.t - 24));
+      const best = BEST[c.age];
       for (let i = 0; i < STRIPS; i++) {
         const w = Math.exp(-(((i / (STRIPS - 1) - c.hand) / reach) ** 2));
         // Nobody has to go looking for the one bit that they missed.
-        c.smooth[i] = Math.min(1, (c.smooth[i] as number) + dt * (w / LINGER + (c.done > 0.9 ? 0.5 : 0)));
+        c.smooth[i] = Math.min(best, (c.smooth[i] as number) + dt * (w / (go_ ? 1.3 : LINGER) + (c.done > 0.9 * best ? 0.5 : 0)));
         c.wet[i] = Math.min(1, (c.wet[i] as number) + dt * 2.6 * w);
         sum += c.smooth[i] as number;
         least = Math.min(least, c.smooth[i] as number);
       }
       c.done = sum / STRIPS;
+      if (go_) {
+        next(c, 0, c.t > WHEN.begins, go_[0]);
+        if (c.age === 1 && c.t - dt <= WHEN.slips && c.t > WHEN.slips) c.events.push({ type: 'slip' });
+        next(c, 1, c.t > WHEN.slips + 0.3, go_[1]);
+        if (c.done > 0.97 * best && c.said === 2 && c.quiet > 2.2) go(c, 'look');
+        break;
+      }
       // She was at it before anybody lit anything. A line of it, and then a word, and then the next line.
       if (c.hum === null && c.quiet > (c.said > 0 ? 3 : 0.7)) c.hum = 0;
       const breath = c.hum === null || c.hum % LINE > LINE - 0.2;
-      next(c, 0, c.t > 3.6 && breath, CLAY.first);
+      next(c, 0, c.t > 3.6 && breath, c.grows?.now.first ?? CLAY.first);
       next(c, 1, c.quiet > 5 && c.done > 0.34 && breath, CLAY.more[0]);
       next(c, 2, c.quiet > 5 && c.done > 0.68 && breath, CLAY.more[1]);
       if (c.done > 0.985 && least > 0.9 && c.t > 6 && (c.quiet > 2 || c.hum === null)) go(c, 'ask');
       break;
     }
+    case 'look':
+      next(c, 0, c.t > 0.6, c.grows?.goes[c.age]?.[2] ?? '');
+      if (c.t > WHEN.looked + WHEN.blinks + 0.12) {
+        // A good many years can go by in that, and one of them always does.
+        c.age = c.age === 0 ? 1 : 2;
+        c.smooth.fill(0);
+        c.wet.fill(0);
+        c.done = 0;
+        c.hand = 0.42;
+        go(c, 'work');
+      }
+      break;
     case 'ask':
-      next(c, 0, c.t > 0.35, CLAY.there);
+      next(c, 0, c.t > 0.35, c.grows?.now.there ?? CLAY.there);
       next(c, 1, c.t > WHEN.asked, CLAY.ask);
       if (c.t > WHEN.wall) go(c, 'choose');
       break;
@@ -217,6 +254,11 @@ export function stepClay(c: Clay, d: Touch, dt: number): void {
     default:
   }
 }
+
+/** How far shut her eyes are. She only shut them for a moment. */
+export const blink = (c: Clay): number => (c.stage === 'look' ? smooth((c.t - WHEN.looked) / WHEN.blinks) : c.stage === 'work' && c.grows && c.age > 0 ? 1 - smooth((c.t - 0.12) / 0.95) : 0);
+/** And how badly she has just hit her thumb. */
+export const smarts = (c: Clay): number => (c.stage === 'work' && c.grows && c.age === 1 ? smooth((c.t - WHEN.slips) / 0.12) * (1 - smooth((c.t - WHEN.slips - 1.5) / 0.6)) : 0);
 
 /** How far the stamp has come away from the clay again. */
 export const lifted = (c: Clay): number => (c.stage === 'done' ? smooth((c.t - 0.35) / 0.9) : c.stage === 'over' ? 1 : 0);

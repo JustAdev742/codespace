@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { Input } from '../input/input.ts';
 import type { Pose } from '../render/body.ts';
 import { SoulActor } from '../render/souls.ts';
-import { BAND, WetBell, ringAt, ringUp, stamp } from '../render/clay.ts';
+import { BAND, WetBell, kept, reached, ringAt, ringUp, stamp } from '../render/clay.ts';
 import { Flames } from '../render/fire.ts';
 import { Hands, between, grip, type Grip } from '../render/hands.ts';
 import { night, paint } from '../render/paint.ts';
@@ -16,7 +16,7 @@ import type { Job, Made, Puppet } from '../sculpt/jobs.ts';
 import { BONE } from '../sculpt/rig.ts';
 import { BENCH, type ThingName } from '../sculpt/things.ts';
 import { geometryOf, isPuppet, sculptAll } from '../sculpt/workshop.ts';
-import { COLUMNS, NOTHING, RACKED, ROWS, WHEN, lifted, lump, stepClay, type Touch } from '../sim/clay.ts';
+import { COLUMNS, NOTHING, RACKED, ROWS, WHEN, blink, lifted, lump, smarts, stepClay, type Age, type Clay, type Growing, type Touch } from '../sim/clay.ts';
 import { idOf, makeSoul } from '../sim/souls.ts';
 import type { World } from '../sim/types.ts';
 import { clamp, lerp, smooth } from '../sim/vec.ts';
@@ -58,6 +58,19 @@ const WIDE = STAMP.across * COLUMNS;
 
 const at = view([0, 1.27, 0.82], [0.0, 0.87, -0.12], 53);
 const her = view([0.0, 1.21, 0.76], [0.08, 1.07, -0.8], 44);
+/** How big anybody is at that age, what there is to be seen from there, and what there is to be seen of Marl having a look. */
+const SMALL: readonly { size: number; at: View; her: View }[] = [
+  { size: 0.6, at: view([0.01, 0.95, 0.64], [0.03, 0.69, -0.3], 59), her: view([0.0, 0.95, 0.68], [0.05, 0.86, -0.6], 54) },
+  { size: 0.8, at: view([0, 1.13, 0.76], [0.02, 0.78, -0.22], 57), her: view([0.0, 1.12, 0.78], [0.05, 0.93, -0.6], 52) },
+];
+/** What day it was. There is a window behind you somewhere, and it was a different sort of a day each time. */
+const DAYS: readonly { color: string; power: number; from: [number, number, number] }[] = [
+  { color: '#ffd9a0', power: 1.5, from: [-2.2, 2.7, 3.2] },
+  { color: '#a9bfe0', power: 1.05, from: [2.4, 3.6, 2.6] },
+  { color: '#8fa6e0', power: 0.1, from: [3, 4, 3] },
+];
+/** Where they have been ever since. Nobody has thrown them out, and nobody has said why not. */
+const PLANK: readonly [number, number, number][] = [[-0.71, 0.432, -0.13], [-0.7, 0.432, 0.17]];
 const lean = view([0.02, 1.09, 0.62], [0, 0.735, 0.17], 45);
 const near = view([0.045, 0.95, 0.6], [0, 0.738, 0.2], 27);
 /** Some way back, where she said to stand; and then nearer than that. */
@@ -79,7 +92,8 @@ export class ClayRoom {
   readonly scene: THREE.Object3D;
   private readonly outside: boolean;
   readonly cam = new THREE.PerspectiveCamera(56, 1.78, 0.05, 40);
-  readonly clay = lump();
+  readonly clay: Clay;
+  private age: Age;
   /** How well the lamp has taken, from 0 to 1. */
   lit = 0;
   /** Nobody has lit anything yet, and nobody is doing anything until they do. */
@@ -103,6 +117,8 @@ export class ClayRoom {
   private readonly soul = makeSoul('marl', { x: STOOL.x, z: STOOL.z, yaw: 0, seat: STOOL.seat }, 'sit');
   private readonly rack = new THREE.Group();
   private readonly stamps: THREE.Object3D[] = [];
+  /** Hers, from before. */
+  private readonly old: THREE.Object3D[] = [];
   /** What is between the lamp and the wall whenever one of them comes out of it. */
   private readonly gap = new THREE.Mesh(new THREE.BoxGeometry(STAMP.wide, STAMP.high, STAMP.deep), new THREE.MeshBasicMaterial());
   private readonly out = new Float32Array(ROWS * COLUMNS);
@@ -130,9 +146,14 @@ export class ClayRoom {
   private pan = new THREE.Vector2();
   private readonly nowhere: World;
 
-  /** `outside` is with no room round it, and nobody in it: whoever is asking has brought themselves. */
-  constructor(made: ClayCast, outside = false) {
+  /**
+   * `outside` is with no room round it, and nobody in it: whoever is asking has brought themselves. `grows` is for
+   * somebody there has been one of before.
+   */
+  constructor(made: ClayCast, outside = false, grows: Growing | null = null) {
     this.outside = outside;
+    this.clay = lump(grows);
+    this.age = this.clay.age;
     const scene = (this.scene = outside ? new THREE.Group() : Object.assign(new THREE.Scene(), { background: new THREE.Color('#0a090c') }));
     const plain = paint({ solid: true, kept: true });
     const dark = new THREE.MeshBasicMaterial();
@@ -182,8 +203,25 @@ export class ClayRoom {
     this.gap.castShadow = true;
     this.gap.layers.set(SHADE_LAYER);
     this.rack.add(this.gap);
+    if (grows)
+      PLANK.forEach((p, i) => {
+        const g = kept(i as 0 | 1);
+        const [seen, cast] = [new THREE.Mesh(g, plain), new THREE.Mesh(g, dark)];
+        seen.receiveShadow = cast.castShadow = true;
+        cast.layers.set(SHADE_LAYER);
+        const o = new THREE.Group();
+        o.add(seen, cast);
+        o.position.set(...p);
+        o.rotation.y = 2.1 + i * 1.3;
+        // They shrink. That is what everybody says.
+        o.scale.setScalar(i ? 0.74 : 0.84);
+        o.visible = false;
+        this.old.push(o);
+        scene.add(o);
+      });
     this.marl = new SoulActor(made.marl, paint({ key: 'puppet', figure: 0.75 }), plain, 'marl', {}, SHADE_LAYER);
     this.marl.habit = ({ q, low, t, loud }) => this.busy(q, low, t, loud);
+    this.marl.body.drapes = true;
     scene.add(this.wheel, this.rack, lantern, this.hands.group);
     if (!outside) {
       scene.add(this.spare, this.pit, this.ladle, this.stream, this.sparks, ...this.marl.body.parts, this.flame.mesh, this.flame.solid);
@@ -192,11 +230,28 @@ export class ClayRoom {
     this.cam.layers.enable(GOLD_LAYER);
     this.nowhere = { t: 0, ground: () => 0, country: null, first: null, heroes: [], people: [] } as unknown as World;
     if (outside) this.afresh();
+    this.grow();
     this.aim(0, true);
     const [r, l] = this.want();
     between(r, r, 0, this.now[0]);
     between(l, l, 0, this.now[1]);
     this.update(0, NOTHING);
+  }
+
+  /** Whoever it is that is sitting there now, and whatever day it is. */
+  private grow(): void {
+    const { age } = this.clay;
+    this.age = age;
+    this.hands.size = SMALL[age]?.size ?? 1;
+    this.old.forEach((o, i) => (o.visible = i < age));
+    this.bell.shape(age);
+    const day = DAYS[age] as (typeof DAYS)[number];
+    this.dusk.color.set(day.color);
+    this.dusk.intensity = day.power;
+    this.dusk.position.set(...day.from);
+    this.dusk.shadow.needsUpdate = true;
+    // Somebody has got it going for her, or it is a different year and she has.
+    if (this.clay.grows && this.clay.stage === 'work') this.turning = 2.4;
   }
 
   /** Smooth, and with nothing on it; and all forty of them back where they go. */
@@ -205,6 +260,7 @@ export class ClayRoom {
     if (c.taken !== null) this.rack.add(this.stamps[c.taken] as THREE.Object3D);
     for (const m of this.stamps) m.visible = true;
     Object.assign(c, lump(), { stage: 'ask', t: 0.4, said: 9, done: 1 });
+    this.grow();
     c.smooth.fill(1);
     c.wet.fill(0.55);
     this.bell.write('');
@@ -240,7 +296,6 @@ export class ClayRoom {
       l.shadow.autoUpdate = false;
     };
     cast(dusk, 1024, 0.0012, 0.03, 0.5);
-    dusk.position.set(3, 4, 3);
     cast(fire, 512, 0.012, 0.03, 0.12);
     fire.position.set(-0.92, 0.85, -1.05);
     cast(lamp, 1024, 0.003, 0.012, 0.12);
@@ -265,6 +320,26 @@ export class ClayRoom {
     if (!loud) q.head(0.24 + nod - 0.3 * k, -0.05 + 0.75 * k, 0.05 + 0.03 * Math.sin(t * 0.75));
     q.handL(lerp(0.09 + 0.022 * roll, 0.86, k), lerp(0.79 + low * 0.7, 1.05 + low * 0.55, k), lerp(0.4, 0.34, k), lerp(0.7, 0.1, k));
     q.handR(-0.07 + 0.022 * roll, 0.765 + low * 0.7 - 0.012 * roll, 0.41, 0.7);
+    // Bent right over, to be sure. There isn't a good side to look at it from.
+    const over = c.stage === 'look' ? smooth((c.t - 0.1) / 0.6) : 0;
+    if (over > 0) {
+      const tilt = 0.2 * smooth((c.t - 1.5) / 0.7);
+      q.spine(lerp(0.24, 0.34, over), 0.05 - 0.1 * over, 0.03 + 0.07 * over);
+      if (!loud) q.head(lerp(0.24, 0.4, over), 0, 0.05 + tilt);
+      // Hands on her hips, like anybody who has been asked what they think.
+      q.handR(lerp(-0.07, -0.33, over), lerp(0.765 + low * 0.7, 0.71 + low, over), lerp(0.41, 0.07, over), lerp(0.7, 1.45, over));
+      q.handL(lerp(0.09, 0.33, over), lerp(0.79 + low * 0.7, 0.71 + low, over), lerp(0.4, 0.07, over), lerp(0.7, 1.45, over));
+    }
+    const ow = smarts(c);
+    if (ow > 0) {
+      // Straight up out of it, and then into the other hand, where nothing else can happen to it.
+      const shake = 0.05 * Math.sin(c.t * 34) * Math.exp(-Math.max(0, c.t - WHEN.slips - 0.12) * 3.2);
+      q.spine(lerp(0.24, 0.0, ow), 0.05 - 0.14 * ow, 0.03 - 0.08 * ow);
+      if (!loud) q.head(lerp(0.24, -0.06, ow), -0.2 * ow, 0.05 - 0.2 * ow);
+      q.handR(lerp(-0.07, -0.06, ow) + shake, lerp(0.765, 0.88, ow) + low * 0.7 + shake * 0.6, lerp(0.41, 0.38, ow), 0.6);
+      q.handL(lerp(0.09, 0.02, ow), lerp(0.79, 0.84, ow) + low * 0.7, lerp(0.4, 0.41, ow), 0.6);
+      if (c.t < WHEN.slips + 0.75) this.marl.face.sleep();
+    }
   }
 
   // ------------------------------------------------------------------ and some days after that
@@ -409,7 +484,7 @@ export class ClayRoom {
   /** Round the side of the clay with the flat of a hand, at some place up it, so far round from the front. */
   private wrap(v: number, round: number, tilt: number, off: number, thumb: readonly [number, number, number]): Grip {
     const g = grip();
-    const r = ringAt(v);
+    const r = ringAt(v, this.clay.age);
     const [s, c] = [Math.sin(round), Math.cos(round)];
     g.palm.set(-r.out * s, -r.up, -r.out * c);
     const away = new V3(c, 0, -s);
@@ -468,8 +543,8 @@ export class ClayRoom {
     const c = this.clay;
     const wave = Math.sin(this.t * 1.9);
     if (c.stage === 'work') {
-      const v = lerp(0.075, 0.815, c.hand);
-      const top = smooth((v - 0.66) / 0.15);
+      const v = reached(c.age, c.hand);
+      const top = c.age === 2 ? smooth((v - 0.66) / 0.15) : 0;
       const one = (w: number): Grip => {
         const g = this.wrap(v + 0.006 * Math.sin(this.t * 1.3 + w), 0.98 + 0.05 * wave * w - 0.2 * top, 0.2 + 0.35 * top, 0.0015, [-0.1 + 0.05 * wave, 0.28, 0.12]);
         g.bend = 0.02 * Math.sin(this.t * 2.3 + w * 2);
@@ -569,6 +644,10 @@ export class ClayRoom {
       to = { eye, look, fov, focus: d };
       hz = 0.7;
     } else if (c.stage === 'ask') to = her;
+    else if (c.stage === 'look') {
+      to = (SMALL[c.age] ?? { her }).her;
+      hz = 0.42;
+    }
     else if (c.stage === 'fetch') {
       to = lean;
       hz = 0.85;
@@ -577,8 +656,9 @@ export class ClayRoom {
       to = near;
       hz = 0.34;
     } else {
-      const g = ringAt(c.hand);
-      to = { ...at, look: at.look.clone().setY(at.look.y + (g.y - 0.72) * 0.2) };
+      const g = ringAt(reached(c.age, c.hand), c.age);
+      const from = SMALL[c.age]?.at ?? at;
+      to = { ...from, look: from.look.clone().setY(from.look.y + (g.y - (c.age === 2 ? 0.72 : 0.55)) * 0.2) };
       hz = 0.5;
     }
     // It has to be further off to get it all in when it is taller than it is wide.
@@ -627,11 +707,11 @@ export class ClayRoom {
     const [nx, ny] = [(point.x / page.w) * 2 - 1, 1 - (point.y / page.h) * 2];
     if (c.stage === 'work' && (!point.finger || point.down)) {
       const y = (v: number): number => {
-        const r = ringAt(v);
+        const r = ringAt(reached(c.age, v), c.age);
         return this.p.set(r.r * 0.8, r.y, r.r * 0.55).project(this.cam).y;
       };
       // However much of it there is room for.
-      const [lo, hi] = [Math.max(-0.74, y(0.075)), Math.min(0.7, y(0.815))];
+      const [lo, hi] = [Math.max(-0.74, y(0)), Math.min(0.7, y(1))];
       out.at = clamp((ny - lo) / (hi - lo), 0, 1);
     }
     if (c.stage === 'choose') {
@@ -661,6 +741,10 @@ export class ClayRoom {
     while (this.due >= STEP) {
       this.due -= STEP;
       if (!this.waiting && this.pouring === null) stepClay(c, touch, STEP);
+    }
+    if (c.age !== this.age) {
+      this.grow();
+      this.aim(0, true);
     }
     if (this.pouring !== null) this.casting(dt);
     if (c.pick !== null && !touch.on && (touch.up || touch.across)) {
@@ -723,6 +807,10 @@ export class ClayRoom {
     this.people(dt);
     this.burn(dt);
   }
+  /** How far shut whoever's eyes these are have got. */
+  get shut(): number {
+    return blink(this.clay);
+  }
   /** How far round the lamp is. */
   get round(): number {
     return smooth(this.brought);
@@ -735,6 +823,7 @@ export class ClayRoom {
     // At the clay, except when there is something to say, and except when it is the wall she is talking about.
     const loud = this.marl.face.talking;
     if (this.pouring !== null) s.eyes = loud && this.pouring < POURS ? { x: eye.x, y: eye.y, z: eye.z } : { x: 0, y: PIT.cup - 0.1, z: 0 };
+    else if (c.stage === 'look' && c.t < 2.4) s.eyes = { x: 0, y: WHEEL.y + 0.16, z: 0 };
     else s.eyes = c.stage === 'ask' && c.t > WHEN.asked - 0.1 && c.t < WHEN.asked + 1.3 ? { x: WALL.x, y: WALL.y, z: WALL.z } : loud || c.stage === 'ask' || c.stage === 'fetch' ? { x: eye.x, y: eye.y, z: eye.z } : { x: 0.02, y: 0.86, z: 0 };
     s.st += dt;
     (this.nowhere as { t: number }).t = this.t;

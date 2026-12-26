@@ -211,6 +211,7 @@ export function heroFigure(as: Wearing = 'her'): Figure & { seam: P3[] } {
     hands: (['L', 'R'] as const).flatMap((s) => hand(r, s, down ? flesh('skin', 1.0) : leather('oatDark', play ? 1.5 : 0.75), down ? 1 : 1.12)),
     weapon: down ? [] : tongue(play),
     seam,
+    modest: { above: 0.66, lining: oat.color.map((v) => v * 0.5) as [number, number, number] },
     extra: (out, far) => {
       eyes(out, r, F, play ? { size: 1.08, pupil: 1.05, iris: 'indigo', lid: down ? [0.42, 0.21, 0.14] : [0.13, 0.15, 0.27] } : { size: 1.02, pupil: 1.12, iris: 'moss', lid: [0.3, 0.13, 0.075] });
       // What the Tongue hangs on: over one shoulder, under the other arm, and round behind, where it is tied to it twice.

@@ -31,7 +31,7 @@ const LOOKS: Record<HomeKey, Look> = {
     face: { skin: 'skinTan', light: 1.12, width: 1.02, cheeks: 1.0, jaw: 1.2, chin: 1.08, nose: 1.12, noseWide: 1.2, ears: 1.2, brow: 1.45, browColor: 'stone', browTilt: -0.12, blush: 0.6, age: 1.0, mouthWide: 1.1 },
     eyes: { size: 1.0, pupil: 0.98, iris: 'bark' },
     dress: (f, r, h) => {
-      const shirt = torso(f, { chest: [0.264, 0.21], waist: [0.232, 0.194], hem: [0.26, 0.232], to: 0.66, fold: 0.032, count: 7, skin: wool('oat', 0.72), seed: 201.3 });
+      const shirt = torso(f, { chest: [0.264, 0.21], waist: [0.232, 0.194], hem: [0.238, 0.2], to: 0.86, fold: 0.032, count: 7, skin: wool('oat', 0.72), seed: 201.3 });
       const hide = leather('timber', 0.66);
       const burnt = (s: 'L' | 'R', t: number, k: number, side: number): Lump => {
         const p = mix(r.joint[BONE[`fore${s}`]] as P3, r.joint[BONE[`hand${s}`]] as P3, t);
@@ -44,8 +44,9 @@ const LOOKS: Record<HomeKey, Look> = {
           ...sleeves(r, wool('oat', 0.72), { top: 0.116, elbow: 0.104, cuff: 0.1, short: 0.1, fold: 0.02 }),
           ...bare(r, 'skinTan', 1.04, 1.36),
           burnt('L', 0.35, 0.034, 1), burnt('L', 0.62, 0.026, -1), burnt('R', 0.3, 0.028, 1), burnt('R', 0.5, 0.04, -1), burnt('R', 0.8, 0.022, 0.4),
-          overlay(shirt, 0.032, within((_x, y) => 0.66 - y, (_x, y) => y - f.shoulder + 0.15, (_x, _y, z) => 0.03 - z, (x, y) => Math.abs(x) - (y > f.hip + 0.18 ? 0.15 : 0.25)), hide, f, 0.5),
-          flap(f, 0.8, 0.3, 0.262, hide, 9.5),
+          overlay(shirt, 0.032, within((_x, y) => 0.9 - y, (_x, y) => y - f.shoulder + 0.15, (_x, _y, z) => 0.03 - z, (x, y) => Math.abs(x) - (y > f.hip + 0.18 ? 0.15 : 0.25)), hide, f, 0.5),
+          // It starts from under the belt. Anything that starts lower than that comes away from her when she sits down.
+          flap(f, 0.96, 0.3, 0.262, hide, 9.5),
           belt(f.hip + 0.13, leather('bark', 0.9), { wide: 0.072, thick: 0.018, buckle: metal('ironWorn', 1.1) }),
           wrap(f, wool('rust', 1.0), { r: 0.152, thick: 0.036, up: 0.07, tilt: 0.1 }),
           neck(f, flesh('skinTan', 1.04), 1.3),

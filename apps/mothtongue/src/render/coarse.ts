@@ -111,8 +111,11 @@ class Thinner {
         this.eye.copy(eye).applyMatrix4(this.back.copy(mesh.matrixWorld).invert());
         for (const s of spots) d = Math.min(d, Math.hypot(this.eye.x - s.x, this.eye.y - s.y, this.eye.z - s.z) - s.r);
       } else {
-        const s = (levels[0] as THREE.BufferGeometry).boundingSphere as THREE.Sphere;
-        d = this.eye.copy(s.center).applyMatrix4(mesh.matrixWorld).distanceTo(eye) - s.radius;
+        // A house is a good deal taller than it is thick, and somebody can be under the eaves of a ball that is all the way round it and nowhere near the house.
+        const g = levels[0] as THREE.BufferGeometry;
+        if (!g.boundingBox) g.computeBoundingBox();
+        this.eye.copy(eye).applyMatrix4(this.back.copy(mesh.matrixWorld).invert());
+        d = (g.boundingBox as THREE.Box3).distanceToPoint(this.eye) * this.back.getMaxScaleOnAxis() ** -1;
       }
       t.now[who] = this.step(d * short, t.now[who]);
       mesh.geometry = levels[Math.min(levels.length - 1, t.now[who])] as THREE.BufferGeometry;

@@ -1,10 +1,13 @@
 // Marl's bench, for looking at. ?scene=clay&until=press:1.4&pick=13&way=keys&hand=0.5
+// And, for somebody who isn't the first: &past=bull:3:sweet!,river&age=0&until=look:2.
 //
 // Somebody plays it as far as that, with a hand and a button like anybody else's.
 
 import * as THREE from 'three';
 import { ClayRoom, makeClay } from '../game/clay.ts';
 import { Apprentice, type Way } from '../player/apprentice.ts';
+import { pastFrom } from '../player/ahead.ts';
+import { growing } from '../sim/words/since.ts';
 import { night } from '../render/paint.ts';
 import { Print } from '../render/post.ts';
 import { mixed } from '../render/stuff.ts';
@@ -24,14 +27,15 @@ export async function clayScene(q: URLSearchParams): Promise<void> {
   const t1 = performance.now();
   const print = new Print(r, innerWidth, innerHeight);
   print.uniforms.uStuff.value = stuff;
-  const room = new ClayRoom(made);
+  const room = new ClayRoom(made, false, growing({ past: pastFrom(q.get('past')) }));
   room.resize(innerWidth / innerHeight);
   const t2 = performance.now();
   await room.warm(r, print);
   const t3 = performance.now();
   const [stage, secs = '0'] = (q.get('until') ?? 'work:5').split(':') as [Stage, string?];
   const who = new Apprentice(Number(q.get('pick') ?? 13), (q.get('way') ?? 'pointer') as Way);
-  for (let i = 0; i < 60 * 200 && !(room.clay.stage === stage && room.clay.t >= Number(secs)); i++) {
+  const age = Number(q.get('age') ?? 2);
+  for (let i = 0; i < 60 * 200 && !(room.clay.age === age && room.clay.stage === stage && room.clay.t >= Number(secs)); i++) {
     const d = who.play(room.clay);
     if (q.has('hand') && room.clay.stage === 'work' && stage === 'work') d.at = Number(q.get('hand'));
     room.update(1 / 60, d);

@@ -529,7 +529,7 @@ export class Grand {
   seen(from: number): void {
     const near = from / Math.max(1, this.size);
     this.told.seen(near);
-    this.gold.seen(near, 9, 1);
+    this.gold.seen(near, 9, this.size > 2 ? 0.88 : 1);
     // Forty feet of it has got stitches as long as anybody's hand, and the small one hasn't.
     this.gold.ribbon(near > (this.size > 2 ? 4.6 : 2.9));
     if (!this.dry) return;

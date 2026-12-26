@@ -303,6 +303,8 @@ export class Body {
   /** How much of its thickness each corner of a coat has kept: there is a good deal less room in one that is being sat in. */
   private readonly thin = [1, 1, 1, 1];
   private readonly narrow = [1, 1, 1, 1];
+  /** And how much of a leg there is room for under it. */
+  private readonly slim: [number, number] = [1, 1];
   private front: [number, number] | null = null;
   /** Pendulums: four coat corners and two lengths of hood, each swinging two ways. */
   private readonly hang = new Float32Array(12);
@@ -341,6 +343,8 @@ export class Body {
   readonly held = new THREE.Matrix4();
   /** Whether what they have on lies along their legs, however long that is. */
   sprawls = false;
+  /** Or is all in one piece, and hangs off both knees at once. */
+  drapes = false;
 
   /** `like`: somebody already made from the same clay, so that it needn't be made twice. */
   constructor(made: Puppet, mat: THREE.Material, style: Style, shadeLayer: number, like: Body | null = null) {
@@ -411,7 +415,7 @@ export class Body {
   /** Every last corner, for whoever is close enough to see a thumbprint. */
   fine(dist: number): void {
     const { close, near, shade, crisp } = this.coats;
-    const by = dist < (this.mesh.geometry === close ? 3.3 : 2.9);
+    const by = dist < (this.mesh.geometry === close ? 2.5 : 2.2);
     this.mesh.geometry = by ? close : near;
     this.shade.geometry = by ? crisp : shade;
   }
@@ -863,7 +867,8 @@ export class Body {
         continue;
       }
       const coat = i >= BONE.coatFL && i <= BONE.coatBR ? i - BONE.coatFL : -1;
-      const [wide, short, thin] = coat < 0 ? [1, 1, 1] : [this.narrow[coat] as number, this.tall[coat] as number, this.thin[coat] as number];
+      const leg = i === BONE.thighL ? this.slim[0] : i === BONE.thighR ? this.slim[1] : 1;
+      const [wide, short, thin] = coat < 0 ? [leg, 1, leg] : [this.narrow[coat] as number, this.tall[coat] as number, this.thin[coat] as number];
       b.compose(P[i] as THREE.Vector3, Q[i] as THREE.Quaternion, a1.set(wide, short, thin).multiplyScalar(this.swell?.[handBone(i)] ?? 1)).premultiply(this.root);
       if (i === BONE.weapon && this.away && this.away.k > 0) {
         b.decompose(a2, q1, a1);
@@ -971,12 +976,13 @@ export class Body {
       const was = J[b] as THREE.Vector3;
       let short = clamp((at.y - 0.035) / Math.max(0.05, was.y - hem), 0.2, 1);
       this.thin[i] = this.narrow[i] = 1;
+      if (front) this.slim[i as 0 | 1] = 1;
       if (front && lap > 0.002) {
         const shin = i === 0 ? BONE.shinL : BONE.shinR;
         const [now, then] = [P[shin] as THREE.Vector3, J[shin] as THREE.Vector3];
         this.front ??= fronts(this.made);
         const ends = this.front[i as 0 | 1];
-        if (this.sprawls || (then.y - ends < KNEE_LENGTH && was.y - ends > 0.72 * (was.y - then.y))) {
+        if (this.sprawls || (!this.drapes && then.y - ends < KNEE_LENGTH && was.y - ends > 0.72 * (was.y - then.y))) {
           // One that only comes down to the knee lies along the leg as far as that, and falls away to either side of it.
           const hip = i === 0 ? BONE.thighL : BONE.thighR;
           const along = a2.copy(now).sub(P[hip] as THREE.Vector3).normalize();
@@ -986,11 +992,13 @@ export class Body {
           at.y += 0.045 * lap;
           this.thin[i] = lerp(1, 0.36, lap);
           this.narrow[i] = lerp(1, 0.64, lap);
+          this.slim[i as 0 | 1] = lerp(1, 0.6, lap);
           // As far as the knee, and over the end of it.
           this.tall[i] = lerp(short, Math.min(1, (was.y - then.y + 0.07) / (was.y - ends)) * this.gathered, lap);
           continue;
         }
         const top = now.y + 0.085;
+        if (this.drapes) this.slim[i as 0 | 1] = lerp(1, 0.55, lap);
         // A jersey only gets as far as the lap, and lies in it.
         const over = smooth(((was.y - hem) / Math.max(0.05, was.y - then.y) - 0.6) / 0.35);
         const s = clamp((top - 0.035) / Math.max(0.05, then.y - hem), 0.12, 1);

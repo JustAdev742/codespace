@@ -130,6 +130,7 @@ export function friendFigure(): Figure & { seam: P3[] } {
     hands: [...hand(r, 'L', leather('timberPale', 0.7), 1.12), ...hand(r, 'R', leather('timberPale', 0.7), 1.12)],
     weapon: tongue(),
     seam,
+    modest: { above: 0.66, lining: slate.color.map((v) => v * 0.5) as [number, number, number] },
     extra: (out, far) => {
       eyes(out, r, F, { size: 1.02, pupil: 1.08, iris: 'timber', lid: [0.2, 0.085, 0.045] });
       const worn: Field = fieldOf([...over, ...right]);

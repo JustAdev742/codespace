@@ -427,5 +427,7 @@ export class Monument {
     const near = (Math.hypot(eye.x - at.x, eye.z - at.z) * small) / this.large;
     this.body.show(!this.nobody, near);
     this.told.seen(near);
+    // Stone doesn't shine, so there is nothing on the side of a stitch of it to see.
+    for (const e of this.sewn) e.ribbon(near > 2.6);
   }
 }

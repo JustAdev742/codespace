@@ -918,7 +918,7 @@ export class Ears {
     else this.voice(who, text, 'talk', { gain: LOUD.talk * 1.3, echo: 0.16, low: 9000 });
   }
   /** Whatever has just been done to it. */
-  clay(what: 'slide' | 'take' | 'lean' | 'ease' | 'pressed' | 'lifted' | 'turned'): void {
+  clay(what: 'slide' | 'take' | 'lean' | 'ease' | 'pressed' | 'lifted' | 'turned' | 'slip'): void {
     if (what === 'slide') this.start('tock', { gain: 0.42, bus: 'near' });
     else if (what === 'take') {
       this.start('tock', { gain: 0.7, rate: 0.8, bus: 'near' });
@@ -931,6 +931,10 @@ export class Ears {
       this.start('tock', { gain: 0.5, rate: 0.62, bus: 'near' });
       this.start('huff', { gain: 0.22, wait: 0.1, bus: 'near' });
     } else if (what === 'lifted') this.start('suck', { gain: 0.55, rate: 0.85, bus: 'near' });
+    else if (what === 'slip') {
+      this.start('tock', { gain: 0.8, rate: 1.25, bus: 'near' });
+      this.start('board', { gain: 0.34, rate: 1.9, wait: 0.42, bus: 'near' });
+    }
     else this.start('creak', { gain: 0.24, rate: 0.7, bus: 'near' });
   }
   private press: (() => void) | null = null;

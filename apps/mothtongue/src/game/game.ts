@@ -27,6 +27,7 @@ import { songOf } from '../sim/town.ts';
 import { clamp, forward, lerp, rightOf, smooth, wrap, yawTo } from '../sim/vec.ts';
 import { POURED } from '../sim/words/home.ts';
 import { NAMES } from '../sim/words/names.ts';
+import { growing } from '../sim/words/since.ts';
 import { Captions, sample, type Box, type Spot } from '../ui/captions.ts';
 import { ROWS, glassCard, handsPage, type Asked, type Column } from '../ui/hands.ts';
 import { Menu, capSize, type Page } from '../ui/menu.ts';
@@ -460,7 +461,7 @@ export class Game {
     this.to('dark');
     this.hearth.light();
     if (!light.uStuff.value) await this.mix();
-    const room = new ClayRoom(await makeClay(() => undefined));
+    const room = new ClayRoom(await makeClay(() => undefined), false, growing({ past }));
     room.resize(page.w / page.h);
     room.waiting = true;
     await room.warm(this.r, this.print);
@@ -581,7 +582,7 @@ export class Game {
         break;
       }
       case 'stage':
-        if (e.stage === 'ask') this.sound.clay('turned');
+        if (e.stage === 'ask' || e.stage === 'look') this.sound.clay('turned');
         if (e.stage === 'over') void this.pour(homeIndex(room.clay));
         break;
       default:
@@ -622,7 +623,7 @@ export class Game {
     if (!draw || !room) return;
     const u = print.uniforms;
     u.uFade.value = u.uDim.value = 0;
-    u.uShut.value = smooth(this.shut);
+    u.uShut.value = Math.max(smooth(this.shut), stage === 'dark' ? 0 : room.shut);
     u.uLinen.value = 0.8 * this.linen;
     u.uDrain.value = 0.7 * this.linen;
     room.draw(this.r, print);

@@ -1809,7 +1809,7 @@ export class Show {
     const small = this.small * (this.views.length > 1 ? HALVED : 1);
     this.told.forEach((t, i) => t.group.visible && t.seen(p.cam.position.distanceTo((this.heroes[i] as HeroActor).body.pos) * lens * small));
     if (this.colossus?.here) this.colossus.seen(p.cam.position, lens * small);
-    this.monument?.seen(p.cam.position, lens * small);
+    this.monument?.seen(p.cam.position, lens * small * (this.staged ? 1.55 : 1));
     if (this.adored?.here) this.adored.seen(p.cam.position.distanceTo(this.adored.told.body.pos) * lens * small, p.cam.position, lens * small);
     if (this.grand?.here) {
       // As near as the nearest of it is.
@@ -2149,9 +2149,21 @@ export class Show {
       this.home?.mow(c.position);
     }
     this.gold.ties[v.who]?.aim(c);
-    for (const f of this.folk) if (f.body.shade.visible) f.body.show(true, f.body.pos.distanceTo(c.position) * small, wornOf(f.body).value > 0.98);
-    // In a picture that has been arranged, whoever isn't near it isn't in focus either.
-    if (this.locals) for (const a of this.locals.actors.values()) if (a.here) a.show(true, a.body.pos.distanceTo(c.position) * small * (this.staged ? 1.25 : 1));
+    // In a picture that has been arranged, whoever isn't near it isn't in focus either; and nor is whoever is nearly in the way.
+    const [soft, blur] = this.staged ? [1.35, 1.7] : [1, 1];
+    for (const f of this.folk)
+      if (f.body.shade.visible) {
+        const d = f.body.pos.distanceTo(c.position) * small;
+        f.body.show(true, d * soft, wornOf(f.body).value > 0.98);
+        f.body.fine(d * blur);
+      }
+    if (this.locals)
+      for (const a of this.locals.actors.values())
+        if (a.here) {
+          const d = a.body.pos.distanceTo(c.position) * small;
+          a.show(true, d * soft);
+          a.body.fine(d * blur);
+        }
     if (two) this.lens(print, v);
     print.uniforms.uLinen.value = Math.max(this.fx.linen[this.staged?.hero ?? v.who] ?? 0, this.stopped.linen) * this.stopped.lit;
   }

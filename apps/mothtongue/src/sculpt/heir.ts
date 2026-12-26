@@ -168,10 +168,11 @@ export function heirFigure(): Figure & { seam: P3[] } {
     hands: [...hand(r, 'L', flesh('skinTan', 1.0), 1.1), ...hand(r, 'R', flesh('skinTan', 1.0), 1.1)],
     weapon: tongue(),
     seam,
+    modest: { above: 0.66, lining: [GREEN[0] * 0.5, GREEN[1] * 0.5, GREEN[2] * 0.5] },
     extra: (out, far) => {
       eyes(out, r, F, { size: 1.12, pupil: 1.06, iris: 'timber', lid: [0.42, 0.24, 0.17] });
       const worn: Field = fieldOf([...over, ...right]);
-      baldric(out, worn, [-0.205, 1.392, -0.012], [0.21, 0.95, 0.0], 0.026, { ...leather('bark', 0.8), rough: 0.62 }, metal('ironWorn', 0.85), far);
+      baldric(out, worn, [-0.205, 1.392, -0.012], [0.21, 1.012, 0.0], 0.026, { ...leather('bark', 0.8), rough: 0.62 }, metal('ironWorn', 0.85), far);
       const dressed = wornBy(body);
       // It had a belt, once. This has never come undone.
       rope(F.hip + 0.112, straws('oatPale', 0.62), { thick: 0.0165, slope: 0.016, knot: -0.62, ends: [0.24, 0.17], knots: [0.93], bone: BONE.coatFR }).on(out, dressed, far);

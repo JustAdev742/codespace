@@ -61,9 +61,12 @@ function mirrored(g: THREE.BufferGeometry): THREE.BufferGeometry {
   return g;
 }
 const copied = (g: THREE.BufferGeometry): THREE.BufferGeometry => g.clone();
+const p2 = new V3();
 
 export class Hands {
   readonly group = new THREE.Group();
+  /** How big they are, next to how big they are going to be. */
+  size = 1;
   private readonly rigs: Rig[] = [];
 
   constructor(made: Made, mat: THREE.Material, layer: number) {
@@ -95,25 +98,27 @@ export class Hands {
   /** 0 is the right one. Everything about the left one is said as if it were in a looking glass with its middle at x = 0. */
   pose(side: 0 | 1, g: Grip): void {
     const rig = this.rigs[side] as Rig;
-    const { x, y, z, p, palm, m, n } = this;
+    const { x, y, z, p, palm, m, n, size } = this;
+    const by = (to: THREE.Matrix4, long: number): THREE.Matrix4 => (size === 1 ? to : to.scale(p2.set(size, long, size)));
     y.copy(g.along).normalize();
     z.copy(g.palm).addScaledVector(y, -g.palm.dot(y)).normalize();
     x.crossVectors(y, z);
-    p.copy(g.at).addScaledVector(y, -PALM.y).addScaledVector(z, -PALM.z);
-    palm.makeBasis(x, y, z).setPosition(p);
+    p.copy(g.at).addScaledVector(y, -PALM.y * size).addScaledVector(z, -PALM.z * size);
+    by(palm.makeBasis(x, y, z).setPosition(p), size);
     this.put(rig, side, 1, palm);
     // The arm goes to the elbow, and is as nearly the same way up as the hand as an arm can be.
     y.copy(p).sub(g.elbow).normalize();
     x.addScaledVector(y, -x.dot(y)).normalize();
     z.crossVectors(x, y);
-    m.makeBasis(x, y, z).setPosition(p);
+    // There is always more sleeve than there is of whoever is in it.
+    by(m.makeBasis(x, y, z).setPosition(p), 0.35 + 0.65 * size);
     this.put(rig, side, 0, m);
     RIGHT.forEach((f, i) => {
       const [a, b, c] = f.long;
       const [swing, over, tip] = g.thumb;
       const k = g.curve / (1 + 0.011 * g.curve);
       const more = g.bend + g.fan * (i - 2);
-      const turns = i ? [k * (0.042 + a / 2) + more, k * ((a + b) / 2) + more * 1.1, k * ((b + c) / 2) + more * 0.7] : [over, over * 0.6 + tip, tip];
+      const turns = i ? [k * size * (0.042 + a / 2) + more, k * size * ((a + b) / 2) + more * 1.1, k * size * ((b + c) / 2) + more * 0.7] : [over, over * 0.6 + tip, tip];
       m.copy(palm);
       for (let j = 0; j < 3; j++) {
         const at = JOINTS[jointOf(i, j)] as readonly [number, number, number];

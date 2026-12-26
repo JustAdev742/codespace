@@ -2,14 +2,16 @@
 
 import { describe, expect, it } from 'vitest';
 import { Apprentice, type Way } from '../src/player/apprentice.ts';
-import { NOTHING, RACKED, homeIndex, homeOf, lump, stepClay, type Clay, type ClayEvent } from '../src/sim/clay.ts';
+import { NOTHING, RACKED, blink, homeIndex, homeOf, lump, stepClay, type Clay, type ClayEvent, type Growing } from '../src/sim/clay.ts';
 import { NAMES } from '../src/sim/words/names.ts';
+import { growing, oath } from '../src/sim/words/since.ts';
+import { pastFrom } from '../src/player/ahead.ts';
 
 const DT = 1 / 60;
 
 /** One bell, from wet clay to the end of it. */
-function make(want: number, way: Way, most = 240): { c: Clay; secs: number; told: ClayEvent[] } {
-  const c = lump();
+function make(want: number, way: Way, most = 240, grows: Growing | null = null): { c: Clay; secs: number; told: ClayEvent[] } {
+  const c = lump(grows);
   const hand = new Apprentice(want, way);
   const told: ClayEvent[] = [];
   let n = 0;
@@ -61,5 +63,54 @@ describe('the clay', () => {
   it('has somebody humming over it, one line at a time', () => {
     const { told } = make(5, 'pointer');
     expect(told.filter((e) => e.type === 'hum').length).toBeGreaterThan(1);
+  });
+});
+
+describe('growing up at it', () => {
+  const lives = ['bull:3:sweet!,river', 'none', 'fire:3!;goat:2!'].map(pastFrom);
+
+  it('only happens to somebody there has been one of before', () => {
+    expect(growing({ past: [] })).toBeNull();
+    const { c, told } = make(4, 'pointer');
+    expect(c.age).toBe(2);
+    expect(told.some((e) => e.type === 'slip' || (e.type === 'stage' && e.stage === 'look'))).toBe(false);
+  });
+
+  it('is two that aren’t bells, and then one that is, with whatever name it was meant to have', () => {
+    for (const past of lives)
+      for (const way of ['pointer', 'keys'] as const) {
+        const { c, secs, told } = make(17, way, 240, growing({ past }));
+        expect(c.stage).toBe('over');
+        expect(c.age).toBe(2);
+        expect(homeOf(c)).toBe(RACKED[17]);
+        expect(told.filter((e) => e.type === 'stage' && e.stage === 'look')).toHaveLength(2);
+        // A childhood isn’t long, and it isn’t the part anybody came for.
+        expect(secs).toBeLessThan(make(17, way).secs + 32);
+      }
+  });
+
+  it('is where anybody first hears that word', () => {
+    for (const past of lives) {
+      const { told } = make(3, 'pointer', 240, growing({ past }));
+      const said = told.flatMap((e) => (e.type === 'say' ? [e.text] : []));
+      expect(told.filter((e) => e.type === 'slip')).toHaveLength(1);
+      expect(said.filter((l) => l.startsWith(oath({ past })))).toHaveLength(1);
+      expect(new Set(said).size).toBe(said.length);
+      expect(said.some((l) => l.includes('{'))).toBe(false);
+    }
+  });
+
+  it('gets there on its own, for somebody who only wants to watch', () => {
+    const c = lump(growing({ past: lives[0]! }));
+    let shut = 0;
+    let n = 0;
+    for (; n < 60 * 60 && c.age < 2; n++) {
+      stepClay(c, NOTHING, DT);
+      shut = Math.max(shut, blink(c));
+    }
+    expect(c.age).toBe(2);
+    expect(n * DT).toBeLessThan(45);
+    // Nobody ever sees the clay change under her hands.
+    expect(shut).toBeGreaterThan(0.99);
   });
 });

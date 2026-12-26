@@ -10,7 +10,7 @@ import { letters } from '../sculpt/sign.ts';
 import type { P3, Skin } from '../sculpt/shape.ts';
 import { timber } from '../sculpt/skins.ts';
 import { through } from '../sculpt/sweep.ts';
-import { STRIPS, type Clay } from '../sim/clay.ts';
+import { STRIPS, type Age, type Clay } from '../sim/clay.ts';
 import { clamp, lerp } from '../sim/vec.ts';
 import { glyph, setLine } from '../ui/font.ts';
 import { fbm3, hash, noise3 } from './noise.ts';
@@ -35,9 +35,19 @@ interface Ring {
 }
 const TALL = 150;
 const ROUND = 144;
-/** The outline again, in even steps, with the ribs on it. */
-const RINGS: readonly Ring[] = (() => {
-  const fine = Array.from({ length: 1201 }, (_, i) => OUTLINE(i / 1200));
+/** What it is that is on the wheel: how it goes in and out, in even steps, and how far along that is as far as a hand goes. */
+interface Shape {
+  rings: readonly Ring[];
+  /** The top edge of it, for anything that has got one. The rest of it is on the inside. */
+  rim: number;
+  /** How far over it is to one side, how far out of round, and how much of a mess. */
+  lean: number;
+  wonky: number;
+  lumpy: number;
+}
+/** The outline again, in even steps, with whatever goes round it. */
+function evenly(line: (u: number) => P3, ribs: readonly number[], proud: number): Ring[] {
+  const fine = Array.from({ length: 1201 }, (_, i) => line(i / 1200));
   const far = [0];
   for (let i = 1; i < fine.length; i++) far.push((far[i - 1] as number) + Math.hypot(fine[i]![0] - fine[i - 1]![0], fine[i]![1] - fine[i - 1]![1]));
   const all = far.at(-1) as number;
@@ -56,7 +66,7 @@ const RINGS: readonly Ring[] = (() => {
     const l = Math.hypot(b.r - a.r, b.y - a.y) || 1;
     const [ou, uu] = [(b.y - a.y) / l, -(b.r - a.r) / l];
     let h = 0;
-    for (const y of RIBS) h += 0.0042 * Math.exp(-(((p.y - y) / 0.0046) ** 2));
+    for (const y of ribs) h += proud * Math.exp(-(((p.y - y) / 0.0046) ** 2));
     p.r = Math.max(0, p.r + ou * h);
     p.y += uu * h;
   });
@@ -66,13 +76,30 @@ const RINGS: readonly Ring[] = (() => {
     [p.out, p.up] = [(b.y - a.y) / l, -(b.r - a.r) / l];
   });
   return list;
-})();
+}
+const RINGS: readonly Ring[] = evenly(OUTLINE, RIBS, 0.0042);
+
+/** Up the outside, over the edge, and down the inside again to the middle of the bottom. */
+function pot(points: readonly (readonly [number, number])[], more: Pick<Shape, 'lean' | 'wonky' | 'lumpy'>): Shape {
+  const rings = evenly(through(points.map(([r, y]) => [r, WHEEL.y + y, 0] as const)), [], 0);
+  const top = rings.reduce((best, p, i) => (p.y > (rings[best] as Ring).y ? i : best), 0);
+  return { rings, rim: top / TALL, ...more };
+}
+/** What comes out when it isn't a bell, and what comes out when it isn't a bell again. */
+const SHAPES: readonly [Shape, Shape, Shape] = [
+  pot([[0.098, 0], [0.124, 0.004], [0.136, 0.026], [0.142, 0.08], [0.154, 0.135], [0.166, 0.166], [0.158, 0.182], [0.143, 0.174], [0.133, 0.14], [0.123, 0.085], [0.11, 0.04], [0.07, 0.026], [0, 0.024]], { lean: 0.13, wonky: 0.055, lumpy: 0.62 }),
+  pot([[0.112, 0], [0.139, 0.005], [0.15, 0.03], [0.149, 0.11], [0.153, 0.19], [0.17, 0.262], [0.196, 0.304], [0.194, 0.317], [0.18, 0.311], [0.157, 0.268], [0.139, 0.19], [0.134, 0.1], [0.122, 0.045], [0.07, 0.03], [0, 0.028]], { lean: 0.035, wonky: 0.018, lumpy: 0.72 }),
+  { rings: RINGS, rim: 1, lean: 0, wonky: 0, lumpy: 1 },
+];
+/** Where on it a hand is, when it is so far up what there is for a hand to go up. */
+export const reached = (age: Age, hand: number): number => (age === 2 ? lerp(0.075, 0.815, hand) : lerp(0.05, SHAPES[age].rim - 0.045, hand));
 
 /** What the outline is doing at a place on it, from 0 at the lip to 1 at the crown. */
-export function ringAt(v: number): Ring {
+export function ringAt(v: number, age: Age = 2): Ring {
   const x = clamp(v, 0, 1) * TALL;
   const i = Math.min(TALL - 1, Math.floor(x));
-  const [a, b, t] = [RINGS[i] as Ring, RINGS[i + 1] as Ring, x - i];
+  const { rings } = SHAPES[age];
+  const [a, b, t] = [rings[i] as Ring, rings[i + 1] as Ring, x - i];
   return { r: lerp(a.r, b.r, t), y: lerp(a.y, b.y, t), out: lerp(a.out, b.out, t), up: lerp(a.up, b.up, t) };
 }
 /** And at a height. */
@@ -94,7 +121,10 @@ function lumps(x: number, y: number, z: number): number {
   return 0.0075 * (coil ** 0.7 - 0.62) + 0.021 * fbm3(x * 7.5, y * 8.5, z * 7.5) - 0.018 * Math.max(0, thumb - 0.14);
 }
 
-function lathe(tall: number, round: number): THREE.BufferGeometry {
+/** `dry` is one that has stood on a plank since: all of what was wrong with it is still wrong with it. */
+function lathe(tall: number, round: number, age: Age = 2, dry = false): THREE.BufferGeometry {
+  const { rim, lean, wonky, lumpy } = SHAPES[age];
+  const top = ringAt(rim, age).y;
   const n = (tall + 1) * round;
   const position = new Float32Array(n * 3);
   const normal = new Float32Array(n * 3);
@@ -104,21 +134,29 @@ function lathe(tall: number, round: number): THREE.BufferGeometry {
   const lump = new Float32Array(n * 4);
   const e = 0.004;
   for (let i = 0; i <= tall; i++) {
-    const g = ringAt(i / tall);
+    const v = i / tall;
+    const g = ringAt(v, age);
+    const inside = rim < 1 && v > rim;
+    // As far up it as a hand has to go to get there, whichever side of it that is.
+    const far = rim === 1 ? v : inside ? 1 - (v - rim) / (1 - rim) : v / rim;
+    const high = (g.y - WHEEL.y) / Math.max(1e-6, top - WHEEL.y);
     for (let j = 0; j < round; j++) {
       const k = i * round + j;
       const a = (j / round) * Math.PI * 2;
       const [s, c] = [Math.sin(a), Math.cos(a)];
-      const [x, y, z] = [g.r * s, g.y, g.r * c];
+      const r = g.r * (1 + wonky * high * (Math.sin(a + 0.7) + 0.6 * Math.sin(a * 2 + 2.1)));
+      const [x, z] = [r * s + lean * (g.y - WHEEL.y), r * c];
+      const y = g.y + wonky * 0.14 * high * Math.sin(a * 2 + 0.4);
       position.set([x, y, z], k * 3);
       normal.set([g.out * s, g.up, g.out * c], k * 3);
-      const h = lumps(x, y, z);
+      const h = lumps(x, y, z) * lumpy;
       // Round it that way, and up it the other.
-      lump.set([h, (lumps(x + c * e, y, z - s * e) - h) / e, (lumps(x - g.up * s * e, y + g.out * e, z - g.up * c * e) - h) / e, i / tall], k * 4);
+      lump.set([h, (lumps(x + c * e, y, z - s * e) * lumpy - h) / e, (lumps(x - g.up * s * e, y + g.out * e, z - g.up * c * e) * lumpy - h) / e, far], k * 4);
+      if (dry) for (const [m, w] of [g.out * s, g.up, g.out * c].entries()) position[k * 3 + m] = (position[k * 3 + m] as number) + w * h * 0.42;
       const t = 0.93 + 0.22 * noise3(x * 11, y * 9, z * 11);
-      color.set(SLIP.map((v) => v * t), k * 3);
-      surf.set([LAYER.clay, 4.4, 0.62, 0.02], k * 4);
-      bake.set([0.62 + 0.38 * clamp((g.y - WHEEL.y) / 0.1, 0, 1), 0], k * 2);
+      color.set(SLIP.map((w, m) => w * t * (dry ? (DRY[m] as number) : 1)), k * 3);
+      surf.set([LAYER.clay, 4.4, dry ? 0.95 : 0.62, 0.02], k * 4);
+      bake.set([inside ? 0.22 + 0.62 * high * high : 0.62 + 0.38 * clamp((g.y - WHEEL.y) / 0.1, 0, 1), 0], k * 2);
     }
   }
   const index: number[] = [];
@@ -130,8 +168,13 @@ function lathe(tall: number, round: number): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   for (const [name, x, w] of [['position', position, 3], ['normal', normal, 3], ['color', color, 3], ['aSurf', surf, 4], ['aBake', bake, 2], ['aLump', lump, 4]] as const) g.setAttribute(name, new THREE.BufferAttribute(x, w));
   g.setIndex(index);
+  if (dry) g.computeVertexNormals();
   return g;
 }
+/** What clay does when nobody has ever had the heart to throw it out. */
+const DRY = [1.5, 1.36, 1.2] as const;
+/** One of the other two, some years later, standing on nothing with its middle at the origin. */
+export const kept = (age: 0 | 1): THREE.BufferGeometry => lathe(64, 72, age, true).translate(0, -WHEEL.y, 0);
 
 /** How far in it is, everywhere on the stamp: red is how deep. A dot is a fifth of a millimetre. */
 const SHEET = { w: 1024, h: 256 } as const;
@@ -181,6 +224,10 @@ export class WetBell {
   private readonly worked = new THREE.DataTexture(this.strips, STRIPS, 1, THREE.RGBAFormat);
   private readonly canvas = document.createElement('canvas');
   private readonly name = new THREE.CanvasTexture(this.canvas);
+  private readonly seen: THREE.Mesh;
+  private readonly cast: THREE.Mesh;
+  private readonly made: [THREE.BufferGeometry, THREE.BufferGeometry][] = [];
+  private age: Age | null = null;
 
   constructor(layer: number) {
     this.worked.minFilter = this.worked.magFilter = THREE.LinearFilter;
@@ -288,12 +335,21 @@ float deepAt(vec2 at) { return texture2D(uName, at).r; }
 }
 `,
     });
-    const seen = new THREE.Mesh(lathe(TALL, ROUND), mat);
-    seen.receiveShadow = true;
-    const cast = new THREE.Mesh(lathe(26, 28), new THREE.MeshBasicMaterial());
-    cast.castShadow = true;
-    cast.layers.set(layer);
-    this.group.add(seen, cast);
+    this.seen = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+    this.seen.receiveShadow = true;
+    this.cast = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
+    this.cast.castShadow = true;
+    this.cast.layers.set(layer);
+    this.group.add(this.seen, this.cast);
+    this.shape(2);
+  }
+
+  /** What somebody of that age has got on the wheel. */
+  shape(age: Age): void {
+    if (age === this.age) return;
+    this.age = age;
+    const made = (this.made[age] ??= [age === 2 ? lathe(TALL, ROUND) : lathe(110, 96, age), lathe(26, 28, age)]);
+    [this.seen.geometry, this.cast.geometry] = made;
   }
 
   /** The name that is going to be on it. */

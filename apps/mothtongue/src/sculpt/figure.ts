@@ -1,8 +1,8 @@
 // A finished puppet, before it learns to move.
 
 import { cover, empty, measure, place, sculpt, type Block, type Skinned, type SculptOptions } from './mesh.ts';
-import type { Field, Lump, P3 } from './shape.ts';
-import { handBone, type Frame, type Rest } from './rig.ts';
+import type { Field, Lump, P3, Rgb } from './shape.ts';
+import { BONE, handBone, type Frame, type Rest } from './rig.ts';
 import type { Care } from './tools.ts';
 
 export interface Figure {
@@ -24,12 +24,39 @@ export interface Figure {
   coarse?: number;
   /** And smaller is finer, for the face alone. */
   keen?: number;
+  /** How far up her own legs anybody has ever seen: past that there is always a coat. And what the inside of that is like. */
+  modest?: { above: number; lining: Rgb };
 }
 
 const BOX: { min: P3; max: P3 } = { min: [-1, -0.05, -0.95], max: [1, 2.5, 0.95] };
 
 /** Hands with nothing to bend in them: nobody across a field can see what somebody's fingers are up to. */
 const mittens = (list: readonly Lump[]): Lump[] => list.map((l) => ({ ...l, bone: handBone(l.bone) }));
+
+const THIGHS: readonly number[] = [BONE.thighL, BONE.thighR];
+/** What is under a coat comes out through the side of it as soon as she sits down, unless it was never there. Any that still does is a bit of the lining. */
+function shorten(out: Skinned, { above, lining }: { above: number; lining: Rgb }): void {
+  const leg = (i: number): number => {
+    let w = 0;
+    for (let k = i * 4; k < i * 4 + 4; k++) if (THIGHS.includes(out.skinIndex[k] as number)) w += out.skinWeight[k] as number;
+    return w;
+  };
+  const gone = (i: number): boolean => (out.position[i * 3 + 1] as number) >= above && leg(i) > 0.55;
+  for (let i = 0; i < out.position.length / 3; i++) {
+    const up = Math.max(0, Math.min(1, ((out.position[i * 3 + 1] as number) - above + 0.17) / 0.04));
+    if (up <= 0 || leg(i) < 0.4) continue;
+    for (let k = 0; k < 3; k++) out.color[i * 3 + k] = (out.color[i * 3 + k] as number) * (1 - up) + (lining[k] as number) * up;
+  }
+  let n = 0;
+  for (let i = 0; i < out.index.length; i += 3) {
+    const [a, b, c] = [out.index[i] as number, out.index[i + 1] as number, out.index[i + 2] as number];
+    if (gone(a) && gone(b) && gone(c)) continue;
+    out.index[n++] = a;
+    out.index[n++] = b;
+    out.index[n++] = c;
+  }
+  out.index.length = n;
+}
 
 /** The skin that is seen. `far` makes a plainer copy, for the other side of the field. */
 export function skinOf(f: Figure, far = false): Skinned {
@@ -41,7 +68,10 @@ export function skinOf(f: Figure, far = false): Skinned {
     { lumps: far ? mittens(f.hands) : f.hands, cell: far ? 0.0115 * c * 1.08 : 0.006, melt: far ? 0.012 : 0.0045 },
   ].map((p) => ({ ...p, block: measure(p.lumps, { ...BOX, cell: p.cell }) }));
   const shade = pieces.map((p) => p.block).filter((b): b is Block => b !== null);
-  for (const p of pieces) if (p.block) cover(p.block, { ...BOX, cell: p.cell, shade, tone: f.tone, melt: p.melt }, out);
+  pieces.forEach((p, i) => {
+    if (p.block) cover(p.block, { ...BOX, cell: p.cell, shade, tone: f.tone, melt: p.melt }, out);
+    if (i === 0 && f.modest !== undefined) shorten(out, f.modest);
+  });
   if (f.weapon.length > 0) sculpt(f.weapon, { min: [-0.6, -1, -0.6], max: [0.6, 1.7, 0.6], cell: 0.0105 * c }, out);
   f.tool?.(out, far ? 1 : 0);
   f.extra?.(out, far);

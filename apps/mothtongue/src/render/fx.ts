@@ -2,7 +2,7 @@
 // believe is thread.
 
 import * as THREE from 'three';
-import { BONE } from '../sculpt/rig.ts';
+import { BONE, coatBones } from '../sculpt/rig.ts';
 import type { P3 } from '../sculpt/shape.ts';
 import { PLACE, ground as field } from '../sim/bonfire.ts';
 import type { Blow, Hero, SimEvent, World } from '../sim/types.ts';
@@ -149,13 +149,72 @@ function seam(points: readonly P3[]): Pattern {
   points.forEach((p, i) => {
     // The bottom one goes first.
     const from = (points.length - 1 - i) / points.length;
-    const b = p[1] > 0.9 ? { a: BONE.spine } : { a: BONE.coatBL, b: BONE.coatBR, w: 0.5 };
+    const b = { a: i };
     const n: P3 = [0, 0.1, -1];
     for (let k = 0; k < 2; k++)
       for (const s of [1, -1]) o.stitch([p[0], p[1] + k * 0.014, p[2] - 0.001 - 0.005 * (s > 0 ? 1 : 0)], [0.105 * s, 0.062, 0], n, 0.0165, k ? dark : red, 0.02, from + 0.02 + 0.13 * hash(i * 4 + k * 2 + s), b);
   });
   return o;
 }
+
+/** Where the cloth has got to under each of them. Whoever is wearing it has sat down, or is halfway up a wall, and none of her bones is there. */
+class Eyelets {
+  readonly rig: Rig;
+  private readonly body: HeroActor['body'];
+  /** The middle of each, and a little to either side of it, and what each of those is fast to. */
+  private readonly spots: { p: P3; to: (readonly [bone: number, share: number])[] }[][];
+  private readonly flat: THREE.Matrix4[] = [];
+  private readonly far: number[] = [];
+  private readonly now: THREE.Vector3[][];
+
+  constructor(body: HeroActor['body'], points: readonly P3[]) {
+    this.body = body;
+    this.rig = new Rig(points);
+    const share = coatBones(body.made.frame, 0.5);
+    this.spots = points.map(([x, y, z]) =>
+      [0, 0.045, -0.045].map((d) => {
+        const to: (readonly [number, number])[] = [];
+        share(x + d, y, z, (bone, w) => w > 0.004 && to.push([bone, w]));
+        const all = to.reduce((s, [, w]) => s + w, 0);
+        return { p: [x + d, y, z] as const, to: to.map(([b, w]) => [b, w / all] as const) };
+      }),
+    );
+    this.now = this.spots.map((l) => l.map(({ p }) => new V(...p)));
+    points.forEach((_, i) => {
+      this.flat.push(this.lie(i, new THREE.Matrix4()).transpose());
+      this.far.push(E2.length());
+    });
+  }
+
+  /** Which way the cloth faces there, and which way is up it: and that is as long as it was, unless it has been sat on. */
+  private lie(i: number, out: THREE.Matrix4): THREE.Matrix4 {
+    const { now } = this;
+    const [, a, b] = now[i] as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+    const x = E1.copy(a).sub(b).normalize();
+    const y = E2.copy((now[Math.max(0, i - 1)] as THREE.Vector3[])[0] as THREE.Vector3).sub((now[Math.min(now.length - 1, i + 1)] as THREE.Vector3[])[0] as THREE.Vector3);
+    y.addScaledVector(x, -y.dot(x));
+    const l = y.length();
+    E3.crossVectors(x, y).normalize();
+    const was = this.far[i];
+    y.multiplyScalar(was ? clamp(l / was, 0.35, 1.15) / l : 1 / l);
+    out.makeBasis(x, y, E3);
+    if (!was) y.setLength(l);
+    return out;
+  }
+
+  update(): void {
+    this.spots.forEach((l, i) =>
+      l.forEach(({ p, to }, k) => {
+        const at = ((this.now[i] as THREE.Vector3[])[k] as THREE.Vector3).set(0, 0, 0);
+        for (const [b, w] of to) at.addScaledVector(this.body.point(b, p[0], p[1], p[2], E4), w);
+      }),
+    );
+    this.now.forEach((l, i) => {
+      this.lie(i, this.rig.at(i)).multiply(this.flat[i] as THREE.Matrix4).setPosition(l[0] as THREE.Vector3);
+    });
+  }
+}
+const [E1, E2, E3, E4] = [new V(), new V(), new V(), new V()];
 
 /** How many moths there are in one breath. */
 const SWARM = 15;
@@ -171,6 +230,7 @@ export class Fx {
   private readonly waves: Wave[] = [];
   private readonly ripples = new Map<string, Ripple[]>();
   private readonly seams: Embroidery[] = [];
+  private readonly eyelets: Eyelets[] = [];
   private readonly floss: Floss;
   private readonly heroes: HeroActor[];
   private readonly folk: FolkActor[];
@@ -228,7 +288,9 @@ export class Fx {
   add(h: HeroActor, points: readonly P3[]): void {
     const stroke = new Stroke();
     this.strokes.push(stroke);
-    const s = new Embroidery(seam(points), h.body.mesh.skeleton, GOLD_LAYER, { shadow: false });
+    const e = new Eyelets(h.body, points);
+    this.eyelets.push(e);
+    const s = new Embroidery(seam(points), e.rig.skeleton, GOLD_LAYER, { shadow: false });
     s.shade.visible = false;
     s.fly.value = 0.7;
     s.free.value = 1;
@@ -689,6 +751,7 @@ export class Fx {
       stroke.update(Math.max(dt, real * 0.5), a.swinging > 0 && h.freeze <= 0, a.neck, a.tip);
       const s = this.seams[i];
       if (s) {
+        this.eyelets[i]?.update();
         s.update(real, h.stitches / 5 + (h.stitches >= 5 ? 0.02 : 0), 2, 6);
         s.group.visible = s.group.visible && a.body.mesh.visible && a.thin < 0.45;
       }
