@@ -2,7 +2,7 @@
 // anything that couldn't have happened by itself, given an hour and a bit of luck.
 
 import { FIRST_NIGHT, arriveAtFire, campNight, carryToFire, type Before } from './camp.ts';
-import { evening } from './country.ts';
+import { comesAfter, evening } from './country.ts';
 import { CRIES } from './cries.ts';
 import { glimpse } from './glimpse.ts';
 import { rout, standing } from './harm.ts';
@@ -165,7 +165,7 @@ export function openAt(q: URLSearchParams, past: World['past'] = []): World | nu
   if (at === 'road') return released(seed, cries);
   if (at !== 'gate' && at !== 'town') return null;
   const w = q.has('cries') ? won(seed, cries) : evening(seed);
-  w.past = past;
+  comesAfter(w, past);
   const end = q.get('end');
   if (end === 'silent' || end === 'dead') w.ending = end;
   if (end === 'plain') for (const p of w.people) p.spent.length = 0;

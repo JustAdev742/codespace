@@ -53,6 +53,8 @@ export const SINCE: Readonly<Record<string, Said>> = {
 
   // ------------------------------------------------------------- along the road
   'It was last night. Or it was *a* night.': 'It was last night. Or it was my *grandad’s* night.',
+  'It’s a penny to cross, and a penny to ask why.': ['It’s *her* bridge. It’s still a *penny*.', 'It’s *somebody’s* bridge. It’s still a *penny*.'],
+  'You want to see our sign. It’s a church, walking. There’s a story in that.': ['You want to see our sign. It’s *her*. You can still see a bit of the *church*.', null],
   'Now I won’t hear a word against her.': 'Now I won’t hear a word against *either* of them.',
   'We know who it *was*.': ['It was *her!* …No. It’s a *new* one.', null],
   'I’ve seen the river do worse. But *listen*.': ['It’s nothing on the *old* one. But *listen*.', null],
@@ -94,6 +96,7 @@ export const SINCE: Readonly<Record<string, Said>> = {
   'So I went off, and I came on again. And I was *you*.': ['We only ever did *her*. So I went off, and came on again as *you*.', null],
   'You owe me for a gate. …It was *somebody*.': ['You owe me for a gate. …It was *her*. You’ll *do*.', null],
   'She had my ladder off me in the year of the… in the *year*.': 'She had my *grandad’s* ladder. There’s a *gap*, where it was. We’re not *cross*.',
+  'Is it market day? It must be. I’ve *come*.': ['Is it the day for {her}? It must be. I’ve *come*.', null],
   'New ending! *New ending!* Who wants the *old* ending? Ha’penny!': ['New one! *New one!* Who wants the *old* one? I’ve four hundred of the *old* one!', null],
 
   // ------------------------------------------------------------- at Tenter

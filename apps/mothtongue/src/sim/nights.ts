@@ -3,7 +3,7 @@
 
 import { FIRST_NIGHT, campNight, type Before } from './camp.ts';
 import { cutFrom, freshCost, type Cost } from './cost.ts';
-import { evening, soul, type Country } from './country.ts';
+import { comesAfter, evening, soul, type Country } from './country.ts';
 import { lastDay, type So } from './days.ts';
 import { sitsDown } from './drove.ts';
 import { LEAST, theGap } from './gap.ts';
@@ -84,10 +84,7 @@ export function remember(world: World, n: Nights): void {
 }
 
 /** It is all happening after whatever it is happening after. */
-export function since(world: World, n: Nights): World {
-  world.past = n.past ?? [];
-  return world;
-}
+export const since = (world: World, n: Nights): World => comesAfter(world, n.past ?? []);
 
 const asBefore = (n: Nights): Before => ({ night: n.fires, practice: n.practice, knows: n.knows, was: mostly(n.lives[0]), two: n.two });
 /** What anybody has to know to begin any of the last of it. */

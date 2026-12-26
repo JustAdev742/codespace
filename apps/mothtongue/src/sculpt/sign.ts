@@ -3,7 +3,7 @@
 import { hash } from '../render/noise.ts';
 import { LAYER, laid } from '../render/textures.ts';
 import { glyph, setLine } from '../ui/font.ts';
-import type { Face } from './mason.ts';
+import { quad, type Face } from './mason.ts';
 import type { Skinned } from './mesh.ts';
 import type { Skin } from './shape.ts';
 
@@ -12,6 +12,29 @@ import type { Skin } from './shape.ts';
  * whoever makes the plainer copies of things can tell what is writing, and how big: writing can't be made any plainer.
  */
 export const PRINT = 1e-5;
+
+/** A brush, for whoever can't be trusted with a picture and has been asked for one anyway. Everything is so far out from the board. */
+export interface Brush {
+  disc(s: number, y: number, r: number, skin: Skin, d: number, squash?: number): void;
+  /** Whatever is inside these, which go round the way a clock doesn't, and don't go in anywhere. */
+  patch(round: readonly (readonly [s: number, y: number])[], skin: Skin, d: number): void;
+  bar(a: readonly [number, number], b: readonly [number, number], wide: number, skin: Skin, d: number): void;
+}
+export function brushOn(into: Skinned, f: Face): Brush {
+  const patch: Brush['patch'] = (round, skin, d) => {
+    const p = round.map(([s, y]) => f.at(s, y, d));
+    for (let i = 1; i < p.length - 1; i += 2) quad(into, [p[0]!, p[i]!, p[i + 1]!, p[i + 2] ?? p[i + 1]!], f.n, skin, { shade: 0.95 });
+  };
+  return {
+    patch,
+    disc: (s, y, r, skin, d, squash = 1) => patch(Array.from({ length: 14 }, (_, i) => [s + Math.cos((i / 14) * Math.PI * 2) * r, y + Math.sin((i / 14) * Math.PI * 2) * r * squash] as const), skin, d),
+    bar: ([as, ay], [bs, by], wide, skin, d) => {
+      const l = Math.hypot(bs - as, by - ay) || 1;
+      const [x, y] = [(-(by - ay) / l) * (wide / 2), ((bs - as) / l) * (wide / 2)];
+      patch([[as - x, ay - y], [bs - x, by - y], [bs + x, by + y], [as + x, ay + y]], skin, d);
+    },
+  };
+}
 
 /** One line of writing on a face: the middle of it, the line it stands on, how tall a capital is, and how far out the paint is. */
 /** One stroke, or as many as it takes: a brush has to be lifted, or turned, at every sharp corner, or it goes round it on its edge. */

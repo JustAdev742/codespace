@@ -14,7 +14,7 @@ import type { P3, Skin } from './shape.ts';
 import { felted, metal, rock, straws, timber } from './skins.ts';
 import { straw } from './straw.ts';
 import { board, cobble, pole, through } from './sweep.ts';
-import { letters } from './sign.ts';
+import { brushOn, letters } from './sign.ts';
 
 type Thin = (into: Skinned, plain: boolean) => void;
 const V = GATE.v;
@@ -194,7 +194,7 @@ export const gateLeaf = (m: 1 | -1): Thin => (into, plain) => {
 
 // ---------------------------------------------------------------- the inn
 
-const INN = { u0: -3.1, u1: YARD.u0 - 0.1, v0: -14.8, v1: -7.2, floor: 2.75, jut: 0.3, eave: 5.1, ridge: 8.35 } as const;
+export const INN = { u0: -3.1, u1: YARD.u0 - 0.1, v0: -14.8, v1: -7.2, floor: 2.75, jut: 0.3, eave: 5.1, ridge: 8.35 } as const;
 
 export const inn: Thin = (into, plain) => {
   const { u0, u1, v0, v1, floor, jut, eave, ridge } = INN;
@@ -275,23 +275,33 @@ export const innSign: Thin = (into, plain) => {
   board(into, [0, -0.19, 0.17], [0, -0.19, 1.01], UP, 0.07, 0.075, oak, { seed: 3, steps: 3 });
   board(into, [0, -0.8, 0.17], [0, -0.8, 1.01], UP, 0.07, 0.075, oak, { seed: 4, steps: 3 });
   for (const z of [0.2, 0.98]) board(into, [0, -0.8, z], [0, -0.19, z], [0, 0, 1], 0.07, 0.075, oak, { seed: z * 9, steps: 3 });
-  // Painted both sides, by the same person, on two different days: a ladle, with the moon in it.
-  for (const m of [1, -1]) {
-    const f = m > 0 ? faceOf(0.02, 1, 0.02, 0.18) : faceOf(-0.02, 0.18, -0.02, 1);
-    const flat = (c: Skin): Skin => ({ ...c, layer: 'brush', scale: 1.3 });
+  // Painted both sides, by the same person, on two different days: a church, going for a walk.
+  for (const m of [1, -1] as const) {
+    const f = signFace(m);
     quad(into, [f.at(0, -0.79), f.at(0.82, -0.79), f.at(0.82, -0.2), f.at(0, -0.2)], f.n, flat(rock('indigo', 1.1)), { shade: 0.9 });
-    const disc = (s: number, y: number, r: number, skin: Skin, d: number, squash = 1): void => {
-      for (let i = 0; i < 12; i++) {
-        const [a, b] = [(i / 12) * Math.PI * 2, ((i + 1) / 12) * Math.PI * 2];
-        quad(into, [f.at(s, y, d), f.at(s, y, d), f.at(s + Math.cos(a) * r, y + Math.sin(a) * r * squash, d), f.at(s + Math.cos(b) * r, y + Math.sin(b) * r * squash, d)], f.n, skin, { shade: 1 });
-      }
-    };
-    disc(0.36, -0.56, 0.185, flat(rock('iron', 1.6)), 0.006, 0.62);
-    disc(0.36, -0.535, 0.16, flat(rock('indigoDeep', 1)), 0.009, 0.52);
-    disc(0.37, -0.54, 0.085, flat(rock('linen', 1.1)), 0.012, 0.62);
-    beam(into, f, [0.52, -0.53], [0.72, -0.29], 0.045, { proud: 0.012, thick: 0.01, skin: flat(rock('iron', 1.6)), seed: m });
+    const b = brushOn(into, f);
+    const [stone, slate, leg, boot, dark] = [flat(rock('linen', 1.12)), flat(rock('rust', 1.15)), flat(rock('oat', 0.8)), flat(rock('timber', 0.42)), flat(rock('indigoDeep', 0.9))];
+    b.patch([[0, -0.79], [0.82, -0.79], [0.82, -0.735], [0.6, -0.71], [0.34, -0.71], [0, -0.745]], flat(rock('moss', 1.1)), 0.003);
+    b.disc(0.085, -0.29, 0.036, stone, 0.003);
+    // One foot in front of the other.
+    for (const [hip, knee, foot] of [[[0.36, -0.55], [0.33, -0.635], [0.235, -0.685]], [[0.55, -0.55], [0.65, -0.615], [0.625, -0.695]]] as const) {
+      b.bar(hip, knee, 0.05, leg, 0.005);
+      b.bar(knee, foot, 0.046, leg, 0.005);
+      b.disc(foot[0] + 0.026, foot[1] - 0.012, 0.062, boot, 0.007, 0.5);
+      b.disc(foot[0] - 0.012, foot[1] + 0.006, 0.034, boot, 0.007);
+    }
+    b.patch([[0.31, -0.575], [0.69, -0.575], [0.69, -0.42], [0.31, -0.42]], stone, 0.009);
+    b.patch([[0.29, -0.425], [0.72, -0.425], [0.665, -0.315], [0.33, -0.315]], slate, 0.011);
+    b.patch([[0.19, -0.575], [0.335, -0.575], [0.335, -0.34], [0.19, -0.34]], flat(rock('linen', 0.96)), 0.013);
+    b.patch([[0.17, -0.345], [0.355, -0.345], [0.262, -0.208]], slate, 0.013);
+    for (const s of [0.42, 0.52, 0.62]) b.patch([[s - 0.021, -0.535], [s + 0.021, -0.535], [s + 0.021, -0.475], [s, -0.452], [s - 0.021, -0.475]], dark, 0.012);
+    b.patch([[0.232, -0.575], [0.292, -0.575], [0.292, -0.49], [0.262, -0.462], [0.232, -0.49]], boot, 0.015);
+    b.disc(0.262, -0.402, 0.02, dark, 0.015);
   }
 };
+/** One side of it or the other, inside the frame: 0.82 along, and from 0.79 to 0.2 below what it hangs on. */
+export const signFace = (m: 1 | -1): Face => (m > 0 ? faceOf(0.02, 1, 0.02, 0.18) : faceOf(-0.02, 0.18, -0.02, 1));
+const flat = (c: Skin): Skin => ({ ...c, layer: 'brush', scale: 1.3 });
 /** What it hangs from, sticking out of the corner of the inn. */
 export const SIGN_AT: P3 = [INN.u0 + 0.35, 4.06, INN.v1 + INN.jut + 0.05];
 

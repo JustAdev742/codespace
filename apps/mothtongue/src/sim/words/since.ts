@@ -94,6 +94,11 @@ export function growing(w: Pick<World, 'past'>): Growing | null {
   return { goes: g.goes.map(([a, b, c]) => [say(a), say(b), say(c)] as const), now: g.now };
 }
 
+// ---------------------------------------------------------------- what has been written up
+
+/** Over the door of the inn, before there was anybody and after; and on a board by the bridge. */
+export const WRITTEN_UP = { inn: 'The Walking Church', late: 'late the Walking Church', bridge: 'Bridge', nobodys: 'Somebody’s', owes: 'still owes a penny' } as const;
+
 // ---------------------------------------------------------------- the village
 
 /** There are two of them, and they can't both be her, and it is always his turn. */
@@ -217,5 +222,5 @@ export function everySinceLine(): string[] {
   ];
   const here = some.flatMap((left) => everyWordOf(homeSince({ past: [{ seed: 1, as: 0, name: left.length ? 'the Bull' : null, left, stays: true, two: false, hem: 'lit', giant: 'alone' } as Past] })));
   for (const g of GROWING) here.push(...g.goes.flat().map((l) => l.replaceAll('{oath}', FOR_HER_SAKE[0])), g.now.first, g.now.there);
-  return [...new Set([...here.filter((l) => !usual.has(l)), ...Object.values(OATHS).flat(), ...FOR_HER_SAKE, ...everyAgainLine()])];
+  return [...new Set([...here.filter((l) => !usual.has(l)), ...Object.values(OATHS).flat(), ...FOR_HER_SAKE, ...Object.values(WRITTEN_UP), ...everyAgainLine()])];
 }

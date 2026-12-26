@@ -1,5 +1,6 @@
 // What is left of somebody once she has finished being anybody, and what it is like to be born after her.
 
+import { MeshBasicMaterial } from 'three';
 import { describe, expect, test } from 'vitest';
 import { pastFrom } from '../src/player/ahead.ts';
 import { understood, type Kept } from '../src/game/keep.ts';
@@ -10,7 +11,10 @@ import { tieKnots } from '../src/sim/knots.ts';
 import { taleOfTheFerry } from '../src/sim/legend.ts';
 import { everyLine as everySpoken } from '../src/sim/lines.ts';
 import { afterwards, since, tonight, unheardOf } from '../src/sim/nights.ts';
-import { REMEMBERED, after, before, finished, goatOf, hers, longBefore, pastOf, statureOf, theirs, wears, worn } from '../src/sim/past.ts';
+import { REMEMBERED, after, before, finished, goatOf, hers, longBefore, pastOf, statureOf, theirs, wears, worn, type Past } from '../src/sim/past.ts';
+import { Boards } from '../src/render/nameboards.ts';
+import { evening as thatEvening, downRoad } from '../src/sim/country.ts';
+import { NAMEBOARD } from '../src/sim/valley.ts';
 import { stood } from '../src/sim/hill.ts';
 import { STOPS, storyBy, storyOf, tellerBy, tellerOf } from '../src/sim/souls.ts';
 import { partOf, tell } from '../src/sim/tale.ts';
@@ -215,6 +219,23 @@ describe('everybody else, for having had her through', () => {
       past = after(next.so);
     }
     expect(past.map((p) => p.as)).toEqual([0, 1, 0]);
+  });
+
+  test('there is a board by the bridge once it has got a name, out of the way of anybody using it; and the inn has changed its own', () => {
+    const inTheWay = (w: World): boolean => w.solids.some((s) => s.id === 'nameboard');
+    const [never, once, thrice] = [null, 'bull:3:sweet!,river', 'king:3,wings:2;none;church:4'].map((g) => since(thatEvening(3), { ...unheardOf(3), ...(g ? { past: pastFrom(g) } : {}) }));
+    expect([never, once, thrice].map((w) => inTheWay(w!))).toEqual([false, true, true]);
+    // Being told twice doesn't put up two of them.
+    expect(since(once!, { ...unheardOf(3), past: once!.past as Past[] }).solids.filter((s) => s.id === 'nameboard')).toHaveLength(1);
+    // Nobody walking down the middle of the road, or fighting in the field, is anywhere near it.
+    const from = (p: { x: number; z: number }): number => Math.hypot(p.x - NAMEBOARD.x, p.z - NAMEBOARD.z);
+    expect(Math.min(...Array.from({ length: 220 }, (_, i) => from(downRoad(i / 2))))).toBeGreaterThan(2);
+    const boards = new Boards(new MeshBasicMaterial());
+    const up = (g: string | null): number[] => {
+      boards.write(pastFrom(g));
+      return [boards.inn, boards.sign, boards.bridge].map((o) => o.children.length);
+    };
+    expect([up(null), up('bull:3'), up('none'), up('bull:3;none'), up(null)]).toEqual([[1, 0, 0], [1, 1, 1], [1, 0, 1], [1, 0, 1], [1, 0, 0]]);
   });
 
   test('whoever borrows a bit, borrows hers; and it is always the same bit', () => {

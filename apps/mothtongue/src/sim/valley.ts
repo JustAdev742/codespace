@@ -276,6 +276,13 @@ export function solidsOfTown(): Solid[] {
   ];
 }
 
+/** Where they put up a board with the name of the bridge on it, once it had got one. It looks at whoever is coming. */
+export const NAMEBOARD = ((): { x: number; z: number; yaw: number } => {
+  const p = beside(BRIDGE.at - 7.3, 2.75);
+  return { ...p, yaw: p.yaw + Math.PI - 0.2 };
+})();
+export const nameboard = (): Solid => solid('nameboard', NAMEBOARD, { yaw: NAMEBOARD.yaw, hx: 0.72, hz: 0.09, y0: -12, y1: treadY(NAMEBOARD.x, NAMEBOARD.z) + 1.7 });
+
 /** The parapets of the bridge, and whatever the people on the road are sitting on. */
 export function solidsOfRoad(): Solid[] {
   const out: Solid[] = [];

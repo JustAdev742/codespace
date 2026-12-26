@@ -1140,7 +1140,7 @@ export class Show {
     this.upland?.update(world, 0, this.cam.position);
     this.over = false;
     this.set.hour(this.day(world));
-    this.valley?.again();
+    this.valley?.again(world.past);
     this.locals?.begin();
     this.colossus?.begin();
     this.away?.clear();

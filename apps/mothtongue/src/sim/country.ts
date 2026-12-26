@@ -11,7 +11,7 @@ import { CROWD_POST, DAY_POST, DUSK_STOPS, DUSK_VIGIL, SOUL_KEYS, STOPS, VIGILS,
 import { taleOfTheFerry } from './legend.ts';
 import { setState } from './harm.ts';
 import type { Tale } from './tale.ts';
-import { BOAT, MILES, PORT, beside, holdIn, solidsOfRoad, solidsOfTown, treadY } from './valley.ts';
+import { BOAT, MILES, PORT, beside, holdIn, nameboard, solidsOfRoad, solidsOfTown, treadY } from './valley.ts';
 import type { Solid, World } from './types.ts';
 import { clamp, flat, lerp, turn, wrap, yawTo, type Vec3 } from './vec.ts';
 
@@ -243,6 +243,13 @@ export function openCountry(world: World, dusk = false): World {
 
 /** The whole of an evening, from the bonfire to breakfast. */
 export const evening = (seed: number, heroes = 1): World => openCountry(bonfire(seed, heroes));
+/** It is all happening after whatever it is happening after; and that has got a board up by the road, which people walk into. */
+export function comesAfter(world: World, past: World['past']): World {
+  world.past = past;
+  const by = 'nameboard';
+  if (past.length && world.country && !world.first && !world.upland && !world.solids.some((s) => s.id === by)) world.solids.push(nameboard());
+  return world;
+}
 
 /** How far along the road she is when it is next worth looking at. */
 const SETS_OUT = 3.2;

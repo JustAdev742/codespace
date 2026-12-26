@@ -15,6 +15,7 @@ import { isPuppet, sculptAll } from '../sculpt/workshop.ts';
 import { evening, downRoad, soul, type Country } from '../sim/country.ts';
 import { CROWD_POST, DAY_POST, NIGHT_POST, SOUL_KEYS, type Soul, type SoulAct, type SoulKey } from '../sim/souls.ts';
 import { inTown, treadY } from '../sim/valley.ts';
+import { pastFrom } from '../player/ahead.ts';
 
 export async function field(q: URLSearchParams): Promise<void> {
   const r = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
@@ -31,6 +32,8 @@ export async function field(q: URLSearchParams): Promise<void> {
   const scene = new THREE.Scene();
   scene.add(set.group);
   const valley = new ValleySet(Object.fromEntries(THINGS.map((n, i) => [n, made[i]])) as Record<ThingName, Made>);
+  // `past=…` has got something written up about somebody.
+  valley.again(pastFrom(q.get('past')));
   scene.add(valley.group, makeBank());
   const three = (s: string): [number, number, number] => s.split(',').map(Number) as [number, number, number];
   const where = (name: string, road: string, town: string, d: string): THREE.Vector3 => {

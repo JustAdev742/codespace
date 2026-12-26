@@ -18,6 +18,8 @@ import type { World } from '../sim/types.ts';
 import type { Vec3 } from '../sim/vec.ts';
 import { ALONG, ARCH, BARRELS, BRIDGE, CREELS, CROWMAN, DOCK, DOOR, GATE, LINE, MOORINGS, PORT, ROOM, SIGNPOST, SQUARE, STRAW_CART, TRESTLE, WELL, beside, inTown, quayAt, toTown, townYaw, treadY } from '../sim/valley.ts';
 import { clamp, forward, lerp, offWay, smooth } from '../sim/vec.ts';
+import type { Past } from '../sim/past.ts';
+import { Boards } from './nameboards.ts';
 import { BANK, bankEdge, bankY, laneY, outside } from './bank.ts';
 import { coat, countryAt } from './lane.ts';
 import { fbm3, noise3 } from './noise.ts';
@@ -195,6 +197,7 @@ export class ValleySet {
   private readonly stood: THREE.Object3D;
   readonly yardDoor: THREE.Object3D;
   readonly landing: THREE.Object3D;
+  private readonly boards: Boards;
   private readonly washing: THREE.Object3D;
   private readonly cart: THREE.Object3D;
   private readonly straw: THREE.Object3D;
@@ -275,6 +278,10 @@ export class ValleySet {
     );
     this.leaves = [stand('leafL', -ARCH.half + 0.005, 0, GATE.v - 0.32), stand('leafR', ARCH.half - 0.005, 0, GATE.v - 0.32)];
     this.sign = stand('innsign', ...SIGN_AT);
+    this.boards = new Boards(mat);
+    this.sign.add(this.boards.sign);
+    t.add(this.boards.inn);
+    this.group.add(this.boards.bridge);
     this.yardDoor = stand('yarddoor');
     this.cotBack = stand('cotback');
     this.cotRoom = stand('cotroom');
@@ -408,8 +415,9 @@ export class ValleySet {
     (this.leaves[1] as THREE.Object3D).rotation.y = -a;
   }
 
-  /** Everything back where it was. */
-  again(): void {
+  /** Everything back where it was; and whatever has been written up about somebody, in the meantime. */
+  again(past: readonly Past[] = []): void {
+    this.boards.write(past);
     this.burning.fill(1);
     this.strawChar.value = this.washChar.value = 0;
     this.gate = 0;
@@ -428,7 +436,7 @@ export class ValleySet {
       const b = v.boundingSphere as THREE.Sphere;
       v.visible = abroad && near(b.center.x, b.center.z, b.radius + 34);
     }
-    this.bridge.visible = near(BRIDGE.x, BRIDGE.z, 44);
+    this.bridge.visible = this.boards.bridge.visible = near(BRIDGE.x, BRIDGE.z, 44);
     this.smoke.visible = abroad;
     this.fluff.visible = this.town.visible && open && c.day > 0.4;
     for (const s of this.stretches) s.mesh.visible = near(s.x, s.z, s.r + 26) && s.when(c);
