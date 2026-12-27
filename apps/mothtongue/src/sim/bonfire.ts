@@ -2,6 +2,7 @@
 
 import { CRIES } from './cries.ts';
 import { BRAM, HERALD, NAN, RECRUITS } from './folk.ts';
+import { lead } from './lead.ts';
 import { Rng } from './rng.ts';
 import type { CryId, Hero, Person, Prop, Solid, World } from './types.ts';
 import { FIELD, MOON, PLACE, ROAD, ground } from './place.ts';
@@ -310,6 +311,7 @@ export function bonfire(seed: number, heroes = 1): World {
     mourners: [],
     country: null,
     first: null,
+    lead: lead(),
     pell: null,
     upland: null,
     fair: null,

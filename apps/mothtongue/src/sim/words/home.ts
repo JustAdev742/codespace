@@ -153,6 +153,26 @@ export const LOST: readonly { at: number; who: HomeKey; text: string }[] = [
 export const MARL_KNOWS: readonly string[] = ['Give it here. Arms up.', 'There. Have you got everything? You’ve got your *coat*.', 'Down the hill. Don’t stop for anybody.'];
 export const GO_ON: readonly string[] = ['Go *on*.', 'Not for me, either.', 'Your feet know the way. *Follow* them.'];
 
+/** For somebody who isn't getting any nearer to it, whatever it is: from right across the green, once each. */
+export const CALLS = {
+  wall: [['thole', 'Down *here!* By the *cart!* …I’d come to you, but I’m *sat* down.'], ['marl', 'Down the end of the yard with it. Where *Thole* is. He’s the one doing nothing.']],
+  over: [['thole', 'It’s *over*. Now *you* be over.'], ['thole', 'It’s only a wall. I’d get down and *show* you. …I *wouldn’t*.']],
+  back: [['thole', 'It’s still in the *yard*. I can see it from here. It’s not *doing* anything.']],
+  hen: [['teasel', 'Over here! It’s *Dorothy!* She’s got *out!*'], ['fitch', 'She’s meant to be up *here!* With *me!*'], ['teasel', 'You get her round the *middle*. Then you chuck her up to *Fitch*.']],
+  roof: [['fitch', 'I’m on the *roof!* I’m *ready!*'], ['fitch', '*Throw* her! I’ve got my *hands* out!'], ['teasel', 'He’s never caught one *yet*. Chuck her *anyway*.']],
+  basket: [['pomfrey', 'It’s the basket under the *ladder*, love. It won’t *walk*.'], ['pomfrey', 'I’d fetch it myself, only I’m up a *tree*.']],
+  table: [['batch', 'Apples! Over *here!* On the *table!*'], ['pomfrey', 'The long table, by the bread. That’s where apples *go*, in {home}.']],
+  clapper: [['swithin', 'Where’s your *tongue?* You had it a *minute* ago.'], ['swithin', 'I can’t hang a bell with nothing *in* it. …Well. I *can*.']],
+  wedge: [['swithin', 'When you’ve a *minute*. This leg wants a knock.'], ['swithin', 'Fetch that tongue over *here*, and chuck it at the *wedge*.'], ['orrice', 'He means *you*, love. He means the bit of wood. By the *leg*.']],
+  bell: [['swithin', 'Right under her. Just put it *down*.'], ['swithin', 'Under the *bell*. It’s the big one with *{home}* on it.']],
+} as const satisfies Record<string, readonly Line[]>;
+/** And afterwards, when there is hardly anybody left to do it. */
+export const CALLS_AFTER = {
+  down: [['wherry', 'Last *boat!*'], ['wherry', 'Anybody for *over?*']],
+  beach: [['marrow', 'This side! There’s a bit of a *beach!*'], ['sculley', 'It gets *shallower!* It’s *got* to!']],
+  west: [['sculley', 'It’s this *way!* There’s a *fire!*'], ['marrow', 'That’s a *road*, that is. You just go *along* it.']],
+} as const satisfies Record<string, readonly Line[]>;
+
 // ---------------------------------------------------------------- at the water
 
 export const LANDING: readonly Line[] = [
@@ -204,8 +224,8 @@ const all = (v: unknown): string[] => (typeof v === 'string' ? [v] : Array.isArr
 const spoken = (s: string): boolean => /[ .!?…—*]/.test(s);
 export const everyWordOf = (v: unknown): string[] => all(v).filter(spoken);
 /** The part before, and the part after. */
-export const beforeIt = (): string[] => [CLAY, SET_OFF, LIFTED, STILL_THERE, THOLE, HENS, APPLES, WEDGE, BATCH, ORRICE, CLANKED, NOT_YET, RHYMES, GATHER, TOAST.filter((l) => !l.sung)].flatMap(all).filter(spoken);
-export const afterIt = (): string[] => [LOST, MARL_KNOWS, GO_ON, LANDING, MOTH, ASK_AGAIN, GET_ON, CROSSING, OVERBOARD, PARSON_WAITS, HORNS, NO_IT_HASNT, ASHORE].flatMap(all).filter(spoken);
+export const beforeIt = (): string[] => [CLAY, SET_OFF, LIFTED, STILL_THERE, THOLE, HENS, APPLES, WEDGE, BATCH, ORRICE, CLANKED, NOT_YET, CALLS, RHYMES, GATHER, TOAST.filter((l) => !l.sung)].flatMap(all).filter(spoken);
+export const afterIt = (): string[] => [LOST, MARL_KNOWS, GO_ON, LANDING, MOTH, ASK_AGAIN, GET_ON, CROSSING, OVERBOARD, PARSON_WAITS, CALLS_AFTER, HORNS, NO_IT_HASNT, ASHORE].flatMap(all).filter(spoken);
 
 // ---------------------------------------------------------------- all of it at once
 
@@ -222,6 +242,7 @@ export interface HomeWords {
   /** What somebody on a bench thinks of what he said when he hit his thumb, if he said anything. */
   LANGUAGE: string | null;
   NOT_YET: { hen: string; apples: string };
+  CALLS: Readonly<Record<string, readonly Line[]>>;
   BATCH: { hello: Say; idle: Say };
   ORRICE: { hello: Say; idle: Say };
   SWITHIN: Say;
@@ -238,6 +259,6 @@ export interface HomeWords {
 }
 /** As it was, the first time there was anybody. */
 export const HOME: HomeWords = {
-  SET_OFF, LIFTED, STILL_THERE, THOLE, HENS, RHYMES, APPLES, WEDGE, LANGUAGE: null, NOT_YET, BATCH, ORRICE, SWITHIN: [], POMFREY: [], CLANKED, GATHER, TOAST, LOST, STOPS: { teasel: 30.2, over: 31.4 },
+  SET_OFF, LIFTED, STILL_THERE, THOLE, HENS, RHYMES, APPLES, WEDGE, LANGUAGE: null, NOT_YET, CALLS: { ...CALLS, ...CALLS_AFTER }, BATCH, ORRICE, SWITHIN: [], POMFREY: [], CLANKED, GATHER, TOAST, LOST, STOPS: { teasel: 30.2, over: 31.4 },
   MARL_KNOWS, GO_ON, LANDING, MOTH, ASK_AGAIN, GET_ON, CROSSING, OVERBOARD, PARSON_WAITS, HORNS, NO_IT_HASNT, ASHORE,
 };

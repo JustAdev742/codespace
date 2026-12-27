@@ -286,6 +286,7 @@ export class Night {
         break;
       case 'putdown':
       case 'throw':
+      case 'clings':
         input.thump(0.3, 0.25, 70);
         break;
       case 'landed':

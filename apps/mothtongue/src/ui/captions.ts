@@ -336,6 +336,8 @@ export class Captions {
         for (const m of this.split ? [W * 0.25, W * 0.75] : [W * 0.5]) n += (c.on === 'tape' ? 0.5 : 0.35) * under(all, { l: m - (this.split ? W * 0.1 : W * 0.16), r: m + (this.split ? W * 0.1 : W * 0.16), t: H * 0.3, b: H * 0.9 });
     }
     n += 0.2 * Math.min(2, poles.filter((f) => under(f, all) > 0).length);
+    // Nobody can press what they can't read.
+    if (this.tags.some((f) => under(f, all) > 0.04)) n += 1.4;
     // Nor to look at the words instead of at whoever is hearing them.
     for (const f of faces) {
       const u = under(f, all);
@@ -434,8 +436,12 @@ export class Captions {
     return best;
   }
 
-  /** `at` says where on the screen somebody's head is, `clear` and `keep` what has to stay in plain sight, `poles` and `heads` what had better, and `sewn` where there is something in the way already. */
-  update(dt: number, at: (who: number) => Spot | null, clear: Round | null = null, keep: readonly Box[] = [], poles: readonly Box[] = [], sewn: readonly Box[] = [], heads: readonly Box[] = []): void {
+  /** What there is to press, wherever it is tied on. */
+  private tags: Rect[] = [];
+
+  /** `at` says where on the screen somebody's head is, `clear` and `keep` what has to stay in plain sight, `poles` and `heads` what had better, `sewn` where there is something in the way already, and `tags` where there is something to be read. */
+  update(dt: number, at: (who: number) => Spot | null, clear: Round | null = null, keep: readonly Box[] = [], poles: readonly Box[] = [], sewn: readonly Box[] = [], heads: readonly Box[] = [], tags: readonly Box[] = []): void {
+    this.tags = tags.map(rect);
     const full: Rect[] = clear ? [{ l: clear.x - clear.r, r: clear.x + clear.r, t: clear.y - clear.r, b: clear.y + clear.low }] : [];
     full.push(...sewn.map(rect));
     const her = keep.map(rect);

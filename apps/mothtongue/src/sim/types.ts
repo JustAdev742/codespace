@@ -3,6 +3,7 @@ import type { Craft } from './firsthand.ts';
 import type { Country } from './country.ts';
 import type { Mien } from './fire.ts';
 import type { First, Part } from './first.ts';
+import type { Lead } from './lead.ts';
 import type { LoadId } from './load.ts';
 import type { Past } from './past.ts';
 import type { Pell } from './pell.ts';
@@ -592,6 +593,7 @@ export type SimEvent =
   | { type: 'part'; part: Part }
   | { type: 'heft'; hero: number; what: LoadId }
   | { type: 'putdown'; hero: number; what: LoadId; x: number; y: number; z: number }
+  | { type: 'clings'; hero: number }
   | { type: 'throw'; hero: number; what: LoadId }
   | { type: 'landed'; what: LoadId; x: number; y: number; z: number; hard: number }
   /** The wedge has gone in as far as that. */
@@ -657,6 +659,8 @@ export interface World {
   country: Country | null;
   /** And everything there was before any of it. Null, once there isn't. */
   first: First | null;
+  /** The way to whatever is next, for anybody who has lost it. */
+  lead: Lead;
   /** Whoever does the shouting, when there is nobody else. */
   pell: Pell | null;
   /** The pass, and him in it, and three houses. Null, and she isn't there. */

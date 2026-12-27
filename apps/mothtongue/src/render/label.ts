@@ -46,6 +46,15 @@ export class Label {
     return this.out > 0.3 && this.key !== '' ? this.key : null;
   }
 
+  /** Where it is in the picture, if it is: how far across and down, and how big, all as parts of how high the picture is. */
+  on(cam: THREE.PerspectiveCamera): { x: number; y: number; w: number; h: number } | null {
+    if (!this.mesh.visible || this.out < 0.3) return null;
+    const p = this.spare.copy(this.mesh.position).applyMatrix4(cam.matrixWorldInverse);
+    if (p.z > -0.3) return null;
+    const high = 2 * -p.z * Math.tan((cam.fov * Math.PI) / 360);
+    return { x: cam.aspect / 2 + p.x / high, y: 0.5 - p.y / high, w: this.mesh.scale.x / high, h: this.mesh.scale.y / high };
+  }
+
   /** What is sewn on the one that goes with that. */
   sew(key: string, cloth: HTMLCanvasElement): void {
     this.cloths.get(key)?.map.dispose();

@@ -7,12 +7,13 @@ import { pointFor } from './friend.ts';
 import { CORNERED, DEAD, DEAD_TRUTH, DOWN, LAST_WORD, RAISED, WHICH_BIT, account, take } from './lines.ts';
 import { START } from './bonfire.ts';
 import { carryToFire, stepCamp, stepField } from './camp.ts';
-import { stepFirst } from './first.ts';
+import { nextAtHome, stepFirst, told } from './first.ts';
 import { stepCost } from './days.ts';
 import { overTheHill, shepherd } from './drove.ts';
 import { stepFair, stepStage } from './fair.ts';
 import { answering, stepFirsthand } from './firsthand.ts';
 import { stepUpland } from './gap.ts';
+import { stepLead } from './lead.ts';
 import { handle } from './load.ts';
 import { carry, letFly, stepRoad } from './road.ts';
 import { stepTown, moveSolids } from './town.ts';
@@ -347,6 +348,7 @@ export function step(world: World, intents: readonly Intent[]): void {
       Object.assign(h.held, { jump: i.jump, dodge: i.dodge, strike: i.strike, ring: i.ring, glimpse: i.glimpse });
     });
     stepFirst(world, dt);
+    stepLead(world, nextAtHome(world), dt, told(world.first));
     return;
   }
 

@@ -19,6 +19,7 @@ import { ClayRoom, type ClayCast } from './clay.ts';
 import { CitySet } from '../render/cityset.ts';
 import { Colossus } from '../render/colossus.ts';
 import { Adored } from '../render/adored.ts';
+import { Astray } from '../render/astray.ts';
 import { Monument } from '../render/monument.ts';
 import { Grand } from '../render/grand.ts';
 import { Duel } from '../render/duel.ts';
@@ -259,6 +260,7 @@ export class Show {
     this.gold.other = (id) => (id < 0 ? this.heroes[-1 - id] : this.locals?.actors.get(id))?.body ?? null;
     this.duel = new Duel(this.gold.floss);
     this.tags = new Label(this.gold.floss);
+    this.astray = new Astray(this.gold.floss);
     this.spare = new Label(this.gold.floss);
     this.scene.add(this.underfoot.mesh, this.gold.group, this.hoop.group, this.fx.group, this.thread.tag, this.tags.mesh, this.spare.mesh, this.word.group, this.coat.group);
     // Whoever mixed the paint has mixed it by now.
@@ -856,6 +858,8 @@ export class Show {
   private edge = 99;
   /** Keys, on scraps of cloth, tied to whatever wants one. */
   readonly tags: Label;
+  /** For anybody who has lost the thread. */
+  readonly astray: Astray;
   /** On the end of the log where there isn't anybody; and whether anybody would be welcome. */
   readonly spare: Label;
   room = false;
@@ -1162,6 +1166,7 @@ export class Show {
     });
     this.folk.forEach((f) => f.body.reset());
     this.gold.clear();
+    this.astray.clear();
     this.fx.clear();
     for (const t of this.told) t.begin();
     if (this.others) {
@@ -1386,6 +1391,11 @@ export class Show {
     if (f) return f.body.shade.visible ? f.body : null;
     const a = this.locals?.actors.get(who);
     return a?.here ? a.body : null;
+  }
+
+  /** Where there is a label in the picture, which is the only thing that says what to press. */
+  tagsOn(): { x: number; y: number; w: number; h: number }[] {
+    return [this.tags.on(this.cam), this.spare.on(this.cam)].flatMap((b) => (b ? [b] : []));
   }
 
   /** Where the ends of everybody's forks and crooks are in the picture. Words laid across one look like a placard on a stick. */
@@ -1740,6 +1750,7 @@ export class Show {
           }
           const tag = tagOf(world) ?? signOf(world);
           this.tags.update((this.staged && !tag) || this.turning || this.posing ? null : (world.cost ? tag : (world.first?.tag ?? tag)), dt, this.cam, world.heroes[0]?.pos ?? null);
+          this.astray.update(world, at, dt, this.staged !== null || this.turning || this.posing);
           const free = this.room && world.country?.camp?.part === 'field' && !this.turning && !this.posing;
           this.spare.update(free ? { does: 'sit', x: LOGS.friend.x, y: world.ground(LOGS.friend.x, LOGS.friend.z) + LOG + 0.72, z: LOGS.friend.z } : null, dt, this.cam, h.pos);
         }

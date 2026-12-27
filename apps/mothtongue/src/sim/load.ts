@@ -4,7 +4,7 @@
 
 import { emit } from './harm.ts';
 import type { First } from './first.ts';
-import { COOP, TABLE, WEDGE, YARD_WALL, WALL_HIGH, depthAt, hillY, keepOnHill } from './hill.ts';
+import { BELL, COOP, TABLE, WEDGE, YARD_WALL, WALL_HIGH, depthAt, hillY, keepOnHill } from './hill.ts';
 import { THERE } from './there.ts';
 import { floorAt, pushOut } from './solids.ts';
 import type { Hero, Intent, World } from './types.ts';
@@ -40,6 +40,8 @@ export const HEFT: Record<LoadId, { run: number; go: number; lift: number; out: 
 export const REACH = 1.5;
 /** How high she can hold a lamb. */
 export const HELD_UP = 1.62;
+/** How near the bell is near enough to put something down under it. */
+export const UNDER = 2.6;
 const LOWER = 0.38;
 const TOSS = 0.5;
 /** When it leaves her hands. */
@@ -97,10 +99,12 @@ function meant(world: World, h: Hero, l: Load, asked: number): Vec3 | null {
   }
   let best: Vec3 | null = null;
   let least = Infinity;
+  // If there is a label on it that says to throw something at it, then that is what it is going to be thrown at.
+  const sign = f.tag?.does === 'throw' || f.tag?.does === 'strike' ? f.tag : null;
   for (const s of spots) {
     const d = flat(s, h.pos);
     const off = Math.abs(wrap(yawTo(h.pos, s) - asked));
-    if (d > s.far || d < 0.5 || off > s.wide * DEG) continue;
+    if (d > s.far || d < 0.5 || (off > s.wide * DEG && !(sign && flat(sign, s) < 2.6))) continue;
     if (d + off * 2 < least) [best, least] = [s, d + off * 2];
   }
   return best;
@@ -140,6 +144,10 @@ function putDown(world: World, h: Hero, l: Load): void {
   if (l.id === 'basket' && flat(h.pos, TABLE) < 2.5) {
     l.pos = { x: TABLE.x + clamp(h.pos.x - TABLE.x, -0.9, 0.9), y: hillY(TABLE.x, TABLE.z) + TABLE.high, z: TABLE.z };
     l.mode = 'done';
+  } else if (l.id === 'tongue' && world.first?.wedge === 2 && flat(h.pos, BELL) < UNDER) {
+    // Under the bell is under the bell, whichever side of it she is stood.
+    l.pos = { x: BELL.x + clamp(h.pos.x - BELL.x, -0.35, 0.35), y: hillY(BELL.x, BELL.z), z: BELL.z + clamp(h.pos.z - BELL.z, -0.35, 0.35) };
+    l.mode = 'lies';
   } else {
     const at = { x: h.pos.x + f.x * 0.62, y: h.pos.y, z: h.pos.z + f.z * 0.62 };
     pushOut(world, at, 0.22, 0.4);
@@ -148,6 +156,25 @@ function putDown(world: World, h: Hero, l: Load): void {
     l.mode = l.id === 'hen' || l.id === 'goat' ? 'walks' : 'lies';
   }
   emit(world, { type: 'putdown', hero: h.id, what: l.id, x: l.pos.x, y: l.pos.y, z: l.pos.z });
+}
+
+/** Whichever of them that is hanging over. */
+const nearestTo = (f: First, p: { x: number; z: number }): LoadId | null => {
+  const can = f.loads.filter((l) => l.mode === 'lies' || l.mode === 'walks' || l.mode === 'swims').sort((a, b) => flat(a.pos, p) - flat(b.pos, p))[0];
+  return can && flat(can.pos, p) < 1 ? can.id : null;
+};
+/** Over there, and then picks it up. Anybody who pushes her some other way has thought better of it. */
+function fetching(world: World, f: First, h: Hero, i: Intent, out: Intent): void {
+  const to = loadOf(world, f.fetch as LoadId);
+  const push = Math.hypot(i.mx, i.my);
+  const a = to ? wrap(yawTo(h.pos, to.pos) - i.view) : 0;
+  const off = push > 0.3 ? Math.abs(wrap(Math.atan2(-i.mx, i.my) - a)) : 0;
+  if (!to || h.arms || !f.free || !(to.mode === 'lies' || to.mode === 'walks' || to.mode === 'swims') || flat(h.pos, to.pos) > 7 || off > 60 * DEG || h.held.jump) {
+    f.fetch = null;
+    return;
+  }
+  if (push <= 0.3) Object.assign(out, { mx: -Math.sin(a), my: Math.cos(a) });
+  if (within(world, h)?.id === to.id) f.meant.ring = MEANT;
 }
 
 /** Her hands, before anything else gets to hear what they have been asked to do. What comes back is what is left of it. */
@@ -186,7 +213,10 @@ export function handle(world: World, h: Hero, i: Intent, dt: number): Intent {
     const seen = world.cost?.visit ? !['telling', 'again'].includes(world.cost.visit.part) : false;
     if (w.ring > 0 && !l && !weak && !seen) {
       const near = within(world, h);
+      // It says that there is something to be got hold of, and she can't reach it from here. She will go and get it.
+      if (!near && f?.tag?.does === 'lift') f.fetch = nearestTo(f, f.tag);
       if (near) {
+        if (f) f.fetch = null;
         w.ring = 0;
         h.arms = near.id;
         near.mode = 'borne';
@@ -201,6 +231,10 @@ export function handle(world: World, h: Hero, i: Intent, dt: number): Intent {
       w.ring = 0;
       THERE.held(world, h);
       return still();
+    } else if (w.ring > 0 && l?.id === 'goat' && f?.part === 'overboard') {
+      // He has been in there once already. He isn't getting down until he has been seen.
+      w.ring = 0;
+      emit(world, { type: 'clings', hero: h.id });
     } else if (w.ring > 0 && l && (!ON_HER_BACK.has(l.id) || h.deep < 0.2)) {
       w.ring = 0;
       state(h, 'lower');
@@ -221,6 +255,7 @@ export function handle(world: World, h: Hero, i: Intent, dt: number): Intent {
       return still();
     }
   }
+  if (f?.fetch) fetching(world, f, h, i, out);
   if (l) {
     if (pressed('jump') && f) f.asked = f.clock;
     out.jump = out.dodge = out.strike = out.ring = false;

@@ -221,7 +221,7 @@ const WESTWARD: Room = { way: AWAY_WEST, r: 3.6 };
 export type Bounds = 'evening' | 'blank' | 'river';
 const ROOMS: Record<Bounds, readonly Room[]> = {
   evening: [VILLAGE, YARD, GAP, ROWS, { way: [{ x: -14, z: 3.4 }, { x: -18.4, z: 4.3 }], r: 3 }],
-  blank: [BLANK, OUT_AT_THE_GATE, BANKSIDE, { way: [{ x: -58, z: 12 }, { x: -68, z: 11 }], r: 1.3 }],
+  blank: [BLANK, OUT_AT_THE_GATE, BANKSIDE, { way: [{ x: -58, z: 12 }, { x: -68, z: 11 }], r: 2.5 }],
   river: [WATERS, SHORE, WESTWARD],
 };
 const PLACES: Record<Bounds, Place> = { evening: placeOf(ROOMS.evening), blank: placeOf(ROOMS.blank), river: placeOf(ROOMS.river) };

@@ -1471,6 +1471,7 @@ export class Game {
       hoop: show.hoopOn(),
       her: boxes(i, show.herOn(world).map((b) => ({ x: b.x * W, y: b.y * H, w: b.w * H, h: b.h * H }))),
       poles: boxes(i, show.polesOn(world).map(([x, y]) => ({ x: x * W, y: y * H + 15, w: 30, h: 30 }))),
+      tags: boxes(i, show.tagsOn().map((b) => ({ x: b.x * H, y: (b.y + b.h / 2) * H, w: b.w * H, h: b.h * H }))),
       faces: boxes(i, show.faces().map((f) => ({ x: f.x * W, y: (f.y + f.r) * H, w: f.r * 2.2 * H, h: f.r * 2.6 * H }))),
     }));
     const [{ hoop }] = halves as [(typeof halves)[number]];
@@ -1490,6 +1491,7 @@ export class Game {
         ...(n > 1 ? halves.flatMap((p, i) => (p.hoop ? [{ x: p.hoop.x * H + i * W, y: (p.hoop.y + p.hoop.low) * H, w: p.hoop.r * 2 * H, h: (p.hoop.r + p.hoop.low) * H }] : [])) : []),
       ],
       halves.flatMap((p) => p.faces),
+      halves.flatMap((p) => p.tags),
     );
   }
 

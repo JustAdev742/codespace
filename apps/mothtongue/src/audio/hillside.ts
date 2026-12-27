@@ -165,6 +165,9 @@ export class Hillside {
         else if (e.what === 'basket') ears.start('apples', { gain: 0.35, rate: 1.1, wait: 0.15 });
         else this.bits([['goat', 0.6, 1, 0.1], ['splash', 0.5, 1.1, 0.05]]);
         break;
+      case 'clings':
+        this.bits([['goat', 0.7, 1.05, 0]]);
+        break;
       case 'putdown':
         if (e.what === 'tongue') near('iron', e, 0.95);
         else if (e.what === 'hen') near('cluck', e, 0.6, { n: 1 });
