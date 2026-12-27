@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { floorAt, over } from '../sim/solids.ts';
 import type { World } from '../sim/types.ts';
+import { surfaceAt } from '../sim/upland.ts';
 import { clamp, smooth } from '../sim/vec.ts';
 import type { Floss, Strand } from './floss.ts';
 import { tint } from './palette.ts';
@@ -88,8 +89,8 @@ export class Astray {
   private along(world: World, s: number, out: THREE.Vector3): THREE.Vector3 {
     if (!this.way) return out;
     const { x, z } = this.beside(s, this.side, this.q);
-    // Over the wall, if it goes over a wall; and on the water, if it goes over water.
-    const y = Math.max(floorAt(world, x, z, 99), world.first ? 0.02 : -99);
+    // Over the wall, if it goes over a wall, but not over the roof; and on the water, if it goes over water.
+    const y = Math.max(floorAt(world, x, z, world.ground(x, z) + 1.3), world.first ? 0.02 : world.upland ? surfaceAt(x, z) + 0.02 : -99);
     return out.set(x, y + OFF, z);
   }
 

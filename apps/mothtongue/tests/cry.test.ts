@@ -221,6 +221,14 @@ describe('the last man', () => {
     expect(w.ending).toBe('told');
   });
 
+  test('doesn’t sit there all night, if she only walks up and down', () => {
+    const w = beaten(8);
+    run(w, 10, (t) => ({ mx: Math.floor(t) % 2 ? 0.8 : -0.8 }));
+    expect(w.phase).toBe('word');
+    run(w, 6, (t) => ({ mx: Math.floor(t) % 2 ? 0.8 : -0.8 }));
+    expect(w.ending).toBe('told');
+  });
+
   test('tells nobody, if she makes sure of it, and one press is not enough', () => {
     const w = beaten(8);
     const he = w.people[4]!;

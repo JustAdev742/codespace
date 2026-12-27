@@ -403,6 +403,12 @@ function step(world: World, given: readonly Intent[], dt: number): void {
   }
   void dt;
 }
+/** Whether they are all waiting for her to say something, and have been for a while. One of the things there is to say is nobody's business. */
+export function awaited(world: World): boolean {
+  const c = costOf(world);
+  const { told } = company(world);
+  return c.part === 'step' && c.t > c.n + 4 && c.later.length === 0 && c.quiet <= 0.2 && (told < W.TELLS.length || told === W.TELLS.length + 1);
+}
 /** The other side of her door, and then this side of it, on the step. Whoever was stood in front of it has got out of the way. */
 const BEHIND = HERS.u + 0.44;
 function comesOut(world: World, dt: number): void {

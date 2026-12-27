@@ -104,7 +104,7 @@ const pullTag = (key: string): HTMLCanvasElement =>
   }, 2, 9);
 
 /** Whatever anybody can be told to do with whatever is in front of them, and what they do it with. */
-const TAGS = [['lift', 'ring'], ['drop', 'ring'], ['say', 'ring'], ['throw', 'strike'], ['strike', 'strike'], ['jump', 'jump'], ['cut', 'strike'], ['ring', 'ring'], ['pull', 'glimpse'], ['sew', 'ring'], ['hang', 'ring']] as const;
+const TAGS = [['lift', 'ring'], ['drop', 'ring'], ['say', 'ring'], ['throw', 'strike'], ['strike', 'strike'], ['jump', 'jump'], ['dodge', 'dodge'], ['cut', 'strike'], ['ring', 'ring'], ['pull', 'glimpse'], ['sew', 'ring'], ['hang', 'ring']] as const;
 const WITH = new Map<string, (typeof TAGS)[number][1]>(TAGS);
 
 export type Stage = 'dark' | 'clay' | 'sewing' | 'title' | 'play' | 'stopped' | 'closing' | 'album';

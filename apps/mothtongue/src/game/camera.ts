@@ -5,12 +5,12 @@ import { noise3 } from '../render/noise.ts';
 import { outOfIt } from '../sim/harm.ts';
 import { over, wide } from '../sim/solids.ts';
 import { WAKE } from '../sim/step.ts';
-import type { CryId, Hero, World } from '../sim/types.ts';
+import type { CryId, Hero, Solid, World } from '../sim/types.ts';
 import { blocked } from '../sim/glimpse.ts';
 import { STREAM, hillY } from '../sim/hill.ts';
 import { WATER } from '../sim/lie.ts';
 import { PLACE } from '../sim/place.ts';
-import { ARCH, DOCK, GATE, PORT, ROOM, SQUARE, STEPS, quayAt, toTown, townYaw } from '../sim/valley.ts';
+import { ARCH, DOCK, GATE, PORT, ROOM, SQUARE, STEPS, inTown, quayAt, toTown, townYaw } from '../sim/valley.ts';
 import { clamp, flat, forward, lerp, rightOf, smooth, wrap, yawTo, type Vec3 } from '../sim/vec.ts';
 import { SEAT } from '../sim/gap.ts';
 import { gap } from '../sim/upland.ts';
@@ -22,6 +22,8 @@ const BACK = 5;
 /** Nobody has built any of this to last. */
 /** Which way that is, from out here. */
 const FRONT = townYaw(Math.PI);
+/** And which way it is down the steps to the boats. */
+const DOWN = yawTo(inTown(STEPS.u1, 0), inTown(PORT.u, 0));
 const SCENERY: ReadonlySet<string> = new Set(['stagemoon', 'stagefire', 'stageshears', 'stagehorns', 'footlight', 'stall']);
 const NOTHING = 0;
 const WAGON = 1;
@@ -111,6 +113,12 @@ export class Eye {
   private hot = 1.5;
   /** She has gone in at the cottage door, and somebody else is looking after the pictures. */
   private indoors = false;
+  /** What there is near her to be got in the way of. */
+  private close: readonly Solid[] = [];
+  /** For how long she has been stood on the way down to the boats with the wall of it between her and the picture. */
+  private walled = 0;
+  /** How much further down it looks from up there. */
+  private dip = 0;
   /** Once she is out on the road it comes down from wherever the story had it, unless the player has other ideas. */
   private lower: number | null = null;
 
@@ -154,6 +162,7 @@ export class Eye {
   /** Swings gently round until the witness, the hero and the thing behind her are all in the picture. */
   frame(world: World, h: Hero, witness: Vec3, cry: CryId): void {
     if (this.idle < 0.35) return;
+    this.gather(world, h.pos);
     const line = yawTo(witness, h.pos);
     // From behind one shoulder of the line between them: the nearer, unless there is no room to stand there.
     const good = (y: number): number => Math.min(5, this.reach(world, forward(y), this.pitch, 5)) - Math.abs(wrap(y - this.yaw)) * 1.1;
@@ -169,6 +178,7 @@ export class Eye {
    * back to the thing and her face to them; when the player gets their eyes back, that is what they want to be looking at.
    */
   settle(world: World, h: Hero, cry: CryId, shouter: number): void {
+    this.gather(world, h.pos);
     const wide = WIDE[cry] * 0.8;
     const look = { x: h.pos.x, y: h.pos.y + HIGH, z: h.pos.z };
     const pitch = clamp(this.pitch, 0.04, 0.3);
@@ -223,6 +233,7 @@ export class Eye {
   update(world: World, h: Hero, p: Vec3, dt: number): void {
     this.t += dt;
     this.idle += dt;
+    this.gather(world, p);
     this.fidget = Math.max(0, Math.min(0.07, this.fidget) - dt * 0.05);
     const k = (rate: number): number => (this.started ? 1 - Math.exp(-dt * rate) : 1);
     this.at.x += (p.x - this.at.x) * k(20);
@@ -314,6 +325,12 @@ export class Eye {
     this.hot = clamp(Math.hypot(this.at.x, this.at.z) - 0.9, 1.25, 1.9);
     const { u, v } = toTown(this.at.x, this.at.z);
     this.indoors = !world.upland && u > ROOM.u0 && u < ROOM.u1 && v > ROOM.v0 && v < ROOM.v1;
+    // Running down there it is only a wall going by. If she stops it comes round, to look over her down the steps at whatever she is looking at.
+    const below = world.country?.open === true && !world.upland && u > DOCK.u0 && u < STEPS.u1 && v > DOCK.v0 && v < DOCK.v0 + DOCK.landing && this.at.y < SQUARE - 0.4;
+    this.walled = !below ? 0 : this.walled > 0.35 ? 1 : this.started && this.unseen() ? this.walled + dt : 0;
+    if (this.walled > 0.35 && this.idle > 0.35 && (Math.abs(wrap(DOWN - this.yaw)) > 0.5 || this.unseen())) this.hint = { yaw: DOWN, pull: 2.8, left: 0.2 };
+    // The steps come up behind her as steep as a ladder. It has to be up over them already, or it would go round the side.
+    this.dip += ((below ? 0.42 : 0) - this.dip) * k(below ? 7 : 2);
     // With a wall or a fire at its back it steps to whichever side has room, rather than be squeezed.
     this.aside = s ? 0 : this.sidestep(world, h);
     // Leaning on the corner of something it stays there, however fast it is being turned into it.
@@ -336,7 +353,7 @@ export class Eye {
     for (const more of s ? [0] : [0, 0.22, 0.44, 0.66, 0.88, 1.1, 1.3]) {
       // At the bottom of a stair there is only the one way out, and it is nearly straight up.
       if (more > 0.9 && free > 1.6) break;
-      const up = Math.min(more > 0.9 ? 1.42 : 1.25, this.pitch + this.tip + more);
+      const up = Math.min(more > 0.9 ? 1.42 : 1.25, this.pitch + this.tip + this.dip + more);
       let got = this.reach(world, f, up);
       if (!s) for (const q of soon) if (got > 0.9 && more < 0.9 && this.solid(world, q.x, q.y, q.z) === NOTHING) got = Math.min(got, this.reach(world, f, up, this.want, q));
       if (got > free + 0.35) {
@@ -346,7 +363,7 @@ export class Eye {
       if (free >= enough) break;
     }
     this.lift += (lift - this.lift) * k(lift > this.lift ? (lift > 0.9 ? 12 : 7) : 2.2);
-    const pitch = clamp(this.pitch + this.tip + this.lift, -0.32, lift > 0.9 ? 1.42 : 1.25);
+    const pitch = clamp(this.pitch + this.tip + this.dip + this.lift, -0.32, lift > 0.9 ? 1.42 : 1.25);
     const cp = Math.cos(pitch);
     const bx = -f.x * cp;
     const by = Math.sin(pitch);
@@ -433,6 +450,7 @@ export class Eye {
 
   /** Put down somewhere new, with room behind it: looking the way she is, or as near to that as there is room for. */
   open(world: World, h: Hero): void {
+    this.gather(world, h.pos);
     const at = { x: h.pos.x, y: h.pos.y + HIGH, z: h.pos.z };
     let most = 0;
     for (const off of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4, 1.75, -1.75, 2.1, -2.1]) {
@@ -461,7 +479,7 @@ export class Eye {
 
   /** The least it has to step aside to have room behind her, now and where she will be in a moment. */
   private sidestep(world: World, h: Hero): number {
-    const pitch = clamp(this.pitch + this.tip, 0, 0.6);
+    const pitch = clamp(this.pitch + this.tip + this.dip, 0, 0.6);
     // A giant wants a good deal more of it than she does.
     const enough = this.tall ? 8.6 : 4.2;
     const step = this.tall ? 0.28 : 0.14;
@@ -612,9 +630,19 @@ export class Eye {
     return u > STEPS.u0 - 0.2 && u < STEPS.u1 + 0.2 && v > inner - 0.24 && v < inner + 0.32;
   }
 
+  /** Whether that wall is all there is to be seen of her. */
+  private unseen(): boolean {
+    const head = this.at.y + 1.4;
+    for (let k = 1; k < 24; k++) {
+      const t = k / 24;
+      if (this.stair(lerp(this.at.x, this.pos.x, t), lerp(head, this.pos.y, t) + 0.15, lerp(this.at.z, this.pos.z, t))) return true;
+    }
+    return false;
+  }
+
   /** Whether the camera could be here. A wagon or a house it can look through, thanks to the moths, but not from the middle of. */
   private solid(world: World, x: number, y: number, z: number, room = 0.24): typeof NOTHING | typeof WAGON | typeof WALL {
-    if (world.first) return y < Math.max(about(hillY, x, z, HILL), STREAM) + 0.28 ? WALL : this.among(world, x, y, z, room);
+    if (world.first) return y < Math.max(about(hillY, x, z, HILL), STREAM) + 0.28 ? WALL : this.among(x, y, z, room);
     const abroad = world.country?.open === true;
     const ground = abroad ? about(world.ground, x, z) : world.ground(x, z);
     if (y < ground + 0.28) return WALL;
@@ -627,7 +655,7 @@ export class Eye {
     // Once the fighting is over it can go by a hand's breadth above.
     if (d > world.radius - 0.1 && d < world.radius + 1.6 && y < ground + (this.round === null ? 1.75 : 1.5) && !(abroad && Math.hypot(x - PLACE.gate.x, z - PLACE.gate.z) < 1.7)) return WALL;
     if (d < this.hot && y < 3.6) return WALL;
-    return this.among(world, x, y, z, room);
+    return this.among(x, y, z, room);
   }
 
   /** On the other side of the water-gate from her, all there is to be seen of anybody is iron. */
@@ -638,17 +666,23 @@ export class Eye {
     return u < line !== toTown(this.hub.x, this.hub.z).u < line;
   }
 
-  /** And whatever has been put there. */
-  private among(world: World, x: number, y: number, z: number, room: number): typeof NOTHING | typeof WAGON | typeof WALL {
-    let what: typeof NOTHING | typeof WAGON = NOTHING;
-    const most = Math.max(room, 0.24);
-    for (const s of world.solids) {
-      if (s.low || y > s.y1 + 0.2 || y < s.y0 - 0.2 || wide(s, x, z, most)) continue;
+  /** Whatever there is anywhere near her that it would mind being in the middle of. It is going to ask a great many times. */
+  private gather(world: World, at: { x: number; z: number }): void {
+    this.close = world.solids.filter((s) => {
+      if (s.low || Math.hypot(s.x - at.x, s.z - at.z) > 13.5 + Math.max(s.r, Math.hypot(s.hx, s.hz))) return false;
       // Posts, sheaves and scarecrows are too slight to stop a camera, and the moths see to them.
       // The brazier isn't: nobody wants to look out of the middle of a fire.
       // It can go round behind the scenes, and see through them.
-      const slight = SCENERY.has(s.id) || s.id !== 'brazier' && (s.r > 0 ? s.r < 0.6 : !s.blocks && !s.stand);
-      if (slight) continue;
+      return !(SCENERY.has(s.id) || (s.id !== 'brazier' && (s.r > 0 ? s.r < 0.6 : !s.blocks && !s.stand)));
+    });
+  }
+
+  /** And whatever has been put there. */
+  private among(x: number, y: number, z: number, room: number): typeof NOTHING | typeof WAGON | typeof WALL {
+    let what: typeof NOTHING | typeof WAGON = NOTHING;
+    const most = Math.max(room, 0.24);
+    for (const s of this.close) {
+      if (y > s.y1 + 0.2 || y < s.y0 - 0.2 || wide(s, x, z, most)) continue;
       const through = s.stand || HOUSE.has(s.id);
       if (!over(s, x, z, through || s.r > 0 ? 0.24 : room)) continue;
       if (!through) return WALL;

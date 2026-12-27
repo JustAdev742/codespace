@@ -2,10 +2,12 @@ import { describe, expect, test } from 'vitest';
 import { Eye } from '../src/game/camera.ts';
 import { SKILLS, Tester } from '../src/player/tester.ts';
 import { PLACE, bonfire } from '../src/sim/bonfire.ts';
+import { openAt } from '../src/sim/later.ts';
 import { percept } from '../src/sim/percept.ts';
 import { over } from '../src/sim/solids.ts';
 import { step } from '../src/sim/step.ts';
 import { DT, type World } from '../src/sim/types.ts';
+import { DOCK, SQUARE, STEPS, inTown, toTown } from '../src/sim/valley.ts';
 import { forward, rightOf, wrap, yawTo } from '../src/sim/vec.ts';
 
 /** What the camera is in the middle of, if it is in the middle of anything. */
@@ -52,6 +54,33 @@ describe('the camera', () => {
       expect(astray / frames).toBeLessThan(0.12);
       expect(squeezed).toBeLessThanOrEqual(1);
     }
+  });
+
+  // The way down to the boats has a wall up the side of it. It used to be all there was to see of anybody who stopped there.
+  test('has her in the picture wherever she stops on the way down to the boats, whichever way it was left pointing', () => {
+    const w = openAt(new URLSearchParams('at=town&seed=3')) as World;
+    const h = w.heroes[0]!;
+    const inner = DOCK.v0 + DOCK.landing;
+    const hidden = (eye: Eye, up: number): boolean => {
+      for (let k = 1; k < 60; k++) {
+        const t = k / 60;
+        const [x, y, z] = [eye.pos.x + (h.pos.x - eye.pos.x) * t, eye.pos.y + (h.pos.y + up - eye.pos.y) * t, eye.pos.z + (h.pos.z - eye.pos.z) * t];
+        const { u, v } = toTown(x, z);
+        if (y < w.ground(x, z) - 0.02 || (u > STEPS.u0 && u < STEPS.u1 && v > inner - 0.06 && v < inner + 0.12 && y < SQUARE + 0.2)) return true;
+      }
+      return false;
+    };
+    const lost: string[] = [];
+    for (const u of [-8.8, -8, -7.2, -6.6, -6.2, -5.8, -5.2, -4.6])
+      for (let k = 0; k < 12; k++) {
+        const p = inTown(u, DOCK.v0 + 0.62);
+        h.pos = { x: p.x, y: w.ground(p.x, p.z), z: p.z };
+        h.vel = { x: 0, y: 0, z: 0 };
+        const eye = new Eye((k / 12) * Math.PI * 2);
+        for (let i = 0; i < 180; i++) eye.update(w, h, h.pos, DT);
+        if (hidden(eye, 0.95) && hidden(eye, 1.4)) lost.push(`${u}, ${k * 30}°`);
+      }
+    expect(lost).toEqual([]);
   });
 
   test('is never in the middle of anything, whatever she gets up to', () => {

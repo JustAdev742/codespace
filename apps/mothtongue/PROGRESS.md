@@ -273,10 +273,24 @@ What is worse than I would want, or not known:
 
 What is worse than I would want, or not known:
 
-- Nobody has played it, on anything. No real gamepad and no real phone has been near it, and there is no graphics card here, so I have never seen how fast it goes. I count what is drawn instead.
+- Nobody had played it when this was ticked. The first person who did got stuck, which is the next part. No real gamepad has been near it, and there is no graphics card here, so I have never seen how fast it goes. I count what is drawn instead.
 - Nobody has heard it.
 - It is the same three valleys with other words in them. There is nowhere in a second life that wasn't there in the first.
 - One frame can go over: with the biggest stone there can be in the square, being picked up in front of it is 1.6 million triangles, for one frame, while somebody's picture is being sewn.
 - The fingers are still a bit long close to, and a raised arm pulls its coat into a sheet.
 - There is no split screen on a phone. A phone is for one.
 - How much room a real phone will give it, I don't know. The 0.81 GB is from a pretend one, and a browser from before the spring of 2025 needs about a sixth more.
+
+## Afterwards: somebody played it, and got stuck in the first part
+
+It was the game's fault. Every test player so far had known the way, and nobody had ever tried it without.
+
+- [x] **The bench says what to do.** The tag on the stamp said to click when it had to be held, there was no tag at all on glass, and a name had to be tapped twice in the same place on a wall that moved after the first tap. The tags say up and down, tap, tap again and hold now, however short a push is it counts, and a tap doesn't move the wall. Eight names out of eight picked by finger on a pretend phone.
+- [x] **The first evening can't be got stuck in.** Four places where it could not be finished at all: the clapper dropped in the yard with nothing to show where it was, Marl stopped behind a wall with the Tongue in her hands, a river with no way out of it, and a goat put down on the beach before anybody had seen him. `tests/lost.test.ts`, thirteen tests; and 180 players who do things at random all got through it.
+- [x] **Whoever is lost is shown the way, from there to the end.** When somebody has been getting nowhere for about twelve seconds a gold thread runs along the ground to whatever is next, and whatever there is to be done has a label on it with the key or the patch that does it. `tests/stranger.test.ts` plays every part after the first evening with somebody who knows nothing else.
+  - Twenty-four whole lives by players who also do things at random in between, in 35 to 51 minutes. Twenty-two of them got to the end, and the other two found two more places: a last man who would have sat there all night for somebody who kept walking up and down, and a witness who had been knocked back into the very thing they were being asked about, and couldn't see it from there. Both of those get to the end now, and there is a test for each.
+  - Nobody who knows the way is shown it: not once in twelve whole lives. `tests/whole.test.ts` counts, in a thirteenth.
+- [x] **She is in the picture all the way down to the boats.** The steps have a wall up one side, and stopping there with the wrong thing in view left nothing on the page but the wall: 41 times out of 216, and none now. The camera was then laid over the old one, step by step, in ten other parts of the game, and it is the same one to a millionth of a metre.
+- [x] All the rules still take about a minute: 329 tests in 72 seconds.
+
+Not known: whether it is enough. It has been tried by test players who can see the thread and read the labels, and that isn't the same as somebody who has never seen the game.

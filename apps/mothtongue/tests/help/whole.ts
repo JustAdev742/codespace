@@ -28,6 +28,8 @@ export interface Whole {
   so: Nights;
   /** The last thing that happened. */
   last: SimEvent | null;
+  /** Every time the thread was got out for somebody who knew the way, and what it was for. */
+  shown: string[];
 }
 
 export function wholeLife(o: { seed: number; home: number; puts?: number; skill?: keyof typeof SKILLS; manner?: Errands; wants?: Wants; past?: readonly Past[]; hears?: (e: SimEvent, where: string, w: World) => void }): Whole {
@@ -36,11 +38,15 @@ export function wholeLife(o: { seed: number; home: number; puts?: number; skill?
   let so: Nights = { ...unheardOf(seed), home, ...(past.length ? { past } : {}) };
   const parts: Whole['parts'] = [];
   let last: SimEvent | null = null;
+  const shown: string[] = [];
   const until = (name: string, w: World, over: (w: World, e: readonly SimEvent[]) => string | null): string => {
     const who = new Somebody(seed, skill, w.heroes[0]!.view, true, manner);
     if (o.wants) who.back(o.wants);
+    let out = false;
     for (let i = 0; i < 1200 * 60; i++) {
       step(w, [who.play(w, 1 / 60)]);
+      if (w.lead.way && !out) shown.push(`${name}: ${w.lead.what}`);
+      out = w.lead.way !== null;
       const all = [...w.events];
       w.events.length = 0;
       for (const e of all) {
@@ -79,7 +85,7 @@ export function wholeLife(o: { seed: number; home: number; puts?: number; skill?
       return null;
     });
     so = soFar(w, so);
-    if (go === 'over') return { parts, so, last };
+    if (go === 'over') return { parts, so, last, shown };
     w = onward(so, 1, ['road', 'dusk', 'chair', 'linen'].includes(go) ? null : go);
   }
   throw new Error('It goes on for ever.');

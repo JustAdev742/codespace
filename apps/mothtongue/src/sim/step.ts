@@ -7,13 +7,14 @@ import { pointFor } from './friend.ts';
 import { CORNERED, DEAD, DEAD_TRUTH, DOWN, LAST_WORD, RAISED, WHICH_BIT, account, take } from './lines.ts';
 import { START } from './bonfire.ts';
 import { carryToFire, stepCamp, stepField } from './camp.ts';
-import { nextAtHome, stepFirst, told } from './first.ts';
+import { stepFirst, told } from './first.ts';
 import { stepCost } from './days.ts';
 import { overTheHill, shepherd } from './drove.ts';
 import { stepFair, stepStage } from './fair.ts';
 import { answering, stepFirsthand } from './firsthand.ts';
 import { stepUpland } from './gap.ts';
 import { stepLead } from './lead.ts';
+import { nextOf } from './next.ts';
 import { handle } from './load.ts';
 import { carry, letFly, stepRoad } from './road.ts';
 import { stepTown, moveSolids } from './town.ts';
@@ -74,6 +75,8 @@ export const HEARD = 5.8;
 export const UNHEARD = 2.4;
 /** How long it takes her to say the only thing she ever says. */
 const SAYS = 1.45;
+/** And how long he will sit there, waiting to see whether she is going to. */
+const SITS = 14;
 /** When he has got his breath enough to start telling it. */
 export const TELLS = 1.9;
 /** One of his lines, and one bar of the tune it goes to. */
@@ -149,7 +152,8 @@ function theWord(world: World, h: Hero, i: Intent, dt: number): void {
     }
   } else if (p.hold > 0 && world.phaseT > p.hold) {
     p.hold = 0;
-  } else if (mine && d > 9) {
+  } else if (mine && (d > 9 || (world.phaseT > SITS && p.hold === 0))) {
+    // Too far off to say anything. Or she is still walking up and down, and he isn't going to sit there all night.
     letGo(world, h, p, false);
   }
 }
@@ -316,6 +320,10 @@ function finish(world: World): void {
 
 /** One sixtieth of a second. The same inputs from the same start always give the same night. */
 export function step(world: World, intents: readonly Intent[]): void {
+  goOn(world, intents);
+  if (!world.waiting) stepLead(world, nextOf(world), DT * world.pace, world.first !== null && !world.cost && told(world.first));
+}
+function goOn(world: World, intents: readonly Intent[]): void {
   world.clock++;
   // Alone, the world holds its breath with her. With a friend it doesn't: they are doing the framing.
   const alone = world.heroes.length === 1;
@@ -348,7 +356,6 @@ export function step(world: World, intents: readonly Intent[]): void {
       Object.assign(h.held, { jump: i.jump, dodge: i.dodge, strike: i.strike, ring: i.ring, glimpse: i.glimpse });
     });
     stepFirst(world, dt);
-    stepLead(world, nextAtHome(world), dt, told(world.first));
     return;
   }
 

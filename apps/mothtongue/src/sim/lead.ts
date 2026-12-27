@@ -19,6 +19,8 @@ export interface Next {
   near: number;
   /** The way there, if there is only the one, and it isn't round anything. */
   by?: readonly P[];
+  /** How long it is before anybody would want telling. Twelve seconds, unless there is something to look at. */
+  after?: number;
 }
 
 export interface Lead {
@@ -35,30 +37,37 @@ export interface Lead {
   idle: number;
   /** How often there has been any call for it. Nobody has as much patience with a thing the second time. */
   times: number;
+  /** Everywhere she has got to, whether or not she was shown. */
+  been: string[];
 }
 
-export const lead = (): Lead => ({ what: '', lost: 0, far: Infinity, nearing: 0, way: null, t: 0, idle: 0, times: 0 });
+export const lead = (): Lead => ({ what: '', lost: 0, far: Infinity, nearing: 0, way: null, t: 0, idle: 0, times: 0, been: [] });
 
 const PATIENCE = 12;
-const AGAIN = 7;
+const AGAIN = 7 / 12;
 /** Anybody who isn't going anywhere at all doesn't know where to go. */
 const STANDING = 1.6;
 /** Nobody keeps on at somebody who doesn't want telling. */
 const IGNORED = 15;
 
-/** From where she is, along something that goes the right way already. */
-function along(by: readonly P[], h: Hero, to: P): P[] {
-  if (by.length < 2) return [to];
-  const o = onWay(by, h.pos.x, h.pos.z);
+/** Which length of it is nearest to there. */
+function lengthOf(by: readonly P[], p: P): number {
+  const o = onWay(by, p.x, p.z);
   let k = 0;
   let least = Infinity;
   for (let i = 0; i < by.length - 1; i++) {
     const q = onWay([by[i] as P, by[i + 1] as P], o.x, o.z).d;
     if (q < least - 1e-6) [least, k] = [q, i];
   }
+  return k;
+}
+/** From where she is, along something that goes the right way already, or would if she turned round. */
+function along(by: readonly P[], h: Hero, to: P): P[] {
+  if (by.length < 2) return [to];
+  const [a, b] = [lengthOf(by, h.pos), lengthOf(by, to)];
+  const between = a <= b ? by.slice(a + 1, b + 1) : by.slice(b + 1, a + 1).reverse();
   // Not back to the middle of it first, and then on. She can cut the corner.
-  const rest = by.slice(k + 1).filter((p) => flat(p, h.pos) > 2.5);
-  return [...rest, to];
+  return [...between.filter((p) => flat(p, h.pos) > 2.5), to];
 }
 
 /** Nobody walks round a green in squares. */
@@ -86,6 +95,17 @@ function left(way: readonly P[], h: Hero): number {
   return least;
 }
 
+/** How far it is by the road, whatever a crow would make of it. A road that doubles back is still going there. */
+function byRoad(by: readonly P[], h: Hero, to: P): number {
+  let far = 0;
+  let from: P = h.pos;
+  for (const p of along(by, h, to)) {
+    far += flat(from, p);
+    from = p;
+  }
+  return far;
+}
+
 /** `told` is whether somebody is in the middle of telling her, which is not the same as not knowing. */
 export function stepLead(world: World, to: Next | null, dt: number, told = false): void {
   const l = world.lead;
@@ -93,7 +113,8 @@ export function stepLead(world: World, to: Next | null, dt: number, told = false
   if ((to?.what ?? '') !== l.what) Object.assign(l, { what: to?.what ?? '', lost: 0, far: Infinity, nearing: 0, way: null, t: 0, idle: 0 });
   if (!to) return;
   const straight = flat(h.pos, to);
-  const d = l.way ? left(l.way, h) : straight;
+  if (straight < to.near && !l.been.includes(to.what)) l.been.push(to.what);
+  const d = l.way ? left(l.way, h) : to.by ? byRoad(to.by, h, to) : straight;
   l.nearing += (clamp(l.far === Infinity ? 0 : (l.far - d) / dt, -6, 6) - l.nearing) * Math.min(1, dt * 1.6);
   l.far = d;
   const getting = l.nearing > 0.7;
@@ -105,7 +126,7 @@ export function stepLead(world: World, to: Next | null, dt: number, told = false
     l.far = Infinity;
   };
   if (!l.way) {
-    if (l.lost < (l.times ? AGAIN : PATIENCE) || straight < to.near + 0.1) return;
+    if (l.lost < (to.after ?? PATIENCE) * (l.times ? AGAIN : 1) || straight < to.near + 0.1) return;
     l.times++;
     l.idle = 0;
     go();

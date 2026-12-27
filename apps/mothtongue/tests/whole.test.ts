@@ -13,7 +13,7 @@ test('one whole life, from the yard to the bell; and nobody says where she is fr
   let rung = 0;
   const slips: string[] = [];
   const said: string[] = [];
-  const { parts, so, last } = wholeLife({
+  const { parts, so, last, shown } = wholeLife({
     seed: 3,
     home,
     puts,
@@ -41,6 +41,9 @@ test('one whole life, from the yard to the bell; and nobody says where she is fr
   expect(so.home).toBe(home);
   expect(rung).toBe(1);
   expect(last).toMatchObject({ type: 'cost', act: 'go', part: 'over' });
+  // It is only for people who are lost. Anybody might stand about in the pass, listening to what is being said of them.
+  expect(shown.filter((s) => s !== 'hills: fire')).toEqual([]);
+  expect(shown.length).toBeLessThan(2);
   // Somebody who never stops to look at anything still can't do it in less than this.
   expect(parts.reduce((s, p) => s + p.secs, 0) / 60).toBeGreaterThan(20);
 }, 120_000);

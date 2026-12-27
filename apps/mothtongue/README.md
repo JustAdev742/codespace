@@ -73,6 +73,24 @@ The keys go by where they are on the keyboard, not by the letter on them. A phon
 up: the picture lies on its side for you. On an iPhone, "Add to Home Screen" gives you the whole of the
 glass, and the switch on the side turns the sound off.
 
+## If you don't know where to go
+
+Wait a moment. When you haven't been getting anywhere for a while, a gold thread runs along the ground to whatever is next,
+and what there is to do there has a label on it with the key, the button or the patch that does it.
+
+If you would rather be told, this is the first evening:
+
+1. **The clay.** Light the lamp. Move slowly up and down over the lump until it is smooth. Choose any name you like: click on it,
+   or tap it once and then once more. Then hold the button or your finger down until it has gone all the way in, and wait for it to cool.
+2. **The yard.** Pick up the iron clapper, throw it over the wall with the hitting button, and jump over after it. Or carry it round the end.
+3. **The green.** Three things, in any order, and all of them are needed. Pick up the hen and throw her up to the boy on the hen-house
+   roof. Carry the basket of apples from the foot of the ladder to the long table. Throw the clapper at the wedge by the bell, twice,
+   and when that has come out put the clapper down under the bell.
+4. **The hill.** Once it is tied to your back, go out at the gate and down to the ferry. Answer the ferrywoman by ringing, and step
+   aboard. After that it is the goat: pick him up, and carry him out.
+
+If you shut the page it starts again from the beginning of the part you were in, so nothing much is lost.
+
 ## Checks
 
 ```bash
@@ -83,7 +101,8 @@ All the rules, with no graphics. It takes about a minute, and the longest of the
 end. Three test players of different abilities fight 72 nights
 using only what a person could see on the screen, and a fourth fights 16 more with two thumbs on a pane of glass.
 Others walk the road, listening, running ahead, ringing at people or putting their lamps out, and have breakfast.
-Three more smooth the clay, choose a name, do what they are asked in the village and get themselves across a river.
+Three more smooth the clay, choose a name, do what they are asked in the village and get themselves across a river. And one
+has no idea what any of it is, and goes by the thread and the labels, right to the end.
 
 ```bash
 npm run typecheck

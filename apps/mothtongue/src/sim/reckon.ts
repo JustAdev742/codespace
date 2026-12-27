@@ -43,6 +43,8 @@ export interface Visit {
   who: number;
   /** Who has paid. */
   paid: AnyKey[];
+  /** Where they saw it from, and where she was. */
+  seat: { x: number; z: number };
   at: Vec3;
   yaw: number;
   n: number;

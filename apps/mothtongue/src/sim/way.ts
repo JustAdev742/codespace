@@ -36,6 +36,9 @@ const IN_TOWN: Chart = (() => {
     out: 1.6,
   };
 })();
+/** Whether that is in the field, where the only wall there is goes all the way round. */
+const inField = (world: World, p: { x: number; z: number }): boolean => Math.hypot(p.x, p.z) < world.radius + 0.6;
+
 /** The hill is bigger than the town is, and nothing on it is as fiddly. */
 function onTheHill(world: World, from: { x: number; z: number }, to: { x: number; z: number }): Chart {
   const CELL = 0.44;
@@ -44,7 +47,7 @@ function onTheHill(world: World, from: { x: number; z: number }, to: { x: number
     cell: (p) => square((p.x - x0) / CELL, (p.z - z0) / CELL),
     at: (k) => ({ x: x0 + (k % SIDE) * CELL, z: z0 + Math.floor(k / SIDE) * CELL }),
     high: (x, z) => world.ground(x, z),
-    room: (x, z) => (world.place ? world.place.within(x, z) : roomAt(x, z, (world.first as NonNullable<World['first']>).bounds)),
+    room: (x, z) => (world.place ? world.place.within(x, z) : world.first ? roomAt(x, z, world.first.bounds) : world.radius - Math.hypot(x, z)),
     wet: (x, z) => world.first !== null && world.ground(x, z) < STREAM - 0.5,
     out: 1.75,
   };
@@ -63,7 +66,7 @@ export function straight(world: World, from: { x: number; z: number }, to: { x: 
 
 /** A way there on foot, from here, round whatever is in the way. */
 export function wayTo(world: World, from: { x: number; z: number }, to: { x: number; z: number }, wading = false): { x: number; z: number }[] {
-  const chart = world.first || world.place ? onTheHill(world, from, to) : IN_TOWN;
+  const chart = world.first || world.place || (inField(world, from) && inField(world, to)) ? onTheHill(world, from, to) : IN_TOWN;
   const { at } = chart;
   const solids = world.solids.filter((s) => !s.low && s.y1 > -30 && flat(s, at(SIDE * (SIDE >> 1) + (SIDE >> 1))) < 40);
   const height = new Float32Array(SIDE * SIDE);

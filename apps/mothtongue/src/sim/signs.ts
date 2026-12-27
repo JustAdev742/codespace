@@ -1,17 +1,22 @@
 // What there is to be done, and what to. There is only ever the one sign, on whichever thing it is; and it is only up
 // when she is near enough to be wondering.
 
+import { howIs } from './back.ts';
+import { awaited } from './chair.ts';
 import { FRAMES } from './city.ts';
+import { soul } from './country.ts';
 import { BELL, depthAt, hillY } from './hill.ts';
 import { HUNG, atHung } from './linen.ts';
 import type { Load } from './load.ts';
+import { heaves } from './next.ts';
 import { atFrame } from './tenter.ts';
 import type { World } from './types.ts';
-import { inTown } from './valley.ts';
+import { DOCK, PORT, SQUARE, inTown } from './valley.ts';
 import { flat, forward, yawTo } from './vec.ts';
+import { BY_THE_WATER } from './words/gap.ts';
 
 export interface Sign {
-  does: 'lift' | 'ring' | 'say' | 'pull' | 'sew' | 'hang';
+  does: 'lift' | 'ring' | 'say' | 'pull' | 'sew' | 'hang' | 'strike' | 'dodge';
   x: number;
   y: number;
   z: number;
@@ -39,6 +44,8 @@ const back: For = (world) => {
     return at && { does: 'say', ...at, size: 0.8 };
   }
   if (v.part !== 'telling' && v.part !== 'again') return null;
+  // It is hanging off her, and she can't see it from there. Everybody else can.
+  if (howIs(v) === 'pull') return t > 9 && !h.pull && h.state === 'move' ? { does: 'pull', x: h.pos.x + Math.cos(h.yaw) * 0.62, y: h.pos.y + 1.0, z: h.pos.z - Math.sin(h.yaw) * 0.62, size: 0.75 } : null;
   if (v.piece.said.truth.prop === 'river') return depthAt(h.pos.x, h.pos.z) > 0.12 && h.grounded ? { does: 'ring', x: h.pos.x + Math.cos(h.yaw) * 0.62, y: h.pos.y + 1.0, z: h.pos.z - Math.sin(h.yaw) * 0.62, size: 0.8 } : null;
   if (v.thing === '' || h.arms) return null;
   const l = ((world.first?.loads ?? world.upland?.loads ?? []) as Load[]).find((q) => q.id === v.thing);
@@ -85,8 +92,33 @@ const linen: For = (world) => {
   return !v.hung ? { does: 'hang', ...at } : c.t - c.n > 9 ? { does: 'ring', ...at } : null;
 };
 
-const SIGNS: { back: For; city: For; chair: For; linen: For } = { back, city, chair: () => null, linen };
+/** She has never had to open her mouth before. */
+const chair: For = (world) => {
+  const h = world.heroes[0];
+  return h && awaited(world) ? { does: 'say', x: h.pos.x + Math.cos(h.yaw) * 0.62, y: h.pos.y + 1.78, z: h.pos.z - Math.sin(h.yaw) * 0.62, size: 0.8 } : null;
+};
+const SIGNS: { back: For; city: For; chair: For; linen: For } = { back, city, chair, linen };
+
+/** Somebody who has said as much as she is going to about wanting to be carried. */
+const byTheWater: For = (world) => {
+  const h = world.heroes[0];
+  if (!h || !world.upland || world.phase !== 'pass' || world.upland.answer !== null || h.arms || h.state !== 'move') return null;
+  const { pos, turns, act } = soul(world, 'ounce');
+  if (act === 'ride' || flat(pos, h.pos) > 2.6 || (turns < BY_THE_WATER.length && !(world.lead.what === 'ounce' && world.lead.been.includes('ounce') && world.lead.times > 0))) return null;
+  // Out to one side. Whoever is looking has got somebody stood right in front of her.
+  const d = flat(pos, h.pos) || 1;
+  const [ox, oz] = [(pos.z - h.pos.z) / d, -(pos.x - h.pos.x) / d];
+  return { does: 'lift', x: pos.x - ox * 0.95, y: pos.y + 1.5, z: pos.z - oz * 0.95, size: 0.9 };
+};
+/** And a gate that somebody has been stood looking at for a while. */
+const byTheGate: For = (world) => {
+  const h = world.heroes[0];
+  const does = h ? heaves(world, h) : null;
+  return does && { does, x: THE_GATE.x, y: SQUARE - 0.1, z: THE_GATE.z, size: 1.35 };
+};
+/** The half of it that she isn't stood in front of. */
+const THE_GATE = inTown(PORT.u + 0.25, DOCK.v0 + 2.5);
 
 export function signOf(world: World): Sign | null {
-  return world.cost ? SIGNS[world.cost.scene](world) : null;
+  return world.cost ? SIGNS[world.cost.scene](world) : (byTheWater(world) ?? byTheGate(world));
 }

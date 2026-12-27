@@ -262,6 +262,8 @@ function herOffer(world: World, hero: Hero, taken: readonly Knot[]): Offer | nul
 function offers(world: World, hero: Hero): Offer[] {
   const out: Offer[] = [];
   const crowd = Math.max(1, world.people.filter((p) => p.kind === 'recruit' && p.state !== 'gone' && p.state !== 'flee').length);
+  // There is only one of them that somebody has paid to hear about. The others are only there to be wrong.
+  const asked = world.cost?.scene === 'back' ? world.cost.visit?.thing : null;
   for (const prop of world.props) {
     if (!prop.on || prop.cry === hero.cry?.id) continue;
     const audience = fresh(world, prop.cry);
@@ -297,7 +299,7 @@ function offers(world: World, hero: Hero): Offer[] {
         if (!best || score > best.score) best = { prop, cry: prop.cry, pos, witness: p.id, score };
       }
     }
-    if (best) out.push(best);
+    if (best) out.push(prop.id === asked ? { ...best, score: best.score + 20 } : best);
   }
   return out.sort((a, b) => b.score - a.score);
 }

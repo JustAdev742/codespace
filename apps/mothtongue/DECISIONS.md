@@ -456,3 +456,14 @@ One line each, newest last. Later plot is left out on purpose.
 - The stream in the pass gets out of her way too, if rivers do.
 - On a page that is a good deal wider than it is high, the picture at the fire hangs to one side, and the other side is for words.
 - What is written on the things there are to do at a fire is whatever is on the keys that do them.
+- Somebody who hasn't got any nearer to anything for twelve seconds is shown the way, by a gold thread along the ground. Whoever is getting on with it never finds out that it is there.
+- The thread only says where. What to do about it when they get there is up to them, and it has nothing to say about that.
+- If there are three things to be done and somebody has stopped after two, it is a neighbour who shouts across about it.
+- Whatever has been put down somewhere silly has a label on it, every time, and not only the first.
+- Pressing what a label says from a few steps off goes over there and does it.
+- The goat won't be put down until somebody has seen him. He holds on.
+- You can climb out of the river wherever there is something to climb out on to.
+- However short a push on the stamp is, the clay stays where it was pushed to. Three little ones are as good as a long one.
+- On the way down to the boats the camera comes round and looks along the steps, unless somebody has hold of it.
+- The last man gives her fourteen seconds to say something, and then he goes and tells it anyway.
+- Whoever saw it goes back to where they saw it from, however far they have been knocked, and the ring they are asking for is always one of the ones that are there.

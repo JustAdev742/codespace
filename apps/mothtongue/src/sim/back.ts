@@ -143,7 +143,7 @@ export function visitDay(seed: number, heroes: number, kept: Cost, lives: Life[]
     Object.assign(s, { post: { ...at, yaw: yawTo(at, seat), seat: 0 }, pos: down(w, at.x, at.z), vel: { x: 0, y: 0, z: 0 }, yaw: yawTo(at, seat), act: 'listen', st: 0, to: null, has: null });
   });
 
-  const visit: Visit = { piece, part: 'telling', who, paid, at: spot, yaw: yawTo(spot, seat), n: 0, thing: how === 'line' ? truth.prop : how === 'load' ? truth.prop : '', still: 0 };
+  const visit: Visit = { piece, part: 'telling', who, paid, seat, at: spot, yaw: yawTo(spot, seat), n: 0, thing: how === 'line' ? truth.prop : how === 'load' ? truth.prop : '', still: 0 };
   r.visit = visit;
   if (how === 'load') {
     const id = truth.prop as LoadId;
@@ -276,7 +276,7 @@ function tells(world: World): void {
 }
 
 const at = (world: World, h: Hero): number => flat(h.pos, (costOf(world).visit as Visit).at);
-const howIs = (v: Visit): How | 'wade' => wades(v.piece) ?? howOf(v.piece.said.truth);
+export const howIs = (v: Visit): How | 'wade' => wades(v.piece) ?? howOf(v.piece.said.truth);
 
 /** There it is again. It has been bigger every time they told it, and this is as big as it got. */
 function again(world: World, h: Hero): void {
@@ -459,7 +459,8 @@ export function stepBack(world: World, given: readonly Intent[], dt: number): vo
 
   // Who is looking at what.
   const her = v.part === 'telling' || v.part === 'again' ? null : h;
-  for (const p of world.people) standAbout(world, p, { x: p.pos.x, z: p.pos.z }, her ? her.pos : lookFor(world, v), dt);
+  // They saw it from there, and they will be telling it from there. Anybody who has knocked them off it can wait.
+  for (const p of world.people) standAbout(world, p, v.seat, her ? her.pos : lookFor(world, v), dt);
   for (const s of soulsOf(world)) {
     if (s.act === 'gone') continue;
     if (s.key === 'ounce' && v.thing === 'ounce') {

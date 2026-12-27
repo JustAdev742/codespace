@@ -577,7 +577,7 @@ const portAt = inTown(PORT.u, (PORT.v0 + PORT.v1) / 2);
 const POST = inTown(PORT.u, DOCK.v0 + DOCK.landing / 2);
 
 /** Everything any of it can do to a water-gate, and what she has to do to make it do it. */
-function opens(h: Hero, by: 'strike' | 'ring' | 'dodge' | 'there'): ThingId | null {
+export function opens(h: Hero, by: 'strike' | 'ring' | 'dodge' | 'there'): ThingId | null {
   const d = Math.min(flat(h.pos, POST), flat(h.pos, portAt) - 1.2);
   const { u } = toTown(h.pos.x, h.pos.z);
   for (const s of strongest(h.said)) {
