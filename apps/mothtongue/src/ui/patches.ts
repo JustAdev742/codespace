@@ -542,6 +542,8 @@ export interface Mood {
   iron: boolean;
   /** There is a thread hanging off her, and it would come if it were pulled. */
   hanging: boolean;
+  /** There is something tied to whatever is in front of her with a picture on it, and this is the one with the same picture. */
+  wanted: Patch | null;
 }
 
 const CSS = `
@@ -604,7 +606,7 @@ export class Patches {
       d.className = 'patch';
       const cloth = patch(p, r, scale);
       cloth.className = 'cloth';
-      const gilt = p === 'ring' || p === 'glimpse' ? gilded(r, scale) : null;
+      const gilt = p === 'pause' ? null : gilded(r, scale);
       if (gilt) gilt.className = 'gilt';
       d.append(cloth, ...(gilt ? [gilt] : []));
       d.style.width = d.style.height = `${(r + OUT) * 2}px`;
@@ -635,12 +637,11 @@ export class Patches {
       const d = this.rounds.get(p);
       if (!d) return;
       d.classList.toggle('in', glass.held(p));
-      const gone = !m.iron && (p === 'ring' || p === 'strike');
+      const gone = !m.iron && (p === 'ring' || p === 'strike') && p !== m.wanted;
       const here = this.out * 1.6 > 0.1 * i + 0.1 && on;
       d.style.opacity = here ? (m.faint ? '.13' : gone ? '.38' : '1') : '0';
     });
-    this.rounds.get('ring')?.classList.toggle('ready', m.ready && m.iron);
-    this.rounds.get('glimpse')?.classList.toggle('ready', m.hanging);
+    for (const [p, d] of this.rounds) d.classList.toggle('ready', p === m.wanted || (p === 'ring' && m.ready && m.iron) || (p === 'glimpse' && m.hanging));
     const s = glass.stick;
     this.lit += ((s.on ? 1 : 0.72) - this.lit) * (1 - Math.exp(-dt * 14));
     const o = String(Math.round(this.lit * this.out * (m.faint ? 0.18 : 1) * 100) / 100);

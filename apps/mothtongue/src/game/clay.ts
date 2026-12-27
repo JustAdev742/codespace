@@ -55,6 +55,8 @@ const view = (e: [number, number, number], l: [number, number, number], fov: num
 const OUT = new V3(Math.sin(RACK.yaw), 0, Math.cos(RACK.yaw));
 const ALONG = new V3(Math.cos(RACK.yaw), 0, -Math.sin(RACK.yaw));
 const WALL = new V3(RACK.x, RACK.y, RACK.z);
+/** A finger never lies quite still. Any further than this, and it is on its way somewhere. */
+const SLIDES = 10;
 /** Everything on the rack, edge to edge. */
 const HIGH = STAMP.down * ROWS;
 const WIDE = STAMP.across * COLUMNS;
@@ -652,6 +654,19 @@ export class ClayRoom {
     return [((n % COLUMNS) - (COLUMNS - 1) / 2) * STAMP.across, ((ROWS - 1) / 2 - Math.floor(n / COLUMNS)) * STAMP.down];
   }
 
+  /** The last one of them that anybody was looking at. */
+  private shows: number | null = null;
+  /** Whichever has been picked by somebody whose finger isn't still on it is got on to the page, and what is written under it. It isn't moved any further than that. */
+  private reveal(n: number): void {
+    const by = this.slack();
+    const y = this.slot(n)[1];
+    if (!this.finger || !by.y) return;
+    const [least, most] = [y - by.high / 2 + 0.85 * STAMP.down, y + by.high / 2 - 1.9 * STAMP.down];
+    this.pan.y = clamp((least > most ? (least + most) / 2 : clamp(this.pan.y * by.y, least, most)) / by.y, -1, 1);
+  }
+  /** Whether it is a finger that they are doing it with. */
+  private finger = false;
+
   /** How much of the wall there is room for, and still be able to read it. */
   private shown(): { high: number; wide: number } {
     const aspect = this.cam.aspect;
@@ -681,7 +696,8 @@ export class ClayRoom {
       eye.y += 0.05;
       eye.addScaledVector(ALONG, 0.07);
       to = { eye, look, fov, focus: d };
-      hz = 0.7;
+      // It goes with whatever finger is on it, and otherwise it takes its time.
+      hz = this.t - this.slid < 0.35 ? 4.5 : 0.7;
     } else if (c.stage === 'ask') to = her;
     else if (c.stage === 'look') {
       to = (SMALL[c.age] ?? { her }).her;
@@ -735,6 +751,69 @@ export class ClayRoom {
   private readonly ray = new THREE.Raycaster();
   private readonly plane = new THREE.Plane();
   private readonly hit = new V3();
+  /** A finger that is on the wall: where it came down, how far along that was, how far it has been since, and which of them was out already. */
+  private slide: { x: number; y: number; px: number; py: number; far: number; at: number; was: number | null } | null = null;
+  /** When it was last being slid. */
+  private slid = -9;
+  /** What came of it, until somebody has taken any notice. */
+  private tapped: { on: number | null; hold: boolean } | null = null;
+  /** Where on the page there is something written about whichever is out. Anybody who taps that means what it is tied to. */
+  scrap: { x: number; y: number; w: number; h: number } | null = null;
+
+  /** Which of them is behind that bit of the page, if any of them is. */
+  private under(x: number, y: number): number | null {
+    this.plane.setFromNormalAndCoplanarPoint(OUT, WALL);
+    this.ray.setFromCamera(new THREE.Vector2((x / page.w) * 2 - 1, 1 - (y / page.h) * 2), this.cam);
+    if (!this.ray.ray.intersectPlane(this.plane, this.hit)) return null;
+    const d = this.hit.sub(WALL);
+    const col = Math.floor(d.dot(ALONG) / STAMP.across + COLUMNS / 2);
+    const row = Math.floor(ROWS / 2 - d.y / STAMP.down);
+    return col >= 0 && col < COLUMNS && row >= 0 && row < ROWS ? row * COLUMNS + col : null;
+  }
+  /** Whether that is on this one, which has come out of the wall and is in front of its neighbours. */
+  private onto(n: number, x: number, y: number): boolean {
+    const m = this.stamps[n] as THREE.Object3D;
+    const at = (a: number, b: number): THREE.Vector3 => m.localToWorld(this.p.set((a * STAMP.wide) / 2, (b * STAMP.high) / 2, STAMP.deep / 2)).project(this.cam);
+    const [l, t] = [at(-1, 1).x, at(-1, 1).y];
+    const [r, b] = [at(1, -1).x, at(1, -1).y];
+    const [nx, ny] = [(x / page.w) * 2 - 1, 1 - (y / page.h) * 2];
+    const [mx, my] = [16 / page.w, 16 / page.h];
+    return nx > l - mx && nx < r + mx && ny > b - my && ny < t + my;
+  }
+
+  /** How far the wall can be moved along, from the middle of it, each way. */
+  private slack(): { x: number; y: number; high: number; wide: number } {
+    const { high, wide } = this.shown();
+    return { x: Math.max(0, WIDE * 1.09 - wide) * 0.5, y: Math.max(0, HIGH * 1.13 - high) * 0.5, high, wide };
+  }
+
+  /** Slid, it takes the wall along with it. Put down and picked up again, it means that one; and put down there once more, it means it. */
+  private thumbed({ x, y, down }: Input['point'], out: Touch): Touch {
+    const c = this.clay;
+    const s = this.slide;
+    if (down && !s) this.slide = { x, y, px: this.pan.x, py: this.pan.y, far: 0, at: this.t, was: c.pick };
+    else if (down && s) {
+      const [dx, dy] = [x - s.x, y - s.y];
+      s.far = Math.max(s.far, Math.hypot(dx, dy));
+      const by = this.slack();
+      if (s.far > SLIDES) {
+        this.slid = this.t;
+        this.pan.set(by.x && clamp(s.px - (dx * by.wide) / page.w / by.x, -1, 1), by.y && clamp(s.py + (dy * by.high) / page.h / by.y, -1, 1));
+      }
+      // Whoever is taking their time over it can see which one they have got.
+      else if (this.t - s.at > 0.14 && !this.means(s)) this.tapped = { on: this.under(s.x, s.y), hold: false };
+    } else if (s) {
+      this.slide = null;
+      if (s.far <= SLIDES) this.tapped = this.means(s) ? { on: s.was, hold: true } : { on: this.under(s.x, s.y), hold: false };
+    }
+    if (this.tapped) [out.on, out.hold] = [this.tapped.on, this.tapped.hold];
+    return out;
+  }
+  /** Whether it came down on the one that was out already, or on what is written about it. */
+  private means({ was, x, y }: { was: number | null; x: number; y: number }): boolean {
+    const w = this.scrap;
+    return was !== null && was === this.clay.pick && (this.onto(was, x, y) || (w !== null && x > w.x && x < w.x + w.w && y > w.y && y < w.y + w.h));
+  }
 
   /** What somebody with a mouse, a finger, a stick or some keys is asking for. */
   touch(input: Input): Touch {
@@ -744,6 +823,8 @@ export class ClayRoom {
     const out: Touch = { at: null, up: w.y, across: w.x, on: null, hold: input.pressing };
     if (!input.pointing) return out;
     const [nx, ny] = [(point.x / page.w) * 2 - 1, 1 - (point.y / page.h) * 2];
+    this.finger = point.finger;
+    if (c.stage !== 'choose') this.slide = this.tapped = null;
     if (c.stage === 'work' && (!point.finger || point.down)) {
       const y = (v: number): number => {
         const r = ringAt(reached(c.age, v), c.age);
@@ -754,19 +835,12 @@ export class ClayRoom {
       out.at = clamp((ny - lo) / (hi - lo), 0, 1);
     }
     if (c.stage === 'choose') {
+      out.hold = false;
+      if (point.finger) return this.thumbed(point, out);
       const { high, wide } = this.shown();
       this.pan.set(high < HIGH * 1.13 || wide < WIDE * 1.09 ? clamp(nx * 1.15, -1, 1) : 0, clamp(ny * 1.15, -1, 1));
-      this.plane.setFromNormalAndCoplanarPoint(OUT, WALL);
-      this.ray.setFromCamera(new THREE.Vector2(nx, ny), this.cam);
-      if (this.ray.ray.intersectPlane(this.plane, this.hit)) {
-        const d = this.hit.sub(WALL);
-        const col = Math.floor(d.dot(ALONG) / STAMP.across + COLUMNS / 2);
-        const row = Math.floor(ROWS / 2 - d.y / STAMP.down);
-        if (col >= 0 && col < COLUMNS && row >= 0 && row < ROWS && (!point.finger || point.down)) out.on = row * COLUMNS + col;
-      }
-      // A finger hides what it is on. It has to be put there, and then put there again.
-      if (point.finger) out.hold = point.down && point.again && out.on !== null && out.on === c.pick;
-      else if (out.on === null && point.down) out.hold = false;
+      out.on = this.under(point.x, point.y);
+      out.hold = input.pressing && !(out.on === null && point.down);
     }
     return out;
   }
@@ -777,10 +851,14 @@ export class ClayRoom {
     const c = this.clay;
     this.t += dt;
     this.due = Math.min(this.due + dt, 0.2);
+    // Some pictures are too quick for anything to have happened in them.
+    if (this.due >= STEP) this.tapped = null;
     while (this.due >= STEP) {
       this.due -= STEP;
       if (!this.waiting && this.pouring === null) stepClay(c, touch, STEP);
     }
+    if (c.stage === 'choose' && c.pick !== null && c.pick !== this.shows) this.reveal(c.pick);
+    this.shows = c.stage === 'choose' ? c.pick : null;
     if (c.age !== this.age) {
       this.grow();
       this.aim(0, true);
@@ -923,18 +1001,27 @@ export class ClayRoom {
     return { spin: this.turning / 2.85, rub: this.touching * Math.min(1, Math.abs(this.turning) / 2) };
   }
 
-  /** What there is to press, and where on the page: only for somebody who has been looking at it for a while. */
-  get wants(): { x: number; y: number } | null {
+  /** What there is to do about it, and where on the page: for somebody who has been looking at it for a while and not doing it. */
+  get wants(): { x: number; y: number; how: 'rub' | 'pick' | 'take' | 'hold' } | null {
     const c = this.clay;
     const p = this.p;
-    if (c.stage === 'choose' && c.pick !== null && c.t > 6.5) {
+    let how: 'rub' | 'pick' | 'take' | 'hold';
+    if (c.stage === 'work' && !this.waiting && c.still > (c.went > 2 ? 6 : 2.6) && c.done < 0.93 * (c.age === 2 ? 1 : 0.8)) {
+      how = 'rub';
+      const g = ringAt(reached(c.age, 0.66), c.age);
+      p.set(0, g.y, g.r);
+    } else if (c.stage === 'choose' && c.pick !== null && c.t > (this.finger ? 0.6 : 2.4)) {
+      how = 'take';
       const [x, y] = this.slot(c.pick);
-      p.copy(WALL).addScaledVector(ALONG, x + STAMP.wide * 0.3).addScaledVector(OUT, 0.13);
+      p.copy(WALL).addScaledVector(ALONG, x + (this.finger ? 0 : STAMP.wide * 0.3)).addScaledVector(OUT, 0.13);
       p.y += y - STAMP.high * 0.62;
-    } else if (c.stage === 'press' && c.lean === 0 && c.t > 3.4) p.set(0, BAND.y - 0.075, ringUp(BAND.y).r + 0.06);
-    else return null;
+    } else if (c.stage === 'choose' && c.pick === null && c.t > 3.4) return { x: 0.5, y: 0.56, how: 'pick' };
+    else if (c.stage === 'press' && !c.leant && c.t > 1.5) {
+      how = 'hold';
+      p.set(0, BAND.y - 0.075, ringUp(BAND.y).r + 0.06);
+    } else return null;
     p.project(this.cam);
-    return { x: p.x * 0.5 + 0.5, y: 0.5 - p.y * 0.5 };
+    return { x: p.x * 0.5 + 0.5, y: 0.5 - p.y * 0.5, how };
   }
 
   /** Where the lantern is on the page, or as near to it as there is room for. */

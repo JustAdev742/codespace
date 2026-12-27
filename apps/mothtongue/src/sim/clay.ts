@@ -79,10 +79,16 @@ export interface Clay {
   /** She has started humming, and it hasn't been interrupted yet: how long ago. */
   hum: number | null;
   events: ClayEvent[];
+  /** How far the hands have been up and down it, and how long it is since they went anywhere. */
+  went: number;
+  still: number;
   /** Things only it has to know. */
   held: boolean;
   /** The button has been let go of since the last thing it did. */
   free: boolean;
+  /** How much longer this push goes on for, whether anybody is still pushing or not; and whether it is being leant on. */
+  push: number;
+  leant: boolean;
   repeat: number;
   said: number;
   quiet: number;
@@ -94,7 +100,7 @@ export interface Clay {
 export function lump(grows: Growing | null = null): Clay {
   return {
     stage: 'work', age: grows ? 0 : 2, grows, t: 0, clock: 0, smooth: new Float32Array(STRIPS), wet: new Float32Array(STRIPS), done: 0, hand: 0.42, pick: null, taken: null, lean: 0, dent: 0, hum: null, events: [],
-    held: false, free: true, repeat: 0, said: 0, quiet: 0, idle: 0, sung: 0,
+    went: 0, still: 0, held: false, free: true, push: 0, leant: false, repeat: 0, said: 0, quiet: 0, idle: 0, sung: 0,
   };
 }
 
@@ -108,6 +114,10 @@ const REACH = 0.075;
 const LINGER = 2.04;
 /** How long somebody has to lean on it. */
 const LEANING = 0.95;
+/** Nobody ever leant on anything for no time at all: this is how long the quickest of them takes. */
+const PUSH = 0.34;
+/** And clay stays where it has been put, or very nearly. Four of those will do it. */
+const STAYS = 0.86;
 /** When, in each part of it, things happen. */
 export const WHEN = { asked: 2.7, wall: 4.0, took: 0.3, back: 1.7, lifted: 0.55, told: 1.35, over: 6.4, begins: 1.0, slips: 4.3, looked: 4.2, blinks: 0.42 } as const;
 /** How smooth somebody that size can get it. Nobody was ever going to say anything. */
@@ -152,12 +162,15 @@ export function stepClay(c: Clay, d: Touch, dt: number): void {
   switch (c.stage) {
     case 'work': {
       const go_ = c.age < 2 ? c.grows?.goes[c.age] : undefined;
+      const was = c.hand;
       if (d.at !== null) c.hand += (clamp(d.at, 0, 1) - c.hand) * (1 - Math.exp(-dt * 8));
       c.hand = clamp(c.hand + d.up * dt * 0.62, 0, 1);
+      c.went += Math.abs(c.hand - was);
+      c.still = Math.abs(c.hand - was) > 0.05 * dt ? 0 : c.still + dt;
       let sum = 0;
       let least = 1;
       // Anybody who has been at it for long enough has got clay on more of it than they think.
-      const reach = go_ ? REACH * (2.4 + 0.5 * Math.max(0, c.t - 7)) : REACH * (1 + 0.16 * Math.max(0, c.t - 24));
+      const reach = go_ ? REACH * (2.4 + 0.5 * Math.max(0, c.t - 7)) : REACH * (1 + 0.2 * Math.max(0, c.t - 16));
       const best = BEST[c.age];
       for (let i = 0; i < STRIPS; i++) {
         const w = Math.exp(-(((i / (STRIPS - 1) - c.hand) / reach) ** 2));
@@ -234,10 +247,12 @@ export function stepClay(c: Clay, d: Touch, dt: number): void {
       break;
     case 'press': {
       next(c, 0, c.t > 1.7 && c.lean === 0, CLAY.press);
-      const on = d.hold && c.free;
-      if (on && c.lean === 0) c.events.push({ type: 'lean' });
-      if (!on && c.lean > 0.12 && c.lean === c.dent) c.events.push({ type: 'ease' });
-      c.lean = approach(c.lean, on ? 1 : 0, dt / (on ? LEANING : 0.55));
+      if (pressed && c.free) c.push = PUSH;
+      const on = (d.hold && c.free) || c.push > 0;
+      c.push = Math.max(0, c.push - dt);
+      if (on !== c.leant) c.events.push({ type: on ? 'lean' : 'ease' });
+      c.leant = on;
+      c.lean = approach(c.lean, on ? 1 : STAYS * c.dent, dt / (on ? LEANING : 0.55));
       c.dent = Math.max(c.dent, c.lean);
       if (c.lean >= 1) {
         c.free = false;

@@ -41,6 +41,11 @@ export class Label {
     this.mesh.material.color.setScalar(0.92);
   }
 
+  /** What it says to do, if it is tied to anything. */
+  get says(): string | null {
+    return this.out > 0.3 && this.key !== '' ? this.key : null;
+  }
+
   /** What is sewn on the one that goes with that. */
   sew(key: string, cloth: HTMLCanvasElement): void {
     this.cloths.get(key)?.map.dispose();

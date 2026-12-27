@@ -51,6 +51,33 @@ describe('the clay', () => {
     expect(c.stage).not.toBe('work');
   });
 
+  it('goes in however it is leant on: once and for long enough, or a lot of times and hardly at all', () => {
+    for (const [on, off] of [[600, 0], [5, 25], [2, 70], [1, 12]] as const) {
+      const c = lump();
+      Object.assign(c, { stage: 'press', pick: 13, taken: 13 });
+      let pushes = 0;
+      let far = 0;
+      for (let n = 0; n < 60 * 60 && c.stage === 'press'; n++) {
+        const hold = n % (on + off) < on;
+        if (hold && !c.held) pushes++;
+        stepClay(c, { ...NOTHING, hold }, DT);
+        // It never comes all the way out again.
+        expect(c.lean).toBeGreaterThan(0.8 * far - 0.01);
+        far = Math.max(far, c.lean);
+      }
+      expect(c.stage).toBe('done');
+      expect(pushes).toBeLessThan(6);
+    }
+  });
+
+  it('knows when nobody is doing anything about it', () => {
+    const c = lump();
+    for (let n = 0; n < 3 * 60; n++) stepClay(c, NOTHING, DT);
+    expect(c.still).toBeGreaterThan(2.9);
+    for (let n = 0; n < 60; n++) stepClay(c, { ...NOTHING, up: 1 }, DT);
+    expect(c.still).toBeLessThan(0.3);
+  });
+
   it('never chooses for anybody', () => {
     const c = lump();
     const hand = new Apprentice(3);

@@ -110,8 +110,8 @@ export class Input implements Hands {
   other: Seat | null = null;
   /** The mouse stays on the page: what counts is where it is on it, and the same for a finger. */
   free = false;
-  /** Where that is, and whether it is down. `again` is for a finger that has come down where the last one went up. */
-  readonly point = { x: 0, y: 0, down: false, finger: false, again: false, at: -1e9 };
+  /** Where that is, and whether it is down. */
+  readonly point = { x: 0, y: 0, down: false, finger: false, at: -1e9 };
   /** Where fingers are, and where on the page a touch is. */
   readonly glass = new Glass(arrange(innerWidth, innerHeight));
   spot: (e: { clientX: number; clientY: number }) => { x: number; y: number } = (e) => ({ x: e.clientX, y: e.clientY });
@@ -279,10 +279,8 @@ export class Input implements Hands {
         e.preventDefault();
         const { x, y } = this.spot(e);
         if (this.free) {
-          const { point } = this;
-          point.again = point.finger && Math.hypot(point.x - x, point.y - y) < 34;
           this.put(e, true);
-          point.down = true;
+          this.point.down = true;
           return;
         }
         if (glass.down(e.pointerId, x, y) === 'pause') this.onNav('pause');

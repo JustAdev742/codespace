@@ -103,6 +103,10 @@ const pullTag = (key: string): HTMLCanvasElement =>
     },
   }, 2, 9);
 
+/** Whatever anybody can be told to do with whatever is in front of them, and what they do it with. */
+const TAGS = [['lift', 'ring'], ['drop', 'ring'], ['say', 'ring'], ['throw', 'strike'], ['strike', 'strike'], ['jump', 'jump'], ['cut', 'strike'], ['ring', 'ring'], ['pull', 'glimpse'], ['sew', 'ring'], ['hang', 'ring']] as const;
+const WITH = new Map<string, (typeof TAGS)[number][1]>(TAGS);
+
 export type Stage = 'dark' | 'clay' | 'sewing' | 'title' | 'play' | 'stopped' | 'closing' | 'album';
 
 /** How many pairs of hands can be at the clay at once. They need a good hundred megabytes each while they are at it. */
@@ -644,7 +648,7 @@ export class Game {
       null,
       [],
       [],
-      [],
+      room?.scrap ? [{ x: room.scrap.x + room.scrap.w / 2, y: room.scrap.y + room.scrap.h, w: room.scrap.w, h: room.scrap.h }] : [],
       [
         ...(face ? [{ x: face.x * page.w, y: face.y * page.h, w: face.r * 2.4 * page.h, h: face.r * 3.4 * page.h }] : []),
         // From the bottom of it, like everything else that is a box.
@@ -663,16 +667,33 @@ export class Game {
   }
 
   private tied = '';
-  /** What to press, for anybody who has been looking at it for a while without pressing anything. */
+  private scrapped = { w: 0, h: 0 };
+  /** What there is to do about it, in as few words as there are, for whatever they are doing it with. */
+  private bid(how: 'rub' | 'pick' | 'take' | 'hold'): string {
+    const { input } = this;
+    const touch = input.device === 'touch';
+    const key = touch || input.pointing ? null : input.keyFor('ring');
+    if (how === 'rub') return 'Up and down';
+    if (how === 'pick') return touch ? 'Tap one' : 'Pick one';
+    if (how === 'take') return touch ? 'Tap it again' : (key ?? 'Click');
+    return key === null ? 'Hold' : `Hold ${key}`;
+  }
+  /** Says so, for anybody who has been looking at it for a while without doing it. */
   private tie(room: ClayRoom | null): void {
-    const at = room && (this.stage === 'clay' || this.asking) && this.input.device !== 'touch' ? room.wants : null;
-    const key = at ? this.input.pointing ? 'Click' : (this.input.keyFor('ring') ?? '') : '';
+    const at = room && (this.stage === 'clay' || this.asking) ? room.wants : null;
+    const key = at ? this.bid(at.how) : '';
     this.scrap.style.opacity = key ? '1' : '0';
-    if (!key || !at) return;
+    if (room && !at) room.scrap = null;
+    if (!key || !room || !at) return;
     if (key !== this.tied) {
       this.tied = key;
-      this.scrap.replaceChildren(tape([key], { size: capSize() * 0.9, padX: capSize() * 0.5, padY: capSize() * 0.5, fray: 5 }, Math.min(2, devicePixelRatio), 5 + key.length));
+      const size = capSize() * (this.input.device === 'touch' ? 1.05 : 1.3);
+      const cloth = tape([key], { size, padX: size * 0.6, padY: size * 0.5, fray: 6 }, Math.min(2, devicePixelRatio), 5 + key.length);
+      this.scrap.replaceChildren(cloth);
+      this.scrapped = { w: Number.parseFloat(cloth.style.width), h: Number.parseFloat(cloth.style.height) };
     }
+    const { w, h } = this.scrapped;
+    room.scrap = { x: at.x * page.w - w / 2, y: at.y * page.h, w, h };
     this.scrap.style.transform = `translate(${(at.x * page.w).toFixed(1)}px, ${(at.y * page.h).toFixed(1)}px) translateX(-50%) rotate(${(2.4 * Math.sin(this.t * 1.9)).toFixed(2)}deg)`;
   }
 
@@ -1244,7 +1265,7 @@ export class Game {
     const free = this.input.unheld ? 'Start' : 'Enter';
     this.show?.spare.sew('sit', tape([free], { size: 46, padX: 26, padY: 26, fray: 9, left: 96, mark: (c, h) => c.drawImage(hat(38, 2), 2, h / 2 - 46, 92, 92) }, 2, 8));
     // What to press, and what comes of it. On glass there is a picture on the thing itself, and that is the one to look for.
-    for (const [does, act] of [['lift', 'ring'], ['drop', 'ring'], ['say', 'ring'], ['throw', 'strike'], ['strike', 'strike'], ['jump', 'jump'], ['cut', 'strike'], ['ring', 'ring'], ['pull', 'glimpse'], ['sew', 'ring'], ['hang', 'ring']] as const) {
+    for (const [does, act] of TAGS) {
       const k = act === 'glimpse' ? this.input.glimpseKey : this.input.keyFor(act);
       this.show?.tags.sew(does, k === null ? patch(act, 40, 2) : tape([k], { size: 46, padX: 26, padY: 26, fray: 9, left: 96, mark: (c, h) => c.drawImage(patch(does, 38, 2), 2, h / 2 - 46, 92, 92) }, 2, 5 + act.length));
     }
@@ -1651,6 +1672,7 @@ export class Game {
       ready: !!show && show.hoop.shown && show.hoop.cry !== null,
       iron: !h?.tongue,
       hanging: show?.thread.asking ?? false,
+      wanted: WITH.get(show?.tags.says ?? '') ?? null,
     });
     this.leaning(dt);
     this.listen(dt);
