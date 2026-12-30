@@ -1,0 +1,96 @@
+{
+  "rail_v": 0.75,
+  "ripple_fraction": 0.03,
+  "load_step_a": 5.0,
+  "z_target_mohm": 4.5,
+  "tool": "ngspice 42",
+  "revisions": {
+    "A": {
+      "note": "first sizing",
+      "max_z_mohm_up_to_20mhz": 7.7,
+      "meets_target_up_to_20mhz": false,
+      "first_frequency_over_target_mhz": 0.18,
+      "resonance_peak_mohm": 48.08,
+      "resonance_frequency_mhz": 141.3,
+      "board_capacitors": [
+        {
+          "count": 4,
+          "label": "22 uF 0402 X5R, regulator output"
+        },
+        {
+          "count": 12,
+          "label": "4.7 uF 0201, around the package"
+        },
+        {
+          "count": 24,
+          "label": "1 uF 0201, under the BGA on the opposite side"
+        }
+      ],
+      "package_capacitors": [
+        {
+          "count": 10,
+          "label": "0.22 uF land-side package capacitors"
+        }
+      ],
+      "on_die_capacitance_nf": 119.99999999999999
+    },
+    "B": {
+      "note": "after the revision A failure: 3-phase regulator with higher loop bandwidth, doubled bulk, more under-BGA and land-side capacitors, 400 nF on-die (MIM + MOS) decoupling",
+      "max_z_mohm_up_to_20mhz": 3.81,
+      "meets_target_up_to_20mhz": true,
+      "first_frequency_over_target_mhz": 60.72,
+      "resonance_peak_mohm": 12.34,
+      "resonance_frequency_mhz": 92.6,
+      "board_capacitors": [
+        {
+          "count": 8,
+          "label": "22 uF 0402 X5R, regulator output"
+        },
+        {
+          "count": 16,
+          "label": "4.7 uF 0201, around the package"
+        },
+        {
+          "count": 36,
+          "label": "1 uF 0201, under the BGA on the opposite side"
+        }
+      ],
+      "package_capacitors": [
+        {
+          "count": 20,
+          "label": "0.47 uF land-side package capacitors"
+        }
+      ],
+      "on_die_capacitance_nf": 400.0
+    },
+    "C": {
+      "note": "the VDD_BIG rail as the board carries it: one TI TPS62872 with a 92 nH inductor and the capacitors of power/pdn/tps6287x_design.py, whose equation 15 raised the 22 uF count from 8 to 10",
+      "max_z_mohm_up_to_20mhz": 3.66,
+      "meets_target_up_to_20mhz": true,
+      "first_frequency_over_target_mhz": 60.72,
+      "resonance_peak_mohm": 12.34,
+      "resonance_frequency_mhz": 92.6,
+      "board_capacitors": [
+        {
+          "count": 10,
+          "label": "22 uF 0402 X5R, at the SoC's edge on the regulator's side"
+        },
+        {
+          "count": 16,
+          "label": "4.7 uF 0201, around the package"
+        },
+        {
+          "count": 36,
+          "label": "1 uF 0201, under the BGA on the opposite side"
+        }
+      ],
+      "package_capacitors": [
+        {
+          "count": 20,
+          "label": "0.47 uF land-side package capacitors"
+        }
+      ],
+      "on_die_capacitance_nf": 400.0
+    }
+  }
+}

@@ -1,0 +1,152 @@
+{
+  "model": "smollm2-135m-f16.gguf",
+  "architecture": "llama",
+  "name": "Smollm2 135M 8k Lc100K Mix1 Ep2",
+  "matrices_analysed": 210,
+  "weights_analysed": 106168320,
+  "by_bits": {
+    "4": {
+      "code_entropy_bits": 3.5916486489500694,
+      "nominal_bits": 4,
+      "lossless_saving_bound_pct": 10.208783776248264,
+      "planes": {
+        "sign": {
+          "density": 0.42906437626591437,
+          "entropy_bits_per_bit": 0.9854320121316174,
+          "zero_word_fraction_64": 0.0
+        },
+        "mag2": {
+          "density": 0.24089047467267072,
+          "entropy_bits_per_bit": 0.7965179743532249,
+          "zero_word_fraction_64": 0.0
+        },
+        "mag1": {
+          "density": 0.43609031394675923,
+          "entropy_bits_per_bit": 0.9881824720017442,
+          "zero_word_fraction_64": 0.0
+        },
+        "mag0": {
+          "density": 0.5127202163507909,
+          "entropy_bits_per_bit": 0.9995330822464885,
+          "zero_word_fraction_64": 0.0
+        }
+      },
+      "relative_mse_keeping_top_k_magnitude_planes": {
+        "1": 0.3640909250998309,
+        "2": 0.07027956634409986,
+        "3": 0.010116616675750494
+      },
+      "real_compressors": {
+        "packed_bytes": 53084160,
+        "zlib9_ratio": 1.1020278900404352,
+        "lzma_ratio": 1.0975699621206765
+      }
+    },
+    "6": {
+      "code_entropy_bits": 5.680221569543438,
+      "nominal_bits": 6,
+      "lossless_saving_bound_pct": 5.329640507609367,
+      "planes": {
+        "sign": {
+          "density": 0.4839536690417631,
+          "entropy_bits_per_bit": 0.9992569285092995,
+          "zero_word_fraction_64": 0.0
+        },
+        "mag4": {
+          "density": 0.24072194982458045,
+          "entropy_bits_per_bit": 0.7962387968308902,
+          "zero_word_fraction_64": 0.0
+        },
+        "mag3": {
+          "density": 0.4009637338143808,
+          "entropy_bits_per_bit": 0.971511551778569,
+          "zero_word_fraction_64": 0.0
+        },
+        "mag2": {
+          "density": 0.46809187524112655,
+          "entropy_bits_per_bit": 0.9970603051144296,
+          "zero_word_fraction_64": 0.0
+        },
+        "mag1": {
+          "density": 0.4993778935185185,
+          "entropy_bits_per_bit": 0.9999988833062154,
+          "zero_word_fraction_64": 0.0
+        },
+        "mag0": {
+          "density": 0.5141258804886429,
+          "entropy_bits_per_bit": 0.9994241712065525,
+          "zero_word_fraction_64": 0.0
+        }
+      },
+      "relative_mse_keeping_top_k_magnitude_planes": {
+        "1": 0.389257005548366,
+        "2": 0.1048216175455376,
+        "3": 0.022836176206344753,
+        "4": 0.0037555185787141263,
+        "5": 0.0005163223127428659
+      }
+    },
+    "8": {
+      "code_entropy_bits": 7.657799083670742,
+      "nominal_bits": 8,
+      "lossless_saving_bound_pct": 4.277511454115723,
+      "planes": {
+        "sign": {
+          "density": 0.4962293554235388,
+          "entropy_bits_per_bit": 0.9999589758259517,
+          "zero_word_fraction_64": 0.0
+        },
+        "mag6": {
+          "density": 0.24077684378918307,
+          "entropy_bits_per_bit": 0.796329758543866,
+          "zero_word_fraction_64": 0.0
+        },
+        "mag5": {
+          "density": 0.39369255348488136,
+          "entropy_bits_per_bit": 0.9671411863693794,
+          "zero_word_fraction_64": 0.0
+        },
+        "mag4": {
+          "density": 0.4582370522581501,
+          "entropy_bits_per_bit": 0.9949615967319876,
+          "zero_word_fraction_64": 0.0
+        },
+        "mag3": {
+          "density": 0.48846761444468556,
+          "entropy_bits_per_bit": 0.9996162208697394,
+          "zero_word_fraction_64": 0.0
+        },
+        "mag2": {
+          "density": 0.503315254493996,
+          "entropy_bits_per_bit": 0.9999682866981123,
+          "zero_word_fraction_64": 0.0
+        },
+        "mag1": {
+          "density": 0.5107261846094956,
+          "entropy_bits_per_bit": 0.9996680074142326,
+          "zero_word_fraction_64": 0.0
+        },
+        "mag0": {
+          "density": 0.5136208710847078,
+          "entropy_bits_per_bit": 0.9994646127453183,
+          "zero_word_fraction_64": 0.0
+        }
+      },
+      "relative_mse_keeping_top_k_magnitude_planes": {
+        "1": 0.39571838775302864,
+        "2": 0.11445609852588882,
+        "3": 0.029306388028425046,
+        "4": 0.006852779047247901,
+        "5": 0.0014083016279346553,
+        "6": 0.0002255934301453377,
+        "7": 3.079510679807678e-05
+      }
+    }
+  },
+  "exported_test_matrix": {
+    "tensor": "blk.0.ffn_up.weight",
+    "rows": 16,
+    "cols": 576,
+    "bits": 4
+  }
+}

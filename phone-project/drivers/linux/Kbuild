@@ -1,0 +1,3 @@
+# Out-of-tree build: make -C <linux tree> M=$PWD STRATA_INC=<phone-project>/drivers/include modules
+obj-m := strata_wp.o
+ccflags-y := -I$(STRATA_INC)

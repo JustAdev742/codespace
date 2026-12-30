@@ -1,0 +1,103 @@
+{
+ "all_pass": true,
+ "cases": [
+  {
+   "steps": 8,
+   "step_cycles": 4,
+   "ramp_cycles": 32,
+   "slots_lost_in_ramp": 14,
+   "simulators": {
+    "verilator": {
+     "result": "PASS",
+     "detail": "cycles=125 allowed=92",
+     "seconds": 2.9
+    },
+    "icarus": {
+     "result": "PASS",
+     "detail": "cycles=125 allowed=92",
+     "seconds": 0.0
+    }
+   }
+  },
+  {
+   "steps": 4,
+   "step_cycles": 2,
+   "ramp_cycles": 8,
+   "slots_lost_in_ramp": 3,
+   "simulators": {
+    "verilator": {
+     "result": "PASS",
+     "detail": "cycles=125 allowed=114",
+     "seconds": 2.7
+    },
+    "icarus": {
+     "result": "PASS",
+     "detail": "cycles=125 allowed=114",
+     "seconds": 0.0
+    }
+   }
+  },
+  {
+   "steps": 16,
+   "step_cycles": 1,
+   "ramp_cycles": 16,
+   "slots_lost_in_ramp": 8,
+   "simulators": {
+    "verilator": {
+     "result": "PASS",
+     "detail": "cycles=125 allowed=104",
+     "seconds": 2.8
+    },
+    "icarus": {
+     "result": "PASS",
+     "detail": "cycles=125 allowed=104",
+     "seconds": 0.0
+    }
+   }
+  },
+  {
+   "steps": 32,
+   "step_cycles": 128,
+   "ramp_cycles": 4096,
+   "slots_lost_in_ramp": 1984,
+   "simulators": {
+    "verilator": {
+     "result": "PASS",
+     "detail": "cycles=6187 allowed=2694",
+     "seconds": 2.7
+    },
+    "icarus": {
+     "result": "PASS",
+     "detail": "cycles=6187 allowed=2694",
+     "seconds": 0.0
+    }
+   }
+  }
+ ],
+ "mutation_check": [
+  {
+   "file": "lamina_ramp.v",
+   "from": "assign allow = active && (sum >= STEPS);",
+   "to": "assign allow = active;",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=28"
+  },
+  {
+   "file": "lamina_ramp.v",
+   "from": "level <= 1; acc <= 0; tick <= 0;\n        end else begin",
+   "to": "acc <= 0;\n        end else begin",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=14"
+  },
+  {
+   "file": "lamina_ramp.v",
+   "from": "if (tick == STEP_CYCLES - 1)",
+   "to": "if (tick == STEP_CYCLES)",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=82"
+  }
+ ]
+}

@@ -1,0 +1,99 @@
+diff -ruN a/Documentation/devicetree/bindings/gpio/sifive,gpio.yaml b/Documentation/devicetree/bindings/gpio/sifive,gpio.yaml
+--- a/Documentation/devicetree/bindings/gpio/sifive,gpio.yaml
++++ b/Documentation/devicetree/bindings/gpio/sifive,gpio.yaml
+@@ -16,6 +16,7 @@
+           - sifive,fu540-c000-gpio
+           - sifive,fu740-c000-gpio
+           - canaan,k210-gpiohs
++          - strata,s1-gpio
+       - const: sifive,gpio0
+ 
+   reg:
+diff -ruN a/Documentation/devicetree/bindings/i2c/opencores,i2c-ocores.yaml b/Documentation/devicetree/bindings/i2c/opencores,i2c-ocores.yaml
+--- a/Documentation/devicetree/bindings/i2c/opencores,i2c-ocores.yaml
++++ b/Documentation/devicetree/bindings/i2c/opencores,i2c-ocores.yaml
+@@ -20,6 +20,7 @@
+           - enum:
+               - sifive,fu740-c000-i2c # Opencore based IP block FU740-C000 SoC
+               - sifive,fu540-c000-i2c # Opencore based IP block FU540-C000 SoC
++              - strata,s1-i2c         # Opencore based IP block in the Strata S1 SoC
+           - const: sifive,i2c0
+       - enum:
+           - opencores,i2c-ocores
+diff -ruN a/Documentation/devicetree/bindings/interrupt-controller/riscv,aplic.yaml b/Documentation/devicetree/bindings/interrupt-controller/riscv,aplic.yaml
+--- a/Documentation/devicetree/bindings/interrupt-controller/riscv,aplic.yaml
++++ b/Documentation/devicetree/bindings/interrupt-controller/riscv,aplic.yaml
+@@ -28,6 +28,7 @@
+     items:
+       - enum:
+           - qemu,aplic
++          - strata,s1-aplic
+       - const: riscv,aplic
+ 
+   reg:
+diff -ruN a/Documentation/devicetree/bindings/interrupt-controller/riscv,imsics.yaml b/Documentation/devicetree/bindings/interrupt-controller/riscv,imsics.yaml
+--- a/Documentation/devicetree/bindings/interrupt-controller/riscv,imsics.yaml
++++ b/Documentation/devicetree/bindings/interrupt-controller/riscv,imsics.yaml
+@@ -48,6 +48,7 @@
+     items:
+       - enum:
+           - qemu,imsics
++          - strata,s1-imsics
+       - const: riscv,imsics
+ 
+   reg:
+diff -ruN a/Documentation/devicetree/bindings/riscv/cpus.yaml b/Documentation/devicetree/bindings/riscv/cpus.yaml
+--- a/Documentation/devicetree/bindings/riscv/cpus.yaml
++++ b/Documentation/devicetree/bindings/riscv/cpus.yaml
+@@ -64,6 +64,8 @@
+               - thead,c908
+               - thead,c910
+               - thead,c920
++              - xiangshan,kunminghu-v2
++              - xiangshan,nanhu-v5
+           - const: riscv
+       - items:
+           - enum:
+diff -ruN a/Documentation/devicetree/bindings/spi/spi-sifive.yaml b/Documentation/devicetree/bindings/spi/spi-sifive.yaml
+--- a/Documentation/devicetree/bindings/spi/spi-sifive.yaml
++++ b/Documentation/devicetree/bindings/spi/spi-sifive.yaml
+@@ -20,6 +20,7 @@
+       - enum:
+           - sifive,fu540-c000-spi
+           - sifive,fu740-c000-spi
++          - strata,s1-spi
+       - const: sifive,spi0
+ 
+     description:
+diff -ruN a/Documentation/devicetree/bindings/timer/sifive,clint.yaml b/Documentation/devicetree/bindings/timer/sifive,clint.yaml
+--- a/Documentation/devicetree/bindings/timer/sifive,clint.yaml
++++ b/Documentation/devicetree/bindings/timer/sifive,clint.yaml
+@@ -36,6 +36,7 @@
+               - starfive,jh7100-clint   # StarFive JH7100
+               - starfive,jh7110-clint   # StarFive JH7110
+               - starfive,jh8100-clint   # StarFive JH8100
++              - strata,s1-clint         # Strata S1
+           - const: sifive,clint0        # SiFive CLINT v0 IP block
+       - items:
+           - {}
+diff -ruN a/Documentation/devicetree/bindings/vendor-prefixes.yaml b/Documentation/devicetree/bindings/vendor-prefixes.yaml
+--- a/Documentation/devicetree/bindings/vendor-prefixes.yaml
++++ b/Documentation/devicetree/bindings/vendor-prefixes.yaml
+@@ -1496,6 +1496,8 @@
+     description: Storm Semiconductor, Inc.
+   "^storopack,.*":
+     description: Storopack
++  "^strata,.*":
++    description: Strata One open smartphone project
+   "^summit,.*":
+     description: Summit microelectronics
+   "^sunchip,.*":
+@@ -1748,6 +1750,8 @@
+     description: Xen Hypervisor
+   "^xes,.*":
+     description: Extreme Engineering Solutions (X-ES)
++  "^xiangshan,.*":
++    description: XiangShan open-source RISC-V processor project (BOSC and ICT, CAS)
+   "^xiaomi,.*":
+     description: Xiaomi Technology Co., Ltd.
+   "^xillybus,.*":

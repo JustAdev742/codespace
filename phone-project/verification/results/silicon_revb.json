@@ -1,0 +1,277 @@
+{
+ "note": "Analytical model, relative figures only; inputs tagged in soc/model/silicon_revb.py",
+ "single_core_clock_gain_at_same_sustained_power": {
+  "claimed": 1.276,
+  "derated": 1.129
+ },
+ "node": {
+  "blocks": [
+   {
+    "block": "CPU: 2 big + 6 little cores with L2",
+    "n6_mm2": 12.6,
+    "n4p_mm2": 8.49
+   },
+   {
+    "block": "Commons SRAM pool, 12 MB",
+    "n6_mm2": 5.0,
+    "n4p_mm2": 3.8
+   },
+   {
+    "block": "GPU (licensed)",
+    "n6_mm2": 9.0,
+    "n4p_mm2": 5.76
+   },
+   {
+    "block": "Lamina NPU",
+    "n6_mm2": 1.5,
+    "n4p_mm2": 0.99
+   },
+   {
+    "block": "Tier-W controller, LDPC, 8 NAND PHYs",
+    "n6_mm2": 2.5,
+    "n4p_mm2": 2.05
+   },
+   {
+    "block": "Tier-C page compressor",
+    "n6_mm2": 0.01,
+    "n4p_mm2": 0.01
+   },
+   {
+    "block": "LPDDR5X controller + PHY",
+    "n6_mm2": 5.0,
+    "n4p_mm2": 4.3
+   },
+   {
+    "block": "ISP",
+    "n6_mm2": 3.0,
+    "n4p_mm2": 2.02
+   },
+   {
+    "block": "Video codec",
+    "n6_mm2": 3.5,
+    "n4p_mm2": 2.36
+   },
+   {
+    "block": "Display controller",
+    "n6_mm2": 1.0,
+    "n4p_mm2": 0.66
+   },
+   {
+    "block": "USB 3.2 + DP PHY",
+    "n6_mm2": 1.8,
+    "n4p_mm2": 1.59
+   },
+   {
+    "block": "MIPI CSI-2 / DSI PHYs",
+    "n6_mm2": 2.2,
+    "n4p_mm2": 2.03
+   },
+   {
+    "block": "PCIe Gen 3",
+    "n6_mm2": 1.2,
+    "n4p_mm2": 1.06
+   },
+   {
+    "block": "Audio DSP + always-on island",
+    "n6_mm2": 1.0,
+    "n4p_mm2": 0.67
+   },
+   {
+    "block": "Security island + boot ROM",
+    "n6_mm2": 0.8,
+    "n4p_mm2": 0.54
+   },
+   {
+    "block": "DMA, interconnect, debug, low-speed I/O",
+    "n6_mm2": 2.0,
+    "n4p_mm2": 1.28
+   },
+   {
+    "block": "PLLs, PVT sensors, analogue, eFuse",
+    "n6_mm2": 1.5,
+    "n4p_mm2": 1.44
+   },
+   {
+    "block": "Pad ring, ESD, integration overhead",
+    "n6_mm2": 9.0,
+    "n4p_mm2": 7.93
+   }
+  ],
+  "n6_rows_mm2": 62.6,
+  "n4p_rows_mm2": 47.0,
+  "contingency": 1.15,
+  "n6_die_mm2": 72.0,
+  "n4p_die_mm2": 54.0,
+  "area_ratio": 0.75,
+  "die_cost_n6_usd": 11.71,
+  "die_cost_n4p_usd": 15.28,
+  "energy_per_op_n4p_vs_n6": {
+   "claimed": 0.546,
+   "derated": 0.75
+  },
+  "usd_per_mm2_n4p": 0.283
+ },
+ "vf_model": {
+  "v_nom": 0.8,
+  "v_th": 0.3,
+  "alpha": 1.3,
+  "v_min": 0.5,
+  "leak_share_at_nom": 0.15,
+  "leak_v_exp": 3.0,
+  "sustained_cap": 0.45
+ },
+ "gpu_width_sweep": [
+  {
+   "width": 1.0,
+   "voltage": 0.625,
+   "clock": 0.731,
+   "duty": 1.0,
+   "sustained_throughput": 1.0,
+   "energy_per_op": 1.0,
+   "extra_gpu_mm2_n4p": 0.0,
+   "extra_usd_per_die": 0.0
+  },
+  {
+   "width": 1.25,
+   "voltage": 0.586,
+   "clock": 0.66,
+   "duty": 1.0,
+   "sustained_throughput": 1.13,
+   "energy_per_op": 0.885,
+   "extra_gpu_mm2_n4p": 1.44,
+   "extra_usd_per_die": 0.42
+  },
+  {
+   "width": 1.5,
+   "voltage": 0.557,
+   "clock": 0.605,
+   "duty": 1.0,
+   "sustained_throughput": 1.242,
+   "energy_per_op": 0.805,
+   "extra_gpu_mm2_n4p": 2.88,
+   "extra_usd_per_die": 0.85
+  },
+  {
+   "width": 2.0,
+   "voltage": 0.516,
+   "clock": 0.521,
+   "duty": 1.0,
+   "sustained_throughput": 1.428,
+   "energy_per_op": 0.7,
+   "extra_gpu_mm2_n4p": 5.76,
+   "extra_usd_per_die": 1.7
+  },
+  {
+   "width": 2.5,
+   "voltage": 0.5,
+   "clock": 0.486,
+   "duty": 0.909,
+   "sustained_throughput": 1.512,
+   "energy_per_op": 0.661,
+   "extra_gpu_mm2_n4p": 8.64,
+   "extra_usd_per_die": 2.55
+  },
+  {
+   "width": 3.0,
+   "voltage": 0.5,
+   "clock": 0.486,
+   "duty": 0.757,
+   "sustained_throughput": 1.512,
+   "energy_per_op": 0.661,
+   "extra_gpu_mm2_n4p": 11.52,
+   "extra_usd_per_die": 3.4
+  }
+ ],
+ "sensitivity_throughput_by_width": {
+  "v_th": {
+   "low": {
+    "1.0": 1.0,
+    "1.25": 1.146,
+    "1.5": 1.276,
+    "2.0": 1.491,
+    "2.5": 1.491,
+    "3.0": 1.491
+   },
+   "high": {
+    "1.0": 1.0,
+    "1.25": 1.112,
+    "1.5": 1.206,
+    "2.0": 1.354,
+    "2.5": 1.465,
+    "3.0": 1.509
+   }
+  },
+  "alpha": {
+   "low": {
+    "1.0": 1.0,
+    "1.25": 1.146,
+    "1.5": 1.274,
+    "2.0": 1.47,
+    "2.5": 1.47,
+    "3.0": 1.47
+   },
+   "high": {
+    "1.0": 1.0,
+    "1.25": 1.109,
+    "1.5": 1.202,
+    "2.0": 1.353,
+    "2.5": 1.472,
+    "3.0": 1.536
+   }
+  },
+  "v_min": {
+   "low": {
+    "1.0": 1.0,
+    "1.25": 1.13,
+    "1.5": 1.242,
+    "2.0": 1.428,
+    "2.5": 1.576,
+    "3.0": 1.697
+   },
+   "high": {
+    "1.0": 1.0,
+    "1.25": 1.08,
+    "1.5": 1.08,
+    "2.0": 1.08,
+    "2.5": 1.08,
+    "3.0": 1.08
+   }
+  },
+  "leak_share_at_nom": {
+   "low": {
+    "1.0": 1.0,
+    "1.25": 1.131,
+    "1.5": 1.246,
+    "2.0": 1.437,
+    "2.5": 1.539,
+    "3.0": 1.539
+   },
+   "high": {
+    "1.0": 1.0,
+    "1.25": 1.126,
+    "1.5": 1.234,
+    "2.0": 1.407,
+    "2.5": 1.459,
+    "3.0": 1.459
+   }
+  },
+  "sustained_cap": {
+   "low": {
+    "1.0": 1.0,
+    "1.25": 1.115,
+    "1.5": 1.212,
+    "2.0": 1.218,
+    "2.5": 1.218,
+    "3.0": 1.218
+   },
+   "high": {
+    "1.0": 1.0,
+    "1.25": 1.139,
+    "1.5": 1.261,
+    "2.0": 1.467,
+    "2.5": 1.636,
+    "3.0": 1.778
+   }
+  }
+ }
+}

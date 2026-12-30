@@ -1,0 +1,892 @@
+{
+ "interference": [],
+ "pairs_tested": 486,
+ "solids": 475,
+ "outside_envelope": [],
+ "heights": {
+  "front_tallest_mm": 1.2,
+  "front_tallest_ref": "J1",
+  "front_allowance_mm": 1.45,
+  "back_tallest_mm": 1.4,
+  "back_tallest_ref": "J9",
+  "back_allowance_mm": 1.6,
+  "ok": true
+ },
+ "thermal_path": {
+  "soc_under_chamber": true,
+  "soc_edge_to_chamber_edge_mm": 14.5,
+  "stack_closes": true
+ },
+ "clearances": [
+  {
+   "a": "cam_main",
+   "b": "frame",
+   "gap_mm": 0.0
+  },
+  {
+   "a": "cam_main",
+   "b": "pcb",
+   "gap_mm": 0.5
+  },
+  {
+   "a": "cam_main",
+   "b": "cam_uw",
+   "gap_mm": 0.5
+  },
+  {
+   "a": "cam_uw",
+   "b": "pcb",
+   "gap_mm": 0.5
+  },
+  {
+   "a": "cam_front",
+   "b": "cam_main",
+   "gap_mm": 2.0
+  },
+  {
+   "a": "cam_front",
+   "b": "vapour_chamber",
+   "gap_mm": 0.5
+  },
+  {
+   "a": "cam_front",
+   "b": "frame",
+   "gap_mm": 0.2
+  },
+  {
+   "a": "earpiece",
+   "b": "cam_uw",
+   "gap_mm": 3.5
+  },
+  {
+   "a": "earpiece",
+   "b": "pcb",
+   "gap_mm": 0.5
+  },
+  {
+   "a": "battery",
+   "b": "pcb",
+   "gap_mm": 2.0
+  },
+  {
+   "a": "battery",
+   "b": "frame",
+   "gap_mm": 0.1
+  },
+  {
+   "a": "battery",
+   "b": "speaker",
+   "gap_mm": 1.5
+  },
+  {
+   "a": "battery",
+   "b": "flex",
+   "gap_mm": 0.8
+  },
+  {
+   "a": "battery",
+   "b": "back_glass",
+   "gap_mm": 0.4
+  },
+  {
+   "a": "haptic",
+   "b": "daughter",
+   "gap_mm": 0.05
+  },
+  {
+   "a": "usb_c",
+   "b": "speaker",
+   "gap_mm": 3.03
+  },
+  {
+   "a": "usb_c",
+   "b": "haptic",
+   "gap_mm": 4.03
+  },
+  {
+   "a": "flash_package",
+   "b": "carrier",
+   "gap_mm": 1.4
+  },
+  {
+   "a": "soc",
+   "b": "gel",
+   "gap_mm": 0.0
+  },
+  {
+   "a": "cam_main",
+   "b": "island_cover",
+   "gap_mm": 0.15
+  },
+  {
+   "a": "cam_main",
+   "b": "island_ring",
+   "gap_mm": 0.113
+  }
+ ],
+ "first_guess_rejected": {
+  "main camera centred in the cut-out": {
+   "interferences": 5,
+   "with": [
+    "back_glass",
+    "cam_main",
+    "earpiece",
+    "island_ring"
+   ]
+  },
+  "front camera at the top centre": {
+   "interferences": 15,
+   "with": [
+    "back_parts:C328",
+    "back_parts:C329",
+    "back_parts:C330",
+    "back_parts:C331",
+    "back_parts:C335",
+    "back_parts:C336",
+    "back_parts:C337",
+    "back_parts:C338"
+   ]
+  }
+ },
+ "mass": {
+  "total_g": 220.6,
+  "computed_from_volume_g": 64.3,
+  "estimated_g": 156.3,
+  "rows": [
+   {
+    "item": "Cover glass",
+    "volume_cm3": 7.489,
+    "mass_g": 18.35,
+    "basis": "2.45 g/cm\u00b3: aluminosilicate glass, handbook",
+    "kind": "computed"
+   },
+   {
+    "item": "OLED panel, 6.7\"",
+    "volume_cm3": 7.868,
+    "mass_g": 12.59,
+    "basis": "1.6 g/cm\u00b3: estimate: polymer films with thin glass and metal layers",
+    "kind": "estimate"
+   },
+   {
+    "item": "Adhesive, foam, graphite",
+    "volume_cm3": 2.81,
+    "mass_g": 2.81,
+    "basis": "1.0 g/cm\u00b3: estimate: adhesive, foam and graphite sheet",
+    "kind": "estimate"
+   },
+   {
+    "item": "Aluminium frame and mid-plate",
+    "volume_cm3": 9.857,
+    "mass_g": 27.11,
+    "basis": "2.75 g/cm\u00b3: 6000/7000-series alloy, handbook",
+    "kind": "computed"
+   },
+   {
+    "item": "Vapour chamber, 114 \u00d7 53 mm",
+    "volume_cm3": 1.81,
+    "mass_g": 10.86,
+    "basis": "6.0 g/cm\u00b3: estimate: two 0.09 mm copper walls and a wick in 0.30 mm",
+    "kind": "estimate"
+   },
+   {
+    "item": "Thermal gel",
+    "volume_cm3": 0.025,
+    "mass_g": 0.07,
+    "basis": "2.6 g/cm\u00b3: filled silicone gel, typical",
+    "kind": "estimate"
+   },
+   {
+    "item": "SoC with DRAM stacked on it",
+    "volume_cm3": 0.245,
+    "mass_g": 0.56,
+    "basis": "2.3 g/cm\u00b3: moulded package, typical",
+    "kind": "estimate"
+   },
+   {
+    "item": "Display-side board parts",
+    "volume_cm3": 0.758,
+    "mass_g": 2.43,
+    "basis": "courtyard box \u00d7 class height \u00d7 class density",
+    "kind": "estimate"
+   },
+   {
+    "item": "Main board, 56 \u00d7 69 mm, 10 layers",
+    "volume_cm3": 2.168,
+    "mass_g": 5.64,
+    "basis": "2.6 g/cm\u00b3: estimate: FR-4 with ten copper layers",
+    "kind": "estimate"
+   },
+   {
+    "item": "Back-side board parts",
+    "volume_cm3": 0.557,
+    "mass_g": 1.46,
+    "basis": "courtyard box \u00d7 class height \u00d7 class density",
+    "kind": "estimate"
+   },
+   {
+    "item": "Flash package, 8 dies",
+    "volume_cm3": 0.149,
+    "mass_g": 0.34,
+    "basis": "2.3 g/cm\u00b3: moulded package, typical",
+    "kind": "estimate"
+   },
+   {
+    "item": "Battery, 25 Wh, 88 \u00d7 65 \u00d7 5.2 mm",
+    "volume_cm3": 29.726,
+    "mass_g": 86.21,
+    "basis": "25 Wh at an assumed 290 Wh/kg",
+    "kind": "estimate"
+   },
+   {
+    "item": "Main camera, 50 MP, stabilised",
+    "volume_cm3": 1.607,
+    "mass_g": 4.02,
+    "basis": "2.5 g/cm\u00b3: estimate for camera modules",
+    "kind": "estimate"
+   },
+   {
+    "item": "Ultrawide camera, 50 MP",
+    "volume_cm3": 0.486,
+    "mass_g": 1.21,
+    "basis": "2.5 g/cm\u00b3: estimate for camera modules",
+    "kind": "estimate"
+   },
+   {
+    "item": "Front camera, 12 MP",
+    "volume_cm3": 0.132,
+    "mass_g": 0.33,
+    "basis": "2.5 g/cm\u00b3: estimate for camera modules",
+    "kind": "estimate"
+   },
+   {
+    "item": "Earpiece speaker",
+    "volume_cm3": 0.202,
+    "mass_g": 0.5,
+    "basis": "estimate",
+    "kind": "estimate"
+   },
+   {
+    "item": "Antenna carrier",
+    "volume_cm3": 2.669,
+    "mass_g": 3.2,
+    "basis": "1.2 g/cm\u00b3: glass-filled polycarbonate, typical",
+    "kind": "estimate"
+   },
+   {
+    "item": "NFC coil, ferrite, graphite",
+    "volume_cm3": 0.834,
+    "mass_g": 3.34,
+    "basis": "4.0 g/cm\u00b3: estimate: copper coil, ferrite sheet and graphite film",
+    "kind": "estimate"
+   },
+   {
+    "item": "Back glass, 0.6 mm",
+    "volume_cm3": 7.203,
+    "mass_g": 17.65,
+    "basis": "2.45 g/cm\u00b3: aluminosilicate glass, handbook",
+    "kind": "computed"
+   },
+   {
+    "item": "Camera island",
+    "volume_cm3": 0.216,
+    "mass_g": 0.59,
+    "basis": "2.75 g/cm\u00b3: 6000/7000-series alloy, handbook",
+    "kind": "computed"
+   },
+   {
+    "item": "Camera cover glass",
+    "volume_cm3": 0.238,
+    "mass_g": 0.58,
+    "basis": "2.45 g/cm\u00b3: aluminosilicate glass, handbook",
+    "kind": "computed"
+   },
+   {
+    "item": "Speaker box",
+    "volume_cm3": 0.983,
+    "mass_g": 2.0,
+    "basis": "estimate for a 1 cm3 speaker box",
+    "kind": "estimate"
+   },
+   {
+    "item": "Bottom board",
+    "volume_cm3": 0.127,
+    "mass_g": 0.33,
+    "basis": "2.6 g/cm\u00b3: estimate: FR-4 with ten copper layers",
+    "kind": "estimate"
+   },
+   {
+    "item": "USB-C receptacle",
+    "volume_cm3": 0.249,
+    "mass_g": 0.6,
+    "basis": "estimate",
+    "kind": "estimate"
+   },
+   {
+    "item": "Haptic motor",
+    "volume_cm3": 0.36,
+    "mass_g": 2.4,
+    "basis": "a published 13 x 13 mm phone actuator weighs 2.4 g; this one is assumed similar",
+    "kind": "estimate"
+   },
+   {
+    "item": "Flex to the bottom board",
+    "volume_cm3": 0.055,
+    "mass_g": 0.09,
+    "basis": "1.6 g/cm\u00b3: polyimide and copper, typical",
+    "kind": "estimate"
+   },
+   {
+    "item": "SIM tray",
+    "volume_cm3": 0.2,
+    "mass_g": 0.3,
+    "basis": "estimate",
+    "kind": "estimate"
+   },
+   {
+    "item": "Power key with fingerprint reader",
+    "volume_cm3": 0.016,
+    "mass_g": 0.15,
+    "basis": "estimate",
+    "kind": "estimate"
+   },
+   {
+    "item": "Volume key",
+    "volume_cm3": 0.026,
+    "mass_g": 0.25,
+    "basis": "estimate",
+    "kind": "estimate"
+   },
+   {
+    "item": "Shield cans on both sides of the board",
+    "volume_cm3": null,
+    "mass_g": 6.5,
+    "basis": "0.15 mm steel over about 70% of each side",
+    "kind": "estimate"
+   },
+   {
+    "item": "Display, camera and key flexes, connectors' mating halves",
+    "volume_cm3": null,
+    "mass_g": 2.5,
+    "basis": "estimate",
+    "kind": "estimate"
+   },
+   {
+    "item": "Screws, 12 off",
+    "volume_cm3": null,
+    "mass_g": 0.6,
+    "basis": "estimate",
+    "kind": "estimate"
+   },
+   {
+    "item": "Adhesives, gaskets, graphite films, labels",
+    "volume_cm3": null,
+    "mass_g": 3.5,
+    "basis": "estimate",
+    "kind": "estimate"
+   },
+   {
+    "item": "Antenna feeds, springs, coaxial cable",
+    "volume_cm3": null,
+    "mass_g": 1.0,
+    "basis": "estimate",
+    "kind": "estimate"
+   },
+   {
+    "item": "Thin-film stack on the back glass (ink, coating)",
+    "volume_cm3": null,
+    "mass_g": 0.5,
+    "basis": "estimate",
+    "kind": "estimate"
+   }
+  ]
+ },
+ "stacks": {
+  "at_soc": [
+   {
+    "layer": "Cover glass, OLED, touch, polariser",
+    "mm": 1.2999999999999998
+   },
+   {
+    "layer": "Adhesive, foam, graphite",
+    "mm": 0.25
+   },
+   {
+    "layer": "Aluminium mid-frame with vapour chamber",
+    "mm": 0.55
+   },
+   {
+    "layer": "Thermal gel",
+    "mm": 0.15
+   },
+   {
+    "layer": "Shield, SoC with DRAM stacked on it",
+    "mm": 1.45
+   },
+   {
+    "layer": "Main board, 10 layers",
+    "mm": 0.65
+   },
+   {
+    "layer": "Back-side parts and shield (flash package, SIM socket)",
+    "mm": 1.6
+   },
+   {
+    "layer": "Free height (speaker volume, taller parts)",
+    "mm": 0.8
+   },
+   {
+    "layer": "Antenna carrier",
+    "mm": 0.8
+   },
+   {
+    "layer": "NFC coil, ferrite, graphite film",
+    "mm": 0.25
+   },
+   {
+    "layer": "Back glass",
+    "mm": 0.6
+   }
+  ],
+  "at_battery": [
+   {
+    "layer": "Cover glass, OLED, touch, polariser",
+    "mm": 1.2999999999999998
+   },
+   {
+    "layer": "Adhesive, foam, graphite",
+    "mm": 0.25
+   },
+   {
+    "layer": "Aluminium mid-frame with vapour chamber",
+    "mm": 0.55
+   },
+   {
+    "layer": "Pull-tab adhesive",
+    "mm": 0.1
+   },
+   {
+    "layer": "Battery cell",
+    "mm": 5.2
+   },
+   {
+    "layer": "Swelling allowance and graphite film",
+    "mm": 0.4
+   },
+   {
+    "layer": "Back glass",
+    "mm": 0.6
+   }
+  ],
+  "at_main_camera_total_mm": 10.95,
+  "camera_island_above_back_mm": 2.55
+ },
+ "parts": [
+  {
+   "name": "cover_glass",
+   "label": "Cover glass",
+   "source": "assumed 0.60 mm",
+   "volume_cm3": 7.489,
+   "box_mm": [
+    -0.0,
+    77.0,
+    -0.0,
+    163.0,
+    0.0,
+    0.6
+   ]
+  },
+  {
+   "name": "panel",
+   "label": "OLED panel, 6.7\"",
+   "source": "display size from the architecture; 1.0 mm border assumed",
+   "volume_cm3": 7.868,
+   "box_mm": [
+    2.58,
+    74.42,
+    2.9,
+    160.1,
+    0.6,
+    1.3
+   ]
+  },
+  {
+   "name": "foam",
+   "label": "Adhesive, foam, graphite",
+   "source": "architecture stack",
+   "volume_cm3": 2.81,
+   "box_mm": [
+    2.58,
+    74.42,
+    2.9,
+    160.1,
+    1.3,
+    1.55
+   ]
+  },
+  {
+   "name": "frame",
+   "label": "Aluminium frame and mid-plate",
+   "source": "1.6 mm wall and 9 mm corners assumed",
+   "volume_cm3": 9.857,
+   "box_mm": [
+    -0.0,
+    77.0,
+    -0.0,
+    163.0,
+    0.6,
+    7.8
+   ]
+  },
+  {
+   "name": "vapour_chamber",
+   "label": "Vapour chamber, 114 \u00d7 53 mm",
+   "source": "footprint shared with the thermal model",
+   "volume_cm3": 1.81,
+   "box_mm": [
+    12.0,
+    65.0,
+    43.0,
+    157.0,
+    1.8,
+    2.1
+   ]
+  },
+  {
+   "name": "gel",
+   "label": "Thermal gel",
+   "source": "architecture stack",
+   "volume_cm3": 0.025,
+   "box_mm": [
+    37.5,
+    50.5,
+    114.5,
+    127.5,
+    2.1,
+    2.25
+   ]
+  },
+  {
+   "name": "soc",
+   "label": "SoC with DRAM stacked on it",
+   "source": "position from the board placement",
+   "volume_cm3": 0.245,
+   "box_mm": [
+    37.5,
+    50.5,
+    114.5,
+    127.5,
+    2.25,
+    3.7
+   ]
+  },
+  {
+   "name": "front_parts",
+   "label": "Display-side board parts",
+   "source": "positions from the board; heights assumed by class",
+   "volume_cm3": 0.758,
+   "box_mm": [
+    6.03,
+    72.22,
+    103.38,
+    158.17,
+    2.5,
+    3.7
+   ]
+  },
+  {
+   "name": "pcb",
+   "label": "Main board, 56 \u00d7 69 mm, 10 layers",
+   "source": "outline and cut-out from the board design",
+   "volume_cm3": 2.168,
+   "box_mm": [
+    4.0,
+    73.0,
+    103.0,
+    159.0,
+    3.7,
+    4.35
+   ]
+  },
+  {
+   "name": "back_parts",
+   "label": "Back-side board parts",
+   "source": "positions from the board; heights assumed by class",
+   "volume_cm3": 0.557,
+   "box_mm": [
+    5.11,
+    65.38,
+    103.43,
+    156.97,
+    4.35,
+    5.75
+   ]
+  },
+  {
+   "name": "flash_package",
+   "label": "Flash package, 8 dies",
+   "source": "position from the board placement",
+   "volume_cm3": 0.149,
+   "box_mm": [
+    39.5,
+    52.5,
+    132.75,
+    144.25,
+    4.35,
+    5.35
+   ]
+  },
+  {
+   "name": "battery",
+   "label": "Battery, 25 Wh, 88 \u00d7 65 \u00d7 5.2 mm",
+   "source": "footprint shared with the thermal model",
+   "volume_cm3": 29.726,
+   "box_mm": [
+    6.0,
+    71.0,
+    13.0,
+    101.0,
+    2.2,
+    7.4
+   ]
+  },
+  {
+   "name": "cam_main",
+   "label": "Main camera, 50 MP, stabilised",
+   "source": "14 \u00d7 14 mm assumed; height from a published 7.2 mm optical track plus 1.0 mm",
+   "volume_cm3": 1.607,
+   "box_mm": [
+    13.5,
+    27.5,
+    147.0,
+    161.0,
+    2.1,
+    10.3
+   ]
+  },
+  {
+   "name": "cam_uw",
+   "label": "Ultrawide camera, 50 MP",
+   "source": "assumed",
+   "volume_cm3": 0.486,
+   "box_mm": [
+    16.0,
+    25.0,
+    137.5,
+    146.5,
+    2.1,
+    8.1
+   ]
+  },
+  {
+   "name": "cam_front",
+   "label": "Front camera, 12 MP",
+   "source": "assumed",
+   "volume_cm3": 0.132,
+   "box_mm": [
+    5.5,
+    11.5,
+    147.0,
+    153.0,
+    0.7,
+    5.1
+   ]
+  },
+  {
+   "name": "earpiece",
+   "label": "Earpiece speaker",
+   "source": "assumed",
+   "volume_cm3": 0.202,
+   "box_mm": [
+    4.5,
+    12.5,
+    137.5,
+    146.5,
+    2.1,
+    4.9
+   ]
+  },
+  {
+   "name": "carrier",
+   "label": "Antenna carrier",
+   "source": "assumed; uses height the electronics do not need",
+   "volume_cm3": 2.669,
+   "box_mm": [
+    4.0,
+    73.0,
+    103.0,
+    159.0,
+    6.75,
+    7.55
+   ]
+  },
+  {
+   "name": "coil",
+   "label": "NFC coil, ferrite, graphite",
+   "source": "architecture stack",
+   "volume_cm3": 0.834,
+   "box_mm": [
+    4.0,
+    73.0,
+    103.0,
+    159.0,
+    7.55,
+    7.8
+   ]
+  },
+  {
+   "name": "back_glass",
+   "label": "Back glass, 0.6 mm",
+   "source": "architecture stack",
+   "volume_cm3": 7.203,
+   "box_mm": [
+    -0.0,
+    77.0,
+    -0.0,
+    163.0,
+    7.8,
+    8.4
+   ]
+  },
+  {
+   "name": "island_ring",
+   "label": "Camera island",
+   "source": "height follows the main camera",
+   "volume_cm3": 0.216,
+   "box_mm": [
+    11.5,
+    29.5,
+    135.5,
+    162.4,
+    7.8,
+    10.45
+   ]
+  },
+  {
+   "name": "island_cover",
+   "label": "Camera cover glass",
+   "source": "0.5 mm assumed",
+   "volume_cm3": 0.238,
+   "box_mm": [
+    11.5,
+    29.5,
+    135.5,
+    162.4,
+    10.45,
+    10.95
+   ]
+  },
+  {
+   "name": "speaker",
+   "label": "Speaker box",
+   "source": "assumed",
+   "volume_cm3": 0.983,
+   "box_mm": [
+    8.0,
+    31.0,
+    2.0,
+    11.5,
+    2.6,
+    7.1
+   ]
+  },
+  {
+   "name": "daughter",
+   "label": "Bottom board",
+   "source": "assumed",
+   "volume_cm3": 0.127,
+   "box_mm": [
+    32.0,
+    69.0,
+    4.0,
+    11.0,
+    5.2,
+    5.8
+   ]
+  },
+  {
+   "name": "usb_c",
+   "label": "USB-C receptacle",
+   "source": "8.94 \u00d7 3.16 mm receptacle class",
+   "volume_cm3": 0.249,
+   "box_mm": [
+    34.03,
+    42.97,
+    0.2,
+    9.0,
+    2.62,
+    5.78
+   ]
+  },
+  {
+   "name": "haptic",
+   "label": "Haptic motor",
+   "source": "assumed 15 \u00d7 8 \u00d7 3 mm",
+   "volume_cm3": 0.36,
+   "box_mm": [
+    47.0,
+    62.0,
+    3.0,
+    11.0,
+    2.15,
+    5.15
+   ]
+  },
+  {
+   "name": "flex",
+   "label": "Flex to the bottom board",
+   "source": "assumed",
+   "volume_cm3": 0.055,
+   "box_mm": [
+    71.8,
+    75.1,
+    7.0,
+    133.0,
+    3.0,
+    3.15
+   ]
+  },
+  {
+   "name": "sim_tray",
+   "label": "SIM tray",
+   "source": "position from the board's SIM socket",
+   "volume_cm3": 0.2,
+   "box_mm": [
+    0.0,
+    22.0,
+    108.5,
+    121.5,
+    4.75,
+    5.45
+   ]
+  },
+  {
+   "name": "key_power",
+   "label": "Power key with fingerprint reader",
+   "source": "assumed",
+   "volume_cm3": 0.016,
+   "box_mm": [
+    -0.45,
+    0.0,
+    89.0,
+    103.0,
+    2.9,
+    5.5
+   ]
+  },
+  {
+   "name": "key_volume",
+   "label": "Volume key",
+   "source": "assumed",
+   "volume_cm3": 0.026,
+   "box_mm": [
+    77.0,
+    77.45,
+    105.0,
+    127.0,
+    2.9,
+    5.5
+   ]
+  }
+ ],
+ "pass": true
+}

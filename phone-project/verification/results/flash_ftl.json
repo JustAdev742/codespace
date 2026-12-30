@@ -1,0 +1,728 @@
+{
+  "compiler": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+  "geometry": "512-byte pages, 32 pages per block, 64 to 200 blocks per test",
+  "note": "simulation against operating-system/flash/nand_sim.c; no NAND device was used",
+  "runs": [
+    {
+      "seed": 1,
+      "exit": 0,
+      "seconds": 23.6,
+      "tests": [
+        {
+          "test": "basic_write_read_remount",
+          "pass": true,
+          "mount_page_reads": 308,
+          "pages_on_device": 2048
+        },
+        {
+          "test": "garbage_collection",
+          "pass": true,
+          "host_writes": 37800,
+          "write_amplification": 1.707
+        },
+        {
+          "test": "write_amplification",
+          "pass": true,
+          "spare7pct_uniform": 5.78,
+          "spare7pct_hot20": 5.85,
+          "spare20pct_uniform": 2.86,
+          "spare20pct_hot20": 2.98
+        },
+        {
+          "test": "wear_levelling_across_tiers",
+          "pass": true,
+          "spread_with_levelling": 8,
+          "spread_without": 131,
+          "levelling_moves": 403,
+          "of_which_extent_blocks": 129,
+          "mean_erase_count": 56.9
+        },
+        {
+          "test": "power_loss_torture",
+          "pass": true,
+          "power_cuts": 465,
+          "of_which_during_mount": 65,
+          "extents_made": 290,
+          "deleted": 273,
+          "refreshed": 86,
+          "nand_operations": 60604
+        },
+        {
+          "test": "bad_blocks_and_program_failures",
+          "pass": true,
+          "blocks": 96,
+          "bad_from_factory": 5,
+          "failed_in_use_and_retired": 10
+        },
+        {
+          "test": "wear_out_to_end_of_life",
+          "pass": true,
+          "host_writes_before_full": 84872,
+          "bad_blocks_at_end": 32,
+          "of_blocks": 64,
+          "share_of_mean_rated_cycles_used": 0.98
+        },
+        {
+          "test": "read_disturb_by_count",
+          "pass": true,
+          "reads": 400000,
+          "simulated_limit_per_block": 2000,
+          "blocks_refreshed": 400,
+          "uncorrectable": 0
+        },
+        {
+          "test": "read_disturb_by_marginal_status",
+          "pass": true,
+          "reads": 400000,
+          "simulated_limit_per_block": 2000,
+          "blocks_refreshed": 249,
+          "uncorrectable": 0
+        },
+        {
+          "test": "extent_power_cut_at_every_step",
+          "pass": true,
+          "cuts_during_refresh": 400,
+          "cuts_during_create": 404,
+          "cuts_during_delete": 36,
+          "seeds_per_cut_point": 4,
+          "create_cuts_leaving_extent": 3,
+          "create_cuts_leaving_nothing": 401
+        },
+        {
+          "test": "extent_read_disturb_refresh",
+          "pass": true,
+          "sweeps": 1500,
+          "reads_per_block": 46500,
+          "simulated_limit_per_block": 6000,
+          "refreshes": 16
+        },
+        {
+          "test": "silent_corruption_is_caught",
+          "pass": true,
+          "corrupted_pages_read": 300,
+          "reported_as_lost": 300,
+          "returned_as_good": 0
+        }
+      ],
+      "failed": [],
+      "stderr_tail": ""
+    },
+    {
+      "seed": 2,
+      "exit": 0,
+      "seconds": 23.6,
+      "tests": [
+        {
+          "test": "basic_write_read_remount",
+          "pass": true,
+          "mount_page_reads": 308,
+          "pages_on_device": 2048
+        },
+        {
+          "test": "garbage_collection",
+          "pass": true,
+          "host_writes": 37800,
+          "write_amplification": 1.706
+        },
+        {
+          "test": "write_amplification",
+          "pass": true,
+          "spare7pct_uniform": 5.78,
+          "spare7pct_hot20": 5.86,
+          "spare20pct_uniform": 2.86,
+          "spare20pct_hot20": 2.99
+        },
+        {
+          "test": "wear_levelling_across_tiers",
+          "pass": true,
+          "spread_with_levelling": 8,
+          "spread_without": 131,
+          "levelling_moves": 406,
+          "of_which_extent_blocks": 128,
+          "mean_erase_count": 57.0
+        },
+        {
+          "test": "power_loss_torture",
+          "pass": true,
+          "power_cuts": 467,
+          "of_which_during_mount": 67,
+          "extents_made": 282,
+          "deleted": 268,
+          "refreshed": 99,
+          "nand_operations": 59980
+        },
+        {
+          "test": "bad_blocks_and_program_failures",
+          "pass": true,
+          "blocks": 96,
+          "bad_from_factory": 4,
+          "failed_in_use_and_retired": 6
+        },
+        {
+          "test": "wear_out_to_end_of_life",
+          "pass": true,
+          "host_writes_before_full": 85652,
+          "bad_blocks_at_end": 31,
+          "of_blocks": 64,
+          "share_of_mean_rated_cycles_used": 0.97
+        },
+        {
+          "test": "read_disturb_by_count",
+          "pass": true,
+          "reads": 400000,
+          "simulated_limit_per_block": 2000,
+          "blocks_refreshed": 400,
+          "uncorrectable": 0
+        },
+        {
+          "test": "read_disturb_by_marginal_status",
+          "pass": true,
+          "reads": 400000,
+          "simulated_limit_per_block": 2000,
+          "blocks_refreshed": 244,
+          "uncorrectable": 0
+        },
+        {
+          "test": "extent_power_cut_at_every_step",
+          "pass": true,
+          "cuts_during_refresh": 400,
+          "cuts_during_create": 404,
+          "cuts_during_delete": 36,
+          "seeds_per_cut_point": 4,
+          "create_cuts_leaving_extent": 4,
+          "create_cuts_leaving_nothing": 400
+        },
+        {
+          "test": "extent_read_disturb_refresh",
+          "pass": true,
+          "sweeps": 1500,
+          "reads_per_block": 46500,
+          "simulated_limit_per_block": 6000,
+          "refreshes": 16
+        },
+        {
+          "test": "silent_corruption_is_caught",
+          "pass": true,
+          "corrupted_pages_read": 300,
+          "reported_as_lost": 300,
+          "returned_as_good": 0
+        }
+      ],
+      "failed": [],
+      "stderr_tail": ""
+    },
+    {
+      "seed": 3,
+      "exit": 0,
+      "seconds": 23.8,
+      "tests": [
+        {
+          "test": "basic_write_read_remount",
+          "pass": true,
+          "mount_page_reads": 308,
+          "pages_on_device": 2048
+        },
+        {
+          "test": "garbage_collection",
+          "pass": true,
+          "host_writes": 37800,
+          "write_amplification": 1.705
+        },
+        {
+          "test": "write_amplification",
+          "pass": true,
+          "spare7pct_uniform": 5.78,
+          "spare7pct_hot20": 5.87,
+          "spare20pct_uniform": 2.86,
+          "spare20pct_hot20": 2.96
+        },
+        {
+          "test": "wear_levelling_across_tiers",
+          "pass": true,
+          "spread_with_levelling": 8,
+          "spread_without": 131,
+          "levelling_moves": 403,
+          "of_which_extent_blocks": 126,
+          "mean_erase_count": 56.9
+        },
+        {
+          "test": "power_loss_torture",
+          "pass": true,
+          "power_cuts": 472,
+          "of_which_during_mount": 72,
+          "extents_made": 307,
+          "deleted": 290,
+          "refreshed": 119,
+          "nand_operations": 65353
+        },
+        {
+          "test": "bad_blocks_and_program_failures",
+          "pass": true,
+          "blocks": 96,
+          "bad_from_factory": 5,
+          "failed_in_use_and_retired": 8
+        },
+        {
+          "test": "wear_out_to_end_of_life",
+          "pass": true,
+          "host_writes_before_full": 81092,
+          "bad_blocks_at_end": 30,
+          "of_blocks": 64,
+          "share_of_mean_rated_cycles_used": 0.94
+        },
+        {
+          "test": "read_disturb_by_count",
+          "pass": true,
+          "reads": 400000,
+          "simulated_limit_per_block": 2000,
+          "blocks_refreshed": 400,
+          "uncorrectable": 0
+        },
+        {
+          "test": "read_disturb_by_marginal_status",
+          "pass": true,
+          "reads": 400000,
+          "simulated_limit_per_block": 2000,
+          "blocks_refreshed": 246,
+          "uncorrectable": 0
+        },
+        {
+          "test": "extent_power_cut_at_every_step",
+          "pass": true,
+          "cuts_during_refresh": 400,
+          "cuts_during_create": 404,
+          "cuts_during_delete": 36,
+          "seeds_per_cut_point": 4,
+          "create_cuts_leaving_extent": 4,
+          "create_cuts_leaving_nothing": 400
+        },
+        {
+          "test": "extent_read_disturb_refresh",
+          "pass": true,
+          "sweeps": 1500,
+          "reads_per_block": 46500,
+          "simulated_limit_per_block": 6000,
+          "refreshes": 16
+        },
+        {
+          "test": "silent_corruption_is_caught",
+          "pass": true,
+          "corrupted_pages_read": 300,
+          "reported_as_lost": 300,
+          "returned_as_good": 0
+        }
+      ],
+      "failed": [],
+      "stderr_tail": ""
+    },
+    {
+      "seed": 4,
+      "exit": 0,
+      "seconds": 23.7,
+      "tests": [
+        {
+          "test": "basic_write_read_remount",
+          "pass": true,
+          "mount_page_reads": 308,
+          "pages_on_device": 2048
+        },
+        {
+          "test": "garbage_collection",
+          "pass": true,
+          "host_writes": 37800,
+          "write_amplification": 1.698
+        },
+        {
+          "test": "write_amplification",
+          "pass": true,
+          "spare7pct_uniform": 5.78,
+          "spare7pct_hot20": 5.85,
+          "spare20pct_uniform": 2.87,
+          "spare20pct_hot20": 2.98
+        },
+        {
+          "test": "wear_levelling_across_tiers",
+          "pass": true,
+          "spread_with_levelling": 8,
+          "spread_without": 131,
+          "levelling_moves": 412,
+          "of_which_extent_blocks": 130,
+          "mean_erase_count": 57.0
+        },
+        {
+          "test": "power_loss_torture",
+          "pass": true,
+          "power_cuts": 482,
+          "of_which_during_mount": 82,
+          "extents_made": 303,
+          "deleted": 289,
+          "refreshed": 98,
+          "nand_operations": 63108
+        },
+        {
+          "test": "bad_blocks_and_program_failures",
+          "pass": true,
+          "blocks": 96,
+          "bad_from_factory": 1,
+          "failed_in_use_and_retired": 9
+        },
+        {
+          "test": "wear_out_to_end_of_life",
+          "pass": true,
+          "host_writes_before_full": 83702,
+          "bad_blocks_at_end": 30,
+          "of_blocks": 64,
+          "share_of_mean_rated_cycles_used": 0.97
+        },
+        {
+          "test": "read_disturb_by_count",
+          "pass": true,
+          "reads": 400000,
+          "simulated_limit_per_block": 2000,
+          "blocks_refreshed": 400,
+          "uncorrectable": 0
+        },
+        {
+          "test": "read_disturb_by_marginal_status",
+          "pass": true,
+          "reads": 400000,
+          "simulated_limit_per_block": 2000,
+          "blocks_refreshed": 237,
+          "uncorrectable": 0
+        },
+        {
+          "test": "extent_power_cut_at_every_step",
+          "pass": true,
+          "cuts_during_refresh": 400,
+          "cuts_during_create": 404,
+          "cuts_during_delete": 36,
+          "seeds_per_cut_point": 4,
+          "create_cuts_leaving_extent": 3,
+          "create_cuts_leaving_nothing": 401
+        },
+        {
+          "test": "extent_read_disturb_refresh",
+          "pass": true,
+          "sweeps": 1500,
+          "reads_per_block": 46500,
+          "simulated_limit_per_block": 6000,
+          "refreshes": 16
+        },
+        {
+          "test": "silent_corruption_is_caught",
+          "pass": true,
+          "corrupted_pages_read": 300,
+          "reported_as_lost": 300,
+          "returned_as_good": 0
+        }
+      ],
+      "failed": [],
+      "stderr_tail": ""
+    },
+    {
+      "seed": 5,
+      "exit": 0,
+      "seconds": 23.5,
+      "tests": [
+        {
+          "test": "basic_write_read_remount",
+          "pass": true,
+          "mount_page_reads": 308,
+          "pages_on_device": 2048
+        },
+        {
+          "test": "garbage_collection",
+          "pass": true,
+          "host_writes": 37800,
+          "write_amplification": 1.706
+        },
+        {
+          "test": "write_amplification",
+          "pass": true,
+          "spare7pct_uniform": 5.76,
+          "spare7pct_hot20": 5.8,
+          "spare20pct_uniform": 2.85,
+          "spare20pct_hot20": 2.99
+        },
+        {
+          "test": "wear_levelling_across_tiers",
+          "pass": true,
+          "spread_with_levelling": 8,
+          "spread_without": 131,
+          "levelling_moves": 407,
+          "of_which_extent_blocks": 129,
+          "mean_erase_count": 57.0
+        },
+        {
+          "test": "power_loss_torture",
+          "pass": true,
+          "power_cuts": 473,
+          "of_which_during_mount": 73,
+          "extents_made": 309,
+          "deleted": 302,
+          "refreshed": 93,
+          "nand_operations": 63436
+        },
+        {
+          "test": "bad_blocks_and_program_failures",
+          "pass": true,
+          "blocks": 96,
+          "bad_from_factory": 1,
+          "failed_in_use_and_retired": 10
+        },
+        {
+          "test": "wear_out_to_end_of_life",
+          "pass": true,
+          "host_writes_before_full": 81752,
+          "bad_blocks_at_end": 31,
+          "of_blocks": 64,
+          "share_of_mean_rated_cycles_used": 0.93
+        },
+        {
+          "test": "read_disturb_by_count",
+          "pass": true,
+          "reads": 400000,
+          "simulated_limit_per_block": 2000,
+          "blocks_refreshed": 400,
+          "uncorrectable": 0
+        },
+        {
+          "test": "read_disturb_by_marginal_status",
+          "pass": true,
+          "reads": 400000,
+          "simulated_limit_per_block": 2000,
+          "blocks_refreshed": 243,
+          "uncorrectable": 0
+        },
+        {
+          "test": "extent_power_cut_at_every_step",
+          "pass": true,
+          "cuts_during_refresh": 400,
+          "cuts_during_create": 404,
+          "cuts_during_delete": 36,
+          "seeds_per_cut_point": 4,
+          "create_cuts_leaving_extent": 2,
+          "create_cuts_leaving_nothing": 402
+        },
+        {
+          "test": "extent_read_disturb_refresh",
+          "pass": true,
+          "sweeps": 1500,
+          "reads_per_block": 46500,
+          "simulated_limit_per_block": 6000,
+          "refreshes": 16
+        },
+        {
+          "test": "silent_corruption_is_caught",
+          "pass": true,
+          "corrupted_pages_read": 300,
+          "reported_as_lost": 300,
+          "returned_as_good": 0
+        }
+      ],
+      "failed": [],
+      "stderr_tail": ""
+    }
+  ],
+  "sanitizer_run": {
+    "seed": 1,
+    "exit": 0,
+    "seconds": 25.3,
+    "tests": [
+      {
+        "test": "basic_write_read_remount",
+        "pass": true,
+        "mount_page_reads": 308,
+        "pages_on_device": 2048
+      },
+      {
+        "test": "garbage_collection",
+        "pass": true,
+        "host_writes": 37800,
+        "write_amplification": 1.707
+      },
+      {
+        "test": "write_amplification",
+        "pass": true,
+        "spare7pct_uniform": 5.78,
+        "spare7pct_hot20": 5.85,
+        "spare20pct_uniform": 2.86,
+        "spare20pct_hot20": 2.98
+      },
+      {
+        "test": "wear_levelling_across_tiers",
+        "pass": true,
+        "spread_with_levelling": 8,
+        "spread_without": 131,
+        "levelling_moves": 403,
+        "of_which_extent_blocks": 129,
+        "mean_erase_count": 56.9
+      },
+      {
+        "test": "power_loss_torture",
+        "pass": true,
+        "power_cuts": 465,
+        "of_which_during_mount": 65,
+        "extents_made": 290,
+        "deleted": 273,
+        "refreshed": 86,
+        "nand_operations": 60604
+      },
+      {
+        "test": "bad_blocks_and_program_failures",
+        "pass": true,
+        "blocks": 96,
+        "bad_from_factory": 5,
+        "failed_in_use_and_retired": 10
+      },
+      {
+        "test": "wear_out_to_end_of_life",
+        "pass": true,
+        "host_writes_before_full": 84872,
+        "bad_blocks_at_end": 32,
+        "of_blocks": 64,
+        "share_of_mean_rated_cycles_used": 0.98
+      },
+      {
+        "test": "read_disturb_by_count",
+        "pass": true,
+        "reads": 400000,
+        "simulated_limit_per_block": 2000,
+        "blocks_refreshed": 400,
+        "uncorrectable": 0
+      },
+      {
+        "test": "read_disturb_by_marginal_status",
+        "pass": true,
+        "reads": 400000,
+        "simulated_limit_per_block": 2000,
+        "blocks_refreshed": 249,
+        "uncorrectable": 0
+      },
+      {
+        "test": "extent_power_cut_at_every_step",
+        "pass": true,
+        "cuts_during_refresh": 400,
+        "cuts_during_create": 404,
+        "cuts_during_delete": 36,
+        "seeds_per_cut_point": 4,
+        "create_cuts_leaving_extent": 3,
+        "create_cuts_leaving_nothing": 401
+      },
+      {
+        "test": "extent_read_disturb_refresh",
+        "pass": true,
+        "sweeps": 1500,
+        "reads_per_block": 46500,
+        "simulated_limit_per_block": 6000,
+        "refreshes": 16
+      },
+      {
+        "test": "silent_corruption_is_caught",
+        "pass": true,
+        "corrupted_pages_read": 300,
+        "reported_as_lost": 300,
+        "returned_as_good": 0
+      }
+    ],
+    "failed": [],
+    "stderr_tail": ""
+  },
+  "mutations": [
+    {
+      "n": 1,
+      "fault": "mount keeps the oldest copy of a page instead of the newest",
+      "caught": true,
+      "failing_tests": [
+        "basic_write_read_remount",
+        "garbage_collection",
+        "wear_levelling_across_tiers",
+        "power_loss_torture",
+        "bad_blocks_and_program_failures",
+        "extent_power_cut_at_every_step"
+      ],
+      "crashed_or_timed_out": false
+    },
+    {
+      "n": 2,
+      "fault": "garbage collection drops every other live page",
+      "caught": true,
+      "failing_tests": [
+        "basic_write_read_remount",
+        "garbage_collection",
+        "write_amplification",
+        "wear_levelling_across_tiers",
+        "power_loss_torture",
+        "bad_blocks_and_program_failures",
+        "wear_out_to_end_of_life",
+        "read_disturb_by_count",
+        "read_disturb_by_marginal_status"
+      ],
+      "crashed_or_timed_out": false
+    },
+    {
+      "n": 3,
+      "fault": "mount takes the first copy of an extent block it finds, complete or not",
+      "caught": true,
+      "failing_tests": [
+        "power_loss_torture",
+        "extent_power_cut_at_every_step"
+      ],
+      "crashed_or_timed_out": false
+    },
+    {
+      "n": 4,
+      "fault": "blocks are never refreshed, however often they are read",
+      "caught": true,
+      "failing_tests": [
+        "read_disturb_by_count",
+        "read_disturb_by_marginal_status"
+      ],
+      "crashed_or_timed_out": false
+    },
+    {
+      "n": 5,
+      "fault": "static wear levelling never runs",
+      "caught": true,
+      "failing_tests": [
+        "wear_levelling_across_tiers"
+      ],
+      "crashed_or_timed_out": false
+    },
+    {
+      "n": 6,
+      "fault": "the page checksum is not checked on read",
+      "caught": true,
+      "failing_tests": [
+        "silent_corruption_is_caught"
+      ],
+      "crashed_or_timed_out": false
+    },
+    {
+      "n": 7,
+      "fault": "a block that fails a program is retired without moving its data",
+      "caught": true,
+      "failing_tests": [
+        "bad_blocks_and_program_failures"
+      ],
+      "crashed_or_timed_out": false
+    },
+    {
+      "n": 8,
+      "fault": "block summaries are written one entry out of step",
+      "caught": true,
+      "failing_tests": [
+        "basic_write_read_remount",
+        "garbage_collection",
+        "wear_levelling_across_tiers",
+        "power_loss_torture",
+        "bad_blocks_and_program_failures",
+        "wear_out_to_end_of_life",
+        "extent_power_cut_at_every_step",
+        "extent_read_disturb_refresh"
+      ],
+      "crashed_or_timed_out": false
+    }
+  ],
+  "all_pass": true
+}

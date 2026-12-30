@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/misc/strata,carousel-v1.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Strata carousel weight streamer
+
+maintainers:
+  - Strata One project <strata-one@example.invalid>
+
+description:
+  Reads bit-plane weight tracks from raw NAND on a fixed schedule and streams them to the Lamina
+  matrix-vector engine. It counts page reads per track and asks for a track to be rewritten
+  (scrubbed) when the count passes the track's read-disturb budget. Channel and track counts are
+  read from the block's capability register, so they are not properties here.
+
+properties:
+  compatible:
+    const: strata,carousel-v1
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    items:
+      - description: a sweep of the scheduled tracks completed
+      - description: a track's page reads passed its budget and it needs a scrub
+
+  interrupt-names:
+    items:
+      - const: done
+      - const: scrub
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - interrupt-names
+
+additionalProperties: false
+
+examples:
+  - |
+    flash-stream@20000000 {
+        compatible = "strata,carousel-v1";
+        reg = <0x20000000 0x10000>;
+        interrupts = <32 4>, <33 4>;
+        interrupt-names = "done", "scrub";
+    };

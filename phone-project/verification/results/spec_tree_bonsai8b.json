@@ -1,0 +1,80 @@
+{
+ "draft": "Ternary-Bonsai-1.7B-Q2_0_g64.gguf",
+ "draft_sha256": "6d0ecb3d9055969b5cde332b6fdb60e67ed3599e9f73e56b977731e1467e5c91",
+ "target": "Ternary-Bonsai-8B-Q2_0_g64.gguf",
+ "target_sha256": "e17b298d84ee78797916ae5c2ecc8211469cc65cccfe3080cd9a9bb503fbc55e",
+ "prompts": 16,
+ "target_tokens": 2560,
+ "tokens_per_prompt_limit": 160,
+ "continuations_start": [
+  "A refrigerator keeps food cold by using a **refrigeration cycle** that involves several key components and processes:\n\n---\n\n###",
+  "Here's a Python function that returns the n-th Fibonacci number using an iterative approach:\n\n```python\ndef fibonacci(n):\n",
+  "Sure! Here's a **three-day hiking packing list for autumn**, tailored to the season's weather and conditions:\n\n---\n\n",
+  "The First World War was caused by a complex mix of factors, including the assassination of Archduke Franz Ferdinand of Austria",
+  "**The Message in the Bottle**\n\nThe lighthouse stood alone on the edge of the world, its beam slicing through the",
+  "A **virus** and a **bacterium** are two fundamentally different types of microorganisms, and they differ",
+  "Changing a flat bicycle tyre is a common and manageable task. Here's a step-by-step guide to help you do it",
+  "Subject: Request for Repair of Broken Heater  \n\nDear [Landlord's Name],  \n\nI hope this message finds you well",
+  "A **binary search** is an efficient algorithm used to find the position of a target value within a **sorted array**",
+  "Here are five tips for sleeping better, along with explanations of why each one helps:\n\n1. **Stick to a Regular",
+  "To find the **length of the journey**, we need to calculate the **time difference** between the **departure time**",
+  "**French translation:** *Je l'aurais all\u00e9 si j'avais su.*\n\n---\n\n### **Explanation of the",
+  "When comparing **electric cars (EVs)** and **petrol cars** for someone who drives **50 km a",
+  "Here's a C function that **reverses a string in place**:\n\n```c\n#include <stdio.h>\n",
+  "Adopting a dog is a big decision that requires careful consideration. Here are key factors to think about before bringing a",
+  "Sure! Here's a simple explanation of inflation for a 12-year-old:\n\n---\n\nImagine you have a dollar bill"
+ ],
+ "decoding": "greedy; a node is accepted only if it is the target's own choice",
+ "prompt_mode": "non-thinking (empty <think> block)",
+ "bos_token": false,
+ "target_seconds": 663.1,
+ "draft_rank_of_target_token": {
+  "1": 0.7891,
+  "2": 0.1078,
+  "3": 0.0367,
+  "4": 0.0152,
+  "5": 0.0094,
+  "6": 0.0059,
+  "7": 0.0063,
+  "8": 0.0051
+ },
+ "draft_rank_beyond_8": 0.0246,
+ "lanes": {
+  "1": {
+   "tokens_per_sweep_tree": 1.0,
+   "tokens_per_sweep_chain": 1.0,
+   "draft_runs_per_sweep_tree": 0,
+   "tree_depth": 0
+  },
+  "2": {
+   "tokens_per_sweep_tree": 1.784,
+   "tokens_per_sweep_chain": 1.784,
+   "draft_runs_per_sweep_tree": 1,
+   "tree_depth": 1
+  },
+  "4": {
+   "tokens_per_sweep_tree": 2.835,
+   "tokens_per_sweep_chain": 2.835,
+   "draft_runs_per_sweep_tree": 3,
+   "tree_depth": 3
+  },
+  "8": {
+   "tokens_per_sweep_tree": 3.867,
+   "tokens_per_sweep_chain": 3.867,
+   "draft_runs_per_sweep_tree": 7,
+   "tree_depth": 7
+  },
+  "16": {
+   "tokens_per_sweep_tree": 4.571,
+   "tokens_per_sweep_chain": 4.444,
+   "draft_runs_per_sweep_tree": 13,
+   "tree_depth": 12
+  },
+  "32": {
+   "tokens_per_sweep_tree": 5.424,
+   "tokens_per_sweep_chain": 4.588,
+   "draft_runs_per_sweep_tree": 26,
+   "tree_depth": 16
+  }
+ }
+}

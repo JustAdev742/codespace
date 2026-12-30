@@ -1,0 +1,77 @@
+{
+ "draft": "smollm2-135m-f16.gguf",
+ "draft_sha256": "f535f83ec568d040f88ddc04a199fa6da90923bbb41d4dcaed02caa924d6ef57",
+ "target": "smollm2-360m-instruct-q8_0.gguf",
+ "target_sha256": "48ab3034d0dd401fbc721eb1df3217902fee7dab9078992d66431f09b7750201",
+ "prompts": 16,
+ "target_tokens": 2560,
+ "tokens_per_prompt_limit": 160,
+ "continuations_start": [
+  "A refrigerator keeps food cold by using a combination of refrigeration and insulation to maintain a low temperature. The process begins with a",
+  "```python\ndef fibonacci(n):\n    \"\"\"\n    Returns the n-th Fibonacci number.\n\n    Args:",
+  "For a three-day hiking trip in autumn, here's a packing list to consider:\n\n**Clothing:**",
+  "The causes of the First World War were complex and multifaceted, involving a combination of internal and external factors. The assassination of",
+  "The keeper of the lighthouse, a grizzled old man named Jack, had been out on the rocky coast for hours,",
+  "The primary difference between a virus and a bacterium lies in their structure, function, and how they interact with the host organism",
+  "To change a flat bicycle tyre, follow these steps:\n\n1. **Safety first**: Before you start, ensure",
+  "Dear [Landlord's Name],\n\nI hope this email finds you well. I am writing to request your assistance",
+  "A binary search is a search algorithm that finds the position of a target value within a sorted array. It works by repeatedly",
+  "Here are five tips for sleeping better:\n\n1. **Establish a Regular Sleep Schedule**: Going to bed and waking",
+  "To find the length of the journey, we need to calculate the time taken by the train to cover the distance.\n",
+  "'Je ne parle pas' (I don't speak)\n'Je ne veut pas' (I don",
+  "When it comes to driving 50 km a day, electric cars and petrol cars have different advantages and disadvantages.\n",
+  "Here's a simple C function that reverses a string in place:\n\n```c\n#include <stdio",
+  "Before adopting a dog, consider the following factors to ensure you're making an informed decision:\n\nThink about your lifestyle",
+  "Alright, imagine you have a piggy bank with a certain amount of money in it. Let's say it's"
+ ],
+ "decoding": "greedy; a node is accepted only if it is the target's own choice",
+ "draft_rank_of_target_token": {
+  "1": 0.7883,
+  "2": 0.0992,
+  "3": 0.0398,
+  "4": 0.0227,
+  "5": 0.0125,
+  "6": 0.0086,
+  "7": 0.0051,
+  "8": 0.0031
+ },
+ "draft_rank_beyond_8": 0.0207,
+ "lanes": {
+  "1": {
+   "tokens_per_sweep_tree": 1.0,
+   "tokens_per_sweep_chain": 1.0,
+   "draft_runs_per_sweep_tree": 0,
+   "tree_depth": 0
+  },
+  "2": {
+   "tokens_per_sweep_tree": 1.777,
+   "tokens_per_sweep_chain": 1.777,
+   "draft_runs_per_sweep_tree": 1,
+   "tree_depth": 1
+  },
+  "4": {
+   "tokens_per_sweep_tree": 2.857,
+   "tokens_per_sweep_chain": 2.857,
+   "draft_runs_per_sweep_tree": 3,
+   "tree_depth": 3
+  },
+  "8": {
+   "tokens_per_sweep_tree": 3.832,
+   "tokens_per_sweep_chain": 3.832,
+   "draft_runs_per_sweep_tree": 7,
+   "tree_depth": 7
+  },
+  "16": {
+   "tokens_per_sweep_tree": 4.515,
+   "tokens_per_sweep_chain": 4.391,
+   "draft_runs_per_sweep_tree": 13,
+   "tree_depth": 13
+  },
+  "32": {
+   "tokens_per_sweep_tree": 5.333,
+   "tokens_per_sweep_chain": 4.523,
+   "draft_runs_per_sweep_tree": 26,
+   "tree_depth": 16
+  }
+ }
+}

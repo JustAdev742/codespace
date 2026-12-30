@@ -1,0 +1,46 @@
+{
+  "model": "3-layer 2-D finite volume, 54x26 cells of 3 mm",
+  "skin_limit_c": 43.0,
+  "h_surface_w_m2k": 11.0,
+  "other_sources_w": 1.7,
+  "cases": {
+    "ambient25_graphite_only": {
+      "sustained_soc_w": 2.07,
+      "total_phone_w": 3.77,
+      "isothermal_upper_bound_total_w": 4.97,
+      "mean_skin_c": 38.6,
+      "soc_spreader_c": 43.7
+    },
+    "ambient25_vc": {
+      "sustained_soc_w": 2.93,
+      "total_phone_w": 4.63,
+      "isothermal_upper_bound_total_w": 4.97,
+      "mean_skin_c": 41.6,
+      "soc_spreader_c": 43.5
+    },
+    "ambient35_graphite_only": {
+      "sustained_soc_w": 0.16,
+      "total_phone_w": 1.86,
+      "isothermal_upper_bound_total_w": 2.21,
+      "mean_skin_c": 41.7,
+      "soc_spreader_c": 43.1
+    },
+    "ambient35_vc": {
+      "sustained_soc_w": 0.38,
+      "total_phone_w": 2.08,
+      "isothermal_upper_bound_total_w": 2.21,
+      "mean_skin_c": 42.5,
+      "soc_spreader_c": 43.1
+    }
+  },
+  "bursts_25c": {
+    "graphite_only_burst6w_pcm0j": 53,
+    "graphite_only_burst6w_pcm600j": 247,
+    "graphite_only_burst8w_pcm0j": 29,
+    "graphite_only_burst8w_pcm600j": 166,
+    "vc_burst6w_pcm0j": 335,
+    "vc_burst6w_pcm600j": 501,
+    "vc_burst8w_pcm0j": 211,
+    "vc_burst8w_pcm600j": 337
+  }
+}

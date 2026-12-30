@@ -1,0 +1,328 @@
+{
+  "tool": "9.0.9",
+  "status": "unrouted placement study; placeholder land patterns; not verified for fabrication",
+  "placement": {
+    "board_outline_mm": [
+      56.0,
+      69.0
+    ],
+    "camera_notch_mm": [
+      22.0,
+      24.0
+    ],
+    "board_area_mm2": 3336.0,
+    "copper_layers": 10,
+    "thickness_mm": 0.65,
+    "footprints": 539,
+    "pads": 5429,
+    "nets": 489,
+    "courtyard_area_mm2": {
+      "F": 1316.7,
+      "B": 837.4
+    },
+    "courtyard_fill": {
+      "F": 0.395,
+      "B": 0.251
+    },
+    "regions": {
+      "soc_under": {
+        "side": "B",
+        "parts": 107,
+        "area_mm2": 153.8,
+        "courtyard_mm2": 95.2
+      },
+      "soc_ring_n": {
+        "side": "B",
+        "parts": 17,
+        "area_mm2": 34.1,
+        "courtyard_mm2": 20.0
+      },
+      "soc_ring_s": {
+        "side": "B",
+        "parts": 15,
+        "area_mm2": 34.1,
+        "courtyard_mm2": 17.7
+      },
+      "soc_ring_e": {
+        "side": "B",
+        "parts": 10,
+        "area_mm2": 30.2,
+        "courtyard_mm2": 11.8
+      },
+      "soc_series": {
+        "side": "B",
+        "parts": 37,
+        "area_mm2": 52.1,
+        "courtyard_mm2": 32.9
+      },
+      "nand_C": {
+        "side": "B",
+        "parts": 21,
+        "area_mm2": 36.0,
+        "courtyard_mm2": 22.8
+      },
+      "cam_C": {
+        "side": "B",
+        "parts": 10,
+        "area_mm2": 61.6,
+        "courtyard_mm2": 9.9
+      },
+      "tp": {
+        "side": "B",
+        "parts": 10,
+        "area_mm2": 90.0,
+        "courtyard_mm2": 19.3
+      },
+      "bot_misc": {
+        "side": "B",
+        "parts": 18,
+        "area_mm2": 280.8,
+        "courtyard_mm2": 22.3
+      },
+      "pm1_in": {
+        "side": "F",
+        "parts": 2,
+        "area_mm2": 17.4,
+        "courtyard_mm2": 3.9
+      },
+      "pm1_misc": {
+        "side": "F",
+        "parts": 10,
+        "area_mm2": 24.4,
+        "courtyard_mm2": 10.8
+      },
+      "pm2_L": {
+        "side": "B",
+        "parts": 6,
+        "area_mm2": 42.2,
+        "courtyard_mm2": 28.5
+      },
+      "pm2_C": {
+        "side": "B",
+        "parts": 22,
+        "area_mm2": 64.0,
+        "courtyard_mm2": 33.1
+      },
+      "chg_C": {
+        "side": "F",
+        "parts": 23,
+        "area_mm2": 77.5,
+        "courtyard_mm2": 41.5
+      },
+      "dpm_L": {
+        "side": "F",
+        "parts": 3,
+        "area_mm2": 31.7,
+        "courtyard_mm2": 14.3
+      },
+      "dpm_C": {
+        "side": "F",
+        "parts": 8,
+        "area_mm2": 27.1,
+        "courtyard_mm2": 15.4
+      },
+      "io_misc": {
+        "side": "F",
+        "parts": 4,
+        "area_mm2": 80.9,
+        "courtyard_mm2": 7.7
+      },
+      "mdm_C": {
+        "side": "F",
+        "parts": 13,
+        "area_mm2": 30.6,
+        "courtyard_mm2": 11.6
+      },
+      "mpm_L": {
+        "side": "F",
+        "parts": 2,
+        "area_mm2": 26.4,
+        "courtyard_mm2": 9.5
+      },
+      "mdm_bulk": {
+        "side": "F",
+        "parts": 6,
+        "area_mm2": 22.8,
+        "courtyard_mm2": 11.6
+      },
+      "rf_C": {
+        "side": "F",
+        "parts": 12,
+        "area_mm2": 47.2,
+        "courtyard_mm2": 10.7
+      },
+      "wl_C": {
+        "side": "F",
+        "parts": 10,
+        "area_mm2": 18.9,
+        "courtyard_mm2": 10.0
+      },
+      "sens_C": {
+        "side": "F",
+        "parts": 8,
+        "area_mm2": 17.0,
+        "courtyard_mm2": 7.1
+      },
+      "bulk_big": {
+        "side": "F",
+        "parts": 10,
+        "area_mm2": 20.6,
+        "courtyard_mm2": 19.3
+      },
+      "bulk_gpu": {
+        "side": "F",
+        "parts": 9,
+        "area_mm2": 18.8,
+        "courtyard_mm2": 17.4
+      },
+      "bulk_soc": {
+        "side": "F",
+        "parts": 5,
+        "area_mm2": 12.2,
+        "courtyard_mm2": 9.6
+      },
+      "bulk_lit": {
+        "side": "F",
+        "parts": 7,
+        "area_mm2": 14.6,
+        "courtyard_mm2": 13.5
+      },
+      "bulk_ai": {
+        "side": "F",
+        "parts": 7,
+        "area_mm2": 14.4,
+        "courtyard_mm2": 10.5
+      }
+    },
+    "part_levels": {
+      "approximate": 5,
+      "custom": 2,
+      "placeholder": 47,
+      "selected": 5,
+      "standard": 480
+    },
+    "soc_capacitors_under_another_rails_balls": {
+      "('soc_ring_n', 'soc_ring_s', 'soc_ring_e')": 5,
+      "soc_under": 5
+    },
+    "generated_footprints": [
+      "strata:B2B_16P_P0.35",
+      "strata:B2B_24P_P0.35",
+      "strata:B2B_30P_P0.35",
+      "strata:B2B_40P_P0.35",
+      "strata:B2B_60P_P0.35",
+      "strata:BATT_2P4S",
+      "strata:CHIP_1.6x1.0_0.5",
+      "strata:CHIP_2.0x1.6_0.55",
+      "strata:CHIP_2.0x1.6_0.6",
+      "strata:CHIP_2.5x2.0_0.65",
+      "strata:CHIP_4.0x4.0_1.0",
+      "strata:GRID_11x8_P0.65_5.5x7.5",
+      "strata:GRID_11x9_P0.65_6.0x7.5",
+      "strata:GRID_12x12_P0.4_4.8x4.8",
+      "strata:GRID_13x13_P0.4_5.5x5.5",
+      "strata:GRID_14x14_P0.4_5.6x5.6",
+      "strata:GRID_22x18_P0.5_11.5x13.0",
+      "strata:GRID_22x22_P0.4_9.0x9.0",
+      "strata:GRID_2x2_P1.2_2.0x1.6",
+      "strata:GRID_2x2_P1.2_2.0x2.0",
+      "strata:GRID_31x31_P0.4_13.0x13.0",
+      "strata:GRID_3x3_P0.5_1.5x1.5",
+      "strata:GRID_3x3_P0.5_1.6x1.6",
+      "strata:GRID_3x4_P1.0_3.5x2.65",
+      "strata:GRID_4x4_P0.4_1.6x1.6",
+      "strata:GRID_4x4_P0.5_2.0x2.0",
+      "strata:GRID_5x4_P0.4_1.6x2.0",
+      "strata:GRID_5x5_P0.4_2.2x2.2",
+      "strata:GRID_5x5_P0.5_2.5x2.5",
+      "strata:GRID_6x5_P0.5_2.5x3.0",
+      "strata:GRID_6x6_P0.4_2.4x2.4",
+      "strata:GRID_6x6_P0.4_2.6x2.6",
+      "strata:GRID_7x6_P0.65_4.0x4.5",
+      "strata:GRID_7x7_P0.4_3.0x3.0",
+      "strata:GRID_8x8_P0.4_3.2x3.2",
+      "strata:GRID_9x8_P0.65_5.0x6.0",
+      "strata:GRID_9x9_P0.4_3.6x3.6",
+      "strata:PAD_1.5x2.0",
+      "strata:TPS6287x_RXS0016A",
+      "strata:TP_D0.8"
+    ]
+  },
+  "parts": {
+    "total": 539,
+    "custom": 2,
+    "selected": 5,
+    "approximate": 5,
+    "standard": 480,
+    "placeholder": 47
+  },
+  "erc": {},
+  "netlist_cross_check": {
+    "nets_in_design": 489,
+    "nets_in_kicad_export": 489,
+    "nets_identical": 489,
+    "only_in_design": [],
+    "only_in_kicad": []
+  },
+  "drc": {
+    "violations": {},
+    "schematic_parity": {},
+    "unconnected_items": 499,
+    "airwires_expected_pads_minus_nets": 2738
+  },
+  "fault_injection": {
+    "power rail left without a declared source (VDD_BIG flag removed)": {
+      "expected": "error:power_pin_not_driven",
+      "reported": {
+        "warning:footprint_link_issues": 116,
+        "error:power_pin_not_driven": 1
+      },
+      "detected": true
+    },
+    "mistyped net name on one modem pin (PCIE0_PERST_N)": {
+      "expected": "error:single_global_label",
+      "reported": {
+        "warning:footprint_link_issues": 116,
+        "warning:global_label_dangling": 2,
+        "error:single_global_label": 2,
+        "error:pin_not_driven": 1
+      },
+      "detected": true
+    },
+    "two outputs tied together (Wi-Fi wake onto modem wake)": {
+      "expected": "error:pin_to_pin",
+      "reported": {
+        "warning:footprint_link_issues": 116,
+        "warning:global_label_dangling": 1,
+        "error:single_global_label": 1,
+        "error:pin_to_pin": 1
+      },
+      "detected": true
+    },
+    "oscillator output disconnected, leaving the SoC clock input undriven": {
+      "expected": "error:pin_not_driven",
+      "reported": {
+        "warning:footprint_link_issues": 116,
+        "warning:global_label_dangling": 1,
+        "error:pin_not_driven": 1,
+        "error:single_global_label": 1
+      },
+      "detected": true
+    },
+    "two pad nets swapped on the board": {
+      "expected": "warning:net_conflict",
+      "reported": {
+        "warning:net_conflict": 2
+      },
+      "detected": true
+    },
+    "PMIC moved on top of the SoC": {
+      "expected": "error:courtyards_overlap",
+      "reported": {
+        "error:courtyards_overlap": 1
+      },
+      "detected": true
+    }
+  },
+  "all_pass": true
+}

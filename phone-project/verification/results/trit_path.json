@@ -1,0 +1,256 @@
+{
+ "all_pass": true,
+ "cases": [
+  {
+   "case": "real_bonsai8b_down_proj",
+   "rows": 8,
+   "in_bytes": 64,
+   "lanes": 2,
+   "group_chunks": 2,
+   "row_blocks": 1,
+   "cols": 2048,
+   "weights": 16384,
+   "zero_fraction": 0.39166259765625,
+   "packed_bytes_used": 3277,
+   "input_beats": 52,
+   "lamina_beats": 65,
+   "results": 16,
+   "bits_per_weight_streamed": 1.60009765625,
+   "scale_stage": {
+    "macs": 8,
+    "groups_per_row_block": 16,
+    "fp32_results": 16,
+    "checked_correctly_rounded": 16
+   },
+   "simulators": {
+    "verilator": {
+     "result": "PASS",
+     "detail": "beats=65 results=16 fp32_beats=2 bad_bytes=0 cycles=76",
+     "seconds": 4.6
+    },
+    "icarus": {
+     "result": "PASS",
+     "detail": "beats=65 results=16 fp32_beats=2 bad_bytes=0 cycles=76",
+     "seconds": 7.8
+    }
+   }
+  },
+  {
+   "case": "rand_3blocks_odd_chunks",
+   "rows": 8,
+   "in_bytes": 64,
+   "lanes": 2,
+   "group_chunks": 2,
+   "row_blocks": 3,
+   "cols": 192,
+   "weights": 4608,
+   "zero_fraction": 0.3988715277777778,
+   "packed_bytes_used": 922,
+   "input_beats": 15,
+   "lamina_beats": 21,
+   "results": 6,
+   "bits_per_weight_streamed": 1.6006944444444444,
+   "scale_stage": {
+    "macs": 8,
+    "groups_per_row_block": 2,
+    "fp32_results": 48,
+    "checked_correctly_rounded": 48
+   },
+   "simulators": {
+    "verilator": {
+     "result": "PASS",
+     "detail": "beats=21 results=6 fp32_beats=6 bad_bytes=0 cycles=27",
+     "seconds": 4.3
+    },
+    "icarus": {
+     "result": "PASS",
+     "detail": "beats=21 results=6 fp32_beats=6 bad_bytes=0 cycles=27",
+     "seconds": 2.8
+    }
+   }
+  },
+  {
+   "case": "rows4_in1024bit",
+   "rows": 4,
+   "in_bytes": 128,
+   "lanes": 2,
+   "group_chunks": 2,
+   "row_blocks": 2,
+   "cols": 640,
+   "weights": 5120,
+   "zero_fraction": 0.3392578125,
+   "packed_bytes_used": 1024,
+   "input_beats": 8,
+   "lamina_beats": 42,
+   "results": 10,
+   "bits_per_weight_streamed": 1.6,
+   "scale_stage": {
+    "macs": 4,
+    "groups_per_row_block": 5,
+    "fp32_results": 16,
+    "checked_correctly_rounded": 16
+   },
+   "simulators": {
+    "verilator": {
+     "result": "PASS",
+     "detail": "beats=42 results=10 fp32_beats=4 bad_bytes=0 cycles=50",
+     "seconds": 4.0
+    },
+    "icarus": {
+     "result": "PASS",
+     "detail": "beats=42 results=10 fp32_beats=4 bad_bytes=0 cycles=50",
+     "seconds": 2.8
+    }
+   }
+  },
+  {
+   "case": "all_243_codes_no_groups",
+   "rows": 8,
+   "in_bytes": 64,
+   "lanes": 2,
+   "group_chunks": 0,
+   "row_blocks": 1,
+   "cols": 192,
+   "weights": 1536,
+   "zero_fraction": 0.3509114583333333,
+   "packed_bytes_used": 308,
+   "input_beats": 5,
+   "lamina_beats": 7,
+   "results": 1,
+   "bits_per_weight_streamed": 1.6041666666666667,
+   "scale_stage": {
+    "macs": 8,
+    "groups_per_row_block": 1,
+    "fp32_results": 16,
+    "checked_correctly_rounded": 16
+   },
+   "simulators": {
+    "verilator": {
+     "result": "PASS",
+     "detail": "beats=7 results=1 fp32_beats=2 bad_bytes=0 cycles=12",
+     "seconds": 4.8
+    },
+    "icarus": {
+     "result": "PASS",
+     "detail": "beats=7 results=1 fp32_beats=2 bad_bytes=0 cycles=12",
+     "seconds": 1.5
+    }
+   }
+  },
+  {
+   "case": "corrupt_tail_byte",
+   "rows": 8,
+   "in_bytes": 64,
+   "lanes": 2,
+   "group_chunks": 2,
+   "row_blocks": 3,
+   "cols": 192,
+   "weights": 4608,
+   "zero_fraction": 0.3988715277777778,
+   "packed_bytes_used": 922,
+   "input_beats": 15,
+   "lamina_beats": 21,
+   "results": 6,
+   "bits_per_weight_streamed": 1.6006944444444444,
+   "scale_stage": null,
+   "simulators": {
+    "verilator": {
+     "result": "PASS",
+     "detail": "beats=21 results=6 bad_bytes=1 cycles=27",
+     "seconds": 4.3
+    },
+    "icarus": {
+     "result": "PASS",
+     "detail": "beats=21 results=6 bad_bytes=1 cycles=27",
+     "seconds": 2.8
+    }
+   }
+  }
+ ],
+ "throughput_run": {
+  "verilator": {
+   "result": "PASS",
+   "detail": "beats=65 results=16 fp32_beats=2 bad_bytes=0 cycles=70",
+   "seconds": 0.1
+  },
+  "icarus": {
+   "result": "PASS",
+   "detail": "beats=65 results=16 fp32_beats=2 bad_bytes=0 cycles=70",
+   "seconds": 7.7
+  }
+ },
+ "mutation_check": [
+  {
+   "file": "strata_trit_unpack.v",
+   "from": "({8'd0, v} << 3)",
+   "to": "({8'd0, v} << 2)",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=24 beats=21/21 results=6/6"
+  },
+  {
+   "file": "strata_trit_unpack.v",
+   "from": "(d[2*j +: 2] == 2'd0);   // trit -1",
+   "to": "(d[2*j +: 2] == 2'd2);   // trit -1",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=15 beats=21/21 results=6/6"
+  },
+  {
+   "file": "strata_trit_unpack.v",
+   "from": "if (shift) rk <= rk + CH_SLOTS;",
+   "to": "if (shift) rk <= rk;",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=17 beats=21/21 results=6/6"
+  },
+  {
+   "file": "strata_trit_unpack.v",
+   "from": "if (chunk_cnt + 16'd1 == cfg_chunks)",
+   "to": "if (chunk_cnt == cfg_chunks)",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=13 beats=20/21 results=4/6"
+  },
+  {
+   "file": "strata_trit_unpack.v",
+   "from": "stat_bad_bytes <= stat_bad_bytes + popcount(bad_bytes(in_data));",
+   "to": "stat_bad_bytes <= stat_bad_bytes;",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=1 beats=21/21 results=6/6"
+  },
+  {
+   "file": "lamina_gemv.sv",
+   "from": "if (a_gend) begin",
+   "to": "if (1'b0) begin",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=4 beats=21/21 results=3/6"
+  },
+  {
+   "file": "lamina_gemv.sv",
+   "from": "if (grp_n == 8'd0 || dirty) begin",
+   "to": "if (grp_n == 8'd0) begin",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=3 beats=21/21 results=3/6"
+  },
+  {
+   "file": "lamina_gemv.sv",
+   "from": "                        y_end   <= 1'b1;\n",
+   "to": "",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=1 beats=21/21 results=6/6"
+  },
+  {
+   "file": "lamina_scale.v",
+   "from": "p_sc   <= smem[{cap_bank, cap_gi}];",
+   "to": "p_sc   <= smem[{cap_bank, {NG_BITS{1'b0}}}];",
+   "tb_result": "FAIL",
+   "killed": true,
+   "detail": "errors=6 beats=21/21 results=6/6"
+  }
+ ]
+}

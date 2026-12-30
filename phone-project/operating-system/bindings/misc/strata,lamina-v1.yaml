@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/misc/strata,lamina-v1.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Strata Lamina matrix-vector engine
+
+maintainers:
+  - Strata One project <strata-one@example.invalid>
+
+description:
+  Multiplies activation vectors by weight matrices that arrive as bit planes from a carousel
+  weight streamer. Row and lane counts are read from the block's capability register, so they
+  are not properties here.
+
+properties:
+  compatible:
+    const: strata,lamina-v1
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  strata,stream:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description: The carousel weight streamer that feeds this engine.
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - strata,stream
+
+additionalProperties: false
+
+examples:
+  - |
+    npu@20010000 {
+        compatible = "strata,lamina-v1";
+        reg = <0x20010000 0x10000>;
+        interrupts = <34 4>;
+        strata,stream = <&carousel>;
+    };
+
+    carousel: flash-stream@20000000 {
+        compatible = "strata,carousel-v1";
+        reg = <0x20000000 0x10000>;
+        interrupts = <32 4>, <33 4>;
+        interrupt-names = "done", "scrub";
+    };

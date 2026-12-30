@@ -1,0 +1,55 @@
+# Inputs to memory/model/tier_model.py.
+# confidence: VERIFIED (public quote / standard), REPORTED (secondary source),
+#             ESTIMATE (engineering estimate from datasheet-class figures; must be measured),
+#             MEASURED (measured in this repository).
+dram:
+  price_usd_per_gb:      {value: 10.0, low: 7.8, high: 27.0, confidence: REPORTED, basis: "LPDDR5 contract ~$10/GB (SemiAnalysis via Wccftech, mid-2026); high = DDR5 spot $27/GB (TrendForce 2026-12-14, VERIFIED)"}
+  peak_bandwidth_gb_s:   {value: 68.0, confidence: VERIFIED, basis: "LPDDR5X 8533 Mb/s x 64 DQ (JEDEC JESD209-5C)"}
+  usable_fraction:       {value: 0.6, low: 0.4, high: 0.8, confidence: ESTIMATE, basis: "sustained sequential read share of peak with other clients active"}
+  read_energy_pj_per_bit: {value: 4.0, low: 2.5, high: 6.0, confidence: ESTIMATE, basis: "LPDDR5X core + I/O + PHY, system level"}
+  self_refresh_mw_per_gb: {value: 0.5, low: 0.3, high: 1.0, confidence: ESTIMATE, basis: "LPDDR5X IDD6-class self refresh"}
+nand:
+  price_usd_per_gb_tlc:  {value: 0.157, confidence: VERIFIED, basis: "512 Gb TLC die spot $10.07 (TrendForce 2026-12-07)"}
+  package_test_adder:    {value: 1.5, low: 1.3, high: 2.0, confidence: ESTIMATE, basis: "known-good-die test, stacking, packaging multiplier on die price"}
+  slc_capacity_fraction: {value: 0.3333, confidence: VERIFIED, basis: "TLC cell storing one bit"}
+  die_gbit_tlc:          {value: 512, confidence: VERIFIED, basis: "priced die"}
+  page_bytes:            {value: 16384, confidence: VERIFIED, basis: "typical 3D NAND page"}
+  planes_per_die:        {value: 4, low: 2, high: 6, confidence: ESTIMATE, basis: "independent multi-plane read on current dies"}
+  tr_slc_us:             {value: 25.0, low: 15.0, high: 40.0, confidence: ESTIMATE, basis: "SLC-mode page read time; TLC is roughly 40-60 us"}
+  channel_gb_s:          {value: 2.4, low: 1.6, high: 3.6, confidence: VERIFIED, basis: "ONFI 5.1 NV-LPDDR4 2400 MT/s x 8 bit; low = 1600 MT/s; high = 3600 MT/s (ONFI 5.2 class)"}
+  read_mw_per_die:       {value: 150.0, low: 100.0, high: 250.0, confidence: ESTIMATE, basis: "array read current plus 1.2 V I/O at full rate"}
+  program_mb_s_per_die:  {value: 150.0, low: 80.0, high: 300.0, confidence: ESTIMATE, basis: "SLC-mode program throughput"}
+  program_mw_per_die:    {value: 200.0, low: 150.0, high: 300.0, confidence: ESTIMATE, basis: "program current"}
+  pe_cycles_slc:         {value: 30000, low: 20000, high: 100000, confidence: ESTIMATE, basis: "pSLC ratings on TLC media"}
+  read_disturb_reads_per_block: {value: 1.0e+6, low: 1.0e+5, high: 1.0e+7, confidence: ESTIMATE, basis: "planar-era literature (Cai et al.); no citable figure for 3D charge-trap SLC mode: OPEN RESEARCH ITEM"}
+  pages_per_block_slc:   {value: 1152, low: 768, high: 2304, confidence: ESTIMATE, basis: "TLC block of ~3456 pages read as SLC"}
+  ecc_code_rate:         {value: 0.9, confidence: ESTIMATE, basis: "LDPC parity share on protected planes"}
+ufs:
+  ufs4_seq_read_gb_s:    {value: 4.2, confidence: REPORTED, basis: "UFS 4.0 product sequential read"}
+  ufs5_seq_read_gb_s:    {value: 10.8, confidence: REPORTED, basis: "UFS 5.0 announced maximum (JEDEC, Feb 2026)"}
+  read_mw:               {value: 900.0, low: 600.0, high: 1300.0, confidence: ESTIMATE, basis: "UFS device active read"}
+weights:
+  scale_bits_per_weight: {value: 0.25, confidence: MEASURED, basis: "one 8-bit scale per 32 weights (memory/model/weight_stats.py)"}
+compute:
+  fj_per_bit_lane:       {value: 20.0, low: 8.0, high: 50.0, confidence: ESTIMATE, basis: "one gated 8-bit add plus tree share at N6, to be replaced by post-layout power"}
+page_compression:
+  spc_ratio:             {value: 1.93, confidence: MEASURED, basis: "verification/results/page_compression.json, 32,000 pages of four workloads"}
+  pool_fraction_of_dram: {value: 0.25, confidence: ESTIMATE, basis: "share of DRAM given to the compressed pool (zram-style policy)"}
+usage:
+  sweeps_per_day:        {value: 50000, low: 10000, high: 200000, confidence: ESTIMATE, basis: "weight sweeps per day for a heavy on-device-assistant user"}
+  rotation_pool_fraction: {value: 0.25, low: 0.1, high: 0.5, confidence: ESTIMATE, basis: "share of the flash's blocks free to rotate weight extents through"}
+models:
+  - {name: "3B, 4-bit",            params: 3.0e+9, stored_bits: 4, streamed_bits: 4}
+  - {name: "8B, 4-bit",            params: 8.0e+9, stored_bits: 4, streamed_bits: 4}
+  - {name: "8B, 8-bit stored, 6 streamed", params: 8.0e+9, stored_bits: 8, streamed_bits: 6}
+  - {name: "8B, 8-bit",            params: 8.0e+9, stored_bits: 8, streamed_bits: 8}
+  # Rev B: ternary models. params = weights read per token (all but the token embedding),
+  # stored_params = all weights; both from the GGUF headers (verification/results/ternary_stats.json,
+  # MEASURED). Scale: one FP16 per 128 weights (group size measured on the unpacked FP16 release).
+  - {name: "8B ternary, 2-bit codes (as distributed)", params: 7.567e+9, stored_params: 8.189e+9, stored_bits: 2.0, streamed_bits: 2.0, scale_bits: 0.125}
+  - {name: "8B ternary, base-3 (rev B)",  params: 7.567e+9, stored_params: 8.189e+9, stored_bits: 1.6, streamed_bits: 1.6, scale_bits: 0.125}
+  - {name: "27B ternary, base-3 (rev B)", params: 25.625e+9, stored_params: 26.896e+9, stored_bits: 1.6, streamed_bits: 1.6, scale_bits: 0.125}
+  # The same 27B model in 4-bit, for comparison with rev A (weights read per token on the same basis).
+  - {name: "27B, 4-bit (for comparison)", params: 25.625e+9, stored_params: 26.896e+9, stored_bits: 4, streamed_bits: 4}
+base_dram_gb: 8
+flash_total_gb_tlc: 512

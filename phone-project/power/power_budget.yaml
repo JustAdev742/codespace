@@ -1,0 +1,55 @@
+# Load power by use case, in milliwatts at the load. All values are ESTIMATES
+# (engineering budgets from published component classes), to be replaced by
+# measurement. SoC figures assume the N6 Strata S1 described in
+# architecture/soc-architecture.md. The sustained-gaming SoC figure is not an
+# estimate of demand: it is the ceiling set by thermal/thermal_sim.py.
+battery:
+  nominal_wh: 25.0          # 6,500 mAh x 3.85 V silicon-carbon cell
+  usable_fraction: 0.95     # protection thresholds and ageing reserve
+  conversion_efficiency: 0.88   # battery -> loads, averaged over rails
+scenarios:
+  standby_screen_off:
+    soc_always_on: 8
+    dram_self_refresh: 4
+    cellular_idle: 12
+    wifi_bt_idle: 5
+    pmic_quiescent_sensors: 4
+  reading_web_60hz:
+    display: 450
+    soc: 350
+    dram: 80
+    radios: 150
+    other: 70
+  video_playback_1080p:
+    display: 500
+    soc_decode: 180
+    dram: 60
+    audio: 40
+    other: 60
+  video_call_5g:
+    display: 500
+    soc_isp_codec: 650
+    dram: 120
+    cellular_active: 900
+    camera_sensor: 250
+    audio: 80
+  camera_4k60_recording:
+    display: 600
+    camera_sensor: 400
+    soc_isp_encode: 1150
+    dram: 150
+    storage_write: 150
+    other: 100
+  gaming_sustained_120hz:
+    display: 900
+    soc_at_thermal_ceiling: 2900
+    dram: 250
+    radios: 350
+    audio_haptics: 200
+  llm_generation_8b_tier_w:
+    display: 450
+    tier_w_flash_8_dies: 1200     # 8 x 150 mW, memory/model/tier_inputs.yaml
+    npu_lamina: 300
+    cpu: 500
+    dram: 150
+    other: 100

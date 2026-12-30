@@ -1,0 +1,92 @@
+{
+ "what": "Ternary Bonsai 1.7B, every ternary matrix through the weight path's arithmetic (simulation of the arithmetic, no hardware)",
+ "model": "Ternary-Bonsai-1.7B-Q2_0_g64.gguf",
+ "architecture": "qwen3",
+ "config": {
+  "block_count": 28,
+  "embedding_length": 2048,
+  "feed_forward_length": 6144,
+  "attention.head_count": 16,
+  "attention.head_count_kv": 8,
+  "rope.freq_base": 1000000.0,
+  "attention.layer_norm_rms_epsilon": 9.999999974752427e-07,
+  "attention.key_length": 128
+ },
+ "ternary_matrices": 197,
+ "ternary_weights": 1719904256,
+ "weights_read_per_token": 1719904256,
+ "largest_scale_span_in_a_row_binades": 5,
+ "scale_group": 64,
+ "pairs_of_64_weight_blocks": 13436752,
+ "pairs_with_two_different_scales": 178,
+ "largest_relative_difference_in_such_a_pair": 0.00775,
+ "decode_check": {
+  "checked": true,
+  "tensor": "blk.0.attn_k.weight",
+  "rows": 256,
+  "equal_to_ggml": true
+ },
+ "golden_model_check": {
+  "rows_checked": 144,
+  "matrices": [
+   "blk.0.attn_q.weight",
+   "blk.14.ffn_down.weight",
+   "token_embd.weight"
+  ],
+  "differ_from_golden_model": 0
+ },
+ "load_seconds": 3.0,
+ "texts": {
+  "gettysburg": {
+   "tokens": 170,
+   "perplexity_float": 23.046,
+   "perplexity_hardware": 23.18,
+   "perplexity_llama_cpp": 23.026,
+   "same_top1_float_vs_hardware": 0.9412,
+   "mean_kl_float_vs_hardware": 0.00475,
+   "same_top1_float_vs_llama_cpp": 0.9706,
+   "mean_kl_float_vs_llama_cpp": 0.00026,
+   "same_top1_hardware_vs_llama_cpp": 0.9294,
+   "mean_kl_hardware_vs_llama_cpp": 0.00493,
+   "hardware_run": {
+    "matrix_products": 197,
+    "activations_clipped": 0,
+    "largest_group_sum_in_sampled_rows": 1518,
+    "outputs_also_computed_group_by_group": 2339200,
+    "of_those_differing": 0
+   },
+   "seconds": 23.3
+  },
+  "project": {
+   "tokens": 155,
+   "perplexity_float": 73.386,
+   "perplexity_hardware": 72.762,
+   "perplexity_llama_cpp": 73.567,
+   "same_top1_float_vs_hardware": 0.9613,
+   "mean_kl_float_vs_hardware": 0.00444,
+   "same_top1_float_vs_llama_cpp": 0.9935,
+   "mean_kl_float_vs_llama_cpp": 0.00024,
+   "same_top1_hardware_vs_llama_cpp": 0.9548,
+   "mean_kl_hardware_vs_llama_cpp": 0.00467,
+   "hardware_run": {
+    "matrix_products": 197,
+    "activations_clipped": 0,
+    "largest_group_sum_in_sampled_rows": 1544,
+    "outputs_also_computed_group_by_group": 2132800,
+    "of_those_differing": 0
+   },
+   "seconds": 22.2
+  }
+ },
+ "generation": {
+  "prompt": "The main parts of a smartphone are",
+  "greedy_tokens": 24,
+  "text_float": " the screen, the keyboard, the battery, the processor, and the camera. The screen is the main display, and",
+  "text_hardware": " the screen, the keyboard, the battery, the processor, and the camera. The screen is the main display, and",
+  "text_llama_cpp": " the screen, the keyboard, the battery, the processor, and the camera. The screen is the main display, and",
+  "tokens_same_hardware_vs_llama_cpp": 24,
+  "tokens_same_hardware_vs_float": 24,
+  "first_difference_hardware_vs_llama_cpp": null
+ },
+ "seconds": 248.8
+}

@@ -1,0 +1,234 @@
+{
+  "model": "smollm2-135m-f16.gguf",
+  "positions": 188,
+  "group": 32,
+  "reference_text": [
+    "The capital of France is Paris.\\nParis is the largest city in France and the second most populous in the European Union. It is known for its iconic landmarks like the Eiffel Tower, Louvre Museum, Notre-D",
+    "Once upon a time, there was a young girl named Lily who lived in a small village surrounded by vast oceans. The villagers knew less about the world beyond the horizon, and many didn't know how to navigate it. One day, Lily",
+    "Water is made of hydrogen and helium, which are light and lightweight, making them ideal for space travel. The space station's interior is designed to be surprisingly cozy, with spacious living areas, a gym, and a bar where astronauts",
+    "In the morning, she opened the door and gave him a warm smile. \"What's on your mind?\" she asked, her voice filled with a quiet confidence.\\n\\nThe boy took a deep breath, feeling a sense of comfort and peace"
+  ],
+  "bits": {
+    "8": {
+      "full": {
+        "kl_nats_per_token": 0.00162,
+        "top1_agreement": 0.9468
+      },
+      "top_k_planes": {
+        "6": {
+          "kl_nats_per_token": 0.00881,
+          "top1_agreement": 0.9681
+        },
+        "5": {
+          "kl_nats_per_token": 0.05748,
+          "top1_agreement": 0.8723
+        },
+        "4": {
+          "kl_nats_per_token": 0.27843,
+          "top1_agreement": 0.7021
+        },
+        "3": {
+          "kl_nats_per_token": 1.02187,
+          "top1_agreement": 0.4947
+        },
+        "2": {
+          "kl_nats_per_token": 4.72235,
+          "top1_agreement": 0.0904
+        },
+        "1": {
+          "kl_nats_per_token": 15.40122,
+          "top1_agreement": 0.0
+        }
+      },
+      "bit_errors_in_one_plane": {
+        "sign": {
+          "0.0001": {
+            "kl_nats_per_token": 0.01582,
+            "top1_agreement": 0.8883
+          },
+          "0.001": {
+            "kl_nats_per_token": 0.08948,
+            "top1_agreement": 0.8085
+          },
+          "0.01": {
+            "kl_nats_per_token": 1.02353,
+            "top1_agreement": 0.4628
+          }
+        },
+        "mag6": {
+          "0.0001": {
+            "kl_nats_per_token": 0.00685,
+            "top1_agreement": 0.9521
+          },
+          "0.001": {
+            "kl_nats_per_token": 0.04702,
+            "top1_agreement": 0.8298
+          },
+          "0.01": {
+            "kl_nats_per_token": 0.53255,
+            "top1_agreement": 0.6011
+          }
+        },
+        "mag5": {
+          "0.0001": {
+            "kl_nats_per_token": 0.0025,
+            "top1_agreement": 0.9415
+          },
+          "0.001": {
+            "kl_nats_per_token": 0.02533,
+            "top1_agreement": 0.8883
+          },
+          "0.01": {
+            "kl_nats_per_token": 0.1877,
+            "top1_agreement": 0.734
+          }
+        },
+        "mag4": {
+          "0.0001": {
+            "kl_nats_per_token": 0.00216,
+            "top1_agreement": 0.9574
+          },
+          "0.001": {
+            "kl_nats_per_token": 0.00792,
+            "top1_agreement": 0.9415
+          },
+          "0.01": {
+            "kl_nats_per_token": 0.04942,
+            "top1_agreement": 0.8617
+          }
+        },
+        "mag3": {
+          "0.0001": {
+            "kl_nats_per_token": 0.00178,
+            "top1_agreement": 0.9468
+          },
+          "0.001": {
+            "kl_nats_per_token": 0.00266,
+            "top1_agreement": 0.9468
+          },
+          "0.01": {
+            "kl_nats_per_token": 0.01266,
+            "top1_agreement": 0.9096
+          }
+        },
+        "mag2": {
+          "0.0001": {
+            "kl_nats_per_token": 0.00165,
+            "top1_agreement": 0.9468
+          },
+          "0.001": {
+            "kl_nats_per_token": 0.0022,
+            "top1_agreement": 0.9415
+          },
+          "0.01": {
+            "kl_nats_per_token": 0.00431,
+            "top1_agreement": 0.9309
+          }
+        },
+        "mag1": {
+          "0.0001": {
+            "kl_nats_per_token": 0.00164,
+            "top1_agreement": 0.9468
+          },
+          "0.001": {
+            "kl_nats_per_token": 0.0018,
+            "top1_agreement": 0.9415
+          },
+          "0.01": {
+            "kl_nats_per_token": 0.00256,
+            "top1_agreement": 0.9415
+          }
+        },
+        "mag0": {
+          "0.0001": {
+            "kl_nats_per_token": 0.0016,
+            "top1_agreement": 0.9468
+          },
+          "0.001": {
+            "kl_nats_per_token": 0.00161,
+            "top1_agreement": 0.9468
+          },
+          "0.01": {
+            "kl_nats_per_token": 0.00163,
+            "top1_agreement": 0.9468
+          }
+        }
+      }
+    },
+    "4": {
+      "full": {
+        "kl_nats_per_token": 0.31253,
+        "top1_agreement": 0.6755
+      },
+      "top_k_planes": {
+        "2": {
+          "kl_nats_per_token": 2.70163,
+          "top1_agreement": 0.2713
+        },
+        "1": {
+          "kl_nats_per_token": 14.61729,
+          "top1_agreement": 0.0
+        }
+      },
+      "bit_errors_in_one_plane": {
+        "sign": {
+          "0.0001": {
+            "kl_nats_per_token": 0.32076,
+            "top1_agreement": 0.6702
+          },
+          "0.001": {
+            "kl_nats_per_token": 0.36666,
+            "top1_agreement": 0.6915
+          },
+          "0.01": {
+            "kl_nats_per_token": 1.53441,
+            "top1_agreement": 0.4468
+          }
+        },
+        "mag2": {
+          "0.0001": {
+            "kl_nats_per_token": 0.3125,
+            "top1_agreement": 0.6702
+          },
+          "0.001": {
+            "kl_nats_per_token": 0.37755,
+            "top1_agreement": 0.6968
+          },
+          "0.01": {
+            "kl_nats_per_token": 1.49307,
+            "top1_agreement": 0.4628
+          }
+        },
+        "mag1": {
+          "0.0001": {
+            "kl_nats_per_token": 0.31653,
+            "top1_agreement": 0.6649
+          },
+          "0.001": {
+            "kl_nats_per_token": 0.33839,
+            "top1_agreement": 0.6862
+          },
+          "0.01": {
+            "kl_nats_per_token": 0.60227,
+            "top1_agreement": 0.5532
+          }
+        },
+        "mag0": {
+          "0.0001": {
+            "kl_nats_per_token": 0.317,
+            "top1_agreement": 0.6862
+          },
+          "0.001": {
+            "kl_nats_per_token": 0.32195,
+            "top1_agreement": 0.7128
+          },
+          "0.01": {
+            "kl_nats_per_token": 0.35738,
+            "top1_agreement": 0.6862
+          }
+        }
+      }
+    }
+  },
+  "seconds": 855.5
+}

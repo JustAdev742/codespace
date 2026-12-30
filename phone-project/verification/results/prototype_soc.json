@@ -1,0 +1,255 @@
+{
+  "all_pass": true,
+  "weights": "SmolLM2-135M ffn_up slice, 16 x 576, 4-bit sign-magnitude",
+  "rows": 4,
+  "lanes": 2,
+  "tracks": 4,
+  "row_blocks": 4,
+  "chunks": 9,
+  "pages_per_track": 5,
+  "flash_pages_per_track": 16,
+  "firmware_bytes": 8156,
+  "ternary": {
+    "weights": "Ternary-Bonsai-8B slice, 8 weight rows x 2048 inputs taken as 16 rows of 1024, one FP16 scale per row and 128 inputs, packed 5 trits per byte",
+    "row_blocks": 4,
+    "sweeps_per_pass": 2,
+    "passes": 2,
+    "row_blocks_per_sweep": [
+      3,
+      1
+    ],
+    "packed_bytes_per_pass": 3328,
+    "carousel_beats_per_track": [
+      20,
+      7
+    ],
+    "padding_beats": [
+      2,
+      2
+    ],
+    "first_page": 10,
+    "flash_pages": 16
+  },
+  "simulators": {
+    "verilator": {
+      "result": "PASS",
+      "detail": "cycles=305112",
+      "seconds": 5.8
+    },
+    "icarus": {
+      "result": "PASS",
+      "detail": "cycles=305112",
+      "seconds": 65.6
+    }
+  },
+  "firmware_console": [
+    "Strata prototype SoC: flash tracks -> carousel -> Lamina NPU",
+    "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model",
+    "sweep with 2 of 3 magnitude planes: 32/32 results match the golden model",
+    "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model",
+    "flash page reads per track: 15 15 15 10",
+    "scrub requested for tracks (bitmask): 7",
+    "plane word-sets consumed by the NPU: 396",
+    "sweep one page short of its stream stalled, then aborted: block idle, 4 page reads counted per track",
+    "sweep aborted in mid-stream after 16 page reads: block idle, the start written during the abort was ignored",
+    "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model",
+    "ternary sweep held at a row block without scales, then aborted: scale banks empty",
+    "ternary pass 1: 32/32 FP32 results equal the golden model bit for bit",
+    "ternary pass 2: 32/32 FP32 results equal the golden model bit for bit",
+    "scale stage errors: 0, banks in use: 0, bad trit bytes: 0",
+    "longest wait: 17 polls of the 2000 allowed",
+    "PROTOTYPE PASS"
+  ],
+  "mutations": [
+    {
+      "file": "strata_periph.v",
+      "from": "assign u_in_data   = {s_data, gbuf};",
+      "to": "assign u_in_data   = {gbuf, s_data};",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "firmware reported failure, cycles=304793"
+    },
+    {
+      "file": "strata_periph.v",
+      "from": ".sc_bank(sc_bank)",
+      "to": ".sc_bank(1'b0)",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "firmware reported failure, cycles=513407"
+    },
+    {
+      "file": "strata_periph.v",
+      "from": ".cfg_group_chunks(tmode ? grp_chunks : 8'd0)",
+      "to": ".cfg_group_chunks(8'd0)",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "firmware reported failure, cycles=651889"
+    },
+    {
+      "file": "strata_periph.v",
+      "from": "wire [RES_AW-1:0]  w_row = tmode ? zrow : (res_wp >> MB);",
+      "to": "wire [RES_AW-1:0]  w_row = tmode ? (zrow >> 1) : (res_wp >> MB);",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "firmware reported failure, cycles=304793"
+    },
+    {
+      "file": "strata_periph.v",
+      "from": "assign gate_hold = tmode && !in_block && !sc_token[in_bank];",
+      "to": "assign gate_hold = 1'b0;",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "firmware reported failure, cycles=304397"
+    },
+    {
+      "file": "strata_periph.v",
+      "from": "if (!in_block) sc_token[in_bank] <= 1'b0;",
+      "to": "",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "firmware reported failure, cycles=305246"
+    },
+    {
+      "file": "strata_periph.v",
+      "from": "if (t_op == 2'd3) in_bank <= ~in_bank;",
+      "to": "",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "firmware reported failure, cycles=557393"
+    },
+    {
+      "file": "strata_periph.v",
+      "from": "if (|(sc_busy_q & ~t_sc_busy)) bank_evt <= 1'b1;",
+      "to": "",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "firmware reported failure, cycles=356932"
+    },
+    {
+      "file": "strata_periph.v",
+      "from": "if (addr[7:0] == 8'h00 && !abort_busy && !sweep_run) begin",
+      "to": "if (addr[7:0] == 8'h00 && !abort_busy) begin",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "firmware reported failure, cycles=409101"
+    },
+    {
+      "file": "strata_periph.v",
+      "from": "else        begin dp_rst_n <= !(car_abort || car_aborting);",
+      "to": "else        begin dp_rst_n <= 1'b1;",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "firmware reported failure, cycles=357051"
+    },
+    {
+      "file": "strata_periph.v",
+      "from": "cap_left <= 8'd0; res_blocks <= 16'd0; res_wp <= {RES_AW{1'b0}}; zrow <= {RES_AW{1'b0}};",
+      "to": "cap_left <= 8'd0; res_wp <= {RES_AW{1'b0}}; zrow <= {RES_AW{1'b0}};",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "firmware reported failure, cycles=305105"
+    },
+    {
+      "file": "strata_periph.v",
+      "from": "car_done_sticky <= 1'b0; sweep_run <= 1'b0; sweep_evt <= 1'b0; bank_evt <= 1'b0;",
+      "to": "car_done_sticky <= 1'b0; sweep_evt <= 1'b0; bank_evt <= 1'b0;",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "firmware reported failure, cycles=1251055"
+    },
+    {
+      "file": "strata_carousel.v",
+      "from": "else if (busy && abort) begin",
+      "to": "else if (1'b0) begin",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "firmware reported failure, cycles=835231"
+    },
+    {
+      "file": "flash.hex",
+      "from": "byte 0 of the first ternary beat (122)",
+      "to": "123: a valid code word changed to another",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "ternary pass 1: 30/32 FP32 results equal the golden model bit for bit | ternary pass 2: 30/32 FP32 results equal the golden model bit for bit | scale stage errors: 0, banks in use: 0, bad trit bytes: 0"
+    },
+    {
+      "file": "flash.hex",
+      "from": "byte 0 of the first ternary beat (122)",
+      "to": "247: a byte that is not a base-3 code word",
+      "tb_result": "FAIL",
+      "killed": true,
+      "detail": "ternary pass 1: 30/32 FP32 results equal the golden model bit for bit | ternary pass 2: 30/32 FP32 results equal the golden model bit for bit | scale stage errors: 0, banks in use: 0, bad trit bytes: 2"
+    }
+  ],
+  "other_configurations": [
+    {
+      "rows": 1,
+      "lanes": 2,
+      "pass": true,
+      "row_blocks": 16,
+      "pages_per_track": 18,
+      "simulators": {
+        "verilator": {
+          "result": "PASS",
+          "detail": "cycles=324990"
+        },
+        "icarus": {
+          "result": "PASS",
+          "detail": "cycles=324990"
+        }
+      }
+    },
+    {
+      "rows": 2,
+      "lanes": 1,
+      "pass": true,
+      "row_blocks": 8,
+      "pages_per_track": 9,
+      "simulators": {
+        "verilator": {
+          "result": "PASS",
+          "detail": "cycles=203969"
+        },
+        "icarus": {
+          "result": "PASS",
+          "detail": "cycles=203969"
+        }
+      }
+    },
+    {
+      "rows": 8,
+      "lanes": 2,
+      "pass": true,
+      "row_blocks": 2,
+      "pages_per_track": 3,
+      "simulators": {
+        "verilator": {
+          "result": "PASS",
+          "detail": "cycles=296896"
+        },
+        "icarus": {
+          "result": "PASS",
+          "detail": "cycles=296896"
+        }
+      }
+    },
+    {
+      "rows": 4,
+      "lanes": 4,
+      "pass": true,
+      "row_blocks": 4,
+      "pages_per_track": 5,
+      "simulators": {
+        "verilator": {
+          "result": "PASS",
+          "detail": "cycles=519594"
+        },
+        "icarus": {
+          "result": "PASS",
+          "detail": "cycles=519594"
+        }
+      }
+    }
+  ]
+}

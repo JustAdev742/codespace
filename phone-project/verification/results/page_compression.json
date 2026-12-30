@@ -1,0 +1,120 @@
+{
+  "page_bytes": 4096,
+  "workloads": {
+    "cpython": {
+      "pages": 8000,
+      "zero_pages": 0,
+      "spc": {
+        "ratio_all_pages": 2.3091654588085135,
+        "ratio_nonzero_pages": 2.3091654588085135
+      },
+      "lz4": {
+        "ratio_all_pages": 3.1161123683357412,
+        "ratio_nonzero_pages": 3.1161123683357412
+      },
+      "zstd3": {
+        "ratio_all_pages": 5.84357105534879,
+        "ratio_nonzero_pages": 5.84357105534879
+      },
+      "spc_tag_mix_nonzero_pages": {
+        "zero": 0.3451966552734375,
+        "exact": 0.2035115966796875,
+        "partial": 0.189834228515625,
+        "miss": 0.26145751953125
+      },
+      "spc_stored_raw_fraction": 0.059625
+    },
+    "node-v8": {
+      "pages": 8000,
+      "zero_pages": 5,
+      "spc": {
+        "ratio_all_pages": 1.7578697502631868,
+        "ratio_nonzero_pages": 1.7568917217791242
+      },
+      "lz4": {
+        "ratio_all_pages": 2.292096213200762,
+        "ratio_nonzero_pages": 2.290684483176149
+      },
+      "zstd3": {
+        "ratio_all_pages": 3.337796563295952,
+        "ratio_nonzero_pages": 3.3357427198904777
+      },
+      "spc_tag_mix_nonzero_pages": {
+        "zero": 0.10865738840681675,
+        "exact": 0.3051108603033146,
+        "partial": 0.204552161507192,
+        "miss": 0.3816795897826767
+      },
+      "spc_stored_raw_fraction": 0.10869293308317698
+    },
+    "jvm": {
+      "pages": 8000,
+      "zero_pages": 117,
+      "spc": {
+        "ratio_all_pages": 1.849617015031525,
+        "ratio_nonzero_pages": 1.8256529347147836
+      },
+      "lz4": {
+        "ratio_all_pages": 2.274780076708572,
+        "ratio_nonzero_pages": 2.241984875988648
+      },
+      "zstd3": {
+        "ratio_all_pages": 3.3518334737772837,
+        "ratio_nonzero_pages": 3.3035641077033686
+      },
+      "spc_tag_mix_nonzero_pages": {
+        "zero": 0.24011012126569833,
+        "exact": 0.15481358718920463,
+        "partial": 0.24845048284282634,
+        "miss": 0.35662580870227073
+      },
+      "spc_stored_raw_fraction": 0.005962197133071166
+    },
+    "native-c": {
+      "pages": 8000,
+      "zero_pages": 0,
+      "spc": {
+        "ratio_all_pages": 1.8855399890071545,
+        "ratio_nonzero_pages": 1.8855399890071545
+      },
+      "lz4": {
+        "ratio_all_pages": 2.292122828348624,
+        "ratio_nonzero_pages": 2.292122828348624
+      },
+      "zstd3": {
+        "ratio_all_pages": 4.138330465035541,
+        "ratio_nonzero_pages": 4.138330465035541
+      },
+      "spc_tag_mix_nonzero_pages": {
+        "zero": 0.2186817626953125,
+        "exact": 0.1742381591796875,
+        "partial": 0.28704736328125,
+        "miss": 0.32003271484375
+      },
+      "spc_stored_raw_fraction": 0.0
+    }
+  },
+  "all_workloads": {
+    "pages": 32000,
+    "zero_pages": 122,
+    "spc": {
+      "ratio_all_pages": 1.9296341886329307,
+      "ratio_nonzero_pages": 1.9231617196750093
+    },
+    "lz4": {
+      "ratio_all_pages": 2.4493680719325464,
+      "ratio_nonzero_pages": 2.440174499414178
+    },
+    "zstd3": {
+      "ratio_all_pages": 3.9575959440438835,
+      "ratio_nonzero_pages": 3.9427835642706546
+    },
+    "spc_tag_mix_nonzero_pages": {
+      "zero": 0.22813637147876278,
+      "exact": 0.20960395516696467,
+      "partial": 0.2324167896943033,
+      "miss": 0.3298428836599693
+    },
+    "spc_stored_raw_fraction": 0.043697848045674136
+  }
+}

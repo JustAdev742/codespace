@@ -1,0 +1,177 @@
+{
+ "board": "motherboard/kicad/routed/strata-one-mainboard-routed.kicad_pcb",
+ "grid_mm": 0.05,
+ "board_temperature_c": 70.0,
+ "copper_resistivity_ohm_m": 2.058e-08,
+ "sheet_resistance_mohm": {
+  "F.Cu": 1.029,
+  "In4.Cu": 1.372
+ },
+ "via_barrel_mohm_per_layer_step": 0.177,
+ "via_current_guide_a": 1.0,
+ "assumptions": [
+  "copper-filled vias of the drill diameter",
+  "the board at 70 C",
+  "each ball of a rail takes an equal share of its current",
+  "currents are the peak estimates of power/pdn/tps6287x_design.py",
+  "ground return, package and die not included",
+  "the via current guide is a working figure, not a qualified limit"
+ ],
+ "rails": {
+  "VDD_BIG": {
+   "current_a": 7.0,
+   "balls": 24,
+   "plane_layers": [
+    "In5.Cu",
+    "In7.Cu"
+   ],
+   "vias": 95,
+   "source_pads": [
+    "L1.2"
+   ],
+   "balls_reached": 24,
+   "drop_mv": {
+    "mean": 12.49,
+    "worst_ball": 13.75,
+    "best_ball": 10.76,
+    "spread": 2.99
+   },
+   "resistance_mohm": 1.784,
+   "loss_w": 0.0874,
+   "worst_via_a": 0.74,
+   "worst_via_at": [
+    38.425,
+    30.625,
+    "F.Cu",
+    "In5.Cu"
+   ],
+   "vias_over_guide": 0,
+   "vias_at_the_inductor_pad": 20,
+   "most_loaded_via_at_the_inductor_a": 0.74
+  },
+  "VDD_GPU": {
+   "current_a": 7.0,
+   "balls": 18,
+   "plane_layers": [
+    "In5.Cu"
+   ],
+   "vias": 66,
+   "source_pads": [
+    "L2.2"
+   ],
+   "balls_reached": 18,
+   "drop_mv": {
+    "mean": 15.9,
+    "worst_ball": 16.89,
+    "best_ball": 14.03,
+    "spread": 2.85
+   },
+   "resistance_mohm": 2.271,
+   "loss_w": 0.1113,
+   "worst_via_a": 0.71,
+   "worst_via_at": [
+    47.425,
+    41.625,
+    "F.Cu",
+    "In5.Cu"
+   ],
+   "vias_over_guide": 0,
+   "vias_at_the_inductor_pad": 18,
+   "most_loaded_via_at_the_inductor_a": 0.71
+  },
+  "VDD_LIT": {
+   "current_a": 4.0,
+   "balls": 14,
+   "plane_layers": [
+    "In5.Cu",
+    "In7.Cu"
+   ],
+   "vias": 59,
+   "source_pads": [
+    "L4.2"
+   ],
+   "balls_reached": 14,
+   "drop_mv": {
+    "mean": 12.28,
+    "worst_ball": 13.44,
+    "best_ball": 10.41,
+    "spread": 3.03
+   },
+   "resistance_mohm": 3.069,
+   "loss_w": 0.0491,
+   "worst_via_a": 0.39,
+   "worst_via_at": [
+    28.625,
+    46.325,
+    "F.Cu",
+    "In5.Cu"
+   ],
+   "vias_over_guide": 0,
+   "vias_at_the_inductor_pad": 23,
+   "most_loaded_via_at_the_inductor_a": 0.39
+  },
+  "VDD_SOC": {
+   "current_a": 3.0,
+   "balls": 14,
+   "plane_layers": [
+    "In5.Cu"
+   ],
+   "vias": 50,
+   "source_pads": [
+    "L3.2"
+   ],
+   "balls_reached": 14,
+   "drop_mv": {
+    "mean": 16.45,
+    "worst_ball": 17.09,
+    "best_ball": 15.8,
+    "spread": 1.29
+   },
+   "resistance_mohm": 5.485,
+   "loss_w": 0.0494,
+   "worst_via_a": 0.52,
+   "worst_via_at": [
+    43.025,
+    49.425,
+    "F.Cu",
+    "In5.Cu"
+   ],
+   "vias_over_guide": 0,
+   "vias_at_the_inductor_pad": 19,
+   "most_loaded_via_at_the_inductor_a": 0.52
+  },
+  "VDD_AI": {
+   "current_a": 2.0,
+   "balls": 10,
+   "plane_layers": [
+    "In5.Cu",
+    "In7.Cu"
+   ],
+   "vias": 41,
+   "source_pads": [
+    "L5.2"
+   ],
+   "balls_reached": 10,
+   "drop_mv": {
+    "mean": 7.54,
+    "worst_ball": 8.04,
+    "best_ball": 7.06,
+    "spread": 0.98
+   },
+   "resistance_mohm": 3.772,
+   "loss_w": 0.0151,
+   "worst_via_a": 0.26,
+   "worst_via_at": [
+    28.625,
+    38.525,
+    "F.Cu",
+    "In5.Cu"
+   ],
+   "vias_over_guide": 0,
+   "vias_at_the_inductor_pad": 23,
+   "most_loaded_via_at_the_inductor_a": 0.26
+  }
+ },
+ "all_balls_reached": true,
+ "no_via_over_guide": true
+}

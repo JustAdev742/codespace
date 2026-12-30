@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/misc/strata,spc-v1.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Strata page compressor
+
+maintainers:
+  - Strata One project <strata-one@example.invalid>
+
+description:
+  Compresses and decompresses 4 KB memory pages for a compressed swap tier. It is optional and
+  disabled by default, since on 32,000 real pages it compressed 1.93 times against 2.45 for lz4 in
+  software.
+
+properties:
+  compatible:
+    const: strata,spc-v1
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+required:
+  - compatible
+  - reg
+  - interrupts
+
+additionalProperties: false
+
+examples:
+  - |
+    compressor@20020000 {
+        compatible = "strata,spc-v1";
+        reg = <0x20020000 0x1000>;
+        interrupts = <35 4>;
+    };

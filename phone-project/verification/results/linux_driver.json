@@ -1,0 +1,439 @@
+{
+  "what": "Linux driver strata_wp.ko running in QEMU against a Verilator build of soc/rtl/strata_periph.v",
+  "note": "Co-simulation: real kernel, real driver, real RTL; the processor and the bus between them are QEMU's. No hardware.",
+  "linux": "6.17.0",
+  "qemu": "QEMU emulator version 9.2.0",
+  "verilator": "Verilator 5.020 2024-01-01 rev (Debian 5.020-1)",
+  "configuration": {
+    "weights": "SmolLM2-135M ffn_up slice, 16 x 576, 4-bit sign-magnitude",
+    "rows": 4,
+    "lanes": 2,
+    "tracks": 4,
+    "row_blocks": 4,
+    "chunks": 9,
+    "pages_per_track": 5,
+    "flash_pages_per_track": 16,
+    "firmware_bytes": 8156,
+    "ternary": {
+      "weights": "Ternary-Bonsai-8B slice, 8 weight rows x 2048 inputs taken as 16 rows of 1024, one FP16 scale per row and 128 inputs, packed 5 trits per byte",
+      "row_blocks": 4,
+      "sweeps_per_pass": 2,
+      "passes": 2,
+      "row_blocks_per_sweep": [
+        3,
+        1
+      ],
+      "packed_bytes_per_pass": 3328,
+      "carousel_beats_per_track": [
+        20,
+        7
+      ],
+      "padding_beats": [
+        2,
+        2
+      ],
+      "first_page": 10,
+      "flash_pages": 16
+    }
+  },
+  "module_build_warnings": [],
+  "driver_probe_message": "4 rows x 2 lanes, 4 tracks, 16 activation chunks, 256 result words, ternary path, scale banks refilled during a sweep, abort",
+  "checks": [
+    {
+      "result": "ok",
+      "what": "module loads"
+    },
+    {
+      "result": "ok",
+      "what": "device node appears"
+    },
+    {
+      "result": "ok",
+      "what": "capabilities read from the hardware match the build"
+    },
+    {
+      "result": "ok",
+      "what": "the hardware can abort a sweep"
+    },
+    {
+      "result": "ok",
+      "what": "sweep before a layer is set is refused"
+    },
+    {
+      "result": "ok",
+      "what": "activations for a lane that does not exist are refused"
+    },
+    {
+      "result": "ok",
+      "what": "activations load"
+    },
+    {
+      "result": "ok",
+      "what": "a layer larger than the result memory is refused"
+    },
+    {
+      "result": "ok",
+      "what": "layer set"
+    },
+    {
+      "result": "ok",
+      "what": "more planes than the hardware has is refused"
+    },
+    {
+      "result": "ok",
+      "what": "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model"
+    },
+    {
+      "result": "ok",
+      "what": "sweep with 2 of 3 magnitude planes: 32/32 results match the golden model"
+    },
+    {
+      "result": "ok",
+      "what": "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model"
+    },
+    {
+      "result": "ok",
+      "what": "each sweep ended on one interrupt (3 interrupts for 3 sweeps)"
+    },
+    {
+      "result": "ok",
+      "what": "page-read counters match three sweeps"
+    },
+    {
+      "result": "ok",
+      "what": "scrub requested for the tracks past their budget (mask 0x7)"
+    },
+    {
+      "result": "ok",
+      "what": "acknowledging clears the requests and those tracks' counters only"
+    },
+    {
+      "result": "ok",
+      "what": "reading past the last result returns nothing"
+    },
+    {
+      "result": "ok",
+      "what": "an unaligned read is refused"
+    },
+    {
+      "result": "ok",
+      "what": "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model"
+    },
+    {
+      "result": "ok",
+      "what": "a sweep one page short of its stream times out"
+    },
+    {
+      "result": "ok",
+      "what": "layer set again"
+    },
+    {
+      "result": "ok",
+      "what": "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model"
+    },
+    {
+      "result": "ok",
+      "what": "the caller of a stuck sweep is killed while it waits"
+    },
+    {
+      "result": "ok",
+      "what": "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model"
+    },
+    {
+      "result": "ok",
+      "what": "page-read counters moved by the pages requested, stuck sweeps included (18 per track)"
+    },
+    {
+      "result": "ok",
+      "what": "the hardware reports the ternary path"
+    },
+    {
+      "result": "ok",
+      "what": "the hardware lets a ternary sweep hold more row blocks than scale banks"
+    },
+    {
+      "result": "ok",
+      "what": "a ternary sweep larger than the result memory is refused"
+    },
+    {
+      "result": "ok",
+      "what": "a scale group that does not divide the row is refused"
+    },
+    {
+      "result": "ok",
+      "what": "ternary pass 1: 32/32 FP32 results equal the golden model bit for bit (2 sweeps, up to 3 row blocks in one)"
+    },
+    {
+      "result": "ok",
+      "what": "ternary pass 2: 32/32 FP32 results equal the golden model bit for bit (2 sweeps, up to 3 row blocks in one)"
+    },
+    {
+      "result": "ok",
+      "what": "the first ternary sweep again, leaving the scale stage on its second bank"
+    },
+    {
+      "result": "ok",
+      "what": "a ternary sweep one page short of its stream times out"
+    },
+    {
+      "result": "ok",
+      "what": "the ternary sweep after it is exact: engine and bank order were reset"
+    },
+    {
+      "result": "ok",
+      "what": "a scale that is not a number fails with EIO and is reported (scale errors 0x8)"
+    },
+    {
+      "result": "ok",
+      "what": "the ternary sweep after it is exact: the error flag was cleared"
+    },
+    {
+      "result": "ok",
+      "what": "the module unloads and loads again"
+    },
+    {
+      "result": "ok",
+      "what": "the first ternary sweep is exact after the reload: binding reset the bank order"
+    },
+    {
+      "result": "ok",
+      "what": "bit-plane activations for lane 0 reload after the ternary sweeps"
+    },
+    {
+      "result": "ok",
+      "what": "bit-plane activations for lane 1 reload after the ternary sweeps"
+    },
+    {
+      "result": "ok",
+      "what": "bit-plane layer set in the reloaded driver"
+    },
+    {
+      "result": "ok",
+      "what": "sweep with 3 of 3 magnitude planes: 32/32 results match the golden model"
+    }
+  ],
+  "planted_faults": [
+    {
+      "fault": "the scale register is not set when low planes are skipped",
+      "caught": true,
+      "failing_checks": [
+        "sweep with 2 of 3 magnitude planes: 0/32 results match the golden model"
+      ]
+    },
+    {
+      "fault": "activation words are written to the wrong positions",
+      "caught": true,
+      "failing_checks": [
+        "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model",
+        "sweep with 2 of 3 magnitude planes: 0/32 results match the golden model",
+        "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model",
+        "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model",
+        "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model",
+        "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model",
+        "ternary pass 1: 0/32 FP32 results equal the golden model bit for bit (2 sweeps, up to 3 row blocks in one)",
+        "ternary pass 2: 0/32 FP32 results equal the golden model bit for bit (2 sweeps, up to 3 row blocks in one)",
+        "the first ternary sweep again, leaving the scale stage on its second bank",
+        "the ternary sweep after it is exact: engine and bank order were reset",
+        "the ternary sweep after it is exact: the error flag was cleared",
+        "the first ternary sweep is exact after the reload: binding reset the bank order",
+        "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model"
+      ]
+    },
+    {
+      "fault": "the completion interrupt is never enabled",
+      "caught": true,
+      "failing_checks": [
+        "sweep ioctl: Connection timed out",
+        "sweep ioctl: Connection timed out",
+        "sweep ioctl: Connection timed out",
+        "each sweep ended on one interrupt (0 interrupts for 3 sweeps)",
+        "scrub requested for the tracks past their budget (mask 0)",
+        "sweep ioctl: Connection timed out",
+        "sweep ioctl: Connection timed out",
+        "sweep ioctl: Connection timed out",
+        "ternary pass 1: 0/32 FP32 results equal the golden model bit for bit (2 sweeps, up to 3 row blocks in one)",
+        "ternary pass 2: 0/32 FP32 results equal the golden model bit for bit (2 sweeps, up to 3 row blocks in one)",
+        "the first ternary sweep again, leaving the scale stage on its second bank",
+        "the ternary sweep after it is exact: engine and bank order were reset",
+        "a scale that is not a number fails with EIO and is reported (scale errors 0)",
+        "the ternary sweep after it is exact: the error flag was cleared",
+        "the first ternary sweep is exact after the reload: binding reset the bank order",
+        "sweep ioctl: Connection timed out"
+      ]
+    },
+    {
+      "fault": "results are read one word off",
+      "caught": true,
+      "failing_checks": [
+        "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model",
+        "sweep with 2 of 3 magnitude planes: 0/32 results match the golden model",
+        "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model",
+        "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model",
+        "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model",
+        "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model",
+        "ternary pass 1: 0/32 FP32 results equal the golden model bit for bit (2 sweeps, up to 3 row blocks in one)",
+        "ternary pass 2: 0/32 FP32 results equal the golden model bit for bit (2 sweeps, up to 3 row blocks in one)",
+        "the first ternary sweep again, leaving the scale stage on its second bank",
+        "the ternary sweep after it is exact: engine and bank order were reset",
+        "the ternary sweep after it is exact: the error flag was cleared",
+        "the first ternary sweep is exact after the reload: binding reset the bank order",
+        "sweep with 3 of 3 magnitude planes: 0/32 results match the golden model"
+      ]
+    },
+    {
+      "fault": "scrub acknowledgements go to the wrong tracks",
+      "caught": true,
+      "failing_checks": [
+        "acknowledging clears the requests and those tracks' counters only"
+      ]
+    },
+    {
+      "fault": "ternary: the scale banks are not alternated between row blocks",
+      "caught": true,
+      "failing_checks": [
+        "ternary pass 1: 8/32 FP32 results equal the golden model bit for bit (2 sweeps, up to 3 row blocks in one)",
+        "ternary pass 2: 8/32 FP32 results equal the golden model bit for bit (2 sweeps, up to 3 row blocks in one)",
+        "the first ternary sweep again, leaving the scale stage on its second bank",
+        "the ternary sweep after it is exact: engine and bank order were reset",
+        "a scale that is not a number fails with EIO and is reported (scale errors 0)",
+        "the ternary sweep after it is exact: the error flag was cleared",
+        "the first ternary sweep is exact after the reload: binding reset the bank order"
+      ]
+    },
+    {
+      "fault": "ternary: the bank order is not carried from one sweep to the next",
+      "caught": true,
+      "failing_checks": [
+        "ternary pass 1: 24/32 FP32 results equal the golden model bit for bit (2 sweeps, up to 3 row blocks in one)",
+        "ternary pass 2: 24/32 FP32 results equal the golden model bit for bit (2 sweeps, up to 3 row blocks in one)",
+        "a scale that is not a number fails with EIO and is reported (scale errors 0)"
+      ]
+    },
+    {
+      "fault": "ternary: neighbouring rows' scales are swapped",
+      "caught": true,
+      "failing_checks": [
+        "ternary pass 1: 0/32 FP32 results equal the golden model bit for bit (2 sweeps, up to 3 row blocks in one)",
+        "ternary pass 2: 0/32 FP32 results equal the golden model bit for bit (2 sweeps, up to 3 row blocks in one)",
+        "the first ternary sweep again, leaving the scale stage on its second bank",
+        "the ternary sweep after it is exact: engine and bank order were reset",
+        "the ternary sweep after it is exact: the error flag was cleared",
+        "the first ternary sweep is exact after the reload: binding reset the bank order"
+      ]
+    },
+    {
+      "fault": "ternary: the engine is left in ternary mode for bit-plane sweeps",
+      "caught": true,
+      "failing_checks": [
+        "sweep ioctl: Connection timed out"
+      ]
+    },
+    {
+      "fault": "ternary: bit-plane sweeps do not restore the carousel's layer registers",
+      "caught": true,
+      "failing_checks": [
+        "sweep ioctl: Connection timed out",
+        "sweep ioctl: Connection timed out",
+        "sweep ioctl: Connection timed out",
+        "each sweep ended on one interrupt (0 interrupts for 3 sweeps)",
+        "page-read counters match three sweeps",
+        "scrub requested for the tracks past their budget (mask 0)",
+        "acknowledging clears the requests and those tracks' counters only",
+        "sweep ioctl: Connection timed out",
+        "sweep ioctl: Connection timed out",
+        "sweep ioctl: Connection timed out",
+        "page-read counters moved by the pages requested, stuck sweeps included (18 per track)",
+        "sweep ioctl: Input/output error"
+      ]
+    },
+    {
+      "fault": "refill: the bank-free interrupt is not enabled",
+      "caught": true,
+      "failing_checks": [
+        "ternary pass 1: 8/32 FP32 results equal the golden model bit for bit (2 sweeps, up to 3 row blocks in one)",
+        "ternary pass 2: 8/32 FP32 results equal the golden model bit for bit (2 sweeps, up to 3 row blocks in one)",
+        "the first ternary sweep again, leaving the scale stage on its second bank",
+        "the ternary sweep after it is exact: engine and bank order were reset",
+        "a scale that is not a number fails with EIO and is reported (scale errors 0)",
+        "the ternary sweep after it is exact: the error flag was cleared",
+        "the first ternary sweep is exact after the reload: binding reset the bank order"
+      ]
+    },
+    {
+      "fault": "refill: the driver does not wait for the bank to be free",
+      "caught": true,
+      "failing_checks": [
+        "ternary pass 1: 8/32 FP32 results equal the golden model bit for bit (2 sweeps, up to 3 row blocks in one)",
+        "ternary pass 2: 8/32 FP32 results equal the golden model bit for bit (2 sweeps, up to 3 row blocks in one)",
+        "the first ternary sweep again, leaving the scale stage on its second bank",
+        "the ternary sweep after it is exact: engine and bank order were reset",
+        "a scale that is not a number fails with EIO and is reported (scale errors 0)",
+        "the ternary sweep after it is exact: the error flag was cleared",
+        "the first ternary sweep is exact after the reload: binding reset the bank order"
+      ]
+    },
+    {
+      "fault": "refill: the third row block's scales go to the other bank",
+      "caught": true,
+      "failing_checks": [
+        "ternary pass 1: 8/32 FP32 results equal the golden model bit for bit (2 sweeps, up to 3 row blocks in one)",
+        "ternary pass 2: 8/32 FP32 results equal the golden model bit for bit (2 sweeps, up to 3 row blocks in one)",
+        "the first ternary sweep again, leaving the scale stage on its second bank",
+        "the ternary sweep after it is exact: engine and bank order were reset",
+        "a scale that is not a number fails with EIO and is reported (scale errors 0)",
+        "the ternary sweep after it is exact: the error flag was cleared",
+        "the first ternary sweep is exact after the reload: binding reset the bank order"
+      ]
+    },
+    {
+      "fault": "recovery: a sweep given up on is not aborted",
+      "caught": true,
+      "failing_checks": [
+        "sweep ioctl: Device or resource busy",
+        "the caller of a stuck sweep is killed while it waits",
+        "sweep ioctl: Device or resource busy",
+        "page-read counters moved by the pages requested, stuck sweeps included (18 per track)",
+        "ternary pass 1: 0/32 FP32 results equal the golden model bit for bit (2 sweeps, up to 3 row blocks in one)",
+        "ternary pass 2: 0/32 FP32 results equal the golden model bit for bit (2 sweeps, up to 3 row blocks in one)",
+        "the first ternary sweep again, leaving the scale stage on its second bank",
+        "a ternary sweep one page short of its stream times out",
+        "the ternary sweep after it is exact: engine and bank order were reset",
+        "a scale that is not a number fails with EIO and is reported (scale errors 0)",
+        "the ternary sweep after it is exact: the error flag was cleared"
+      ]
+    },
+    {
+      "fault": "recovery: the driver keeps its bank order after an abort",
+      "caught": true,
+      "failing_checks": [
+        "the ternary sweep after it is exact: engine and bank order were reset",
+        "a scale that is not a number fails with EIO and is reported (scale errors 0)",
+        "the ternary sweep after it is exact: the error flag was cleared"
+      ]
+    },
+    {
+      "fault": "recovery: scale errors are left in the hardware",
+      "caught": true,
+      "failing_checks": [
+        "the ternary sweep after it is exact: the error flag was cleared"
+      ]
+    },
+    {
+      "fault": "recovery: the hardware is not reset when the driver binds",
+      "caught": true,
+      "failing_checks": [
+        "the first ternary sweep is exact after the reload: binding reset the bank order"
+      ]
+    }
+  ],
+  "rtl_server": {
+    "rtl_clock_cycles": 182872,
+    "register_reads": 575,
+    "register_writes": 5252,
+    "clock_grants": 89,
+    "interrupt_assertions": 24
+  },
+  "qemu_exit": 0,
+  "seconds": 0.9,
+  "all_pass": true
+}
