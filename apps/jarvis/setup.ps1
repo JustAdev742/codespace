@@ -15,6 +15,8 @@ param(
     [ValidateLength(0, 40)][string]$WakeWord = "hey jarvis",
     [ValidateSet("auto", "small", "glimmer")][string]$Brain = "auto",
     [string]$InstallDir = "",
+    # For a Windows that gives every program administrator rights. Jarvis then has them too.
+    [switch]$AllowAdmin,
     # Write the settings here instead of localdive's own folder. For tests, with -PlanOnly.
     [string]$ConfigDir = "",
     # Pretend to be another PC. For tests, with -PlanOnly.
@@ -55,6 +57,11 @@ function Get-NvidiaMemory {
         if ([double]::TryParse("$line".Trim(), [ref]$mib) -and $mib -gt $best) { $best = $mib }
     }
     [math]::Round($best / 1024, 1)
+}
+
+function Test-Admin {
+    $me = New-Object Security.Principal.WindowsPrincipal ([Security.Principal.WindowsIdentity]::GetCurrent())
+    $me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
 function Get-FreeSpace([string]$Path) {
@@ -250,6 +257,13 @@ if ($choice.Name -eq "glimmer") {
 Write-Host ""
 Write-Host "Jarvis will be able to hear the microphone, see the screen, and use the mouse and keyboard."
 
+$admin = Test-Admin
+if ($admin) {
+    Write-Host ""
+    Write-Host "Careful: this window has administrator rights, and Jarvis started from it has them too."
+    Write-Host "A mistake, or text on a web page that tricks it, could then change anything on this PC."
+}
+
 if ($PlanOnly) {
     if ($ConfigDir) {
         Write-TextFile (Join-Path $ConfigDir "config.toml") $settings
@@ -261,9 +275,8 @@ if ($PlanOnly) {
 
 # --- the installation -----------------------------------------------------------------------
 
-$me = New-Object Security.Principal.WindowsPrincipal ([Security.Principal.WindowsIdentity]::GetCurrent())
-if ($me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    throw "Open a normal PowerShell window, not one run as administrator. Jarvis should not have administrator rights."
+if ($admin -and -not $AllowAdmin) {
+    throw "Open a normal PowerShell window, not one run as administrator. If your Windows gives every program those rights, turn User Account Control back on, or add -AllowAdmin to accept the risk."
 }
 if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
     throw "winget is missing. Install 'App Installer' from the Microsoft Store, then run setup again."

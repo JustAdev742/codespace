@@ -37,6 +37,14 @@ powershell -ExecutionPolicy Bypass -File jarvis-setup.ps1
 | `-CallMe "boss"` | How Jarvis addresses you. Left out, it uses no form of address. |
 | `-WakeWord "hey computer"` | Another wake phrase. With an empty one, Jarvis reacts to all speech it hears. |
 | `-Brain small` | Skip the big brain, even if it would fit. |
+| `-AllowAdmin` | Install even though the window has administrator rights. See below. |
+
+### If your Windows runs everything as administrator
+
+Some customised versions of Windows turn User Account Control off, so every program has full rights. Setup
+then stops, because Jarvis would have them too: a mistake, or text on a web page that tricks it, could change
+anything on the PC. The safer way is to turn User Account Control back on and restart. To accept the risk
+instead, add `-AllowAdmin`.
 
 ## Which brain you get
 

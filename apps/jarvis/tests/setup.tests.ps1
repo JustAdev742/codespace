@@ -47,6 +47,17 @@ Plan "odd-name" @{ RamGB = 16; GpuGB = 0; FreeGB = 200; CallMe = 'a"b\c'; WakeWo
 Check "a wish that cannot be met stops setup" (Throws { & $setup -PlanOnly -Brain glimmer -RamGB 16 -GpuGB 0 -FreeGB 200 })
 Check "test switches do not work in a real installation" (Throws { & $setup -GpuGB 24 })
 
+# Setup stops in a window with administrator rights, unless the user accepts that. Without the
+# switch it ends before its first question, so this installs nothing.
+$me = New-Object Security.Principal.WindowsPrincipal ([Security.Principal.WindowsIdentity]::GetCurrent())
+if ($me.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    $message = ""
+    try { & $setup -Brain small 6>$null | Out-Null } catch { $message = "$_" }
+    Check "administrator rights stop setup" ($message -match "AllowAdmin")
+    $plan = (& $setup -PlanOnly -Brain small 6>&1 | Out-String)
+    Check "the plan warns about administrator rights" ($plan -match "has administrator rights")
+}
+
 # Every settings file has to be readable, and hold only what localdive knows.
 python (Join-Path $PSScriptRoot "check_settings.py") $work
 Check "the settings files are valid" ($LASTEXITCODE -eq 0)
