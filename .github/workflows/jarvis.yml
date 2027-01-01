@@ -1,0 +1,45 @@
+# Tests the Windows setup for Jarvis. Installs nothing and downloads no model.
+
+name: Jarvis
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - "apps/jarvis/**"
+      - ".github/workflows/jarvis.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: jarvis-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  setup:
+    name: Setup (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Windows PowerShell 5.1
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File apps\jarvis\tests\setup.tests.ps1
+      - name: PowerShell 7
+        shell: cmd
+        run: pwsh -NoProfile -File apps\jarvis\tests\setup.tests.ps1
+      - name: The plan for this machine
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File apps\jarvis\setup.ps1 -PlanOnly
+      - name: The names setup asks winget for exist
+        shell: pwsh
+        run: |
+          foreach ($id in "Ollama.Ollama", "astral-sh.uv", "ggml.llamacpp") {
+            winget show --id $id --exact --source winget --accept-source-agreements | Select-Object -First 4
+            if ($LASTEXITCODE -ne 0) { throw "winget does not know $id" }
+          }
