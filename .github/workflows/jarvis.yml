@@ -40,6 +40,9 @@ jobs:
         shell: pwsh
         run: |
           foreach ($id in "Ollama.Ollama", "astral-sh.uv", "ggml.llamacpp") {
-            winget show --id $id --exact --source winget --accept-source-agreements | Select-Object -First 4
-            if ($LASTEXITCODE -ne 0) { throw "winget does not know $id" }
+            # Kept whole first: cutting the output short stops winget, which then reports an error.
+            $shown = winget show --id $id --exact --source winget --accept-source-agreements
+            $code = $LASTEXITCODE
+            $shown | Where-Object { $_ -match "$([regex]::Escape($id))|^Version|^Publisher:|^No package" }
+            if ($code -ne 0) { throw "winget does not know $id (code $code)" }
           }
